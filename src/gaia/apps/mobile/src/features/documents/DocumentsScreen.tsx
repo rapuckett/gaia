@@ -8,10 +8,11 @@ import { FILTER_AFTER, filterNeedle, matchesName } from '@webui/utils/documentLi
 
 import { useAttachDocument, useCancelIndexing, useDocumentRemoval, useDocuments, useIndexingView, type IndexingSeed, useReindexDocument, useSession } from '@/data';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
-import { describeErrorWith, useT } from '@/i18n/useT';
-import { EmptyState, ErrorState, List, ListSkeleton, Notice, Row, Screen, SearchField, Stack, Text, useTheme } from '@/ui';
+import { plainOr, useT } from '@/i18n/useT';
+import { ErrorState, Icon, List, ListSkeleton, Notice, Row, Screen, SearchField, Stack, Text, useTheme } from '@/ui';
+import { FileText } from '@/ui/icons';
 
-import { AddDocuments, type AddStart, type StartMessage } from './AddDocuments';
+import { AddButton, AddDocuments, type AddStart, type StartMessage } from './AddDocuments';
 import { DocumentRow } from './DocumentRow';
 import { libraryStats } from './libraryStats';
 import { loadFailedText } from './loadFailedText';
@@ -47,7 +48,7 @@ export interface LibraryStart {
 
 function startError(t: ReturnType<typeof useT>, error: LibraryStart['error']): string | null {
     if (!error) return null;
-    return t.compose((say) => say(error.key, { ...error.params, error: describeErrorWith(error.cause, say) }));
+    return plainOr(t, error.key, error.params, error.cause);
 }
 
 // A failed library action (remove, cancel) shows here until dismissed; only one shows at a time.
@@ -87,7 +88,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
     const addNext = useNextChatDocs((s) => s.add);
     // The open chat when documents go there, else null: the next new chat.
     const targetChat = chat && target === 'chat' ? chat : null;
-    const removal = useDocumentRemoval((r, error) => action.report(t.compose((say) => say('docs.deleteFailed', { name: r.name, error: describeErrorWith(error, say) }))));
+    const removal = useDocumentRemoval((r, error) => action.report(plainOr(t, 'docs.deleteFailed', { name: r.name }, error)));
     const startRemoving = initial?.removing;
     useEffect(() => {
         if (startRemoving) removal.remove({ id: startRemoving, name: nameOfStart(query.data?.documents, startRemoving) });
@@ -99,17 +100,18 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
     const documents = all.filter((d) => d.id !== removal.pending?.id);
     const view = useIndexingView(all, initial?.indexing);
     const stats = libraryStats(documents, t);
+    const [menuOpen, setMenuOpen] = useState(false);
     const [filter, setFilter] = useState(initial?.filter ?? '');
     const needle = filterNeedle(filter, documents.length);
     const shown = documents.filter((d) => matchesName(d.filename, needle));
     const nameOf = (id: string) => all.find((d) => d.id === id)?.filename ?? id;
     const onCancel = (id: string) => {
         action.dismiss();
-        cancel.mutate(id, { onError: (e) => action.report(t.compose((say) => say('docs.cancelFailed', { name: nameOf(id), error: describeErrorWith(e, say) }))) });
+        cancel.mutate(id, { onError: (e) => action.report(plainOr(t, 'docs.cancelFailed', { name: nameOf(id) }, e)) });
     };
     const onRetry = (id: string) => {
         action.dismiss();
-        reindex.mutate(id, { onError: (e) => action.report(t.compose((say) => say('docs.retryFailed', { name: nameOf(id), error: describeErrorWith(e, say) }))) });
+        reindex.mutate(id, { onError: (e) => action.report(plainOr(t, 'docs.retryFailed', { name: nameOf(id) }, e)) });
     };
     const onRemove = (id: string) => {
         action.dismiss();
@@ -127,13 +129,14 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
             { sessionId: targetChat.id, docId: id },
             {
                 onSuccess: () => setNote(t('docs.attached', { name: isolateUnit(nameOf(id)), chat: targetChat.name })),
-                onError: (e) => action.report(t.compose((say) => say('docs.attachFailed', { name: nameOf(id), chat: targetChat.name, error: describeErrorWith(e, say) }))),
+                onError: (e) => action.report(plainOr(t, 'docs.attachFailed', { name: nameOf(id), chat: targetChat.name }, e)),
             },
         );
     };
     const attachedIds = targetChat ? targetChat.documentIds : nextIds;
     const loadFailed = query.isError ? loadFailedText(t, query.error) : null;
-    const adder = <AddDocuments chatId={targetChat?.id ?? null} chatName={chat?.name ?? null} onStart={action.dismiss} onBrowse={onBrowseFiles} pcChatId={chat?.id ?? null} initialLine={initial?.add} initialPath={initial?.path} />;
+    const empty = documents.length === 0;
+    const adder = <AddDocuments showButton={!empty} menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} chatId={targetChat?.id ?? null} chatName={chat?.name ?? null} onStart={action.dismiss} onBrowse={onBrowseFiles} pcChatId={chat?.id ?? null} initialLine={initial?.add} initialPath={initial?.path} />;
     const retry = { label: t('docs.loadRetry'), onPress: () => void query.refetch() };
 
     const top = (
@@ -158,8 +161,6 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
     );
     const header = <ScreenHeader title={t('docs.title')} />;
 
-    const empty = documents.length === 0;
-
     return (
         <Screen header={header}>
             <List
@@ -171,7 +172,20 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
                     <>
                         {query.isPending ? <ListSkeleton rows={4} /> : null}
                         {loadFailed ? <ErrorState title={loadFailed.text} detail={loadFailed.detail} action={retry} /> : null}
-                        {query.data && empty ? <EmptyState title={t('docs.empty')} message={t('docs.emptyHintPhone')} /> : null}
+                        {query.data && empty ? (
+                            <Stack flex={1} align="center" justify="center" gap="md" padding="xl" testID="docs-empty">
+                                <Icon icon={FileText} size="lg" tone="muted" />
+                                <Text role="title" weight="semibold" align="center">
+                                    {t('docs.empty')}
+                                </Text>
+                                <Text tone="secondary" align="center">
+                                    {t('docs.emptyHintPhone')}
+                                </Text>
+                                <Row justify="center">
+                                    <AddButton onPress={() => setMenuOpen(true)} />
+                                </Row>
+                            </Stack>
+                        ) : null}
                     </>
                 }
                 ListHeaderComponent={

@@ -6,10 +6,10 @@ import { useState } from 'react';
 import type { DocumentResponse, IndexFolderResponse } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { useAddDocument, useAddPcPath, useSetupPreflight } from '@/data';
-import { describeError, describeErrorWith, useT } from '@/i18n/useT';
+import { describeError, describeHttpFailure, plainOr, useT } from '@/i18n/useT';
 import { pickDocuments, pickPhotos, type PickedFile } from '@/platform/pickers';
-import { Button, Notice, ProgressLine, Row, Stack, Text, TextField } from '@/ui';
-import { FileText, FolderOpen, Image as ImageIcon } from '@/ui/icons';
+import { ActionSheet, Button, Notice, ProgressLine, Row, Sheet, Stack, Text, TextField } from '@/ui';
+import { FileText, FolderOpen, Image as ImageIcon, Pencil, Plus } from '@/ui/icons';
 import { isolateUnit, type MessageKey, type Params } from '@webui/i18n/registry';
 import type { Translate } from '@webui/i18n/translator';
 import { describeFolderResult } from '@webui/utils/documentLibrary.core';
@@ -28,7 +28,7 @@ export type AddLine =
     | { kind: 'done'; message: string }
     | { kind: 'folder'; message: string; added: boolean; detail?: string }
     | { kind: 'unreadable'; message: string }
-    | { kind: 'failed'; error: UploadErrorView }
+    | { kind: 'failed'; error: UploadErrorView; detail?: string }
     | { kind: 'refused'; message: string; title?: string; detail?: string }
     | { kind: 'picker'; message: string }
     | { kind: 'unsupported'; message: string };
@@ -58,19 +58,33 @@ function resolveStart(t: Translate, start: AddStart): AddLine {
             return { kind: start.kind, message: t(start.message.key, start.message.params) };
         case 'failed': {
             const { error, ...rest } = start.upload;
-            return { kind: 'failed', error: describeUploadError(t, { ...rest, error: typeof error === 'string' ? error : t(error.key, error.params) }) };
+            return failedAdd(t, { ...rest, error: typeof error === 'string' ? error : t(error.key, error.params) }, typeof error === 'string');
         }
         case 'refused':
-            return isFileRefusal(start.cause) ? refusedLine(t, start.cause) : { kind: 'refused', message: describeError(start.cause, t) };
+            return isFileRefusal(start.cause) ? refusedLine(t, start.cause) : { kind: 'refused', ...refusalFailure(t, start.cause) };
         default:
             return { kind: start.kind, message: describeError(start.cause, t) };
     }
+}
+
+// When the add failed with no reason of ours, `describeUploadError` echoes the PC's sentence as its text; it goes on the detail line instead.
+function failedAdd(t: Translate, input: UploadErrorInput, fromPc: boolean): AddLine {
+    const view = describeUploadError(t, input);
+    if (fromPc && input.error && view.detail === input.error) {
+        return { kind: 'failed', error: { ...view, detail: t('docs.indexFailedDetail') }, detail: input.error };
+    }
+    return { kind: 'failed', error: view };
 }
 
 // The PC's English reason for the first unreadable file goes in `detail`, never inside the translated sentence.
 function folderLine(t: Translate, name: string, result: IndexFolderResponse): AddLine {
     const reason = result.failed > 0 ? result.errors[0]?.split('\n')[0] : undefined;
     return { kind: 'folder', message: describeFolderResult(t, isolateUnit(name), { ...result, errors: [] }), added: result.indexed > 0, detail: reason };
+}
+
+function refusalFailure(t: Translate, cause: unknown): { message: string; detail?: string } {
+    const { text, detail } = describeHttpFailure(cause, t);
+    return { message: text, detail };
 }
 
 // A code this app words is fully translated; the PC's sentence for any other code is shown as a detail line.
@@ -97,9 +111,14 @@ interface AddDocumentsProps {
     // Dev gallery only: the line shown on open, and the text in the path box.
     initialLine?: AddStart;
     initialPath?: string;
+    // The add sheet's state lives in the screen, so its empty state can open it too.
+    menuOpen: boolean;
+    onMenuOpenChange: (open: boolean) => void;
+    // False leaves the Add button to the screen; the sheet and the add line stay here.
+    showButton?: boolean;
 }
 
-export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, initialLine, initialPath }: AddDocumentsProps) {
+export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, initialLine, initialPath, menuOpen, onMenuOpenChange, showButton = true }: AddDocumentsProps) {
     const t = useT();
     const add = useAddDocument();
     const addPath = useAddPcPath();
@@ -107,13 +126,14 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
     const holdForNextChat = useNextChatDocs((s) => s.add);
     const [line, setLine] = useState<AddLine | null>(() => (initialLine ? resolveStart(t, initialLine) : null));
     const [path, setPath] = useState(initialPath ?? '');
+    const [pathOpen, setPathOpen] = useState(false);
     const busy = line?.kind === 'busy';
     const pcOs = preflight.data?.os;
     // The example follows the PC's way of writing paths; darwin is a Mac too.
     const pathExample = pcOs == null ? undefined : phonePathExample(examplePath(/darwin/i.test(pcOs) ? 'Mac' : pcOs));
 
     function attachFailed(filename: string, attachError: Error): AddLine {
-        const error = t.compose((say) => say('docs.attachFailedAfterIndex', { chat: chatName ?? '', error: describeErrorWith(attachError, say) }));
+        const error = plainOr(t, 'docs.attachFailedAfterIndex', { chat: chatName ?? '' }, attachError);
         return { kind: 'failed', error: describeUploadError(t, { filename, error }) };
     }
 
@@ -133,8 +153,9 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
         if (isFileRefusal(err)) return refusedLine(t, err);
         const api = err instanceof GaiaApiError ? err : null;
         const kind = typeof api?.body?.status === 'string' ? api.body.status : null;
-        const error = kind === 'too_large' ? t('docs.tooLargeDetail', { max: String(api?.body?.max_mb) }) : describeError(err, t);
-        return { kind: 'failed', error: describeUploadError(t, { filename, error, status: api?.status, kind }) };
+        const failure = describeHttpFailure(err, t);
+        const error = kind === 'too_large' ? t('docs.tooLargeDetail', { max: String(api?.body?.max_mb) }) : failure.detail ?? failure.text;
+        return failedAdd(t, { filename, error, status: api?.status, kind }, kind !== 'too_large' && !!failure.detail);
     }
 
     async function addOne(file: PickedFile): Promise<AddLine> {
@@ -153,6 +174,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
     async function submitPath() {
         const typed = path.trim();
         if (!typed || busy || !pcChatId) return;
+        setPathOpen(false);
         onStart?.();
         const name = pathName(cleanPastedPath(typed));
         setLine({ kind: 'busy', name });
@@ -196,18 +218,19 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
         setLine(result);
     }
 
+    const sheetActions = [
+        { label: t('mobileApp.docs.add.photos'), icon: ImageIcon, disabled: busy, testID: 'docs-add-photos', onPress: () => void run(pickPhotos) },
+        { label: t('mobileApp.docs.add.files'), icon: FileText, disabled: busy, testID: 'docs-add-file', onPress: () => void run(pickDocuments) },
+        ...(onBrowse && chatId ? [{ label: t('chat.browseFiles'), icon: FolderOpen, disabled: busy, testID: 'docs-browse', onPress: () => onBrowse(chatId) }] : []),
+        ...(pcChatId ? [{ label: t('mobileApp.docs.add.path'), icon: Pencil, disabled: busy, testID: 'docs-add-path', onPress: () => setPathOpen(true) }] : []),
+    ];
+
     return (
         <Stack gap="sm">
-            <Row gap="sm" wrap stack>
-                <Button label={t('docs.addPhotos')} icon={ImageIcon} variant="secondary" disabled={busy} onPress={() => void run(pickPhotos)} />
-                <Button label={t('docs.addFile')} icon={FileText} variant="secondary" disabled={busy} onPress={() => void run(pickDocuments)} />
-            </Row>
-            {onBrowse && chatId ? <Button label={t('chat.browseFiles')} icon={FolderOpen} variant="secondary" full disabled={busy} onPress={() => onBrowse(chatId)} /> : null}
-            {pcChatId ? (
-                <Stack gap="xs">
-                    <Text role="caption" tone="secondary">
-                        {t('docs.pathHint')}
-                    </Text>
+            {showButton ? <AddButton onPress={() => onMenuOpenChange(true)} /> : null}
+            <ActionSheet open={menuOpen} onClose={() => onMenuOpenChange(false)} title={t('mobileApp.docs.add')} actions={sheetActions} />
+            <Sheet open={pathOpen} onClose={() => setPathOpen(false)} title={t('mobileApp.docs.add.path')}>
+                <Stack gap="sm">
                     <Row gap="sm" align="center">
                         <Stack flex={1}>
                             <TextField
@@ -221,13 +244,13 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
                                 testID="docs-path"
                             />
                         </Stack>
-                        <Button label={t('docs.index')} variant="secondary" disabled={!path.trim() || busy} onPress={() => void submitPath()} />
+                        <Button label={t('docs.index')} variant="secondary" disabled={!path.trim() || busy} onPress={() => void submitPath()} testID="docs-path-add" />
                     </Row>
                     <Text role="caption" tone="secondary">
                         {t('docs.pathSubfolders')}
                     </Text>
                 </Stack>
-            ) : null}
+            </Sheet>
             {line?.kind === 'busy' ? (
                 <Stack gap="xs">
                     <Text role="caption" tone="secondary">
@@ -250,9 +273,16 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
                     tone={line.error.icon === 'warning' ? 'warning' : 'danger'}
                     title={line.error.title}
                     message={line.error.detail}
+                    detail={line.detail}
                     onDismiss={() => setLine(null)}
                 />
             ) : null}
         </Stack>
     );
+}
+
+/** The one Add button; the empty state shows the same one under its message. */
+export function AddButton({ onPress, full }: { onPress: () => void; full?: boolean }) {
+    const t = useT();
+    return <Button label={t('mobileApp.docs.add')} icon={Plus} variant="secondary" full={full} testID="docs-add" onPress={onPress} />;
 }

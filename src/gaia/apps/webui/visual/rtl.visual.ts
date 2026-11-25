@@ -3881,6 +3881,7 @@ for (const locale of ['ar', 'en']) {
     if (locale === 'en') test('Mobile access points app users to Phones and tablets (en, dark)', async ({ page }) => {
         const active = { active: true, url: 'https://quiet-otter.ngrok.app', token: 'a1b2c3d4-0000-4000-8000-00000000beef', startedAt: NOW.toISOString(), error: null, reason: null, installCommands: [], device: null };
         await open(page, '', 'en', async (p) => {
+            await withDevices(p, DEVICE_STATES.empty);
             await p.route('**/api/tunnel/start', (route) => route.fulfill({ json: active }));
             await p.route('**/api/tunnel/status', (route) => route.fulfill({ json: active }));
         }, 'dark');
@@ -3979,6 +3980,23 @@ for (const locale of ['ar', 'en']) {
         });
     }
 }
+
+test('Revoke all confirms with a toast above the Settings dialog (en, dark)', async ({ page }) => {
+    await open(page, '', 'en', async (p) => {
+        await withSettingsPanes(p);
+        await p.route(`**/api/chat/permissions/${ANSWER_SESSION}/grants`, (route) =>
+            route.fulfill({ json: { session_id: ANSWER_SESSION, mode: 'full_access', grants: [] } }));
+    }, 'dark');
+    await page.getByRole('button', { name: /Settings/ }).first().click();
+    await page.getByRole('dialog').locator('[data-section="permissions"]').click();
+    await expect(page.locator('.settings-pane-title')).toBeVisible();
+    await page.locator('.permission-chat').first().getByRole('button', { name: 'Revoke all in this chat' }).click();
+    const toast = page.locator('.toast');
+    await expect(toast).toHaveText("Removed this chat's extra permissions.");
+    const box = await toast.boundingBox();
+    expect(box && box.y >= 0 && box.y + box.height <= page.viewportSize()!.height).toBe(true);
+    await shot(page, 'revoke-all-toast-en-dark');
+});
 
 // Opening and switching ease in on purpose; with reduced motion asked for, nothing moves.
 test.describe('arrivals ease in (en)', () => {
