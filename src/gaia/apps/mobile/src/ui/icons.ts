@@ -63,6 +63,7 @@ export {
   Map,
   Menu,
   MessageSquare,
+  Mic,
   Minus,
   Monitor,
   PanelRight,
