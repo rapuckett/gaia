@@ -107,6 +107,8 @@ import type {
     SpeechModel,
     ImageSettings,
     SpeechSettings,
+    VoiceSettings,
+    VoiceStatus,
     FeaturedLibraries,
     LinkAddResult,
     LinkPreview,
@@ -355,6 +357,12 @@ export interface FakeClientData {
     speechModel?: SpeechModel;
     /** Thrown by speak. */
     speechError?: Error;
+    /** What getVoiceStatus answers, whatever the language. */
+    voiceStatus?: VoiceStatus;
+    /** What getVoiceSettings answers; updateVoiceSettings changes it. */
+    voiceSettings?: VoiceSettings;
+    /** Thrown by downloadVoiceModel. */
+    voiceDownloadError?: Error;
     /** What listGoals answers; approve, reject, cancel and delete change it. */
     goals?: Goal[] | Error;
     /** What getGoalStoreHealth answers. */
@@ -458,7 +466,9 @@ export type GoalCall =
 export interface FakeGaiaClient extends GaiaClient {
     /** Each goal create, approve, reject, cancel and delete, in order. */
     readonly goalCalls: GoalCall[];
-    readonly sent: { sessionId: string; message: string }[];
+    readonly sent: { sessionId: string; message: string; replyStyle?: 'voice' }[];
+    /** The model ids downloadVoiceModel was asked for, in order. */
+    readonly voiceDownloads: string[];
     readonly created: CreateSessionRequest[];
     readonly cancelled: string[];
     readonly deleted: { sessionId: string; messageId: number }[];
@@ -605,6 +615,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const replies = data.replies ?? [{ type: 'done' } as StreamEvent];
     const running = data.running ?? {};
     const sent: FakeGaiaClient['sent'] = [];
+    const voiceDownloads: string[] = [];
     const created: CreateSessionRequest[] = [];
     const cancelled: string[] = [];
     const deleted: FakeGaiaClient['deleted'] = [];
@@ -802,6 +813,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
 
     return {
         sent,
+        voiceDownloads,
         created,
         cancelled,
         deleted,
@@ -1289,8 +1301,8 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             if (!data.resources) throw new GaiaApiError(503, 'This fake client was given no resource usage.');
             return data.resources;
         },
-        async *sendMessage(sessionId, message) {
-            sent.push({ sessionId, message });
+        async *sendMessage(sessionId, message, options) {
+            sent.push({ sessionId, message, ...(options?.replyStyle ? { replyStyle: options.replyStyle } : {}) });
             yield* typeof replies === 'function' ? replies(message) : replies;
         },
         async *attachToRun(sessionId) {
@@ -1718,6 +1730,26 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             if (!data.speechSettings) throw new GaiaApiError(503, 'This fake client was given no speech settings.');
             data.speechSettings = { ...data.speechSettings, ...change };
             return data.speechSettings;
+        },
+        async getVoiceStatus() {
+            if (!data.voiceStatus) throw new GaiaApiError(503, 'This fake client was given no voice status.');
+            return data.voiceStatus;
+        },
+        async getVoiceSettings() {
+            if (!data.voiceSettings) throw new GaiaApiError(503, 'This fake client was given no voice settings.');
+            return data.voiceSettings;
+        },
+        async updateVoiceSettings(change) {
+            if (!data.voiceSettings) throw new GaiaApiError(503, 'This fake client was given no voice settings.');
+            const { language, ...rest } = change;
+            const kept = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== null && v !== undefined));
+            data.voiceSettings = { ...data.voiceSettings, ...kept, ...(language !== undefined ? { language: language || null } : {}) };
+            return data.voiceSettings;
+        },
+        async downloadVoiceModel(model) {
+            voiceDownloads.push(model);
+            if (data.voiceDownloadError) throw data.voiceDownloadError;
+            return { model, downloaded: true };
         },
         async getSpeechModel() {
             return data.speechModel ?? { downloaded: true, size_gb: null };
