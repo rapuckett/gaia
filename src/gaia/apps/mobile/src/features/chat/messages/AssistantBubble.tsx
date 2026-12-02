@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { leadLine } from '@webui/voice/spoken';
 import { finalGlyph, replyMood } from '@webui/utils/gaiaEyes';
 import { ranChangingTool } from '@webui/utils/changingTool.core';
 import { isAuthRequiredMessage } from '@webui/utils/connectorRetry.core';
@@ -10,10 +11,11 @@ import { SERVER_CANCELLED_TEXT, splitCutOff } from '@webui/utils/turnEnding.core
 
 import type { Message } from '@/api/client.types';
 import { useMemo } from 'react';
+import { View } from 'react-native';
 
 import { useSpeechSettings } from '@/data';
 import { useT } from '@/i18n/useT';
-import { IconButton, Pressable, Row, Stack } from '@/ui';
+import { IconButton, Pressable, Row, Stack, Text } from '@/ui';
 import { Check, Copy, Ellipsis, RotateCcw, Square, Volume2 } from '@/ui/icons';
 import { ReadAloudButton, ReadAloudErrorNotice, ReadAloudNote, useReadAloud } from '@/features/audio/ReadAloud';
 import { readAloudId } from '@/features/audio/useChatReadAloud';
@@ -53,6 +55,9 @@ export interface AssistantBubbleProps {
     fixShownBelow?: boolean;
 }
 
+// The PC's .msg-spoken-lead: 6 px between the spoken summary and the answer.
+const SPOKEN_LEAD_GAP = { height: 6 };
+
 // A reply with links stays walkable by element; plain prose reads as one block with its actions.
 const hasLinks = (text: string) => /\]\(|https?:|`|\[/.test(text);
 
@@ -61,6 +66,7 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
     const cutOff = streaming ? null : splitCutOff(message.content);
     const cancelled = message.content.trim() === SERVER_CANCELLED_TEXT;
     const text = cancelled ? '' : withoutSpokenTags(cutOff ? cutOff.body : message.content);
+    const parts = cancelled ? { lead: '', body: '' } : leadLine(cutOff ? cutOff.body : message.content);
     const activity = useMemo(() => savedActivity(message), [message]);
     const cards = message.cards ?? cardsFromSteps(message.agentSteps);
     const summaryFiles = turnSummaryOf(message)?.files;
@@ -92,7 +98,19 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
             minSize={0}
             {...(cancelled ? {} : actions.a11y)}
         >
-            {text && !(!streaming && showsFailedLead(message, fixShownBelow)) ? <Markdown text={text} streaming={streaming} /> : null}
+            {text && !(!streaming && showsFailedLead(message, fixShownBelow)) ? (
+                parts.lead ? (
+                    <Stack>
+                        <Text role="prose" weight="semibold" dir="auto" testID="spoken-lead">
+                            {parts.lead}
+                        </Text>
+                        <View style={SPOKEN_LEAD_GAP} />
+                        {parts.body.trim() ? <Markdown text={parts.body} streaming={streaming} /> : null}
+                    </Stack>
+                ) : (
+                    <Markdown text={text} streaming={streaming} />
+                )
+            ) : null}
         </Pressable>
     );
     // Every failed turn reads the same: steps, the cause, the turn's text, Details, then the buttons.
