@@ -2,8 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 import type { Locale, Messages } from '../types';
+import { enMessages } from './en';
 
+// Strings this locale has no translation for yet read in English.
 const messages: Messages = {
+    ...enMessages,
     'sidebar.label': 'Chats',
     'sidebar.expand': 'Expandir barra lateral',
     'sidebar.collapse': 'Contraer barra lateral',

@@ -29,7 +29,7 @@ import { requestErrorParam } from '../utils/requestErrors';
 import { log } from '../utils/logger';
 import { plainAnswerText } from '../utils/plainText';
 import { AnswerStats } from './AnswerStats';
-import { dropErrorsEchoedInAnswer, isErrorContent, namesAgentLog } from '../utils/answerErrors.core';
+import { dropErrorsEchoedInAnswer, isErrorContent, isModelFailure, namesAgentLog } from '../utils/answerErrors.core';
 import { SERVER_CANCELLED_TEXT, formatCutOffTools, splitCutOff, turnEnding } from '../utils/turnEnding.core';
 
 export { dropErrorsEchoedInAnswer, isErrorContent, splitCutOff, turnEnding };

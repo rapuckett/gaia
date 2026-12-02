@@ -325,7 +325,7 @@ export function ModelMenu({ open, onClose, turnRunning, queued, onQueue, switchE
     const cloudGroup = (p: ProviderRow) => <CloudGroup key={p.id} provider={p} open={open} row={row} />;
 
     return (
-        <Sheet open={open} onClose={onClose} title={t('modelMenu.label')} footer={<Button variant="secondary" full label={t('modelMenu.cancel')} onPress={onClose} />}>
+        <Sheet open={open} onClose={onClose} title={t('mobileApp.modelMenu.label')} footer={<Button variant="secondary" full label={t('modelMenu.cancel')} onPress={onClose} />}>
             <Stack gap="sm">
                 {queued ? (
                     <Text role="caption" tone="secondary" testID="model-menu-queued">
@@ -353,7 +353,7 @@ export function ModelMenu({ open, onClose, turnRunning, queued, onQueue, switchE
                     </Row>
                 ) : null}
                 {local.isError ? <Notice tone="danger" message={describeHttpFailure(local.error, t).text} detail={describeHttpFailure(local.error, t).detail} /> : null}
-                <View accessibilityRole="list" accessibilityLabel={t('modelMenu.models')}>
+                <View accessibilityRole="list" accessibilityLabel={t('mobileApp.modelMenu.models')}>
                 <Stack gap="sm">
                 {inUse ? cloudGroup(inUse) : null}
                 {localModels.length > 0 ? (
@@ -401,8 +401,8 @@ export function ModelMenu({ open, onClose, turnRunning, queued, onQueue, switchE
                 {unavailable > 0 ? (
                     <ListRow title={t.plural('modelMenu.unavailable', unavailable)} onPress={() => toSettings()} testID="model-menu-unavailable" />
                 ) : null}
-                <ListRow title={t('modelMenu.addFromLink')} subtitle={t('modelMenu.addFromLinkNote')} subtitleLines={3} onPress={() => toSettings()} testID="model-menu-link" />
-                <ListRow title={t('modelMenu.providers')} onPress={() => toSettings()} testID="model-menu-providers" />
+                <ListRow title={t('mobileApp.modelMenu.addFromLink')} subtitle={t('mobileApp.modelMenu.addFromLinkNote')} subtitleLines={3} onPress={() => toSettings()} testID="model-menu-link" />
+                <ListRow title={t('mobileApp.modelMenu.providers')} onPress={() => toSettings()} testID="model-menu-providers" />
             </Stack>
         </Sheet>
     );

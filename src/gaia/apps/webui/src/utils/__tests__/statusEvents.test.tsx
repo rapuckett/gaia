@@ -9,7 +9,6 @@ import { AgentActivity } from '../../components/AgentActivity';
 import { stripIsolates } from '../../i18n/registry';
 import { useChatStore } from '../../stores/chatStore';
 import type { StreamEvent } from '../../types';
-import { stripIsolates } from '../../i18n/registry';
 import { applyStatusEvent, selectToolStatus } from '../statusEvents';
 
 vi.mock('../../services/api');

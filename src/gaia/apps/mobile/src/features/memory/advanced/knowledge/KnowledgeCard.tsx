@@ -13,8 +13,8 @@ import { ContentText } from '../../ContentText';
 /** One memory as a card: what kind, the whole text (wrapped, never cut), and where and when. Tapping opens its detail. */
 export function KnowledgeCard({ item, onOpen }: { item: KnowledgeEntry; onOpen: (item: KnowledgeEntry) => void }) {
     const t = useT();
-    const label = categoryLabel(item.category, item.source, t, true);
-    const full = categoryLabel(item.category, item.source, t, false);
+    const label = categoryLabel(item.category, item.source ?? undefined, t, true);
+    const full = categoryLabel(item.category, item.source ?? undefined, t, false);
     const text = item.sensitive ? t('mem.about.sensitiveMemory') : item.content;
     const superseded = !!item.superseded_by;
 

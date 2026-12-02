@@ -171,7 +171,7 @@ export function SetupScreen({ onReady, onClose, renderStep, initialViewing }: Se
                     ) : (
                         <Stack gap="sm">
                             <Text role="title" weight="semibold" accessibilityRole="header">{t(STAGE_LABELS[shown])}</Text>
-                            <Text tone="secondary">{t('setup.lede.start')}</Text>
+                            <Text tone="secondary">{t('mobileApp.setup.ledeStart')}</Text>
                         </Stack>
                     )}
 
