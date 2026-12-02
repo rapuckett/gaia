@@ -13,11 +13,12 @@ export const imageKeys = {
 };
 
 /** The image model, size and steps; the terminal app shares them, so each screen re-reads them on mount. */
-export function useImageSettings() {
+/** `skip` leaves the read alone, for Fast and light, which never uses these settings. */
+export function useImageSettings(skip = false) {
     const client = useGaiaClient();
     return useQuery<ImageSettings>({
         queryKey: imageKeys.settings,
-        enabled: client !== null,
+        enabled: client !== null && !skip,
         queryFn: ({ signal }) => requireClient(client).getImageSettings({ signal }),
     });
 }
