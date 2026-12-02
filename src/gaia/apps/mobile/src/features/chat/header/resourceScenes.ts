@@ -64,7 +64,7 @@ export const RESOURCE_SCENES: Record<string, ResourceScene> = {
     chooser: { usage: USAGE, turns: LOCAL, choices: { ...EVERY, off: ['network'], shown: ALL_KINDS.filter((k) => k !== 'cost' && k !== 'network') }, initial: { chooser: true } },
     cloud: { usage: USAGE, turns: CLOUD, choices: EVERY },
     hint: { usage: USAGE, turns: LOCAL, choices: { shown: [...HARDWARE_KINDS, 'speed'], hint: 'showing' } },
-    'none-shown': { usage: USAGE, turns: LOCAL, choices: { shown: [], auto: false, hint: 'seen', hintSeen: true } },
+    'none-shown': { usage: USAGE, turns: LOCAL, choices: { shown: [], off: [...ALL_KINDS], auto: false, hint: 'seen', hintSeen: true } },
     'no-gpu-power': {
         usage: { ...USAGE, devices: [], devices_error: 'GPU counters need Windows 11.', npus_error: 'No NPU driver found.', power: null, power_error: 'Power meters need administrator rights.', temperature: null },
         turns: LOCAL,

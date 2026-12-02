@@ -30,7 +30,11 @@ export const useResourceChoices = create<core.Choices & Actions>((set, get) => {
     };
     return {
         ...core.initialChoices(),
-        showHardware: () => apply(core.showHardware(get())),
+        // A chat opening the strip again must not drop the note about a stat hidden a moment ago.
+        showHardware: () => {
+            const { shown } = core.showHardware(get());
+            if (shown) set({ shown });
+        },
         reveal: (kinds, visible) => apply(core.reveal(get(), kinds, visible)),
         close: (kind) => apply(core.close(get(), kind)),
         undoClose: () => apply(core.undoClose(get())),

@@ -28,7 +28,7 @@ function ResourceStripView({ found }: { found: ResourceScene }) {
                 <UIProvider>
                     <ScreenBannerProvider banner={null}>
                         <Screen scroll>
-                            <ResourceStrip onClose={noop} initial={found.initial} />
+                            <ResourceStrip sessionId="chat-1" onClose={noop} initial={found.initial} />
                         </Screen>
                     </ScreenBannerProvider>
                 </UIProvider>

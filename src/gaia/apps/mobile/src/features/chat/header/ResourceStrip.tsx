@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+import { isolate } from '@webui/i18n/registry';
 import { KIND_TEXT, tileVisible, type TileKind } from '@webui/utils/resourceChoices.core';
 import {
     activeHardware,
@@ -17,7 +18,7 @@ import {
 import { useChatPerformance, useResourceUsage } from '@/data';
 import { IDLE_TURN, useChatStreamStore } from '@/state/chatStreams';
 import { useT } from '@/i18n/useT';
-import { Card, IconButton, Ltr, Notice, Pressable, Row, ScrollFade, SmallButton, Stack, Text, useTheme } from '@/ui';
+import { Card, IconButton, Notice, Pressable, Row, ScrollFade, SmallButton, Stack, Text, useTheme } from '@/ui';
 import { SlidersHorizontal, X } from '@/ui/icons';
 
 import { ResourceChooser } from './ResourceChooser';
@@ -158,8 +159,16 @@ function TileButton({ tile, onPress }: { tile: Tile; onPress: () => void }) {
                     {tile.label}
                 </Text>
                 <Row gap="xs" align="center">
-                    {tile.value ? <Ltr>{tile.value}</Ltr> : null}
-                    {tile.detail ? <Ltr>{tile.detail}</Ltr> : null}
+                    {tile.value ? (
+                        <Text role="label" weight="semibold" tone={tile.warn ? 'danger' : 'primary'}>
+                            {isolate(tile.value, 'ltr')}
+                        </Text>
+                    ) : null}
+                    {tile.detail ? (
+                        <Text role="caption" tone={tile.warn ? 'danger' : 'muted'}>
+                            {isolate(tile.detail, 'ltr')}
+                        </Text>
+                    ) : null}
                 </Row>
             </Stack>
         </Pressable>
