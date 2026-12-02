@@ -17,7 +17,7 @@ import type { SectionId } from './sections';
 
 /** A settings pane on a fake PC: which section, and the anchor it opens on. */
 export interface SettingsScene {
-    section: Extract<SectionId, 'advanced' | 'automations' | 'general' | 'images' | 'memory' | 'messaging' | 'model' | 'permissions' | 'privacy' | 'setup' | 'skills' | 'voice'>;
+    section: Extract<SectionId, 'advanced' | 'automations' | 'developer' | 'general' | 'images' | 'memory' | 'messaging' | 'model' | 'permissions' | 'privacy' | 'setup' | 'skills' | 'voice'>;
     target?: string;
     gpuMemory: GpuMemoryStatus | Error;
     status?: FakeClientData['status'];
@@ -299,6 +299,9 @@ const SETTINGS: Settings = {
 };
 const advanced = (settings: Partial<Settings>, mcp?: MCPServerStatus[]): SettingsScene => ({
     section: 'advanced', gpuMemory: GPU, data: { settings: { ...SETTINGS, ...settings }, ...(mcp ? { mcpServers: mcp } : {}) },
+});
+const developer = (settings: Partial<Settings>, mcp?: MCPServerStatus[]): SettingsScene => ({
+    section: 'developer', gpuMemory: GPU, data: { settings: { ...SETTINGS, ...settings }, ...(mcp ? { mcpServers: mcp } : {}) },
 });
 const MCP_OK: MCPServerStatus[] = [
     { name: 'filesystem', connected: true, tool_count: 1, error: null },
@@ -618,12 +621,19 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-ADV-24: an ID over 256 characters is refused in the app's language, and Save is off.
     'adv-custom-invalid': { ...advanced({ custom_model: `user.${'long-model-name-'.repeat(20)}GGUF` }), target: 'custom-model' },
     'adv-custom-pc-only': { section: 'advanced', gpuMemory: GPU, data: { settings: SETTINGS }, override: { getSettings: refused } },
-    // SET-ADV-21: Dynamic tools, closed until tapped (`#tap=advanced-dynamic-toggle`): on, and locked by GAIA_DYNAMIC_TOOLS.
-    'adv-dynamic-on': advanced({ dynamic_tools: true }),
-    'adv-dynamic-locked': advanced({ dynamic_tools: true, dynamic_tools_locked: true }),
-    // SET-ADV-22: MCP servers: open when one failed, and closed until tapped when all connected (`#tap=advanced-mcp-toggle`).
-    'adv-mcp-failed': advanced({}, MCP_FAILED),
-    'adv-mcp-ok': advanced({}, MCP_OK),
+    // SET-ADV-21, 22 moved to Developer (SET-DEV-01): Dynamic tools (writable) and MCP servers (open when one failed).
+    'dev-dynamic-on': developer({ dynamic_tools: true }),
+    'dev-dynamic-locked': developer({ dynamic_tools: true, dynamic_tools_locked: true }),
+    'dev-mcp-failed': developer({}, MCP_FAILED),
+    'dev-mcp-ok': developer({}, MCP_OK),
+    // SET-DEV-01: developer mode is read-only here: off, running, blocked by the model, no model, Fast and light, and locked by GAIA_DEVELOPER_MODE.
+    'dev-off': developer({}),
+    'dev-running': developer({ developer_mode: true, developer_coder_models: ['Qwen3.6-35B-A3B-GGUF'], developer_coder_model: 'Qwen3.6-35B-A3B-GGUF', developer_coder_claude_code_installed: true }),
+    'dev-blocked-model': developer({ developer_mode: true, developer_mode_blocked_by: 'model', developer_mode_chat_model: 'Gemma-4-E4B-it-GGUF' }),
+    'dev-blocked-no-model': developer({ developer_mode: true, developer_mode_blocked_by: 'model' }),
+    'dev-blocked-harness': developer({ developer_mode: true, developer_mode_blocked_by: 'harness' }),
+    'dev-locked': developer({ developer_mode: true, developer_mode_locked: true, feature_tier: 'compact', feature_tier_locked: true }),
+    'dev-claude-gone': developer({ developer_mode: true, developer_coder: 'claude-code' }),
 
     // SET-ADV-06, 07: the status card's model actions: not downloaded (Download), another model loaded or a window too small (Load model).
     'adv-not-downloaded': running({ model_loaded: null, model_downloaded: false }),

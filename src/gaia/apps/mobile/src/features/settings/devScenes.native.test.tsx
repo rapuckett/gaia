@@ -178,14 +178,27 @@ describeNative('/dev/settings', () => {
         ['adv-custom-unlisted', 'advanced-custom-toggle', /the model server doesn.t list/],
         ['adv-custom-unchecked', 'advanced-custom-toggle', /couldn.t check this ID/],
         ['adv-custom-pc-only', 'advanced-custom-toggle', 'Change this on the PC running GAIA.'],
-        ['adv-dynamic-on', 'advanced-dynamic-toggle', /Start each chat with GAIA.s most-used tools/],
-        ['adv-dynamic-locked', 'advanced-dynamic-toggle', /Controlled by GAIA_DYNAMIC_TOOLS/],
-        ['adv-mcp-failed', null, 'Failed'],
-        ['adv-mcp-ok', 'advanced-mcp-toggle', /12.* tools/],
     ])('%s shows its key text once opened', async (name, toggle, text) => {
         mockState = name;
         await mount();
         if (toggle) await fireEvent.press(await screen.findByTestId(toggle, { includeHiddenElements: true }));
+        expect((await screen.findAllByText(text, { includeHiddenElements: true })).length).toBeGreaterThan(0);
+    });
+
+    it.each([
+        ['dev-dynamic-on', /Start each chat with GAIA.s most-used tools/],
+        ['dev-dynamic-locked', /Controlled by GAIA_DYNAMIC_TOOLS/],
+        ['dev-mcp-failed', 'Failed'],
+        ['dev-mcp-ok', /12.* tools/],
+        ['dev-off', 'Developer mode'],
+        ['dev-running', /On. New chats can work on GAIA.s code/],
+        ['dev-blocked-model', 'Choose a chat model'],
+        ['dev-blocked-harness', 'Choose an agent'],
+        ['dev-locked', /Controlled by GAIA_DEVELOPER_MODE/],
+        ['dev-claude-gone', /Claude Code is chosen but isn.t installed/],
+    ])('%s shows its key text', async (name, text) => {
+        mockState = name;
+        await mount();
         expect((await screen.findAllByText(text, { includeHiddenElements: true })).length).toBeGreaterThan(0);
     });
 
