@@ -3,7 +3,7 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Linking } from 'react-native';
 
 import { agentEventToStep } from '@webui/utils/streamSteps.core';
@@ -18,18 +18,11 @@ import { useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { ChatPrompts } from '../chat/ChatPrompts';
 import { PermissionPrompt } from '../chat/permission/PermissionPrompt';
 import { usePermissionPrompt } from '../chat/permission/usePermissionPrompt';
+import { useMicAccess, type MicAccess } from './useMicAccess';
 import { createVoiceLoop, feedTap, type VoiceHost } from './voiceLoop';
 import type { GaiaVoiceNative } from './voiceNative';
 import { VoiceScreen } from './VoiceScreen';
 
-/** `useMicAccess`'s shape: the explainer, the system prompt and the denied card, in that order. */
-export interface MicGate {
-    /** `granted`, or `dismissed` (Not now) / `denied` (refused at the prompt; the explainer comes again next time). */
-    ask(): Promise<'granted' | 'dismissed' | 'denied'>;
-    /** The explainer or the denied card, shown in place of voice mode, or null. */
-    element: ReactNode;
-}
-export type UseMicGate = () => MicGate;
 
 const AWAKE_TAG = 'gaia-voice';
 
@@ -57,7 +50,8 @@ function keepAwake(on: boolean): void {
 export interface VoiceModeProps {
     chatId: string;
     engine: GaiaVoiceNative;
-    useMic: UseMicGate;
+    /** The microphone gate: the explainer, the system prompt, or the denied card first. */
+    useMic?: () => MicAccess;
     onClose(): void;
     /** Close, and put the cursor in the message box. */
     onBackToChat(): void;
@@ -66,7 +60,7 @@ export interface VoiceModeProps {
 }
 
 /** Voice mode over its chat: the mic gate first, then the loop on the native engine, drawn by VoiceScreen. */
-export function VoiceMode({ chatId, engine, useMic, onClose, onBackToChat, onPair }: VoiceModeProps) {
+export function VoiceMode({ chatId, engine, useMic = useMicAccess, onClose, onBackToChat, onPair }: VoiceModeProps) {
     const t = useT();
     const lang = useLocaleCode();
     const client = useGaiaClient();

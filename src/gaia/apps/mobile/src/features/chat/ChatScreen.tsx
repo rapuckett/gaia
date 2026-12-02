@@ -24,6 +24,7 @@ import { FileScope } from '@/features/files';
 import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
 import { ErrorState, Notice, Screen, Stack } from '@/ui';
+import { VoiceModal, voiceModeAvailable } from '@/features/voice/VoiceModal';
 
 import { useAnswerComparison } from './compare/useAnswerComparison';
 import { ChatPrompts } from './ChatPrompts';
@@ -63,6 +64,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
     const stopped = useRef(false);
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(null);
     const [panelOpen, setPanelOpen] = useState(false);
+    const [voiceOpen, setVoiceOpen] = useState(false);
     const showEnvironment = () => setPanelOpen(true);
     const busy = stream.status !== 'idle';
     // A comparison waiting on its model holds new messages like a running reply does.
@@ -259,6 +261,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                         answering={!!question}
                         placeholder={placeholder}
                         disabledReason={disabledReason}
+                        onVoice={voiceModeAvailable && !retiredAgent ? () => setVoiceOpen(true) : undefined}
                         rightControls={
                             <>
                                 <SpendMeter sessionId={sessionId} busy={busy} />
@@ -300,6 +303,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
             )}
             <SessionPanel sessionId={sessionId} open={panelOpen} onClose={() => setPanelOpen(false)} />
             <DocumentViewHost sessionId={sessionId} />
+            <VoiceModal chatId={sessionId} open={voiceOpen} onClose={() => setVoiceOpen(false)} />
         </Screen>
         </FileScope>
     );
