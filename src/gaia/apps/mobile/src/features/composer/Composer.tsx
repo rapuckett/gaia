@@ -10,7 +10,7 @@ import { pickSkillCommand } from '@webui/utils/skillCommands.core';
 
 import { plainFailure, useT } from '@/i18n/useT';
 import { IconButton, Notice, Row, Stack, Surface, TextField } from '@/ui';
-import { ArrowUp, Square } from '@/ui/icons';
+import { ArrowUp, AudioLines, Square } from '@/ui/icons';
 import { INPUT_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 
 import { AttachButton } from './AttachButton';
@@ -50,6 +50,8 @@ export interface ComposerProps {
     prepare?(text: string): Promise<void> | null;
     leftControls?: ReactNode;
     rightControls?: ReactNode;
+    /** Opens voice mode; its button takes Send's place while the box is empty. */
+    onVoice?(): void;
 }
 
 // About the web box's 240 px cap at the body text size.
@@ -73,6 +75,7 @@ export function Composer({
     answering = false,
     disabledReason,
     starting = false,
+    onVoice,
     attachments,
     attachMenu,
     inputRef,
@@ -175,6 +178,7 @@ export function Composer({
 
     // While a reply runs, an empty draft has nothing to queue, so Stop stands alone; a waiting question keeps Send.
     const showSend = !running || hasContent || !!answering;
+    const showVoice = !!onVoice && showSend && !running && !hasContent && !answering && !disabledReason && !starting;
     const sendLabel = answering ? t('composer.sendAnswer') : running && message ? t('composer.queue') : t('composer.send');
     const spoken = disabledReason ?? placeholderText ?? (running ? t('composer.queueNext') : t('composer.placeholder'));
     // A placeholder can't draw the muted English half, so it shows the Arabic alone; screen readers get both.
@@ -236,7 +240,9 @@ export function Composer({
                                     testID="composer-stop"
                                 />
                             ) : null}
-                            {showSend ? (
+                            {showVoice ? (
+                                <IconButton variant="primary" icon={AudioLines} label={t('voice.open')} onPress={onVoice} testID="composer-voice" />
+                            ) : showSend ? (
                                 <IconButton
                                     variant="primary"
                                     icon={ArrowUp}

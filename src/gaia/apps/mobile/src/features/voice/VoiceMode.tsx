@@ -23,13 +23,13 @@ import type { GaiaVoiceNative } from './voiceNative';
 import { VoiceScreen } from './VoiceScreen';
 
 /** `useMicAccess`'s shape: the explainer, the system prompt and the denied card, in that order. */
-export type MicOutcome = 'granted' | 'dismissed' | 'denied' | 'blocked';
 export interface MicGate {
-    ask(): Promise<MicOutcome>;
+    /** `granted`, or `dismissed` (Not now) / `denied` (refused at the prompt; the explainer comes again next time). */
+    ask(): Promise<'granted' | 'dismissed' | 'denied'>;
     /** The explainer or the denied card, shown in place of voice mode, or null. */
     element: ReactNode;
 }
-export type UseMicGate = (options: { onGranted?: () => void }) => MicGate;
+export type UseMicGate = () => MicGate;
 
 const AWAKE_TAG = 'gaia-voice';
 
@@ -78,7 +78,7 @@ export function VoiceMode({ chatId, engine, useMic, onClose, onBackToChat, onPai
     const question = useChatStreamStore((s) => s.turns[chatId]?.pendingQuestion ?? null);
     const chatStatus = useChatStreamStore((s) => s.turns[chatId]?.status ?? 'idle');
     const [granted, setGranted] = useState(false);
-    const mic = useMic({ onGranted: () => setGranted(true) });
+    const mic = useMic();
     const askRef = useRef(mic.ask);
     askRef.current = mic.ask;
     const settingsTrip = useRef(false);
@@ -154,7 +154,7 @@ export function VoiceMode({ chatId, engine, useMic, onClose, onBackToChat, onPai
             (outcome) => {
                 if (cancelled) return;
                 if (outcome === 'granted') setGranted(true);
-                else if (outcome !== 'blocked') onClose();
+                else onClose();
             },
             (err: unknown) => {
                 console.warn("[voice] couldn't ask for the microphone", err);
