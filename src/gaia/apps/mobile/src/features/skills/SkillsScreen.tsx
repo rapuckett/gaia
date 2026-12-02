@@ -159,7 +159,7 @@ function SkillRow({ skill, onTry, onRemove }: { skill: SkillInfo; onTry: () => v
                             ) : null}
                             {skill.source === 'user' ? (
                                 <ChipButton
-                                    variant="plain"
+                                    variant="danger"
                                     label={t.bare('settings.skills.remove')}
                                     accessibilityLabel={t('settings.skills.removeAria', { name: skill.name })}
                                     onPress={onRemove}
