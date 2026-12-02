@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { useGoalStats } from '@/data';
-import { useDirection, useT } from '@/i18n/useT';
-import { Badge, Divider, HScroll, Icon, Pressable, Row, Stack, Text, type Tone } from '@/ui';
+import { useT } from '@/i18n/useT';
+import { Badge, Divider, Icon, Pressable, Row, ScrollFade, Stack, Text, type Tone } from '@/ui';
 import { Brain, Sparkles, Target, User, type LucideIcon } from '@/ui/icons';
 
 import { MEMORY_TABS, type MemoryTabKey } from './tabs';
@@ -13,11 +13,10 @@ const TAB_ICONS: Record<MemoryTabKey, LucideIcon> = { about: User, goals: Target
 /** The desktop's underlined tab strip; it scrolls sideways when the labels don't fit, and a segmented control would fall back to a list. */
 export function MemoryTabs({ value, onChange }: { value: MemoryTabKey; onChange: (key: MemoryTabKey) => void }) {
     const t = useT();
-    const dir = useDirection();
     const pending = useGoalStats().data?.goals['pending_approval'] ?? 0;
     return (
         <Stack gap="none">
-            <HScroll dir={dir} testID="memory-tabs">
+            <ScrollFade showsHorizontalScrollIndicator={false} nestedScrollEnabled testID="memory-tabs">
                 <Stack paddingX="gutter" accessibilityRole="tablist" testID="memory-tablist">
                     <Row>
                         {MEMORY_TABS.map((tab) => {
@@ -49,7 +48,7 @@ export function MemoryTabs({ value, onChange }: { value: MemoryTabKey; onChange:
                         })}
                     </Row>
                 </Stack>
-            </HScroll>
+            </ScrollFade>
             <Divider />
         </Stack>
     );
