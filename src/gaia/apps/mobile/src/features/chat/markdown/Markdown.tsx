@@ -30,6 +30,8 @@ export interface MarkdownProps {
     /** 'formatting' is for agent-supplied text: no links, images, headings, citations or path links. */
     variant?: 'answer' | 'formatting';
     streaming?: boolean;
+    /** The text is a document's file: lines it wrapped at its margin join, as in the web document pane. */
+    file?: boolean;
     documents?: LibraryDoc[];
     /** Library notices the server sent with the answer, shown under it. */
     notes?: string[];
@@ -234,7 +236,7 @@ function useOpenCitation(sessionId: string | null): (doc: LibraryDoc, page?: num
 }
 
 /** An assistant answer as native Markdown: the same parser and rules as the web UI's answer. */
-export function Markdown({ text, variant = 'answer', streaming: streamingProp = false, documents = NO_DOCS as LibraryDoc[], notes, onOpenCitation }: MarkdownProps) {
+export function Markdown({ text, variant = 'answer', streaming: streamingProp = false, file = false, documents = NO_DOCS as LibraryDoc[], notes, onOpenCitation }: MarkdownProps) {
     const formatting = variant === 'formatting';
     // The formatting variant ignores streaming, documents, notes and onOpenCitation.
     const streaming = streamingProp && !formatting;
@@ -243,7 +245,7 @@ export function Markdown({ text, variant = 'answer', streaming: streamingProp = 
     const openCitation = useOpenCitation(sessionId);
     const uiDir = useDirection();
     const shown = useThrottledText(text, streaming, STREAM_PARSE_MS);
-    const tree = useMemo(() => (formatting ? parseFormatting(shown) : parseAnswer(shown, streaming)), [shown, streaming, formatting]);
+    const tree = useMemo(() => (formatting ? parseFormatting(shown) : parseAnswer(shown, streaming, true, file)), [shown, streaming, formatting, file]);
     const index = useMemo(() => buildCitationIndex(formatting ? NO_DOCS : documents), [documents, formatting]);
     const needsMath = useMemo(() => hasMath(tree), [tree]);
     const renderer = mathRenderer(needsMath);

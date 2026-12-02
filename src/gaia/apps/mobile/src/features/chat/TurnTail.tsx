@@ -15,6 +15,7 @@ import { RotateCcw } from '@/ui/icons';
 import { ActivityTimeline } from './activity/ActivityTimeline';
 import { endRunningSteps, stepsFromEvents } from './activity/stepsFromEvents';
 import { AnswerCards } from './cards/RenderCard';
+import { LiveDocumentCards } from './documents/DocumentCards';
 import { chatErrorInfo, isModelServerDown } from './chatErrors';
 import { StoppedNote } from './EndingNotes';
 import { LibraryNotices, libraryNoticesFromEvents } from './LibraryNotices';
@@ -34,10 +35,12 @@ export interface TurnTailProps {
     onContinue(): void;
     /** When the turn ended, for the time a cut-off step stops at; defaults to when the turn was seen to end. */
     endedAt?: number;
+    /** The chat, so the documents the turn writes show as cards that open them. */
+    sessionId?: string;
 }
 
 /** The running or just-ended turn, under the saved messages. */
-export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onContinue, endedAt }: TurnTailProps) {
+export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onContinue, endedAt, sessionId }: TurnTailProps) {
     const t = useT();
     const [stoppedAt, setStoppedAt] = useState<number | null>(null);
     // Set once when the turn is first seen ended, so a cut-off step's time stays put.
@@ -61,6 +64,7 @@ export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onConti
             <ActivityTimeline steps={steps} running={tail.live} awaitingUser={awaitingUser} answer={tail.text} />
             {tail.live ? <RecordingProgress events={tail.events} /> : null}
             <AnswerCards cards={cards} />
+            {sessionId ? <LiveDocumentCards sessionId={sessionId} events={tail.events} live={tail.live} /> : null}
             {tail.text ? <Markdown text={tail.text} streaming={tail.live} /> : null}
             {showLine ? (
                 <View accessibilityRole="progressbar" accessibilityLiveRegion="polite">
