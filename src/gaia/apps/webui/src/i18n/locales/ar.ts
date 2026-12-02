@@ -2829,6 +2829,7 @@ const messages: Messages = {
     'settings.devices.change.agentInstalled': 'ثبّت وكيل GAIA',
     'settings.devices.change.skillAdded': 'أضاف المهارة {name}',
     'settings.devices.change.skillAddedCode': 'أضاف المهارة {name} التي تشغّل تعليمات برمجية',
+    'settings.devices.change.skillRemoved': 'أزال المهارة {name}',
     'settings.devices.change.connectorSetup': 'أعدّ {connector}',
     'settings.devices.change.connectorGrant': 'سمح لـ{agent} باستخدام {connector}',
     'settings.devices.change.discordPaired': 'أقرن حساب ديسكورد {account} للموافقات',

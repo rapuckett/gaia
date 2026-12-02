@@ -94,6 +94,7 @@ PC_OR_DEVICE = {
     "DELETE /api/memory/all",
     "DELETE /api/providers/{provider}/key",
     "DELETE /api/schedules/{name:path}",
+    "DELETE /api/skills/{name}",
     "DELETE /api/usage",
     "DELETE /v1/connections/{provider}",
     "GET /api/automations",
@@ -207,7 +208,6 @@ REMOTE = {
     "DELETE /api/sessions/{session_id}/documents/{doc_id}",
     "DELETE /api/sessions/{session_id}/messages/{message_id}",
     "DELETE /api/sessions/{session_id}/messages/{message_id}/and-below",
-    "DELETE /api/skills/{name}",
     "DELETE /api/skills/{name}/preferences",
     "GET /api/agent-programs",
     "GET /api/agent-programs/{program_id}/download",
@@ -3184,3 +3184,27 @@ def test_a_malformed_agent_id_is_refused(setup, monkeypatch):
                 if status == 422:
                     assert resp.json()["detail"]["error"] == "invalid_agent_id"
     assert written == []
+
+
+def test_a_device_removing_a_skill_is_recorded_and_mobile_access_is_refused(
+    setup, monkeypatch
+):
+    from gaia.skills import install
+
+    app, clients, device = setup
+    removed = []
+
+    def remove(name):
+        removed.append(name)
+        return SimpleNamespace(name=name)
+
+    monkeypatch.setattr(install, "remove_skill", remove)
+    before = _newest_changes(app, device, 1)
+    assert clients["tunnel"].delete("/api/skills/notes", headers=UI).status_code == 403
+    assert removed == []
+    assert clients["pc"].delete("/api/skills/notes", headers=UI).status_code == 200
+    assert _newest_changes(app, device, 1) == before
+    resp = clients["device"].delete("/api/skills/notes", headers=UI)
+    assert resp.status_code == 200 and resp.json() == {"removed": "notes"}
+    assert removed == ["notes", "notes"]
+    assert _newest_changes(app, device, 1) == [("skillRemoved", {"name": "notes"})]

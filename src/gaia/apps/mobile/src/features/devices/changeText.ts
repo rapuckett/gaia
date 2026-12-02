@@ -20,6 +20,7 @@ const KEYS = {
     agentInstalled: `${P}agentInstalled`,
     skillAdded: `${P}skillAdded`,
     skillAddedCode: `${P}skillAddedCode`,
+    skillRemoved: `${P}skillRemoved`,
     connectorSetup: `${P}connectorSetup`,
     discordPaired: `${P}discordPaired`,
     memoryWiped: `${P}memoryWiped`,

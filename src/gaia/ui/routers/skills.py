@@ -318,9 +318,12 @@ class SkillRemoved(WireModel):
 
 
 @router.delete(
-    "/api/skills/{name}", response_model=SkillRemoved, response_model_exclude_unset=True
+    "/api/skills/{name}",
+    dependencies=[Depends(require_pc_or_allowed_device)],
+    response_model=SkillRemoved,
+    response_model_exclude_unset=True,
 )
-def remove_skill(name: str) -> Dict[str, Any]:
+def remove_skill(request: Request, name: str) -> Dict[str, Any]:
     """Remove a skill from ``~/.gaia/skills``; bundled skills are refused."""
     from gaia.skills.errors import SkillError, SkillNotFoundError
     from gaia.skills.install import remove_skill as remove
@@ -331,6 +334,7 @@ def remove_skill(name: str) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except SkillError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    record_device_change(request, "skillRemoved", name=removed.name)
     return {"removed": removed.name}
 
 
