@@ -40,8 +40,13 @@ export default function Setup() {
     // A failed restore of the model in use means chat can't answer, whatever else is set up.
     const restore = active.data?.restore;
     const chatUnusable = !serverDown && restore?.status === 'failed' && !!active.data?.model && restore.model_id === active.data.model;
+    // The sentence names the model as the person knows it, not by its id.
+    const shownName = active.data?.display_name ?? active.data?.label;
     const chatFailure = chatUnusable && restore?.message
-        ? restoreFailedText(t, { message: restore.message, model: restore.model, reason: restore.reason, reasonCode: restore.reason_code })
+        ? (() => {
+              const text = restoreFailedText(t, { message: restore.message, model: restore.model, reason: restore.reason, reasonCode: restore.reason_code });
+              return restore.model && shownName ? text.split(restore.model).join(shownName) : text;
+          })()
         : null;
 
     const chatName = chatModelName(active.data, plan.data);

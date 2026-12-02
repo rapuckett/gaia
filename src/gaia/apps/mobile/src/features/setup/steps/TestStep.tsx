@@ -190,7 +190,10 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
                                 value={resultText(r, t)}
                                 why={r.error ? (onNative(r) ? t('setup.test.why.agentNative', { name }) : t(whyKey(r, canRedownload))) : undefined}
                                 said={onNative(r) && r.agent_error && !r.agent_problem ? (
-                                    <Text role="caption">{`${t('setup.test.agentSaid', { name })} `}<Ltr>{r.agent_error}</Ltr></Text>
+                                    <Stack gap="xs">
+                                        <Text role="caption">{t('setup.test.agentSaid', { name })}</Text>
+                                        <Text role="caption" tone="muted" mono dir="ltr" align="ltr" selectable>{r.agent_error}</Text>
+                                    </Stack>
                                 ) : undefined}
                                 error={r.error}
                             />

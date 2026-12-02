@@ -76,7 +76,7 @@ function AgentRow({ option, program, selected, pickable, dimmed, hint, showNotDo
                     disabled={!pickable}
                     dimmed={dimmed}
                     accessibilityRole="radio"
-                    accessibilityLabel={t(option.label)}
+                    accessibilityLabel={`${programName(option.id)} ${t(option.label)}`}
                     accessibilityHint={hint}
                     aria-checked={selected}
                     testID={`agent-choice-${option.id}`}
@@ -85,7 +85,8 @@ function AgentRow({ option, program, selected, pickable, dimmed, hint, showNotDo
                         <Text tone={selected ? 'accent' : 'muted'}>{selected ? '\u25CF' : '\u25CB'}</Text>
                         <Stack gap="xs" flex={1}>
                             <Row gap="sm" wrap align="center">
-                                <Text role="ui" weight="semibold" tone={off ? 'muted' : undefined}>{t(option.label)}</Text>
+                                <Text role="ui" weight="semibold" tone={off ? 'muted' : undefined}>{programName(option.id)}</Text>
+                                <Text role="ui" tone={off ? 'muted' : 'secondary'}>{t(option.label)}</Text>
                                 {size != null ? <Ltr>{formatBytes(size)}</Ltr> : null}
                             </Row>
                             <Row gap="sm" wrap>

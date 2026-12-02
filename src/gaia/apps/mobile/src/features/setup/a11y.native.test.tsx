@@ -182,7 +182,7 @@ describeNative('the agent download row accessibility', () => {
         await rowIn(job({}));
         const bar = walk().find((n) => n.props.accessibilityRole === 'progressbar');
         expect(bar?.props.accessibilityValue).toMatchObject({ min: 0, max: 100, now: 40 });
-        expect(String(bar?.props.accessibilityLabel)).toContain('Fast and light');
+        expect(String(bar?.props.accessibilityLabel)).toContain('gaiacpp');
     });
 
     it('a failure is an alert, and Retry is a named, enabled button at 44 pt', async () => {
