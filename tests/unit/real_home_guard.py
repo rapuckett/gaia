@@ -195,8 +195,13 @@ def protected_gaia_home() -> Optional[Path]:
 
     ``~/.gaia`` normally; under a temporary ``HOME`` it is the account's own
     ``.gaia``, since ``<temp HOME>/.gaia`` is a test folder. ``None`` when the
-    account home cannot be identified.
+    account home cannot be identified. The root conftest moves ``HOME`` to a
+    test home outside the temp dir and names the real one in
+    ``_GAIA_TEST_REAL_HOME``.
     """
+    real = os.environ.get("_GAIA_TEST_REAL_HOME")
+    if real:
+        return Path(real) / ".gaia"
     home = Path.home()
     if not is_temporary_home(home):
         return home / ".gaia"
