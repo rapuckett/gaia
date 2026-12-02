@@ -12,7 +12,7 @@ import type { SetupStage } from './flow';
 /** A setup step in one state: the stage's body, the plan screen it opens on arrival, and the fake PC's answers. */
 export interface SetupScene {
     stage: SetupStage;
-    screen?: 'gpu' | 'key' | 'models';
+    screen?: 'gpu' | 'key' | 'models' | 'agent';
     data: FakeClientData;
     /** The whole setup screen (rail, navigation, language, notes) instead of one step body; `again` is a re-run from Settings, `viewing` a step behind the live one. */
     shell?: { again?: boolean; viewing?: SetupStage };
@@ -234,6 +234,20 @@ const RUN_AGENT_FAILED: SetupRunStatus = {
         test('agent', 'failed', { subject: NPU.id, kind: 'agent', error: NPU_CHAT_FAILED, seconds: 31 }),
     ],
 };
+const NATIVE_SAID = 'gaiacpp exited before answering: unknown option --ctx.';
+const RUN_NATIVE_FAILED: SetupRunStatus = {
+    ...RUN, state: 'failed', error: NATIVE_SAID, models: DONE_ROWS,
+    tests: [
+        test('server', 'passed', { seconds: 1 }),
+        test('chat', 'passed', { subject: GEMMA_ID, seconds: 9 }),
+        test('agent', 'failed', { subject: GEMMA_ID, kind: 'agent', agent: 'gaiacpp', agent_error: NATIVE_SAID, error: NATIVE_SAID, seconds: 4 }),
+    ],
+};
+const NATIVE_MISSING = 'gaiacpp is chosen as the agent but it is not installed on this PC (looked in: /Users/you/.gaia/bin/gaiacpp).';
+const RUN_NATIVE_MISSING: SetupRunStatus = {
+    ...RUN_NATIVE_FAILED, error: NATIVE_MISSING,
+    tests: RUN_NATIVE_FAILED.tests!.map((r) => (r.job === 'agent' ? { ...r, error: NATIVE_MISSING, agent_error: NATIVE_MISSING, agent_problem: { code: 'gaiacpp_missing' as const, detail: NATIVE_MISSING } } : r)),
+};
 const RUN_READY: SetupRunStatus = { ...RUN, state: 'ready', text: 'GAIA is ready', chat_model: GEMMA_ID, models: DONE_ROWS.map((m) => ({ ...m, state: 'ready' as const })) };
 
 const SERVER_RUNNING: SetupRunStatus = { state: 'running', server_only: true, text: 'Starting the local model server', steps: [], log_tail: [] };
@@ -322,10 +336,11 @@ const START_CARDS: NonNullable<FakeClientData['start']> = {
     ],
     working_folder: { path: '/home/you', name: 'you', gaia_folder: false, choosable: true },
 };
-type Step = 'check' | 'plan' | 'gpu' | 'models' | 'key' | 'download' | 'test' | 'ready';
+type Step = 'check' | 'plan' | 'gpu' | 'models' | 'key' | 'agent' | 'download' | 'test' | 'ready';
 const scene = (step: Step, data: FakeClientData = {}, extra: Pick<SetupScene, 'shell' | 'confirm' | 'chip' | 'queued' | 'offer' | 'agentCompareOpen' | 'agentWait'> = {}): SetupScene => {
-    const stage: SetupStage = step === 'gpu' || step === 'models' || step === 'key' ? 'plan' : step;
-    return { stage, screen: step === 'gpu' || step === 'models' || step === 'key' ? step : undefined, data, ...extra };
+    const screened = step === 'gpu' || step === 'models' || step === 'key' || step === 'agent';
+    const stage: SetupStage = screened ? 'plan' : step;
+    return { stage, screen: screened ? step : undefined, data, ...extra };
 };
 
 /** Every (step, state) the gallery can show; the key is `step/state`, and `default` is a step's plain state. */
@@ -399,6 +414,9 @@ export const SETUP_SCENES: Record<string, SetupScene> = {
     'plan/long': scene('plan', { setupPlan: PLAN_LONG }),
     'ready/cards': scene('ready', { setupStatus: RUN_READY, setupPlan: PLAN_DONE, start: START_CARDS }),
     'ready/default': scene('ready', { setupStatus: RUN_READY, setupPlan: PLAN_DONE }),
+    'agent/cloud': scene('agent', {}),
+    'test/failed-native': scene('test', { setupStatus: RUN_NATIVE_FAILED }),
+    'test/failed-native-missing': scene('test', { setupStatus: RUN_NATIVE_MISSING, agentPrograms: { ...AGENT_PROGRAMS, current: 'gaiacpp', programs: AGENT_PROGRAMS.programs.map((p) => (p.id === 'gaiacpp' ? { ...p, installed: false, can_download: true } : p)) } }),
     'test/failed-agent': scene('test', { setupStatus: RUN_AGENT_FAILED }),
     'test/failed-broken': scene('test', { setupStatus: failedTests('broken', 'The model file looks damaged.') }),
     'test/failed-memory': scene('test', { setupStatus: failedTests('memory', 'Not enough free memory to load the model.') }),

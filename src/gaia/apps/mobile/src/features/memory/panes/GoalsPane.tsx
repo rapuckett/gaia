@@ -24,6 +24,7 @@ const FAILURES: Record<GoalAction, MessageKey> = {
     approve: 'mem.goals.acceptFailed',
     reject: 'mem.goals.rejectFailed',
     cancel: 'mem.goals.cancelFailed',
+    retry: 'mem.goals.retryFailed',
     delete: 'mem.goals.deleteFailed',
 };
 
@@ -123,7 +124,7 @@ export function GoalsPane({ notify }: MemoryPaneProps) {
             ) : (
                 <Stack gap="md">
                     {shown.map((goal) => (
-                        <GoalCard key={goal.id} goal={goal} busy={busyId === goal.id} onCancel={(g) => run(g, 'cancel')} onDelete={(g) => run(g, 'delete')} />
+                        <GoalCard key={goal.id} goal={goal} busy={busyId === goal.id} onCancel={(g) => run(g, 'cancel')} onRetry={(g) => run(g, 'retry')} onDelete={(g) => run(g, 'delete')} />
                     ))}
                 </Stack>
             )}

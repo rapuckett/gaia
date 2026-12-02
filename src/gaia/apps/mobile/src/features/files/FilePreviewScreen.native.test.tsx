@@ -39,6 +39,7 @@ jest.mock('expo-image', () => ({ Image: () => null }));
 const base = { extension: '.csv', modified: '', size: 10, size_display: '10 B', is_text: true, path: '/p', name: 'p' };
 const previews: Record<string, FilePreviewResponse> = {
     '/table.csv': { ...base, preview_lines: ['a,b', '1,2'], total_lines: 3, columns: ['a', 'b'], row_count: 2 } as FilePreviewResponse,
+    '/empty.txt': { ...base, extension: '.txt', size: 0, size_display: '0 B', preview_lines: [], total_lines: 0 } as FilePreviewResponse,
     '/q3.pdf': { ...base, extension: '.pdf', is_text: false, preview_lines: [] } as FilePreviewResponse,
 };
 
@@ -68,6 +69,12 @@ describeNative('FilePreviewScreen', () => {
     it('says a PDF has no preview instead of showing bytes', async () => {
         await mount('/q3.pdf');
         expect(await screen.findByText(t('fileBrowser.binary'))).toBeTruthy();
+    });
+
+    it('says an empty text file is empty, not binary', async () => {
+        await mount('/empty.txt');
+        expect(await screen.findByText(t('fileBrowser.emptyFile'))).toBeTruthy();
+        expect(screen.queryByText(t('fileBrowser.binary'))).toBeNull();
     });
 
     it("shows the PC's refusal as its own sentence, without the error wrapper", async () => {

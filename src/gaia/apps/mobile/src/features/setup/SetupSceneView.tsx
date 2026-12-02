@@ -113,7 +113,7 @@ export function SetupSceneView({ found }: { found: SetupScene }) {
                         ) : (
                             <SetupFooterProvider>
                               <SetupScrollContext.Provider value={scrollRef}>
-                                <Screen width="flow" scroll scrollRef={scrollRef} footer={<SetupFooterBar />}>
+                                <Screen width="flow" scroll scrollRef={scrollRef} scrollTestID="setup-scroll" footer={<SetupFooterBar />}>
                                     <Stack gap="lg" padding="lg">
                                         {found.chip ? <DownloadChip onPress={noop} /> : null}
                                         <SeedOffer.Provider value={found.offer ?? null}>

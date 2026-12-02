@@ -294,7 +294,7 @@ export function connectorTestPath(connectorId: string): string {
     return ENDPOINTS.connectorTest.replace('{connector_id}', encodeURIComponent(connectorId));
 }
 
-export function goalPath(goalId: string, action?: 'approve' | 'cancel' | 'reject'): string {
+export function goalPath(goalId: string, action?: 'approve' | 'cancel' | 'reject' | 'retry'): string {
     const path = ENDPOINTS.goal.replace('{goal_id}', encodeURIComponent(goalId));
     return action ? `${path}/${action}` : path;
 }
@@ -568,6 +568,8 @@ export const CHATS_POLL_MS = 5_000;
 export const APP_POLL_MS = 30_000;
 /** How often the goal store's health is re-read, as the web's does (30 s). */
 export const GOAL_HEALTH_POLL_MS = 30_000;
+/** The goal list is re-read this often while a goal is queued or running. */
+export const GOAL_POLL_MS = 5000;
 
 /** How often Settings > Messaging re-reads the Discord bridge while it is in one of the states it can leave by itself (webui's MessagingSettings). */
 export const DISCORD_POLL_MS = 3_000;

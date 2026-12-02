@@ -9,11 +9,11 @@ export interface A11yVisibility {
     importantForAccessibility?: 'auto' | 'yes' | 'no' | 'no-hide-descendants';
 }
 
-/** The screen-reader visibility props for native; on web they would reach the DOM as unknown attributes, so `aria-hidden` stands in. */
+/** The screen-reader visibility props for native; on web they would reach the DOM as unknown attributes, so `aria-hidden` stands in and `accessible` is dropped (the SVG glyph would pass `accessible={true}` to the DOM). */
 export function a11yVisibility(props: A11yVisibility): A11yVisibility & { 'aria-hidden'?: boolean } {
     if (Platform.OS !== 'web') return props;
     const hidden = props.accessibilityElementsHidden || props.importantForAccessibility === 'no-hide-descendants';
-    return { ...(props.accessible ? { accessible: true } : {}), ...(hidden ? { 'aria-hidden': true } : {}) };
+    return hidden ? { 'aria-hidden': true } : {};
 }
 
 /** From here the person has chosen a larger text size (Dynamic Type's Large and up), so single-line rows give way to wrapping. */

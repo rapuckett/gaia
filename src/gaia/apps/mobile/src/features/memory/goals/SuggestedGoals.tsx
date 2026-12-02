@@ -25,7 +25,7 @@ export function SuggestedGoals({ goals, busyId, onAccept, onReject }: SuggestedG
                     <Icon icon={Zap} size="sm" tone="accent" />
                     <Stack flex={1}>
                         <Text role="label" weight="semibold" accessibilityRole="header">
-                            {t('mem.goals.suggested', { n: goals.length })}
+                            {t.plural('mobileApp.mem.goals.suggested', goals.length, { n: goals.length })}
                         </Text>
                     </Stack>
                 </Row>

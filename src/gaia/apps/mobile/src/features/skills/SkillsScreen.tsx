@@ -28,11 +28,9 @@ import {
 import { ChipButton } from '../schedules/ChipButton';
 import { AddSkillsSheet, type SkillsAddSeed } from './AddSkillsSheet';
 import { SettingsGroup } from './SettingsGroup';
+import { SkillDescription } from './SkillDescription';
 
 import { filterSkills, GROUPS, isGrouped, SEARCH_ABOVE, SKILLS_HOW_PARAMS, skippedName, skipReason } from './skillList';
-
-// A description longer than this is cut at two lines, with Show more.
-const CUT_ABOVE_CHARS = 110;
 
 export function SkillsScreen({ onTry }: { onTry: (name: string, prompt: string) => void }) {
     const t = useT();
@@ -142,8 +140,6 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
 
 function SkillRow({ skill, onTry }: { skill: SkillInfo; onTry: () => void }) {
     const t = useT();
-    const [open, setOpen] = useState(false);
-    const long = skill.description.length > CUT_ABOVE_CHARS;
     return (
         <View style={{ paddingVertical: 9 }}>
             <Row gap="md" align="center">
@@ -152,10 +148,7 @@ function SkillRow({ skill, onTry }: { skill: SkillInfo; onTry: () => void }) {
                         <Ltr>{skill.name}</Ltr>
                         {skill.always_on ? <Text role="ui" tone="muted">{` · ${t('settings.skills.alwaysOn')}`}</Text> : null}
                     </Text>
-                    <Text role="label" tone="secondary" numberOfLines={open ? undefined : 2}>{skill.description}</Text>
-                    {long ? (
-                        <Button variant="secondary" size="sm" label={t(open ? 'settings.skills.less' : 'settings.skills.more')} onPress={() => setOpen(!open)} />
-                    ) : null}
+                    <SkillDescription text={skill.description} />
                     {!skill.always_on ? (
                         <ChipButton variant="plain" label={t.bare('settings.skills.try')} accessibilityLabel={t('settings.skills.try')} onPress={onTry} />
                     ) : null}
