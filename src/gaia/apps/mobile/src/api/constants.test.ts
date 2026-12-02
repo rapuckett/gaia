@@ -279,6 +279,7 @@ describe('endpoints', () => {
         systemStatus: ['GET'],
         systemWarmUp: ['GET', 'POST'],
         tunnelStatus: ['GET'],
+        usage: ['DELETE', 'GET'],
         document: ['DELETE'],
         documentCancel: ['POST'],
         documentFile: ['GET'],

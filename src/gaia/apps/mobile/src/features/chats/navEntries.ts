@@ -3,7 +3,7 @@
 
 import type { MessageKey } from '@webui/i18n/registry';
 
-import { Brain, Clock, FileText, Plug, Settings, Sparkles, type LucideIcon } from '@/ui/icons';
+import { Brain, ChartColumn, Clock, FileText, Plug, Settings, Sparkles, type LucideIcon } from '@/ui/icons';
 
 export interface NavEntry {
     key: string;
@@ -18,6 +18,7 @@ export interface NavEntry {
 // The web sidebar's order.
 export const NAV_ENTRIES: readonly NavEntry[] = [
     { key: 'memory', labelKey: 'sidebar.memory', icon: Brain, route: 'memory' },
+    { key: 'usage', labelKey: 'sidebar.usage', icon: ChartColumn, route: 'usage' },
     { key: 'schedules', labelKey: 'sidebar.schedules', icon: Clock, route: 'schedules' },
     { key: 'connectors', labelKey: 'settings.section.connectors', icon: Plug, route: 'connectors' },
     { key: 'documents', labelKey: 'sidebar.documents', icon: FileText, route: 'documents' },
