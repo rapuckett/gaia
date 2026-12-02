@@ -20,7 +20,8 @@ import { Archive, Info, RotateCcw, ScrollText } from '@/ui/icons';
 
 import { savedActivity } from './activity/savedActivity';
 import { ChatAgentRecovery } from './ChatAgentRecovery';
-import { NativeAgentFailedNotice, ranOnNative } from './NativeAgentFailedNotice';
+import { NativeAgentFailedNotice } from './NativeAgentFailedNotice';
+import { ranOnNative } from './nativeFailure';
 import { FailedLead, OpenSettingsButtons, causeTitleKey, failedTurnOf } from './FailedTurnCard';
 import { useMessageActionsContext } from './messages/MessageActionsContext';
 import { chatErrorInfo, namesFailureRecord, reportTitle } from './chatErrors';

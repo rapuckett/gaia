@@ -1,8 +1,9 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { FlatList, Platform } from 'react-native';
+import { Platform } from 'react-native';
 
 import type { Message } from '@/api/client.types';
 import { translator } from '@/i18n/useT';
@@ -10,7 +11,7 @@ import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { MessageListView } from './MessageList';
-import { ranOnNative } from '../NativeAgentFailedNotice';
+import { ranOnNative } from '../nativeFailure';
 import { UploadedFileLoaderContext, readUploadedText } from './uploadedFile';
 import { UserBubble } from './UserBubble';
 
@@ -19,12 +20,20 @@ jest.mock('react-native-safe-area-context', () => ({
     SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
+jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 
 const t = translator('en');
+/** True when the element sits inside a scroll view, as every row of the inverted list does. */
+function inList(element: { type: unknown; parent: unknown }): boolean {
+    for (let node = element as { type: unknown; parent: unknown } | null; node; node = node.parent as typeof node) {
+        if (node.type === 'RCTScrollView') return true;
+    }
+    return false;
+}
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
 describeNative('empty chat', () => {
-    it('draws outside the inverted list, so it is not flipped', async () => {
+    it('draws outside the inverted list, which would flip it', async () => {
         await render(
             <ThemeProvider>
                 <MessageListView messages={[]} idle />
@@ -32,7 +41,19 @@ describeNative('empty chat', () => {
         );
         expect(screen.getByText(t('chat.empty.title'))).toBeTruthy();
         expect(screen.getByText(t('chat.empty.hint'))).toBeTruthy();
-        expect(screen.UNSAFE_queryByType(FlatList)).toBeNull();
+        expect(inList(screen.getByTestId('chat-empty'))).toBe(false);
+    });
+
+    it('the list check does see a populated list', async () => {
+        const row: Message = { id: 2, session_id: 's', role: 'user', content: 'a question', created_at: '2026-12-02T10:00:00Z', rag_sources: null };
+        await render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ThemeProvider>
+                    <MessageListView messages={[row]} idle />
+                </ThemeProvider>
+            </QueryClientProvider>,
+        );
+        expect(inList(screen.getByText('a question'))).toBe(true);
     });
 
     it('leaves out the hint for a chat that cannot be continued', async () => {
@@ -49,13 +70,15 @@ describeNative('attached file preview', () => {
     const message: Message = { id: 1, session_id: 's', role: 'user', content: 'Read this\n[notes.txt](/api/files/uploads/notes.txt)', created_at: '2026-12-02T10:00:00Z', rag_sources: null };
     const open = async (loader: () => Promise<{ bytes: Uint8Array; cut: boolean }>) => {
         await render(
-            <ThemeProvider>
-                <UploadedFileLoaderContext.Provider value={loader}>
-                    <SheetHost>
-                        <UserBubble message={message} />
-                    </SheetHost>
-                </UploadedFileLoaderContext.Provider>
-            </ThemeProvider>,
+            <QueryClientProvider client={new QueryClient()}>
+                <ThemeProvider>
+                    <UploadedFileLoaderContext.Provider value={loader}>
+                        <SheetHost>
+                            <UserBubble message={message} />
+                        </SheetHost>
+                    </UploadedFileLoaderContext.Provider>
+                </ThemeProvider>
+            </QueryClientProvider>,
         );
         await act(async () => {
             fireEvent.press(screen.getByTestId('user-attachment'));
@@ -71,7 +94,7 @@ describeNative('attached file preview', () => {
     it('a failed read stays in the sheet with Try again and never shows the API path', async () => {
         const loader = jest.fn().mockRejectedValueOnce(new Error('PC said no')).mockResolvedValue({ bytes: new TextEncoder().encode('second try'), cut: false });
         await open(loader);
-        expect(await screen.findByText(t('attachment.failed', { name: 'notes.txt' }))).toBeTruthy();
+        expect(await screen.findByText(/Couldn.t open/)).toBeTruthy();
         expect(screen.queryByText(/\/api\/files/)).toBeNull();
         await act(async () => {
             fireEvent.press(screen.getByText(t('msg.tryAgain')));

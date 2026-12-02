@@ -15,7 +15,7 @@ import { openSettings } from '@/features/settings/openSettings';
 import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useLocaleCode, useT } from '@/i18n/useT';
 import { pickLanguage } from '@/state/languageSwitch';
-import { Icon, Row, SegmentedControl, Select, SmallButton, Stack, Surface, Switch, Text, useAppearance } from '@/ui';
+import { Row, SegmentedControl, Select, SmallButton, Stack, Surface, Switch, Text, useAppearance } from '@/ui';
 import { Brain, Clock, FileText, Settings } from '@/ui/icons';
 import type { LucideIcon } from '@/ui/icons';
 
