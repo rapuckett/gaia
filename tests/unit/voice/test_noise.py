@@ -18,6 +18,9 @@ from gaia.voice.noise import (
 )
 from gaia.voice.turns import TurnTaker
 
+# The fake Lemonade servers here listen on local sockets.
+pytestmark = pytest.mark.allow_network
+
 RATE = pcm.ASR_RATE
 
 

@@ -4,18 +4,15 @@
 
 from __future__ import annotations
 
+import dataclasses
 from types import SimpleNamespace
 
 import pytest
 
 import gaia.ui._chat_helpers as helpers
-from gaia.ui.email_sidecar import daemon_client
-from gaia.ui.email_sidecar.profiles import (
-    EMAIL_PROFILE,
-    GAIA_PROFILE,
-    reply_style_supported,
-)
 from gaia.ui.models import ChatRequest
+from gaia.ui.sidecar import daemon_client
+from gaia.ui.sidecar.profiles import GAIA_PROFILE, reply_style_supported
 from gaia.ui.sse_handler import SSEOutputHandler
 
 
@@ -43,7 +40,7 @@ def _dispatch(monkeypatch, version, reply_style):
     proxy = _Proxy()
     handle = SimpleNamespace(api_version=version, proxy=lambda: proxy)
     monkeypatch.setattr(daemon_client, "acquire_handle", lambda _id: handle)
-    monkeypatch.setattr(helpers, "_replay_cloud_key_for_relay", lambda *_a: None)
+    monkeypatch.setattr(helpers, "_replay_cloud_key_for_relay", lambda *_a: True)
     handler = SSEOutputHandler()
     helpers._dispatch_sidecar_query(
         handler,
@@ -66,9 +63,12 @@ def _dispatch(monkeypatch, version, reply_style):
 @pytest.mark.parametrize(
     "version, expected", [("2.34", True), ("3.0", True), ("2.33", False), (None, False)]
 )
-def test_only_a_flagship_at_2_28_takes_reply_style(version, expected):
+def test_only_a_flagship_at_2_34_takes_reply_style(version, expected):
     assert reply_style_supported(GAIA_PROFILE, version) is expected
-    assert reply_style_supported(EMAIL_PROFILE, "9.9") is False
+    other = dataclasses.replace(
+        GAIA_PROFILE, agent_id="other", min_reply_style_api_version=None
+    )
+    assert reply_style_supported(other, "9.9") is False
 
 
 def test_a_voice_turn_sends_reply_style(monkeypatch):

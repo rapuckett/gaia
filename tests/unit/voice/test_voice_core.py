@@ -27,6 +27,9 @@ from gaia.voice.protocol import run_voice_socket
 from gaia.voice.session import VoiceOptions, VoiceSession
 from gaia.voice.spoken import MISSING_SPOKEN_LINE, SpokenSplitter, split_spoken
 
+# The fake Lemonade servers here listen on local sockets.
+pytestmark = pytest.mark.allow_network
+
 # ---------------------------------------------------------------- spoken
 
 
