@@ -4,7 +4,7 @@
 import type { ComponentType } from 'react';
 
 import type { LucideIcon } from '@/ui/icons';
-import { Bell, Brain, Clock, Cpu, Image, Info, ListChecks, Lock, MessageSquare, Plug, ShieldQuestion, SlidersHorizontal, Sparkles, Volume2, Wrench } from '@/ui/icons';
+import { Bell, Brain, Clock, Cloud, Cpu, Image, Info, ListChecks, Lock, MessageSquare, Plug, ShieldQuestion, SlidersHorizontal, Sparkles, Volume2, Wrench } from '@/ui/icons';
 
 import About from './panes/About';
 import Advanced from './panes/Advanced';
@@ -19,6 +19,7 @@ import Notifications from './panes/Notifications';
 import Permissions from './panes/Permissions';
 import Privacy from './panes/Privacy';
 import ReadAloud from './panes/ReadAloud';
+import RunMode from './panes/RunMode';
 import Setup from './panes/Setup';
 import Skills from './panes/Skills';
 
@@ -26,6 +27,7 @@ import Skills from './panes/Skills';
 export type SectionId =
     | 'general'
     | 'setup'
+    | 'mode'
     | 'model'
     | 'images'
     | 'permissions'
@@ -50,6 +52,7 @@ export interface SettingsSectionEntry {
 export const SETTINGS_SECTIONS: Record<SectionId, SettingsSectionEntry> = {
     general: { titleKey: 'settings.section.general', icon: SlidersHorizontal, pane: General },
     setup: { titleKey: 'settings.section.setup', icon: ListChecks, pane: Setup },
+    mode: { titleKey: 'settings.section.mode', icon: Cloud, pane: RunMode },
     model: { titleKey: 'settings.section.model', icon: Cpu, pane: Model },
     images: { titleKey: 'settings.section.images', icon: Image, pane: Images },
     permissions: { titleKey: 'settings.section.permissions', icon: ShieldQuestion, pane: Permissions },
