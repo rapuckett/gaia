@@ -9,10 +9,11 @@ export function isTypingSkillCommand(value: string): boolean {
 }
 
 /** The skills whose /name starts with what is typed; none unless a command is being typed. */
-export function matchSkillCommands<T extends { name: string }>(skills: readonly T[], value: string): T[] {
+export function matchSkillCommands<T extends { name: string; always_on?: boolean | null }>(skills: readonly T[], value: string): T[] {
     if (!isTypingSkillCommand(value)) return [];
     const typed = value.toLowerCase();
-    return skills.filter((s) => `/${s.name}`.startsWith(typed));
+    // An always-on skill (GAIA's voice) shapes every answer; there is nothing to run.
+    return skills.filter((s) => !s.always_on && `/${s.name}`.toLowerCase().startsWith(typed));
 }
 
 /** A skill description's first sentence: they are written for models and run long. */

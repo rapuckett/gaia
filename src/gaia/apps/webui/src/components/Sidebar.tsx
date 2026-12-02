@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
-    Bell, Brain, Check, Clock, EyeOff, FileText, MoreHorizontal, PanelLeftClose, PanelLeftOpen,
+    BarChart3, Bell, Brain, Check, Clock, EyeOff, FileText, MoreHorizontal, PanelLeft,
     Pencil, Pin, PinOff, Plug, Search, Settings, Smartphone, Sparkles, SquarePen, TabletSmartphone, Trash2, X,
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -20,8 +20,9 @@ import {
 import { placeInLine } from '../utils/chatAlerts';
 import { formatShortcut } from '../utils/platform';
 import { cleanupAbandonedDraft } from '../utils/sessionCleanup';
-import { APP_NAME, MAX_SESSION_TITLE_CHARS } from '../utils/constants';
+import { APP_NAME, MAX_SESSION_TITLE_CHARS, MOBILE_MAX_PX } from '../utils/constants';
 import { requestErrorParam } from '../utils/requestErrors';
+import { shownTitle as shownChatTitle } from '../utils/sessionTitle';
 import { CLAIMS_ESCAPE } from '../hooks/useEscapeToClose';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useToday } from '../hooks/useToday';
@@ -146,7 +147,7 @@ function SessionRow({ session, active, phone, moved, focusPin, status, queuePlac
     const waiting = failed > 0 ? t.plural('row.notSent', failed) : unsent > 0 ? t.plural('row.toSend', unsent) : null;
     const note = [place, waiting].filter(Boolean).join(' · ');
     const snippetText = snippet ? `${snippet.before}${snippet.match}${snippet.after}` : null;
-    const shownTitle = markStrayDirection(session.title);
+    const shownTitle = shownChatTitle(t, session);
     const title = <span className="sb-row-title" dir="auto">{titleMatch ? <Highlight parts={titleMatch} /> : shownTitle}</span>;
 
     return (
@@ -192,7 +193,7 @@ function SessionRow({ session, active, phone, moved, focusPin, status, queuePlac
                     {snippet || note ? (
                         <span className="sb-row-text">
                             {title}
-                            {snippet && <span className="sb-row-snippet"><Highlight parts={snippet} /></span>}
+                            {snippet && <span className="sb-row-snippet" dir="auto"><Highlight parts={snippet} /></span>}
                             {/* Its own line, so the notes never cut a long title short; the second wraps rather than clip. */}
                             {note && (
                                 <span className={`sb-row-queue${failed > 0 ? ' is-failed' : ''}`} title={note}>
@@ -338,9 +339,11 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
     const openSettings = useChatStore((s) => s.openSettings);
     const skillsOpen = useChatStore((s) => s.settingsSection === 'skills');
     const setShowMemoryDashboard = useChatStore((s) => s.setShowMemoryDashboard);
+    const setShowUsageDashboard = useChatStore((s) => s.setShowUsageDashboard);
     const setShowSchedules = useChatStore((s) => s.setShowSchedules);
     const setShowDocLibrary = useChatStore((s) => s.setShowDocLibrary);
     const showMemory = useChatStore((s) => s.showMemoryDashboard);
+    const showUsage = useChatStore((s) => s.showUsageDashboard);
     const showSchedules = useChatStore((s) => s.showSchedules);
     const unread = useNotificationStore(selectUnreadCount);
     const showNotifications = useNotificationStore((s) => s.showPanel);
@@ -353,7 +356,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
     const [deleteError, setDeleteError] = useState<string | null>(null);
     const [rowError, setRowError] = useState<string | null>(null);
     const [showAutomated, setShowAutomated] = useState(readShowAutomated);
-    const phone = useMediaQuery('(max-width: 768px)');
+    const phone = useMediaQuery(`(max-width: ${MOBILE_MAX_PX}px)`);
     const searchRef = useRef<HTMLInputElement>(null);
     // What had focus before search took it, so Esc can give it back.
     const beforeSearch = useRef<HTMLElement | null>(null);
@@ -502,7 +505,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
     }, [updateSessionInList]);
 
     const closeOnMobile = useCallback(() => {
-        if (window.innerWidth <= 768) setSidebarOpen(false);
+        if (window.innerWidth <= MOBILE_MAX_PX) setSidebarOpen(false);
     }, [setSidebarOpen]);
 
     const select = useCallback((id: string) => {
@@ -565,6 +568,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
 
     const nav = [
         { key: 'memory', label: t('sidebar.memory'), icon: Brain, on: showMemory, onClick: () => { setShowMemoryDashboard(true); closeOnMobile(); } },
+        { key: 'usage', label: t('sidebar.usage'), icon: BarChart3, on: showUsage, onClick: () => { setShowUsageDashboard(true); closeOnMobile(); } },
         { key: 'schedules', label: t('sidebar.schedules'), icon: Clock, on: showSchedules, onClick: () => { setShowSchedules(true); closeOnMobile(); } },
         { key: 'connectors', label: t('settings.section.connectors'), icon: Plug, on: false, onClick: () => { openSettings('connectors'); closeOnMobile(); } },
         { key: 'documents', label: t('sidebar.documents'), icon: FileText, on: false, onClick: () => { setShowDocLibrary(true); closeOnMobile(); } },
@@ -591,7 +595,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
                     aria-label={isCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
                     title={t.hint(isCollapsed ? t('sidebar.expand') : t('sidebar.collapse'), formatShortcut('Mod+B'))}
                 >
-                    {phone ? <X size={17} /> : isCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+                    {phone ? <X size={17} /> : <PanelLeft size={17} />}
                 </button>
             </div>
 
@@ -615,7 +619,6 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
                             aria-label={t.hint(t('sidebar.search'), formatShortcut('Mod+K'))}
                             aria-controls="sb-chat-list"
                             aria-activedescendant={picked ? resultRowId(picked.id) : undefined}
-                            dir="auto"
                         />
                     </label>
                 )}
@@ -659,8 +662,8 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
                                     <SessionRow
                                         key={s.id}
                                         session={s}
-                                        // Memory replaces the chat on screen, so its row is the one selected.
-                                        active={s.id === currentSessionId && !showMemory}
+                                        // Memory and Usage replace the chat on screen, so their row is the one selected.
+                                        active={s.id === currentSessionId && !showMemory && !showUsage}
                                         phone={phone}
                                         moved={s.id === movedId}
                                         focusPin={s.id === pinFocusId}

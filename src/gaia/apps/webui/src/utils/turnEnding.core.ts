@@ -3,8 +3,9 @@
 
 /** How a turn ends short of an answer. Pure, so the phone app can import it. */
 
-import type { MessageKey } from '../i18n/registry';
+import type { MessageKey, MessageRef } from '../i18n/registry';
 import type { Message } from '../types';
+import { toolActionLabel } from './agentActivity.core';
 import { isErrorContent } from './answerErrors.core';
 import { CUT_OFF_NOTICE_TEXT } from './constants';
 
@@ -45,6 +46,18 @@ export function splitCutOff(content: string): CutOff | null {
     const tools = TOOLS_RAN_RE.exec(text);
     if (tools) text = text.slice(0, tools.index).trimEnd();
     return { body: text, notice: hit[1], tools: tools ? tools[1] : null };
+}
+
+/** Map comma-separated internal tool IDs from restart_recovery into localized action labels. */
+export function formatCutOffTools(
+    rawTools: string,
+    say: (key: MessageKey, params?: MessageRef['params']) => string,
+): string {
+    const labels = rawTools
+        .split(',')
+        .map((name) => toolActionLabel(name, say))
+        .filter(Boolean);
+    return Array.from(new Set(labels)).join(', ');
 }
 
 /** How an assistant turn ended short of an answer, or undefined when it answered. */

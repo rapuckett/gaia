@@ -182,6 +182,24 @@ class TestFolderFailuresGetARow:
         assert row["indexing_status"] == "failed"
         assert "embedder was restarting" in row["last_error"]
 
+    def test_each_failure_names_its_file_and_kind(self, home, client):
+        folder = home / "mixed"
+        folder.mkdir()
+        (folder / "a_broken.pdf").write_bytes(b"%PDF-1.4 truncated")
+        (folder / "b_notes.txt").write_text("notes")
+
+        async def fake_index(path, **_kwargs):
+            if Path(path).name == "a_broken.pdf":
+                raise UnreadableDocumentError("Could not read PDF", "corrupted")
+            raise RuntimeError("the embedder was restarting")
+
+        body = self._index_folder(client, folder, fake_index).json()
+
+        kinds = {f["file"]: f["kind"] for f in body["failures"]}
+        assert kinds == {"a_broken.pdf": "corrupted", "b_notes.txt": None}
+        for failure, error in zip(body["failures"], body["errors"], strict=True):
+            assert error.startswith(f"{failure['file']}: ")
+
     def test_a_file_that_yields_nothing_is_failed_not_complete(self, home, client):
         folder = home / "weird"
         folder.mkdir()
@@ -541,3 +559,36 @@ def test_dropping_the_same_file_again_while_down_keeps_one_row(client):
 
     assert second["id"] == first["id"]
     assert len(client.get("/api/documents").json()["documents"]) == 1
+
+
+class TestTildeFilePath:
+    """``~/file`` is checked as the home path it opens, not as typed."""
+
+    @pytest.fixture
+    def tilde_home(self, home, monkeypatch):
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.setenv("USERPROFILE", str(home))
+        return home
+
+    def test_tilde_document_is_added(self, tilde_home, client):
+        (tilde_home / "notes.md").write_text("# Notes")
+
+        async def fake_index(_path):
+            return 1
+
+        with patch("gaia.ui.server._index_document", fake_index):
+            resp = _upload(client, "~/notes.md")
+
+        assert resp.status_code == 200, resp.text
+        assert Path(resp.json()["filepath"]) == (tilde_home / "notes.md").resolve()
+
+    @pytest.mark.parametrize("rel", [".ssh/id_rsa", "secrets.json"])
+    def test_tilde_credential_file_is_refused(self, tilde_home, client, rel):
+        secret = tilde_home / rel
+        secret.parent.mkdir(parents=True, exist_ok=True)
+        secret.write_text("SECRET")
+
+        resp = _upload(client, f"~/{rel}")
+
+        assert resp.status_code == 403
+        assert "credentials" in resp.json()["detail"]

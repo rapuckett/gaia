@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
@@ -297,12 +297,19 @@ def add_skill_link(request: Request, body: SkillLinkAddRequest) -> Dict[str, Any
     return result
 
 
-def _link_error(e: Exception) -> str:
-    """*e* as the desktop app shows it: a missing link gets a remedy without a terminal."""
+def _link_error(e: Exception) -> Union[str, Dict[str, str]]:
+    """*e* as the desktop app shows it: a missing link gets a remedy without a terminal.
+
+    The app words a missing link itself, in the user's language, from ``link``.
+    """
     from gaia.skills.link import APP_LOCAL_COPY_REMEDY, SkillLinkNotFoundError
 
     if isinstance(e, SkillLinkNotFoundError):
-        return f"{e} {APP_LOCAL_COPY_REMEDY} Then reopen Settings > Skills."
+        return {
+            "status": "link_not_found",
+            "link": e.link,
+            "message": f"{e} {APP_LOCAL_COPY_REMEDY}",
+        }
     return str(e)
 
 

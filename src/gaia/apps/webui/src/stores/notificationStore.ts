@@ -26,6 +26,8 @@ import {
 export {
   PATH_ACCESS_TOOL,
   PROJECT_TRUST_TOOL,
+  alwaysCommandScopeRef,
+  alwaysScopeRef,
   alwaysScopeText,
   isPathAccessFollowUp,
   pathAccessQuestion,

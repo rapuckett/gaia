@@ -9,6 +9,7 @@ import { useChatStore } from '../../stores/chatStore';
 import { useModelStore } from '../../stores/modelStore';
 import * as api from '../../services/api';
 import { FlagshipMissing } from '../../utils/newTask';
+import { forgetInstalledSkills } from '../../utils/installedSkills';
 import newChatCss from '../NewChat.css?raw';
 import type { ActiveModel, AgentProgram, AgentPrograms, Document, Settings, StartScreen, SystemStatus } from '../../types';
 
@@ -723,6 +724,65 @@ describe('NewChat research mode', () => {
         fireEvent.keyDown(box, { key: 'Enter' });
         await waitFor(() => expect(onSend).toHaveBeenCalledWith('hello'));
     });
+
+    const skillList = (...names: string[]) => ({ skills: names.map((name) => ({ name })), invalid: {} }) as Awaited<ReturnType<typeof api.listSkills>>;
+
+    it('runs a /skill sent before the skill list has loaded, in any case', async () => {
+        forgetInstalledSkills();
+        let loaded: (value: Awaited<ReturnType<typeof api.listSkills>>) => void = () => {};
+        vi.mocked(api.listSkills).mockReturnValue(new Promise((resolve) => { loaded = resolve; }));
+        const onSend = vi.fn().mockResolvedValue(undefined);
+        render(<NewChat onSend={onSend} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Research' }));
+        const box = screen.getByRole('textbox', { name: 'Message' });
+        fireEvent.change(box, { target: { value: '/Docx draft a memo' } });
+        fireEvent.keyDown(box, { key: 'Enter' });
+        fireEvent.keyDown(box, { key: 'Enter' });
+        await act(async () => {});
+        expect(onSend).not.toHaveBeenCalled();
+        loaded(skillList('docx'));
+        await waitFor(() => expect(onSend).toHaveBeenCalledWith('/docx draft a memo'));
+        expect(onSend).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps text typed while the skill list loads and sends nothing over it', async () => {
+        forgetInstalledSkills();
+        let loaded: (value: Awaited<ReturnType<typeof api.listSkills>>) => void = () => {};
+        vi.mocked(api.listSkills).mockReturnValue(new Promise((resolve) => { loaded = resolve; }));
+        const onSend = vi.fn().mockResolvedValue(undefined);
+        render(<NewChat onSend={onSend} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Research' }));
+        const box = screen.getByRole('textbox', { name: 'Message' });
+        fireEvent.change(box, { target: { value: '/docx draft a memo' } });
+        fireEvent.keyDown(box, { key: 'Enter' });
+        await act(async () => {});
+        fireEvent.change(box, { target: { value: '/docx draft a memo to the team' } });
+        loaded(skillList('docx'));
+        await act(async () => {});
+        expect(box).toHaveValue('/docx draft a memo to the team');
+        expect(onSend).not.toHaveBeenCalled();
+
+        fireEvent.keyDown(box, { key: 'Enter' });
+        await waitFor(() => expect(onSend).toHaveBeenCalledWith('/docx draft a memo to the team'));
+    });
+
+    it('keeps a /name message and says why when the skill list cannot be read', async () => {
+        forgetInstalledSkills();
+        vi.mocked(api.listSkills).mockRejectedValue(new Error('GAIA is not running'));
+        const onSend = vi.fn().mockResolvedValue(undefined);
+        render(<NewChat onSend={onSend} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Research' }));
+        const box = screen.getByRole('textbox', { name: 'Message' });
+        fireEvent.change(box, { target: { value: '/docx draft a memo' } });
+        fireEvent.keyDown(box, { key: 'Enter' });
+        expect(await screen.findByRole('alert')).toHaveTextContent(/Not sent.*could not read your skills \(GAIA is not running\)/);
+        expect(onSend).not.toHaveBeenCalled();
+        expect(box).toHaveValue('/docx draft a memo');
+
+        vi.mocked(api.listSkills).mockResolvedValue(skillList('docx'));
+        fireEvent.keyDown(box, { key: 'Enter' });
+        await waitFor(() => expect(onSend).toHaveBeenCalledWith('/docx draft a memo'));
+    });
 });
 
 it('marks a right-to-left override in a held document name and its button', async () => {
@@ -793,13 +853,13 @@ describe('NewChat when the chosen gaiacpp cannot start', () => {
     it('says in plain words that gaiacpp is not on this PC, with the detail behind Details', async () => {
         render(<NewChat onSend={vi.fn()} />);
 
-        expect(await screen.findByText("gaiacpp, the agent you chose, isn't on this PC, so GAIA can't start it.")).toBeInTheDocument();
+        expect(await screen.findByText("Fast and light, the agent you chose, isn't on this PC, so GAIA can't start it.")).toBeInTheDocument();
         expect(screen.queryByText(/assistant didn.t start yet/)).not.toBeInTheDocument();
         expect(screen.queryByText(MISSING.agent_problem.detail)).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /Details/ }));
         expect(screen.getByText(MISSING.agent_problem.detail)).toBeInTheDocument();
 
-        expect(await screen.findByRole('button', { name: 'Download gaiacpp again' })).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Download Fast and light again' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Use Full-featured' })).toBeInTheDocument();
         // Nothing is switched until the user picks it.
         expect(api.updateSettings).not.toHaveBeenCalled();
@@ -811,7 +871,7 @@ describe('NewChat when the chosen gaiacpp cannot start', () => {
         });
         render(<NewChat onSend={vi.fn()} />);
 
-        expect(await screen.findByText(/gaiacpp, the agent you chose, failed its check/)).toBeInTheDocument();
+        expect(await screen.findByText(/Fast and light, the agent you chose, failed its check/)).toBeInTheDocument();
     });
 
     it('downloads gaiacpp again, then asks for the agent again', async () => {
@@ -820,7 +880,7 @@ describe('NewChat when the chosen gaiacpp cannot start', () => {
         await screen.findByText(/isn't on this PC/);
         vi.mocked(api.getStartScreen).mockResolvedValue(START);
 
-        fireEvent.click(await screen.findByRole('button', { name: 'Download gaiacpp again' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Download Fast and light again' }));
 
         await waitFor(() => expect(api.startAgentDownload).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(api.getStartScreen).toHaveBeenCalledTimes(2));
@@ -832,8 +892,8 @@ describe('NewChat when the chosen gaiacpp cannot start', () => {
         vi.mocked(api.getAgentPrograms).mockResolvedValue(programs({ can_download: false, unavailable_reason: 'gaiacpp is not built for this kind of PC' }));
         render(<NewChat onSend={vi.fn()} />);
 
-        expect(await screen.findByText("gaiacpp can't be downloaded here: gaiacpp is not built for this kind of PC")).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: /Download gaiacpp/ })).not.toBeInTheDocument();
+        expect(await screen.findByText("Fast and light can't be downloaded here: gaiacpp is not built for this kind of PC")).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Download Fast and light/ })).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Use Full-featured' })).toBeInTheDocument();
     });
 
@@ -845,7 +905,7 @@ describe('NewChat when the chosen gaiacpp cannot start', () => {
         }));
         render(<NewChat onSend={vi.fn()} />);
 
-        expect(await screen.findByText(/no gaiacpp to download\. Use Full-featured, or update GAIA\./)).toBeInTheDocument();
+        expect(await screen.findByText("Fast and light can't be downloaded here: this GAIA release doesn't include it. Use Full-featured, or update GAIA.")).toBeInTheDocument();
         expect(screen.queryByText(/Python agent/)).not.toBeInTheDocument();
     });
 
@@ -874,7 +934,7 @@ describe('NewChat when the chosen gaiacpp cannot start', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Use Full-featured' }));
 
-        expect(await screen.findByText(/Couldn't switch to Full-featured: it isn’t installed on this PC, so gaiacpp stays your agent/)).toBeInTheDocument();
+        expect(await screen.findByText(/Couldn't switch to Full-featured: it isn’t installed on this PC, so Fast and light stays your agent/)).toBeInTheDocument();
         expect(api.updateSettings).not.toHaveBeenCalled();
         expect(screen.getByText(/isn't on this PC/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Use Full-featured' })).toBeEnabled();

@@ -100,19 +100,21 @@ export function UploadErrorToast({ filename, error, status, kind, onDismiss, tim
             <Icon size={16} />
             <div className="upload-error-content">
                 <div className="upload-error-title">{title}</div>
-                <div className="upload-error-detail">
-                    {detail}
-                    {issueUrl && ' '}
-                    {issueUrl === null ? null : report?.kind === 'feature' ? (
-                        <a href={issueUrl} target="_blank" rel="noopener noreferrer">
-                            {t('docs.requestFeature')}
-                        </a>
-                    ) : (
-                        <a href={issueUrl} target="_blank" rel="noopener noreferrer">
-                            {t('docs.reportIssue')}
-                        </a>
-                    )}
-                </div>
+                {(detail || issueUrl) && (
+                    <div className="upload-error-detail">
+                        {detail}
+                        {issueUrl && ' '}
+                        {issueUrl === null ? null : report?.kind === 'feature' ? (
+                            <a href={issueUrl} target="_blank" rel="noopener noreferrer">
+                                {t('docs.requestFeature')}
+                            </a>
+                        ) : (
+                            <a href={issueUrl} target="_blank" rel="noopener noreferrer">
+                                {t('docs.reportIssue')}
+                            </a>
+                        )}
+                    </div>
+                )}
             </div>
             <button className="upload-error-dismiss" onClick={onDismiss} aria-label={t('banner.dismiss')}>
                 <X size={14} />

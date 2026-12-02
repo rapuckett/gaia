@@ -158,7 +158,7 @@ export function KnowledgeBrowser({ contexts, notify }: KnowledgeBrowserProps) {
                 </Stack>
             )}
 
-            <Sheet open={detail !== null} onClose={() => setDetail(null)} title={detail ? categoryLabel(detail.category, detail.source, t, false) : undefined}>
+            <Sheet open={detail !== null} onClose={() => setDetail(null)} title={detail ? categoryLabel(detail.category, detail.source ?? undefined, t, false) : undefined}>
                 {detail ? (
                     <KnowledgeDetail
                         key={detail.id}

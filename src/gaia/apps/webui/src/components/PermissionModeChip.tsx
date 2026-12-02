@@ -96,7 +96,7 @@ export function PermissionModeChip({ sessionId, disabled }: { sessionId: string 
             <button
                 ref={anchor}
                 type="button"
-                className={`composer-chip${view.warning ? ' is-warning' : ''}`}
+                className={`composer-chip composer-chip-permission${view.warning ? ' is-warning' : ''}`}
                 onClick={() => { setConfirming(false); setOpen((v) => !v); }}
                 disabled={disabled}
                 aria-haspopup="dialog"

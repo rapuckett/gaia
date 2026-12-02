@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import {
     ChevronRight,
     Wrench,
@@ -32,6 +32,9 @@ import {
     Captions,
     Image as ImageIcon,
     Ban,
+    Bell,
+    Calculator,
+    Clock,
     type LucideIcon,
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
@@ -41,18 +44,21 @@ import type { AgentStep, CommandOutput, RetrievalChunk } from '../types';
 import * as api from '../services/api';
 import { CodeBlock } from './PermissionPrompt';
 import { log } from '../utils/logger';
+import { useCopyFeedback } from '../hooks/useCopyFeedback';
 import { StepResult } from './LongContent';
 import { isMessageKey, ref, type MessageKey } from '../i18n/registry';
 import {
     durationWordsFor, FILTER_MIN_TOOL_ROWS, matchesStepFilter, MCP_OUTPUT_PREVIEW_LINES, SKILL_USE_TOOLS, consolidateSteps, failureText, foldThoughts, thoughtLabel,
     formatElapsed, formatToolLatency, compactNarration, argRows, getToolLabels, isKept, isTurnError, isWarning, say, shownWhenDone, stepsSummary, thoughtDurations,
-    toTimeline, toolRowText,
+    finalGlyphSpot, toTimeline, toolRowText,
     type ActivityRow, type PlanItemStatus, type TimelineItem, type ToolLabels,
 } from '../utils/agentActivity.core';
 import { tEn, useT, type Translate } from '../i18n/useT';
-import { localizeLiveStatus } from '../utils/liveStatus';
+import { localizeLiveStatus, localizeNarration, splitToolAction } from '../utils/liveStatus';
 import { ensureModel } from '../stores/modelNeededStore';
 import './AgentActivity.css';
+import { MoodHostContext, StepGlyph } from './StepGlyph';
+import { eyesPhase, type EyesGlyph } from '../utils/gaiaEyes';
 import { visibleName, markStrayDirection } from './CalendarApproval';
 
 // ── Tool metadata: friendly names, icons, colors ──────────────────────────
@@ -127,6 +133,21 @@ const TOOL_ICON: Record<string, LucideIcon> = {
     capture_skill: Sparkles,
     remove_skill: Sparkles,
     skill_status: Sparkles,
+    // Cards from the bundled guides and calculators skills
+    show_recipe: BookOpen,
+    show_workout: ListChecks,
+    show_how_to: BookOpen,
+    show_checklist: ListChecks,
+    show_itinerary: BookOpen,
+    show_tip_calculator: Calculator,
+    show_loan_calculator: Calculator,
+    // Automations
+    list_automations: Clock,
+    create_automation: Bell,
+    edit_automation: Clock,
+    pause_automation: Clock,
+    resume_automation: Clock,
+    remove_automation: Clock,
 };
 
 // A tool added here without its labels would show a raw key; say so at load instead.
@@ -137,14 +158,16 @@ for (const name of Object.keys(TOOL_ICON)) {
 }
 
 function getToolMeta(toolName?: string, mcp?: Pick<AgentStep, 'mcpServerLabel' | 'mcpTool'>): ToolMeta {
+    // A skill's tool is "skill/tool"; its icon is the tool's own.
+    const bare = toolName?.slice(toolName.lastIndexOf('/') + 1);
     const icon = toolName?.startsWith('mcp_') ? Globe
-        : toolName && Object.prototype.hasOwnProperty.call(TOOL_ICON, toolName) ? TOOL_ICON[toolName] : Wrench;
+        : bare && Object.prototype.hasOwnProperty.call(TOOL_ICON, bare) ? TOOL_ICON[bare] : Wrench;
     return { ...getToolLabels(toolName, mcp), icon };
 }
 
 export {
-    argRows, compactNarration, formatToolLatency, readableListValue, thoughtLabel, consolidateSteps, failureText, foldThoughts, formatElapsed, planStatuses, stepsSummary,
-    thoughtDurations, toTimeline, toolRowText,
+    argRows, compactNarration, formatToolLatency, readableListValue, thoughtLabel, consolidateSteps, failureText, foldThoughts, finalGlyphSpot, formatElapsed, planStatuses, stepsSummary,
+    thoughtDurations, timelineShowsFinalGlyph, toTimeline, toolActionLabel, toolRowText,
 } from '../utils/agentActivity.core';
 export type { ActivityRow, PlanItemStatus, TimelineItem } from '../utils/agentActivity.core';
 
@@ -172,6 +195,10 @@ interface AgentActivityProps {
     awaitingUser?: boolean;
     /** What the model is doing between steps; drawn at the end of the timeline while no row is live. */
     liveLine?: React.ReactNode;
+    /** This turn may show GAIA's mood (streaming, or the chat's latest answer): its last step plays it. */
+    moodHost?: boolean;
+    /** What GAIA's eyes settle on for this reply, shown where the thought that led to it is. */
+    finalGlyph?: EyesGlyph;
     /** What the running call's own model calls are doing (page progress, a server restart); shown on its row. */
     toolStatus?: string | null;
     /** The turn's answer, so a note it repeats is not shown twice. */
@@ -194,7 +221,7 @@ function VisionOffer() {
 }
 
 /** The turn as a timeline: the agent's notes in full, the steps between them folded once done. */
-export function AgentActivity({ steps, isActive, running = isActive, awaitingUser = false, liveLine, toolStatus = null, answer }: AgentActivityProps) {
+export function AgentActivity({ steps, isActive, running = isActive, awaitingUser = false, liveLine, moodHost = false, finalGlyph = 'brain', toolStatus = null, answer }: AgentActivityProps) {
     const t = useT();
     const [openGroups, setOpenGroups] = useState<Map<number, boolean>>(new Map());
     const [expandedTools, setExpandedTools] = useState<Set<number>>(new Set());
@@ -209,6 +236,10 @@ export function AgentActivity({ steps, isActive, running = isActive, awaitingUse
     // While the turn runs, the latest plan stays in view as a live checklist.
     const livePlan = running ? [...displaySteps].reverse().find((s) => s.type === 'plan' && s.planSteps?.length) : undefined;
     const liveRow = running && displaySteps.some((s) => s.active && s.type !== 'status');
+    // The turn's last step plays GAIA's mood for the reply before it settles.
+    const hostId = moodHost
+        ? [...displaySteps].reverse().find((s) => s.type === 'thinking' || s.type === 'tool')?.id
+        : undefined;
     const statusRowId = running && toolStatus
         ? [...displaySteps].reverse().find((s) => s.type === 'tool' && s.active)?.id
         : undefined;
@@ -226,7 +257,7 @@ export function AgentActivity({ steps, isActive, running = isActive, awaitingUse
 
     const renderRow = (step: ActivityRow) => {
         if (step.type === 'thinking') {
-            return <FlowThought key={step.id} step={step} live={running && !!step.active} durationMs={durations.get(step.id)} now={now} />;
+            return <FlowThought key={step.id} step={step} live={running && !!step.active} durationMs={durations.get(step.id)} now={now} host={step.id === hostId} settled={step.id === spot.rowId ? finalGlyph : 'brain'} />;
         }
         if (step.type === 'tool') {
             return (
@@ -238,6 +269,7 @@ export function AgentActivity({ steps, isActive, running = isActive, awaitingUse
                     now={now}
                     awaitingUser={running && awaitingUser}
                     status={step.id === statusRowId ? toolStatus : null}
+                    host={step.id === hostId}
                     onToggle={() => toggleTool(step.id)}
                 />
             );
@@ -259,6 +291,7 @@ export function AgentActivity({ steps, isActive, running = isActive, awaitingUse
     const lastIndex = timeline.length - 1;
     const visibleRows = (rows: ActivityRow[]) =>
         foldThoughts(rows.filter((r) => (shownWhenDone(r) || isWarning(r) || isKept(r)) && !isPlanShownLive(r, livePlan)));
+    const spot = finalGlyphSpot(displaySteps, timeline, running);
     // Calls in the runs that are open; folded runs and lone rows have nothing to sift.
     const openCalls = timeline.reduce((n, item, i) => {
         if (item.kind !== 'steps') return n;
@@ -270,6 +303,7 @@ export function AgentActivity({ steps, isActive, running = isActive, awaitingUse
     }, 0);
 
     return (
+        <MoodHostContext.Provider value={hostId !== undefined}>
         <div className={`agent-activity ${running ? 'active' : 'done'}`}>
             <div className="agent-timeline">
                 {timeline.map((item, i) => {
@@ -288,6 +322,11 @@ export function AgentActivity({ steps, isActive, running = isActive, awaitingUse
                     }
                     const open = openGroups.get(item.id) ?? (live || failed);
                     const shown = visible.filter(keep);
+                    // The step playing GAIA's mood is folded away: its group's icon plays it instead.
+                    const hostsMood = !open && hostId !== undefined && visible.some((r) => r.id === hostId);
+                    const done = i === lastIndex && spot.summary && finalGlyph !== 'brain'
+                        ? finalGlyph
+                        : <CheckCircle2 size={13} className="flow-steps-done" />;
                     return (
                         <div key={item.id} className={`flow-steps ${open ? 'open' : 'folded'} ${live ? 'live' : ''}`}>
                             {!live && (
@@ -298,9 +337,11 @@ export function AgentActivity({ steps, isActive, running = isActive, awaitingUse
                                 >
                                     {failed
                                         ? <AlertCircle size={13} className="agent-icon-error" />
-                                        : visible.some((r) => r.type === 'tool' && (r.declined || r.refused || r.autoDeclined))
+                                        : visible.some((r) => r.type === 'tool' && (r.declined || r.refused || r.autoDeclined || r.skipped))
                                             ? <Ban size={13} className="flow-steps-done" />
-                                            : <CheckCircle2 size={13} className="flow-steps-done" />}
+                                            : hostsMood || typeof done === 'string'
+                                                ? <StepGlyph live={false} phase="think" settled={done} host={hostsMood} />
+                                                : done}
                                     <span className="flow-steps-text">{stepsSummary(visible, t)}</span>
                                     <ChevronRight size={12} className={`flow-tool-chevron ${open ? 'expanded' : ''}`} />
                                 </button>
@@ -342,6 +383,7 @@ export function AgentActivity({ steps, isActive, running = isActive, awaitingUse
                 </div>
             )}
         </div>
+        </MoodHostContext.Provider>
     );
 }
 
@@ -397,7 +439,7 @@ function FlowNote({ text }: { text: string }) {
 // ── Flow: Reasoning (collapsed unless it is streaming right now) ──────────
 
 /** Reasoning stays one line, live or done, until the user opens it. */
-function FlowThought({ step, live, durationMs, now }: { step: AgentStep; live: boolean; durationMs?: number; now: number }) {
+function FlowThought({ step, live, durationMs, now, host = false, settled = 'brain' }: { step: AgentStep; live: boolean; durationMs?: number; now: number; host?: boolean; settled?: EyesGlyph }) {
     const t = useT();
     const text = (step.detail || '').trim();
     const [open, setOpen] = useState(false);
@@ -411,7 +453,7 @@ function FlowThought({ step, live, durationMs, now }: { step: AgentStep; live: b
                 onClick={() => setOpen((o) => !o)}
                 aria-expanded={open}
             >
-                {live ? <Loader2 size={13} className="flow-tool-spinner" /> : <Brain size={13} className="flow-tool-icon" />}
+                <StepGlyph live={live} phase="think" settled={settled} host={host} />
                 <span>{thoughtLabel(live, live ? now - step.timestamp : durationMs, t, durationWordsFor(t))}</span>
                 <ChevronRight size={12} className={`flow-tool-chevron ${open ? 'expanded' : ''}`} />
             </button>
@@ -526,9 +568,26 @@ interface FlowToolCardProps {
     status?: string | null;
     /** How long the reasoning folded into this call ran. */
     thoughtMs?: number;
+    /** The turn's last step, which plays GAIA's mood before it settles. */
+    host?: boolean;
 }
 
-function FlowToolCard({ step, isExpanded, onToggle, now, awaitingUser = false, status = null, thoughtMs }: FlowToolCardProps) {
+const RTL_LETTER = /[\u0590-\u08FF]/;
+
+/** In a right-to-left row the cut end of a left-to-right command is its start; split the detail off so it is cut at its own end. */
+function RowLine({ text }: { text: string }) {
+    const t = useT();
+    const split = RTL_LETTER.test(text) ? splitToolAction(t, text) : null;
+    if (!split) return <>{text}</>;
+    return (
+        <>
+            <span className="flow-tool-lead">{split[0]}:</span>{' '}
+            <bdi className="flow-tool-arg" dir="auto">{split[1]}</bdi>
+        </>
+    );
+}
+
+function FlowToolCard({ step, isExpanded, onToggle, now, awaitingUser = false, status = null, thoughtMs, host = false }: FlowToolCardProps) {
     const t = useT();
     const Icon = getToolMeta(step.tool, step).icon;
     // A call held for the user's answer hasn't started, so it neither runs nor times.
@@ -537,7 +596,7 @@ function FlowToolCard({ step, isExpanded, onToggle, now, awaitingUser = false, s
     const line = waiting ? t('activity.waiting') : live || toolRowText(step, t);
     const count = step.count ?? 1;
     // A failed call's reason belongs on its row; a success's output stays one click deeper.
-    const notRun = (!!step.declined || !!step.timedOut || !!step.refused || !!step.autoDeclined) && !step.active;
+    const notRun = (!!step.declined || !!step.timedOut || !!step.refused || !!step.autoDeclined || !!step.skipped) && !step.active;
     // A missing vision model is said by the offer under the row, not by the tool's raw error.
     const failure = step.success === false && step.result && !notRun && !step.needsModel ? failureText(step, t) : '';
     const timing = waiting
@@ -560,17 +619,18 @@ function FlowToolCard({ step, isExpanded, onToggle, now, awaitingUser = false, s
             >
                 <div className="flow-tool-left">
                     {/* What the step did, not whether it worked: only a running or failed step says otherwise. */}
-                    {step.active && !waiting ? (
-                        <Loader2 size={13} className="flow-tool-spinner" />
-                    ) : notRun ? (
-                        <Ban size={13} className="flow-tool-icon" />
-                    ) : step.success === false ? (
-                        <AlertCircle size={13} style={{ color: 'var(--danger)' }} />
-                    ) : (
-                        <Icon size={13} className="flow-tool-icon" />
-                    )}
-                    {/* The model's narration is English in every UI language; it truncates at its own end. */}
-                    <span className="flow-tool-label" dir="auto">{line}</span>
+                    <StepGlyph
+                        live={!!step.active}
+                        phase={waiting ? 'wait' : eyesPhase(toolRowText(step), false)}
+                        host={host}
+                        settled={
+                            notRun ? <Ban size={13} className="flow-tool-icon is-muted" />
+                                : step.success === false ? <AlertCircle size={13} className="flow-tool-icon is-error" />
+                                : <Icon size={13} className="flow-tool-icon" />
+                        }
+                    />
+                    {/* A narration GAIA has no label for stays English; it truncates at its own end. */}
+                    <span className="flow-tool-label" dir="auto"><RowLine text={line} /></span>
                     {count > 1 && (
                         <span className="flow-tool-count" aria-label={t('activity.identicalCalls', { n: count })}>{'×'}{count}</span>
                     )}
@@ -715,7 +775,7 @@ function FlowError({ step }: { step: AgentStep }) {
     return (
         <div className="flow-error">
             <AlertCircle size={13} />
-            <span>{step.detail || step.label || t('activity.errorOccurred')}</span>
+            <span dir="auto">{step.detail || step.label || t('activity.errorOccurred')}</span>
         </div>
     );
 }
@@ -820,22 +880,7 @@ function ChunksView({ chunks }: { chunks: RetrievalChunk[] }) {
 
 function CommandOutputView({ output }: { output: CommandOutput }) {
     const t = useT();
-    const [copied, setCopied] = useState(false);
-    const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    useEffect(() => {
-        return () => {
-            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-        };
-    }, []);
-
-    const handleCopy = useCallback(() => {
-        const text = output.stdout || output.stderr || '';
-        navigator.clipboard.writeText(text).catch(() => {});
-        setCopied(true);
-        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-        copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
-    }, [output]);
+    const [copyState, copy] = useCopyFeedback();
 
     const hasOutput = !!(output.stdout || output.stderr);
     const isError = output.returnCode !== 0 && !output.expectedExit;
@@ -862,22 +907,23 @@ function CommandOutputView({ output }: { output: CommandOutput }) {
                     )}
                     {hasOutput && (
                         <button
-                            className={`cmd-copy ${copied ? 'copied' : ''}`}
-                            onClick={handleCopy}
-                            title={copied ? t('msg.copied') : t('activity.copyOutput')}
-                            aria-label={copied ? t('msg.copiedAria') : t('activity.copyOutputAria')}
+                            className={`cmd-copy ${copyState === 'idle' ? '' : copyState}`}
+                            onClick={() => copy(output.stdout || output.stderr || '')}
+                            title={copyState === 'copied' ? t('msg.copied') : copyState === 'failed' ? t('msg.copyFailed') : t('activity.copyOutput')}
+                            aria-label={copyState === 'copied' ? t('msg.copiedAria') : copyState === 'failed' ? t('msg.copyFailed') : t('activity.copyOutputAria')}
                         >
-                            {copied ? <Check size={11} /> : <Copy size={11} />}
+                            {copyState === 'copied' ? <Check size={11} /> : copyState === 'failed' ? <AlertCircle size={11} /> : <Copy size={11} />}
                         </button>
                     )}
                 </div>
             </div>
-            <div className="cmd-line">
+            {/* A terminal reads left to right even inside an Arabic answer. */}
+            <div className="cmd-line" dir="ltr">
                 <span className="cmd-prompt">$</span>
                 <span className="cmd-text">{markStrayDirection(output.command)}</span>
             </div>
-            {output.stdout && <pre className="cmd-stdout">{markStrayDirection(output.stdout)}</pre>}
-            {output.stderr && <pre className="cmd-stderr">{markStrayDirection(output.stderr)}</pre>}
+            {output.stdout && <pre className="cmd-stdout" dir="ltr">{markStrayDirection(output.stdout)}</pre>}
+            {output.stderr && <pre className="cmd-stderr" dir="ltr">{markStrayDirection(output.stderr)}</pre>}
             {output.truncated && (
                 <div className="cmd-truncated">{t('activity.truncated')}</div>
             )}
@@ -891,7 +937,7 @@ function CommandOutputView({ output }: { output: CommandOutput }) {
 /** `47031` -> "47.0s", `312.4` -> "312ms", `0.3` -> "<1ms". */
 export function formatArgsDisplay(detail: string): React.ReactNode {
     const rows = argRows(detail);
-    if (rows.length <= 1) {
+    if (rows.length <= 1 && !(detail.includes('\n') && rows[0]?.key)) {
         return <span className="arg-value">{markStrayDirection(detail)}</span>;
     }
 

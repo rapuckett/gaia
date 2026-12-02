@@ -19,10 +19,15 @@ export const CONFIRM_TIMEOUT_PHASE = 'confirm_timeout';
 export function statusText(event: StreamEvent, t: Translate): string {
     if (event.phase === CONFIRM_TIMEOUT_PHASE) return t('activity.confirmTimedOut');
     if (event.phase === 'loading_tools') return t('chat.loadingTools');
+    if (event.phase === 'setup_wait') return t('chat.setupWait');
+    if (event.phase === 'model_load_wait') return t('chat.modelLoadWait');
     if (event.phase === 'queued' && typeof event.queue_position === 'number') {
         return t('chat.status.queuedGpu', { position: isolate(String(event.queue_position), 'ltr') });
     }
     if (event.phase === 'model_queue' && event.queue) return queueText(event.queue, t);
+    if (event.phase === 'reasoning' && typeof event.words === 'number') {
+        return t.plural('chat.reasoningWords', event.words, { n: event.words.toLocaleString('en-US') });
+    }
     return (event.message || '').trim();
 }
 

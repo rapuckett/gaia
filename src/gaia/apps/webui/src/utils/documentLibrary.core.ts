@@ -6,6 +6,7 @@
 import { isolate, pluralKey, type MessageKey, type PluralKey } from '../i18n/registry';
 import { dateLocale, type Translate } from '../i18n/translator';
 import type { IndexFolderResponse } from '../types';
+import { describeSkippedFiles } from '../components/folderIndexResult';
 
 /** How far a running index has got: PDF pages read, then chunks embedded. */
 export interface IndexProgress {
@@ -160,6 +161,26 @@ export function formatFullTimestamp(isoString: string, t: Translate): string {
 }
 
 /** One sentence on what folder indexing added, skipped and couldn't read. */
+/** A folder's first indexing error as one sentence: "empty.txt: File is empty." */
+function folderErrorSentence(error: string): string {
+    let line = error.split('\n')[0].replace(/RAG indexing failed for [^:]+:\s*/, '').trim();
+    const name = line.split(':')[0];
+    // "broken.pdf: Could not read PDF: broken.pdf" names the file once.
+    if (name !== line && line.endsWith(`: ${name}`)) line = line.slice(0, -(name.length + 2));
+    return /[.!?]$/.test(line) ? line : `${line}.`;
+}
+
+/** Folder-summary reasons for the backend's error kinds, so the reason reads in the UI's language. */
+const FOLDER_FAILURE_REASONS: Record<string, MessageKey> = {
+    corrupted: 'docs.folder.reason.corrupted',
+    encrypted: 'docs.folder.reason.encrypted',
+    empty: 'docs.folder.reason.empty',
+    empty_file: 'docs.folder.reason.emptyFile',
+    unsupported_workbook: 'docs.folder.reason.unsupportedWorkbook',
+    model_server_down: 'docs.folder.reason.serverDown',
+    model_server_busy: 'docs.folder.reason.serverBusy',
+};
+
 export function describeFolderResult(t: Translate, folderName: string, result: IndexFolderResponse): string {
     const skipped = result.skipped ?? 0;
     return t.compose((say) => {
@@ -172,13 +193,17 @@ export function describeFolderResult(t: Translate, folderName: string, result: I
         if (skipped > 0) {
             parts.push(say(pluralKey('docs.folder.skipped', skipped), { n: skipped }));
         }
+        parts.push(...describeSkippedFiles(say, result));
         const images = result.skipped_images ?? 0;
         if (images > 0) {
             parts.push(say(pluralKey('docs.folder.images', images), { n: images }));
         }
         if (result.failed > 0) {
             parts.push(say(pluralKey('docs.folder.failed', result.failed), { n: result.failed }));
-            if (result.errors[0]) parts.push(result.errors[0].split('\n')[0]);
+            const first = result.failures?.[0];
+            const reasonKey = first?.kind ? FOLDER_FAILURE_REASONS[first.kind] : undefined;
+            if (first && reasonKey) parts.push(say(reasonKey, { name: first.file }));
+            else if (result.errors[0]) parts.push(folderErrorSentence(result.errors[0]));
         }
         parts.push(say('docs.folder.noSubfolders'));
         return parts.join(' ');

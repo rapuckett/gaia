@@ -24,6 +24,11 @@ export interface ApiSchemas {
   AgentStepResponse: AgentStepResponse;
   AgentTool: AgentTool;
   AgentUiHealthResponse: AgentUiHealthResponse;
+  ArtifactContent: ArtifactContent;
+  ArtifactItem: ArtifactItem;
+  ArtifactList: ArtifactList;
+  ArtifactSave: ArtifactSave;
+  ArtifactSaved: ArtifactSaved;
   AttachDocumentRequest: AttachDocumentRequest;
   AuthorizeRequest: AuthorizeRequest;
   AutomationList: AutomationList;
@@ -45,6 +50,7 @@ export interface ApiSchemas {
   ChatSpendItem: ChatSpendItem;
   ChatSpendReport: ChatSpendReport;
   ChatSpendToday: ChatSpendToday;
+  CloudUsageTokens: CloudUsageTokens;
   CommandOutputResponse: CommandOutputResponse;
   CommitRequest: CommitRequest;
   CompleteFlowRequest: CompleteFlowRequest;
@@ -112,6 +118,7 @@ export interface ApiSchemas {
   EvalMailboxRequest: EvalMailboxRequest;
   ExactTokenizer: ExactTokenizer;
   FailedRedemption: FailedRedemption;
+  FeaturesUpdate: FeaturesUpdate;
   FileDiff: FileDiff;
   FileEntry: FileEntry;
   FileListResponse: FileListResponse;
@@ -123,6 +130,8 @@ export interface ApiSchemas {
   FileStatusResponse: FileStatusResponse;
   FileUploadResponse: FileUploadResponse;
   FolderCheckResponse: FolderCheckResponse;
+  FolderFailure: FolderFailure;
+  FolderRefusal: FolderRefusal;
   FolderRequest: FolderRequest;
   FollowUpDelivered: FollowUpDelivered;
   FollowUpOutcome: FollowUpOutcome;
@@ -227,6 +236,7 @@ export interface ApiSchemas {
   MessageListResponse: MessageListResponse;
   MessageResponse: MessageResponse;
   MessagesDeleteResponse: MessagesDeleteResponse;
+  ModeUpdate: ModeUpdate;
   ModelServerBackendRequest: ModelServerBackendRequest;
   ModelServerInfo: ModelServerInfo;
   ModelStatus: ModelStatus;
@@ -244,6 +254,7 @@ export interface ApiSchemas {
   PermissionsListResponse: PermissionsListResponse;
   PickedRect: PickedRect;
   PolicyNotice: PolicyNotice;
+  PowerUsage: PowerUsage;
   PreflightReport: PreflightReport;
   PriceCard: PriceCard;
   PriceListEntry: PriceListEntry;
@@ -266,6 +277,7 @@ export interface ApiSchemas {
   PullRequestRequest: PullRequestRequest;
   PutAwayContext: PutAwayContext;
   QuickLink: QuickLink;
+  RateCard: RateCard;
   RemoveModelRequest: RemoveModelRequest;
   ResourceUsage: ResourceUsage;
   RestartRequest: RestartRequest;
@@ -283,6 +295,7 @@ export interface ApiSchemas {
   ScopeEntry: ScopeEntry;
   ScriptedUserRequest: ScriptedUserRequest;
   SearchSnippet: SearchSnippet;
+  SelectModeRequest: SelectModeRequest;
   SelectModelRequest: SelectModelRequest;
   SessionActivateResponse: SessionActivateResponse;
   SessionAttachResponse: SessionAttachResponse;
@@ -344,6 +357,7 @@ export interface ApiSchemas {
   SkillRemoved: SkillRemoved;
   SkillsListResponse: SkillsListResponse;
   SkipModelRequest: SkipModelRequest;
+  SkippedFile: SkippedFile;
   SourceInfo: SourceInfo;
   SourceLoc: SourceLoc;
   SpeakRequest: SpeakRequest;
@@ -360,6 +374,7 @@ export interface ApiSchemas {
   TargetRequest: TargetRequest;
   TaskCreate: TaskCreate;
   TaskStatusUpdate: TaskStatusUpdate;
+  TemperatureUsage: TemperatureUsage;
   ToolConfirmRequest: ToolConfirmRequest;
   ToolLoading: ToolLoading;
   TunnelDevice: TunnelDevice;
@@ -388,6 +403,14 @@ export interface ApiSchemas {
   UntrackedWork: UntrackedWork;
   UpdateScheduleRequest: UpdateScheduleRequest;
   UpdateSessionRequest: UpdateSessionRequest;
+  UsageDay: UsageDay;
+  UsageModel: UsageModel;
+  UsageReport: UsageReport;
+  UsageSpeedDay: UsageSpeedDay;
+  UsageSpeedSeries: UsageSpeedSeries;
+  UsageTimeSplit: UsageTimeSplit;
+  UsageTokens: UsageTokens;
+  UsageTotals: UsageTotals;
   UserInputRequest: UserInputRequest;
   UserInputResponse: UserInputResponse;
   ValidationError: ValidationError;
@@ -609,6 +632,7 @@ export interface AgentStepResponse {
   render?: string | null;
   result?: string | null;
   ruleIds?: string[] | null;
+  skipped?: boolean | null;
   success?: boolean | null;
   timedOut?: boolean | null;
   timestamp?: number;
@@ -650,6 +674,51 @@ export interface AgentUiHealthResponse {
   service: "gaia-agent-ui";
   status: "ok";
   [k: string]: unknown | undefined;
+}
+export interface ArtifactContent {
+  content: string;
+  kind: string;
+  modified: number;
+  name: string;
+  path: string;
+  /**
+   * 'encoding' or 'hard_link' when the pane may not save it.
+   */
+  read_only_reason?: string | null;
+  size: number;
+  /**
+   * Names this content; a save sends it back.
+   */
+  version: string;
+}
+export interface ArtifactItem {
+  change?: string | null;
+  created_at?: string | null;
+  /**
+   * 'markdown' or 'text'.
+   */
+  kind: string;
+  message_id?: number | null;
+  name: string;
+  path: string;
+}
+export interface ArtifactList {
+  items: ArtifactItem[];
+  session_id: string;
+}
+export interface ArtifactSave {
+  /**
+   * The version the edit started from; a mismatch is a 409.
+   */
+  base_version: string;
+  content: string;
+  path: string;
+}
+export interface ArtifactSaved {
+  modified: number;
+  path: string;
+  size: number;
+  version: string;
 }
 /**
  * Request to attach a document to a session.
@@ -722,6 +791,7 @@ export interface BrowseResponse {
   current_path: string;
   entries: FileEntry[];
   folder_refusal?: string | null;
+  folder_refusal_detail?: FolderRefusal | null;
   parent_path?: string | null;
   quick_links?: QuickLink[];
 }
@@ -738,6 +808,14 @@ export interface FileEntry {
    * Either 'file' or 'folder'
    */
   type: string;
+}
+/**
+ * Structured reason a chat cannot be given a browsed folder.
+ */
+export interface FolderRefusal {
+  code: "filesystem_root" | "home_directory" | "contains_protected" | "inside_protected";
+  protected_path?: string | null;
+  target: string;
 }
 /**
  * A quick-access link to a common filesystem location.
@@ -912,6 +990,16 @@ export interface ChatSpendToday {
   unpriced_answers: number;
   usd: number;
   [k: string]: unknown | undefined;
+}
+export interface CloudUsageTokens {
+  answers: number;
+  tokens_cached: number;
+  tokens_in: number;
+  tokens_out: number;
+  tokens_reuse_unknown: number;
+  uncounted: number;
+  unpriced: number;
+  usd: number;
 }
 export interface CommitRequest {
   /**
@@ -1673,6 +1761,12 @@ export interface EmbedderBody {
 export interface EvalMailboxRequest {
   attached: boolean;
 }
+export interface FeaturesUpdate {
+  mode: string;
+  overrides?: {
+    [k: string]: boolean | undefined;
+  };
+}
 export interface FileDiff {
   after_size: number;
   before_size: number;
@@ -1767,6 +1861,13 @@ export interface FolderCheckResponse {
   code?: ("device_folder_outside_home" | "device_folder_withheld") | null;
   refusal: string | null;
   [k: string]: unknown | undefined;
+}
+/**
+ * One file folder indexing couldn't add, with the error kind the UI translates.
+ */
+export interface FolderFailure {
+  file: string;
+  kind?: string | null;
 }
 export interface FolderRequest {
   /**
@@ -2074,9 +2175,19 @@ export interface IndexFolderResponse {
   documents?: DocumentResponse[];
   errors?: string[];
   failed?: number;
+  failures?: FolderFailure[];
   indexed?: number;
   skipped?: number;
+  skipped_files?: SkippedFile[];
+  skipped_files_truncated?: boolean;
   skipped_images?: number;
+}
+/**
+ * One file left out of folder indexing, with the reason it was left out.
+ */
+export interface SkippedFile {
+  file: string;
+  reason: "unsupported_type" | "credential_file";
 }
 export interface InferenceCommit {
   insights: InferenceCommitItem[];
@@ -2501,8 +2612,8 @@ export interface MemoryConsolidateResponse {
 export interface MemoryConversationStats {
   first_session: string | null;
   last_session: string | null;
-  total_sessions: number;
-  total_turns: number;
+  total_sessions: number | null;
+  total_turns: number | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -2537,11 +2648,11 @@ export interface MemoryEntity {
   [k: string]: unknown | undefined;
 }
 /**
- * One knowledge row (the embedding BLOB is never sent).
+ * One knowledge row (the embedding BLOB is never sent); gaiacpp's lack some fields.
  */
 export interface MemoryKnowledgeItem {
   category: string;
-  confidence: number;
+  confidence: number | null;
   content: string;
   context: string;
   created_at: string;
@@ -2553,10 +2664,10 @@ export interface MemoryKnowledgeItem {
   metadata: unknown;
   reminded_at: string | null;
   sensitive: boolean;
-  source: string;
+  source: string | null;
   superseded_by: string | null;
   updated_at: string;
-  use_count: number;
+  use_count: number | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -2573,19 +2684,19 @@ export interface MemoryKnowledgePage {
  * Knowledge-table aggregates for the dashboard header.
  */
 export interface MemoryKnowledgeStats {
-  avg_confidence: number;
+  avg_confidence: number | null;
   by_category: {
     [k: string]: number | undefined;
   };
   by_context: {
     [k: string]: number | undefined;
   };
-  entity_count: number;
+  entity_count: number | null;
   newest: string | null;
   oldest: string | null;
   sensitive_count: number;
   total: number;
-  total_retrievals: number;
+  total_retrievals: number | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -2603,9 +2714,9 @@ export interface MemoryKnowledgeWriteResponse {
  * Procedural-memory aggregates.
  */
 export interface MemoryProcedureStats {
-  active: number;
+  active: number | null;
   last_recalled: string | null;
-  total: number;
+  total: number | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -2702,11 +2813,11 @@ export interface MemorySettingsUpdateResponse {
   [k: string]: unknown | undefined;
 }
 /**
- * Memory dashboard header stats.
+ * Memory dashboard header stats; None where gaiacpp doesn't track a figure.
  */
 export interface MemoryStatsResponse {
   conversations: MemoryConversationStats;
-  db_size_bytes: number;
+  db_size_bytes: number | null;
   embedding: MemoryEmbeddingCoverage | null;
   embedding_error?: string | null;
   knowledge: MemoryKnowledgeStats;
@@ -2719,19 +2830,19 @@ export interface MemoryStatsResponse {
  * Counts of time-sensitive knowledge rows.
  */
 export interface MemoryTemporalStats {
-  overdue_count: number;
-  upcoming_count: number;
+  overdue_count: number | null;
+  upcoming_count: number | null;
   [k: string]: unknown | undefined;
 }
 /**
  * Tool-history aggregates.
  */
 export interface MemoryToolStats {
-  denied_calls: number;
-  overall_success_rate: number;
-  total_calls: number;
-  total_errors: number;
-  unique_tools: number;
+  denied_calls: number | null;
+  overall_success_rate: number | null;
+  total_calls: number | null;
+  total_errors: number | null;
+  unique_tools: number | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -2776,10 +2887,12 @@ export interface MessageListResponse {
  * A single message.
  */
 export interface MessageResponse {
+  agent_program?: string | null;
   agent_steps?: AgentStepResponse[] | null;
   content: string;
   created_at: string;
   failed?: boolean;
+  failure?: string | null;
   id: number;
   library_notices?: string[] | null;
   page_elements?: PageElement[] | null;
@@ -2872,6 +2985,9 @@ export interface MessagesDeleteResponse {
   deleted: true;
   [k: string]: unknown | undefined;
 }
+export interface ModeUpdate {
+  chat: string;
+}
 /**
  * Choose the llama.cpp backend for chat models: ``auto`` or a backend name.
  */
@@ -2941,6 +3057,7 @@ export interface OpenFileRequest {
   launch?: boolean;
   path: string;
   reveal?: boolean;
+  session_id?: string | null;
 }
 /**
  * The resolved path that was opened.
@@ -3076,6 +3193,17 @@ export interface PolicyNotice {
   reason?: string | null;
   severity: "info" | "warning";
   url?: string | null;
+}
+export interface PowerUsage {
+  /**
+   * Watts per sample, oldest first; null where there was no reading.
+   */
+  history: (number | null)[];
+  /**
+   * What the figure covers: the processor package's own meter, the AMD graphics driver, a discharging battery, or a Mac's whole-system input.
+   */
+  source: "chip" | "graphics" | "battery" | "system";
+  watts: number;
 }
 /**
  * Result of the first-run hardware scan.
@@ -3325,6 +3453,12 @@ export interface PullRequestRequest {
   root: string;
   title: string;
 }
+export interface RateCard {
+  cached: number;
+  input: number;
+  model: string;
+  output: number;
+}
 export interface RemoveModelRequest {
   model_id: string;
 }
@@ -3347,9 +3481,55 @@ export interface ResourceUsage {
    */
   npus_error?: string | null;
   /**
+   * Null on a PC without a battery.
+   */
+  on_battery?: boolean | null;
+  /**
+   * Null where this PC has no power reading.
+   */
+  power?: PowerUsage | null;
+  /**
+   * Why power stopped reading after failing several times in a row.
+   */
+  power_error?: string | null;
+  /**
    * False until the first sample is in.
    */
   ready: boolean;
+  /**
+   * Null where this PC has no temperature reading.
+   */
+  temperature?: TemperatureUsage | null;
+  /**
+   * Why temperature stopped reading after failing several times.
+   */
+  temperature_error?: string | null;
+}
+export interface TemperatureUsage {
+  /**
+   * Degrees where the OS gives them; null on macOS, which gives a level.
+   */
+  celsius: number | null;
+  /**
+   * Degrees, or the level's index (0 normal … 3 critical), oldest first.
+   */
+  history: (number | null)[];
+  /**
+   * macOS's heat level; null elsewhere.
+   */
+  level: ("normal" | "fair" | "serious" | "critical") | null;
+  /**
+   * A Windows thermal zone, the CPU's own sensor, or macOS's heat level.
+   */
+  source: "board" | "cpu" | "system";
+  /**
+   * The speed it is held to, in percent of full, where reported.
+   */
+  speed_percent: number | null;
+  /**
+   * True while the PC cuts its speed to cool off; null when it can't tell.
+   */
+  throttled: boolean | null;
 }
 /**
  * ``confirm`` is required to reload a model on a server GAIA does not run.
@@ -3472,6 +3652,10 @@ export interface SearchSnippet {
   after: string;
   before: string;
   match: string;
+}
+export interface SelectModeRequest {
+  chat?: string | null;
+  mode: string;
 }
 export interface SelectModelRequest {
   model: string;
@@ -3618,10 +3802,21 @@ export interface SessionSearchResult {
  */
 export interface SettingsResponse {
   agent_mode?: string;
-  context_size?: number | null;
   custom_model?: string | null;
+  developer_coder?: "gaia" | "claude-code";
+  developer_coder_claude_code_installed?: boolean;
+  developer_coder_model?: string;
+  developer_coder_models?: string[];
+  developer_mode?: boolean;
+  developer_mode_blocked_by?: "" | "model" | "harness";
+  developer_mode_chat_model?: string | null;
+  developer_mode_locked?: boolean;
+  developer_mode_recommended_model?: string;
+  developer_settings_error?: string;
   dynamic_tools?: boolean;
   dynamic_tools_locked?: boolean;
+  feature_tier?: "" | "full" | "compact";
+  feature_tier_locked?: boolean;
   flagship_agent?: string;
   gaiacpp_available?: boolean;
   model_status?: ModelStatus | null;
@@ -3638,17 +3833,29 @@ export interface SettingsUpdateRequest {
    */
   agent_mode?: string | null;
   /**
-   * Context window size in tokens for model loading. Must be >= 32768 (the minimum required by GAIA Chat). Set to null to reset to the default (32768).
-   */
-  context_size?: number | null;
-  /**
    * HuggingFace model ID to use instead of the default model. Example: huihui-ai/Huihui-Qwen3.5-35B-A3B-abliterated. Set to empty string or null to clear the override.
    */
   custom_model?: string | null;
   /**
+   * Who does a developer-mode fix: gaia (GAIA on DeepSeek) or claude-code (the Claude Code CLI, `claude -p`). Choosing claude-code where the CLI is not installed is refused. Applies to the next fix. Omit the field to leave it unchanged.
+   */
+  developer_coder?: ("gaia" | "claude-code") | null;
+  /**
+   * The model GAIA fixes on when it is the coder. One of developer_coder_models in the settings response; anything else is refused. Applies to the next fix. Omit to leave it unchanged.
+   */
+  developer_coder_model?: string | null;
+  /**
+   * Developer mode: GAIA can work on its own source through its engineering skill and tools. Runs only when the chat model is a DeepSeek model served by Fireworks and the agent is gaiapy. Applies from the next message. GAIA_DEVELOPER_MODE overrides the saved value. Omit the field to leave it unchanged.
+   */
+  developer_mode?: boolean | null;
+  /**
    * Dynamic tool loading: send the tool list in short form and full docs only as needed, to cut first-turn TTFT without breaking the prompt cache. Applies to new chats. GAIA_DYNAMIC_TOOLS overrides this at runtime when set. Omit the field to leave the persisted value unchanged.
    */
   dynamic_tools?: boolean | null;
+  /**
+   * Force one feature tier for every chat model: full (every tool) or compact (the small-model set). An empty string follows the model again. A developer setting: small models have not passed the evals for the tools full adds. Applies from the next message. GAIA_FEATURE_TIER overrides the saved value. Omit to leave it unchanged.
+   */
+  feature_tier?: ("" | "full" | "compact") | null;
   /**
    * Which program is the GAIA agent: gaiapy (the Python agent) or gaiacpp (the native C++ agent, beta). Applies from the next message. Choosing gaiacpp where it is not installed is refused. Omit the field to leave the choice unchanged.
    */
@@ -4542,6 +4749,67 @@ export interface UpdateSessionRequest {
   system_prompt?: string | null;
   title?: string | null;
   title_is_custom?: boolean | null;
+}
+export interface UsageDay {
+  cloud: UsageTokens;
+  date: string;
+  local: UsageTokens;
+}
+export interface UsageTokens {
+  answers: number;
+  tokens_cached: number;
+  tokens_in: number;
+  tokens_out: number;
+  tokens_reuse_unknown: number;
+  uncounted: number;
+}
+export interface UsageModel {
+  answers: number;
+  first_token_seconds: number | null;
+  local: boolean;
+  model: string | null;
+  place: string | null;
+  time: UsageTimeSplit;
+  tokens_cached: number;
+  tokens_in: number;
+  tokens_out: number;
+  tokens_per_second: number | null;
+  tokens_reuse_unknown: number;
+  uncounted: number;
+  unpriced: number;
+  usd: number | null;
+}
+export interface UsageTimeSplit {
+  answers: number;
+  loading: number | null;
+  model: number | null;
+  other: number | null;
+  tools: number | null;
+}
+export interface UsageReport {
+  by_day: UsageDay[];
+  days: number;
+  models: UsageModel[];
+  price_source: string;
+  rate_cards: RateCard[];
+  since: string;
+  speed_by_day: UsageSpeedSeries[];
+  totals: UsageTotals;
+}
+export interface UsageSpeedSeries {
+  days: UsageSpeedDay[];
+  model: string;
+  prompt_band: "short" | "medium" | "long";
+}
+export interface UsageSpeedDay {
+  answers: number;
+  date: string;
+  slower: boolean;
+  tokens_per_second: number;
+}
+export interface UsageTotals {
+  cloud: CloudUsageTokens;
+  local: UsageTokens;
 }
 /**
  * Request body for answering a mid-run ``needs_input`` question.

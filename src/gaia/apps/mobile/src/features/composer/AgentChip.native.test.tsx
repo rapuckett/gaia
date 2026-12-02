@@ -19,7 +19,7 @@ jest.mock('@/features/settings/openSettings', () => ({ openSettings: jest.fn() }
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const t = translator('en');
 const SETTINGS = {
-    custom_model: null, model_status: null, context_size: null, dynamic_tools: false, dynamic_tools_locked: false,
+    custom_model: null, model_status: null, dynamic_tools: false, dynamic_tools_locked: false,
     agent_mode: 'manual', network_policy: 'cloud_allowed', flagship_agent: 'gaiapy', gaiacpp_available: true,
 } as Settings;
 
