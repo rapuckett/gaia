@@ -95,7 +95,12 @@ import type {
     ToolConfirmRequest,
     UserInputRequest as ApiUserInputRequest,
     UserInputResponse,
+    VoiceSettings,
+    VoiceSettingsUpdate,
+    VoiceStatus,
 } from '@webui/types/api.gen';
+
+export type { VoiceModel, VoiceSettings, VoiceSettingsUpdate, VoiceStatus } from '@webui/types/api.gen';
 
 export type { LogLineInfo, LogReadResponse, LogSourcesResponse } from '@webui/types/api.gen';
 export type { AgentInstallStatus } from '@webui/services/api';
@@ -507,6 +512,17 @@ export interface RequestOptions {
     signal?: AbortSignal;
 }
 
+export interface SendOptions extends RequestOptions {
+    /** `voice` asks for a reply that opens with a short `<spoken>` block. */
+    replyStyle?: 'voice';
+}
+
+/** What `POST /api/voice/models/download` answers once the speech model is on the PC. */
+export interface VoiceModelDownloaded {
+    model: string;
+    downloaded: boolean;
+}
+
 export interface UploadOptions extends RequestOptions {
     /** Bytes sent so far, of the body's total; only a paired PC's pinned connection reports them. */
     onUploadProgress?: (sent: number, total: number) => void;
@@ -657,7 +673,7 @@ export interface GaiaClient {
     /** Hands a message to the running turn, read at its next step; rejects when the turn can't take it. */
     sendFollowUp(sessionId: string, text: string, options?: RequestOptions): Promise<FollowUpResult>;
     /** Starts a turn and streams it to its `done` or `error` event. */
-    sendMessage(sessionId: string, message: string, options?: RequestOptions): AsyncIterable<StreamEvent>;
+    sendMessage(sessionId: string, message: string, options?: SendOptions): AsyncIterable<StreamEvent>;
     /**
      * Streams the chat's running turn: every event so far, then the live ones.
      * Ends at once, with no events, when no turn is running.
@@ -812,6 +828,13 @@ export interface GaiaClient {
     getSpeechModel(options?: RequestOptions): Promise<SpeechModel>;
     /** Speaks `text` (at most MAX_SPEECH_CHARS) as audio, in the saved voice unless one is given. */
     speak(text: string, voice?: { voice?: string; speed?: number }, options?: RequestOptions): Promise<PcAudioBytes>;
+    /** Whether voice is ready for `lang` (the app's language), its speech models and the saved voice settings. */
+    getVoiceStatus(lang: string, options?: RequestOptions): Promise<VoiceStatus>;
+    getVoiceSettings(options?: RequestOptions): Promise<VoiceSettings>;
+    /** Changes the named settings; `language: ''` goes back to following the app's language. */
+    updateVoiceSettings(change: VoiceSettingsUpdate, options?: RequestOptions): Promise<VoiceSettings>;
+    /** Downloads one speech model through the PC's Lemonade; rejects 422 for an id that is not a voice model. */
+    downloadVoiceModel(model: string, options?: RequestOptions): Promise<VoiceModelDownloaded>;
     /** A generated audio card's file, by its `/api/media/audio/<name>` `src`; refuses any other `src`, a reply that isn't audio, and an oversized file. */
     getGeneratedAudio(src: string, options?: RequestOptions): Promise<PcAudioBytes>;
     getMemorySettings(options?: RequestOptions): Promise<MemorySettings>;

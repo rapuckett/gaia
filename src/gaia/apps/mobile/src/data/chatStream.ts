@@ -66,6 +66,11 @@ interface Run {
     replyId?: number;
     /** The stream closed and the turn only waits on its transcript, so leaving the screen must not drop it. */
     ending?: boolean;
+    /** Sees each event as it is applied; a re-attach carries it over. */
+    readonly tap?: (event: StreamEvent) => void;
+    /** Events the tap has seen across this turn's runs, and how many of this run's first events it already saw. */
+    tapSeen: number;
+    readonly tapSkip: number;
 }
 
 const runs = new Map<string, Run>();
@@ -92,8 +97,18 @@ function finishRun(sessionId: string): void {
     runs.delete(sessionId);
 }
 
-function newRun(kind: Run['kind'], reconnects = 0, resumed = false): Run {
-    return { kind, view: new AbortController(), sawEvent: false, stopRequested: false, reconnects, resumed };
+function newRun(kind: Run['kind'], reconnects = 0, resumed = false, tapFrom?: Run): Run {
+    return {
+        kind,
+        view: new AbortController(),
+        sawEvent: false,
+        stopRequested: false,
+        reconnects,
+        resumed,
+        tap: tapFrom?.tap,
+        tapSeen: 0,
+        tapSkip: tapFrom?.tapSeen ?? 0,
+    };
 }
 
 function refreshChat(queryClient: QueryClient, sessionId: string): Promise<void> {
@@ -219,7 +234,7 @@ function requestStop(deps: ChatStreamDeps, sessionId: string, run: Run): void {
 /** The live view dropped mid-turn: pick the turn up again after the web's backoff. */
 function reconnect(deps: ChatStreamDeps, sessionId: string, old: Run): void {
     const attempt = old.reconnects + 1;
-    const run = newRun('attach', attempt);
+    const run = newRun('attach', attempt, false, old);
     runs.set(sessionId, run);
     writeTurn(sessionId, { ...readTurn(sessionId), reconnecting: attempt });
     const start = () => {
@@ -243,6 +258,9 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
             if (event.type === 'done' || event.type === 'error') expirePendingPrompts(sessionId);
             if (event.type === 'done' && typeof event.message_id === 'number') run.replyId = event.message_id;
             update(sessionId, run, (turn) => applyEvent(turn, event));
+            // A re-attach replays the turn from its start; the tap saw those events already.
+            run.tapSeen += 1;
+            if (run.tapSeen > run.tapSkip) run.tap?.(event);
         }
     } catch (err) {
         if (!isCurrent(sessionId, run)) return;
@@ -316,22 +334,29 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
     });
 }
 
+export interface SendTurnOptions {
+    /** `voice` asks for a reply that opens with a `<spoken>` block. */
+    replyStyle?: 'voice';
+    /** Sees every event of this turn, once each, after the chat's own state has applied it. */
+    tap?: (event: StreamEvent) => void;
+}
+
 /** Starts a turn; false when the text is empty or a turn is already running in this chat. */
-export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string): boolean {
+export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string, options: SendTurnOptions = {}): boolean {
     const message = text.trim();
     if (!message) return false;
     const existing = runs.get(sessionId);
     // A reattach that hasn't found a running turn gives way to a new one; a resumed turn is running until the PC says it ended.
     if (existing && (existing.kind !== 'attach' || existing.sawEvent || existing.resumed)) return false;
     existing?.view.abort();
-    const run = newRun('send');
+    const run: Run = { ...newRun('send'), tap: options.tap };
     runs.set(sessionId, run);
     stopAwaitingReply(sessionId);
     writeTurn(sessionId, beginTurn());
     void (async () => {
         await showSentMessage(deps.queryClient, sessionId, message);
         if (!isCurrent(sessionId, run)) return;
-        await follow(deps, sessionId, run, deps.client.sendMessage(sessionId, message, { signal: run.view.signal }));
+        await follow(deps, sessionId, run, deps.client.sendMessage(sessionId, message, { signal: run.view.signal, replyStyle: options.replyStyle }));
     })();
     return true;
 }
@@ -427,7 +452,7 @@ function resumeTurn(deps: ChatStreamDeps, sessionId: string): void {
     old.view.abort();
     clearTimeout(old.retryTimer);
     clearTimeout(old.graceTimer);
-    const run = newRun('attach', 0, true);
+    const run = newRun('attach', 0, true, old);
     runs.set(sessionId, run);
     // A stop already asked for goes out again with the replay; GAIA ignores a repeat.
     if (old.stopRequested) {
