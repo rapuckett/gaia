@@ -39,10 +39,10 @@ function fakePermission(now: MicStatus, after: MicStatus) {
 
 let appStateListeners: ((state: AppStateStatus) => void)[] = [];
 
-async function mount(permission: MicPermission, onGranted?: () => void) {
+async function mount(permission: MicPermission, onGranted?: () => void, os?: 'ios' | 'android') {
     const box: { mic: MicAccess } = { mic: undefined as unknown as MicAccess };
     function Harness() {
-        box.mic = useMicAccess({ permission, onGranted });
+        box.mic = useMicAccess({ permission, onGranted, os });
         return <>{box.mic.element}</>;
     }
     await render(<Harness />, { wrapper: wrap });
@@ -121,7 +121,7 @@ describeNative('useMicAccess', () => {
         const { permission } = fakePermission('blocked', 'blocked');
         const box = await mount(permission);
         const tapped = await tap(box);
-        expect(tapped.outcome()).toBe('blocked');
+        expect(tapped.outcome()).toBeUndefined();
         expect(screen.getByText(t('voice.error.mic_denied'))).toBeTruthy();
         expect(screen.queryByTestId('mic-explainer', hidden)).toBeNull();
         expect(permission.request).not.toHaveBeenCalled();
@@ -129,6 +129,13 @@ describeNative('useMicAccess', () => {
             fireEvent.press(screen.getByTestId('mic-settings'));
         });
         expect(permission.openSettings).toHaveBeenCalledTimes(1);
+        expect(tapped.outcome()).toBeUndefined();
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('mic-denied-not-now'));
+        });
+        expect(tapped.outcome()).toBe('dismissed');
+        expect(screen.queryByTestId('mic-denied', hidden)).toBeNull();
+        expect(permission.request).not.toHaveBeenCalled();
     });
 
     it('shows the denied card when the system prompt itself ends in a permanent refusal', async () => {
@@ -138,15 +145,15 @@ describeNative('useMicAccess', () => {
         await act(async () => {
             fireEvent.press(screen.getByTestId('mic-continue'));
         });
-        expect(tapped.outcome()).toBe('blocked');
         expect(screen.getByTestId('mic-denied')).toBeTruthy();
+        expect(tapped.outcome()).toBeUndefined();
     });
 
     it('checks once on return from Settings and carries on only when it is on', async () => {
         const { permission, state } = fakePermission('blocked', 'blocked');
         const onGranted = jest.fn();
         const box = await mount(permission, onGranted);
-        await tap(box);
+        const tapped = await tap(box);
         const comeBack = async () => {
             await act(async () => {
                 for (const s of ['background', 'active'] as AppStateStatus[]) [...appStateListeners].forEach((l) => l(s));
@@ -161,7 +168,16 @@ describeNative('useMicAccess', () => {
         state.now = 'granted';
         await comeBack();
         expect(onGranted).toHaveBeenCalledTimes(1);
+        expect(tapped.outcome()).toBe('granted');
         expect(screen.queryByTestId('mic-denied', hidden)).toBeNull();
+    });
+
+    it('shows the Android line when the platform is Android, and the iPhone line otherwise', async () => {
+        const { permission } = fakePermission('denied', 'denied');
+        const box = await mount(permission, undefined, 'android');
+        await tap(box);
+        expect(screen.getByText(t('mobileApp.mic.nextAndroid'))).toBeTruthy();
+        expect(screen.queryByText(t('mobileApp.mic.nextIos'))).toBeNull();
     });
 
     it('names each screen for a screen reader and uses the platform text', async () => {
