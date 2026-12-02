@@ -408,6 +408,23 @@ describe('PermissionPrompt shows what code and commands really do', () => {
         expect(JSON.stringify(node)).toContain(note);
     });
 
+    it("words an unchecked command's note in the UI language, and leaves other notes as sent", async () => {
+        const note = "GAIA can't check where this command reads or writes: python3 runs a script file, which GAIA does not read. It can reach files outside the folders this chat may use.";
+        const { shown } = await mount(prompt({ tool: 'run_command', toolLabel: undefined, alwaysScope: undefined, toolArgs: { command: 'python3 x.py', _risk_note: note } }));
+        expect(shown()).toContain('python3 runs a script file');
+    });
+
+    it('shows an automation as one schedule phrase and its action, and as sent when GAIA cannot phrase it', async () => {
+        const made = await mount(
+            prompt({ tool: 'create_automation', toolLabel: 'creating an automation', alwaysScope: undefined, toolArgs: { name: 'Digest', every: '1d', at: '8am', days: 'mon-fri', prompt: 'Summarize mail.' } }),
+        );
+        expect(made.shown()).toContain('Weekdays at 8:00 AM');
+        expect(made.shown()).toContain('Summarize mail.');
+        const raw = await mount(prompt({ tool: 'create_automation', alwaysScope: undefined, toolArgs: { name: 'Standup', every: '2d', at: '9am' } }));
+        expect(raw.shown()).toContain('2d');
+        expect(raw.shown()).not.toContain('Weekdays');
+    });
+
     it('pins the code-risk note outside the scrolling body of a long code card', async () => {
         const code = Array.from({ length: 30 }, (_, i) => `print(${i})`).join('\n');
         const { shown, scrolled } = await mount(prompt({ tool: 'run_python', toolLabel: undefined, alwaysScope: undefined, toolArgs: { code } }));

@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { SkillList } from '@/api/client.types';
 
@@ -16,5 +16,15 @@ export function useSkills({ fresh = false, enabled = true }: { fresh?: boolean; 
         enabled: enabled && client !== null,
         refetchOnMount: fresh ? 'always' : true,
         queryFn: ({ signal }) => requireClient(client).listSkills({ signal }),
+    });
+}
+
+/** Removes a skill the person added, then re-reads the list. */
+export function useRemoveSkill() {
+    const client = useGaiaClient();
+    const queryClient = useQueryClient();
+    return useMutation<{ removed: string }, Error, string>({
+        mutationFn: (name) => requireClient(client).removeSkill(name),
+        onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.skills }),
     });
 }

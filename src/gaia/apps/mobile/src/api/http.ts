@@ -93,6 +93,7 @@ import type {
     EmbedderView,
     MemorySettings,
     MemorySettingsUpdateResponse,
+    MemoryStore,
     MemoryStats,
     PcAudioBytes,
     MemoryToolStat,
@@ -138,6 +139,9 @@ import type {
     ImageSettings,
     RunModesView,
     SpeechSettings,
+    VoiceModelDownloaded,
+    VoiceSettings,
+    VoiceStatus,
     SpendingReport,
     ChatSpending,
     UsageReport,
@@ -190,6 +194,7 @@ import {
     providerConnectPath,
     providerKeyPath,
     localCustomModelPath,
+    skillPath,
     providerModelsPath,
     followupOutcomePath,
     MAX_GENERATED_AUDIO_BYTES,
@@ -257,6 +262,8 @@ interface HeaderLimit {
 }
 
 /** The address without trailing slashes; GaiaConfigError when it isn't an http(s) URL. */
+const MEMORY_SUPPORT_FLAGS = ['due_dates', 'sources', 'sensitive_toggle', 'recategorize', 'goals', 'profile', 'advanced'] as const;
+
 export function normalizeBaseUrl(baseUrl: string): string {
     let url: URL;
     try {
@@ -884,7 +891,7 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
         },
 
         sendMessage(sessionId, message, options) {
-            const body = { session_id: sessionId, message, stream: true };
+            const body = { session_id: sessionId, message, stream: true, ...(options?.replyStyle ? { reply_style: options.replyStyle } : {}) };
             return streamTurn('POST', ENDPOINTS.chatSend, body, 'send', SEND_HEADER_TIMEOUT_MS, options?.signal);
         },
 
@@ -1084,6 +1091,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             return getJson<AgentInstallStatus>(agentInstallStatusPath(id), options?.signal);
         },
 
+        removeSkill(name, options) {
+            return deleteJson<{ removed: string }>(skillPath(name), options?.signal);
+        },
+
         listSkills(options) {
             return getJson<SkillList>(ENDPOINTS.skills, options?.signal);
         },
@@ -1257,6 +1268,22 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             return getJson<SpeechModel>(ENDPOINTS.speechModel, options?.signal);
         },
 
+        getVoiceStatus(lang, options) {
+            return getJson<VoiceStatus>(`${ENDPOINTS.voiceStatus}?lang=${encodeURIComponent(lang)}`, options?.signal);
+        },
+
+        getVoiceSettings(options) {
+            return getJson<VoiceSettings>(ENDPOINTS.voiceSettings, options?.signal);
+        },
+
+        updateVoiceSettings(change, options) {
+            return putJson<VoiceSettings>(ENDPOINTS.voiceSettings, change, options?.signal);
+        },
+
+        downloadVoiceModel(model, options) {
+            return postJson<VoiceModelDownloaded>(ENDPOINTS.voiceModelsDownload, { model }, options?.signal);
+        },
+
         async speak(text, voice, options): Promise<PcAudioBytes> {
             const res = await request('POST', ENDPOINTS.speech, { text, voice: voice?.voice, speed: voice?.speed }, options?.signal);
             return { bytes: await drainBytes(res), contentType: res.headers.get('content-type') ?? '' };
@@ -1277,6 +1304,19 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         getMemorySettings(options) {
             return getJson<MemorySettings>(ENDPOINTS.memorySettings, options?.signal);
+        },
+
+        async getMemoryStore(options) {
+            const store = await getJson<MemoryStore>(ENDPOINTS.memoryStore, options?.signal);
+            // An older PC has no such route; guessing an agent would show the wrong memory.
+            const known =
+                store &&
+                (store.agent === 'gaiapy' || store.agent === 'gaiacpp') &&
+                typeof store.other_available === 'boolean' &&
+                store.supports &&
+                MEMORY_SUPPORT_FLAGS.every((flag) => typeof store.supports[flag] === 'boolean');
+            if (!known) throw new GaiaError('mem.store.unknown');
+            return store;
         },
 
         updateMemorySettings(settings, options) {

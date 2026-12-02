@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useGoalStats } from '@/data';
+import { useGoalStats, useMemoryStore } from '@/data';
 import { useT } from '@/i18n/useT';
 import { Badge, Divider, Icon, Pressable, Row, ScrollFade, Stack, Text, type Tone } from '@/ui';
 import { Brain, Sparkles, Target, User, type LucideIcon } from '@/ui/icons';
@@ -13,7 +13,9 @@ const TAB_ICONS: Record<MemoryTabKey, LucideIcon> = { about: User, goals: Target
 /** The desktop's underlined tab strip; it scrolls sideways when the labels don't fit, and a segmented control would fall back to a list. */
 export function MemoryTabs({ value, onChange }: { value: MemoryTabKey; onChange: (key: MemoryTabKey) => void }) {
     const t = useT();
-    const pending = useGoalStats().data?.goals['pending_approval'] ?? 0;
+    // Goals the store can't keep show no count.
+    const goalsSupported = useMemoryStore().data?.supports.goals === true;
+    const pending = useGoalStats(goalsSupported).data?.goals['pending_approval'] ?? 0;
     return (
         <Stack gap="none">
             <ScrollFade showsHorizontalScrollIndicator={false} nestedScrollEnabled testID="memory-tabs">
@@ -38,7 +40,7 @@ export function MemoryTabs({ value, onChange }: { value: MemoryTabKey; onChange:
                                                 <Text role="label" weight="medium" tone={tone} numberOfLines={1} compact>
                                                     {t.bare(tab.label)}
                                                 </Text>
-                                                {tab.key === 'goals' && pending > 0 ? <Badge label={String(pending)} tone="warning" shape="pill" /> : null}
+                                                {tab.key === 'goals' && goalsSupported && pending > 0 ? <Badge label={String(pending)} tone="warning" shape="pill" /> : null}
                                             </Row>
                                         </Stack>
                                         <Divider line={selected ? 'accent' : 'clear'} />

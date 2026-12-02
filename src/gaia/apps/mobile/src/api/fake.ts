@@ -61,6 +61,7 @@ import type {
     MemoryTurn,
     EmbedderView,
     MemorySettings,
+    MemoryStore,
     MemoryStats,
     MemoryToolStat,
     MemoryUpcomingItem,
@@ -106,6 +107,8 @@ import type {
     SpeechModel,
     ImageSettings,
     SpeechSettings,
+    VoiceSettings,
+    VoiceStatus,
     FeaturedLibraries,
     LinkAddResult,
     LinkPreview,
@@ -142,6 +145,11 @@ function reportProgress(total: number, onUploadProgress?: (sent: number, total: 
     onUploadProgress(total, total);
 }
 
+const FULL_FEATURED_STORE: MemoryStore = {
+    agent: 'gaiapy',
+    other_available: false,
+    supports: { due_dates: true, sources: true, sensitive_toggle: true, recategorize: true, goals: true, profile: true, advanced: true },
+};
 const ZERO_TOKENS = { answers: 0, tokens_in: 0, tokens_cached: 0, tokens_reuse_unknown: 0, tokens_out: 0, uncounted: 0 };
 
 const EMPTY_PERFORMANCE: ChatPerformance = {
@@ -349,6 +357,12 @@ export interface FakeClientData {
     speechModel?: SpeechModel;
     /** Thrown by speak. */
     speechError?: Error;
+    /** What getVoiceStatus answers, whatever the language. */
+    voiceStatus?: VoiceStatus;
+    /** What getVoiceSettings answers; updateVoiceSettings changes it. */
+    voiceSettings?: VoiceSettings;
+    /** Thrown by downloadVoiceModel. */
+    voiceDownloadError?: Error;
     /** What listGoals answers; approve, reject, cancel and delete change it. */
     goals?: Goal[] | Error;
     /** What getGoalStoreHealth answers. */
@@ -397,6 +411,11 @@ export interface FakeClientData {
     deleteSessionErrors?: Record<string, Error>;
     /** Thrown by updateMemorySettings. */
     memorySettingsError?: Error;
+    /** Whose memory the PC serves; Full-featured's when absent. */
+    memoryStore?: MemoryStore;
+    memoryStoreError?: Error;
+    /** Thrown by removeSkill. */
+    skillRemoveError?: Error;
     /** Thrown by setMemoryEmbedder. */
     memoryEmbedderError?: Error;
     /** Each stats read answers the next entry (the last one repeats); an Error entry is thrown. */
@@ -447,7 +466,9 @@ export type GoalCall =
 export interface FakeGaiaClient extends GaiaClient {
     /** Each goal create, approve, reject, cancel and delete, in order. */
     readonly goalCalls: GoalCall[];
-    readonly sent: { sessionId: string; message: string }[];
+    readonly sent: { sessionId: string; message: string; replyStyle?: 'voice' }[];
+    /** The model ids downloadVoiceModel was asked for, in order. */
+    readonly voiceDownloads: string[];
     readonly created: CreateSessionRequest[];
     readonly cancelled: string[];
     readonly deleted: { sessionId: string; messageId: number }[];
@@ -474,6 +495,7 @@ export interface FakeGaiaClient extends GaiaClient {
     /** Every chooseRetry asked, in order. */
     readonly kept: { sessionId: string; messageId: number; keep: 'original' | 'retry' }[];
     readonly customRemoved: string[];
+    readonly skillsRemoved: string[];
     readonly contextSets: { model: string; ctxSize: number | null }[];
     /** How often memory was wiped (clears) and wiped then re-collected (reinitializes). */
     readonly memoryWipes: { clears: number; reinitializes: number };
@@ -593,6 +615,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const replies = data.replies ?? [{ type: 'done' } as StreamEvent];
     const running = data.running ?? {};
     const sent: FakeGaiaClient['sent'] = [];
+    const voiceDownloads: string[] = [];
     const created: CreateSessionRequest[] = [];
     const cancelled: string[] = [];
     const deleted: FakeGaiaClient['deleted'] = [];
@@ -613,6 +636,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const retries: FakeGaiaClient['retries'] = [];
     const kept: FakeGaiaClient['kept'] = [];
     const customRemoved: string[] = [];
+    const skillsRemoved: string[] = [];
     const contextSets: FakeGaiaClient['contextSets'] = [];
     const memoryWipes = { clears: 0, reinitializes: 0 };
     const spendingLimitSets: FakeGaiaClient['spendingLimitSets'] = [];
@@ -789,6 +813,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
 
     return {
         sent,
+        voiceDownloads,
         created,
         cancelled,
         deleted,
@@ -811,6 +836,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         retries,
         kept,
         customRemoved,
+        skillsRemoved,
         contextSets,
         memoryWipes,
         spendingLimitSets,
@@ -1275,8 +1301,8 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             if (!data.resources) throw new GaiaApiError(503, 'This fake client was given no resource usage.');
             return data.resources;
         },
-        async *sendMessage(sessionId, message) {
-            sent.push({ sessionId, message });
+        async *sendMessage(sessionId, message, options) {
+            sent.push({ sessionId, message, ...(options?.replyStyle ? { replyStyle: options.replyStyle } : {}) });
             yield* typeof replies === 'function' ? replies(message) : replies;
         },
         async *attachToRun(sessionId) {
@@ -1469,6 +1495,12 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             const statuses = data.installStatuses;
             if (!statuses?.length) throw new GaiaApiError(404, `No install status for '${id}'.`);
             return statuses[Math.min(polls++, statuses.length - 1)]!;
+        },
+        async removeSkill(name) {
+            if (data.skillRemoveError) throw data.skillRemoveError;
+            skillsRemoved.push(name);
+            if (data.skills) data.skills = { ...data.skills, skills: data.skills.skills.filter((s) => s.name !== name) };
+            return { removed: name };
         },
         async listSkills() {
             return { skills: [...(data.skills?.skills ?? [])], invalid: { ...(data.skills?.invalid ?? {}) } };
@@ -1699,6 +1731,26 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             data.speechSettings = { ...data.speechSettings, ...change };
             return data.speechSettings;
         },
+        async getVoiceStatus() {
+            if (!data.voiceStatus) throw new GaiaApiError(503, 'This fake client was given no voice status.');
+            return data.voiceStatus;
+        },
+        async getVoiceSettings() {
+            if (!data.voiceSettings) throw new GaiaApiError(503, 'This fake client was given no voice settings.');
+            return data.voiceSettings;
+        },
+        async updateVoiceSettings(change) {
+            if (!data.voiceSettings) throw new GaiaApiError(503, 'This fake client was given no voice settings.');
+            const { language, ...rest } = change;
+            const kept = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== null && v !== undefined));
+            data.voiceSettings = { ...data.voiceSettings, ...kept, ...(language !== undefined ? { language: language || null } : {}) };
+            return data.voiceSettings;
+        },
+        async downloadVoiceModel(model) {
+            voiceDownloads.push(model);
+            if (data.voiceDownloadError) throw data.voiceDownloadError;
+            return { model, downloaded: true };
+        },
         async getSpeechModel() {
             return data.speechModel ?? { downloaded: true, size_gb: null };
         },
@@ -1714,6 +1766,10 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         async getMemorySettings() {
             if (!data.memorySettings) throw new GaiaApiError(503, 'This fake client was given no memory settings.');
             return data.memorySettings;
+        },
+        async getMemoryStore() {
+            if (data.memoryStoreError) throw data.memoryStoreError;
+            return data.memoryStore ?? FULL_FEATURED_STORE;
         },
         async updateMemorySettings(settings) {
             if (!data.memorySettings) throw new GaiaApiError(503, 'This fake client was given no memory settings.');

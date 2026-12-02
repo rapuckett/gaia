@@ -3,16 +3,18 @@
 
 import type { AgentStep } from '@webui/types';
 import {
-    FILTER_MIN_TOOL_ROWS, consolidateSteps, foldThoughts, isKept, isTurnError, isWarning, matchesStepFilter, shownWhenDone, stepsSummary, thoughtDurations,
+    FILTER_MIN_TOOL_ROWS, consolidateSteps, finalGlyphSpot, foldThoughts, isKept, isTurnError, isWarning, matchesStepFilter, shownWhenDone, stepsSummary, thoughtDurations,
     thoughtLabel, toTimeline, type ActivityRow, type StepStatusFilter,
 } from '@webui/utils/agentActivity.core';
+import type { EyesGlyph } from '@webui/utils/gaiaEyes';
 import { localizeLiveStatus } from '@webui/utils/liveStatus';
 import { useEffect, useMemo, useState } from 'react';
 
 import { useT } from '@/i18n/useT';
 import { Disclosure, Icon, Notice, Row, Stack, Text } from '@/ui';
-import { Check } from '@/ui/icons';
+import { Ban, Check, CircleAlert } from '@/ui/icons';
 
+import { LiveEyes, SettledGlyph } from '../eyes/Eyes';
 import { PHONE_DURATION } from './footerText';
 import { PlanChecklist } from './PlanChecklist';
 import { PolicyAlert } from './PolicyAlert';
@@ -26,6 +28,8 @@ export interface ActivityTimelineProps {
     awaitingUser?: boolean;
     /** The answer so far, so a note it repeats isn't shown twice. */
     answer?: string;
+    /** What GAIA's eyes settle on for this reply; shown in place of the last folded summary's check mark. */
+    finalGlyph?: EyesGlyph;
 }
 
 /** Wall-clock milliseconds, ticking once a second while `ticking`. */
@@ -61,7 +65,7 @@ function Thought({ step, live, durationMs, now, testID }: { step: ActivityRow; l
     const text = (step.detail ?? '').trim();
     if (!text) return null;
     return (
-        <Disclosure title={thoughtLabel(live, live ? now - step.timestamp : durationMs, t, PHONE_DURATION)} open={open} onToggle={() => setOpen((v) => !v)} headerTestID={testID}>
+        <Disclosure title={thoughtLabel(live, live ? now - step.timestamp : durationMs, t, PHONE_DURATION)} leading={live ? <LiveEyes phase="think" /> : <SettledGlyph glyph="brain" />} open={open} onToggle={() => setOpen((v) => !v)} headerTestID={testID}>
             <Text role="label" dir="auto" tone="secondary">
                 {text}
             </Text>
@@ -70,7 +74,7 @@ function Thought({ step, live, durationMs, now, testID }: { step: ActivityRow; l
 }
 
 /** What the agent did during a reply: its notes and steps, the finished stretches folded to one line. */
-export function ActivityTimeline({ steps, running = false, awaitingUser = false, answer }: ActivityTimelineProps) {
+export function ActivityTimeline({ steps, running = false, awaitingUser = false, answer, finalGlyph = 'brain' }: ActivityTimelineProps) {
     const t = useT();
     const [openGroups, setOpenGroups] = useState<ReadonlyMap<number, boolean>>(new Map());
     const [nameFilter, setNameFilter] = useState('');
@@ -80,6 +84,7 @@ export function ActivityTimeline({ steps, running = false, awaitingUser = false,
     const timeline = useMemo(() => toTimeline(rows, answer), [rows, answer]);
     const durations = useMemo(() => thoughtDurations(mutable), [mutable]);
     const now = useNow(running);
+    const spot = useMemo(() => finalGlyphSpot(rows, timeline, running), [rows, timeline, running]);
     const livePlan = running ? [...rows].reverse().find((s) => s.type === 'plan' && s.planSteps?.length) : undefined;
 
     const renderRow = (row: ActivityRow) => {
@@ -145,11 +150,22 @@ export function ActivityTimeline({ steps, running = false, awaitingUser = false,
                 if (visible.length === 1 && !live) return keep(visible[0]!) ? renderRow(visible[0]!) : null;
                 const open = openGroups.get(item.id) ?? (live || visible.some(isTurnError));
                 const summary = stepsSummary(visible, t);
+                const settled = i === lastIndex && spot.summary && finalGlyph !== 'brain' ? finalGlyph : null;
+                const leading = visible.some(isTurnError) ? (
+                    <Icon icon={CircleAlert} size="sm" tone="danger" />
+                ) : visible.some((r) => r.type === 'tool' && (r.declined || r.refused || r.autoDeclined || r.skipped)) ? (
+                    <Icon icon={Ban} size="sm" tone="muted" />
+                ) : settled ? (
+                    <SettledGlyph glyph={settled} />
+                ) : (
+                    <Icon icon={Check} size="sm" tone="success" />
+                );
                 return (
                     <Stack key={item.id}>
                         {live ? null : (
                             <Disclosure
                                 title={summary}
+                                leading={leading}
                                 open={open}
                                 onToggle={() => setOpenGroups((prev) => new Map(prev).set(item.id, !open))}
                                 testID="steps-summary"

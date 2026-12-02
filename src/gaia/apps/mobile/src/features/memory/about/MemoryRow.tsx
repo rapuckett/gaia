@@ -24,6 +24,9 @@ function sayAs(say: Say, code: string): Translate {
 
 interface MemoryRowProps extends Pick<MemoryPaneProps, 'notify'> {
     item: AboutYouItem;
+    /** What the PC's memory store keeps; a store without due dates or sources shows neither. */
+    dueDates?: boolean;
+    sources?: boolean;
     forgetting: boolean;
     onForget: (item: AboutYouItem) => void;
 }
@@ -32,15 +35,22 @@ interface MemoryRowProps extends Pick<MemoryPaneProps, 'notify'> {
 const whenLabel = (when: ReturnType<typeof relativeDay>): string => (typeof when === 'string' ? keepTogether(when) : (when as unknown as string));
 
 /** The small line under a memory: where it came from and when, each half in its own language. */
-export function memoryMeta(item: AboutYouItem, t: Translate): string {
+export function memoryMeta(item: AboutYouItem, t: Translate, showSource = true): string | null {
     const source = ref(sourceKey(item.source ?? ''));
+    if (!showSource) {
+        if (relativeDay(item.updated_at, t) === null) return null;
+        return t.compose((say, code) => {
+            const when = relativeDay(item.updated_at, translator(code));
+            return typeof when === 'string' ? keepTogether(when) : say(when!.ref, when!.params);
+        });
+    }
     return relativeDay(item.updated_at, t) === null
         ? t(sourceKey(item.source ?? ''))
         : t.compose((say, code) => say('mem.about.meta', { source, when: whenLabel(relativeDay(item.updated_at, translator(code))) }));
 }
 
 /** One memory: its text (hidden when sensitive until tapped), what it came from and when, and Edit and Forget. */
-export function MemoryRow({ item, forgetting, onForget, notify }: MemoryRowProps) {
+export function MemoryRow({ item, forgetting, onForget, notify, dueDates = true, sources = true }: MemoryRowProps) {
     const t = useT();
     const edit = useEditMemory();
     const [revealed, setRevealed] = useState(false);
@@ -49,10 +59,10 @@ export function MemoryRow({ item, forgetting, onForget, notify }: MemoryRowProps
     const [draft, setDraft] = useState('');
     const [draftWhen, setDraftWhen] = useState('');
     const hidden = item.sensitive && !revealed;
-    const reminder = item.category === 'reminder';
-    const due = item.due_at ? dueLabel(item.due_at, new Date(), t) : null;
-    const dueText = item.due_at ? t.compose((say, code) => dueLabel(item.due_at as string, new Date(), sayAs(say, code))?.text ?? '') : null;
-    const meta = memoryMeta(item, t);
+    const reminder = item.category === 'reminder' && dueDates;
+    const due = dueDates && item.due_at ? dueLabel(item.due_at, new Date(), t) : null;
+    const dueText = dueDates && item.due_at ? t.compose((say, code) => dueLabel(item.due_at as string, new Date(), sayAs(say, code))?.text ?? '') : null;
+    const meta = memoryMeta(item, t, sources && !!item.source);
     const name = hidden ? t.bare('mem.about.sensitiveMemory') : item.content;
 
     const open = () => {
@@ -124,38 +134,41 @@ export function MemoryRow({ item, forgetting, onForget, notify }: MemoryRowProps
                 ) : (
                     <Row gap="sm" align="start">
                         <View style={{ flex: 1, minWidth: 0 }}>
-                            <Pressable accessible={false} onLongPress={() => setMenu(true)} minSize={0}>
-                                <Stack gap="sm">
-                                    {hidden ? (
-                                        <Row>
-                                            <Button
-                                                label={t.bare('mem.about.showSensitive')}
-                                                accessibilityLabel={`${t('mem.about.showSensitive')}: ${t('mem.about.sensitiveMemory')}`}
-                                                icon={Eye}
-                                                variant="secondary"
-                                                size="sm"
-                                                onPress={() => setRevealed(true)}
-                                                testID={`memory-about-reveal-${item.id}`}
-                                            />
-                                        </Row>
-                                    ) : (
-                                        <ContentText>{item.content}</ContentText>
-                                    )}
-                                    {due ? (
-                                        <Text role="caption" tone={due.past ? 'danger' : 'muted'}>
-                                            {dueText}
-                                        </Text>
-                                    ) : null}
-                                    <Text role="caption" tone="muted">
-                                        {meta}
-                                    </Text>
-                                    {hidden ? (
-                                        <Text role="caption" tone="muted">
-                                            {t.bare('mem.about.editHidden')}
-                                        </Text>
-                                    ) : null}
-                                </Stack>
-                            </Pressable>
+                            <Stack gap="sm">
+                                {hidden ? (
+                                    <Row>
+                                        <Button
+                                            label={t.bare('mem.about.showSensitive')}
+                                            accessibilityLabel={`${t('mem.about.showSensitive')}: ${t('mem.about.sensitiveMemory')}`}
+                                            icon={Eye}
+                                            variant="secondary"
+                                            size="sm"
+                                            onPress={() => setRevealed(true)}
+                                            testID={`memory-about-reveal-${item.id}`}
+                                        />
+                                    </Row>
+                                ) : null}
+                                <Pressable accessible={false} onLongPress={() => setMenu(true)} minSize={0}>
+                                    <Stack gap="sm">
+                                        {hidden ? null : <ContentText>{item.content}</ContentText>}
+                                        {due ? (
+                                            <Text role="caption" tone={due.past ? 'danger' : 'muted'}>
+                                                {dueText}
+                                            </Text>
+                                        ) : null}
+                                        {meta ? (
+                                            <Text role="caption" tone="muted">
+                                                {meta}
+                                            </Text>
+                                        ) : null}
+                                        {hidden ? (
+                                            <Text role="caption" tone="muted">
+                                                {t.bare('mem.about.editHidden')}
+                                            </Text>
+                                        ) : null}
+                                    </Stack>
+                                </Pressable>
+                            </Stack>
                         </View>
                         <IconButton
                             icon={Ellipsis}

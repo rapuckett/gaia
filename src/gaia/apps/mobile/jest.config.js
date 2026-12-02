@@ -25,7 +25,8 @@ const transformIgnorePatterns = [
 const project = (preset) => ({
     displayName: preset,
     preset: `jest-expo/${preset}`,
-    moduleNameMapper,
+    // The web project can't load react-native-svg; the drawing isn't what its tests check.
+    moduleNameMapper: preset === 'web' ? { ...moduleNameMapper, '^react-native-svg$': '<rootDir>/src/test-support/svgStub.js' } : moduleNameMapper,
     // Web UI files imported through @webui resolve their packages here, as Metro does; webui may have no node_modules of its own.
     modulePaths: ['<rootDir>/node_modules'],
     setupFiles: ['<rootDir>/jest.setup.js'],
