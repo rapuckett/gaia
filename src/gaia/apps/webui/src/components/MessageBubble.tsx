@@ -64,6 +64,7 @@ import { filePathOfCodeSpan } from '../utils/codeSpanPath';
 import { findFilePaths } from '../utils/windowsPaths';
 import { cleanToolCallContent } from '../utils/toolCallContent';
 export { cleanToolCallContent, escapeBareNumberLines } from '../utils/toolCallContent';
+import { leadLine } from '../voice/spoken';
 import './MessageBubble.css';
 import { visibleName, markStrayDirection } from './CalendarApproval';
 
@@ -346,6 +347,12 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
     const hasAnswerText = Boolean(cleanedContent.trim()) && !(stopState && cleanedContent.trim() === SERVER_CANCELLED_TEXT);
     const summaryFiles = message.turnSummary?.files;
     const writtenFiles = useMemo(() => summaryFiles?.map((f) => f.path) ?? [], [summaryFiles]);
+    // A voice turn's answer opens with its spoken summary: shown as a lead line, never as tags.
+    const { lead, body } = useMemo(
+        () => (message.role === 'assistant' ? leadLine(cleanedContent) : { lead: '', body: cleanedContent }),
+        [cleanedContent, message.role],
+    );
+    const readText = lead ? `${lead}\n\n${body}`.trim() : cleanedContent;
     const readAloudId = `${message.session_id}:${message.id}`;
     const [copyState, copy] = useCopyFeedback();
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -375,8 +382,8 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
     }, []);
 
     const handleCopy = useCallback(() => {
-        copy(message.role === 'assistant' ? plainAnswerText(cleanedContent) : message.content);
-    }, [copy, cleanedContent, message.content, message.role]);
+        copy(message.role === 'assistant' ? plainAnswerText(readText) : message.content);
+    }, [copy, readText, message.content, message.role]);
 
     const handleDelete = useCallback(() => {
         if (!confirmDelete) {
@@ -459,7 +466,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                             )}
                             {extraActions}
                             {message.role === 'assistant' && !isError && hasAnswerText && (
-                                <ReadAloudButton messageId={readAloudId} content={cleanedContent} />
+                                <ReadAloudButton messageId={readAloudId} content={readText} />
                             )}
                             {hasAnswerText && (
                                 <button
@@ -494,7 +501,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                             running={!!isStreaming}
                             awaitingUser={awaitingUser}
                             toolStatus={isStreaming ? toolStatus : null}
-                            answer={isStreaming ? undefined : cleanedContent}
+                            answer={isStreaming ? undefined : body}
                             liveLine={isStreaming && (
                                 <ThinkingIndicator active={!!agentStepsActive || !cleanedContent} label={liveStatus} awaitingUser={awaitingUser} glyph={final} />
                             )}
@@ -567,7 +574,10 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                             </details>
                         </>
                     ) : !(stopState && cleanedContent.trim() === SERVER_CANCELLED_TEXT) && (
-                        <RenderedContent content={cleanedContent} sessionId={message.session_id} showCursor={isStreaming && !!cleanedContent && !agentStepsActive} isStreaming={isStreaming} writtenFiles={writtenFiles} skills={userSkills} keepIndent={message.role === 'user'} />
+                        <>
+                            {lead && <p className="msg-spoken-lead" dir="auto">{lead}</p>}
+                            <RenderedContent content={body} sessionId={message.session_id} showCursor={isStreaming && !!(lead || body) && !agentStepsActive} isStreaming={isStreaming} writtenFiles={writtenFiles} skills={userSkills} keepIndent={message.role === 'user'} />
+                        </>
                     )}
                     {message.role === 'assistant' && <DocumentCards files={writtenFiles} live={!!isStreaming} />}
                     {!editing && userParts && <ImageThumbs images={userParts.images} />}

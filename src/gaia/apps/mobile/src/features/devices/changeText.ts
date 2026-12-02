@@ -29,6 +29,8 @@ const KEYS = {
     npuMemlockFixed: `${P}npuMemlockFixed`,
     folderAdded: `${P}folderAdded`,
     imageSettingsChanged: `${P}imageSettingsChanged`,
+    voiceModelDownloaded: `${P}voiceModelDownloaded`,
+    voiceSettingsChanged: `${P}voiceSettingsChanged`,
     folderRemoved: `${P}folderRemoved`,
     chatPermissionsAsk: `${P}chatPermissionsAsk`,
     chatPermissionsFull: `${P}chatPermissionsFull`,
@@ -39,6 +41,10 @@ const KEYS = {
     agentProgramSwitched: `${P}agentProgramSwitched`,
     goalApproved: `${P}goalApproved`,
     goalRejected: `${P}goalRejected`,
+    goalRetried: `${P}goalRetried`,
+    featuresChanged: `${P}featuresChanged`,
+    runModeEdited: `${P}runModeEdited`,
+    usageCleared: `${P}usageCleared`,
     scheduleCreated: `${P}scheduleCreated`,
     scheduleResumed: `${P}scheduleResumed`,
     scheduleRun: `${P}scheduleRun`,
@@ -133,6 +139,15 @@ export function changeText(change: DeviceChange, t: Translate): { title: string;
             return { title: t(KEYS.permissionsDefault) };
         case 'serverTarget':
             return { title: t(p.mode === 'gaia' ? `${P}serverTargetGaia` : `${P}serverTarget`) };
+        case 'runModeChanged': {
+            if (!present(p.model)) return missing('model');
+            const key = p.mode === 'cloud' ? `${P}runModeCloud` : p.mode === 'local' ? `${P}runModeLocal` : undefined;
+            if (!key) {
+                warnOnce(`runModeChanged:${String(p.mode)}`, `a run mode change with a mode this app has no label for: ${String(p.mode)}`);
+                return generic;
+            }
+            return { title: t(key, { model: val('model') }) };
+        }
         case 'deviceRemoved':
             return present(p.device) ? { title: t(`${P}deviceRemoved`, { device: val('device') }) } : { title: t(`${P}deviceRemovedUnnamed`) };
     }

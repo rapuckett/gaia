@@ -1243,6 +1243,39 @@ Deleting a chat deletes its copies.
     **409** where GAIA doesn't offer its voice; each `detail` says why. The app splits a long reply into pieces and plays them back to
     back.
   </Accordion>
+
+  <Accordion title="GET /api/voice/settings">
+    The dictation and voice-mode settings, shared with the TUI: `{"language",
+    "asr_model", "turn_taking", "silence_ms", "status_updates", "captions",
+    "wake_word", "volume", "chime"}`. `language` is `null` while voice follows
+    the app's language.
+  </Accordion>
+
+  <Accordion title="PUT /api/voice/settings">
+    Save any of the voice settings; the others keep their value. An empty
+    `language` goes back to following the app's language. Returns the saved
+    settings. **422** names a value that isn't allowed, and nothing is saved.
+  </Accordion>
+
+  <Accordion title="GET /api/voice/status">
+    Whether voice can start now, for the app language in `?lang=`. Returns
+    `ready`, the spoken `language`, the `asr_model` and `tts_model` it would
+    use, `speaks` (false where no voice exists for the language, so replies
+    stay on screen), the current settings, and `models`:
+    `[{"id", "purpose", "downloaded", "size_gb"}]`. When `ready` is false,
+    `error` says why and `error_code` is `model_missing`,
+    `lemonade_unreachable` or the voice error's own code.
+  </Accordion>
+
+  <Accordion title="POST /api/voice/models/download">
+    Download one speech model through Lemonade. Body: `{"model"}`. Returns
+    `{"model", "downloaded": true}`. **422** for a model that isn't a voice
+    model, **409** when voice can't run against the configured Lemonade,
+    **503** when Lemonade is unreachable, **502** when the download fails.
+    Like setup's model download: the PC or a paired device the PC allowed,
+    whose download is listed in Settings › Phones and tablets; **403** from
+    mobile access or a pending device.
+  </Accordion>
 </AccordionGroup>
 
 ### Image creation
@@ -3369,7 +3402,7 @@ list are for the PC and an allowed paired device, and mobile access gets a `403`
   </Accordion>
 
   <Accordion title="PUT /api/goals/{goal_id}/retry">
-    Queue a failed goal again with a fresh retry budget (the Memory page's Try again). Retrying an already-queued goal just returns it. Any other state returns 409, so a goal that is running again is never reset.
+    Queue a failed goal again with a fresh retry budget (the Memory page's Try again). Retrying an already-queued goal just returns it. Any other state returns 409, so a goal that is running again is never reset. A paired device's retry is listed in Settings › Phones and tablets.
   </Accordion>
 
   <Accordion title="PUT /api/goals/{goal_id}/status">
@@ -4211,6 +4244,12 @@ model: every other capability runs on this PC in both.
   </Accordion>
 </AccordionGroup>
 
+Run mode changes are open to mobile access and paired devices, like the model
+picker. A paired device's switch is listed in Settings › Phones and tablets
+with the mode and model chats now use; its change to the other mode's model is
+listed too. Local only is enforced on every path: a cloud model is refused with
+**409** while it is on.
+
 ### Features
 
 Which parts of the agent run: Automatic (GAIA picks for the PC), `light`,
@@ -4251,7 +4290,9 @@ Which parts of the agent run: Automatic (GAIA picks for the PC), `light`,
     answering, `features_setup_busy` during setup; **422** `features_invalid`
     for an unknown mode or part id; **500** `features_restart_failed` when the
     setting is saved but the agent could not restart (send the same request
-    again to retry the restart).
+    again to retry the restart). The PC or a paired device the PC allowed,
+    whose change is listed in Settings › Phones and tablets; **403** from
+    mobile access or a pending device.
   </Accordion>
 </AccordionGroup>
 
@@ -4343,6 +4384,8 @@ input or output count is counted in `uncounted` rather than as zero.
 
   <Accordion title="DELETE /api/usage">
     Forget the usage history: `{"cleared": n}`. Chats and their answers stay.
+    The PC or a paired device the PC allowed, whose clear is listed in Settings ›
+    Phones and tablets; **403** from mobile access or a pending device.
   </Accordion>
 </AccordionGroup>
 
@@ -4546,7 +4589,7 @@ Every route is in one class, pinned by `tests/unit/chat/ui/test_route_access.py`
 | Class | Who | Routes |
 |---|---|---|
 | PC-only | `pc` | `DELETE /api/agents/{agent_id}`, `DELETE /api/devices/listener`, `DELETE /api/devices/routes/{kind}`, `GET /api/connectors/_debug`, `GET /api/connectors/eval-mailbox`, `POST /api/auth/launch-code`, `POST /api/connectors/eval-mailbox`, `POST /api/devices/listener`, `POST /api/devices/pairing`, `POST /api/devices/pairing/reset`, `POST /api/devices/routes/{kind}`, `POST /api/devices/{device_id}/allow`, `POST /api/eval/scripted-user`, `POST /api/files/open`, `POST /api/memory/admin/clear`, `POST /api/memory/admin/seed`, `POST /api/tunnel/start`, `POST /api/tunnel/stop`, `POST /v1/connections/{provider}`, `PUT /api/sessions/{session_id}/artifacts/content` |
-| Setup | `pc`, or an allowed device | `DELETE /api/automations/{ref}`, `DELETE /api/connectors/_flows/{flow_id}`, `DELETE /api/connectors/{connector_id}`, `DELETE /api/connectors/{connector_id}/accounts/{account_id}`, `DELETE /api/connectors/{connector_id}/activations/{agent_id:path}`, `DELETE /api/devices/pairing`, `DELETE /api/devices/{device_id}`, `DELETE /api/goals/{goal_id}`, `DELETE /api/memory/all`, `DELETE /api/providers/{provider}/key`, `DELETE /api/schedules/{name:path}`, `DELETE /v1/connections/{provider}`, `GET /api/automations`, `GET /api/devices`, `GET /api/devices/status`, `GET /api/devices/{device_id}/changes`, `GET /api/logs`, `GET /api/logs/{source}`, `GET /api/memory/stream-discovery`, `GET /api/memory/stream-inference`, `GET /api/messaging/discord`, `GET /api/setup/report/{name}`, `PATCH /api/schedules/{name:path}`, `POST /api/agent-programs/{program_id}/download`, `POST /api/agents/install`, `POST /api/automations/{ref}/{action}`, `POST /api/connectors/flows/{flow_id}/complete`, `POST /api/connectors/{connector_id}/authorize`, `POST /api/connectors/{connector_id}/authorize-device`, `POST /api/connectors/{connector_id}/configure`, `POST /api/connectors/{connector_id}/enable`, `POST /api/connectors/{connector_id}/test`, `POST /api/goals`, `POST /api/goals/store/reset`, `POST /api/goals/{goal_id}/tasks`, `POST /api/gpu-memory/apply`, `POST /api/gpu-memory/revert`, `POST /api/lemonade/target`, `POST /api/memory/commit-discovery`, `POST /api/memory/commit-inference`, `POST /api/memory/refresh-system-context`, `POST /api/memory/reinitialize`, `POST /api/messaging/discord/connect`, `POST /api/messaging/discord/disconnect`, `POST /api/messaging/discord/forget-always`, `POST /api/messaging/discord/pair`, `POST /api/messaging/discord/restart`, `POST /api/messaging/discord/start`, `POST /api/messaging/discord/stop`, `POST /api/providers/key-store/retry`, `POST /api/schedules`, `POST /api/schedules/{name:path}/run`, `POST /api/setup/cancel`, `POST /api/setup/chat-model`, `POST /api/setup/models/download`, `POST /api/setup/models/remove`, `POST /api/setup/models/skip`, `POST /api/setup/npu/memlock-fix`, `POST /api/setup/npu/recheck`, `POST /api/setup/report`, `POST /api/setup/run`, `POST /api/setup/vision-model`, `POST /api/skills/link/add`, `POST /api/system/download-model`, `PUT /api/chat/permissions`, `PUT /api/connectors/{connector_id}/activations/{agent_id:path}`, `PUT /api/connectors/{connector_id}/grants/{agent_id:path}`, `PUT /api/goals/{goal_id}/approve`, `PUT /api/goals/{goal_id}/cancel`, `PUT /api/goals/{goal_id}/reject`, `PUT /api/goals/{goal_id}/retry`, `PUT /api/goals/{goal_id}/status`, `PUT /api/goals/{goal_id}/tasks/{task_id}`, `PUT /api/images/settings`, `PUT /api/schedules/{name:path}`, `PUT /api/system/model-server/backend` |
+| Setup | `pc`, or an allowed device | `DELETE /api/automations/{ref}`, `DELETE /api/connectors/_flows/{flow_id}`, `DELETE /api/connectors/{connector_id}`, `DELETE /api/connectors/{connector_id}/accounts/{account_id}`, `DELETE /api/connectors/{connector_id}/activations/{agent_id:path}`, `DELETE /api/devices/pairing`, `DELETE /api/devices/{device_id}`, `DELETE /api/goals/{goal_id}`, `DELETE /api/memory/all`, `DELETE /api/providers/{provider}/key`, `DELETE /api/schedules/{name:path}`, `DELETE /api/usage`, `DELETE /v1/connections/{provider}`, `GET /api/automations`, `GET /api/devices`, `GET /api/devices/status`, `GET /api/devices/{device_id}/changes`, `GET /api/logs`, `GET /api/logs/{source}`, `GET /api/memory/stream-discovery`, `GET /api/memory/stream-inference`, `GET /api/messaging/discord`, `GET /api/setup/report/{name}`, `PATCH /api/schedules/{name:path}`, `POST /api/agent-programs/{program_id}/download`, `POST /api/agents/install`, `POST /api/automations/{ref}/{action}`, `POST /api/connectors/flows/{flow_id}/complete`, `POST /api/connectors/{connector_id}/authorize`, `POST /api/connectors/{connector_id}/authorize-device`, `POST /api/connectors/{connector_id}/configure`, `POST /api/connectors/{connector_id}/enable`, `POST /api/connectors/{connector_id}/test`, `POST /api/goals`, `POST /api/goals/store/reset`, `POST /api/goals/{goal_id}/tasks`, `POST /api/gpu-memory/apply`, `POST /api/gpu-memory/revert`, `POST /api/lemonade/target`, `POST /api/memory/commit-discovery`, `POST /api/memory/commit-inference`, `POST /api/memory/refresh-system-context`, `POST /api/memory/reinitialize`, `POST /api/messaging/discord/connect`, `POST /api/messaging/discord/disconnect`, `POST /api/messaging/discord/forget-always`, `POST /api/messaging/discord/pair`, `POST /api/messaging/discord/restart`, `POST /api/messaging/discord/start`, `POST /api/messaging/discord/stop`, `POST /api/providers/key-store/retry`, `POST /api/schedules`, `POST /api/schedules/{name:path}/run`, `POST /api/setup/cancel`, `POST /api/setup/chat-model`, `POST /api/setup/models/download`, `POST /api/setup/models/remove`, `POST /api/setup/models/skip`, `POST /api/setup/npu/memlock-fix`, `POST /api/setup/npu/recheck`, `POST /api/setup/report`, `POST /api/setup/run`, `POST /api/setup/vision-model`, `POST /api/skills/link/add`, `POST /api/system/download-model`, `POST /api/voice/models/download`, `PUT /api/chat/permissions`, `PUT /api/connectors/{connector_id}/activations/{agent_id:path}`, `PUT /api/connectors/{connector_id}/grants/{agent_id:path}`, `PUT /api/goals/{goal_id}/approve`, `PUT /api/goals/{goal_id}/cancel`, `PUT /api/goals/{goal_id}/reject`, `PUT /api/goals/{goal_id}/retry`, `PUT /api/goals/{goal_id}/status`, `PUT /api/goals/{goal_id}/tasks/{task_id}`, `PUT /api/harness`, `PUT /api/images/settings`, `PUT /api/schedules/{name:path}`, `PUT /api/system/model-server/backend` |
 | Not from a device | `pc`, `tunnel` | `GET /api/providers` |
 | Pairing | a device on the listener, with no token | `POST /api/devices/pair` |
 | Its own routes | an allowed device | `DELETE /api/devices/me/push`, `GET /api/devices/me/push`, `GET /api/devices/me/routes`, `PUT /api/devices/me/push` |

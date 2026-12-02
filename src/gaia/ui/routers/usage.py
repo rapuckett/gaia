@@ -7,12 +7,14 @@ from __future__ import annotations
 
 from typing import Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from .. import usage
 from ..database import ChatDatabase
 from ..dependencies import get_db
+from ..devices.changes import record_device_change
+from ..security import require_pc_or_allowed_device
 
 router = APIRouter(tags=["usage"])
 
@@ -106,7 +108,9 @@ def get_usage(
         raise HTTPException(status_code=422, detail=str(e)) from e
 
 
-@router.delete("/api/usage")
-def clear_usage(db: ChatDatabase = Depends(get_db)) -> Dict[str, int]:
+@router.delete("/api/usage", dependencies=[Depends(require_pc_or_allowed_device)])
+def clear_usage(request: Request, db: ChatDatabase = Depends(get_db)) -> Dict[str, int]:
     """Forget the usage history. Chats and their answers stay."""
-    return {"cleared": db.clear_usage()}
+    cleared = db.clear_usage()
+    record_device_change(request, "usageCleared")
+    return {"cleared": cleared}
