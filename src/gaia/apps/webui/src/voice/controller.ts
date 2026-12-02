@@ -21,7 +21,10 @@ import { log } from '../utils/logger';
 import { createVoiceContext, MicCapture, micErrorCode, micSupported, SpeechPlayer } from './audio';
 import { isVoiceErrorCode, type ServerEvent, type SpeakKind, type VoiceFailure } from './protocol';
 import { VoiceSocket } from './socket';
+import { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, yesOrNo } from './conversationRules.core';
 import { VoiceTurnTap, type TurnOutcome } from './turnTap';
+
+export { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, yesOrNo };
 
 export interface VoiceHost {
     /** Send `text` as this chat's next message, spoken style. False when the chat can't take it now. */
@@ -162,23 +165,6 @@ function bargeIn(): void {
     if (caption) set({ caption: { ...caption, lit: Infinity } });
 }
 
-const NO = /\b(no|nope|don'?t|do not|stop|cancel|deny|never ?mind)\b/i;
-const YES = /\b(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|go for it|allow|approve|please)\b/i;
-
-/** A spoken answer to "yes or no?": true, false, or null when it was neither. */
-export function yesOrNo(text: string): boolean | null {
-    if (NO.test(text)) return false;
-    if (YES.test(text)) return true;
-    return null;
-}
-
-const QUIET = /\b(don'?t|do not|stop|quit|no need to) (respond|answer|reply|talk|speak|listen)(ing)?\b|\bnot talking to you\b|\b(be|stay|keep) quiet\b|\bignore (us|me|this|that)\b|\bgo (?:back )?to sleep\b|\bstand ?by\b|\bavoid speaking\b|\bgood ?night\b|\bgood ?bye\b|\bthat'?s all(?: for now)?\b|\bwe'?re done\b/i;
-// Recognizers spell her name many ways, and sometimes fuse it with "hey" ("Hegaya").
-const NAME = /\b(?:(?:hey|hi|hello|ok|okay|yo)[\s,]+)?(?:he|hey)?(?:gaia|gaya|gaea|gaiya|gaija|kaia|kaya|guya|gyah?)\b[\s,.!?:-]*/i;
-
-/** A conversation stays open this long after GAIA last spoke; then she needs her name again. */
-export const FOLLOW_UP_MS = 60_000;
-
 function wakeWord(): boolean {
     return !!live?.status?.wake_word && !get().pushToTalk;
 }
@@ -223,36 +209,6 @@ export function toggleMute(): void {
     }
 }
 
-/** Whether `text` asks GAIA to stay out of the conversation. */
-export function asksForQuiet(text: string): boolean {
-    return QUIET.test(text);
-}
-
-/** What follows GAIA's name (maybe nothing); null when she was not addressed. */
-export function afterName(text: string): string | null {
-    const hit = NAME.exec(text);
-    return hit ? text.slice(hit.index + hit[0].length).trim() : null;
-}
-
-const STOP_LEAD = /^\W*(stop|wait|cancel|never ?mind|hold on|hang on|actually|no)\b[\s,.!-]*/i;
-
-/** What follows a leading "stop" or "wait" (maybe nothing); null when `text` is not telling GAIA to stop. */
-export function afterStopWord(text: string): string | null {
-    const lead = STOP_LEAD.exec(text);
-    if (!lead) return null;
-    let rest = text.slice(lead[0].length);
-    // "no, wait, stop" is still only a stop.
-    for (let more = STOP_LEAD.exec(rest); more; more = STOP_LEAD.exec(rest)) rest = rest.slice(more[0].length);
-    return rest.trim();
-}
-
-const IMAGE_PATH = /((?:[A-Za-z]:\\|\/)[^\n"<>|]*?\.(?:png|jpe?g|webp|gif))/i;
-
-/** The picture a tool result names, if any. */
-export function imageIn(result: string): string | undefined {
-    return IMAGE_PATH.exec(result)?.[1];
-}
-
 function setAsking(on: boolean): void {
     if (!live || live.asking === on) return;
     live.asking = on;
@@ -263,17 +219,6 @@ function setAsking(on: boolean): void {
 function say(key: Parameters<ReturnType<typeof getT>>[0]): void {
     if (speaks()) live?.socket?.speak(tEn(key), 'status');
     else set({ caption: { kind: 'status', text: getT()(key), lit: Infinity } });
-}
-
-const BACKCHANNELS = new Set(['yeah', 'yep', 'yes', 'ok', 'okay', 'right', 'sure', 'mhm', 'mm', 'hmm', 'uh', 'huh', 'i', 'see', 'got', 'it', 'cool', 'nice', 'great', 'wow', 'oh', 'ah']);
-const FLOOR_WORDS = new Set(['stop', 'wait', 'no', 'hold', 'cancel', 'pause', 'quiet', 'enough']);
-
-/** Whether `text` is only a listener's acknowledgment (mirrors gaia.voice.turns). */
-export function isBackchannel(text: string): boolean {
-    const tokens = text.toLowerCase().match(/[a-z0-9']+/g) ?? [];
-    if (tokens.length === 0 || tokens.length > 3) return false;
-    if (tokens.some((t) => FLOOR_WORDS.has(t))) return false;
-    return tokens.every((t) => BACKCHANNELS.has(t));
 }
 
 function startTurn(text: string): void {
