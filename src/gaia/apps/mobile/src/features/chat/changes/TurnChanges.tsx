@@ -7,7 +7,7 @@ import { groupUntracked, untrackedWarning } from '@webui/utils/untrackedWork';
 
 import type { TurnChanges as Turn } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
-import { useTurnChanges, useUndoTurn } from '@/data';
+import { useCapabilities, useTurnChanges, useUndoTurn } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Disclosure, Notice, Row, Stack, Text } from '@/ui';
 
@@ -16,12 +16,37 @@ import { loadFailure, undoneText, untrackedNotice } from './changesText';
 
 type Phase = 'idle' | 'confirm' | 'working' | 'conflict' | 'done';
 
+interface TurnChangesProps {
+    sessionId: string;
+    messageId: number;
+    reportError?: boolean;
+    /** The turn ran a tool that writes files or runs commands. */
+    ranChangingTool?: boolean;
+    /** The program recorded on the message (`gaiapy` or `gaiacpp`), if known. */
+    agentProgram?: string;
+}
+
 /** "Review changes" and "Undo this turn" under an answer whose turn changed files. `reportError` is false on all but one answer, so a failed listing is said once. */
-export function TurnChanges({ sessionId, messageId, reportError = true }: { sessionId: string; messageId: number; reportError?: boolean }) {
+export function TurnChanges({ sessionId, messageId, reportError = true, ranChangingTool = false, agentProgram }: TurnChangesProps) {
+    const t = useT();
     const listing = useTurnChanges(sessionId);
     const turn = listing.data?.find((candidate) => candidate.message_id === messageId);
+    const unrecorded = !turn || (turn.files.length === 0 && !turn.incomplete);
+    const known = agentProgram === 'gaiacpp' || agentProgram === 'gaiapy' ? agentProgram : null;
+    // Fast and light keeps no record of file changes, so Undo has nothing to work from.
+    const asked = useCapabilities(sessionId, { enabled: listing.isSuccess && unrecorded && ranChangingTool && known === null, live: false });
+    const program = known ?? asked.data?.program ?? null;
     if (listing.isError) return reportError ? <LoadError error={listing.error} /> : null;
-    if (!turn || (turn.files.length === 0 && !turn.incomplete)) return null;
+    if (unrecorded) {
+        if (!ranChangingTool || program !== 'gaiacpp') return null;
+        return (
+            <Stack paddingY="xs">
+                <Text role="caption" tone="secondary" dir="auto" accessibilityRole="text" testID="turn-changes-native-no-undo">
+                    {t('turnChanges.nativeNoUndo')}
+                </Text>
+            </Stack>
+        );
+    }
     return <TurnChangesRow sessionId={sessionId} turn={turn} />;
 }
 

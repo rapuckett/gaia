@@ -96,3 +96,31 @@ const turn: Turn = {
         expect(screen.queryByText(/No description/)).toBeNull();
     });
 });
+
+(Platform.OS === 'web' ? describe.skip : describe)('Fast and light has no Undo', () => {
+    const show = (props: Partial<Parameters<typeof TurnChanges>[0]>) =>
+        render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={createFakeClient({ turnChanges: { s1: [] } })}>
+                    <ThemeProvider>
+                        <TurnChanges sessionId="s1" messageId={7} {...props} />
+                    </ThemeProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+
+    it('says so under a turn that ran a changing tool on gaiacpp, from the saved program', async () => {
+        await show({ ranChangingTool: true, agentProgram: 'gaiacpp' });
+        expect(await screen.findByText(t('turnChanges.nativeNoUndo'))).toBeTruthy();
+    });
+
+    it('says nothing when the turn ran no changing tool, or ran on the full agent', async () => {
+        const { unmount } = await show({ ranChangingTool: false, agentProgram: 'gaiacpp' });
+        await new Promise((r) => setTimeout(r, 50));
+        expect(screen.queryByText(t('turnChanges.nativeNoUndo'))).toBeNull();
+        unmount();
+        await show({ ranChangingTool: true, agentProgram: 'gaiapy' });
+        await new Promise((r) => setTimeout(r, 50));
+        expect(screen.queryByText(t('turnChanges.nativeNoUndo'))).toBeNull();
+    });
+});
