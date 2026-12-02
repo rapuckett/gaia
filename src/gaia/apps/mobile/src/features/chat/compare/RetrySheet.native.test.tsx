@@ -44,6 +44,12 @@ const provider = (id: string, name: string, remote: boolean) => ({ id, name, rem
         );
         expect(await screen.findByText(t('retry.onProvider', { provider: 'Fireworks AI' }), opts)).toBeTruthy();
         expect(screen.getByText('AMD LLM Gateway', opts)).toBeTruthy();
+        expect(screen.getByTestId('retry-group-fireworks', opts)).toBeTruthy();
+        expect(screen.getByTestId('retry-group-amd', opts)).toBeTruthy();
+        expect(screen.getByTestId('retry-group-local', opts)).toBeTruthy();
+        expect(screen.getByTestId('retry-model-fireworks-fw.b', opts)).toBeTruthy();
+        expect(screen.getByTestId('retry-model-amd-amd.x', opts)).toBeTruthy();
+        expect(screen.getByTestId('retry-model-local-Gemma-4-E4B-it-GGUF', opts)).toBeTruthy();
         expect(screen.getByText(/fw\.b/, opts)).toBeTruthy();
         expect(screen.getByText(/amd\.x/, opts)).toBeTruthy();
         expect(screen.queryByText(/fw\.a/, opts)).toBeNull();
