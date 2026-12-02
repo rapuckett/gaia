@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 import { createFakeClient, type ProfileScript } from '@/api/fake';
-import type { GaiaClient, Goal, MemoryActivityDay, MemoryConversation, MemoryKnowledgeEntry, MemoryKnowledgeItem, MemoryStats, MemoryToolStat, MemoryTurn, MemoryUpcomingItem, ProfileStreamEvent } from '@/api/client.types';
-import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
+import type { GaiaClient, Goal, MemoryActivityDay, MemoryConversation, MemoryKnowledgeEntry, MemoryKnowledgeItem, MemoryStats, MemoryStore, MemoryToolStat, MemoryTurn, MemoryUpcomingItem, ProfileStreamEvent } from '@/api/client.types';
+import { GaiaApiError, GaiaError, GaiaNetworkError } from '@/api/errors';
 
-export type MemoryScene = 'on' | 'off' | 'loading' | 'failed' | 'actionFails' | 'statsEmpty' | 'statsManyTools' | 'aboutEmpty' | 'aboutFailed' | 'aboutMany' | 'aboutShowMore' | 'goalsEmpty' | 'goalsFailed' | 'goalsStoreError' | 'goalsStoreDamaged' | 'knowledgeRich' | 'knowledgeEmpty' | 'knowledgeFailed' | 'knowledgeMany' | 'profileIdle' | 'profileScanning' | 'profileReview' | 'profileScanningFull' | 'profileReviewFull' | 'profileFailedFull' | 'profileSavedFull' | 'profileSaved' | 'profileInferring' | 'profileInferenceReview' | 'profileFailed' | 'profileOff' | 'discoveryOff' | 'profilePaired' | 'profileConsentRest' | 'profileConsentConfirm' | 'profileConsentRace';
+export type MemoryScene = 'on' | 'off' | 'loading' | 'failed' | 'actionFails' | 'statsEmpty' | 'statsManyTools' | 'aboutEmpty' | 'aboutFailed' | 'aboutMany' | 'aboutShowMore' | 'goalsEmpty' | 'goalsFailed' | 'goalsStoreError' | 'goalsStoreDamaged' | 'knowledgeRich' | 'knowledgeEmpty' | 'knowledgeFailed' | 'knowledgeMany' | 'profileIdle' | 'profileScanning' | 'profileReview' | 'profileScanningFull' | 'profileReviewFull' | 'profileFailedFull' | 'profileSavedFull' | 'profileSaved' | 'profileInferring' | 'profileInferenceReview' | 'profileFailed' | 'profileOff' | 'discoveryOff' | 'profilePaired' | 'profileConsentRest' | 'profileConsentConfirm' | 'profileConsentRace' | 'storeNative' | 'storeOther' | 'storeUnknown' | 'storeFailed';
 
 export const SAMPLE_MEMORY_STATS: MemoryStats = {
     knowledge: {
@@ -248,10 +248,19 @@ export const sceneIsPaired = (scene: MemoryScene): boolean => scene === 'profile
 export const sceneDefaultTab = (scene: MemoryScene): 'advanced' | undefined =>
     scene === 'loading' || scene === 'failed' || scene === 'actionFails' || scene === 'statsEmpty' || scene === 'statsManyTools' || scene === 'discoveryOff' ? 'advanced' : undefined;
 
+/** Fast and light's memory: no due dates, sources, goals, profile setup or Advanced tools. */
+const NATIVE_STORE: MemoryStore = {
+    agent: 'gaiacpp',
+    other_available: true,
+    supports: { due_dates: false, sources: false, sensitive_toggle: false, recategorize: false, goals: false, profile: false, advanced: false },
+};
+
 /** A fake PC for the dev gallery route, one per state the screen has to show. */
 export function memoryScene(scene: MemoryScene): GaiaClient {
     const empty = scene === 'statsEmpty';
     const client = createFakeClient({
+        memoryStore: scene === 'storeNative' ? NATIVE_STORE : scene === 'storeOther' ? { ...NATIVE_STORE, agent: 'gaiapy', supports: { ...NATIVE_STORE.supports, due_dates: true, sources: true, goals: true, profile: true, advanced: true } } : undefined,
+        memoryStoreError: scene === 'storeUnknown' ? new GaiaError('mem.store.unknown') : scene === 'storeFailed' ? new GaiaApiError(503, 'The backend is not running') : undefined,
         profileStreams: PROFILE_SCRIPTS[scene] ?? { discovery: DISCOVERY_DONE, inference: INSIGHTS_DONE },
         memorySettings: { memory_enabled: scene !== 'off' && scene !== 'profileOff', mcp_memory_enabled: false, system_discovery_consent: scene !== 'discoveryOff' && scene !== 'profileConsentRest' && scene !== 'profileConsentConfirm' },
         memoryStats: scene === 'failed' ? [new GaiaApiError(503, 'The backend is not running')] : [empty ? EMPTY_MEMORY_STATS : SAMPLE_MEMORY_STATS],

@@ -65,6 +65,8 @@ export type SetupForm = 'oauthSetup' | 'oauthClient' | 'mcp';
 
 /** Which setup sheet a connector opens; null for an account with no client to set and a server with no keys. */
 export function setupForm(c: ConnectorRow): SetupForm | null {
+    // A server the person added in mcp_servers.json is set up and removed in that file.
+    if (c.custom) return null;
     if (c.type === 'mcp_server') return (c.mcp_env_keys ?? []).length > 0 ? 'mcp' : null;
     if (!c.oauth_setup_fields?.length) return null;
     return c.configurable === false && !c.configured ? 'oauthSetup' : 'oauthClient';

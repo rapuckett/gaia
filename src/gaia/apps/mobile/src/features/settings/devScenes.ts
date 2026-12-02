@@ -698,6 +698,18 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
             },
         },
     },
+    // SET-SKILL-12: Remove shows on skills the person added only; the confirm and its failure open from the Remove tap.
+    'skills-remove': {
+        section: 'skills', gpuMemory: GPU,
+        data: { skills: { skills: [skill('summarize'), { ...skill('meeting-notes'), source: 'user' } as SkillInfo], invalid: {} } },
+    },
+    'skills-remove-failed': {
+        section: 'skills', gpuMemory: GPU,
+        data: {
+            skills: { skills: [skill('summarize'), { ...skill('meeting-notes'), source: 'user' } as SkillInfo], invalid: {} },
+        },
+        override: { removeSkill: () => Promise.reject(new GaiaApiError(500, 'Permission denied: ~/.gaia/skills/meeting-notes')) },
+    },
     // Add skills from a link: a mix of new, update, review, code, blocked, elsewhere and unreadable skills; code unticked.
     'skills-link-mix': linkScene({ read: LINK_URL }),
     // The same link with Include skills with code ticked: the code skills can be picked.

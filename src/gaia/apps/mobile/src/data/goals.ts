@@ -27,11 +27,12 @@ export function useGoals() {
     });
 }
 
-export function useGoalStats() {
+/** `enabled` false holds the read back, for a memory store that has no goals (the PC answers those 409). */
+export function useGoalStats(enabled = true) {
     const client = useGaiaClient();
     return useQuery<GoalStats>({
         queryKey: goalKeys.stats,
-        enabled: client !== null,
+        enabled: client !== null && enabled,
         queryFn: ({ signal }) => requireClient(client).getGoalStats({ signal }),
     });
 }
