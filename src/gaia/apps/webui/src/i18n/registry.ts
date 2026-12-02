@@ -124,8 +124,10 @@ export function setVariantPrefix(prefix: string | null): void {
 }
 
 function messageText(locale: Locale, key: MessageKey): string {
-    const variant = variantPrefix === null ? undefined : (locale.messages as Readonly<Record<string, string>>)[variantPrefix + key];
-    return variant ?? locale.messages[key];
+    const own = locale.messages as Readonly<Record<string, string | undefined>>;
+    const variant = variantPrefix === null ? undefined : own[variantPrefix + key];
+    // A key a locale hasn't translated yet reads in English, for that key only.
+    return variant ?? own[key] ?? en.messages[key];
 }
 
 /** `isolateText`: wrap string params (names, folders, paths) so their own direction can't spill into the label. */
@@ -134,9 +136,10 @@ function pluralForLocale(locale: Locale, key: MessageKey, params: Params | undef
     const n = params?.n;
     if (typeof n !== 'number' || !key.endsWith('.other')) return key;
     const one = `${key.slice(0, -'.other'.length)}.one` as MessageKey;
-    // Hermes on iOS has no Intl.PluralRules; the phone keeps the English rule pluralKey already applied.
-    if (typeof Intl === 'undefined' || typeof Intl.PluralRules !== 'function') return key;
-    return one in locale.messages && new Intl.PluralRules(locale.meta.code).select(n) === 'one' ? one : key;
+    if (!(one in locale.messages)) return key;
+    // Hermes on iOS has no Intl.PluralRules; Portuguese is the one shipped language whose rule differs from pluralKey's.
+    if (typeof Intl === 'undefined' || typeof Intl.PluralRules !== 'function') return n === 0 && locale.meta.code.startsWith('pt') ? one : key;
+    return new Intl.PluralRules(locale.meta.code).select(n) === 'one' ? one : key;
 }
 
 function fill(locale: Locale, key: MessageKey, params: Params | undefined, isolateText = false): string {
