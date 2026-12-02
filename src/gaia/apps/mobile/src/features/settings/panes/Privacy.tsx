@@ -29,17 +29,20 @@ type PolicyNotices = NonNullable<Settings['policy_notices']>;
 export function policyText(t: Translate, notices: PolicyNotices, on: boolean, nameOf: (id: string) => string = (id) => modelLabel({ id })): { text: string; details: string[] } {
     if (!notices.length) return { text: t(on ? 'settings.privacy.localOnlyOn' : 'settings.privacy.localOnlyOff'), details: [] };
     const details = notices.flatMap((n) => [n.url, n.reason].filter((x): x is string => !!x));
-    const text = notices
-        .map((notice) => {
-            if (notice.code === 'users_server_keeps_keys') return t('mobileApp.settings.privacy.usersServerKeepsKeys');
-            if (notice.code === 'runtime_keys_not_dropped') return t('mobileApp.settings.privacy.runtimeKeysNotDropped');
-            if (notice.code === 'saved_models_not_checked' && notice.cause === 'model_server_down' && notice.models?.length) {
-                return t.plural('settings.privacy.savedModelNotCheckedServerDown', notice.models.length, { models: notice.models.map((m) => isolate(nameOf(m), 'ltr')).join(', ') });
-            }
-            if (notice.code === 'saved_models_not_checked') return t('mobileApp.settings.privacy.savedModelsNotChecked');
-            return t('settings.privacy.policyNoticeUnknown');
-        })
-        .join(' ');
+    const serverDown = (n: PolicyNotices[number]) => n.code === 'saved_models_not_checked' && n.cause === 'model_server_down';
+    // The per-model sentence already says the server isn't answering.
+    const namedModels = notices.some((n) => serverDown(n) && n.models?.length);
+    const sentences = notices.flatMap((notice) => {
+        if (notice.code === 'users_server_keeps_keys') return [t('mobileApp.settings.privacy.usersServerKeepsKeys')];
+        if (notice.code === 'runtime_keys_not_dropped') return [t('mobileApp.settings.privacy.runtimeKeysNotDropped')];
+        if (serverDown(notice) && notice.models?.length) {
+            return [t.plural('settings.privacy.savedModelNotCheckedServerDown', notice.models.length, { models: notice.models.map((m) => isolate(nameOf(m), 'ltr')).join(', ') })];
+        }
+        if (serverDown(notice)) return namedModels ? [] : [t('settings.privacy.modelsNotCheckedServerDown')];
+        if (notice.code === 'saved_models_not_checked') return [t('mobileApp.settings.privacy.savedModelsNotChecked')];
+        return [t('settings.privacy.policyNoticeUnknown')];
+    });
+    const text = [t('settings.privacy.localOnlyIsOn'), ...sentences].join(' ');
     return { text, details };
 }
 

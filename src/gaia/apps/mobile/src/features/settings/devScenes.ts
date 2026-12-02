@@ -17,7 +17,7 @@ import type { SectionId } from './sections';
 
 /** A settings pane on a fake PC: which section, and the anchor it opens on. */
 export interface SettingsScene {
-    section: Extract<SectionId, 'advanced' | 'automations' | 'features' | 'general' | 'images' | 'memory' | 'messaging' | 'mode' | 'model' | 'permissions' | 'privacy' | 'setup' | 'skills' | 'voice'>;
+    section: Extract<SectionId, 'advanced' | 'automations' | 'developer' | 'features' | 'general' | 'images' | 'memory' | 'messaging' | 'mode' | 'model' | 'permissions' | 'privacy' | 'setup' | 'skills' | 'voice'>;
     target?: string;
     gpuMemory: GpuMemoryStatus | Error;
     status?: FakeClientData['status'];
@@ -318,11 +318,14 @@ const SETTINGS: Settings = {
     custom_model: null, model_status: null, dynamic_tools: false, dynamic_tools_locked: false,
     agent_mode: 'manual', network_policy: 'cloud_allowed', flagship_agent: 'gaiapy', gaiacpp_available: false,
     developer_mode: false, developer_mode_locked: false, developer_mode_blocked_by: '', developer_mode_chat_model: null,
-    developer_mode_recommended_model: '', developer_settings_error: '', feature_tier: '', feature_tier_locked: false,
+    developer_mode_recommended_model: 'deepseek-v4p1-flash', developer_settings_error: '', feature_tier: '', feature_tier_locked: false,
     developer_coder: 'gaia', developer_coder_model: '', developer_coder_models: [], developer_coder_claude_code_installed: false,
 };
 const advanced = (settings: Partial<Settings>, mcp?: MCPServerStatus[]): SettingsScene => ({
     section: 'advanced', gpuMemory: GPU, data: { settings: { ...SETTINGS, ...settings }, ...(mcp ? { mcpServers: mcp } : {}) },
+});
+const developer = (settings: Partial<Settings>, mcp?: MCPServerStatus[]): SettingsScene => ({
+    section: 'developer', gpuMemory: GPU, data: { settings: { ...SETTINGS, ...settings }, ...(mcp ? { mcpServers: mcp } : {}) },
 });
 const MCP_OK: MCPServerStatus[] = [
     { name: 'filesystem', connected: true, tool_count: 1, error: null },
@@ -642,12 +645,22 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-ADV-24: an ID over 256 characters is refused in the app's language, and Save is off.
     'adv-custom-invalid': { ...advanced({ custom_model: `user.${'long-model-name-'.repeat(20)}GGUF` }), target: 'custom-model' },
     'adv-custom-pc-only': { section: 'advanced', gpuMemory: GPU, data: { settings: SETTINGS }, override: { getSettings: refused } },
-    // SET-ADV-21: Dynamic tools, closed until tapped (`#tap=advanced-dynamic-toggle`): on, and locked by GAIA_DYNAMIC_TOOLS.
-    'adv-dynamic-on': advanced({ dynamic_tools: true }),
-    'adv-dynamic-locked': advanced({ dynamic_tools: true, dynamic_tools_locked: true }),
-    // SET-ADV-22: MCP servers: open when one failed, and closed until tapped when all connected (`#tap=advanced-mcp-toggle`).
-    'adv-mcp-failed': advanced({}, MCP_FAILED),
-    'adv-mcp-ok': advanced({}, MCP_OK),
+    // MEM-61, SET-IMAGE-01: Fast and light can't use the embedder or image settings; each pane says so and links to Agent & model.
+    'mem-fast-agent': embedderScene(EMBEDDER, { data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: { ...SETTINGS, flagship_agent: 'gaiacpp' } } }),
+    'images-fast-agent': { section: 'images', gpuMemory: GPU, data: { settings: { ...SETTINGS, flagship_agent: 'gaiacpp' } } },
+    // SET-ADV-21, 22 moved to Developer (SET-DEV-01): Dynamic tools (writable) and MCP servers (open when one failed).
+    'dev-dynamic-on': developer({ dynamic_tools: true }),
+    'dev-dynamic-locked': developer({ dynamic_tools: true, dynamic_tools_locked: true }),
+    'dev-mcp-failed': developer({}, MCP_FAILED),
+    'dev-mcp-ok': developer({}, MCP_OK),
+    // SET-DEV-01: developer mode is read-only here: off, running, blocked by the model, no model, Fast and light, and locked by GAIA_DEVELOPER_MODE.
+    'dev-off': developer({}),
+    'dev-running': developer({ developer_mode: true, developer_coder_models: ['Qwen3.6-35B-A3B-GGUF'], developer_coder_model: 'Qwen3.6-35B-A3B-GGUF', developer_coder_claude_code_installed: true }),
+    'dev-blocked-model': developer({ developer_mode: true, developer_mode_blocked_by: 'model', developer_mode_chat_model: 'Gemma-4-E4B-it-GGUF' }),
+    'dev-blocked-no-model': developer({ developer_mode: true, developer_mode_blocked_by: 'model' }),
+    'dev-blocked-harness': developer({ developer_mode: true, developer_mode_blocked_by: 'harness' }),
+    'dev-locked': developer({ developer_mode: true, developer_mode_locked: true, feature_tier: 'compact', feature_tier_locked: true }),
+    'dev-claude-gone': developer({ developer_mode: true, developer_coder: 'claude-code' }),
 
     // SET-ADV-06, 07: the status card's model actions: not downloaded (Download), another model loaded or a window too small (Load model).
     'adv-not-downloaded': running({ model_loaded: null, model_downloaded: false }),
@@ -696,6 +709,9 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
         section: 'model', gpuMemory: GPU,
         data: { agentPrograms: { ...AGENT_PROGRAMS, download: AGENT_DOWNLOADING }, agentDownloads: [{ state: 'idle', bytes_done: 0, bytes_total: null, error: null }] },
     },
+    'model-agent-outdated': { section: 'model', gpuMemory: GPU, agentCompareOpen: true, data: { agentPrograms: agentListing('gaiapy', { installed: true, can_download: true, update_available: true, version: '0.4.0', release_version: '0.4.1' }) } },
+    // SET-SETUP-01: the chat model in use failed to restore, so Setup does not say Ready.
+    'setup-chat-unusable': { section: 'setup', gpuMemory: GPU, data: { activeModel: { provider: 'fireworks', model: 'fireworks.deepseek-v4p1-flash', display_name: 'DeepSeek V4.1 Flash', label: 'DeepSeek V4.1 Flash', remote: true, is_default: true, restore: { status: 'failed', message: "Couldn't restore your last model, deepseek-v4p1-flash: it has no working key. Pick a model to continue.", model: 'deepseek-v4p1-flash', reason: 'it has no working key', reason_code: 'no_key', model_id: 'fireworks.deepseek-v4p1-flash' } } } },
     'model-agent-compare': { section: 'model', gpuMemory: GPU, agentCompareOpen: true },
     'model-agent-blocked': { section: 'model', gpuMemory: GPU, data: { agentPrograms: agentListing('gaiapy', { can_download: false, size_bytes: null, unavailable_reason: "GAIA couldn't reach the download server.", unavailable_code: 'unreachable' }) } },
     'model-agent-unknown': { section: 'model', gpuMemory: GPU, data: { agentPrograms: { ...AGENT_PROGRAMS, current: 'gaiacode' } } },

@@ -441,7 +441,7 @@ export type KnowledgeCall =
 
 export type GoalCall =
     | { action: 'create'; title: string; description: string; priority: string }
-    | { action: 'approve' | 'reject' | 'cancel' | 'delete'; id: string }
+    | { action: 'approve' | 'reject' | 'cancel' | 'retry' | 'delete'; id: string }
     | { action: 'resetStore' };
 
 export interface FakeGaiaClient extends GaiaClient {
@@ -918,6 +918,10 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         async cancelGoal(id) {
             goalCalls.push({ action: 'cancel', id });
             return setGoal(id, 'cancelled');
+        },
+        async retryGoal(id) {
+            goalCalls.push({ action: 'retry', id });
+            return setGoal(id, 'queued');
         },
         async deleteGoal(id) {
             goalCalls.push({ action: 'delete', id });

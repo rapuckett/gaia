@@ -1224,6 +1224,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             return putJson<Goal>(goalPath(goalId, 'cancel'), undefined, options?.signal);
         },
 
+        retryGoal(goalId, options) {
+            return putJson<Goal>(goalPath(goalId, 'retry'), undefined, options?.signal);
+        },
+
         async deleteGoal(goalId, options) {
             // The PC answers 204 with no body.
             await request('DELETE', goalPath(goalId), undefined, options?.signal);

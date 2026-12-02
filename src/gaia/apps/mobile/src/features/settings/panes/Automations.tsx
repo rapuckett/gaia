@@ -17,6 +17,7 @@ import { ConfirmSheet } from '../../setup/sheets/ConfirmSheet';
 import { openSettings } from '../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
+import { automationRepeatPhrase } from '@webui/utils/automationSchedule';
 import { daysPhrase, everyPhrase, formatWhen } from './automationText';
 
 /** Dev gallery only: opens the pane already asking to remove this automation (by id). */
@@ -34,8 +35,11 @@ function kindKey(item: Automation): MessageKey {
 function WhenLine({ item, t }: { item: Automation; t: Translate }) {
     const at = (key: MessageKey) => t.compose((say, code) => `${say(key)} ${formatWhen(item.next_at, composeDateLocale(code, t))}`);
     const parts: string[] = [];
+    const withDays = item.every_seconds > 0 && item.days ? automationRepeatPhrase(item, t) : null;
     if (item.every_seconds > 0) {
-        if (everyPhrase(item.every_seconds, t, t.locale) !== null) {
+        if (withDays) {
+            parts.push(withDays);
+        } else if (everyPhrase(item.every_seconds, t, t.locale) !== null) {
             parts.push(t.compose((say, code) => everyPhrase(item.every_seconds, say, code) ?? ''));
         }
         if (!item.paused) parts.push(at('settings.automations.next'));
@@ -43,7 +47,7 @@ function WhenLine({ item, t }: { item: Automation; t: Translate }) {
         parts.push(at('settings.automations.once'));
     }
     if (item.quiet) parts.push(t.compose((say) => `${say('settings.automations.quiet')} ${isolateUnit(item.quiet)}`));
-    if (item.days) parts.push(t.compose((say) => `${say('settings.automations.days')} ${daysPhrase(item.days, say)}`));
+    if (item.days && !withDays) parts.push(t.compose((say) => `${say('settings.automations.days')} ${daysPhrase(item.days, say)}`));
     return (
         <Row gap="md" wrap>
             {parts.map((part) => (

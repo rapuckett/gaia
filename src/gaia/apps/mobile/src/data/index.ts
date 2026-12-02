@@ -22,6 +22,7 @@ export * from './messaging';
 export * from './modelActions';
 export * from './modelList';
 export * from './modelMenu';
+export * from './fastAgent';
 export * from './modelServer';
 export * from './models';
 export * from './mutations';

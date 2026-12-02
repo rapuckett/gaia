@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { AGENT_WHY, agentInstalled } from '@webui/components/setup/agentPrograms';
-import { isolate, type MessageKey, type Params, type Say } from '@webui/i18n/registry';
+import { isolate, ref, type MessageKey, type Param, type Params, type Say } from '@webui/i18n/registry';
 
 import type { AgentProgram } from '@/api/client.types';
 import { GaiaApiError, GaiaError } from '@/api/errors';
@@ -16,8 +16,68 @@ export interface AgentLine {
     tone?: 'secondary';
 }
 
+/** An agent's name as the person knows it: "Fast and light", "Full-featured"; any other id as is. */
+export function agentName(id: string): Param {
+    if (id === 'gaiacpp') return ref('setup.agent.gaiacpp');
+    if (id === 'gaiapy') return ref('setup.agent.gaiapy');
+    return id;
+}
+
+const SAVE_ERRORS: Record<string, MessageKey> = {
+    agent_switch_chat_busy: 'setup.agent.error.chatBusy',
+    agent_switch_setup_busy: 'setup.agent.error.setupBusy',
+    gaiacpp_not_installed: 'setup.agent.error.notInstalled',
+};
+
+const REFUSALS: Record<string, MessageKey> = {
+    gaiacpp_update_chat_busy: 'setup.agent.refused.updateChatBusy',
+    gaiacpp_update_setup_busy: 'setup.agent.refused.updateSetupBusy',
+    gaiacpp_already_installed: 'setup.agent.refused.alreadyInstalled',
+};
+
+/** The code the PC gave a refusal, from its error body. */
+function reasonCode(err: unknown): string | null {
+    const reason = err instanceof GaiaApiError ? err.body?.reason : null;
+    return typeof reason === 'string' ? reason : null;
+}
+
+/** A chat with a turn in flight, which an agent switch would cut off. */
+export interface BusyChat {
+    id: string;
+    title: string;
+    /** Paused on an approval or a question only the person can answer. */
+    waiting: boolean;
+}
+
+/** The chats a refused switch names; none when the PC named none. */
+export function busyChats(err: unknown): BusyChat[] {
+    const chats = reasonCode(err) === 'agent_switch_chat_busy' && err instanceof GaiaApiError ? err.body?.chats : null;
+    if (!Array.isArray(chats)) return [];
+    return chats.flatMap((c: Record<string, unknown>) => (
+        typeof c?.id === 'string' ? [{ id: c.id, title: typeof c.title === 'string' ? c.title : '', waiting: c.waiting === true }] : []
+    ));
+}
+
+/** The catalog key for a refused download or update, when the PC gave a code for it. */
+export function downloadRefusal(err: unknown): MessageKey | undefined {
+    const code = reasonCode(err);
+    return code ? REFUSALS[code] : undefined;
+}
+
 /** Our own words for a failure, for an `{error}` slot; the PC's text never goes inside the sentence. */
 export function reasonFreeWith(err: unknown, say: Say): string {
+    const code = reasonCode(err);
+    const key = code ? SAVE_ERRORS[code] : undefined;
+    if (key) {
+        const chats = busyChats(err);
+        if (chats.length > 0 && chats.every((c) => c.waiting)) {
+            return say(chats.length === 1 ? 'setup.agent.error.chatWaiting.one' : 'setup.agent.error.chatWaiting.other', { n: chats.length });
+        }
+        return say(key, { name: say('setup.agent.gaiacpp') });
+    }
+    if (code === 'agent_stop_failed' && err instanceof GaiaApiError && typeof err.body?.agent === 'string' && typeof err.body?.error === 'string') {
+        return say('setup.agent.error.stopFailed', { agent: err.body.agent, error: err.body.error });
+    }
     if (err instanceof GaiaApiError && err.messageKey === 'mobileApp.error.auth') return say('mobileApp.error.authNoDetail');
     if (err instanceof GaiaError) return say(err.messageKey, err.params);
     return say('msg.error');
