@@ -273,6 +273,7 @@ export class SpeechPlayer {
 
     /** How loud GAIA speaks, 0 to 1. */
     setVolume(volume: number): void {
+        if (!Number.isFinite(volume)) throw new Error(`SpeechPlayer.setVolume needs a finite number, got ${volume}`);
         this.volume = Math.min(1, Math.max(0, volume));
         this.duck(this.ducked);
     }
