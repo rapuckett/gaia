@@ -111,7 +111,6 @@ from gaia.agents.base.script_preview import changed_script_refusal
 from gaia.agents.base.tool_loader import dynamic_tools_env_override  # noqa: F401
 from gaia.agents.base.tool_loader import (
     ToolLoader,
-    format_tool_docs,
     is_mcp_tool,
     thin_tool_schema,
 )
