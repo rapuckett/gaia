@@ -16,7 +16,8 @@ import {
 } from '../../services/voiceApi';
 import { useChatStore } from '../../stores/chatStore';
 import { LOCALES, localeOptionLabel } from '../../i18n/registry';
-import { useT } from '../../i18n/useT';
+import { getT, useT } from '../../i18n/useT';
+import { VoiceReplyInvalidError } from '../../utils/voiceReply.core';
 import { log } from '../../utils/logger';
 import { savedMicId, saveMicId } from '../../voice/audio';
 import { ReadAloudSettings } from './ReadAloudSettings';
@@ -27,6 +28,7 @@ const ASR_MODELS = ['auto', 'Moonshine-Tiny-Streaming', 'Whisper-Base'];
 const SILENCE_STEPS = Array.from({ length: (SILENCE_MS_MAX - SILENCE_MS_MIN) / 100 + 1 }, (_, i) => SILENCE_MS_MIN + i * 100);
 
 function errorText(err: unknown): string {
+    if (err instanceof VoiceReplyInvalidError) return getT()('voice.error.settings_invalid.body');
     return err instanceof ApiError ? err.detail || err.message : err instanceof Error ? err.message : String(err);
 }
 

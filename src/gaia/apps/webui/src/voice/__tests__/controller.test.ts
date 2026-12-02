@@ -56,6 +56,7 @@ vi.mock('../audio', async (orig) => ({
 const READY: VoiceStatus = {
     ready: true, error: null, error_code: null, language: 'en', asr_model: 'Moonshine-Tiny-Streaming', tts_model: 'kokoro-v1',
     speaks: true, models: [], turn_taking: 'hands_free', silence_ms: 500, status_updates: true, captions: true,
+    wake_word: false, volume: 100, chime: true,
 };
 const status = vi.hoisted(() => ({ value: null as unknown }));
 const saved = vi.hoisted(() => ({
@@ -565,6 +566,13 @@ describe('voice mode failures', () => {
     it('the server unreachable is lemonade_unreachable', async () => {
         await open(host(), { ...READY, ready: false, error_code: 'lemonade_unreachable', error: 'Lemonade not reachable' });
         expect(state().error).toEqual({ code: 'lemonade_unreachable', detail: 'Lemonade not reachable' });
+    });
+
+    it('a voice status without its volume, chime and wake word shows settings_invalid naming them', async () => {
+        const { volume, chime, wake_word, ...old } = READY;
+        await open(host(), old as VoiceStatus);
+        expect(state().error).toEqual({ code: 'settings_invalid', detail: 'chime, volume, wake_word' });
+        expect(fx.sockets).toHaveLength(0);
     });
 
     it('a dropped socket stops the mic and shows session_lost', async () => {

@@ -3,6 +3,7 @@
 
 import { Download, Loader2, RotateCw, Settings } from 'lucide-react';
 import { useT } from '../../i18n/useT';
+import { TroubleshootingReport } from '../TroubleshootingReport';
 import { useVoiceStore } from '../../stores/voiceStore';
 import { downloadModel, retryVoice } from '../../voice/controller';
 import { VOICE_ERROR_TEXT } from '../../voice/errors';
@@ -16,6 +17,8 @@ export function micSettingsOpener(): (() => void) | null {
         open().catch((err: unknown) => log.ui.error('Could not open the microphone settings', err));
     };
 }
+
+const REPORT_CLASSES = { root: 'vs-error-report', button: 'btn-secondary vs-error-btn', hint: 'vs-error-hint', error: 'vs-error-detail' };
 
 /** Why voice can't go on, in plain words, with the one action that fixes it. */
 export function VoiceErrorCard() {
@@ -32,6 +35,9 @@ export function VoiceErrorCard() {
         <div className={`vs-error is-${error.code}`} role="alert">
             <p className="vs-error-title">{t(text.title)}</p>
             <p className="vs-error-body">{t(text.body)}</p>
+            {error.code === 'settings_invalid' && error.detail && (
+                <p className="vs-error-fields"><bdi dir="ltr">{error.detail}</bdi></p>
+            )}
             {missing.length > 0 && (
                 <ul className="vs-error-models">
                     {missing.map((m) => (
@@ -69,6 +75,7 @@ export function VoiceErrorCard() {
                     </button>
                 </div>
             )}
+            {error.code === 'settings_invalid' && <TroubleshootingReport classes={REPORT_CLASSES} />}
         </div>
     );
 }

@@ -18,6 +18,7 @@ import { downloadVoiceModel, getVoiceSettings, getVoiceStatus, updateVoiceSettin
 import { useChatStore } from '../stores/chatStore';
 import { useVoiceStore, VOICE_IDLE, type VoiceLogRow, type VoicePhase } from '../stores/voiceStore';
 import { log } from '../utils/logger';
+import { checkVoiceStatus, VoiceReplyInvalidError } from '../utils/voiceReply.core';
 import { createVoiceContext, MicCapture, micErrorCode, micSupported, SpeechPlayer } from './audio';
 import { isVoiceErrorCode, type ServerEvent, type SpeakKind, type VoiceFailure } from './protocol';
 import { VoiceSocket } from './socket';
@@ -546,6 +547,23 @@ function fail(failure: VoiceFailure): void {
     set({ error: failure, phase: 'paused' });
 }
 
+async function readStatus(locale: string): Promise<VoiceStatus> {
+    return checkVoiceStatus(await getVoiceStatus(locale));
+}
+
+function invalidReply(err: VoiceReplyInvalidError): VoiceFailure {
+    return { code: 'settings_invalid', detail: err.fields.join(', ') };
+}
+
+/** A settings call failed: an unusable answer stops voice with a visible error, anything else is logged. */
+function settingsFailed(me: Live, what: string, err: unknown): void {
+    if (err instanceof VoiceReplyInvalidError) {
+        if (live === me) fail(invalidReply(err));
+        return;
+    }
+    log.ui.warn(what, err);
+}
+
 function failureFromStatus(status: VoiceStatus): VoiceFailure {
     const code = isVoiceErrorCode(status.error_code) ? status.error_code : 'bad_request';
     const missing = status.models.filter((m) => !m.downloaded).map((m) => m.id).join(', ');
@@ -564,15 +582,19 @@ async function connect(): Promise<void> {
     const micReady = me.mic.start().then(() => null, (err: unknown) => err);
     let status: VoiceStatus;
     try {
-        status = await getVoiceStatus(locale);
+        status = await readStatus(locale);
     } catch (err) {
         if (live !== me) return;
+        if (err instanceof VoiceReplyInvalidError) {
+            fail(invalidReply(err));
+            return;
+        }
         fail({ code: 'lemonade_unreachable', detail: err instanceof Error ? err.message : String(err) });
         return;
     }
     if (live !== me) return;
     me.status = status;
-    me.player.setVolume((status.volume ?? 100) / 100);
+    me.player.setVolume(status.volume / 100);
     set({
         status,
         pushToTalk: status.turn_taking === 'push_to_talk',
@@ -738,7 +760,11 @@ export async function downloadModel(model: string): Promise<void> {
     }
     set({ downloading: null });
     if (!live) return;
-    const status = await getVoiceStatus(useChatStore.getState().locale).catch((err: unknown) => {
+    const status = await readStatus(useChatStore.getState().locale).catch((err: unknown) => {
+        if (err instanceof VoiceReplyInvalidError) {
+            set({ error: invalidReply(err) });
+            return null;
+        }
         set({ downloadError: err instanceof Error ? err.message : String(err) });
         return null;
     });
@@ -763,13 +789,14 @@ function refreshSettings(): void {
     if (!me) return;
     getVoiceSettings().then(
         (saved) => { if (live === me) applySettings(saved); },
-        (err: unknown) => log.ui.warn('Voice settings could not be re-read', err),
+        (err: unknown) => settingsFailed(me, 'Voice settings could not be re-read', err), // english: logged only, never shown
     );
 }
 
 /** How loud GAIA speaks, 0 to 1. */
 export function voiceVolume(): number {
-    return (live?.status?.volume ?? 100) / 100;
+    const volume = live?.status?.volume;
+    return volume === undefined ? 1 : volume / 100;
 }
 
 export function setVolume(volume: number): void {
@@ -778,7 +805,7 @@ export function setVolume(volume: number): void {
     me.player.setVolume(volume);
     updateVoiceSettings({ volume: Math.round(volume * 100) }).then(
         (saved) => { if (live === me) applySettings(saved); },
-        (err: unknown) => log.ui.warn('The volume could not be saved', err),
+        (err: unknown) => settingsFailed(me, 'The volume could not be saved', err), // english: logged only, never shown
     );
 }
 
@@ -788,7 +815,7 @@ export function setChime(on: boolean): void {
     if (!me?.status) return;
     updateVoiceSettings({ chime: on }).then(
         (saved) => { if (live === me) applySettings(saved); },
-        (err: unknown) => log.ui.warn('The chime setting could not be saved', err),
+        (err: unknown) => settingsFailed(me, 'The chime setting could not be saved', err), // english: logged only, never shown
     );
 }
 
@@ -798,7 +825,7 @@ export function setWakeWord(on: boolean): void {
     if (!me?.status) return;
     updateVoiceSettings({ wake_word: on }).then(
         (saved) => { if (live === me) applySettings(saved); },
-        (err: unknown) => log.ui.warn('The wake word setting could not be saved', err),
+        (err: unknown) => settingsFailed(me, 'The wake word setting could not be saved', err), // english: logged only, never shown
     );
 }
 
