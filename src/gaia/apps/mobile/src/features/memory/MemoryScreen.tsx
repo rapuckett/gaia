@@ -101,7 +101,7 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
         <Screen scroll scrollRef={scrollRef} refreshing={refreshing} onRefresh={() => void pullToRefresh()} header={header}>
             <ActionSheet open={menuOpen} onClose={() => setMenuOpen(false)} title={t('mem.maint.label')} actions={actions} />
             <MemoryScrollContext.Provider value={scrollRef}>
-                <Pane notify={notify} memoryEnabled={settings.data?.memory_enabled} onOpenAdvanced={() => setTab('advanced')} onOpenChat={onOpenChat} />
+                <Pane notify={notify} dismissNotice={dismiss} memoryEnabled={settings.data?.memory_enabled} onOpenAdvanced={() => setTab('advanced')} onOpenChat={onOpenChat} />
             </MemoryScrollContext.Provider>
         </Screen>
     );
