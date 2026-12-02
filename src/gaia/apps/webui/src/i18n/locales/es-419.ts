@@ -5149,7 +5149,6 @@ const messages: Messages = {
     'mobileApp.error.modelListFailed': 'No se pudo leer la lista de modelos del servidor de modelos.',
     'mobileApp.error.pricesFailed': 'No se pudieron cargar los precios.',
     'mobileApp.model.downloadFailedShort': 'Falló la descarga de {model}.',
-    'mobileApp.model.nextMessageUses': '{current}; el próximo mensaje usa {next}',
     'mobileApp.model.restoreFailed': 'No se pudo restaurar tu modelo guardado.',
     'mobileApp.model.restored': 'Se restauró tu modelo guardado, {name}.',
     'mobileApp.settings.model.cantRunNoReason': 'No se puede ejecutar aquí',
