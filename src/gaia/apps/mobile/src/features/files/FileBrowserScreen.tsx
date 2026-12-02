@@ -19,7 +19,6 @@ import {
     Button,
     Chip,
     EmptyState,
-    HScroll,
     Icon,
     IconButton,
     List,
@@ -29,6 +28,7 @@ import {
     Pressable,
     Row,
     Screen,
+    ScrollFade,
     SearchField,
     Stack,
     Text,
@@ -232,7 +232,7 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
         >
             <Stack gap="sm" paddingX="lg" paddingY="sm">
                 {quickLinks.length > 0 ? (
-                    <HScroll>
+                    <ScrollFade showsHorizontalScrollIndicator={false} testID="file-quick-links">
                         <Row gap="sm">
                             {quickLinks.map((link) => (
                                 <Chip
@@ -243,7 +243,7 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
                                 />
                             ))}
                         </Row>
-                    </HScroll>
+                    </ScrollFade>
                 ) : null}
                 <SearchField
                     value={text}
