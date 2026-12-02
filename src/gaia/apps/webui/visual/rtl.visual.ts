@@ -1139,6 +1139,26 @@ async function withFailedTurn(page: Page): Promise<void> {
     );
 }
 
+const MODEL_SERVER_DOWN = "The model server at 127.0.0.1:13305 isn't answering, so the message never reached the model. "
+    + 'Start the model server, then send the message again.';
+
+async function withModelServerDown(page: Page): Promise<void> {
+    await page.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) =>
+        route.fulfill({
+            json: {
+                messages: [
+                    { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Say hello.', created_at: NOW.toISOString(), rag_sources: null },
+                    {
+                        id: 2, session_id: ANSWER_SESSION, role: 'assistant', content: MODEL_SERVER_DOWN, created_at: NOW.toISOString(), rag_sources: null,
+                        agent_steps: [{ id: 1, type: 'error', label: 'Error', detail: MODEL_SERVER_DOWN, active: false, success: false }],
+                    },
+                ],
+                total: 2,
+            },
+        }),
+    );
+}
+
 for (const locale of ['ar', 'en']) {
     test(`a failed turn names the cause and offers Settings, with the server error under Details (${locale})`, async ({ page }, info) => {
         await open(page, `#${ANSWER_SESSION}`, locale, withFailedTurn);
@@ -1154,6 +1174,30 @@ for (const locale of ['ar', 'en']) {
         await expect(reply.locator('.msg-failed-details .md-content')).toBeVisible();
         expect(await audit(page)).toEqual([]);
         await reply.screenshot({ path: info.outputPath(`failed-turn-open-${locale}.png`) });
+    });
+
+    test(`a failed turn names a stopped model server and keeps the PC's sentence under Details (${locale})`, async ({ page }, info) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, withModelServerDown, 'dark');
+        const reply = page.locator('.msg-error');
+        const lead = reply.locator('.msg-failed-lead');
+        await expect(lead).toBeVisible();
+        await expect(lead).not.toContainText('127.0.0.1');
+        if (locale === 'en') {
+            await expect(reply).toContainText("The model server isn't answering");
+            await expect(lead).toContainText("GAIA's model server on this PC isn't answering, so nothing reached the model. Start it, then try again.");
+        }
+        await expect(reply.locator('details.msg-failed-details')).not.toHaveAttribute('open', '');
+        await expect(reply.locator('.msg-failed-details .md-content')).toBeHidden();
+        expect(await audit(page)).toEqual([]);
+        await reply.screenshot({ path: info.outputPath(`failed-turn-model-server-${locale}.png`) });
+        const dir = process.env.GAIA_VISUAL_SHOTS;
+        if (dir) await reply.screenshot({ path: `${dir}/failed-turn-model-server-${locale}.png` });
+        await reply.locator('.msg-failed-details summary').click();
+        await expect(reply.locator('.msg-failed-details .md-content')).toBeVisible();
+        await expect(reply.locator('.msg-failed-details .md-content')).toContainText('127.0.0.1:13305');
+        expect(await audit(page)).toEqual([]);
+        await reply.screenshot({ path: info.outputPath(`failed-turn-model-server-open-${locale}.png`) });
+        if (dir) await reply.screenshot({ path: `${dir}/failed-turn-model-server-open-${locale}.png` });
     });
 
     test(`a failed turn's Settings button lands on the setting it names (${locale})`, async ({ page }) => {
