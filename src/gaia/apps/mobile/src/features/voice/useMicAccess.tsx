@@ -1,0 +1,123 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+
+import { MicDeniedCard, MicExplainer } from './MicAccess';
+import { micPermission as defaultPermission, type MicPermission, type MicStatus } from './micPermission';
+
+/** `granted`: go on. `dismissed`: the person chose Not now. `denied`: the system prompt was refused but can be asked again. `blocked`: only Settings can turn it on. */
+export type MicOutcome = 'granted' | 'dismissed' | 'denied' | 'blocked';
+
+type Shown = 'explainer' | 'blocked' | null;
+
+export interface MicAccess {
+    /** Starts the flow for a mic tap: resolves with the outcome once the explainer, prompt or denied card has run its course. */
+    ask(): Promise<MicOutcome>;
+    /** The explainer or the denied card to render in place of the screen, or null. */
+    element: ReactNode;
+    /** Takes the denied card down. */
+    dismiss(): void;
+}
+
+/**
+ * The microphone gate for the composer's Dictate button and voice mode. Undetermined, or denied while Android can
+ * still ask, shows the explainer and then the system prompt; blocked shows the denied card. After a trip to Settings
+ * the permission is checked once on return, and `onGranted` runs if it is on now.
+ */
+export function useMicAccess({ onGranted, permission = defaultPermission }: { onGranted?: () => void; permission?: MicPermission } = {}): MicAccess {
+    const [shown, setShown] = useState<Shown>(null);
+    const [busy, setBusy] = useState(false);
+    const pending = useRef<{ resolve: (o: MicOutcome) => void; reject: (e: unknown) => void } | null>(null);
+    const granted = useRef(onGranted);
+    useEffect(() => {
+        granted.current = onGranted;
+    });
+
+    const settle = useCallback((outcome: MicOutcome) => {
+        pending.current?.resolve(outcome);
+        pending.current = null;
+    }, []);
+
+    const afterStatus = useCallback(
+        (status: MicStatus): MicOutcome => {
+            if (status === 'granted') {
+                setShown(null);
+                return 'granted';
+            }
+            if (status === 'blocked') {
+                setShown('blocked');
+                return 'blocked';
+            }
+            setShown(null);
+            return 'denied';
+        },
+        [],
+    );
+
+    const ask = useCallback(async (): Promise<MicOutcome> => {
+        const status = await permission.get();
+        if (status === 'granted') return 'granted';
+        if (status === 'blocked') return afterStatus(status);
+        settle('dismissed');
+        setShown('explainer');
+        return new Promise<MicOutcome>((resolve, reject) => {
+            pending.current = { resolve, reject };
+        });
+    }, [permission, afterStatus, settle]);
+
+    const onContinue = useCallback(async () => {
+        setBusy(true);
+        try {
+            settle(afterStatus(await permission.request()));
+        } catch (e) {
+            setShown(null);
+            pending.current?.reject(e);
+            pending.current = null;
+        } finally {
+            setBusy(false);
+        }
+    }, [permission, afterStatus, settle]);
+
+    const onNotNow = useCallback(() => {
+        setShown(null);
+        settle('dismissed');
+    }, [settle]);
+
+    const openSettings = useCallback(() => {
+        permission.openSettings().catch((e: unknown) => console.error("Couldn't open this app's page in the phone's Settings", e));
+    }, [permission]);
+
+    // Back from Settings: look once, and carry on only if it is on now.
+    useEffect(() => {
+        if (shown !== 'blocked') return;
+        let left = AppState.currentState !== 'active';
+        const sub = AppState.addEventListener('change', (state) => {
+            if (state !== 'active') {
+                left = true;
+                return;
+            }
+            if (!left) return;
+            left = false;
+            permission
+                .get()
+                .then((status) => {
+                    if (status !== 'granted') return;
+                    setShown(null);
+                    granted.current?.();
+                })
+                .catch((e: unknown) => console.error("Couldn't check the microphone permission", e));
+        });
+        return () => sub.remove();
+    }, [shown, permission]);
+
+    const element =
+        shown === 'explainer' ? (
+            <MicExplainer onContinue={() => void onContinue()} onNotNow={onNotNow} busy={busy} />
+        ) : shown === 'blocked' ? (
+            <MicDeniedCard onOpenSettings={openSettings} />
+        ) : null;
+
+    return { ask, element, dismiss: () => setShown(null) };
+}
