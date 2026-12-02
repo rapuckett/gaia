@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds PinnedSocket with Tests/main.swift on macOS and runs it against a local TLS WebSocket server.
+# Builds the voice engine's checks (voice/main.swift) and PinnedSocket's (main.swift) on macOS and runs them;
+# PinnedSocket's run against a local TLS WebSocket server.
 # PYTHON must have the `websockets` package (GAIA's [ui] extra).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -11,6 +12,8 @@ cleanup() {
   rm -rf "$out"
 }
 trap cleanup EXIT
+xcrun swiftc -O -o "$out/voice" "$here/../VoiceCore.swift" "$here/../VoiceMic.swift" "$here/voice/main.swift"
+"$out/voice"
 /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=gaia-test" \
   -keyout "$out/key.pem" -out "$out/cert.pem" 2>/dev/null
 xcrun swiftc -O -o "$out/check" "$here/../Pin.swift" "$here/../PinnedSocket.swift" "$here/main.swift"
