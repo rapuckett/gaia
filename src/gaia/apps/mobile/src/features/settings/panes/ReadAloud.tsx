@@ -17,7 +17,8 @@ import { Square, Volume2 } from '@/ui/icons';
 import { SettingsAnchor } from '../targets';
 
 /** Settings › Read aloud: the voice and speed replies are read in, and whether every reply is read. */
-export default function ReadAloud() {
+export default function ReadAloud({ embedded }: { embedded?: boolean } = {}) {
+    const padding = embedded ? undefined : 'lg';
     const t = useT();
     const settings = useSpeechSettings();
     const update = useUpdateSpeechSettings();
@@ -55,14 +56,14 @@ export default function ReadAloud() {
         const unsupported = kindOf(settings.error) === 'unsupported';
         const failure = unsupported ? null : plainFailure(t, 'readAloud.settings.loadFailed', {}, settings.error, 'reason');
         return (
-            <Stack gap="lg" padding="lg">
+            <Stack gap="lg" padding={padding}>
                 <Notice tone="danger" message={failure ? failure.text : t('mobileApp.readAloud.unsupported')} detail={failure?.detail} testID="read-aloud-load-error" />
             </Stack>
         );
     }
     if (!data) {
         return (
-            <Stack padding="lg">
+            <Stack padding={padding}>
                 <Row gap="sm">
                     <Spinner size="sm" />
                     <Text role="body" tone="secondary">
@@ -75,14 +76,14 @@ export default function ReadAloud() {
 
     if (data.available === false) {
         return (
-            <Stack gap="lg" padding="lg">
+            <Stack gap="lg" padding={padding}>
                 <Notice tone="info" role="status" message={t('readAloud.settings.unavailable')} testID="read-aloud-unavailable" />
             </Stack>
         );
     }
 
     return (
-        <Stack gap="lg" padding="lg">
+        <Stack gap="lg" padding={padding}>
             <Text role="body" tone="secondary">
                 {t('readAloud.settings.lede')}
             </Text>

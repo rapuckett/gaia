@@ -1,0 +1,42 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { useUpdateVoiceSettings, useVoiceSettings } from '@/data';
+import { plainFailure, useT } from '@/i18n/useT';
+import { Notice, SegmentedControl, Stack, Text } from '@/ui';
+
+import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
+
+/** Hands-free or Push to talk, saved on the PC; shared by Settings › Voice and the voice screen's quick settings. */
+export function TurnTaking() {
+    const t = useT();
+    const settings = useVoiceSettings();
+    const update = useUpdateVoiceSettings();
+    const value = settings.data?.turn_taking ?? 'hands_free';
+    const failure = update.error && !isPcRefusal(update.error) ? plainFailure(t, 'voice.settings.saveFailed', {}, update.error, 'reason') : null;
+    if (!settings.data) return null;
+    return (
+        <Stack gap="sm">
+            <Text role="label" weight="medium" tone="secondary" accessibilityRole="header">
+                {t('voice.settings.turnTaking')}
+            </Text>
+            <SegmentedControl
+                accessibilityLabel={t('voice.settings.turnTaking')}
+                options={[
+                    { value: 'hands_free', label: t.bare('voice.settings.handsFree'), accessibilityLabel: t('voice.settings.handsFree') },
+                    { value: 'push_to_talk', label: t.bare('voice.settings.pushToTalk'), accessibilityLabel: t('voice.settings.pushToTalk') },
+                ]}
+                value={value}
+                onChange={(turn_taking) => {
+                    if (!update.isPending) update.mutate({ turn_taking: turn_taking as 'hands_free' | 'push_to_talk' });
+                }}
+                testID="voice-turn-taking"
+            />
+            <Text role="label" tone="muted">
+                {t('mobileApp.voice.pttHint')}
+            </Text>
+            {update.error && isPcRefusal(update.error) ? <PcOnlyNotice testID="voice-turn-taking-pc-only" /> : null}
+            {failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} testID="voice-turn-taking-error" /> : null}
+        </Stack>
+    );
+}

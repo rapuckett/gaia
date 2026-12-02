@@ -166,6 +166,18 @@ const SPEECH: NonNullable<FakeClientData['speechSettings']> = {
         { id: 'bf_emma', name: 'Emma', accent: 'british', gender: 'female', quality: 'A' },
     ],
 };
+const VOICE_SETTINGS: NonNullable<FakeClientData['voiceSettings']> = {
+    language: null, asr_model: 'auto', turn_taking: 'hands_free', silence_ms: 700, status_updates: true, captions: false, wake_word: true, volume: 80, chime: true,
+};
+const voiceModels = (tts: boolean): NonNullable<FakeClientData['voiceStatus']>['models'] => [
+    { id: 'Moonshine-Tiny-Streaming', purpose: 'transcription', downloaded: true, size_gb: 0.1 },
+    { id: 'kokoro-v1', purpose: 'tts', downloaded: tts, size_gb: 0.3 },
+];
+const voiceData = (tts = true): Pick<FakeClientData, 'speechSettings' | 'voiceSettings' | 'voiceStatus'> => ({
+    speechSettings: SPEECH,
+    voiceSettings: VOICE_SETTINGS,
+    voiceStatus: { asr_model: 'Moonshine-Tiny-Streaming', captions: false, language: 'en', models: voiceModels(tts), ready: tts, silence_ms: 700, speaks: true, status_updates: true, tts_model: 'kokoro-v1', turn_taking: 'hands_free' },
+});
 const imageModel = (id: string, extra: Partial<ImageModel> = {}): ImageModel => ({
     id, recipe: null, downloaded: true, downloads_on_first_use: false, size_gb: null, default_size: '1280x720', default_steps: 9,
     sizes: ['512x512', '1024x1024', '1280x720', '720x1280'], ...extra,
@@ -691,9 +703,16 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     },
     'images-unreachable': { section: 'images', gpuMemory: GPU, override: { getImageSettings: () => Promise.reject(new GaiaApiError(503, 'Lemonade is not running at http://localhost:13305')) } },
     // SET-VOICE-03: Preview; `#tap=read-aloud-preview` starts a preview that never finishes, so the button reads Stop reading beside a spinner (no audio plays).
-    'voice-preview': { section: 'voice', gpuMemory: GPU, data: { speechSettings: SPEECH }, override: { speak: never } },
+    'voice-preview': { section: 'voice', gpuMemory: GPU, data: voiceData(), override: { speak: never } },
     // SET-VOICE-08: the PC says read aloud is unavailable; the pane shows only the notice.
-    'read-aloud-unavailable': { section: 'voice', gpuMemory: GPU, data: { speechSettings: { ...SPEECH, voices: [], available: false, unavailable_reason: 'No verified voice on this PC' } } },
+    'read-aloud-unavailable': { section: 'voice', gpuMemory: GPU, data: { ...voiceData(), speechSettings: { ...SPEECH, voices: [], available: false, unavailable_reason: 'No verified voice on this PC' } } },
+    // VOX-11: Settings > Voice, loaded; with the voice model missing (`#tap=voice-model-kokoro-v1-download` downloads it: hanging, failing, or refused to this phone in the scenes below).
+    'voice-settings': { section: 'voice', gpuMemory: GPU, data: voiceData() },
+    'voice-push-to-talk': { section: 'voice', gpuMemory: GPU, data: { ...voiceData(), voiceSettings: { ...VOICE_SETTINGS, turn_taking: 'push_to_talk' } } },
+    'voice-models-missing': { section: 'voice', gpuMemory: GPU, data: voiceData(false) },
+    'voice-downloading': { section: 'voice', gpuMemory: GPU, data: voiceData(false), override: { downloadVoiceModel: never } },
+    'voice-download-failed': { section: 'voice', gpuMemory: GPU, data: voiceData(false), override: { downloadVoiceModel: () => Promise.reject(new GaiaApiError(502, 'Lemonade could not pull kokoro-v1')) } },
+    'voice-download-refused': { section: 'voice', gpuMemory: GPU, data: voiceData(false), override: { downloadVoiceModel: () => Promise.reject(new GaiaApiError(403, 'Do this on the PC running GAIA.')) } },
     // SET-MODEL-08: Fireworks blocked by Local only, shown on its own tab.
     'model-local-only-blocked': { section: 'model', provider: 'fireworks', gpuMemory: GPU, data: { providers: blockedProviders } },
     // SET-MODEL-39: the Agent choice. gaiacpp in use; one downloading (followed from the PC); its download failed
@@ -836,7 +855,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
         data: { harness: harnessIn('light'), memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER },
     },
     // The read-aloud settings read fails with the PC's own text, kept on the detail line.
-    'read-aloud-load-failed': { section: 'voice', gpuMemory: GPU, override: { getSpeechSettings: () => Promise.reject(new GaiaApiError(500, 'speech service is not running')) } },
+    'read-aloud-load-failed': { section: 'voice', gpuMemory: GPU, data: voiceData(), override: { getSpeechSettings: () => Promise.reject(new GaiaApiError(500, 'speech service is not running')) } },
 };
 
 export function settingsSceneClient(scene: SettingsScene): GaiaClient {
