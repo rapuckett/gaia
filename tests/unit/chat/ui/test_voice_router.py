@@ -207,6 +207,9 @@ def test_socket_on_the_device_listener_takes_an_allowed_device_not_the_tunnel_to
         def validate_token(self, token):
             return False
 
+        def get_status(self):
+            return {"url": "https://abc.ngrok-free.app"}
+
     app.state.tunnel = Tunnel()
     allowed = TestClient(_on_device_listener(app, DevicePrincipal("d1", True)))
     with allowed.websocket_connect("/api/voice/session") as ws:

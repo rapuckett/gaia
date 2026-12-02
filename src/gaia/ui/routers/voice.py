@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from gaia.config import GaiaConfig, GaiaConfigError
 from gaia.logger import get_logger
+from gaia.ui import api_token
 from gaia.ui.devices.changes import record_device_change
 from gaia.ui.security import (
     DEVICE_AUTH_SCOPE_KEY,
@@ -291,7 +292,11 @@ def socket_refusal(websocket: WebSocket) -> Optional[str]:
     )
     if peer in _LOCAL_PEERS and not forwarded:
         return None
-    token = websocket.cookies.get(_TUNNEL_COOKIE) or websocket.query_params.get("token")
+    token = (
+        api_token.bearer(websocket.headers.get("authorization", ""))
+        or websocket.cookies.get(_TUNNEL_COOKIE)
+        or websocket.query_params.get("token")
+    )
     if not token or not tunnel.validate_token(token):
         return "mobile access token missing or invalid"
     return None

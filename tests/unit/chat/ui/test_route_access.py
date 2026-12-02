@@ -441,7 +441,7 @@ def _routes(app):
             if isinstance(route, Mount):
                 found[f"MOUNT {route.path}"] = route
             elif isinstance(getattr(route, "original_route", route), APIWebSocketRoute):
-                found[f"WS {route.path}"] = route
+                found[f"WS {getattr(route, 'original_route', route).path}"] = route
             elif isinstance(route, APIRoute) or hasattr(route, "original_route"):
                 for method in route.methods:
                     found[f"{method} {route.path}"] = route
