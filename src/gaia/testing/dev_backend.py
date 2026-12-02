@@ -23,6 +23,10 @@ install sentinel is written under ``--home``; and the setup marker is set, so
 ``/api/setup/check`` reports ``ready: true`` and a client goes straight to chat.
 ``--fresh`` leaves all three out, for flows that drive the first-run Setup wizard.
 
+``--fake-voice`` makes ``WS /api/voice/session`` run a scripted session
+(:mod:`gaia.testing.fake_voice`) instead of Lemonade's speech models, for
+checking a phone's native voice engine end to end.
+
 With no script every completion answers :data:`DEFAULT_REPLY`. When a script
 runs out the fake LLM answers HTTP 500 instead of inventing a reply.
 """
@@ -674,6 +678,7 @@ def run(
     gpu_gb: Optional[float] = None,
     extra_downloaded: Optional[List[str]] = None,
     fake_embeddings: bool = False,
+    fake_voice: bool = False,
 ) -> int:
     llm_port = llm_port if llm_port is not None else port + 1
     if llm_port == port:
@@ -691,6 +696,10 @@ def run(
     from gaia.ui.server import AllowedPathsEnvError, create_app
 
     configure()
+    if fake_voice:
+        from gaia.testing import fake_voice as fake_voice_module
+
+        fake_voice_module.install()
     _ensure_flagship_importable()
     _register_flagship_without_install()
     stop = threading.Event()
@@ -773,6 +782,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="answer /embeddings with deterministic vectors so documents finish "
         f"indexing instead of failing (default: ${FAKE_EMBEDDINGS_ENV})",
     )
+    parser.add_argument(
+        "--fake-voice",
+        action="store_true",
+        help="serve scripted voice sessions (no speech models) on the voice socket",
+    )
     args = parser.parse_args(argv)
     try:
         home = validate_home(args.home)
@@ -802,6 +816,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             gpu_gb,
             extra,
             fake_embeddings,
+            args.fake_voice,
         )
     except DevBackendError as e:
         print(f"Error: {e}", file=sys.stderr)
