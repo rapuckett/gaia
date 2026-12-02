@@ -128,7 +128,7 @@ describeNative('AgentRecovery', () => {
 
     it('a gaiacpp this release cannot download says why and offers no Download', async () => {
         await mount({ agentPrograms: listing({}, { can_download: false, unavailable_code: 'no_release', unavailable_reason: 'No release.' }) });
-        expect(await screen.findByText(/can't be downloaded here: this GAIA release has no gaiacpp/)).toBeTruthy();
+        expect(await screen.findByText(/can't be downloaded here: this GAIA release doesn't include it/)).toBeTruthy();
         expect(screen.queryByTestId('agent-recovery-download')).toBeNull();
         expect(screen.getByTestId('agent-recovery-use-python')).toBeTruthy();
     });
