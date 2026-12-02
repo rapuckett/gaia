@@ -5098,6 +5098,7 @@ const messages: Messages = {
     'settings.devices.change.agentInstalled': 'Instaló el agente de GAIA',
     'settings.devices.change.skillAdded': 'Agregó la habilidad {name}',
     'settings.devices.change.skillAddedCode': 'Agregó la habilidad {name}, que ejecuta código',
+    'settings.devices.change.skillRemoved': 'Quitó la habilidad {name}',
     'settings.devices.change.connectorSetup': 'Configuró {connector}',
     'settings.devices.change.connectorGrant': 'Permitió que {agent} use {connector}',
     'settings.devices.change.discordPaired': 'Vinculó la cuenta de Discord {account} para aprobaciones',

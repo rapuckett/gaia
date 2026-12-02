@@ -2830,6 +2830,7 @@ export const enMessages = {
     'settings.devices.change.agentInstalled': 'Installed the GAIA agent',
     'settings.devices.change.skillAdded': 'Added the skill {name}',
     'settings.devices.change.skillAddedCode': 'Added the skill {name}, which runs code',
+    'settings.devices.change.skillRemoved': 'Removed the skill {name}',
     'settings.devices.change.connectorSetup': 'Set up {connector}',
     'settings.devices.change.connectorGrant': 'Let {agent} use {connector}',
     'settings.devices.change.discordPaired': 'Paired Discord account {account} for approvals',
