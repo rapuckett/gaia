@@ -6,7 +6,9 @@ import { useEffect, useState } from 'react';
 import { isolate } from '@webui/i18n/registry';
 
 import type { RunModeId } from '@/api/client.types';
-import { useActiveModel, useSelectModel } from '@/data';
+import { useQueryClient } from '@tanstack/react-query';
+
+import { modelMenuKeys, runModeKeys, useActiveModel, useSelectModel } from '@/data';
 import { useT } from '@/i18n/useT';
 import { CircleHelp, Cloud, Cpu, Download, TriangleAlert } from '@/ui/icons';
 
@@ -35,10 +37,17 @@ export function RunModeChip({ sessionId, turnRunning = false, initialOpen = fals
     const [queued, setQueued] = useState<QueuedPick | null>(initialQueued ?? null);
     const [switchError, setSwitchError] = useState<SwitchNotice | null>(initialSwitchError ? { message: initialSwitchError } : null);
     const [pickAfterDownload, setPickAfterDownload] = useState<string | null>(null);
-    const active = useActiveModel().data;
+    const active = useActiveModel({ poll: true }).data;
     const spendLine = useSpendLine(sessionId, turnRunning);
     const spendMoved = useChipCollapsed('spend');
     const { mutate } = useSelectModel();
+    const queryClient = useQueryClient();
+    // As the desktop's menu does, read the PC's current mode and model each time the sheet opens.
+    useEffect(() => {
+        if (!open) return;
+        void queryClient.invalidateQueries({ queryKey: modelMenuKeys.active });
+        void queryClient.invalidateQueries({ queryKey: runModeKeys.all });
+    }, [open, queryClient]);
     useEffect(() => {
         if (turnRunning || !queued) return;
         mutate(queued.model, { onSettled: () => setQueued(null) });

@@ -138,9 +138,16 @@ export function DocumentScenes({ state }: { state: DocScene }) {
         return true;
     });
     useEffect(() => () => writeTurn(CHAT, null), []);
-    // The browser focuses the first control of a modal; a shot shouldn't show its ring.
+    // The browser focuses the first control of a modal, again when an error state lands; a shot shouldn't show its ring.
     useEffect(() => {
-        if (Platform.OS === 'web') setTimeout(() => (document.activeElement as HTMLElement | null)?.blur(), 1200);
+        if (Platform.OS !== 'web') return;
+        const blur = () => (document.activeElement as HTMLElement | null)?.blur();
+        document.addEventListener('focusin', blur);
+        const stop = setTimeout(() => document.removeEventListener('focusin', blur), 6000);
+        return () => {
+            clearTimeout(stop);
+            document.removeEventListener('focusin', blur);
+        };
     }, []);
     const path = state === 'ready-text' ? NOTES : state === 'long-name' ? LONG : PLAN;
     return (
