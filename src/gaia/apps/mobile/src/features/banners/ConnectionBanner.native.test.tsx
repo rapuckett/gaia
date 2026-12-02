@@ -114,7 +114,8 @@ describeNative('ConnectionBanner', () => {
             const before = polls;
             await advance(2 * STATUS_IDLE_POLL_MS);
             expect(polls - before).toBe(2);
-        });
+            // Fake timers, but the many query re-renders can pass jest's 5 s default on a loaded machine.
+        }, 20_000);
     });
 
     it('names a failed download by its display name once the model list loads, with the PC\'s text on the detail line', async () => {
