@@ -522,6 +522,7 @@ function ConnectorTile({
     const google = connector.id === GOOGLE_CONNECTOR_ID;
     const browserSignIn = useBrowserSignInAvailable();
     const server = connector.type === 'mcp_server';
+    const custom = connector.custom === true;
     const paused = connector.enabled === false;
     const form = setupForm(connector);
     const accounts = accountsOf(connector);
@@ -632,7 +633,7 @@ function ConnectorTile({
                                 paused
                                     ? { label: t('settings.connectors.enable'), icon: Play, onPress: () => refuse('enablePcOnly') }
                                     : { label: t('settings.connectors.disable'), icon: Pause, onPress: () => run('disable') },
-                                { label: t('settings.connectors.disconnect'), icon: Trash2, destructive: true, onPress: () => setConfirmOpen(true) },
+                                ...(custom ? [] : [{ label: t('settings.connectors.disconnect'), icon: Trash2, destructive: true, onPress: () => setConfirmOpen(true) }]),
                             ]}
                         />
                     ) : null}
@@ -656,6 +657,11 @@ function ConnectorTile({
         >
             <Stack gap="sm">
                 <Text role="label" tone="secondary">{connectorDescription(t, connector)}</Text>
+                {custom ? (
+                    <Text role="label" tone="secondary" testID={`connector-custom-${connector.id}`}>
+                        {t('settings.connectors.customServer', { file: isolate('mcp_servers.json', 'ltr') })}
+                    </Text>
+                ) : null}
                 {unread ? null : !connector.configured && !hasAccounts ? (
                     form === 'oauthSetup' ? (
                         setupButton
@@ -715,15 +721,17 @@ function ConnectorTile({
                                         testID={`connector-edit-${connector.id}`}
                                     />
                                 ) : null}
-                                <Button
-                                    size="sm"
-                                    label={t('settings.connectors.disconnect')}
-                                    accessibilityLabel={t('settings.connectors.disconnect')}
-                                    variant="danger"
-                                    testID={`connector-disconnect-${connector.id}`}
-                                    disabled={action.isPending}
-                                    onPress={() => setConfirmOpen(true)}
-                                />
+                                {custom ? null : (
+                                    <Button
+                                        size="sm"
+                                        label={t('settings.connectors.disconnect')}
+                                        accessibilityLabel={t('settings.connectors.disconnect')}
+                                        variant="danger"
+                                        testID={`connector-disconnect-${connector.id}`}
+                                        disabled={action.isPending}
+                                        onPress={() => setConfirmOpen(true)}
+                                    />
+                                )}
                             </Row>
                         )}
                         {accountList ? <ConnectorAccountList connector={connector} /> : null}
@@ -861,7 +869,7 @@ function ConnectorAccess({ connector, serverSwitch, offer, onPersonalizeStarted 
 
     return (
         <Stack gap="sm">
-            {connector.enabled !== false ? <PersonalizeOffer connector={connector} offer={offer} onStarted={onPersonalizeStarted} /> : null}
+            {connector.enabled !== false && !connector.custom ? <PersonalizeOffer connector={connector} offer={offer} onStarted={onPersonalizeStarted} /> : null}
             {sole ? (
                 <Switch
                     label={t('settings.connectors.agentCanUse', { agent: sole.name, name: connector.display_name })}
