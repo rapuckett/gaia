@@ -30,16 +30,16 @@ const wrap = (node: React.ReactElement) =>
     );
 
 describeNative('memory stats with figures gaiacpp does not track', () => {
-    it('shows a dash for the success rate and never null or 0%', async () => {
+    it("shows a dash for every figure it doesn't track, never null or 0%", async () => {
         await wrap(
             <>
                 <StatCards stats={NULLS} activity={[]} />
                 <FooterStats stats={NULLS} />
             </>,
         );
-        expect(screen.getByTestId('memory-stat-success')).toHaveTextContent('—');
-        const all = JSON.stringify(screen.toJSON());
-        expect(all).not.toMatch(/null|NaN|undefined/);
-        expect(all).not.toContain('0%');
+        for (const id of ['retrieved', 'sessions', 'tools', 'success']) expect(screen.getByTestId(`memory-stat-${id}`)).toHaveTextContent(/—/);
+        for (const id of ['memory-stat-cards', 'memory-footer-stats']) {
+            expect(screen.getByTestId(id)).not.toHaveTextContent(/null|NaN|undefined|0%/);
+        }
     });
 });

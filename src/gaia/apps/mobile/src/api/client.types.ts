@@ -751,6 +751,8 @@ export interface GaiaClient {
     rejectGoal(goalId: string, options?: RequestOptions): Promise<Goal>;
     /** Stops a queued or running goal. */
     cancelGoal(goalId: string, options?: RequestOptions): Promise<Goal>;
+    /** Puts a failed goal back in the queue. */
+    retryGoal(goalId: string, options?: RequestOptions): Promise<Goal>;
     /** Deletes a goal and its tasks. */
     deleteGoal(goalId: string, options?: RequestOptions): Promise<void>;
     /** One page of stored memories; the About you tab asks `about_user` so GAIA's own notes stay out. */
