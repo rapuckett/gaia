@@ -176,7 +176,7 @@ const voiceModels = (tts: boolean): NonNullable<FakeClientData['voiceStatus']>['
 const voiceData = (tts = true): Pick<FakeClientData, 'speechSettings' | 'voiceSettings' | 'voiceStatus'> => ({
     speechSettings: SPEECH,
     voiceSettings: VOICE_SETTINGS,
-    voiceStatus: { asr_model: 'Moonshine-Tiny-Streaming', captions: false, language: 'en', models: voiceModels(tts), ready: tts, silence_ms: 700, speaks: true, status_updates: true, tts_model: 'kokoro-v1', turn_taking: 'hands_free' },
+    voiceStatus: { asr_model: 'Moonshine-Tiny-Streaming', captions: false, language: 'en', models: voiceModels(tts), ready: tts, silence_ms: 700, speaks: true, status_updates: true, tts_model: 'kokoro-v1', turn_taking: 'hands_free', volume: 80, chime: true, wake_word: true },
 });
 const imageModel = (id: string, extra: Partial<ImageModel> = {}): ImageModel => ({
     id, recipe: null, downloaded: true, downloads_on_first_use: false, size_gb: null, default_size: '1280x720', default_steps: 9,
