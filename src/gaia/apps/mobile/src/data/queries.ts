@@ -182,6 +182,11 @@ export function useStatusHealth(): StatusHealth {
     return useSyncExternalStore(tracker.subscribe, tracker.get);
 }
 
+/** A message got no start from GAIA in time: show the slow banner at once. */
+export function markBackendStalled(queryClient: QueryClient): void {
+    statusHealthFor(queryClient).stall();
+}
+
 const statusHealthByClient = new WeakMap<QueryClient, StatusHealthTracker>();
 
 /** One tracker per query client, so every screen reading the status sees the same streak. */

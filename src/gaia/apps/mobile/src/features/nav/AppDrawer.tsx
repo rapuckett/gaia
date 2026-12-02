@@ -11,6 +11,7 @@ import { queryKeys, useActiveRuns } from '@/data';
 import { ChatDrawerContent } from '@/features/chats/ChatDrawerContent';
 import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { useChatStreamStore } from '@/state/chatStreams';
+import { useNewChatReset } from '@/state/newChatReset';
 import { useTheme } from '@/ui';
 
 import { openLibrary } from './libraryEntry';
@@ -58,6 +59,7 @@ export function AppDrawer({ navigation, state }: DrawerContentComponentProps) {
                     navigation.closeDrawer();
                 }}
                 onNewChat={() => {
+                    if (pathname === '/new') useNewChatReset.getState().request();
                     openNewChat(router);
                     navigation.closeDrawer();
                 }}

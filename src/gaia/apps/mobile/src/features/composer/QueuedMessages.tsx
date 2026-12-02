@@ -1,12 +1,14 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { splitUploadedImages } from '@webui/utils/messageImages';
+
 import { GaiaApiError, GaiaError } from '@/api/errors';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
 import { View } from 'react-native';
 
-import { Button, IconButton, Row, Stack, Text, useTheme } from '@/ui';
-import { RotateCcw, X } from '@/ui/icons';
+import { Button, Icon, IconButton, Row, Stack, Text, useTheme } from '@/ui';
+import { Image as ImageIcon, RotateCcw, X } from '@/ui/icons';
 
 import type { HeldMessage } from './composerQueue';
 
@@ -74,7 +76,11 @@ export function QueuedMessages({ items, onRemove, onRetry, onSteer, replying }: 
     if (shown.length === 0) return null;
     return (
         <Stack gap="sm" paddingX="lg" testID="queued-messages" accessibilityRole="list">
-            {shown.map((item) => (
+            {shown.map((item) => {
+                // An uploaded picture is a link line in the text; it reads as a file chip, not raw markdown.
+                const { text, images } = splitUploadedImages(item.text);
+                const label = text || images.map((img) => img.name).join(', ');
+                return (
                 <View
                     key={item.id}
                     testID={`queued-${item.id}`}
@@ -91,15 +97,33 @@ export function QueuedMessages({ items, onRemove, onRetry, onSteer, replying }: 
                     <Stack gap="xs">
                         <Row gap="sm" align="center">
                             <Stack flex={1}>
-                                <Text role="ui" numberOfLines={1} largeLines={2}>
-                                    {item.text}
-                                </Text>
+                                {text ? (
+                                    <Text role="ui" numberOfLines={1} largeLines={2}>
+                                        {text}
+                                    </Text>
+                                ) : null}
+                                {images.length > 0 ? (
+                                    <Row gap="xs" wrap>
+                                        {images.map((img) => (
+                                            <View
+                                                key={img.src}
+                                                testID={`queued-chip-${item.id}`}
+                                                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%', paddingHorizontal: space.sm, paddingVertical: 1, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border }}
+                                            >
+                                                <Icon icon={ImageIcon} size="sm" tone="secondary" />
+                                                <Text role="caption" tone="secondary" numberOfLines={1} dir="auto">
+                                                    {img.name}
+                                                </Text>
+                                            </View>
+                                        ))}
+                                    </Row>
+                                ) : null}
                             </Stack>
                             {item.state === 'queued' || item.state === 'failed' ? (
                                 <IconButton
                                     icon={X}
                                     size="sm"
-                                    label={t('queue.removeAria', { text: item.text })}
+                                    label={t('queue.removeAria', { text: label })}
                                     onPress={() => onRemove(item.id)}
                                     testID={`queued-remove-${item.id}`}
                                 />
@@ -114,7 +138,7 @@ export function QueuedMessages({ items, onRemove, onRetry, onSteer, replying }: 
                             {item.state === 'failed' ? (
                                 <Button
                                     label={t('queue.sendAgain')}
-                                    accessibilityLabel={t('queue.sendAgainAria', { text: item.text })}
+                                    accessibilityLabel={t('queue.sendAgainAria', { text: label })}
                                     icon={RotateCcw}
                                     variant="ghost"
                                     size="sm"
@@ -135,7 +159,8 @@ export function QueuedMessages({ items, onRemove, onRetry, onSteer, replying }: 
                         {item.state === 'failed' ? <FailureDetail item={item} t={t} /> : null}
                     </Stack>
                 </View>
-            ))}
+                );
+            })}
         </Stack>
     );
 }

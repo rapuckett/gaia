@@ -236,7 +236,7 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
             <GaiaClientProvider client={client}>
                 <UIProvider>
                     <ScreenBannerProvider banner={null}>
-                        <ChatScreen sessionId="dev" initialQueuedModel={queued} />
+                        <ChatScreen sessionId="dev" initialQueuedModel={queued ? { model: queued, name: queued.slice(queued.lastIndexOf('/') + 1), mode: /^(fireworks|amd)\.|^accounts\//.test(queued) ? 'cloud' : 'local' } : undefined} />
                     </ScreenBannerProvider>
                 </UIProvider>
             </GaiaClientProvider>

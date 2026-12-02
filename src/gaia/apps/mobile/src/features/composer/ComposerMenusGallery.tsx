@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
-import type { ActiveModel, SkillInfo, ChatSpending, PermissionMode, ContextUsage, LocalModelStatus, ProviderModel } from '@/api/client.types';
+import type { ActiveModel, SkillInfo, ChatSpending, PermissionMode, ContextUsage, LocalModelStatus, ProviderModel, RunModesView } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { ConnectionBanner } from '@/features/banners/ConnectionBanner';
@@ -20,13 +20,13 @@ import { PermissionChip } from './PermissionChip';
 import { PrivateChip } from './PrivateChip';
 import type { Attachments } from './useAttachments';
 import { ContextMeter, ContextWarning } from './ContextMeter';
-import { ModelChip } from './ModelChip';
+import { RunModeChip } from './RunModeChip';
 import { SpendMeter } from './SpendMeter';
 import { ResearchChip, useResearch } from './ResearchChip';
 import { useResearchStore } from '@/state/research';
 
-/** Developer gallery (`/dev/composer?state=`): the context meter, spend meter, model menu and picked-model load banner in each state. */
-export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionChecking', 'permissionUnknown', 'private-off', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills'] as const;
+/** Developer gallery (`/dev/composer?state=`): the context meter, spend meter, run mode menu and picked-model load banner in each state. */
+export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionChecking', 'permissionUnknown', 'private-off', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills'] as const;
 export type ComposerMenuState = (typeof COMPOSER_MENU_STATES)[number];
 
 const USAGE: ContextUsage = {
@@ -70,11 +70,34 @@ const SPEND: ChatSpending = {
 };
 
 const model = (id: string, extra: Partial<ProviderModel> = {}): ProviderModel =>
-    ({ id, display_name: id.replace(/-GGUF$/, ''), context_length: 65536, downloaded: true, labels: [], rank: null, note: null, evidence: null, state: 'downloaded', size_gb: 5.1, available: true, ...extra }) as ProviderModel;
+    ({ id, display_name: NAMES[id] ?? id.replace(/-GGUF$/, ''), context_length: 65536, downloaded: true, labels: [], rank: null, note: null, evidence: null, state: 'downloaded', size_gb: 5.1, available: true, ...extra }) as ProviderModel;
 
 const CLOUD_ID = 'accounts/fireworks/models/qwen3p6';
+/** The names the PC's model list gives, as the chip and the mode rows show them. */
+const NAMES: Record<string, string> = {
+    'Gemma-4-E4B-it-GGUF': 'Gemma 4 E4B (Multimodal)',
+    'Qwen3-4B-Instruct-GGUF': 'Qwen3 4B Instruct',
+    'Qwen3.6-35B-A3B-GGUF': 'Qwen3.6 35B A3B (Multimodal)',
+    'Qwen3-VL-4B-Instruct-GGUF': 'Qwen3-VL 4B Instruct',
+};
 const CLOUD_NOTICE = tEn('providers.fireworks.notice');
 const CLOUD = [model(CLOUD_ID, { display_name: 'Qwen3.6', size_gb: null })];
+
+const MENU_STATES: readonly string[] = ['menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuCloudInUse'];
+
+/** Both run modes, `local` set to `localChat`; Cloud runs Qwen3.6 on Fireworks. */
+function runModes(cloudActive: boolean, localChat: string, localName: string): RunModesView {
+    const chat = (model: string, display_name: string, provider: 'local' | 'fireworks') => ({
+        model, display_name, provider, provider_name: provider === 'fireworks' ? 'Fireworks AI' : null, default_model: model, default_display_name: display_name, customized: false,
+    });
+    return {
+        active: cloudActive ? 'cloud' : 'local',
+        modes: [
+            { id: 'local', active: !cloudActive, chat: chat(localChat, localName, 'local'), capabilities: [] },
+            { id: 'cloud', active: cloudActive, chat: chat(CLOUD_ID, 'Qwen3.6', 'fireworks'), capabilities: [] },
+        ],
+    };
+}
 
 const skill = (name: string, description: string): SkillInfo => ({ name, description, version: null, tier: null, tools: [], path: `/skills/${name}`, always_on: false });
 const SKILLS = [
@@ -107,10 +130,10 @@ function LeftChip({ state }: { state: ComposerMenuState }) {
 const NO_ATTACHMENTS: Attachments = { items: [], add: () => undefined, addFailed: () => undefined, remove: () => undefined, clear: () => undefined, uploading: false, hasUploaded: false, compose: (text) => text };
 
 const LOCAL = [
-    model('Gemma-4-E4B-it-GGUF', { state: 'loaded', size_gb: 5.1, tokens_per_second: 31.6, placement: { label: 'GPU · Vulkan', source: 'reported', device: 'gpu', backend: 'vulkan', warning: null } as ProviderModel['placement'] }),
-    model('Qwen3-4B-Instruct-GGUF', { size_gb: 2.5 }),
-    model('Qwen3.6-35B-A3B-GGUF', { downloaded: false, state: 'not_downloaded', size_gb: 23.3, placement: { label: 'GPU · Vulkan', source: 'expected', device: 'gpu', backend: 'vulkan', warning: 'Needs about 27 GB; this PC has less free right now.' } as ProviderModel['placement'] }),
-    model('Qwen3-VL-4B-Instruct-GGUF', { downloaded: false, state: 'not_downloaded', size_gb: 3.3, download_progress: { state: 'downloading', percent: 42 } as ProviderModel['download_progress'] }),
+    model('Gemma-4-E4B-it-GGUF', { support: 'verified', state: 'loaded', size_gb: 5.1, tokens_per_second: 31.6, placement: { label: 'GPU · Vulkan', source: 'reported', device: 'gpu', backend: 'vulkan', warning: null } as ProviderModel['placement'] }),
+    model('Qwen3-4B-Instruct-GGUF', { support: 'untested', size_gb: 2.5 }),
+    model('Qwen3.6-35B-A3B-GGUF', { support: 'verified', downloaded: false, state: 'not_downloaded', size_gb: 23.3, placement: { label: 'GPU · Vulkan', source: 'expected', device: 'gpu', backend: 'vulkan', warning: 'Needs about 27 GB; this PC has less free right now.' } as ProviderModel['placement'] }),
+    model('Qwen3-VL-4B-Instruct-GGUF', { support: 'untested', downloaded: false, state: 'not_downloaded', size_gb: 3.3, download_progress: { state: 'downloading', percent: 42 } as ProviderModel['download_progress'] }),
 ];
 
 const LOCAL_STATUS: LocalModelStatus = {
@@ -141,7 +164,7 @@ function ResearchComposer({ state, usage }: { state: ComposerMenuState; usage: C
             rightControls={
                 <>
                     <ContextMeter usage={usage} onDetails={() => undefined} />
-                    <ModelChip />
+                    <RunModeChip />
                 </>
             }
         />
@@ -150,21 +173,24 @@ function ResearchComposer({ state, usage }: { state: ComposerMenuState; usage: C
 
 export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
     const t = useT();
-    const cloud = state === 'spend' || state === 'spendOpen';
+    const cloud = state === 'spend' || state === 'spendOpen' || state === 'menuCloudInUse' || state === 'menuDownload';
     const spendScene = cloud;
     const chipScene = state.startsWith('permission') || state.startsWith('private-') || state === 'folder-own' || state === 'folder-add';
     const client = useMemo(() => {
+        const noKey = ['menu', 'menuInfo', 'menuSwitching', 'menuNeverStarted', 'menuNoKey', 'menuKeyNotWorking'].includes(state);
+        const localId = state === 'menuDownload' ? 'Qwen3.6-35B-A3B-GGUF' : state === 'menuDownloading' ? 'Qwen3-VL-4B-Instruct-GGUF' : 'Gemma-4-E4B-it-GGUF';
         const active = { provider: cloud ? 'fireworks' : 'local', model: cloud ? SPEND.model : 'Gemma-4-E4B-it-GGUF', display_name: cloud ? 'Qwen3.6' : 'Gemma 4 E4B', label: null, remote: cloud, is_default: true, downloaded: true } as ActiveModel;
         const base = createFakeClient({
             activeModel: active,
             localModel: cloud ? { ...LOCAL_STATUS, active_remote: true, active_display_name: 'Qwen3.6' } : LOCAL_STATUS,
             chatSpending: SPEND,
             skills: { skills: SKILLS, invalid: {} },
-            providerModels: { local: { provider: 'local', models: state === 'menuEmpty' ? [] : LOCAL }, ...(state === 'menuCloud' ? { fireworks: { provider: 'fireworks', models: CLOUD } } : {}) },
+            providerModels: { local: { provider: 'local', models: state === 'menuEmpty' ? [] : LOCAL }, ...(noKey ? {} : { fireworks: { provider: 'fireworks', models: CLOUD } }) },
             providers: { providers: [
                 { id: 'local', name: 'Local', remote: false, configured: true, blocked: false, privacy_notice: '' },
-                { id: 'fireworks', name: 'Fireworks AI', remote: true, configured: state !== 'menu' && state !== 'menuInfo' && state !== 'menuSwitching' && state !== 'menuNeverStarted', blocked: false, privacy_notice: CLOUD_NOTICE },
+                { id: 'fireworks', name: 'Fireworks AI', remote: true, configured: !noKey, blocked: false, privacy_notice: CLOUD_NOTICE, key_source: state === 'menuKeyNotWorking' ? 'stored' : null },
             ] },
+            runModes: runModes(cloud, localId, NAMES[localId]!),
         });
         if (state === 'skillsLoading') return { ...base, listSkills: () => new Promise<never>(() => undefined) };
         if (state === 'skillsFailed') return { ...base, listSkills: () => Promise.reject(new Error('The PC did not answer.')) };
@@ -209,7 +235,16 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
                                     <>
                                         <SpendMeter sessionId="dev" busy={false} initialOpen={state === 'spendOpen'} />
                                         {spendScene ? null : <ContextMeter usage={usage} initialOpen={state === 'context'} onDetails={noop} />}
-                                        <ModelChip initialOpen={state === 'menu' || state === 'menuInfo' || state === 'menuEmpty' || state === 'menuSwitching' || state === 'menuCloud' || state === 'menuNeverStarted'} initialInfoRow={state === 'menuInfo' ? 'Qwen3.6-35B-A3B-GGUF' : undefined} initialSwitchError={state === 'menuNeverStarted' ? t('modelMenu.downloadNeverStarted', { name: 'Qwen3.6-35B-A3B' }) : undefined} forceSwitching={state === 'menuSwitching' ? 'Qwen3-4B-Instruct-GGUF' : undefined} />
+                                        <RunModeChip
+                                            initialOpen={MENU_STATES.includes(state)}
+                                            initialExpanded={state === 'menuInfo' || state === 'menuSwitching' || state === 'menuEmpty' || state === 'menuOpen' || state === 'menuDownloading' ? ['local'] : state === 'menuCloud' || state === 'menuNoKey' || state === 'menuKeyNotWorking' ? ['cloud'] : undefined}
+                                            initialInfoRow={state === 'menuInfo' ? 'Qwen3.6-35B-A3B-GGUF' : undefined}
+                                            initialSwitchError={state === 'menuNeverStarted' ? t('modelMenu.autoSwitch.neverStarted', { name: 'Qwen3.6-35B-A3B' }) : undefined}
+                                            forceSwitching={state === 'menuSwitching' ? 'Qwen3-4B-Instruct-GGUF' : undefined}
+                                            initialPick={state === 'menuConsent' ? 'cloud' : state === 'menuDownload' ? 'local' : undefined}
+                                            initialQueued={state === 'menuQueued' ? { model: CLOUD_ID, name: 'Qwen3.6', mode: 'cloud' } : undefined}
+                                            turnRunning={state === 'menuQueued'}
+                                        />
                                     </>
                                     )
                                 }

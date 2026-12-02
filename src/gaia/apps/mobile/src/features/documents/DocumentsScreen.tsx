@@ -6,8 +6,9 @@ import { useEffect, useState } from 'react';
 import { isolate, isolateUnit } from '@webui/i18n/registry';
 import { FILTER_AFTER, filterNeedle, matchesName } from '@webui/utils/documentLibrary.core';
 
-import { useAttachDocument, useCancelIndexing, useDocumentRemoval, useDocuments, useIndexingView, type IndexingSeed, useReindexDocument, useSession } from '@/data';
+import { useAttachDocument, useCancelIndexing, useDocumentRemoval, useDocuments, useHarness, useIndexingView, type IndexingSeed, useReindexDocument, useSession } from '@/data';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
+import { openSettings } from '@/features/settings/openSettings';
 import { plainOr, useT } from '@/i18n/useT';
 import { ErrorState, Icon, List, ListSkeleton, Notice, Row, Screen, SearchField, Stack, Text, useTheme } from '@/ui';
 import { FileText } from '@/ui/icons';
@@ -80,6 +81,8 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
     const t = useT();
     const { space } = useTheme();
     const query = useDocuments();
+    // Document search off under Settings › Features: the PC refuses adds, so none are offered.
+    const docsOff = useHarness().data?.parts.document_search === false;
     const [target, setTarget] = useState<LibraryTarget>(initial?.target ?? 'chat');
     const action = useActionError(startError(t, initial?.error));
     const [note, setNote] = useState<string | null>(initial?.note ? t(initial.note.key, initial.note.params) : null);
@@ -143,8 +146,17 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
         <>
             {query.data ? (
                 <Stack gap="md" paddingX="gutter" paddingY="sm" testID="docs-top">
+                    {docsOff ? (
+                        <Notice
+                            tone="info"
+                            role="status"
+                            message={t('docs.offInFeatures')}
+                            action={{ label: t('docs.openFeatures'), onPress: () => openSettings('features') }}
+                            testID="docs-off-in-features"
+                        />
+                    ) : null}
                     <TargetChooser chatTitle={chat?.title ?? null} target={target} onChange={setTarget} />
-                    {adder}
+                    {docsOff ? null : adder}
                 </Stack>
             ) : null}
             {removal.pending ? (
@@ -181,9 +193,11 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
                                 <Text tone="secondary" align="center">
                                     {t('docs.emptyHintPhone')}
                                 </Text>
-                                <Row justify="center">
-                                    <AddButton onPress={() => setMenuOpen(true)} />
-                                </Row>
+                                {docsOff ? null : (
+                                    <Row justify="center">
+                                        <AddButton onPress={() => setMenuOpen(true)} />
+                                    </Row>
+                                )}
                             </Stack>
                         ) : null}
                     </>
@@ -237,7 +251,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
                         retrying={reindex.isPending && reindex.variables === item.id}
                         inChat={!!chat?.documentIds.includes(item.id)}
                         inNextChat={nextIds.includes(item.id)}
-                        attach={attachedIds.includes(item.id) ? undefined : { chatName: targetChat?.name ?? null, onAttach }}
+                        attach={docsOff || attachedIds.includes(item.id) ? undefined : { chatName: targetChat?.name ?? null, onAttach }}
                         onPreview={chat && onPreview ? (docId, name) => onPreview(chat.id, docId, name) : undefined}
                         onCancel={onCancel}
                         onRetry={onRetry}

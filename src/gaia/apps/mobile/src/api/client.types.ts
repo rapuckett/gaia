@@ -57,6 +57,10 @@ import type {
     SystemStatus,
     FlagshipAgent,
     WarmUpStatus,
+    RunModeId,
+    RunModesView,
+    HarnessUpdate,
+    HarnessView,
 } from '@webui/types';
 import type { FileDiff, TurnChanges, UndoResult, UndoSettings } from '@webui/types/changes';
 import type { Automation, AutomationList } from '@webui/services/automationsApi';
@@ -156,6 +160,15 @@ export type {
     FlagshipAgent,
     UnavailableConnectorRow,
     WarmUpStatus,
+    RunMode,
+    RunModeCapability,
+    RunModeId,
+    RunModesView,
+    HarnessModeId,
+    HarnessPartId,
+    HarnessParts,
+    HarnessUpdate,
+    HarnessView,
 } from '@webui/types';
 export type { FileDiff, TurnChanges, UndoResult, UndoSettings } from '@webui/types/changes';
 export type { ActiveSkill, AgentCapabilities, AgentTool, ChatFileChange, GitRepo, OutputItem, OutputKind, ScopeEntry, SessionChanges, SessionEnvironment, SessionGit, SessionOutputs, SkillOrigin, UndoAllResult } from '@webui/types/sessionPanel';
@@ -579,6 +592,20 @@ export interface GaiaClient {
     removeCustomModel(model: string, options?: RequestOptions): Promise<CustomModelRemoved>;
     /** Makes `model` the one new messages use; a cloud model is picked after the person agrees to what leaves the PC. */
     selectModel(model: string, options?: RequestOptions): Promise<ActiveModel>;
+    /** Local and Cloud: which is in use, each one's chat model, and what serves each other capability. */
+    getRunModes(options?: RequestOptions): Promise<RunModesView>;
+    /** Switches to `mode` on its chat model; refused (and nothing moves) when that model can't run. */
+    selectRunMode(mode: RunModeId, options?: RequestOptions): Promise<RunModesView>;
+    /** Sets the mode's chat model; in the mode in use that switches the model now. */
+    updateRunMode(mode: RunModeId, chat: string, options?: RequestOptions): Promise<RunModesView>;
+    /** Puts the mode back on its default chat model. */
+    resetRunMode(mode: RunModeId, options?: RequestOptions): Promise<RunModesView>;
+    /** How much of the GAIA agent runs (Settings › Features), and whether the lighter-mode notice is due. */
+    getHarness(options?: RequestOptions): Promise<HarnessView>;
+    /** Picks a Features mode and its parts; 409 while a chat answers or setup runs. */
+    updateHarness(body: HarnessUpdate, options?: RequestOptions): Promise<HarnessView>;
+    /** Marks the lighter-mode notice seen. */
+    postHarnessNotice(options?: RequestOptions): Promise<HarnessView>;
     /** The chat's permission mode and the tools it always allows. */
     getPermissions(sessionId: string, options?: RequestOptions): Promise<SessionPermissions>;
     /** Every chat with full access or grants, and the mode new chats start in. */

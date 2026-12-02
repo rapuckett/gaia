@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { CutOff } from '@webui/utils/turnEnding.core';
+import { formatCutOffTools, type CutOff } from '@webui/utils/turnEnding.core';
 
 import type { GaiaError } from '@/api/errors';
 import { useT, type Translate } from '@/i18n/useT';
@@ -50,7 +50,7 @@ export function CutOffNote({ cutOff }: { cutOff: CutOff }) {
     return (
         <Text role="label" tone="secondary">
             {t.compose((say) =>
-                cutOff.tools ? `${say('msg.cutOff.toolsRan', { tools: cutOff.tools })} ${say(cutOff.notice)}` : say(cutOff.notice),
+                cutOff.tools ? `${say('msg.cutOff.toolsRan', { tools: formatCutOffTools(cutOff.tools, say) })} ${say(cutOff.notice)}` : say(cutOff.notice),
             )}
         </Text>
     );
