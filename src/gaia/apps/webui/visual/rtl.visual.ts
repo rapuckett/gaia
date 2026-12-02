@@ -106,13 +106,29 @@ const audit = async (page: Page): Promise<string[]> => {
     // A state that just landed (a fetch resolving) is mid-transition, and an inherited
     // colour starts a second one on the child; audit where they all end.
     await page.evaluate(async () => {
-        for (let round = 0; round < 10; round++) {
-            const moving = document.getAnimations().filter((a) => a instanceof CSSTransition);
-            if (!moving.length) return;
-            await Promise.all(moving.map((a) => a.finished.catch(() => undefined)));
+        const describe = (a: CSSTransition) => {
+            const el = (a.effect as KeyframeEffect | null)?.target;
+            const timing = a.effect?.getComputedTiming();
+            const where = el ? `<${el.tagName.toLowerCase()} class="${String(el.className).slice(0, 40)}">` : 'no element';
+            return `${where} ${a.transitionProperty} duration ${timing?.duration}ms delay ${timing?.delay}ms ${a.playState} at ${a.currentTime}ms`;
+        };
+        // One in a closed <details> stays listed as finished forever in Chromium, and the audit skips what isn't rendered.
+        const moving = () => document.getAnimations().filter((a): a is CSSTransition =>
+            a instanceof CSSTransition && !!(a.effect as KeyframeEffect | null)?.target?.checkVisibility());
+        const remaining = (a: CSSTransition) => Math.max(0, Number(a.effect?.getComputedTiming().endTime) - Number(a.currentTime ?? 0)) || 0;
+        // Polled, not awaited: a transition cancelled after it was listed hands out a `finished` that never settles.
+        const deadlines = new Map<Animation, number>();
+        const start = performance.now();
+        for (;;) {
+            const now = performance.now();
+            const current = moving();
+            if (!current.length) return;
+            for (const a of current) if (!deadlines.has(a)) deadlines.set(a, now + remaining(a) + 3000);
+            const stuck = current.filter((a) => now > deadlines.get(a)!);
+            if (stuck.length) throw new Error(`audit: CSS transitions never finished: ${stuck.map(describe).join('; ')}`);
+            if (now - start > 10_000) throw new Error(`audit: CSS transitions still starting after 10 s: ${current.map(describe).join('; ')}`);
             await new Promise((done) => requestAnimationFrame(done));
         }
-        throw new Error('audit: CSS transitions still starting after 10 rounds');
     });
     return page.evaluate(() => {
         const problems: string[] = [];
@@ -4069,10 +4085,27 @@ test.describe('arrivals ease in (en)', () => {
 
     test('a section grows open over several frames instead of jumping', async ({ page }) => {
         await openSkills(page, 'no-preference');
-        const heights = await openFrames(page);
-        const full = heights[heights.length - 1];
-        const between = heights.filter((h) => h > heights[0] + 1 && h < full - 1);
-        expect(between.length, `heights: ${heights.map(Math.round).join(' ')}`).toBeGreaterThanOrEqual(3);
+        // Judged from the first frame that moves, by the clock: on a loaded machine the ease starts late and drops frames.
+        const frames = await page.locator('.settings-pane details:not([open])').first().evaluate((el) =>
+            new Promise<{ at: number; height: number }[]>((done) => {
+                const seen: { at: number; height: number }[] = [];
+                (el.querySelector('summary') as HTMLElement).click();
+                const tick = () => {
+                    seen.push({ at: performance.now(), height: el.getBoundingClientRect().height });
+                    const moved = seen.findIndex((f) => f.height > seen[0].height + 1);
+                    if (seen.length < 120 && (moved < 0 || seen.length - moved < 30)) requestAnimationFrame(tick);
+                    else done(seen);
+                };
+                requestAnimationFrame(tick);
+            }));
+        const full = frames[frames.length - 1].height;
+        const first = frames.findIndex((f) => f.height > frames[0].height + 1);
+        const opened = frames.findIndex((f) => f.height >= full - 1);
+        const between = first < 1 ? 0 : opened - first;
+        const span = first < 1 ? 0 : Math.round(frames[opened].at - frames[first - 1].at);
+        const report = `heights: ${frames.map((f) => Math.round(f.height)).join(' ')}; from the last closed frame to open: ${span}ms`;
+        expect(between, report).toBeGreaterThanOrEqual(1);
+        expect(span, report).toBeGreaterThanOrEqual(100);
     });
 
     test('with reduced motion a section opens at once', async ({ page }) => {
