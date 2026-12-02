@@ -5,7 +5,7 @@ import { distinctLabels, shortModelName } from '@webui/utils/modelList.core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { ActiveModel, PermissionMode, ProviderModel, ProviderModelsResponse, ProviderSummary, SessionPermissions } from '@/api/client.types';
-import { DOWNLOAD_POLL_MS } from '@/api/constants';
+import { DOWNLOAD_POLL_MS, STATUS_POLL_MS } from '@/api/constants';
 import { usePickLoadStore } from '@/state/pickLoad';
 
 import { useGaiaClient } from './GaiaClientProvider';
@@ -19,12 +19,13 @@ export const modelMenuKeys = {
     retry: (cloud: string | null) => ['retryChoices', cloud] as const,
 };
 
-/** The model new messages use and whether it runs on this PC. */
-export function useActiveModel() {
+/** The model new messages use and whether it runs on this PC. `poll` re-reads it on the PC's status interval (foreground only), so a switch made on the PC shows. */
+export function useActiveModel({ poll = false }: { poll?: boolean } = {}) {
     const client = useGaiaClient();
     return useQuery<ActiveModel>({
         queryKey: modelMenuKeys.active,
         enabled: client !== null,
+        refetchInterval: poll ? STATUS_POLL_MS : false,
         queryFn: ({ signal }) => requireClient(client).getActiveModel({ signal }),
     });
 }

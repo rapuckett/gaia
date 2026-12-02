@@ -217,44 +217,53 @@ function NotificationItem({ n, now, locale, waiting, answered, onOpenChat, onLai
             }}
         >
             <Divider />
-            <Pressable
-                onPress={open}
-                accessibilityLabel={[n.read ? null : t('row.unread'), title, message].filter(Boolean).join('. ')}
-                accessibilityActions={actions}
-                onAccessibilityAction={onAction}
-            >
-                <Stack gap="xs" paddingX="lg" paddingY="md">
-                    <Row gap="sm" align={largeText ? 'start' : 'center'}>
-                        <FirstLine role="caption">
-                            <Icon icon={icon} size="sm" tone={tone} />
-                        </FirstLine>
-                        <Stack flex={1}>
-                            <Text role="caption" tone="muted" numberOfLines={1}>{n.agentName}</Text>
-                            {largeText ? meta : null}
-                        </Stack>
-                        {largeText ? null : meta}
-                        <IconButton icon={X} size="sm" label={t('notifications.dismiss')} onPress={() => dismissNotification(n.id)} />
-                    </Row>
-                    <Text role="ui" weight={n.read ? 'regular' : 'semibold'} testID={`ntf-title-${n.id}`}>{title}</Text>
-                    <Text role="label" tone="secondary">{message}</Text>
-                    {n.type === 'policy_alert' ? <PolicyDetails n={n} body={message} /> : null}
-                    {canAnswer ? (
-                        <Row gap="sm" stack>
+            <Stack gap="xs" paddingX="lg" paddingY="md">
+                {/* The row's controls sit beside its pressable parts, never inside one: nested pressables fight over touches and confuse VoiceOver. */}
+                <Row gap="sm" align={largeText ? 'start' : 'center'}>
+                    <Stack flex={1}>
+                    <Pressable onPress={open} accessible={false} minSize={0}>
+                        <Row gap="sm" align={largeText ? 'start' : 'center'}>
+                            <FirstLine role="caption">
+                                <Icon icon={icon} size="sm" tone={tone} />
+                            </FirstLine>
                             <Stack flex={1}>
-                                <Button label={t('notifications.approve')} icon={Check} full disabled={confirm.isPending} onPress={() => arm.armed() && answer(true)} testID="ntf-approve" />
+                                <Text role="caption" tone="muted" numberOfLines={1}>{n.agentName}</Text>
+                                {largeText ? meta : null}
                             </Stack>
-                            <Stack flex={1}>
-                                <Button label={t('notifications.deny')} icon={X} variant="danger" full disabled={confirm.isPending} onPress={() => arm.armed() && answer(false)} testID="ntf-deny" />
-                            </Stack>
+                            {largeText ? null : meta}
                         </Row>
-                    ) : null}
-                    {approval && answered ? (
-                        <Badge label={answered === 'allow' ? t('notifications.approved') : t('notifications.denied')} tone={answered === 'allow' ? 'success' : 'danger'} />
-                    ) : null}
-                    {approval && !answered && !waiting ? <Text role="caption" tone="muted">{t('prompt.expired')}</Text> : null}
-                    {failed ? <Notice tone="danger" message={failed.text} detail={failed.detail} /> : null}
-                </Stack>
-            </Pressable>
+                    </Pressable>
+                    </Stack>
+                    <IconButton icon={X} size="sm" label={t('notifications.dismiss')} onPress={() => dismissNotification(n.id)} />
+                </Row>
+                <Pressable
+                    onPress={open}
+                    accessibilityLabel={[n.read ? null : t('row.unread'), title, message].filter(Boolean).join('. ')}
+                    accessibilityActions={actions}
+                    onAccessibilityAction={onAction}
+                >
+                    <Stack gap="xs">
+                        <Text role="ui" weight={n.read ? 'regular' : 'semibold'} testID={`ntf-title-${n.id}`}>{title}</Text>
+                        <Text role="label" tone="secondary">{message}</Text>
+                        {n.type === 'policy_alert' ? <PolicyDetails n={n} body={message} /> : null}
+                    </Stack>
+                </Pressable>
+                {canAnswer ? (
+                    <Row gap="sm" stack>
+                        <Stack flex={1}>
+                            <Button label={t('notifications.approve')} icon={Check} full disabled={confirm.isPending} onPress={() => arm.armed() && answer(true)} testID="ntf-approve" />
+                        </Stack>
+                        <Stack flex={1}>
+                            <Button label={t('notifications.deny')} icon={X} variant="danger" full disabled={confirm.isPending} onPress={() => arm.armed() && answer(false)} testID="ntf-deny" />
+                        </Stack>
+                    </Row>
+                ) : null}
+                {approval && answered ? (
+                    <Badge label={answered === 'allow' ? t('notifications.approved') : t('notifications.denied')} tone={answered === 'allow' ? 'success' : 'danger'} />
+                ) : null}
+                {approval && !answered && !waiting ? <Text role="caption" tone="muted">{t('prompt.expired')}</Text> : null}
+                {failed ? <Notice tone="danger" message={failed.text} detail={failed.detail} /> : null}
+            </Stack>
         </View>
     );
 }

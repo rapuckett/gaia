@@ -13,7 +13,7 @@ import { VoiceReplyInvalidError } from '@webui/utils/voiceReply.core';
 
 import { FakeVoiceNative, voiceRejection } from './fakeVoiceNative';
 import { createVoiceLoop, feedTap, STANDBY_PAUSE_MS, type VoiceLoopDeps } from './voiceLoop';
-import { openOutcome } from './voiceOutcome';
+import { openOutcome } from '../../../modules/gaia-transport/voice';
 
 const en = translator('en');
 

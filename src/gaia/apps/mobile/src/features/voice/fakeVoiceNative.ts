@@ -3,8 +3,11 @@
 
 import type { ServerEvent } from '@webui/voice/protocol';
 
+import type { NativeSubscription } from '../../../modules/gaia-transport';
+
 import type {
     GaiaVoiceNative,
+    MicPermission,
     VoiceClosed,
     VoiceEventName,
     VoiceEvents,
@@ -13,7 +16,6 @@ import type {
     VoicePauseReason,
     VoicePaused,
     VoicePlayback,
-    VoiceSubscription,
 } from './voiceNative';
 
 type Listener = (event: never) => void;
@@ -34,6 +36,8 @@ export class FakeVoiceNative implements GaiaVoiceNative {
     muted: { id: string; muted: boolean }[] = [];
     volumes: { id: string; volume: number }[] = [];
     closed: string[] = [];
+    permission: MicPermission = { status: 'granted', granted: true, canAskAgain: true, expires: 'never' };
+    permissionAfterRequest: MicPermission | null = null;
     /** Set to make the next open reject, as the native engine would. */
     openError: (Error & { code: string }) | null = null;
     /** Hold `open` until the test calls `finishOpen`. */
@@ -85,7 +89,16 @@ export class FakeVoiceNative implements GaiaVoiceNative {
         this.closed.push(id);
     }
 
-    addListener<E extends VoiceEventName>(event: E, listener: (event: VoiceEvents[E]) => void): VoiceSubscription {
+    async getMicPermission(): Promise<MicPermission> {
+        return this.permission;
+    }
+
+    async requestMicPermission(): Promise<MicPermission> {
+        if (this.permissionAfterRequest) this.permission = this.permissionAfterRequest;
+        return this.permission;
+    }
+
+    addListener<E extends VoiceEventName>(event: E, listener: (event: VoiceEvents[E]) => void): NativeSubscription {
         const set = this.listeners.get(event) ?? new Set<Listener>();
         set.add(listener as Listener);
         this.listeners.set(event, set);

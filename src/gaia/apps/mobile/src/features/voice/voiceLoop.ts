@@ -22,9 +22,10 @@ import { GaiaNetworkError } from '@/api/errors';
 import { translator, type Translate } from '@/i18n/useT';
 import { useVoiceStore, type PhoneVoiceFailure, type VoiceLogRow, type VoicePausedBy, type VoicePhase } from '@/state/voice';
 
+import { closedOutcome, failureAfterRefusal, openOutcome } from '../../../modules/gaia-transport/voice';
+
 import type { GaiaVoiceNative, VoiceClosed, VoicePaused, VoicePlayback, VoiceServerMessage } from './voiceNative';
 import { voiceErrorText } from './voiceErrors';
-import { closedOutcome, failureAfterRefusal, openOutcome } from './voiceOutcome';
 
 /** In standby this long without hearing "Hey GAIA", voice mode pauses like Pause does. */
 export const STANDBY_PAUSE_MS = 5 * 60_000;

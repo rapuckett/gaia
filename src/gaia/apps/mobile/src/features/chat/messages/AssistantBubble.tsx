@@ -1,7 +1,6 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { leadLine } from '@webui/voice/spoken';
 import { finalGlyph, replyMood } from '@webui/utils/gaiaEyes';
 import { ranChangingTool } from '@webui/utils/changingTool.core';
 import { isAuthRequiredMessage } from '@webui/utils/connectorRetry.core';
@@ -37,7 +36,7 @@ import { MoodEyes } from '../eyes/Eyes';
 import { replyIsFresh, useReplyDone } from '../eyes/replyDone';
 import { AnswerComparison } from '../compare/AnswerComparison';
 import { useAnswerComparison } from '../compare/useAnswerComparison';
-import { withoutSpokenTags } from './spokenLead';
+import { splitSpokenLead, withoutSpokenTags } from './spokenLead';
 import { useMessageActions, type MessageContext } from './useMessageActions';
 
 export interface AssistantBubbleProps {
@@ -55,9 +54,6 @@ export interface AssistantBubbleProps {
     fixShownBelow?: boolean;
 }
 
-// The PC's .msg-spoken-lead: 6 px between the spoken summary and the answer.
-const SPOKEN_LEAD_GAP = { height: 6 };
-
 // A reply with links stays walkable by element; plain prose reads as one block with its actions.
 const hasLinks = (text: string) => /\]\(|https?:|`|\[/.test(text);
 
@@ -66,9 +62,9 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
     const cutOff = streaming ? null : splitCutOff(message.content);
     const cancelled = message.content.trim() === SERVER_CANCELLED_TEXT;
     const text = cancelled ? '' : withoutSpokenTags(cutOff ? cutOff.body : message.content);
-    const parts = cancelled ? { lead: '', body: '' } : leadLine(cutOff ? cutOff.body : message.content);
     const activity = useMemo(() => savedActivity(message), [message]);
     const cards = message.cards ?? cardsFromSteps(message.agentSteps);
+    const { lead, body } = useMemo(() => splitSpokenLead(cutOff ? cutOff.body : cancelled ? '' : message.content), [cutOff, cancelled, message.content]);
     const summaryFiles = turnSummaryOf(message)?.files;
     const writtenFiles = useMemo(() => summaryFiles?.map((f) => f.path), [summaryFiles]);
     const spoken = useMemo(() => cleanToolCallContent(text, false), [text]);
@@ -99,17 +95,16 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
             {...(cancelled ? {} : actions.a11y)}
         >
             {text && !(!streaming && showsFailedLead(message, fixShownBelow)) ? (
-                parts.lead ? (
-                    <Stack>
-                        <Text role="prose" weight="semibold" dir="auto" testID="spoken-lead">
-                            {parts.lead}
-                        </Text>
-                        <View style={SPOKEN_LEAD_GAP} />
-                        {parts.body.trim() ? <Markdown text={parts.body} streaming={streaming} /> : null}
-                    </Stack>
-                ) : (
-                    <Markdown text={text} streaming={streaming} />
-                )
+                <>
+                    {lead ? (
+                        <View style={{ marginBottom: 6 }}>
+                            <Text role="prose" weight="semibold" dir="auto" testID="spoken-lead">
+                                {lead}
+                            </Text>
+                        </View>
+                    ) : null}
+                    {body.trim() ? <Markdown text={body} streaming={streaming} /> : null}
+                </>
             ) : null}
         </Pressable>
     );

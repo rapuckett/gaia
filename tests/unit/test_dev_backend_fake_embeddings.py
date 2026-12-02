@@ -104,7 +104,7 @@ def test_flag_and_env_both_turn_it_on(monkeypatch, tmp_path):
     monkeypatch.setenv("GAIA_HOME", str(tmp_path / "home"))
     monkeypatch.delenv(dev_backend.FAKE_EMBEDDINGS_ENV, raising=False)
     seen = []
-    monkeypatch.setattr(dev_backend, "run", lambda *a: seen.append(a[-1]) or 0)
+    monkeypatch.setattr(dev_backend, "run", lambda *a, **_k: seen.append(a[-1]) or 0)
     base = ["--port", "4299", "--home", str(tmp_path / "home")]
 
     assert dev_backend.main(base) == 0
