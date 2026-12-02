@@ -30,7 +30,7 @@ import sys
 from pathlib import Path
 from typing import Dict
 
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, APIWebSocketRoute
 
 from gaia.ui._export_checkout import require_matching_checkout
 
@@ -88,7 +88,7 @@ def _guard_classes():
 
 
 def _api_routes(routes):
-    """Every ``APIRoute``, through the app's lazily included routers."""
+    """Every ``APIRoute`` and websocket route, through lazily included routers."""
     for route in routes:
         lazy = False
         for name in ("effective_candidates", "effective_low_priority_routes"):
@@ -99,14 +99,17 @@ def _api_routes(routes):
         if lazy:
             continue
         original = getattr(route, "original_route", route)
-        if isinstance(original, APIRoute):
+        if isinstance(original, (APIRoute, APIWebSocketRoute)):
             yield original
         elif hasattr(route, "routes"):
             yield from _api_routes(route.routes)
 
 
 def build_access() -> Dict[str, str]:
-    """``{"METHOD /path": class}`` for every ``/api/`` and ``/v1/`` route."""
+    """``{"METHOD /path": class}`` for every ``/api/`` and ``/v1/`` route.
+
+    A websocket route's method is ``WS``.
+    """
     from gaia.ui.server import create_app
 
     app = create_app(db_path=":memory:")
@@ -117,7 +120,8 @@ def build_access() -> Dict[str, str]:
             continue
         calls = {d.call for d in route.dependant.dependencies}
         cls = next((name for guard, name in guards if guard in calls), "remote")
-        for method in route.methods:
+        methods = ("WS",) if isinstance(route, APIWebSocketRoute) else route.methods
+        for method in methods:
             access[f"{method} {route.path}"] = cls
     return dict(sorted(access.items()))
 

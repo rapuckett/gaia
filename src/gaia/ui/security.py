@@ -269,7 +269,11 @@ def reached_over_network(request: Request) -> bool:
     from the socket, so it is a non-loopback IP only when the server is bound
     beyond loopback (``--host 0.0.0.0``) and the peer came over the network.
     """
-    server = request.scope.get("server")
+    return _server_is_network(request.scope)
+
+
+def _server_is_network(scope: Scope) -> bool:
+    server = scope.get("server")
     host = str(server[0]) if server else ""
     return _is_ip_literal(host) and not _is_loopback_name(host)
 
@@ -500,18 +504,22 @@ def flagship_only(
 # ── Middleware ──────────────────────────────────────────────────────────────
 
 
-async def _send_rejection(send: Send, status: int, detail: str) -> None:
-    body = json.dumps({"detail": detail}).encode()
-    await send(
-        {
-            "type": "http.response.start",
-            "status": status,
-            "headers": [
-                (b"content-type", b"application/json"),
-                (b"content-length", str(len(body)).encode()),
-            ],
-        }
-    )
+async def _send_rejection(
+    send: Send,
+    status: int,
+    detail: str,
+    code: Optional[str] = None,
+    www_authenticate: bool = False,
+) -> None:
+    payload = {"detail": detail} if code is None else {"detail": detail, "code": code}
+    body = json.dumps(payload).encode()
+    headers = [
+        (b"content-type", b"application/json"),
+        (b"content-length", str(len(body)).encode()),
+    ]
+    if www_authenticate:
+        headers.append((b"www-authenticate", b"Bearer"))
+    await send({"type": "http.response.start", "status": status, "headers": headers})
     await send({"type": "http.response.body", "body": body})
 
 
@@ -600,6 +608,7 @@ class ApiTokenMiddleware:
     that skipped it is refused on any path. A paired device's token is refused
     off that listener. A server bound beyond loopback serves other computers
     only through mobile access: the install's token admits no network peer.
+    A websocket on those paths passes the same checks before it is accepted.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -626,13 +635,20 @@ class ApiTokenMiddleware:
                 return
             await self.app(scope, receive, send)
             return
-        if kind != "http":
+        if kind not in ("http", "websocket") or not path.startswith(GUARDED_PREFIXES):
             await self.app(scope, receive, send)
             return
-        request = Request(scope)
-        if not path.startswith(GUARDED_PREFIXES):
-            await self.app(scope, receive, send)
-            return
+        if kind == "websocket":
+            # Refused before accept: the client sees a 403 handshake answer.
+            async def refuse(status: int, detail: str, **_: Any) -> None:
+                del status, detail  # a websocket refusal carries only the close code
+                await send({"type": "websocket.close", "code": 1008})
+
+        else:
+
+            async def refuse(status: int, detail: str, **extra: Any) -> None:
+                await _send_rejection(send, status, detail, **extra)
+
         headers = Headers(scope=scope)
         presented = api_token.bearer(headers.get("authorization", ""))
         if presented and presented.startswith(DEVICE_TOKEN_PREFIX):
@@ -641,8 +657,7 @@ class ApiTokenMiddleware:
                 method,
                 path,
             )
-            await _send_rejection(
-                send,
+            await refuse(
                 401,
                 "A paired device's token works only on GAIA's TLS listener for "
                 "devices, never over plain http.",
@@ -662,7 +677,7 @@ class ApiTokenMiddleware:
         cookies = cookie_parser(headers.get("cookie", ""))
         tunnel = getattr(app.state, "tunnel", None)
         tunnel_active = tunnel is not None and tunnel.active
-        network_peer = reached_over_network(request)
+        network_peer = _server_is_network(scope)
         if network_peer and not tunnel_active:
             client = scope.get("client")
             logger.warning(
@@ -671,8 +686,7 @@ class ApiTokenMiddleware:
                 path,
                 client[0] if client else "unknown",
             )
-            await _send_rejection(
-                send,
+            await refuse(
                 401,
                 "This GAIA server answers other computers only through mobile "
                 "access. Start mobile access on the PC running GAIA and use its "
@@ -701,27 +715,12 @@ class ApiTokenMiddleware:
             path,
             client[0] if client else "unknown",
         )
-        body = json.dumps(
-            {
-                "detail": (
-                    "This request has no valid GAIA Agent UI token. Open the "
-                    "Agent UI from the GAIA desktop app, or from the sign-in "
-                    "link printed when it started. Scripts send 'Authorization: "
-                    f"Bearer <token>' with the token in the "
-                    f"{api_token.TOKEN_FILE_NAME} file in GAIA's home folder."
-                ),
-                "code": api_token.REJECTION_CODE,
-            }
-        ).encode()
-        await send(
-            {
-                "type": "http.response.start",
-                "status": 401,
-                "headers": [
-                    (b"content-type", b"application/json"),
-                    (b"content-length", str(len(body)).encode()),
-                    (b"www-authenticate", b"Bearer"),
-                ],
-            }
+        await refuse(
+            401,
+            "This request has no valid GAIA Agent UI token. Open the Agent UI "
+            "from the GAIA desktop app, or from the sign-in link printed when it "
+            "started. Scripts send 'Authorization: Bearer <token>' with the token "
+            f"in the {api_token.TOKEN_FILE_NAME} file in GAIA's home folder.",
+            code=api_token.REJECTION_CODE,
+            www_authenticate=True,
         )
-        await send({"type": "http.response.body", "body": body})

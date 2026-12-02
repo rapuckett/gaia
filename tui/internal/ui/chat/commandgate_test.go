@@ -54,6 +54,7 @@ var worksOnGaiacpp = map[string]bool{
 	"/agents": true, "/developer": true, "/update": true, "/quit": true, "/research": true, "/features": true,
 	"/skills": false, "/context": false, "/image": false,
 	"/sessions": false, "/sessions all": false,
+	"/dictate": true, "/talk": false,
 }
 
 func TestEveryCommandIsDecidedForBothAgents(t *testing.T) {

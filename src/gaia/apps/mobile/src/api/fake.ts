@@ -111,6 +111,7 @@ import type {
     LinkPreview,
     SpendingReport,
     ChatSpending,
+    UsageReport,
     StartScreen,
     StreamEvent,
     SystemStatus,
@@ -140,6 +141,8 @@ function reportProgress(total: number, onUploadProgress?: (sent: number, total: 
     onUploadProgress(Math.floor(total / 2), total);
     onUploadProgress(total, total);
 }
+
+const ZERO_TOKENS = { answers: 0, tokens_in: 0, tokens_cached: 0, tokens_reuse_unknown: 0, tokens_out: 0, uncounted: 0 };
 
 const EMPTY_PERFORMANCE: ChatPerformance = {
     latest_message_id: null,
@@ -287,6 +290,8 @@ export interface FakeClientData {
     providers?: ProviderSummaryList;
     /** What getSpending answers; setting the limit or allowing the month changes it. */
     spending?: SpendingReport;
+    /** What getUsage answers; an Error is thrown. Clearing the history empties it. */
+    usage?: UsageReport | Error;
     /** What getChatSpending answers. */
     chatSpending?: ChatSpending;
     /** What getCloudPrices answers, by provider. */
@@ -475,6 +480,7 @@ export interface FakeGaiaClient extends GaiaClient {
     /** The monthly limits saved (null removes it), and how often the month was allowed. */
     readonly spendingLimitSets: (number | null)[];
     readonly spendingAllows: { count: number };
+    readonly usageClears: { count: number };
     /** The files uploadFile took, in order. */
     readonly uploads: { name: string; size: number }[];
     readonly downloads: { modelId: string; acknowledgeLowDisk: boolean }[];
@@ -611,6 +617,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const memoryWipes = { clears: 0, reinitializes: 0 };
     const spendingLimitSets: FakeGaiaClient['spendingLimitSets'] = [];
     const spendingAllows = { count: 0 };
+    const usageClears = { count: 0 };
     const uploads: FakeGaiaClient['uploads'] = [];
     const downloads: FakeGaiaClient['downloads'] = [];
     const modelDownloads: FakeGaiaClient['modelDownloads'] = [];
@@ -808,6 +815,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         memoryWipes,
         spendingLimitSets,
         spendingAllows,
+        usageClears,
         uploads,
         downloads,
         modelDownloads,
@@ -980,6 +988,17 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         async getSpending() {
             if (!data.spending) throw new GaiaApiError(503, 'This fake client was given no spending report.');
             return data.spending;
+        },
+        async getUsage(days) {
+            if (!data.usage) throw new GaiaApiError(503, 'This fake client was given no usage report.');
+            if (data.usage instanceof Error) throw data.usage;
+            return { ...data.usage, days };
+        },
+        async clearUsage() {
+            if (!data.usage || data.usage instanceof Error) throw data.usage ?? new GaiaApiError(503, 'This fake client was given no usage report.');
+            usageClears.count += 1;
+            data.usage = { ...data.usage, by_day: [], models: [], speed_by_day: [], totals: { local: ZERO_TOKENS, cloud: { ...ZERO_TOKENS, usd: 0, unpriced: 0 } } };
+            return { cleared: usageClears.count };
         },
         async getChatSpending() {
             if (!data.chatSpending) throw new GaiaApiError(503, 'This fake client was given no chat spending.');

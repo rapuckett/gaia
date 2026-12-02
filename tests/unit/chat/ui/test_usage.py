@@ -373,7 +373,7 @@ def test_the_route_reports_and_clears(db, chat):
     app = FastAPI()
     app.include_router(usage_router.router)
     app.dependency_overrides[get_db] = lambda: db
-    client = TestClient(app)
+    client = TestClient(app, client=("127.0.0.1", 50000))
     body = client.get("/api/usage?days=7").json()
     assert body["totals"]["local"]["answers"] == 1
     assert client.get("/api/usage?days=5").status_code == 422
