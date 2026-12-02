@@ -9,8 +9,9 @@ import { Keyboard, View, type ScrollView, TextInput } from 'react-native';
 import type { PermissionMode } from '@/api/client.types';
 import { useCreateSession, useDocuments, useGaiaClient, useMemorySettings, useStartScreen, useSystemStatus } from '@/data';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
+import { HarnessNotice } from '@/features/banners/HarnessNotice';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
-import { AgentChip, Composer, FolderChip, ModelChip, PermissionChip, PrivateChip, ResearchChip, useAttachments, useComposerQueue, useNextChatFolder, useResearch } from '@/features/composer';
+import { AgentChip, Composer, FolderChip, PermissionChip, PrivateChip, ResearchChip, RunModeChip, useAttachments, useComposerQueue, useNextChatFolder, useResearch } from '@/features/composer';
 import { useNextChatDocs } from '@/features/documents';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
@@ -299,12 +300,13 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                                 <ResearchChip sessionId={null} />
                             </>
                         }
-                        rightControls={<ModelChip />}
+                        rightControls={<RunModeChip />}
                     />
                 </View>
             }
         >
             <Stack gap="lg" paddingX="lg" paddingY="xl" flex={1} justify="center">
+                <HarnessNotice />
                 {!state.sending && (
                     <View ref={greetingRef} collapsable={false} onLayout={measureDim}>
                         <Stack gap="xs">

@@ -24,6 +24,7 @@ export {
   Circle,
   CircleAlert,
   CircleCheck,
+  CircleHelp,
   ClipboardPaste,
   Clock,
   Cloud,

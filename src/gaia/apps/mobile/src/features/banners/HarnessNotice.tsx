@@ -1,0 +1,98 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { ref } from '@webui/i18n/registry';
+
+import type { HarnessView } from '@/api/client.types';
+import { GaiaNetworkError } from '@/api/errors';
+import { useHarness, useHarnessNoticeSeen, useUpdateHarness } from '@/data';
+import { harnessSaveError } from '@/features/settings/panes/Features';
+import { isPcRefusal } from '@/features/settings/PcOnlyNotice';
+import { openSettings } from '@/features/settings/openSettings';
+import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
+import { Notice, Row, SmallButton, Stack, Text } from '@/ui';
+
+/** The parts the agent in use would run under Full but doesn't now. */
+function offText(view: HarnessView, t: Translate): string | null {
+    const off = view.part_ids.filter((part) => part !== 'full_model_server' && !view.parts[part] && (view.applies_to[part]?.includes(view.harness) ?? false));
+    if (off.length === 0) return null;
+    return t.compose((say) => say('harnessNotice.off', { parts: off.map((part) => say(`features.part.${part}.name`)).join(say('mem.listSeparator')) }));
+}
+
+/** Says once that GAIA picked a lighter Features mode for the PC by itself, with the way back to everything. */
+export function HarnessNotice() {
+    const t = useT();
+    const harness = useHarness();
+    const useAll = useUpdateHarness();
+    const keep = useHarnessNoticeSeen();
+    const view = harness.data;
+    const saving = useAll.isPending || keep.isPending;
+    const toSettings = (
+        <SmallButton variant="plain" label={t('settings.title')} accessibilityLabel={`${t('settings.title')}: ${t('settings.section.features')}`} onPress={() => openSettings('features')} testID="harness-notice-settings" />
+    );
+
+    if (!view) {
+        // Losing the PC is the connection banner's to say; any other failed read is said here.
+        if (!harness.error || harness.error instanceof GaiaNetworkError) return null;
+        return (
+            <Notice tone="warning" role="status" message={t('harnessNotice.readFailed')} testID="harness-notice-read-failed">
+                <Row>{toSettings}</Row>
+            </Notice>
+        );
+    }
+    if (!view.notice) return null;
+
+    const failed = useAll.error ?? keep.error;
+    const error = !failed
+        ? null
+        : isPcRefusal(failed)
+          ? { text: t('mobileApp.settings.pcOnly') }
+          : useAll.error
+            ? harnessSaveError(useAll.error, t)
+            : failed instanceof GaiaNetworkError
+              ? describeHttpFailure(failed, t)
+              : { text: t('harnessNotice.keepFailed') };
+    const mode = ref(`features.mode.${view.mode}.name`);
+    const off = offText(view, t);
+    return (
+        <Notice tone="info" role="status" title={t('harnessNotice.title', { mode })} message={off ?? undefined} busy={saving} testID="harness-notice">
+            <Stack gap="xs">
+                {error ? (
+                    <Stack gap="xs">
+                        <Text role="caption" tone="danger" accessibilityRole="alert">
+                            {error.text}
+                        </Text>
+                        {error.detail ? (
+                            <Text role="caption" tone="muted" dir="ltr">
+                                {error.detail}
+                            </Text>
+                        ) : null}
+                    </Stack>
+                ) : null}
+                <Row gap="xs" wrap>
+                    <SmallButton
+                        variant="plain"
+                        label={t('harnessNotice.useAll')}
+                        disabled={saving}
+                        onPress={() => {
+                            keep.reset();
+                            useAll.mutate({ mode: 'full', overrides: {} });
+                        }}
+                        testID="harness-notice-use-all"
+                    />
+                    <SmallButton
+                        variant="plain"
+                        label={t('harnessNotice.keep', { mode })}
+                        disabled={saving}
+                        onPress={() => {
+                            useAll.reset();
+                            keep.mutate();
+                        }}
+                        testID="harness-notice-keep"
+                    />
+                    {toSettings}
+                </Row>
+            </Stack>
+        </Notice>
+    );
+}

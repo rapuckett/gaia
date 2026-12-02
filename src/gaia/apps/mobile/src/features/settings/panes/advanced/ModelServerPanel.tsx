@@ -11,7 +11,7 @@ import { modelServerKeys, useModelActions, useModelServer, useSetModelServerBack
 import { technicalDetail, useT } from '@/i18n/useT';
 import { Button, Ltr, Notice, Row, SegmentedControl, Spinner, Stack, Text } from '@/ui';
 
-import { modelLabel } from '@/features/composer/ModelMenu';
+import { modelLabel } from '@/features/composer/RunModeMenu';
 import { openSettings } from '../../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { ActionError, LoadAnywaySheet, RawDetails } from './errors';
