@@ -7,8 +7,8 @@ import type { MessageKey } from '@webui/i18n/registry';
 import type { PreflightReport, SetupPlan, SetupRunStatus } from '@/api/client.types';
 import type { Translate } from '@/i18n/useT';
 
-/** `question`: waiting on the person, not on work. */
-export type CheckRowState = 'done' | 'active' | 'waiting' | 'failed' | 'question';
+/** `question`: waiting on the person, not on work. `unchecked`: needs a model server that isn't answering. */
+export type CheckRowState = 'done' | 'active' | 'waiting' | 'failed' | 'question' | 'unchecked';
 
 export interface CheckRow {
     id: 'device' | 'memory' | 'disk' | 'server' | 'models';
@@ -40,6 +40,14 @@ export function checkRows({ hardware, hardwareError, hardwareErrorDetail, plan, 
         ? t('setup.checks.serverFound', { version: plan.system.lemonade_version, whose })
         : whose;
     const hwState: CheckRowState = hardware ? 'done' : hardwareError ? 'failed' : 'active';
+    // The GPU and NPU come from the model server: without one they are unknown, not absent.
+    const devicesRead = !!hardware?.lemonade_running;
+    const unchecked = t(serverUp ? 'setup.checks.notReported' : 'setup.checks.needsServer');
+    // A read from before the server came up is redone once it answers: keep working until then.
+    const deviceState: CheckRowState = hwState !== 'done' || devicesRead ? hwState
+        : serverFailed || (serverUp && hardware?.lemonade_error) ? 'unchecked'
+          : awaitingChoice ? 'waiting'
+            : 'active';
     const device = [hardware?.gpu_name, hardware?.npu_detected ? t('setup.checks.npu') : null].filter(Boolean).join(' · ');
     // The next screen decides from this value, so it is the plan's, not the OS's smaller figure.
     const modelMemory = hardwareError
@@ -54,7 +62,7 @@ export function checkRows({ hardware, hardwareError, hardwareErrorDetail, plan, 
         : modelMemory
           ? 'done'
           : serverFailed
-            ? 'failed'
+            ? 'unchecked'
             : awaitingChoice
               ? 'waiting'
               : 'active';
@@ -63,11 +71,11 @@ export function checkRows({ hardware, hardwareError, hardwareErrorDetail, plan, 
         {
             id: 'device',
             label: 'setup.checks.device',
-            value: hardwareError ? `${t('setup.system.unread')} ${hardwareError}` : device || null,
+            value: hardwareError ? `${t('setup.system.unread')} ${hardwareError}` : deviceState === 'unchecked' ? unchecked : device || null,
             detail: hardwareError && hardwareErrorDetail ? hardwareErrorDetail : undefined,
-            state: hwState,
+            state: deviceState,
         },
-        { id: 'memory', label: 'setup.found.memory', value: modelMemory, state: memoryState },
+        { id: 'memory', label: 'setup.found.memory', value: memoryState === 'unchecked' ? unchecked : modelMemory, state: memoryState },
         {
             id: 'disk',
             label: 'setup.checks.disk',

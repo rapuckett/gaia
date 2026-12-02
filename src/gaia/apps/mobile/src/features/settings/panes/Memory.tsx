@@ -4,11 +4,13 @@
 import { useRouter } from 'expo-router';
 
 import { GaiaApiError } from '@/api/errors';
-import { useMemorySettings, useUpdateMemorySettings } from '@/data';
+import { useHarness, useIsFastAgent, useMemorySettings, useUpdateMemorySettings } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Card, Notice, SmallButton, Stack, Switch, Text } from '@/ui';
 
+import { openSettings } from '../openSettings';
 import { SettingsAnchor } from '../targets';
+import { FastAgentNotice } from './FastAgentNotice';
 import MemoryEmbedder from './MemoryEmbedder';
 
 /** Memory on or off, and the way into the Memory screen. */
@@ -17,21 +19,34 @@ export default function Memory() {
     const router = useRouter();
     const settings = useMemorySettings();
     const update = useUpdateMemorySettings();
+    const fast = useIsFastAgent();
     const error = update.error ?? settings.error;
     const refused = error instanceof GaiaApiError && error.status === 403;
+    // Only the notice depends on it; the memory switch's own state still loads.
+    const offInFeatures = useHarness().data?.parts.memory === false;
 
     return (
         <Stack gap="lg" padding="lg">
             <Text role="body" tone="secondary">
                 {t('mobileApp.settings.memory.lede')}
             </Text>
+            {offInFeatures ? (
+                <Notice
+                    tone="info"
+                    role="status"
+                    message={t('settings.memory.offInFeatures')}
+                    action={{ label: t('settings.memory.openFeatures'), onPress: () => openSettings('features', undefined, 'memory') }}
+                    testID="memory-off-in-features"
+                />
+            ) : null}
+            {fast ? <FastAgentNotice message="settings.memory.fastAgentNotice" from="memory" testID="memory-fast-agent" /> : null}
             <SettingsAnchor name="remember">
                 <Card>
                     <Stack gap="md">
                         <Switch
                             label={t('settings.memory.remember')}
                             value={settings.data?.memory_enabled ?? false}
-                            disabled={!settings.data || update.isPending}
+                            disabled={!settings.data || update.isPending || offInFeatures}
                             onValueChange={(on) => update.mutate({ memory_enabled: on })}
                             testID="memory-remember"
                         />
@@ -49,11 +64,13 @@ export default function Memory() {
                     </Stack>
                 </Card>
             </SettingsAnchor>
-            <SettingsAnchor name="embedder">
-                <Card>
-                    <MemoryEmbedder />
-                </Card>
-            </SettingsAnchor>
+            {fast ? null : (
+                <SettingsAnchor name="embedder">
+                    <Card>
+                        <MemoryEmbedder />
+                    </Card>
+                </SettingsAnchor>
+            )}
         </Stack>
     );
 }

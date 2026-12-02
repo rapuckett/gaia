@@ -7,7 +7,7 @@ import { useConnectionStore } from '@/state/connection';
 
 import { fetchPcImage, type ImageState, type LoadedImage } from '../cards/generatedImage';
 
-const UPLOAD_PATH = /^\/api\/files\/uploads\/(?!\.{1,2}$)[^/?#\\]+$/;
+export const UPLOAD_PATH = /^\/api\/files\/uploads\/(?!\.{1,2}$)[^/?#\\]+$/;
 const CACHE_LIMIT = 16;
 
 export type UploadedImageLoader = (path: string) => Promise<LoadedImage>;

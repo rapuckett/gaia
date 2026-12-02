@@ -4,7 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { CreateGoalBody, Goal, GoalStats } from '@/api/client.types';
-import { GOAL_HEALTH_POLL_MS } from '@/api/constants';
+import { GOAL_HEALTH_POLL_MS, GOAL_POLL_MS } from '@/api/constants';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { failedWithoutData, requireClient } from './queries';
@@ -24,6 +24,9 @@ export function useGoals() {
         queryKey: goalKeys.list,
         enabled: client !== null,
         queryFn: async ({ signal }) => (await requireClient(client).listGoals({ signal })).goals,
+        // Goals run in the background, so re-read while one is queued or running.
+        refetchInterval: (query) =>
+            !failedWithoutData(query) && query.state.data?.some((g) => g.status === 'queued' || g.status === 'in_progress') ? GOAL_POLL_MS : false,
     });
 }
 
@@ -64,7 +67,7 @@ export function useResetGoalStore() {
     });
 }
 
-export type GoalAction = 'approve' | 'reject' | 'cancel' | 'delete';
+export type GoalAction = 'approve' | 'reject' | 'cancel' | 'retry' | 'delete';
 
 /** One action on a goal: `mutate({ id, action })`; re-reads the goals and their counts after. */
 export function useGoalAction() {
@@ -80,6 +83,8 @@ export function useGoalAction() {
                     return c.rejectGoal(id);
                 case 'cancel':
                     return c.cancelGoal(id);
+                case 'retry':
+                    return c.retryGoal(id);
                 case 'delete':
                     return c.deleteGoal(id);
             }

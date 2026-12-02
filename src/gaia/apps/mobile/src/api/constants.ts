@@ -33,6 +33,8 @@ export const ENDPOINTS = {
     gpuMemoryApply: '/api/gpu-memory/apply',
     gpuMemoryPending: '/api/gpu-memory/pending',
     gpuMemoryRevert: '/api/gpu-memory/revert',
+    harness: '/api/harness',
+    harnessNotice: '/api/harness/notice',
     health: '/api/health',
     imageSettings: '/api/images/settings',
     cloudPrices: '/api/spending/prices/{provider}',
@@ -90,6 +92,10 @@ export const ENDPOINTS = {
     providersKeyStoreRetry: '/api/providers/key-store/retry',
     providersList: '/api/providers/list',
     providersSelect: '/api/providers/select',
+    runMode: '/api/run-modes/{mode}',
+    runModeReset: '/api/run-modes/{mode}/reset',
+    runModes: '/api/run-modes',
+    runModesSelect: '/api/run-modes/select',
     schedule: '/api/schedules/{name:path}',
     scheduleResults: '/api/schedules/{name:path}/results',
     scheduleRun: '/api/schedules/{name:path}/run',
@@ -188,6 +194,7 @@ export const ENDPOINTS = {
     systemStatus: '/api/system/status',
     systemWarmUp: '/api/system/warm-up',
     tunnelStatus: '/api/tunnel/status',
+    usage: '/api/usage',
     document: '/api/documents/{doc_id}',
     documentCancel: '/api/documents/{doc_id}/cancel',
     documentFile: '/api/documents/{doc_id}/file',
@@ -214,6 +221,11 @@ export function logReadPath(source: string, params: { file?: string | null; afte
     if (params.after) query.set('after', params.after);
     const qs = query.toString();
     return ENDPOINTS.logRead.replace('{source}', encodeURIComponent(source)) + (qs ? `?${qs}` : '');
+}
+
+/** `PUT` sets the mode's chat model; `reset` puts it back on its default. */
+export function runModePath(mode: 'local' | 'cloud', reset = false): string {
+    return (reset ? ENDPOINTS.runModeReset : ENDPOINTS.runMode).replace('{mode}', encodeURIComponent(mode));
 }
 
 export function agentInstallStatusPath(agentId: string): string {
@@ -285,7 +297,7 @@ export function connectorTestPath(connectorId: string): string {
     return ENDPOINTS.connectorTest.replace('{connector_id}', encodeURIComponent(connectorId));
 }
 
-export function goalPath(goalId: string, action?: 'approve' | 'cancel' | 'reject'): string {
+export function goalPath(goalId: string, action?: 'approve' | 'cancel' | 'reject' | 'retry'): string {
     const path = ENDPOINTS.goal.replace('{goal_id}', encodeURIComponent(goalId));
     return action ? `${path}/${action}` : path;
 }
@@ -563,6 +575,8 @@ export const CHATS_POLL_MS = 5_000;
 export const APP_POLL_MS = 30_000;
 /** How often the goal store's health is re-read, as the web's does (30 s). */
 export const GOAL_HEALTH_POLL_MS = 30_000;
+/** The goal list is re-read this often while a goal is queued or running. */
+export const GOAL_POLL_MS = 5000;
 
 /** How often Settings > Messaging re-reads the Discord bridge while it is in one of the states it can leave by itself (webui's MessagingSettings). */
 export const DISCORD_POLL_MS = 3_000;
@@ -582,6 +596,8 @@ export const DOWNLOAD_POLL_MS = 1_000;
 /** How often a gaiacpp download is read while it runs (webui's setup/AgentDownload.tsx). */
 export const AGENT_DOWNLOAD_POLL_MS = 1_000;
 export const DOWNLOAD_NO_ROW_LIMIT = 15;
+/** While a chat answers, how often Settings › Features asks whether it has finished (webui's FeatureSettings.tsx). */
+export const HARNESS_BUSY_POLL_MS = 2_000;
 export const DOWNLOAD_MISS_LIMIT = 5;
 /** How often a Reconnect waiting on the PC's OS key-store prompt asks again; the web UI's CONNECT_RETRY_MS. */
 export const CONNECT_RETRY_MS = 2_000;

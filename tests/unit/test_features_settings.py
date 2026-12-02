@@ -44,7 +44,7 @@ def stopped(monkeypatch):
 @pytest.fixture
 def client(stopped):
     app = create_app(db_path=":memory:")
-    return TestClient(app, headers={"X-Gaia-UI": "1"})
+    return TestClient(app, headers={"X-Gaia-UI": "1"}, client=("127.0.0.1", 50000))
 
 
 def _mode(client, mode, overrides=None):
@@ -90,6 +90,25 @@ def test_saving_the_same_features_restarts_nothing(client, stopped):
     stopped["stopped"].clear()
     _mode(client, "light")
     assert stopped["stopped"] == []
+
+
+def test_a_paired_device_may_change_features_and_the_pc_sees_it(stopped):
+    from tests.unit.chat.ui.device_scope import ALLOWED, PC, on_listener
+
+    app = create_app(db_path=":memory:")
+    ui = {"X-Gaia-UI": "1"}
+    tunnel = TestClient(
+        app, client=PC, headers={**ui, "X-Forwarded-For": "203.0.113.7"}
+    )
+    r = tunnel.put("/api/harness", json={"mode": "light", "overrides": {}})
+    assert r.status_code == 403, r.text
+    assert GaiaConfig.load().harness_mode is None
+
+    device = TestClient(on_listener(app, ALLOWED), client=PC, headers=ui)
+    r = device.put("/api/harness", json={"mode": "light", "overrides": {}})
+    assert r.status_code == 200, r.text
+    changes, _ = app.state.db.device_changes(ALLOWED.device_id, 5)
+    assert [c["kind"] for c in changes] == ["featuresChanged"]
 
 
 def test_an_unknown_mode_is_refused_with_the_choices(client):

@@ -689,3 +689,52 @@ def test_the_watcher_says_why_and_stops_when_the_file_cannot_be_read(
     monkeypatch.setattr(artifacts, "MAX_BYTES", 5)
 
     assert artifacts.state_of(plan) == {"type": "error", "status": "too_large"}
+
+
+@pytest.mark.parametrize("caller", ["device", "tunnel"])
+def test_away_from_the_pc_only_the_chats_own_plain_files_are_read(
+    client, session_id, home, tmp_path, caller
+):
+    from .device_scope import ALLOWED, PC, on_listener
+
+    plan = home / "plan.md"
+    _wrote(client, session_id, plan)
+    other = home / "other.md"
+    other.write_text("private notes", encoding="utf-8")
+    outside = tmp_path / "outside.md"
+    _wrote(client, session_id, outside, "outside the document roots\n")
+    target = tmp_path / "elsewhere.md"
+    target.write_text("behind a link", encoding="utf-8")
+    link = home / "link.md"
+    try:
+        link.symlink_to(target)
+    except OSError as e:  # Windows needs Developer Mode or admin rights (WinError 1314)
+        pytest.skip(f"cannot create symlinks here: {e}")
+    client.app.state.db.add_message(
+        session_id,
+        "assistant",
+        "done",
+        turn_summary={
+            "files": [{"path": str(link), "name": "link.md", "openable": True}],
+            "outputs": [],
+        },
+    )
+    away = (
+        TestClient(on_listener(client.app, ALLOWED), client=PC)
+        if caller == "device"
+        else TestClient(
+            client.app, client=PC, headers={"X-Forwarded-For": "203.0.113.9"}
+        )
+    )
+
+    assert _read(away, session_id, plan).json()["content"].startswith("# Plan")
+    for path, status, code in (
+        (other, 404, "not_in_chat"),
+        (outside, 403, "outside"),
+        (link, 400, "symlink"),
+    ):
+        resp = _read(away, session_id, path)
+        assert resp.status_code == status, (path.name, resp.text)
+        assert resp.json()["detail"]["status"] == code
+        events = away.get(_url(session_id, "/events"), params={"path": str(path)})
+        assert events.status_code == status, (path.name, events.text)

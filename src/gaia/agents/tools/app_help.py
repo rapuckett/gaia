@@ -61,7 +61,7 @@ SETTINGS_TABS: Dict[str, str] = {
     "memory": "Memory",
     "privacy": "Privacy",
     "notifications": "Notifications",
-    "voice": "Read aloud",
+    "voice": "Voice",
     "advanced": "Advanced",
     "developer": "Developer",
     "about": "About",

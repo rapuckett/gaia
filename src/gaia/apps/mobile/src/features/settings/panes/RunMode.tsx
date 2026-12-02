@@ -1,0 +1,251 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { useState } from 'react';
+
+import { sameListedModel } from '@webui/components/modelMeta';
+import { isolate } from '@webui/i18n/registry';
+import { needsCloudConsent } from '@webui/utils/cloudConsent.core';
+import { providerName, providerNotice } from '@webui/utils/providerText';
+
+import type { ProviderModel, RunMode as Mode, RunModeId } from '@/api/client.types';
+import { useActiveModel, useActiveRuns, useChangeRunMode, useProviderLists, useProviders, useRunModes, type ProviderRow, type RunModeChange } from '@/data';
+import { describeHttpFailure, serverText, useT } from '@/i18n/useT';
+import { Badge, Card, Icon, Notice, Row, Select, SmallButton, Spinner, Stack, Text } from '@/ui';
+import { Cloud, Cpu, RotateCcw } from '@/ui/icons';
+
+import { openSettings } from '../openSettings';
+import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
+import { reasonFreeWith } from './model/agentText';
+
+/** Local models a mode can run now: downloaded, and runnable on this PC. */
+function usable(m: ProviderModel, remote: boolean): boolean {
+    return m.available !== false && (remote || m.downloaded);
+}
+
+/** Settings › Run mode: both modes, each one's chat model, what stays on the PC, and Reset to defaults. */
+export default function RunMode() {
+    const t = useT();
+    const modes = useRunModes();
+    const providers = useProviders();
+    const rows = providers.data?.providers;
+    const lists = useProviderLists(rows);
+    const active = useActiveModel().data;
+    const turnRunning = (useActiveRuns().data?.session_ids.length ?? 0) > 0;
+    const change = useChangeRunMode();
+    const [failed, setFailed] = useState<{ mode: RunModeId; error: Error } | null>(null);
+    // "Use Cloud" from a local model waits here on the provider's privacy notice.
+    const [askCloud, setAskCloud] = useState<{ model: string; provider: ProviderRow; change: RunModeChange } | null>(null);
+
+    const send = (next: RunModeChange) => {
+        setFailed(null);
+        setAskCloud(null);
+        change.mutate(next, { onError: (error) => setFailed({ mode: next.mode, error }) });
+    };
+
+    /** A change that would move chat to the cloud asks first, as the composer's menu does. */
+    const sendAfterConsent = (next: RunModeChange, model: string, provider: ProviderRow | undefined) => {
+        if (provider && needsCloudConsent(provider, active, model, askCloud?.model)) {
+            setAskCloud({ model, provider, change: next });
+            return;
+        }
+        send(next);
+    };
+
+    if (modes.error && !modes.data) {
+        const line = { text: t.compose((say) => say('runMode.settings.loadFailed', { reason: reasonFreeWith(modes.error, say) })), detail: serverText(modes.error) };
+        return (
+            <Stack gap="lg" padding="lg">
+                {isPcRefusal(modes.error) ? (
+                    <PcOnlyNotice testID="run-mode-pc-only" />
+                ) : (
+                    <Notice tone="danger" message={line.text} detail={line.detail} action={{ label: t('runMode.settings.retry'), onPress: () => void modes.refetch() }} testID="run-mode-load-error" />
+                )}
+            </Stack>
+        );
+    }
+    if (!modes.data) {
+        return (
+            <Stack padding="lg">
+                <Row gap="sm">
+                    <Spinner size="sm" />
+                    <Text role="body" tone="secondary">
+                        {t('settings.loading')}
+                    </Text>
+                </Row>
+            </Stack>
+        );
+    }
+
+    const card = (mode: Mode) => {
+        const cloud = mode.id === 'cloud';
+        const own = (rows ?? []).filter((p) => p.remote === cloud);
+        const blocked = cloud && own.some((p) => p.blocked);
+        const connected = own.filter((p) => !p.remote || p.configured);
+        const needsKey = cloud && !blocked && !!rows && connected.length === 0;
+        // A key is saved but found no models: rejected, or the provider is listing none.
+        const keyNotWorking = needsKey && own.some((p) => p.key_source);
+        const modeLists = lists.filter((l) => l.provider.remote === cloud);
+        const choices = modeLists.map((l) => ({ ...l, models: (l.data?.models ?? []).filter((m) => usable(m, cloud)) }));
+        const current = choices.flatMap((l) => l.models).find((m) => sameListedModel(mode.chat.model, m.id));
+        const listsLoaded = modeLists.length > 0 && modeLists.every((l) => l.data && !l.error);
+        const notDownloaded = !cloud && listsLoaded && !current;
+        const canUse = !blocked && !needsKey && !notDownloaded;
+        const chatProvider = cloud ? rows?.find((p) => p.id === mode.chat.provider) : undefined;
+        const provider = mode.chat.provider_name ?? (chatProvider ? providerName(t, chatProvider) : mode.chat.provider);
+        const busy = change.isPending;
+        const working = busy && change.variables?.mode === mode.id;
+        const optionLabel = (m: ProviderModel) => {
+            const name = m.display_name || m.id.slice(m.id.lastIndexOf('/') + 1);
+            const label = m.rank ? t.bare('runMode.settings.recommended', { name }) : m.tight ? t.bare('runMode.settings.tight', { name }) : name;
+            return cloud && choices.length > 1 ? `${providerName(t, choices.find((l) => l.models.includes(m))!.provider)} · ${label}` : label;
+        };
+        const options = choices.flatMap((l) => l.models.map((m) => ({ value: m.id, label: optionLabel(m) })));
+        const err = failed?.mode === mode.id ? failed.error : null;
+        const errLine = err && !isPcRefusal(err) ? describeHttpFailure(err, t) : null;
+        const settingsOf = (target: string) => openSettings('model', undefined, 'mode', undefined, target);
+        return (
+            <Card key={mode.id} testID={`run-mode-card-${mode.id}`}>
+                <Stack gap="md">
+                    <Row gap="sm" align="center" wrap>
+                        <Row gap="xs" align="center">
+                            <Icon icon={cloud ? Cloud : Cpu} size="sm" tone="primary" />
+                            <Text role="title" weight="semibold" accessibilityRole="header">
+                                {t(`runMode.${mode.id}`)}
+                            </Text>
+                            {mode.active ? <Badge label={t('runMode.settings.inUse')} tone="accent" /> : null}
+                        </Row>
+                        <Row gap="xs" wrap>
+                            {!mode.active ? (
+                                <SmallButton
+                                    variant="primary"
+                                    label={t(`runMode.settings.use.${mode.id}`)}
+                                    disabled={!canUse || turnRunning || busy}
+                                    onPress={() => sendAfterConsent({ kind: 'select', mode: mode.id }, mode.chat.model, chatProvider)}
+                                    testID={`run-mode-use-${mode.id}`}
+                                />
+                            ) : null}
+                            <SmallButton
+                                variant="plain"
+                                icon={RotateCcw}
+                                label={t('runMode.settings.reset')}
+                                accessibilityLabel={mode.chat.customized ? `${t('runMode.settings.reset')}. ${t('runMode.settings.resetTitle', { name: isolate(mode.chat.default_display_name, 'ltr') })}` : `${t('runMode.settings.reset')}. ${t('runMode.settings.resetNothing')}`}
+                                disabled={!mode.chat.customized || busy || (mode.active && turnRunning)}
+                                onPress={() => send({ kind: 'reset', mode: mode.id })}
+                                testID={`run-mode-reset-${mode.id}`}
+                            />
+                        </Row>
+                    </Row>
+                    <Text role="body" tone="secondary">
+                        {cloud ? t('runMode.settings.cloudLede', { provider }) : t('runMode.localNote')}
+                    </Text>
+                    {blocked ? (
+                        <Notice tone="warning" role="status" message={t('settings.privacy.localOnlyBlocked')} action={{ label: t('runMode.settings.openPrivacy'), onPress: () => openSettings('privacy') }} testID="run-mode-blocked" />
+                    ) : null}
+                    {needsKey ? (
+                        <Notice
+                            tone="warning"
+                            role="status"
+                            message={t(keyNotWorking ? 'runMode.settings.keyNotWorking' : 'runMode.settings.needsKey')}
+                            action={{ label: t(keyNotWorking ? 'runMode.settings.checkKey' : 'runMode.settings.addKey'), onPress: () => openSettings('model', 'cloud-key', 'mode', undefined, 'fireworks') }}
+                            testID="run-mode-needs-key"
+                        />
+                    ) : null}
+                    {notDownloaded ? (
+                        <Notice
+                            tone="warning"
+                            role="status"
+                            message={t('runMode.settings.notDownloaded', { name: isolate(mode.chat.display_name, 'ltr') })}
+                            action={{ label: t('runMode.settings.download'), onPress: () => settingsOf('local') }}
+                            testID="run-mode-not-downloaded"
+                        />
+                    ) : null}
+                    {modeLists
+                        .filter((l) => l.error)
+                        .map((l) => {
+                            const line = describeHttpFailure(l.error, t);
+                            return <Notice key={l.provider.id} tone="danger" message={line.text} detail={line.detail} />;
+                        })}
+                    {askCloud && askCloud.change.mode === mode.id ? (
+                        <Notice
+                            tone="info"
+                            message={providerNotice(t, askCloud.provider)}
+                            action={{ label: t('modelMenu.useModel', { name: isolate(mode.chat.display_name, 'ltr') }), onPress: () => sendAfterConsent(askCloud.change, askCloud.model, askCloud.provider) }}
+                            onDismiss={() => setAskCloud(null)}
+                            dismissLabel={t('modelMenu.cancel')}
+                            testID={`run-mode-consent-${mode.id}`}
+                        />
+                    ) : null}
+                    {err && isPcRefusal(err) ? <PcOnlyNotice testID={`run-mode-pc-only-${mode.id}`} /> : null}
+                    {errLine ? <Notice tone="danger" message={errLine.text} detail={errLine.detail} testID={`run-mode-error-${mode.id}`} /> : null}
+                    <Stack gap="xs">
+                        {options.length > 0 ? (
+                            <Select
+                                label={t('runMode.settings.chat')}
+                                value={current?.id}
+                                placeholder={t.bare('runMode.settings.notListed', { name: mode.chat.display_name })}
+                                options={options}
+                                disabled={busy || (mode.active && turnRunning)}
+                                onChange={(chat) => {
+                                    if (sameListedModel(mode.chat.model, chat)) return;
+                                    const next: RunModeChange = { kind: 'update', mode: mode.id, chat };
+                                    // Only the mode in use moves the chat now; another mode's pick is just saved.
+                                    if (mode.active) sendAfterConsent(next, chat, chatProvider);
+                                    else send(next);
+                                }}
+                                testID={`run-mode-chat-${mode.id}`}
+                            />
+                        ) : (
+                            <Stack gap="xs">
+                                <Text role="label" weight="medium" tone="secondary">
+                                    {t('runMode.settings.chat')}
+                                </Text>
+                                <Text role="body" dir="ltr">
+                                    {mode.chat.display_name}
+                                </Text>
+                            </Stack>
+                        )}
+                        <Row>
+                            <SmallButton variant="plain" label={t('runMode.settings.moreModels')} onPress={() => settingsOf(cloud ? 'fireworks' : 'local')} testID={`run-mode-more-${mode.id}`} />
+                        </Row>
+                        {working ? <Spinner size="sm" /> : null}
+                    </Stack>
+                    {mode.capabilities.map((c) => (
+                        <Stack key={c.id} gap="xs" testID={`run-mode-cap-${mode.id}-${c.id}`}>
+                            <Text role="label" weight="medium" tone="secondary">
+                                {t(`runMode.cap.${c.id}`)}
+                            </Text>
+                            <Row gap="sm" align="center" wrap>
+                                <Text role="body" tone={c.unavailable || !c.model ? 'muted' : 'primary'}>
+                                    {c.unavailable || !c.model ? t(`runMode.unavailable.${c.unavailable ?? 'platform'}`) : `${t('runMode.settings.onThisPc')} · ${isolate(c.display_name ?? c.model, 'ltr')}`}
+                                </Text>
+                                {c.settings && !c.unavailable ? (
+                                    <SmallButton variant="plain" label={t('runMode.settings.change')} accessibilityLabel={`${t('runMode.settings.change')}: ${t(`runMode.cap.${c.id}`)}`} onPress={() => openSettings(c.settings!, undefined, 'mode')} />
+                                ) : null}
+                            </Row>
+                            {c.cloud_note ? (
+                                <Text role="caption" tone="muted">
+                                    {t(`runMode.cloudWhy.${c.cloud_note}`, { provider })}
+                                </Text>
+                            ) : null}
+                        </Stack>
+                    ))}
+                </Stack>
+            </Card>
+        );
+    };
+
+    return (
+        <Stack gap="lg" padding="lg">
+            <Text role="body" tone="secondary">
+                {t('runMode.settings.lede')}
+            </Text>
+            {turnRunning ? (
+                <Text role="label" tone="secondary" testID="run-mode-turn-running">
+                    {t('runMode.settings.turnRunning')}
+                </Text>
+            ) : null}
+            {modes.data.modes.map(card)}
+        </Stack>
+    );
+}

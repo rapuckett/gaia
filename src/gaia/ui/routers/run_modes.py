@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any, Dict, Optional
 
 import requests
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from gaia import run_modes
@@ -24,6 +24,7 @@ from gaia.logger import get_logger
 
 from ..database import ChatDatabase
 from ..dependencies import get_db
+from ..devices.changes import name_label, record_device_change
 from ..security import require_ui_header
 from . import providers
 
@@ -135,6 +136,18 @@ def _save_profile(mode: str, model: Optional[str]) -> None:
         ) from e
 
 
+def _record_switch(request: Request, view: Dict[str, Any]) -> Dict[str, Any]:
+    """Note, for a paired device, which mode and model chats now run on."""
+    active = next(m for m in view["modes"] if m["active"])
+    record_device_change(
+        request,
+        "runModeChanged",
+        mode=active["id"],
+        model=name_label(active["chat"]["display_name"] or active["chat"]["model"]),
+    )
+    return view
+
+
 @router.get("/api/run-modes")
 def get_run_modes(db: ChatDatabase = Depends(get_db)) -> Dict[str, Any]:
     """Both modes, which one is in use, and what serves each capability."""
@@ -161,7 +174,7 @@ def _require_kind(mode: str, model: str) -> None:
 
 @router.post("/api/run-modes/select", dependencies=[Depends(require_ui_header)])
 def select_run_mode(
-    body: SelectModeRequest, db: ChatDatabase = Depends(get_db)
+    body: SelectModeRequest, request: Request, db: ChatDatabase = Depends(get_db)
 ) -> Dict[str, Any]:
     """Switch to *mode* by running its chat model; refused when that can't run.
 
@@ -178,7 +191,7 @@ def select_run_mode(
     if run_modes.same_model(leaving["chat"]["model"], model):
         return view
     providers.select_model(providers.SelectModelRequest(model=model), db)
-    return _view(db)
+    return _record_switch(request, _view(db))
 
 
 class ModeUpdate(BaseModel):
@@ -187,7 +200,7 @@ class ModeUpdate(BaseModel):
 
 @router.put("/api/run-modes/{mode}", dependencies=[Depends(require_ui_header)])
 def update_run_mode(
-    mode: str, body: ModeUpdate, db: ChatDatabase = Depends(get_db)
+    mode: str, body: ModeUpdate, request: Request, db: ChatDatabase = Depends(get_db)
 ) -> Dict[str, Any]:
     """Set *mode*'s chat model. In the mode in use, that switches the model now."""
     mode = _mode(mode)
@@ -197,14 +210,17 @@ def update_run_mode(
     _require_kind(mode, model)
     if _view(db)["active"] == mode:
         providers.select_model(providers.SelectModelRequest(model=model), db)
-    else:
-        providers.require_runnable(model)
-        _save_profile(mode, model)
+        return _record_switch(request, _view(db))
+    providers.require_runnable(model)
+    _save_profile(mode, model)
+    record_device_change(request, "runModeEdited")
     return _view(db)
 
 
 @router.post("/api/run-modes/{mode}/reset", dependencies=[Depends(require_ui_header)])
-def reset_run_mode(mode: str, db: ChatDatabase = Depends(get_db)) -> Dict[str, Any]:
+def reset_run_mode(
+    mode: str, request: Request, db: ChatDatabase = Depends(get_db)
+) -> Dict[str, Any]:
     """Put *mode* back on its default chat model.
 
     In the mode in use the default has to be able to run, or nothing changes.
@@ -216,4 +232,10 @@ def reset_run_mode(mode: str, db: ChatDatabase = Depends(get_db)) -> Dict[str, A
         default = _listed_id(entry["chat"]["default_model"])
         providers.select_model(providers.SelectModelRequest(model=default), db)
     _save_profile(mode, None)
-    return _view(db)
+    after = _view(db)
+    if entry["chat"]["customized"]:
+        if entry["active"]:
+            _record_switch(request, after)
+        else:
+            record_device_change(request, "runModeEdited")
+    return after
