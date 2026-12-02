@@ -12,11 +12,12 @@ from __future__ import annotations
 import asyncio
 from typing import List, Optional
 
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 from gaia.config import GaiaConfig, GaiaConfigError
 from gaia.logger import get_logger
+from gaia.ui.devices.changes import record_device_change
 from gaia.ui.security import (
     DEVICE_AUTH_SCOPE_KEY,
     DEVICE_SCOPE_KEY,
@@ -124,7 +125,7 @@ def get_voice_settings() -> VoiceSettings:
 
 
 @router.put("/api/voice/settings", response_model=VoiceSettings)
-def update_voice_settings(body: VoiceSettingsUpdate) -> VoiceSettings:
+def update_voice_settings(body: VoiceSettingsUpdate, request: Request) -> VoiceSettings:
     """Save any of the voice settings; the others keep their value.
 
     ``language: ""`` goes back to following the app's language.
@@ -141,9 +142,11 @@ def update_voice_settings(body: VoiceSettingsUpdate) -> VoiceSettings:
     if not values:
         return _settings(_config())
     try:
-        return _settings(GaiaConfig.save_keys(values))
+        saved = GaiaConfig.save_keys(values)
     except GaiaConfigError as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
+    record_device_change(request, "voiceSettingsChanged")
+    return _settings(saved)
 
 
 def _config() -> GaiaConfig:
@@ -232,7 +235,7 @@ async def voice_status(lang: str = "en") -> VoiceStatus:
 
 
 @router.post("/api/voice/models/download")
-async def download_voice_model(body: DownloadRequest) -> dict:
+async def download_voice_model(body: DownloadRequest, request: Request) -> dict:
     """Download one speech model through Lemonade, after the user asked."""
     from gaia.audio.lemonade_service import LemonadeAudioService
 
@@ -255,6 +258,7 @@ async def download_voice_model(body: DownloadRequest) -> dict:
         raise HTTPException(status_code=503, detail=str(e)) from e
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
+    record_device_change(request, "voiceModelDownloaded", model=body.model)
     return {"model": body.model, "downloaded": True}
 
 

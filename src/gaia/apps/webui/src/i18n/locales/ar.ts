@@ -2856,6 +2856,8 @@ const messages: Messages = {
     'settings.devices.change.npuMemlockFixed': 'رفع حد الذاكرة المقفلة لوحدة NPU',
     'settings.devices.change.folderAdded': 'منح محادثةً المجلد {folder}',
     'settings.devices.change.imageSettingsChanged': 'غيّر إعدادات الصور للنموذج {model}',
+    'settings.devices.change.voiceModelDownloaded': 'نزّل نموذج الكلام {model}',
+    'settings.devices.change.voiceSettingsChanged': 'غيّر إعدادات الصوت',
     'settings.devices.change.folderRemoved': 'سحب المجلد {folder} من محادثة',
     'settings.devices.change.chatPermissionsAsk': 'جعل محادثةً تسأل قبل التنفيذ',
     'settings.devices.change.chatPermissionsFull': 'منح محادثةً وصولًا كاملًا',

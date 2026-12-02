@@ -29,6 +29,8 @@ const KEYS = {
     npuMemlockFixed: `${P}npuMemlockFixed`,
     folderAdded: `${P}folderAdded`,
     imageSettingsChanged: `${P}imageSettingsChanged`,
+    voiceModelDownloaded: `${P}voiceModelDownloaded`,
+    voiceSettingsChanged: `${P}voiceSettingsChanged`,
     folderRemoved: `${P}folderRemoved`,
     chatPermissionsAsk: `${P}chatPermissionsAsk`,
     chatPermissionsFull: `${P}chatPermissionsFull`,

@@ -2021,6 +2021,21 @@ def _newest_changes(app, device, count):
     return [(c["kind"], c["params"]) for c in reversed(changes)]
 
 
+def test_voice_settings_changed_from_a_phone_are_recorded_for_the_pc(setup):
+    app, clients, device = setup
+    before = _newest_changes(app, device, 1)
+    resp = clients["pc"].put(
+        "/api/voice/settings", json={"captions": False}, headers=UI
+    )
+    assert resp.status_code == 200
+    assert _newest_changes(app, device, 1) == before
+    resp = clients["device"].put(
+        "/api/voice/settings", json={"captions": True}, headers=UI
+    )
+    assert resp.status_code == 200 and resp.json()["captions"] is True
+    assert _newest_changes(app, device, 1) == [("voiceSettingsChanged", {})]
+
+
 def test_an_allowed_device_adds_skills_from_a_link(setup, monkeypatch):
     """The same add as the PC's; which skills run code is recorded, paths stay home."""
     from gaia.home import gaia_home

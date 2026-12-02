@@ -2857,6 +2857,8 @@ export const enMessages = {
     'settings.devices.change.npuMemlockFixed': 'Raised the NPU locked-memory limit',
     'settings.devices.change.folderAdded': 'Gave a chat the folder {folder}',
     'settings.devices.change.imageSettingsChanged': 'Changed the image settings for {model}',
+    'settings.devices.change.voiceModelDownloaded': 'Downloaded the speech model {model}',
+    'settings.devices.change.voiceSettingsChanged': 'Changed the voice settings',
     'settings.devices.change.folderRemoved': 'Took the folder {folder} from a chat',
     'settings.devices.change.chatPermissionsAsk': 'Set a chat to ask before acting',
     'settings.devices.change.chatPermissionsFull': 'Gave a chat full access',

@@ -61,6 +61,8 @@ const CHANGE_KINDS = {
     npuMemlockFixed: ['settings.devices.change.npuMemlockFixed', []],
     folderAdded: ['settings.devices.change.folderAdded', ['folder']],
     imageSettingsChanged: ['settings.devices.change.imageSettingsChanged', ['model']],
+    voiceModelDownloaded: ['settings.devices.change.voiceModelDownloaded', ['model']],
+    voiceSettingsChanged: ['settings.devices.change.voiceSettingsChanged', []],
     folderRemoved: ['settings.devices.change.folderRemoved', ['folder']],
     skillAdded: ['settings.devices.change.skillAdded', ['name']],
     skillAddedCode: ['settings.devices.change.skillAddedCode', ['name']],
