@@ -42,7 +42,9 @@
     color: var(--text-muted);
     font-family: var(--font-mono);
     font-size: 11px;
-    text-overflow: ellipsis;
+    text-overflow: clip;
+    animation: fade-cut-inline both;
+    animation-timeline: scroll(self inline);
     white-space: nowrap;
 }
 
