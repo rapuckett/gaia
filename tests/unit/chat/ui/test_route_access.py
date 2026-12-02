@@ -34,11 +34,12 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, APIWebSocketRoute
 from fastapi.testclient import TestClient
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.routing import Mount
+from starlette.websockets import WebSocketDisconnect
 
 from gaia.config import GaiaConfig
 from gaia.llm.gateway import GatewayKey
@@ -93,6 +94,7 @@ PC_OR_DEVICE = {
     "DELETE /api/memory/all",
     "DELETE /api/providers/{provider}/key",
     "DELETE /api/schedules/{name:path}",
+    "DELETE /api/usage",
     "DELETE /v1/connections/{provider}",
     "GET /api/automations",
     "GET /api/devices",
@@ -146,6 +148,7 @@ PC_OR_DEVICE = {
     "POST /api/setup/vision-model",
     "POST /api/skills/link/add",
     "POST /api/system/download-model",
+    "POST /api/voice/models/download",
     "PUT /api/chat/permissions",
     "PUT /api/connectors/{connector_id}/activations/{agent_id:path}",
     "PUT /api/connectors/{connector_id}/grants/{agent_id:path}",
@@ -155,6 +158,7 @@ PC_OR_DEVICE = {
     "PUT /api/goals/{goal_id}/retry",
     "PUT /api/goals/{goal_id}/status",
     "PUT /api/goals/{goal_id}/tasks/{task_id}",
+    "PUT /api/harness",
     "PUT /api/images/settings",
     "PUT /api/schedules/{name:path}",
     "PUT /api/system/model-server/backend",
@@ -205,7 +209,6 @@ REMOTE = {
     "DELETE /api/sessions/{session_id}/messages/{message_id}/and-below",
     "DELETE /api/skills/{name}",
     "DELETE /api/skills/{name}/preferences",
-    "DELETE /api/usage",
     "GET /api/agent-programs",
     "GET /api/agent-programs/{program_id}/download",
     "GET /api/agents",
@@ -311,6 +314,8 @@ REMOTE = {
     "GET /api/system/work-in-progress",
     "GET /api/tunnel/status",
     "GET /api/usage",
+    "GET /api/voice/settings",
+    "GET /api/voice/status",
     "GET /v1/connections",
     "GET /v1/connections/",
     "GET /v1/connections/{provider}",
@@ -368,7 +373,6 @@ REMOTE = {
     "POST /api/system/unload-model",
     "POST /api/system/warm-up",
     "PUT /api/chat/permissions/{session_id}",
-    "PUT /api/harness",
     "PUT /api/memory/embedder",
     "PUT /api/memory/knowledge/{knowledge_id}",
     "PUT /api/memory/settings",
@@ -382,6 +386,8 @@ REMOTE = {
     "PUT /api/skills/{name}/preferences",
     "PUT /api/speech/settings",
     "PUT /api/spending/limit",
+    "PUT /api/voice/settings",
+    "WS /api/voice/session",
 }
 
 EXPECTED = {
@@ -434,6 +440,8 @@ def _routes(app):
                 continue
             if isinstance(route, Mount):
                 found[f"MOUNT {route.path}"] = route
+            elif isinstance(getattr(route, "original_route", route), APIWebSocketRoute):
+                found[f"WS {getattr(route, 'original_route', route).path}"] = route
             elif isinstance(route, APIRoute) or hasattr(route, "original_route"):
                 for method in route.methods:
                     found[f"{method} {route.path}"] = route
@@ -599,11 +607,38 @@ def test_every_route_is_classified(setup):
                         wrong.append(f"{key}: {caller} refused ({e.status_code})")
                 continue
             sent += 1
+            if method == "WS":
+                if _socket_opens(clients[caller], path):
+                    wrong.append(f"{key}: {caller} connected")
+                continue
             status = clients[caller].request(method, path, json={}).status_code
             if status not in refusals:
                 wrong.append(f"{key}: {caller} got {status}")
     assert not wrong, "\n".join(wrong)
     assert sent > 500 and guarded > 40, (sent, guarded)
+
+
+def _socket_opens(client, path):
+    """Whether a websocket to *path* is accepted; it is closed at once if so."""
+    try:
+        with client.websocket_connect(path):
+            return True
+    except WebSocketDisconnect:
+        return False
+
+
+def test_an_allowed_phone_opens_the_voice_socket_with_mobile_access_on(setup):
+    """Through the real device gate, with the tunnel on: its token is never asked for."""
+    app, clients, _ = setup
+    assert app.state.tunnel.active
+    assert _socket_opens(clients["device"], "/api/voice/session")
+    assert _socket_opens(clients["tunnel"], "/api/voice/session")
+    for caller in ("pending", "no_token"):
+        assert not _socket_opens(clients[caller], "/api/voice/session"), caller
+    foreign = {"origin": "https://evil.example"}
+    with pytest.raises(WebSocketDisconnect):
+        with clients["device"].websocket_connect("/api/voice/session", headers=foreign):
+            pass
 
 
 def test_the_daemons_gateway_change_is_not_on_the_agent_ui(setup):
@@ -1999,6 +2034,51 @@ class _Audit:
 def _newest_changes(app, device, count):
     changes, _ = app.state.db.device_changes(device.device_id, count)
     return [(c["kind"], c["params"]) for c in reversed(changes)]
+
+
+def test_voice_settings_changed_from_a_phone_are_recorded_for_the_pc(setup):
+    app, clients, device = setup
+    before = _newest_changes(app, device, 1)
+    resp = clients["pc"].put(
+        "/api/voice/settings", json={"captions": False}, headers=UI
+    )
+    assert resp.status_code == 200
+    assert _newest_changes(app, device, 1) == before
+    resp = clients["device"].put(
+        "/api/voice/settings", json={"captions": True}, headers=UI
+    )
+    assert resp.status_code == 200 and resp.json()["captions"] is True
+    assert _newest_changes(app, device, 1) == [("voiceSettingsChanged", {})]
+
+
+def test_a_device_clearing_usage_or_retrying_a_goal_is_recorded_for_the_pc(
+    setup, monkeypatch, tmp_path
+):
+    from gaia.agents.base.goal_store import GoalStore
+    from gaia.ui.routers import goals
+
+    app, clients, device = setup
+    before = _newest_changes(app, device, 1)
+    assert clients["pc"].delete("/api/usage", headers=UI).status_code == 200
+    assert _newest_changes(app, device, 1) == before
+    assert clients["device"].delete("/api/usage", headers=UI).status_code == 200
+    assert _newest_changes(app, device, 1) == [("usageCleared", {})]
+
+    store = GoalStore(db_path=tmp_path / "goals.db")
+    monkeypatch.setattr(goals, "_store", store)
+    try:
+        created = clients["pc"].post(
+            "/api/goals", json={"title": "t", "description": "d"}, headers=UI
+        )
+        assert created.status_code == 201, created.text
+        goal_id = created.json()["id"]
+        for _ in range(3):
+            store.record_unfinished_run(goal_id, "blocked", max_tries=3, first_wait_s=0)
+        resp = clients["device"].put(f"/api/goals/{goal_id}/retry", headers=UI)
+        assert resp.status_code == 200 and resp.json()["status"] == "queued"
+        assert _newest_changes(app, device, 1) == [("goalRetried", {})]
+    finally:
+        store.close()
 
 
 def test_an_allowed_device_adds_skills_from_a_link(setup, monkeypatch):

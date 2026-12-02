@@ -22,7 +22,12 @@ describe('pluralCategory without Intl.PluralRules', () => {
         expect(got).toEqual(['zero', 'one', 'two', 'few', 'few', 'many', 'many', 'other', 'other', 'other', 'few']);
     });
 
-    it('throws for a locale the app does not ship', () => {
-        expect(() => pluralCategory('fr', 1)).toThrow(/"fr"/);
+    it('picks Portuguese and Spanish forms', () => {
+        expect([0, 1, 2].map((n) => pluralCategory('pt-BR', n))).toEqual(['one', 'one', 'other']);
+        expect([0, 1, 2].map((n) => pluralCategory('es-419', n))).toEqual(['other', 'one', 'other']);
+    });
+
+    it('reads an unknown locale by English rules without throwing', () => {
+        expect([pluralCategory('fr', 1), pluralCategory('xx', 3)]).toEqual(['one', 'other']);
     });
 });

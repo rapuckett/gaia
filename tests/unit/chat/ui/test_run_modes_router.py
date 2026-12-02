@@ -430,3 +430,69 @@ def test_a_pick_is_not_refused_when_the_model_being_left_cannot_be_checked(
     assert resp.status_code == 200, resp.text
     assert _config()["last_model"] == QWEN
     assert _config()["run_mode"] == "local"
+
+
+# ── From a paired device ───────────────────────────────────────────────────
+
+
+class _Devices:
+    """The device list :func:`record_device_change` prunes against."""
+
+    def now(self):
+        return 1_800_000_000.0
+
+    def devices(self):
+        from types import SimpleNamespace
+
+        from .device_scope import ALLOWED
+
+        return [SimpleNamespace(id=ALLOWED.device_id)]
+
+
+def test_a_device_moving_chats_to_the_cloud_is_recorded_for_the_pc(db, lemonade, keys):
+    from .device_scope import ALLOWED, PC, on_listener
+
+    lemonade.models = _CATALOG
+    app = FastAPI()
+    app.include_router(providers.router)
+    app.include_router(run_modes.router)
+    app.state.db = db
+    app.state.devices = _Devices()
+    device = TestClient(
+        on_listener(app, ALLOWED), client=PC, headers={"X-Gaia-UI": "1"}
+    )
+    db.set_setting("custom_model", QWEN)
+
+    assert device.put("/api/run-modes/cloud", json={"chat": GLM}).status_code == 200
+    resp = device.post("/api/run-modes/select", json={"mode": "cloud"})
+    assert resp.status_code == 200, resp.text
+
+    changes, _ = db.device_changes(ALLOWED.device_id, 5)
+    assert [(c["kind"], c["params"]) for c in reversed(changes)] == [
+        ("runModeEdited", {}),
+        (
+            "runModeChanged",
+            {"mode": "cloud", "model": providers.display_name(GLM)},
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    "method, path, body",
+    [
+        ("post", "/api/run-modes/select", {"mode": "cloud"}),
+        ("post", "/api/run-modes/select", {"mode": "cloud", "chat": GLM}),
+        ("put", "/api/run-modes/cloud", {"chat": GLM}),
+    ],
+)
+def test_local_only_refuses_cloud_on_every_run_mode_path(
+    client, db, monkeypatch, method, path, body
+):
+    db.set_setting("custom_model", QWEN)
+    monkeypatch.setattr(providers, "cloud_blocked", lambda: True)
+    monkeypatch.setattr(local_only, "cloud_blocked", lambda: True)
+    resp = getattr(client, method)(path, json=body)
+    assert resp.status_code == 409, resp.text
+    assert "Local only" in resp.json()["detail"]
+    assert db.get_setting("custom_model") == QWEN
+    assert not config_mod.GAIA_CONFIG_FILE.exists()

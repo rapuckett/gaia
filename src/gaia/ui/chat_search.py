@@ -7,6 +7,8 @@ import re
 import unicodedata
 from typing import Dict, List, Optional, Tuple
 
+from gaia.voice.spoken import without_tags
+
 SNIPPET_BEFORE = 20  # the sidebar shows ~30 chars; keep the hit in view
 SNIPPET_AFTER = 80
 # Longer messages are cleaned only around the hit: the markdown regexes
@@ -116,6 +118,7 @@ def snippet(text: str, needle: str) -> Optional[Dict[str, str]]:
     UI can highlight ``match`` without re-implementing the folding, or None
     when *text* does not contain *needle*.
     """
+    text = without_tags(text)
     if not needle:
         return None
     if len(text) <= WHOLE_TEXT_MAX:

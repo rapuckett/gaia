@@ -6,6 +6,24 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Voice turns (contract 2.34).** `/query` takes `reply_style: "voice"` for a
+  turn that will be spoken aloud. The agent then writes a short status line
+  before each tool call and opens its answer with a `<spoken>…</spoken>`
+  summary of at most 40 words, so dictation and voice mode in the Agent UI and
+  the TUI can speak the outcome and show the detail. Typed turns are
+  unchanged, including their cached prompt.
+- **The agent can change its own voice settings.** A new tool,
+  `set_voice_setting`, changes the voice, speed, volume, captions, chime or wake
+  word when the user asks ("use a different voice", "speak slower"). It
+  refuses every other setting and tells the agent to point the user to
+  Settings. The registered tool count goes from 107 to 108.
+- **Spoken replies sound like talk.** A voice turn now asks for a short,
+  conversational spoken summary in English, tells the agent the words came
+  from speech recognition so it asks again instead of guessing at a
+  misheard request, and never has it tell the user to type a command.
+
 ## [0.3.8]
 
 Released with GAIA 0.27.1, and requires the `gaia` Python CLI 0.27.1+ on `PATH`.

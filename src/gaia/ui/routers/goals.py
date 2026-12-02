@@ -475,7 +475,7 @@ def cancel_goal(goal_id: str):
     response_model=GoalResponse,
     response_model_exclude_unset=True,
 )
-def retry_goal(goal_id: str):
+def retry_goal(goal_id: str, http_request: Request):
     """Queue a failed goal again with a fresh retry budget."""
     try:
         goal = _get_store().retry_goal(goal_id)
@@ -483,6 +483,7 @@ def retry_goal(goal_id: str):
         raise HTTPException(status_code=409, detail=str(e)) from e
     if goal is None:
         raise HTTPException(status_code=404, detail="Goal not found")
+    record_device_change(http_request, "goalRetried")
     return _goal_to_dict(goal)
 
 
