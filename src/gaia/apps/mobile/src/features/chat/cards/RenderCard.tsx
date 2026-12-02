@@ -7,6 +7,7 @@ import type { RenderCardData } from '@webui/types';
 
 import { Stack } from '@/ui';
 
+import { AppHelpCard } from './AppHelpCard';
 import { AudioCard } from './AudioCard';
 import { CardErrorBoundary } from './CardErrorBoundary';
 import { CalculatorCard } from './CalculatorCard';
@@ -22,6 +23,7 @@ import { UnsupportedCard } from './UnsupportedCard';
 
 /** The `tool_result.render` keys the phone draws; any other key shows the unsupported card. */
 const CARD_REGISTRY: Record<string, ComponentType<{ data: unknown }>> = {
+    app_help: AppHelpCard,
     audio: AudioCard,
     calculator: CalculatorCard,
     connect_account: ConnectAccountCard,

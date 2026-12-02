@@ -10,7 +10,7 @@ import { latencyByMessage } from '@webui/utils/answerStats.core';
 import type { Message } from '@/api/client.types';
 import { useChatStream, useMessages } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { ErrorState, List, ListSkeleton } from '@/ui';
+import { ErrorState, List, ListSkeleton, Stack, Text } from '@/ui';
 
 import { useAnswerComparison } from '../compare/useAnswerComparison';
 import { AssistantBubble } from './AssistantBubble';
@@ -33,6 +33,21 @@ export interface MessageListViewProps {
     sessionId?: string;
     /** The reply whose failure the model-server fix in `live` explains. */
     fixShownBelowId?: number | null;
+    /** No turn is running, so a chat with no messages says it is empty. */
+    idle?: boolean;
+    /** A chat that can't be continued leaves out the line that says to send a message. */
+    readOnly?: boolean;
+}
+
+/** A chat with no messages: the new-chat greeting's look, smaller. */
+export function EmptyChat({ readOnly }: { readOnly: boolean }) {
+    const t = useT();
+    return (
+        <Stack align="center" gap="sm" paddingX="lg" paddingY="xl" testID="chat-empty">
+            <Text role="title" align="center" accessibilityRole="header">{t('chat.empty.title')}</Text>
+            {readOnly ? null : <Text tone="muted" align="center">{t('chat.empty.hint')}</Text>}
+        </Stack>
+    );
 }
 
 /** `shown` is newest first, so the messages after `index` are the ones before it. */
@@ -43,7 +58,7 @@ function contextOf(shown: readonly Message[], index: number): MessageContext {
     return { laterTurns: 0, latest: index === 0 };
 }
 
-export function MessageListView({ messages, loading = false, error, onRetry, live, sessionId, fixShownBelowId = null }: MessageListViewProps) {
+export function MessageListView({ messages, loading = false, error, onRetry, live, sessionId, fixShownBelowId = null, idle = false, readOnly = false }: MessageListViewProps) {
     const t = useT();
     const { listRef, following, showJump, onScroll, jumpToBottom } = useFollowScroll<Message>();
     const [areaHeight, setAreaHeight] = useState(0);
@@ -71,6 +86,15 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
     if (error) {
         const failure = describeHttpFailure(error, t);
         return <ErrorState title={failure.text} detail={failure.detail} onRetry={onRetry} />;
+    }
+
+    if (idle && shown.length === 0) {
+        return (
+            <View style={{ flex: 1, minHeight: 0, justifyContent: 'center' }}>
+                <EmptyChat readOnly={readOnly} />
+                {live}
+            </View>
+        );
     }
 
     return (
@@ -134,6 +158,8 @@ export function MessageList({
                 live={live}
                 sessionId={sessionId}
                 fixShownBelowId={fixShownBelowId}
+                idle={status === 'idle' && !comparing}
+                readOnly={readOnly}
             />
         </MessageActionsContext.Provider>
     );
