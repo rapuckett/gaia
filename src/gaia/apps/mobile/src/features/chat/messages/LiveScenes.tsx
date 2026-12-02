@@ -14,8 +14,10 @@ import { ReadAloudButton, ReadAloudErrorNotice } from '@/features/audio/ReadAlou
 import { useReadAloudStore } from '@/features/audio/readAloudStore';
 import { stampArrival } from '@/state/eventArrival';
 import { Copy, Ellipsis, RotateCcw } from '@/ui/icons';
-import { Divider, IconButton, Row, Screen, Stack, UIProvider } from '@/ui';
+import { Divider, IconButton, Row, Screen, Stack, Text, UIProvider } from '@/ui';
 
+import { GaiaEyes } from '../eyes/GaiaEyes';
+import { MoodEyes } from '../eyes/Eyes';
 import { ActivityTimeline } from '../activity/ActivityTimeline';
 import { FIXTURES } from './__fixtures__/messages';
 import { MessageListView } from './MessageList';
@@ -40,6 +42,7 @@ import { TurnTail } from '../TurnTail';
  * `latest-answer` (regenerate): a short exchange; only the latest answer has Try again (`regenerate`), and its retry does nothing.
  * `read-aloud-error` (CV-23): the server-down read-aloud notice, Details closed (`#tap=read-aloud-details-toggle` opens it). `read-aloud-loading`: the action row while speech is being made.
  * `activity-timeout` (PRM-05): an unanswered tool approval, Details closed (`#tap=step-warning-details-toggle` opens it).
+ * `eyes-live` (CV-72): GAIA's eyes in the thinking line (thinking, then waiting on you) and in running rows (a live thought, reading, a tool, waiting). `eyes-settled`: a folded summary for each final glyph, brain (check) through every reaction icon; `eyes-mood`: a no-steps reply playing GAIA's mood, then still moods. `eyes-warnings`: failed and declined summaries keeping their icons. `eyes-reduced`: the still frames Reduce Motion holds. `eyes-thought`: a finished thought row settled on the brain.
  * `activity-vision` (CV-49): the vision offer under a tool step. `many-scrolled-up` (CV-09): the many-messages list with the jump button showing.
  */
 export const LIVE_SCENES = [
@@ -51,6 +54,12 @@ export const LIVE_SCENES = [
     'activity-filter',
     'activity-variants',
     'activity-vision',
+    'eyes-live',
+    'eyes-settled',
+    'eyes-mood',
+    'eyes-warnings',
+    'eyes-reduced',
+    'eyes-thought',
     'activity-timeout',
     'many-scrolled-up',
     'reply-server-down',
@@ -126,6 +135,106 @@ const VISION: AgentStep[] = [step(1, { tool: 'analyze_image', narration: 'Readin
 const CUT_OFF_EVENTS = [{ type: 'tool_start', tool: 'sleep', detail: 'seconds: 60', narration: 'Waiting' }] as StreamEvent[];
 const ENDED_AFTER_MS = 13_000;
 
+const EYES_GLYPH_LIST = ['brain', 'question', 'heart', 'exclaim', 'star', 'sun', 'note', 'tear', 'bolt', 'cloud', 'sprout', 'moon', 'check'] as const;
+const SETTLED = (): AgentStep[] => [
+    step(1, { type: 'thinking', label: 'Thinking', detail: 'I should read the file first.', timestamp: 1000 }),
+    step(2, { tool: 'read_file', narration: 'Reading forecast.csv', detail: 'path: forecast.csv', result: 'done', timestamp: 4000 }),
+    step(3, { type: 'thinking', label: 'Thinking', detail: 'Now I can answer.', timestamp: 6000 }),
+];
+const DECLINED: AgentStep[] = [
+    step(1, { tool: 'read_file', narration: 'Reading forecast.csv', result: 'done', timestamp: 1000 }),
+    step(2, { tool: 'write_file', narration: 'Saving the summary', declined: true, success: false, timestamp: 2000 }),
+];
+const FAILED: AgentStep[] = [
+    step(1, { tool: 'read_file', narration: 'Reading forecast.csv', result: 'done', timestamp: 1000 }),
+    step(2, { type: 'error', label: 'The model stopped', detail: 'The model server closed the connection.', success: false, timestamp: 2000 }),
+];
+const RUNNING = (tool: string, narration: string): AgentStep[] => [step(1, { tool, narration, active: true, success: undefined, timestamp: Date.now() - 12_000 })];
+const LIVE_EVENTS = (message: string) => [{ type: 'status', message }] as StreamEvent[];
+
+function EyesScene({ state }: { state: 'eyes-live' | 'eyes-settled' | 'eyes-mood' | 'eyes-warnings' | 'eyes-reduced' | 'eyes-thought' }) {
+    const live: Tail = { ...TAIL, live: true };
+    const caption = (text: string) => <Text role="caption" tone="muted">{text}</Text>;
+    if (state === 'eyes-live') {
+        return (
+            <Stack gap="md">
+                {caption('Thinking line')}
+                <TurnTail tail={live} line={null} onTryAgain={noop} onContinue={noop} />
+                {caption('Thinking line, reading')}
+                <TurnTail tail={{ ...live, events: LIVE_EVENTS('Reading your request') }} line="Reading your request" onTryAgain={noop} onContinue={noop} />
+                {caption('Thinking line, waiting on you')}
+                <TurnTail tail={live} line="Waiting for you" awaitingUser onTryAgain={noop} onContinue={noop} />
+                <Divider />
+                {caption('Live thought')}
+                <ActivityTimeline steps={THINKING_LIVE()} running />
+                <Divider />
+                {caption('Running tool row')}
+                <ActivityTimeline steps={RUNNING('search_files', 'Searching the reports folder')} running />
+                <Divider />
+                {caption('Running tool row, waiting on you')}
+                <ActivityTimeline steps={RUNNING('write_file', 'Saving the summary')} running awaitingUser />
+            </Stack>
+        );
+    }
+    if (state === 'eyes-settled') {
+        return (
+            <Stack gap="md">
+                {EYES_GLYPH_LIST.map((glyph) => (
+                    <Stack key={glyph} gap="xs" testID={`eyes-settled-${glyph}`}>
+                        {caption(glyph)}
+                        <ActivityTimeline steps={SETTLED()} finalGlyph={glyph} />
+                    </Stack>
+                ))}
+            </Stack>
+        );
+    }
+    if (state === 'eyes-thought') {
+        return (
+            <Stack gap="md">
+                {caption('A finished thought settles on the brain')}
+                <ActivityTimeline steps={[step(1, { type: 'thinking', label: 'Thinking', detail: 'The file is small enough to read whole.', timestamp: 1000 })]} />
+            </Stack>
+        );
+    }
+    if (state === 'eyes-warnings') {
+        return (
+            <Stack gap="md">
+                {caption('Declined')}
+                <ActivityTimeline steps={DECLINED} finalGlyph="sun" />
+                <Divider />
+                {caption('Failed')}
+                <ActivityTimeline steps={FAILED} finalGlyph="sun" />
+            </Stack>
+        );
+    }
+    if (state === 'eyes-mood') {
+        return (
+            <Stack gap="md">
+                {caption('A reply with no steps plays her mood, then folds away')}
+                <MoodEyes mood="happy" />
+                <Text role="body">Hello! Happy to help with the Q3 reports.</Text>
+                <Divider />
+                {caption('Moods, resting')}
+                <Row gap="md" wrap>
+                    {(['happy', 'worried', 'apologetic', 'curious', 'excited', 'sad'] as const).map((m) => (
+                        <GaiaEyes key={m} state={m} still />
+                    ))}
+                </Row>
+            </Stack>
+        );
+    }
+    return (
+        <Stack gap="md">
+            {caption('Reduce Motion holds each state on its still frame')}
+            <Row gap="md" wrap>
+                {(['think', 'read', 'tool', 'wait', 'happy', 'brain', 'question', 'heart'] as const).map((s) => (
+                    <GaiaEyes key={s} state={s} still />
+                ))}
+            </Row>
+        </Stack>
+    );
+}
+
 const SPEAK_ID = 'dev:1';
 const SERVER_DOWN = `HTTPConnectionPool(host='localhost', port=13305): Max retries exceeded with url: /api/v1/audio/speech (Caused by NewConnectionError('<urllib3.connection.HTTPConnection object at 0x1068>: Failed to establish a new connection: [Errno 61] Connection refused'))\nSet LEMONADE_BASE_URL to a running Lemonade server.`;
 
@@ -153,6 +262,7 @@ function Body({ state }: { state: LiveScene }) {
     const [endedAt] = useState(() => Date.now() + ENDED_AFTER_MS);
     const [cutEvents] = useState(() => CUT_OFF_EVENTS.map((e) => stampArrival({ ...e }, endedAt - ENDED_AFTER_MS)));
     if (state === 'read-aloud-error' || state === 'read-aloud-loading') return <ReadAloudScene state={state} />;
+    if (state.startsWith('eyes-')) return <EyesScene state={state as Parameters<typeof EyesScene>[0]['state']} />;
     if (state === 'step-error') {
         const cut: Tail = { ...TAIL, events: cutEvents };
         return (

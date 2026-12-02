@@ -6,6 +6,7 @@ const moduleNameMapper = {
     '^@webui/(.*)$': '<rootDir>/../webui/src/$1',
     // The same two aliases as metro.config.js.
     '^#default-font/(.*)$': '<rootDir>/node_modules/@mathjax/mathjax-tex-font/cjs/$1',
+    '^.*/assets/gaia-eyes\\.png$': '<rootDir>/src/test-support/eyesSheet.js',
     '^micromark-extension-math$': '<rootDir>/node_modules/micromark-extension-math/lib/syntax.js',
 };
 
