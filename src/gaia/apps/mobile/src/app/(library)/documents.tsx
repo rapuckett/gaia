@@ -4,9 +4,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { DocumentsScreen } from '@/features/documents';
+import { DOCUMENTS_FOCUS_KEYS } from '@/features/nav/focusKeys';
+import { useRefetchOnFocus } from '@/features/nav/useRefetchOnFocus';
 
 export default function Documents() {
     const router = useRouter();
+    useRefetchOnFocus(DOCUMENTS_FOCUS_KEYS);
     const { chat } = useLocalSearchParams<{ chat?: string }>();
     return (
         <DocumentsScreen

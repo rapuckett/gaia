@@ -42,6 +42,7 @@ jest.mock('@/features/documents', () => ({
         );
     },
 }));
+jest.mock('@/features/nav/useRefetchOnFocus', () => ({ useRefetchOnFocus: () => undefined }));
 jest.mock('@/features/chat/sendToOpenChat', () => ({ sendToOpenChat: () => true }));
 
 function Home() {

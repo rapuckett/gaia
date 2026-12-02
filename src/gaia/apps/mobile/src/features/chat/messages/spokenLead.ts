@@ -8,3 +8,8 @@ export function withoutSpokenTags(content: string): string {
     const { lead, body } = leadLine(content);
     return lead ? `${lead}\n\n${body}`.trim() : body;
 }
+
+/** The spoken summary and the detail apart, so the lead can be shown as plain text above the Markdown answer. */
+export function splitSpokenLead(content: string): { lead: string; body: string } {
+    return leadLine(content);
+}
