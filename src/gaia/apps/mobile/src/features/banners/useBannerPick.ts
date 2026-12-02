@@ -5,7 +5,7 @@ import { useActiveModel, useLocalModels, useGoalStoreError, useQueryFailure, use
 import { useT } from '@/i18n/useT';
 import { hasTailnetRoute, useActiveConnection } from '@/features/pairing/routes';
 import { usePickLoadStore } from '@/state/pickLoad';
-import { modelLabel } from '@/features/composer/ModelMenu';
+import { modelLabel } from '@/features/composer/RunModeMenu';
 import { sameModelId } from '@webui/utils/modelList.core';
 
 import { pickBanner, type Banner } from './pickBanner';

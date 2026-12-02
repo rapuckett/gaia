@@ -1,0 +1,87 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { useEffect, useState } from 'react';
+
+import { isolate } from '@webui/i18n/registry';
+
+import type { RunModeId } from '@/api/client.types';
+import { useActiveModel, useSelectModel } from '@/data';
+import { useT } from '@/i18n/useT';
+import { CircleHelp, Cloud, Cpu, Download, TriangleAlert } from '@/ui/icons';
+
+import { ControlChip } from './ControlChip';
+import { RunModeMenu, type QueuedPick, type SwitchNotice } from './RunModeMenu';
+
+/** Where the next message runs, Local or Cloud; tap to switch mode or pick a mode's model. */
+export function RunModeChip({ turnRunning = false, initialOpen = false, initialExpanded, initialInfoRow, forceSwitching, initialSwitchError, initialQueued, initialPick }: {
+    turnRunning?: boolean;
+    initialOpen?: boolean;
+    initialExpanded?: RunModeId[];
+    initialInfoRow?: string;
+    forceSwitching?: string;
+    initialSwitchError?: string;
+    initialQueued?: QueuedPick;
+    /** Developer gallery: picks this mode once the menu has loaded. */
+    initialPick?: RunModeId;
+}) {
+    const t = useT();
+    const [open, setOpen] = useState(initialOpen);
+    // A mode or model picked while a reply runs is used from the next message.
+    const [queued, setQueued] = useState<QueuedPick | null>(initialQueued ?? null);
+    const [switchError, setSwitchError] = useState<SwitchNotice | null>(initialSwitchError ? { message: initialSwitchError } : null);
+    const [pickAfterDownload, setPickAfterDownload] = useState<string | null>(null);
+    const active = useActiveModel().data;
+    const { mutate } = useSelectModel();
+    useEffect(() => {
+        if (turnRunning || !queued) return;
+        mutate(queued.model, { onSettled: () => setQueued(null) });
+    }, [turnRunning, queued, mutate]);
+
+    const mode: RunModeId | null = active?.model ? (active.remote ? 'cloud' : 'local') : null;
+    const label = mode ? t(`runMode.${mode}`) : t('runMode.unknown');
+    const name = active?.display_name || active?.model || t.bare('runMode.noModel');
+    // A queued switch to the other mode is named by the mode; within a mode, by the model.
+    const next = queued ? `${queued.mode !== mode ? t.bare(`runMode.${queued.mode}`) : isolate(queued.name, 'ltr')} ${t.bare('modelChip.next')}` : null;
+    const notDownloaded = active?.downloaded === false;
+    const hint = switchError
+        ? switchError.message
+        : active?.config_error
+          ? active.config_error
+          : notDownloaded
+            ? t('modelChip.notDownloadedTitle', { name })
+            : !mode
+              ? t('modelStatus.unknownPlace')
+              : `${isolate(name, 'ltr')} · ${active?.remote ? t('modelStatus.runsRemote', { name: active.provider_name || active.provider }) : t('modelStatus.runsHere')}`;
+    return (
+        <>
+            <ControlChip
+                label={label}
+                place={next}
+                icon={switchError ? TriangleAlert : notDownloaded ? Download : mode === 'cloud' ? Cloud : mode ? Cpu : CircleHelp}
+                warning={notDownloaded || !!switchError}
+                accessibilityHint={queued ? undefined : hint}
+                menu
+                chip="model"
+                onPress={() => setOpen(true)}
+                accessibilityLabel={queued ? `${label}. ${t('modelChip.queuedTitle', { model: isolate(queued.name, 'ltr') })}` : label}
+                testID="run-mode-chip"
+            />
+            <RunModeMenu
+                open={open}
+                onClose={() => setOpen(false)}
+                turnRunning={turnRunning}
+                queued={queued}
+                onQueue={setQueued}
+                initialExpanded={initialExpanded}
+                initialInfoRow={initialInfoRow}
+                forceSwitching={forceSwitching}
+                initialPick={initialPick}
+                pickAfterDownload={pickAfterDownload}
+                onPickAfterDownload={setPickAfterDownload}
+                switchError={switchError}
+                onSwitchError={(message, detail) => setSwitchError(message ? { message, detail } : null)}
+            />
+        </>
+    );
+}
