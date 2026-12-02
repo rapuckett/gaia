@@ -108,6 +108,11 @@ def test_websockets_need_the_token_too(app):
     assert refused.value.code == 1008
     with _client(app).websocket_connect("/api/voice/session"):
         pass
+    # The browser's way: the sign-in cookie rides along on a same-origin socket.
+    browser = _client(app, token=False)
+    browser.cookies.set(api_token.COOKIE_NAME, app.state.ui_api_token)
+    with browser.websocket_connect("/api/voice/session"):
+        pass
 
 
 def test_health_is_exempt_and_reveals_nothing(app):
