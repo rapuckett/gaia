@@ -53,6 +53,12 @@ describeNative('GoalsPane', () => {
         await waitFor(() => expect(client.goalCalls[1]).toEqual({ action: 'delete', id: 'g4' }));
     });
 
+    it('puts a failed goal back in the queue with Try again, without opening it', async () => {
+        const client = await mount({ goals: SAMPLE_GOALS });
+        fireEvent.press(await screen.findByTestId('goal-retry-g5'));
+        await waitFor(() => expect(client.goalCalls).toEqual([{ action: 'retry', id: 'g5' }]));
+    });
+
     it('shows the four counts as one row of pills, keeping a zero', async () => {
         await mount({ goals: SAMPLE_GOALS.filter((g) => g.status !== 'failed') });
         await waitFor(() => expect(screen.getByTestId('goals-stat-queued')).toHaveAccessibleName('queued: 1'));

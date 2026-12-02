@@ -3,17 +3,21 @@
 
 import { formatSize } from '@webui/components/setup/format';
 import { keepTogether, type MessageKey } from '@webui/i18n/registry';
-import type { SetupCatalogEntry, SetupRunStatus, SetupTest } from '@webui/types';
+import type { AgentProblem, SetupCatalogEntry, SetupRunStatus, SetupTest } from '@webui/types';
 
 import type { Translate } from '@/i18n/useT';
 
 type Job = SetupTest['job'];
+
+/** The real chat ran on gaiacpp, and that agent, not the model, failed it. */
+export const onNative = (r: SetupTest) => r.job === 'agent' && r.agent === 'gaiacpp';
 
 const JOB_ORDER: Job[] = ['server', 'chat', 'vision', 'embedding', 'speech', 'voice', 'image_creation', 'agent'];
 const OPTIONAL_ROLES = ['speech', 'voice', 'image_creation'];
 
 const WHY: Record<string, MessageKey> = {
     memory: 'setup.test.why.memory',
+    memory_in_use: 'setup.test.why.memoryInUse',
     broken: 'setup.test.why.broken',
     stuck: 'setup.test.why.stuck',
     missing: 'setup.test.why.missing',
@@ -53,6 +57,10 @@ export interface TestView {
     modelAtFault: boolean;
     /** Models whose file didn't load, when this PC's server is GAIA's to delete from. */
     broken: string[];
+    /** The model passed its own tests and the chat failed on gaiacpp: the way on is the other agent. */
+    nativeFailed: boolean;
+    /** gaiacpp is missing or damaged: download it again or use Full-featured. */
+    recovery: AgentProblem | null;
 }
 
 export function testView(run: SetupRunStatus, catalog: SetupCatalogEntry[], canRedownload: boolean): TestView {
@@ -66,13 +74,19 @@ export function testView(run: SetupRunStatus, catalog: SetupCatalogEntry[], canR
         (r) => r.state === 'failed' && !catalog.find((e) => e.id === r.subject)?.roles.some((role) => OPTIONAL_ROLES.includes(role)),
     );
     const stopped = run.state === 'failed' || run.state === 'cancelled';
+    const nativeFailed = stopped && run.state === 'failed' && required.some(onNative);
+    const recovery = nativeFailed ? (required.find((r) => onNative(r) && r.agent_problem)?.agent_problem ?? null) : null;
     const lead: MessageKey | null = !stopped
         ? null
         : run.state === 'cancelled'
           ? 'setup.test.cancelled'
-          : required.some((r) => r.kind === 'memory')
-            ? 'setup.test.failedMemory'
-            : 'setup.test.failedHelp';
+          : nativeFailed
+            ? 'setup.test.failedNative'
+            : required.some((r) => r.kind === 'memory_in_use')
+              ? 'setup.test.failedMemoryInUse'
+              : required.some((r) => r.kind === 'memory')
+                ? 'setup.test.failedMemory'
+                : 'setup.test.failedHelp';
     return {
         rows,
         waiting,
@@ -83,7 +97,9 @@ export function testView(run: SetupRunStatus, catalog: SetupCatalogEntry[], canR
         agentNotInstalled: stopped && run.components?.agent === 'failed',
         startingJob: run.state === 'verifying' && !rows.some((r) => r.state === 'running') ? waiting[0] : undefined,
         lead,
-        modelAtFault: required.some((r) => r.subject && r.kind !== 'missing'),
+        modelAtFault: required.some((r) => r.subject && r.kind !== 'missing' && !onNative(r)),
+        nativeFailed,
+        recovery,
         broken: canRedownload
             ? [...new Set(required.filter((r) => r.kind === 'broken' && r.subject).map((r) => r.subject as string))]
             : [],

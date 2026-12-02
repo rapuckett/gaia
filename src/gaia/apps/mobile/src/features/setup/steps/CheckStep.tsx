@@ -19,7 +19,7 @@ import {
 } from '@/data';
 import { describeDetail, describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Card, Disclosure, Icon, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
-import { Check, Clock, ShieldQuestion, X } from '@/ui/icons';
+import { Check, Clock, Minus, ShieldQuestion, X } from '@/ui/icons';
 
 import { SetupFooter } from '../SetupFooter';
 import type { SetupStepContext } from '../SetupScreen';
@@ -29,8 +29,8 @@ import { usePlanScreenRequest } from './planScreenRequest';
 import { offerSettled, offerState } from './offerState';
 import { checkLede, checkRows, type CheckRow, type CheckRowState } from './checkRows';
 
-const ROW_ICON = { done: Check, failed: X, question: ShieldQuestion, waiting: Clock } as const;
-const ROW_TONE = { done: 'success', failed: 'danger', question: 'accent', waiting: 'muted', active: 'secondary' } as const;
+const ROW_ICON = { done: Check, failed: X, question: ShieldQuestion, waiting: Clock, unchecked: Minus } as const;
+const ROW_TONE = { done: 'success', failed: 'danger', question: 'accent', waiting: 'muted', active: 'secondary', unchecked: 'muted' } as const;
 
 function RowMark({ state }: { state: CheckRowState }) {
     return state === 'active' ? <Spinner /> : <Icon icon={ROW_ICON[state]} size="sm" tone={ROW_TONE[state]} />;
@@ -45,7 +45,7 @@ function RowList({ rows }: { rows: CheckRow[] }) {
                     <RowMark state={r.state} />
                     <Stack flex={1} gap="xs">
                         <Text weight="medium">{t(r.label)}</Text>
-                        {r.value ? <Ltr>{r.value}</Ltr> : null}
+                        {r.value ? r.state === 'unchecked' ? <Text role="label" tone="muted">{r.value}</Text> : <Ltr>{r.value}</Ltr> : null}
                         {r.detail ? (
                             <Text role="caption" tone="muted" dir="ltr" align="ltr" testID={`check-detail-${r.id}`}>
                                 {r.detail}

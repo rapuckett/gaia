@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { isolate } from '@webui/i18n/registry';
+import { tEn } from '@webui/i18n/translator';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Share, View } from 'react-native';
@@ -15,6 +16,7 @@ import { queryKeys } from '@/data/queries';
 import { describeHttpFailure, technicalDetail, useT, type Translate } from '@/i18n/useT';
 import { Badge, Button, Disclosure, Divider, Ltr, Notice, Row, Sheet, Stack, Switch, TextField, Text } from '@/ui';
 
+import { SkillDescription } from './SkillDescription';
 import { useConfirmSheet } from '../setup/sheets/ConfirmSheet';
 import { ChipButton } from '../schedules/ChipButton';
 
@@ -25,6 +27,15 @@ export interface SkillsAddSeed {
     add?: boolean;
     /** Presses Add with the code opt-in on, so the confirm sheet opens. */
     confirm?: boolean;
+}
+
+/** A link with nothing behind it names the pasted link in the app's language; other failures as the PC sent them. */
+function linkFailure(err: unknown, t: Translate): { text: string; detail?: string } {
+    if (err instanceof GaiaApiError && err.body?.reason === 'link_not_found' && typeof err.body.link === 'string') {
+        const link = err.body.link;
+        if (tEn('settings.skills.link.notFound', { link }) === err.detail) return { text: t('settings.skills.link.notFound', { link: isolate(link, 'ltr') }) };
+    }
+    return describeHttpFailure(err, t);
 }
 
 /** Ready to add: readable, not blocked, new or an update, and code only when allowed. */
@@ -89,7 +100,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
             setPicked(new Set(p.skills.filter((s) => addable(s, withCode)).map((s) => s.name)));
             return p;
         } catch (err) {
-            setError(describeHttpFailure(err, t));
+            setError(linkFailure(err, t));
             return null;
         } finally {
             setBusy(false);
@@ -108,7 +119,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
             if (r.added.length) await queryClient.invalidateQueries({ queryKey: queryKeys.skills });
         } catch (err) {
             if (err instanceof GaiaApiError && err.status === 403) setDenied(true);
-            else setError(describeHttpFailure(err, t));
+            else setError(linkFailure(err, t));
         } finally {
             setAdding(false);
         }
@@ -350,7 +361,7 @@ function PreviewRow({
                     {s.has_code ? <Badge label={t('settings.skills.link.tagCode')} /> : null}
                     {s.verdict === 'REVIEW' ? <Badge label={t('settings.skills.link.tagReview')} tone="warning" /> : null}
                 </Row>
-                {s.description ? <Text role="label" tone="secondary">{s.description}</Text> : null}
+                {s.description ? <SkillDescription text={s.description} /> : null}
                 {!refused ? (
                     <Switch
                         value={can && picked}

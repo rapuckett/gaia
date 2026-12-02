@@ -21,6 +21,8 @@ export interface ScreenProps {
     scroll?: boolean;
     /** The scrolling body, for a screen that scrolls a child into view. */
     scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
+    /** The scrolling body's testID, so a dev shot can scroll it. */
+    scrollTestID?: string;
     /** With `scroll`: pulling the body down calls it; `refreshing` shows the spinner. */
     onRefresh?: () => void;
     refreshing?: boolean;
@@ -48,6 +50,7 @@ export function Screen({
     keyboard = 'none',
     scroll,
     scrollRef,
+    scrollTestID,
     onRefresh,
     refreshing = false,
     header,
@@ -93,6 +96,7 @@ export function Screen({
         avoid ? (
             <KeyboardAwareScrollView
                 ref={scrollRef as never}
+                testID={scrollTestID}
                 style={{ flex: 1 }}
                 contentContainerStyle={{ flexGrow: 1 }}
                 keyboardShouldPersistTaps="handled"
@@ -105,6 +109,7 @@ export function Screen({
         ) : (
             <ScrollView
                 ref={scrollRef}
+                testID={scrollTestID}
                 style={{ flex: 1 }}
                 contentContainerStyle={{ flexGrow: 1 }}
                 keyboardShouldPersistTaps="handled"
