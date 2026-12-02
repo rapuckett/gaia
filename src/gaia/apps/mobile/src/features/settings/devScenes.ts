@@ -802,6 +802,11 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
         data: { harness: harnessIn('light'), harnessError: new GaiaApiError(409, 'GAIA is answering in a chat.', undefined, undefined, { status: 'features_chat_busy' }) },
     },
     'features-load-failed': { section: 'features', gpuMemory: GPU, data: { harness: new GaiaApiError(500, 'harness_modes.json is not valid JSON') } },
+    // SET-MEM-04: Memory is off under Features, so the switch is held and the notice links to Features.
+    'memory-off-in-features': {
+        section: 'memory', gpuMemory: GPU,
+        data: { harness: harnessIn('light'), memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER },
+    },
     // The read-aloud settings read fails with the PC's own text, kept on the detail line.
     'read-aloud-load-failed': { section: 'voice', gpuMemory: GPU, override: { getSpeechSettings: () => Promise.reject(new GaiaApiError(500, 'speech service is not running')) } },
 };
