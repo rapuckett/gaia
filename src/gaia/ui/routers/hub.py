@@ -34,17 +34,11 @@ from ..security import (
     require_pc_or_allowed_device,
 )
 from ..security import require_ui_header as _require_ui_header
+from .agents import _registry
 
 logger = get_logger(__name__)
 
 router = APIRouter(tags=["hub"])
-
-
-def _registry(request: Request):
-    registry = getattr(request.app.state, "agent_registry", None)
-    if registry is None:
-        raise HTTPException(status_code=503, detail="Agent registry not initialized")
-    return registry
 
 
 class InstallRequest(BaseModel):

@@ -12,7 +12,7 @@ The catalog is served by the Cloudflare R2 Worker (``workers/agent-hub/``, see
   with every published version + artifact (sha256, R2 path, size).
 
 This module fetches ``index.json`` with a short in-memory TTL cache, persists a
-copy to ``~/.gaia/catalog-cache.json`` so the UI still renders when offline,
+copy to ``catalog-cache.json`` in GAIA's home so the UI still renders when offline,
 and merges the remote catalog with the live :class:`AgentRegistry` to produce a
 unified per-agent view with a ``status`` of ``installed`` / ``available`` /
 ``update_available``.
@@ -41,7 +41,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from gaia.home import gaia_home
 from gaia.logger import get_logger
 
 logger = get_logger(__name__)
@@ -95,7 +94,9 @@ def get_hub_base_url() -> str:
 
 
 def default_cache_path() -> Path:
-    """Path of the on-disk offline catalog cache."""
+    """Path of the on-disk offline catalog cache, in GAIA's home."""
+    from gaia.home import gaia_home
+
     return gaia_home() / "catalog-cache.json"
 
 

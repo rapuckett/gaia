@@ -163,22 +163,38 @@ async def send_message(
             detail="A chat request is already in progress for this session. "
             "Please wait for it to finish.",
         )
+    # The transcript keeps the browser link; the agent gets the file's path,
+    # and any elements picked in the browser pane as one block of page data.
+    # Built before the lock is taken: a failure here must not leave it held.
+    agent_request = request.model_copy(
+        update={
+            "message": resolve_upload_links(
+                with_page_elements(request.message, request.page_elements)
+            ),
+            "page_elements": None,
+        }
+    )
+    picked = page_elements_json(request.page_elements or [])
+
     await session_lock.acquire()
 
     # Foreground local work takes precedence over autonomous background goals.
     # Resolve once so a settings change cannot disagree with the later queue check.
     takes_line = turn_takes_the_line(db, session, request.agent_type)
     if takes_line:
-        from gaia.ui.agent_loop import agent_loop
+        try:
+            from gaia.ui.agent_loop import agent_loop
 
-        agent_loop.yield_to_user()
+            agent_loop.yield_to_user()
+        except BaseException:
+            session_lock.release()
+            raise
 
     # A streamed turn takes its place in line inside the run, so leaving the
     # chat while it waits doesn't drop it. A non-streamed one is saved first,
     # so a long wait never loses it.
     holds_turn = False
     question_id = None
-    picked = page_elements_json(request.page_elements or [])
     if not request.stream:
         try:
             question_id = db.begin_turn(sid, request.message, picked)
@@ -208,17 +224,6 @@ async def send_message(
     # Resolve the patchable functions through gaia.ui.server so tests
     # that patch("gaia.ui.server._stream_chat_response") work correctly.
     srv = _server_mod()
-
-    # The transcript keeps the browser link; the agent gets the file's path,
-    # and any elements picked in the browser pane as one block of page data.
-    agent_request = request.model_copy(
-        update={
-            "message": resolve_upload_links(
-                with_page_elements(request.message, request.page_elements)
-            ),
-            "page_elements": None,
-        }
-    )
 
     try:
         if request.stream:
@@ -436,12 +441,11 @@ async def _answer_tool_prompt(request: ToolConfirmRequest):
     if handler.relay_confirmation_pending():
         return await _confirm_relayed_tool(handler, request, stale)
     always = request.always and request.approved
-    pending_tool, pending_args = None, {}
+    with handler._confirm_lock:
+        live_id = handler._confirm_id
+        pending_tool = handler._confirm_tool if always else None
+        pending_args = (handler._confirm_args or {}) if always else {}
     if always:
-        with handler._confirm_lock:
-            live_id = handler._confirm_id
-            pending_tool = handler._confirm_tool
-            pending_args = handler._confirm_args or {}
         # A late click must not grant whatever prompt replaced the one it answered.
         if request.confirm_id is not None and request.confirm_id != live_id:
             raise stale
@@ -458,6 +462,9 @@ async def _answer_tool_prompt(request: ToolConfirmRequest):
     )
     if not delivered:
         raise stale
+    run = run_manager.get(request.session_id)
+    if run is not None:
+        run.resolve_permission(request.confirm_id or live_id, approved=request.approved)
     granted = None
     if always:
         # Only now: a prompt that expired meanwhile must not leave a grant behind.
@@ -508,6 +515,9 @@ async def _confirm_relayed_tool(
         ) from exc
     if not delivered:
         raise stale
+    run = run_manager.get(request.session_id)
+    if run is not None:
+        run.resolve_permission(request.confirm_id, approved=request.approved)
     if request.approved and path_access:
         session_environment.note_approved_path(request.session_id, path_access)
     if always:

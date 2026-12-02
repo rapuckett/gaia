@@ -1,10 +1,11 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { AlertCircle, Clock, CornerDownRight, RotateCw, X } from 'lucide-react';
+import { AlertCircle, Clock, CornerDownRight, Image as ImageIcon, RotateCw, X } from 'lucide-react';
 import type { QueueError, QueuedMessage } from '../utils/messageQueue';
 import { isolate, type MessageKey } from '../i18n/registry';
 import { useT, type Translate } from '../i18n/useT';
+import { splitUploadedImages } from '../utils/messageImages';
 import './QueuedMessages.css';
 
 const STATE_LABEL: Record<'sending' | 'delivered' | 'queued', MessageKey> = {
@@ -56,6 +57,8 @@ export function QueuedMessages({ items, onRemove, onSteer, onRetry, replying = t
             {shown.map((item) => {
                 const detail = item.state === 'failed' ? errorDetail(item.error) : undefined;
                 const notSent = item.state === 'failed' ? notSentText(item.error, t) : undefined;
+                const { text, images } = splitUploadedImages(item.text);
+                const label = text || images.map((img) => img.name).join(', ');
                 return (
                 <li key={item.id} className={`queued-message is-${item.state}`}>
                     {item.state === 'failed'
@@ -63,7 +66,13 @@ export function QueuedMessages({ items, onRemove, onSteer, onRetry, replying = t
                         : item.state === 'queued'
                             ? <Clock size={12} aria-hidden="true" />
                             : <CornerDownRight size={12} aria-hidden="true" />}
-                    <span className="queued-message-text" dir="auto" title={item.text}>{item.text}</span>
+                    <span className="queued-message-text" dir="auto" title={label}>{text}</span>
+                    {images.map((img) => (
+                        <span key={img.src} className="queued-message-chip" title={img.name}>
+                            <ImageIcon size={11} aria-hidden="true" />
+                            <span className="queued-message-chip-name" dir="auto">{img.name}</span>
+                        </span>
+                    ))}
                     <span className="queued-message-state" title={notSent ? [notSent, detail && isolate(detail, 'ltr')].filter(Boolean).join('\n') : undefined}>
                         {item.state === 'failed'
                             ? <>{notSent}{detail && <bdi dir="ltr" className="queued-message-detail">{detail}</bdi>}</>
@@ -76,7 +85,7 @@ export function QueuedMessages({ items, onRemove, onSteer, onRetry, replying = t
                             type="button"
                             className="queued-message-steer"
                             onClick={() => onRetry(item.id)}
-                            aria-label={t('queue.sendAgainAria', { text: item.text })}
+                            aria-label={t('queue.sendAgainAria', { text: label })}
                         >
                             <RotateCw size={11} aria-hidden="true" /> {t('queue.sendAgain')}
                         </button>
@@ -96,7 +105,7 @@ export function QueuedMessages({ items, onRemove, onSteer, onRetry, replying = t
                             type="button"
                             className="queued-message-remove"
                             onClick={() => onRemove(item.id)}
-                            aria-label={t('queue.removeAria', { text: item.text })}
+                            aria-label={t('queue.removeAria', { text: label })}
                             title={t('queue.remove')}
                         >
                             <X size={12} />

@@ -6,6 +6,7 @@
 import { isolate, type MessageKey } from '../i18n/registry';
 import { tEn, type Translate } from '../i18n/translator';
 import { failureHint } from './documentLibrary.core';
+import { DOCUMENTS_OFF } from './requestErrors.core';
 import { serverFailureText, serverNotAddedText } from './documentFailure';
 import { AUDIO_EXTENSIONS, VIDEO_EXTENSIONS } from './mediaFiles';
 
@@ -17,7 +18,8 @@ export interface FileTypeCategory {
     /** What a person reads: the category's title and `message`, translated. */
     titleKey: MessageKey;
     detailKey: MessageKey;
-    featureTitle: string;
+    /** Null when the file already works another way, so there is nothing to request. */
+    featureTitle: string | null;
 }
 
 const UNSUPPORTED_FILE_CATEGORIES: FileTypeCategory[] = [
@@ -35,7 +37,7 @@ const UNSUPPORTED_FILE_CATEGORIES: FileTypeCategory[] = [
         detailKey: 'docs.unsupported.videoDetail',
         extensions: VIDEO_EXTENSIONS,
         message: tEn('docs.unsupported.videoDetail'),
-        featureTitle: 'Support video files in the document library', // english: GitHub issue title, filed in English
+        featureTitle: null,
     },
     {
         label: 'Audio', // english: category id, never shown
@@ -43,7 +45,7 @@ const UNSUPPORTED_FILE_CATEGORIES: FileTypeCategory[] = [
         detailKey: 'docs.unsupported.audioDetail',
         extensions: AUDIO_EXTENSIONS,
         message: tEn('docs.unsupported.audioDetail'),
-        featureTitle: 'Support audio files in the document library', // english: GitHub issue title, filed in English
+        featureTitle: null,
     },
     {
         label: 'Archive', // english: category id, never shown
@@ -105,7 +107,7 @@ export function getUnsupportedCategory(extension: string): FileTypeCategory | nu
 export const SUPPORTED_EXTENSIONS = new Set([
     '.pdf', '.pptx', '.docx', '.epub',
     '.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif', '.tif', '.tiff',
-    '.txt', '.md', '.mdx', '.markdown', '.rst', '.csv', '.json', '.xlsx',
+    '.txt', '.md', '.mdx', '.markdown', '.rst', '.csv', '.tsv', '.json', '.xlsx',
     '.html', '.htm', '.xml', '.svg',
     '.yaml', '.yml', '.py', '.js', '.ts', '.java', '.c', '.cpp',
     '.h', '.rs', '.go', '.rb', '.sh', '.bat', '.ps1', '.log',
@@ -174,6 +176,10 @@ export function describeUploadError(t: Translate, { filename, error, status, kin
         error.toLowerCase().includes('connect');
     const permanentHint = failureHint(t, kind);
 
+    if (kind === DOCUMENTS_OFF) {
+        // The sentence already says where to turn it back on.
+        return { title: t('docs.offInFeatures'), detail: '', icon: 'warning', report: null };
+    }
     // A wrong path, a file outside the readable folders or a damaged file is the user's to fix, not a bug to report.
     if (permanentHint) {
         return { title: t('docs.cantReadFile', { name: filename }), detail: permanentHint, icon: 'warning', report: null };
@@ -202,7 +208,7 @@ export function describeUploadError(t: Translate, { filename, error, status, kin
             title: t(category.titleKey),
             detail: t(category.detailKey),
             icon: 'warning',
-            report: { kind: 'feature', title: category.featureTitle },
+            report: category.featureTitle ? { kind: 'feature', title: category.featureTitle } : null,
         };
     }
     if (isFileTypeError && !ext) {

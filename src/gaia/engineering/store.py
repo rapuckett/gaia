@@ -16,7 +16,7 @@ from typing import Callable
 
 from gaia.engineering.repository import repository_lock
 from gaia.home import gaia_home
-from gaia.utils.owner_only import lock_down_windows_acl
+from gaia.utils.win_acl import AclMessages, lock_down_to_current_user
 
 BACKENDS = frozenset({"claude", "codex"})
 MAX_CONTEXT_BYTES = 128 * 1024
@@ -39,8 +39,43 @@ def private_directory(path: Path) -> Path:
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
     path.chmod(0o700)
     if os.name == "nt":
-        lock_down_windows_acl(path)
+        _lock_down_windows_acl(path)
     return path
+
+
+_ENGINEERING_ACL_MESSAGES = AclMessages(
+    missing_pywin32=(
+        "cannot lock down {path} to the current user: pywin32 is not "
+        "installed. There is no fallback — an engineering directory "
+        "without an owner-only ACL is readable by other local accounts "
+        "on NTFS. Run `pip install pywin32` (it ships as a core "
+        "amd-gaia dependency on Windows). See issue #2250."
+    ),
+    null_dacl=(
+        "{path} has no DACL after lockdown (a null DACL grants "
+        "everyone access on Windows) — refusing to use an "
+        "unprotected engineering directory."
+    ),
+    foreign_sid=(
+        "{path} DACL still grants access to a SID other than "
+        "the current user after lockdown — refusing to use an "
+        "engineering directory other local users could read."
+    ),
+    api_failure=(
+        "could not lock down {path} to the current user via a Windows ACL: {error}"
+    ),
+)
+
+
+def _lock_down_windows_acl(path: Path) -> None:
+    """Restrict *path*'s DACL to the current user only — ``chmod 0700`` above
+    is a no-op on NTFS (#2250). A shared snapshot or grant left world-readable
+    on a shared Windows box is exactly what this store exists to prevent, so a
+    failure raises :class:`RuntimeError` rather than being swallowed.
+    """
+    lock_down_to_current_user(
+        path, error_cls=RuntimeError, messages=_ENGINEERING_ACL_MESSAGES
+    )
 
 
 def atomic_json(path: Path, value: dict) -> None:

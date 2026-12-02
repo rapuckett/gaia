@@ -156,8 +156,9 @@ export interface AboutYouItem {
     category: string;
     content: string;
     domain: string | null;
-    source: string;
-    context: string;
+    /** Null from a store that doesn't record it. */
+    source: string | null;
+    context: string | null;
     entity: string | null;
     sensitive: boolean;
     created_at: string;

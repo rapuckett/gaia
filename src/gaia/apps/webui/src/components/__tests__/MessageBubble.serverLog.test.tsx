@@ -42,7 +42,21 @@ describe('the model server log on a failed turn', () => {
         expect(screen.queryByRole('button', { name: 'Model server log' })).toBeNull();
     });
 
-    it('is offered under a failure answer the server flagged, whatever its opening says', () => {
+    it("follows the turn's own model, not the one picked since", () => {
+        place.mockReturnValue({ remote: false, label: 'Local', description: null });
+        const where = { provider: 'fireworks', provider_name: 'Fireworks AI', name: 'deepseek-v4p1-flash' };
+        const ranInCloud = { cost: { kind: 'no_reply' }, model: { ...where, remote: true } };
+        const { unmount } = render(<MessageBubble message={{ ...failed, turnSummary: ranInCloud }} />);
+        expect(screen.queryByRole('button', { name: 'Model server log' })).toBeNull();
+        unmount();
+
+        place.mockReturnValue({ remote: true, label: 'Cloud', description: null });
+        const ranLocally = { cost: { kind: 'no_reply' }, model: { ...where, remote: false } };
+        render(<MessageBubble message={{ ...failed, turnSummary: ranLocally }} />);
+        expect(screen.getByRole('button', { name: 'Model server log' })).toBeInTheDocument();
+    });
+
+    it('is offered under the answer an agent saves when the model call failed', () => {
         place.mockReturnValue({ remote: false, label: 'Local', description: null });
         // A headline the agent chose, so nothing in the text says it failed.
         const content = "GAIA's AI engine couldn't start, so this request is unfinished. Lemond exited.\n\nNothing had run yet.";

@@ -7,6 +7,8 @@ import { Loader2, X } from 'lucide-react';
 import * as api from '../services/api';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { useT, type Translate } from '../i18n/useT';
+import type { MessageKey } from '../i18n/types';
 import type { FileDiff, TurnChanges } from '../types/changes';
 import { requestErrorParam } from '../utils/requestErrors';
 import { isolate, type MessageKey, type Param } from '../i18n/registry';

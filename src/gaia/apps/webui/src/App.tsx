@@ -22,11 +22,14 @@ import { UpdateIndicator } from './components/UpdateIndicator';
 import { DownloadChip } from './components/setup/DownloadChip';
 import { NotificationCenter } from './components/NotificationCenter';
 import { FlagshipAgentNotice } from './components/FlagshipAgentNotice';
+import { HarnessNotice } from './components/HarnessNotice';
 import { BrowserPane } from './components/browser-pane/BrowserPane';
+import { ArtifactPane } from './components/artifact-pane/ArtifactPane';
 import { browserPaneApi, useBrowserPaneStore } from './stores/browserPaneStore';
 import { useChatStore } from './stores/chatStore';
 import { useUiAuthStore } from './stores/uiAuthStore';
 import { useModelStore } from './stores/modelStore';
+import { restoreFailedText } from './utils/restoreNotice';
 import { useNotificationStore } from './stores/notificationStore';
 import { handleDeviceEvent, useDeviceStore } from './stores/deviceStore';
 import { useScheduleStore } from './stores/scheduleStore';
@@ -58,10 +61,12 @@ import { shouldShowStartupScreen } from './utils/startupGate';
 import { StartupFailed, StartupWaiting } from './components/StartupScreen';
 import { getT, useT } from './i18n/useT';
 import { LiveAnnouncer, useAnnounce } from './components/LiveAnnouncer';
+import { MOBILE_MAX_PX } from './utils/constants';
 import type { SetupCheck, StartCard } from './types';
 
 // Heavy, occasional screens load on first use.
 const MemoryDashboard = lazy(() => import('./components/MemoryDashboard').then((m) => ({ default: m.MemoryDashboard })));
+const UsageDashboard = lazy(() => import('./components/UsageDashboard').then((m) => ({ default: m.UsageDashboard })));
 const ScheduleManager = lazy(() => import('./components/ScheduleManager').then((m) => ({ default: m.ScheduleManager })));
 const DocumentLibrary = lazy(() => import('./components/DocumentLibrary').then((m) => ({ default: m.DocumentLibrary })));
 const FileBrowser = lazy(() => import('./components/FileBrowser').then((m) => ({ default: m.FileBrowser })));
@@ -152,6 +157,7 @@ function App() {
     const showDocLibrary = useChatStore((s) => s.showDocLibrary);
     const showFileBrowser = useChatStore((s) => s.showFileBrowser);
     const showMemoryDashboard = useChatStore((s) => s.showMemoryDashboard);
+    const showUsageDashboard = useChatStore((s) => s.showUsageDashboard);
     const showSchedules = useChatStore((s) => s.showSchedules);
     const sidebarOpen = useChatStore((s) => s.sidebarOpen);
     const sidebarCollapsed = useChatStore((s) => s.sidebarCollapsed);
@@ -202,6 +208,7 @@ function App() {
     // A task picked at the end of setup that needs the user to finish typing it.
     const [draftText, setDraftText] = useState('');
     const [newChatFocus, setNewChatFocus] = useState(0);
+    const [newChatAttachmentsReset, setNewChatAttachmentsReset] = useState(0);
     const [newChatSeed, setNewChatSeed] = useState(0);
     const [showMobileAccess, setShowMobileAccess] = useState(false);
     const [tunnelActive, setTunnelActive] = useState(false);
@@ -396,6 +403,7 @@ function App() {
             slowSince.current = null;
             setBackendSlow(false);
             setBackendError(null);
+            useChatStore.getState().setBackendStalled(false);
             setBackendConnected(false);
             setSystemStatus(null);
             return;
@@ -408,6 +416,7 @@ function App() {
             slowSince.current = null;
             setBackendSlow(false);
             setBackendError(getT()('banner.httpError', { status: outcome.httpStatus, message: outcome.message }));
+            useChatStore.getState().setBackendStalled(false);
             setBackendConnected(true);
             return;
         }
@@ -436,6 +445,7 @@ function App() {
         slowSince.current = null;
         setBackendSlow(false);
         setBackendError(null);
+        useChatStore.getState().setBackendStalled(false);
         setBackendConnected(true);
         // One slow health probe under load is not an outage.
         failCount.current = status.lemonade_running ? 0 : failCount.current + 1;
@@ -696,12 +706,15 @@ function App() {
         }
         if (outgoing && isAbandonedDraft(outgoing, useChatStore.getState())) void cleanupAbandonedDraft(outgoing);
         store.setShowMemoryDashboard(false);
+        store.setShowUsageDashboard(false);
         store.setShowSchedules(false);
         choseNewChatRef.current = true;
         setHeldForAgent(false);
         setCurrentSession(null);
         setMessages([]);
         setNewChatFocus((n) => n + 1);
+        // Clear NewChat local attachments without unmounting a healthy NewChat.
+        setNewChatAttachmentsReset((n) => n + 1);
     }, [setCurrentSession, setMessages]);
 
     // ── Desktop tray: its icon follows this window; its menu acts here ──
@@ -717,6 +730,7 @@ function App() {
     const openChatFromNotification = useCallback((id: string) => {
         const store = useChatStore.getState();
         store.setShowMemoryDashboard(false);
+        store.setShowUsageDashboard(false);
         store.setShowSchedules(false);
         setShowNotificationPanel(false);
         openChatFromTray(id);
@@ -806,7 +820,7 @@ function App() {
     // The sidebar is a drawer on narrow windows: closed on load and when a
     // window narrows, open again when it widens (collapse is separate there).
     useEffect(() => {
-        const mq = window.matchMedia?.('(max-width: 768px)');
+        const mq = window.matchMedia?.(`(max-width: ${MOBILE_MAX_PX}px)`);
         if (!mq) return;
         const sync = () => setSidebarOpen(!mq.matches);
         sync();
@@ -829,6 +843,9 @@ function App() {
             .catch((err) => log.system.debug('Mobile access unavailable', err));
     }, []);
 
+    const tunnelActiveRef = useRef(tunnelActive);
+    tunnelActiveRef.current = tunnelActive;
+
     const openMobileAccess = useCallback(() => {
         setShowMobileAccess(true);
         setTunnelError(null);
@@ -836,7 +853,9 @@ function App() {
     }, []);
 
     // The only path that starts the tunnel: the dialog's Start button (and Retry).
+    // Every outcome is announced, so the session panel's switch never sticks on "Starting…".
     const startMobileAccess = useCallback(async () => {
+        let active = tunnelActiveRef.current;
         setTunnelError(null);
         setTunnelStarting(true);
         try {
@@ -845,23 +864,35 @@ function App() {
             const notInstalled = status.reason === 'ngrok_not_installed';
             setTunnelSetup(notInstalled ? status.installCommands ?? [] : null);
             if (notInstalled) return;
-            if (status.error) setTunnelError(status.error);
-            else setTunnelActive(true);
+            if (status.error) {
+                log.system.error('Mobile access did not start', status.error);
+                setTunnelError(status.error);
+            } else {
+                setTunnelActive(true);
+                active = true;
+            }
         } catch (err) {
+            log.system.error('Could not start mobile access', err);
             setTunnelSetup(null);
             setTunnelError(err instanceof Error ? err.message : getT()('mobile.startFailed'));
         } finally {
             setTunnelStarting(false);
+            announceMobileAccess(active);
         }
     }, []);
 
     const stopMobileAccess = useCallback(async () => {
+        let active = tunnelActiveRef.current;
         try {
             await api.stopTunnel();
             setTunnelActive(false);
+            active = false;
             setShowMobileAccess(false);
         } catch (err) {
+            log.system.error('Could not stop mobile access', err);
             setTunnelError(err instanceof Error ? err.message : getT()('mobile.stopFailed'));
+        } finally {
+            announceMobileAccess(active);
         }
     }, []);
 
@@ -869,7 +900,7 @@ function App() {
     useMobileAccessRequests((on) => { if (on) openMobileAccess(); else void stopMobileAccess(); });
     useEffect(() => { announceMobileAccess(tunnelActive); }, [tunnelActive]);
 
-    const isMobile = useMediaQuery('(max-width: 768px)');
+    const isMobile = useMediaQuery(`(max-width: ${MOBILE_MAX_PX}px)`);
 
     // A transient status loss must not replace a UI that was already shown.
     const showStartup = shouldShowStartupScreen(
@@ -938,13 +969,15 @@ function App() {
     }
 
     // Beside a chat or a new chat, in the desktop app only.
-    const paneApi = !showMemoryDashboard && !showSchedules ? browserPaneApi() : undefined;
+    const paneApi = !showMemoryDashboard && !showUsageDashboard && !showSchedules ? browserPaneApi() : undefined;
     const main = showMemoryDashboard ? (
         <Suspense fallback={<Loading />}><MemoryDashboard /></Suspense>
+    ) : showUsageDashboard ? (
+        <Suspense fallback={<Loading />}><UsageDashboard /></Suspense>
     ) : currentSessionId ? (
         <ChatView key={currentSessionId} sessionId={currentSessionId} />
     ) : (
-        <NewChat key={`${newChatSeed}:${draftText}`} onSend={startChat} initialText={draftText} focusRequest={newChatFocus} agentMissing={flagshipMissing} agentRefused={heldForAgent} />
+        <NewChat key={`${newChatSeed}:${draftText}`} onSend={startChat} initialText={draftText} focusRequest={newChatFocus} clearAttachmentsRequest={newChatAttachmentsReset} agentMissing={flagshipMissing} agentRefused={heldForAgent} />
     );
 
     return (
@@ -1001,13 +1034,14 @@ function App() {
                 {/* Model downloads, here when the sidebar that usually shows them is closed or collapsed. */}
                 {(!sidebarOpen || sidebarCollapsed) && <DownloadChip placement="main" />}
                 {flagshipMissing && <FlagshipAgentNotice onInstalled={loadAgents} noBuild={noAgentBuild} />}
+                <HarnessNotice ready={setup.state === 'ready'} />
                 {/* A restore that worked is passing news: a toast, so the page doesn't shift twice. */}
                 {restoreNotice?.ok && (
                     <div className="toast app-restore-toast">{t('model.restore.done')}</div>
                 )}
                 {restoreNotice && !restoreNotice.ok && (
                     <div className="app-notice is-warning" role="status">
-                        <span>{restoreNotice.message}</span>
+                        <span>{restoreFailedText(t, restoreNotice)}</span>
                         <button type="button" className="link-btn" onClick={() => { dismissRestoreNotice(); openSettings('model'); }}>
                             {t('model.restore.pick')}
                         </button>
@@ -1018,13 +1052,14 @@ function App() {
                 )}
                 {/* Leaving the crashed area, or New chat again, clears the crash. */}
                 <ErrorBoundary
-                    resetKey={showMemoryDashboard ? 'memory' : (currentSessionId ?? `new-${newChatFocus}`)}
+                    resetKey={showMemoryDashboard ? 'memory' : showUsageDashboard ? 'usage' : (currentSessionId ?? `new-${newChatFocus}`)}
                     area="main"
                 >
                     {main}
                 </ErrorBoundary>
             </div>
             {paneApi && <BrowserPane api={paneApi} />}
+            {!showMemoryDashboard && !showSchedules && <ArtifactPane />}
 
             {showSchedules && <Suspense fallback={null}><ScheduleManager /></Suspense>}
             {showDocLibrary && <Suspense fallback={null}><DocumentLibrary /></Suspense>}

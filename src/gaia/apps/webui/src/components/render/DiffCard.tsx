@@ -2,16 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { UnsupportedCard } from './UnsupportedCard';
-import { DIFF_HUNK_GAP, diffBodyLines, isDiffPayload, diffTitle } from '../../utils/renderCards.core';
+import { DIFF_HUNK_GAP, diffBodyLines, isDiffPayload, diffTitle, lineClass } from '../../utils/renderCards.core';
 import { visibleName } from '../CalendarApproval';
-
-/** FIXED prefix -> class lookup — classes must never be derived from
- *  line content (content is untrusted). */
-function lineClass(line: string): string {
-    if (line.startsWith('+')) return 'render-diff__line render-diff__line--added';
-    if (line.startsWith('-')) return 'render-diff__line render-diff__line--removed';
-    return 'render-diff__line';
-}
 
 /** *path* with a break opportunity after each separator, so it wraps between folders. */
 function wrappablePath(path: string) {

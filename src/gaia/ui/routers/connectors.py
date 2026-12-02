@@ -54,6 +54,7 @@ import gaia.connectors.catalog  # noqa: F401  # pylint: disable=unused-import
 from gaia.connectors.accounts import list_accounts
 from gaia.connectors.activations import (
     ActivationsLedgerCorrupt,
+    effective_activations,
     list_agent_activations,
     load_activations,
 )
@@ -102,6 +103,7 @@ from gaia.connectors.handler import (
 )
 from gaia.connectors.mcp_server import (
     _read_mcp_servers_json,
+    custom_mcp_specs,
     is_mcp_server_configured,
 )
 from gaia.connectors.registry import REGISTRY
@@ -226,6 +228,29 @@ def _checked_agent_id(agent_id: str) -> str:
     return agent_id
 
 
+def _custom_spec(connector_id: str) -> Optional[ConnectorSpec]:
+    """The spec of a server the user added to ``mcp_servers.json``, if it is one."""
+    if connector_id in REGISTRY:
+        return None
+    try:
+        specs = custom_mcp_specs()
+    except ConnectorsError as e:
+        raise _raise_http_for(e) from e
+    return next((s for s in specs if s.id == connector_id), None)
+
+
+def _spec_for(connector_id: str) -> ConnectorSpec:
+    """Return the catalog spec, or a user-added MCP server's; 404 when neither."""
+    if connector_id in REGISTRY:
+        return REGISTRY.get(connector_id)
+    spec = _custom_spec(connector_id)
+    if spec is None:
+        raise HTTPException(
+            status_code=404, detail=f"Unknown connector: {connector_id!r}"
+        )
+    return spec
+
+
 def _require_mcp_server(connector_id: str) -> None:
     """Reject activation writes for non-MCP-server connectors.
 
@@ -234,12 +259,7 @@ def _require_mcp_server(connector_id: str) -> None:
     agent access is gated by per-scope grants, not by this ledger — so allowing
     a write here would create a switch that does nothing.
     """
-    try:
-        spec = REGISTRY.get(connector_id)
-    except KeyError:
-        raise HTTPException(
-            status_code=404, detail=f"Unknown connector: {connector_id!r}"
-        )
+    spec = _spec_for(connector_id)
     if spec.type != "mcp_server":
         raise HTTPException(
             status_code=400,
@@ -923,12 +943,8 @@ def _connector_summary(
     *store_waiting* skips the read and reports ``waiting``, so a list opens
     one prompt at a time.
     """
-    try:
-        spec = REGISTRY.get(connector_id)
-    except KeyError:
-        raise HTTPException(
-            status_code=404, detail=f"Unknown connector: {connector_id!r}"
-        )
+    spec = _spec_for(connector_id)
+    custom = connector_id not in REGISTRY
 
     state: Dict[str, Any] = {
         "configured": False,
@@ -981,7 +997,12 @@ def _connector_summary(
     # accept ``mcp_server`` connectors only (see ``_require_mcp_server``).
     # The dict is always returned (empty ``{}`` for OAuth) so the response
     # shape stays uniform across connector types.
-    activations = list_agent_activations(spec.id)
+    # A user-added server also shows the flagship's default: on until decided.
+    activations = (
+        effective_activations(spec.id)
+        if spec.type == "mcp_server"
+        else list_agent_activations(spec.id)
+    )
 
     return {
         "id": spec.id,
@@ -995,6 +1016,9 @@ def _connector_summary(
         "docs_url": spec.docs_url,
         "setup_url": spec.setup_url,
         **state,
+        # A server the user added to mcp_servers.json themselves: it can be
+        # switched on or off, but has no setup form and is removed in that file.
+        "custom": custom,
         "enabled": enabled,
         "activations": activations,
         "mcp_env_keys": list(spec.mcp_env_keys),
@@ -1044,6 +1068,11 @@ def list_connectors() -> Dict[str, Any]:
     bounded = True
     key_store: Optional[str] = None
     specs = REGISTRY.all()
+    try:
+        specs = specs + custom_mcp_specs()
+    except ConnectorsError as exc:
+        # An unreadable mcp_servers.json must not hide the catalog.
+        logger.warning("connectors-list: user-added MCP servers not listed: %s", exc)
     # Every summary reads the same ledger; a corrupt one is fixed by deleting it, so name it.
     ledger_cause: Dict[str, Any] = {}
     try:
@@ -1294,6 +1323,8 @@ async def get_grants(connector_id: str) -> Dict[str, Any]:
     response_model_exclude_unset=True,
 )
 async def get_activations(connector_id: str) -> Dict[str, Any]:
+    if _custom_spec(connector_id) is not None:
+        return {"activations": effective_activations(connector_id)}
     return {"activations": list_agent_activations(connector_id)}
 
 
@@ -1457,7 +1488,10 @@ async def test_connector(request: Request, connector_id: str) -> Dict[str, Any]:
         limit_device_rate(request, "connectorTest")
     retry_keyring()
     try:
-        if on_pc:
+        custom = _custom_spec(connector_id)
+        if custom is not None:
+            result = await _HANDLER_REGISTRY["mcp_server"].test(custom)
+        elif on_pc:
             result = await health_check(connector_id)
         else:
             result = await _device_health_check(request, connector_id)
@@ -1599,12 +1633,7 @@ async def _set_connector_enabled(
     On success, emits ``connector.enabled`` or ``connector.disabled`` on the
     SSE stream and returns the updated connector summary.
     """
-    try:
-        spec = REGISTRY.get(connector_id)
-    except KeyError:
-        raise HTTPException(
-            status_code=404, detail=f"Unknown connector: {connector_id!r}"
-        )
+    spec = _spec_for(connector_id)
 
     if spec.type != "mcp_server":
         raise HTTPException(
