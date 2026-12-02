@@ -62,14 +62,14 @@ const puts = (calls: Awaited<ReturnType<typeof mount>>) => calls.filter((c) => c
 describeNative('Settings > Image creation', () => {
     beforeEach(() => mockOpenSettings.mockClear());
 
-    it('normal: lede, the three pickers, the hint and the shared note', async () => {
+    it('normal: lede, the three pickers, and the hint', async () => {
         await mount();
         await screen.findByTestId('images-model');
         expect(screen.getByText(t('images.settings.lede'))).toBeTruthy();
         expect(screen.getByTestId('images-size')).toBeTruthy();
         expect(screen.getByTestId('images-steps')).toBeTruthy();
         expect(screen.getByText(t('images.settings.stepsHint'))).toBeTruthy();
-        expect(screen.getByText(t('images.settings.shared'))).toBeTruthy();
+        expect(screen.queryByText(t('images.settings.shared'))).toBeNull();
         expect(screen.queryByTestId('images-chat-model-cannot')).toBeNull();
     });
 
