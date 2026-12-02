@@ -91,11 +91,11 @@ describeNative('Settings > Read aloud accessibility', () => {
         expect(preview.name).toBe(t('readAloud.settings.preview'));
     });
 
-    it('the explanation comes before the controls, and the footnote after them', async () => {
+    it('the explanation comes before the controls, and no terminal-app footnote shows', async () => {
         await mount();
         const order = walk().map((n) => n.props.testID);
         const text = (s: string) => walk().findIndex((n) => (n.children ?? []).some((c) => c === s));
         expect(text(t('readAloud.settings.lede'))).toBeLessThan(order.indexOf('read-aloud-voice'));
-        expect(order.indexOf('read-aloud-auto')).toBeLessThan(text(t('readAloud.settings.shared')));
+        expect(text(t('readAloud.settings.shared'))).toBe(-1);
     });
 });

@@ -5753,7 +5753,7 @@ const messages: Messages = {
     'mobileApp.yourPc.rail.docsSearched': 'Buscado en tu PC.',
     'mobileApp.yourPc.rail.docsSent': 'Buscado en tu PC. Los pasajes usados se enviaron a {provider}.',
     'mobileApp.yourPc.rail.thisPc': 'Tu PC',
-    'mobileApp.yourPc.readAloud.settings.lede': 'Usa el botón de altavoz en una respuesta para escucharla. La voz se ejecuta en tu PC mediante Lemonade.',
+    'mobileApp.yourPc.readAloud.settings.lede': "Usa el botón de altavoz en una respuesta para escucharla. La voz se genera en tu PC, no en este teléfono.",
     'mobileApp.yourPc.resources.chooser.pc': 'Tu PC',
     'mobileApp.yourPc.resources.error': 'No se puede leer el uso de tu PC. Reintentando…',
     'mobileApp.yourPc.retry.localHint': 'Tu PC',

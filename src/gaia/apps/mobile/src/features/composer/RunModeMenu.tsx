@@ -104,6 +104,8 @@ function CloudGroup({ provider, open, row, showAll, onShowAll, kept, toSettings 
 }
 
 export interface RunModeMenuProps {
+    /** This chat's cloud cost, shown under the Cloud row when the composer row has no room for it. */
+    spendLine?: string | null;
     open: boolean;
     onClose: () => void;
     /** A reply is running: a mode or model picked now is used from the next message. */
@@ -128,7 +130,7 @@ export interface RunModeMenuProps {
 }
 
 /** Where GAIA runs: Local or Cloud, each mode's models, and the way to Settings › Run mode. */
-export function RunModeMenu({ open, onClose, turnRunning, queued, onQueue, switchError, onSwitchError, initialExpanded, initialInfoRow, forceSwitching, pickAfterDownload, onPickAfterDownload, initialPick }: RunModeMenuProps) {
+export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQueue, switchError, onSwitchError, initialExpanded, initialInfoRow, forceSwitching, pickAfterDownload, onPickAfterDownload, initialPick }: RunModeMenuProps) {
     const t = useT();
     const { colors, space } = useTheme();
     const active = useActiveModel().data;
@@ -511,6 +513,11 @@ export function RunModeMenu({ open, onClose, turnRunning, queued, onQueue, switc
                     onPress={busy || !modes.data ? undefined : () => pickMode(mode)}
                     testID={`run-mode-row-${mode}`}
                 />
+                {mode === 'cloud' && spendLine ? (
+                    <Stack paddingX="sm">
+                        <Text role="caption" tone="secondary" testID="run-mode-spend">{spendLine}</Text>
+                    </Stack>
+                ) : null}
                 {state?.percent !== undefined ? <ProgressLine value={state.percent / 100} accessibilityLabel={state.text} /> : null}
                 {askHere ? downloadNotice(askHere.model, askHere.pick) : null}
                 {consentHere && chat ? cloudNotice(consentHere, chat.display_name) : null}

@@ -162,6 +162,8 @@ describeNative('/dev/settings', () => {
         ['perm-full-confirm', 'Turn on full access for new chats'],
         ['perm-chats', 'Chat b'],
         ['voice-preview', 'Preview'],
+        ['voice-settings', 'Pause before GAIA answers'],
+        ['voice-models-missing', 'Speech models'],
         ['model-local-only-blocked', /Blocked by Local only/],
         ['model-providers-offline', 'Check again'],
         ['nav-back-link', 'Back to Privacy'],
