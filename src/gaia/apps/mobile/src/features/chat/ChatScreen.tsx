@@ -40,6 +40,7 @@ import { registerOpenChat } from './sendToOpenChat';
 import { OfflineNotice, SessionPanel } from './session-panel';
 import { markReplyDone } from './eyes/replyDone';
 import { buildTail, serverDownReplyId } from './tailState';
+import { DocumentViewHost } from './documents/DocumentView';
 import { TurnTail } from './TurnTail';
 import { useTurnAnnouncer, useTurnEnd } from './useTurnAnnouncer';
 
@@ -283,6 +284,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                             {historyNotice ? <HistoryNotice text={historyNotice} /> : null}
                             {tail ? (
                                 <TurnTail
+                                    sessionId={sessionId}
                                     tail={replyHasTryAgain ? { ...tail, canTryAgain: false } : tail}
                                     line={line}
                                     awaitingUser={!!stream.pendingPermission || !!stream.pendingQuestion}
@@ -297,6 +299,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                 />
             )}
             <SessionPanel sessionId={sessionId} open={panelOpen} onClose={() => setPanelOpen(false)} />
+            <DocumentViewHost sessionId={sessionId} />
         </Screen>
         </FileScope>
     );

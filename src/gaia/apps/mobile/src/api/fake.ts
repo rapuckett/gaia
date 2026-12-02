@@ -93,6 +93,9 @@ import type {
     SessionEnvironment,
     SessionGit,
     SessionOutputs,
+    DocumentContent,
+    DocumentEvent,
+    DocumentList,
     SessionList,
     SessionPermissions,
     SessionSearchResponse,
@@ -341,6 +344,12 @@ export interface FakeClientData {
     fileBytes?: Record<string, Uint8Array>;
     /** What getCapabilities answers, by chat; a chat not listed has no agent running (409). */
     capabilities?: Record<string, AgentCapabilities>;
+    /** What listArtifacts answers, by chat; a chat not listed has written no documents. */
+    artifacts?: Record<string, DocumentList['items']>;
+    /** What readArtifact answers, by `chat\npath`; a `GaiaApiError` is thrown as it is, and one not listed is the PC's `gone` refusal. */
+    artifactContent?: Record<string, DocumentContent | GaiaApiError>;
+    /** What watchArtifact sends before it waits, by `chat\npath`; `hang` leaves the stream open after them. */
+    artifactEvents?: Record<string, { events: DocumentEvent[]; hang?: boolean }>;
     /** What getOutputs answers, by chat; a chat not listed has produced nothing. */
     outputs?: Record<string, SessionOutputs>;
     /** What getFileStatus answers, by path; a path not listed is reported as unchecked. */
@@ -2030,6 +2039,22 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             const found = data.capabilities?.[sessionId];
             if (!found) throw new GaiaApiError(409, "This chat's agent isn't running yet.");
             return found;
+        },
+        async listArtifacts(sessionId) {
+            return { session_id: sessionId, items: data.artifacts?.[sessionId] ?? [] };
+        },
+        async readArtifact(sessionId, path) {
+            const found = data.artifactContent?.[`${sessionId}\n${path}`];
+            if (found instanceof GaiaApiError) throw found;
+            if (found) return found;
+            throw new GaiaApiError(404, 'This file is no longer on disk.', undefined, undefined, { message: 'This file is no longer on disk.', status: 'gone' });
+        },
+        async *watchArtifact(sessionId, path, options) {
+            const script = data.artifactEvents?.[`${sessionId}\n${path}`];
+            if (!script) return;
+            yield* script.events;
+            if (!script.hang) return;
+            await new Promise<void>((resolve) => options?.signal?.addEventListener('abort', () => resolve(), { once: true }));
         },
         async getOutputs(sessionId) {
             return data.outputs?.[sessionId] ?? { session_id: sessionId, items: [] };
