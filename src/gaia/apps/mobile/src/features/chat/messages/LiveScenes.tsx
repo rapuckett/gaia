@@ -192,7 +192,7 @@ function EyesScene({ state }: { state: 'eyes-live' | 'eyes-settled' | 'eyes-mood
         return (
             <Stack gap="md">
                 {caption('A finished thought settles on the brain')}
-                <ActivityTimeline steps={[step(1, { type: 'thinking', label: 'Thinking', detail: 'The file is small enough to read whole.', timestamp: 1000 })]} />
+                <ActivityTimeline steps={[step(1, { type: 'thinking', label: 'Thinking', detail: 'The file is small enough to read whole.', timestamp: 1000, latencyMs: 12_000 })]} />
             </Stack>
         );
     }
