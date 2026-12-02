@@ -156,9 +156,6 @@ export default function Images() {
                     ) : null}
                 </>
             )}
-            <Text role="label" tone="muted">
-                {t('images.settings.shared')}
-            </Text>
             {update.error && isPcRefusal(update.error) ? <PcOnlyNotice testID="images-pc-only" /> : null}
             {saveLine ? <Notice tone="danger" message={saveLine.text} detail={saveLine.detail} testID="images-save-error" /> : null}
         </Stack>

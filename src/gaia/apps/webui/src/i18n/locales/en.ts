@@ -5714,7 +5714,7 @@ export const enMessages = {
     'mobileApp.yourPc.rail.docsSearched': 'Searched on your PC.',
     'mobileApp.yourPc.rail.docsSent': 'Searched on your PC. The passages used were sent to {provider}.',
     'mobileApp.yourPc.rail.thisPc': 'Your PC',
-    'mobileApp.yourPc.readAloud.settings.lede': "Use the speaker button on a reply to hear it. The voice runs on your PC through Lemonade.",
+    'mobileApp.yourPc.readAloud.settings.lede': "Use the speaker button on a reply to hear it. The voice is made on your PC, not on this phone.",
     'mobileApp.yourPc.resources.chooser.pc': 'Your PC',
     'mobileApp.yourPc.resources.error': "Can't read your PC's usage. Trying again…",
     'mobileApp.yourPc.retry.localHint': 'Your PC',

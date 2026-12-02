@@ -5710,7 +5710,7 @@ const messages: Messages = {
     'mobileApp.yourPc.rail.docsSearched': 'جرى البحث على الكمبيوتر لديك.',
     'mobileApp.yourPc.rail.docsSent': 'جرى البحث على الكمبيوتر لديك. وأُرسلت المقاطع المستخدمة إلى {provider}.',
     'mobileApp.yourPc.rail.thisPc': 'الكمبيوتر لديك',
-    'mobileApp.yourPc.readAloud.settings.lede': "استخدم زر السماعة على أي رد لسماعه. يعمل الصوت على الكمبيوتر لديك عبر Lemonade.",
+    'mobileApp.yourPc.readAloud.settings.lede': "استخدم زر مكبّر الصوت في أي رد لسماعه. يُنشأ الصوت على الكمبيوتر لديك، لا على هذا الهاتف.",
     'mobileApp.yourPc.resources.chooser.pc': 'الكمبيوتر لديك',
     'mobileApp.yourPc.resources.error': 'تعذّرت قراءة استخدام الكمبيوتر لديك. جارٍ إعادة المحاولة…',
     'mobileApp.yourPc.retry.localHint': 'الكمبيوتر لديك',

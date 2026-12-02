@@ -140,9 +140,6 @@ export default function ReadAloud({ embedded }: { embedded?: boolean } = {}) {
                     />
                 </Card>
             </SettingsAnchor>
-            <Text role="label" tone="muted">
-                {t('readAloud.settings.shared')}
-            </Text>
             {update.error ? <SaveFailed error={update.error} /> : null}
         </Stack>
     );
