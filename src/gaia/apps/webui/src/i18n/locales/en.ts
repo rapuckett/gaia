@@ -5164,6 +5164,7 @@ export const enMessages = {
     'mobileApp.plain.mem.disc.saveFailed': "Couldn't save the discovered items.",
     'mobileApp.plain.mem.inf.saveFailed': "Couldn't save the insights.",
     'mobileApp.plain.composer.skillsFailed': "Couldn't load your skills.",
+    'mobileApp.plain.composer.researchSkillsUnavailable': 'Not sent: with Research on, GAIA has to check whether your message runs a skill, and it could not read your skills. Send it again, or turn Research off.',
     'mobileApp.plain.perm.rereadFailed': "Couldn't re-read the saved mode.",
     'mobileApp.plain.setup.models.listFailed': "Couldn't read the model list from the model server.",
     'mobileApp.plain.chg.gitError': "Couldn't check for a git repository.",

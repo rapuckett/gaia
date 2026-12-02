@@ -5160,6 +5160,7 @@ const messages: Messages = {
     'mobileApp.plain.mem.disc.saveFailed': "تعذّر حفظ العناصر المكتشفة.",
     'mobileApp.plain.mem.inf.saveFailed': "تعذّر حفظ الاستنتاجات.",
     'mobileApp.plain.composer.skillsFailed': "تعذّر تحميل مهاراتك.",
+    'mobileApp.plain.composer.researchSkillsUnavailable': 'لم تُرسل الرسالة: عند تشغيل البحث يتحقق GAIA مما إذا كانت رسالتك تشغّل مهارة، وتعذّرت قراءة مهاراتك. أرسلها مرة أخرى أو أوقف البحث.',
     'mobileApp.plain.perm.rereadFailed': "تعذّرت إعادة قراءة الوضع المحفوظ.",
     'mobileApp.plain.setup.models.listFailed': "تعذّرت قراءة قائمة النماذج من خادم النماذج.",
     'mobileApp.plain.chg.gitError': "تعذّر التحقق من وجود مستودع git.",
