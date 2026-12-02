@@ -50,6 +50,7 @@ export interface TextProps {
     glossInline?: boolean;
     onPress?: () => void;
     accessibilityLabel?: string;
+    accessibilityHint?: string;
     accessibilityRole?: AccessibilityRole;
     testID?: string;
 }
@@ -178,6 +179,7 @@ export function Text({
     glossInline,
     onPress,
     accessibilityLabel,
+    accessibilityHint,
     accessibilityRole,
     testID,
 }: TextProps) {
@@ -274,6 +276,7 @@ export function Text({
                 selectable={selectable}
                 onPress={onPress}
                 accessibilityLabel={accessibilityLabel}
+                accessibilityHint={accessibilityHint}
                 accessibilityRole={accessibilityRole}
                 testID={testID}
             >

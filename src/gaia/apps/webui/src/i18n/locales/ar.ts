@@ -5041,6 +5041,7 @@ const messages: Messages = {
     'mobileApp.error.auth': 'لم يقبل GAIA اقتران هذا الهاتف: {detail}. اقرن هذا الهاتف بالكمبيوتر مرة أخرى.',
     'mobileApp.error.authNoDetail': 'لم يقبل GAIA اقتران هذا الهاتف. اقرن هذا الهاتف بالكمبيوتر مرة أخرى.',
     'mobileApp.error.httpNoDetail': 'حدث خطأ في الكمبيوتر لديك.',
+    'mobileApp.plain.skillMention.hint': "يعرض ما تفعله هذه المهارة",
     'mobileApp.plain.appHelp.memory.loadFailed': "تعذّرت قراءة هذا الإعداد.",
     'mobileApp.plain.appHelp.memory.saveFailed': "لم يتغيّر الإعداد.",
     'mobileApp.plain.docs.deleteFailed': "تعذّرت إزالة {name}.",

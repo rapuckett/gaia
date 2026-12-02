@@ -35,7 +35,7 @@ function MarkedText({ text, dir, numberOfLines }: { text: string; dir: 'ltr' | '
     const parts: ReactNode = found ? (
         <>
             {text.slice(0, found.word.start)}
-            <Text weight="semibold" tone="accent" onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`${text.slice(found.word.start, found.word.end)}, ${t('skillMention.kind')}`} testID="skill-mention">
+            <Text weight="semibold" tone="accent" onPress={() => setOpen(true)} accessibilityRole="button" accessibilityHint={t('mobileApp.plain.skillMention.hint')} accessibilityLabel={`${text.slice(found.word.start, found.word.end)}, ${t('skillMention.kind')}`} testID="skill-mention">
                 {text.slice(found.word.start, found.word.end)}
             </Text>
             {text.slice(found.word.end)}

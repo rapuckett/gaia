@@ -6,6 +6,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
 import type { Message } from '@/api/client.types';
+import { createFakeClient } from '@/api/fake';
+import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
@@ -63,6 +65,25 @@ describeNative('empty chat', () => {
             </ThemeProvider>,
         );
         expect(screen.queryByText(t('chat.empty.hint'))).toBeNull();
+    });
+});
+
+describeNative('skill mention', () => {
+    it('reads as a button with a hint naming what it opens', async () => {
+        const message: Message = { id: 3, session_id: 's', role: 'user', content: 'Please run /summarize now', created_at: '2026-12-02T10:00:00Z', rag_sources: null };
+        const client = createFakeClient({ skills: { skills: [{ name: 'summarize', description: 'Summarize.', version: '1', tier: null, tools: [], path: '/s' }], invalid: {} } });
+        await render(
+            <QueryClientProvider client={new QueryClient()}>
+                <GaiaClientProvider client={client}>
+                    <ThemeProvider>
+                        <UserBubble message={message} />
+                    </ThemeProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        const chip = await screen.findByTestId('skill-mention');
+        expect(chip.props.accessibilityRole ?? chip.props.role).toBe('button');
+        expect(chip.props.accessibilityHint).toBe(t('mobileApp.plain.skillMention.hint'));
     });
 });
 
