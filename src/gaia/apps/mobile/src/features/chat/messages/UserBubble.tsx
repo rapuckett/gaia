@@ -14,7 +14,9 @@ import { contentDir, Icon, Pressable, Row, Stack, Surface, Text } from '@/ui';
 import { FileText } from '@/ui/icons';
 
 import { splitAttachmentLinks, type SentAttachment } from './attachedLinks';
+import { AttachmentPreview } from './AttachmentPreview';
 import { ImageThumbs } from './ImageThumbs';
+import { UserText } from './SkillMention';
 import { useMessageActions, type MessageContext, type StartOpen } from './useMessageActions';
 
 // The phone's Image cannot draw SVG, so a native SVG upload shows as a file.
@@ -40,6 +42,7 @@ export function UserBubble({ message, onCollapse, context, startOpen }: UserBubb
     const files = attached.filter((f) => !drawable(f));
     const long = isLongUserMessage(text);
     const [expanded, setExpanded] = useState(false);
+    const [openFile, setOpenFile] = useState<SentAttachment | null>(null);
     const collapsed = long && !expanded;
 
     const toggle = () => {
@@ -54,25 +57,26 @@ export function UserBubble({ message, onCollapse, context, startOpen }: UserBubb
                     <Stack gap="sm">
                         {actions.editor ?? (text || attached.length === 0 ? (
                             <Pressable onLongPress={actions.openSheet} accessibilityRole="text" minSize={0} {...actions.a11y}>
-                                <Text
-                                    role="body"
-                                    dir={contentDir(text, uiDir)}
-                                    align={contentDir(text, uiDir)}
-                                    numberOfLines={collapsed ? USER_COLLAPSE_LINES : undefined}
-                                >
-                                    {text}
-                                </Text>
+                                <UserText text={text} dir={contentDir(text, uiDir)} numberOfLines={collapsed ? USER_COLLAPSE_LINES : undefined} />
                             </Pressable>
                         ) : null)}
                         {!actions.editor ? <ImageThumbs images={images} /> : null}
                         {!actions.editor
                             ? files.map((f) => (
-                                  <Row key={f.url} gap="sm" testID="user-attachment">
-                                      <Icon icon={FileText} size="sm" tone="secondary" />
-                                      <Text role="label" numberOfLines={1} compact dir="ltr" accessibilityLabel={f.name}>
-                                          {middleTruncate(f.name)}
-                                      </Text>
-                                  </Row>
+                                  <Pressable
+                                      key={f.url}
+                                      onPress={() => setOpenFile(f)}
+                                      accessibilityRole="button"
+                                      accessibilityLabel={f.name}
+                                      testID="user-attachment"
+                                  >
+                                      <Row gap="sm">
+                                          <Icon icon={FileText} size="sm" tone="secondary" />
+                                          <Text role="label" tone="accent" numberOfLines={1} compact dir="ltr">
+                                              {middleTruncate(f.name)}
+                                          </Text>
+                                      </Row>
+                                  </Pressable>
                               ))
                             : null}
                         {long && !actions.editor ? (
@@ -99,6 +103,7 @@ export function UserBubble({ message, onCollapse, context, startOpen }: UserBubb
             </Stack>
             {actions.notice}
             {actions.sheet}
+            {openFile ? <AttachmentPreview file={openFile} onClose={() => setOpenFile(null)} /> : null}
         </Stack>
     );
 }
