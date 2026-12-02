@@ -232,6 +232,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                         running={busy}
                         attachments={attachments}
                         wrap={research.wrap}
+                        prepare={research.prepare}
                         leftControls={
                             <>
                                 <PermissionChip

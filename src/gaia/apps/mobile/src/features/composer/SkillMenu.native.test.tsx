@@ -54,9 +54,16 @@ describeNative('the composer skill menu', () => {
         expect(screen.queryByTestId('skill-menu', opts)).toBeNull();
     });
 
-    it('does not open for a "/" in the middle of a message', async () => {
+    it('opens for a "/" word later in a message, and a pick replaces only that word', async () => {
         await mount(createFakeClient({ skills: { skills: SKILLS, invalid: {} } }));
-        await type('see /sum');
+        await type('write it with /co');
+        await fireEvent.press(await screen.findByTestId('skill-menu-coding', opts));
+        expect(screen.getByTestId('composer-input', opts).props.value).toBe('write it with /coding ');
+    });
+
+    it('stays closed for a path', async () => {
+        await mount(createFakeClient({ skills: { skills: SKILLS, invalid: {} } }));
+        await type('see /tmp/notes');
         expect(screen.queryByTestId('skill-menu', opts)).toBeNull();
     });
 

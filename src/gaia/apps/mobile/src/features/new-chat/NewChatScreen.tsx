@@ -19,6 +19,7 @@ import { useConnectionStore } from '@/state/connection';
 import { useLastChatStore } from '@/state/lastChat';
 import { useResearchStore } from '@/state/research';
 import { readNewChatDraft, writeNewChatDraft } from '@/state/newChatDraft';
+import { useNewChatReset } from '@/state/newChatReset';
 import { useRouteNoticeStore } from '@/state/routeNotice';
 import { Disclosure, IconButton, Notice, ProgressLine, Row, Screen, Stack, Surface, Text } from '@/ui';
 import { DotGrid, type DimRect, type DotGridHandle } from '@/ui/controls/DotGrid';
@@ -65,6 +66,15 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         return () => clearTimeout(timer);
     }, []);
     const attachments = useAttachments();
+    // New chat chosen while this screen is open: attached files go, as on the desktop.
+    const resetRequests = useNewChatReset((s) => s.count);
+    const clearAttachments = attachments.clear;
+    const seenResets = useRef(resetRequests);
+    useEffect(() => {
+        if (seenResets.current === resetRequests) return;
+        seenResets.current = resetRequests;
+        clearAttachments();
+    }, [resetRequests, clearAttachments]);
     const research = useResearch(null);
     // The chat doesn't exist yet: these are applied as it is made.
     const [isPrivate, setPrivate] = useState(false);
@@ -275,6 +285,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         disabledReason={startingReason(status, t) ?? undefined}
                         attachments={attachments}
                         wrap={research.wrap}
+                        prepare={research.prepare}
                         placeholder={research.placeholder}
                         leftControls={
                             <>

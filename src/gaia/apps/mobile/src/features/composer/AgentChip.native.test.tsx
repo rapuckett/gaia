@@ -2,18 +2,21 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { Settings } from '@/api/client.types';
+import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { openSettings } from '@/features/settings/openSettings';
 import { translator } from '@/i18n/useT';
-import { ThemeProvider } from '@/ui';
+import { UIProvider } from '@/ui';
 
 import { AgentChip } from './AgentChip';
 
+jest.mock('expo-router', () => ({ router: { replace: jest.fn() } }));
 jest.mock('@/features/settings/openSettings', () => ({ openSettings: jest.fn() }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
@@ -23,24 +26,51 @@ const SETTINGS = {
     agent_mode: 'manual', network_policy: 'cloud_allowed', flagship_agent: 'gaiapy', gaiacpp_available: true,
 } as Settings;
 
-const show = (agent: Settings['flagship_agent'], line = false) =>
+const FRAME = { frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
+const opts = { includeHiddenElements: true };
+
+const show = (agent: Settings['flagship_agent'], line = false, overrides: Partial<ReturnType<typeof createFakeClient>> = {}) =>
     render(
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-            <GaiaClientProvider client={createFakeClient({ settings: { ...SETTINGS, flagship_agent: agent } })}>
-                <ThemeProvider>
-                    <AgentChip line={line} />
-                </ThemeProvider>
-            </GaiaClientProvider>
-        </QueryClientProvider>,
+        <SafeAreaProvider initialMetrics={FRAME}>
+            <UIProvider>
+                <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                    <GaiaClientProvider client={{ ...createFakeClient({ settings: { ...SETTINGS, flagship_agent: agent } }), ...overrides }}>
+                        <AgentChip line={line} />
+                    </GaiaClientProvider>
+                </QueryClientProvider>
+            </UIProvider>
+        </SafeAreaProvider>,
     );
 
 describeNative('the Fast and light chip', () => {
-    it('shows while gaiacpp is the agent, with its title as the hint, and opens the model settings', async () => {
+    it('shows while gaiacpp is the agent, with its title as the hint, and opens a menu of the agents', async () => {
         await show('gaiacpp');
         const chip = await screen.findByTestId('agent-chip');
         expect(chip.props.accessibilityHint).toBe(t('composer.agentFastTitle'));
         await fireEvent.press(chip);
+        expect(await screen.findByText(t('agentMenu.label'), opts)).toBeTruthy();
+        expect(screen.getByText(t('agentMenu.gaiapyNote'), opts)).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('agent-menu-settings', opts));
         expect(openSettings).toHaveBeenCalledWith('model');
+    });
+
+    it('switches back to the full agent and leaves the menu', async () => {
+        const updateSettings = jest.fn().mockResolvedValue({ ...SETTINGS, flagship_agent: 'gaiapy' });
+        await show('gaiacpp', false, { updateSettings });
+        await fireEvent.press(await screen.findByTestId('agent-chip'));
+        await fireEvent.press(await screen.findByTestId('agent-menu-gaiapy', opts));
+        expect(updateSettings).toHaveBeenCalledWith({ flagship_agent: 'gaiapy' });
+        await waitFor(() => expect(screen.queryByTestId('agent-chip')).toBeNull());
+    });
+
+    it('names the chats that block a refused switch', async () => {
+        const body = { status: 'agent_switch_chat_busy', chats: [{ id: 'c1', title: 'Trip plan', waiting: true }] };
+        const updateSettings = jest.fn().mockRejectedValue(new GaiaApiError(409, 'busy', undefined, undefined, body));
+        await show('gaiacpp', false, { updateSettings });
+        await fireEvent.press(await screen.findByTestId('agent-chip'));
+        await fireEvent.press(await screen.findByTestId('agent-menu-gaiapy', opts));
+        expect(await screen.findByText(t.plural('setup.agent.error.chatWaiting', 1), opts)).toBeTruthy();
+        expect(screen.getByText(t('setup.agent.openBusyChat', { title: 'Trip plan' }), opts)).toBeTruthy();
     });
 
     it('shows nothing for the default agent', async () => {
@@ -54,12 +84,12 @@ describeNative('the Fast and light chip', () => {
         expect(screen.queryByTestId('agent-chip')).toBeNull();
     });
 
-    it('on the new chat shows the label itself for gaiacpp and opens the model settings', async () => {
+    it('on the new chat shows the label itself for gaiacpp and opens the same menu', async () => {
         await show('gaiacpp', true);
         const line = await screen.findByTestId('agent-line');
         expect(screen.getByText(t('composer.agentFast'))).toBeTruthy();
         await fireEvent.press(line);
-        expect(openSettings).toHaveBeenCalledWith('model');
+        expect(await screen.findByText(t('agentMenu.label'), opts)).toBeTruthy();
     });
 
     it('on the new chat shows nothing for gaiapy', async () => {

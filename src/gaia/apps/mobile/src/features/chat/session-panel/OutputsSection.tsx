@@ -104,6 +104,8 @@ function OutputRow({ item, sessionId, now, onGoToTurn }: { item: OutputItem; ses
             .filter(Boolean)
             .join(' · '),
     );
+    // A picture's or track's prompt, or the document read aloud; other kinds' details are internal.
+    const madeFrom = (item.kind === 'image' || item.kind === 'audio') && item.detail ? item.detail : null;
     const canPreview = !!item.path && item.state === 'present' && PREVIEWABLE.has(item.kind);
     return (
         <Row gap="sm" align="start">
@@ -115,6 +117,11 @@ function OutputRow({ item, sessionId, now, onGoToTurn }: { item: OutputItem; ses
                 <Text role="caption" tone="muted">
                     {meta}
                 </Text>
+                {madeFrom ? (
+                    <Text role="caption" tone="secondary" numberOfLines={1} dir="auto">
+                        {madeFrom}
+                    </Text>
+                ) : null}
                 <Row gap="lg" wrap>
                     {item.message_id != null ? (
                         <Pressable accessibilityLabel={t('out.goToAria', { name: item.name })} onPress={() => onGoToTurn(item.message_id as number)}>
