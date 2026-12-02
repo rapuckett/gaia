@@ -12,7 +12,7 @@ export function menuRouteNames(names: readonly string[]): string[] {
 }
 
 // Expo Router renders only the screens a layout declares.
-export const ROUTES = [INITIAL_ROUTE, 'new', 'connectors', 'schedules', 'settings', LIBRARY_ROUTE, 'logs', 'notifications', 'skills', 'memory', 'usage', 'pair', 'pair/manual', 'pair/pcs', 'chat/[id]', 'dev/approve-on-pc', 'dev/ui', 'dev/ui-lists', 'dev/boot', 'dev/chat', 'dev/composer', 'dev/connect-code', 'dev/connectors', 'dev/documents', 'dev/drawer', 'dev/file-preview', 'dev/files', 'dev/forms', 'dev/logs', 'dev/markdown', 'dev/memory-gallery', 'dev/messages', 'dev/pairing', 'dev/model-server', 'dev/notifications', 'dev/permission', 'dev/push', 'dev/schedules', 'dev/settings', 'dev/setup', 'dev/usage'];
+export const ROUTES = [INITIAL_ROUTE, 'new', 'connectors', 'schedules', 'settings', LIBRARY_ROUTE, 'logs', 'notifications', 'skills', 'memory', 'usage', 'pair', 'pair/manual', 'pair/pcs', 'chat/[id]', 'dev/approve-on-pc', 'dev/ui', 'dev/ui-lists', 'dev/boot', 'dev/chat', 'dev/composer', 'dev/connect-code', 'dev/connectors', 'dev/documents', 'dev/drawer', 'dev/file-preview', 'dev/files', 'dev/forms', 'dev/logs', 'dev/markdown', 'dev/memory-gallery', 'dev/messages', 'dev/pairing', 'dev/model-server', 'dev/notifications', 'dev/permission', 'dev/push', 'dev/resource-strip', 'dev/schedules', 'dev/settings', 'dev/setup', 'dev/usage'];
 
 /** The menu entry a path lights up: the browser and the preview belong to Documents. */
 export function activeMenuRoute(pathname: string): string | null {
