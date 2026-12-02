@@ -21,7 +21,7 @@ export function SpeechModels() {
     const busy = download.isPending ? download.variables : null;
 
     return (
-        <Stack gap="sm">
+        <Stack gap="md">
             <Text role="label" weight="medium" tone="secondary" accessibilityRole="header">
                 {t('voice.settings.models')}
             </Text>
@@ -44,8 +44,13 @@ function ModelRow({ model, busy, locked, onDownload }: { model: VoiceModel; busy
             <Stack gap="xs" flex={1}>
                 <Text role="body">{purpose}</Text>
                 <Text role="label" tone="muted" dir="ltr" align="ltr" mono>
-                    {model.size_gb != null ? `${model.id} · ${model.size_gb} GB` : model.id}
+                    {model.id}
                 </Text>
+                {model.size_gb != null ? (
+                    <Text role="label" tone="muted" dir="ltr" align="ltr">
+                        {`${model.size_gb} GB`}
+                    </Text>
+                ) : null}
             </Stack>
             {model.downloaded ? (
                 <Row gap="xs" align="center">
