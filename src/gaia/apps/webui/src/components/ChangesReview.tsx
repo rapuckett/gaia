@@ -14,16 +14,16 @@ import { useT, type Translate } from '../i18n/useT';
 import { DiffCard } from './render/DiffCard';
 
 const CHANGE_LABEL: Record<FileDiff['change'], MessageKey> = {
-    edited: 'chg.edited',
-    created: 'chg.created',
-    deleted: 'chg.deleted',
+    edited: 'changes.edited',
+    created: 'changes.created',
+    deleted: 'changes.deleted',
 };
 
 function note(file: FileDiff, t: Translate): string | undefined {
     const sizes = { before: isolate(String(file.before_size), 'ltr'), after: isolate(String(file.after_size), 'ltr') };
-    if (file.too_large) return t('mobileApp.changes.tooLarge', sizes);
-    if (file.binary) return t('mobileApp.changes.binary', sizes);
-    if (file.truncated) return t('mobileApp.changes.truncated');
+    if (file.too_large) return t('changes.tooLarge', sizes);
+    if (file.binary) return t('changes.binary', sizes);
+    if (file.truncated) return t('changes.truncated');
     return undefined;
 }
 
@@ -52,11 +52,11 @@ export function ChangesReview({ sessionId, turn, onClose }: {
     // Portaled: opened from a message, a transformed ancestor would otherwise
     // clip the fixed backdrop to the chat column.
     return createPortal(
-        <div ref={dialogRef} className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label={t('chg.review')}>
+        <div ref={dialogRef} className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label={t('changes.label')}>
             <div className="modal-panel changes-review" onClick={(e) => e.stopPropagation()}>
                 <div className="modal-header">
-                    <h3>{t('mobileApp.changes.reviewTitle')}</h3>
-                    <button type="button" className="btn-icon" onClick={onClose} aria-label={t('sp.closeShort')}>
+                    <h3>{t('changes.title')}</h3>
+                    <button type="button" className="btn-icon" onClick={onClose} aria-label={t('changes.close')}>
                         <X size={18} />
                     </button>
                 </div>
@@ -68,7 +68,7 @@ export function ChangesReview({ sessionId, turn, onClose }: {
                         </div>
                     )}
                     {!files && !error && (
-                        <p className="changes-review-loading"><Loader2 size={13} className="spin" /> {t('mobileApp.changes.loading')}</p>
+                        <p className="changes-review-loading"><Loader2 size={13} className="spin" /> {t('changes.loading')}</p>
                     )}
                     {files?.map((file) => (
                         <section key={file.path} className="changes-review-file">
@@ -83,7 +83,7 @@ export function ChangesReview({ sessionId, turn, onClose }: {
                         </section>
                     ))}
                     {turn.restored_at && (
-                        <p className="settings-hint">{t('mobileApp.changes.wasUndone')}</p>
+                        <p className="settings-hint">{t('changes.undone')}</p>
                     )}
                 </div>
             </div>

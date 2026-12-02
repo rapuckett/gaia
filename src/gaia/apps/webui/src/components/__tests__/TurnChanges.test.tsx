@@ -264,7 +264,8 @@ describe('TurnChanges', () => {
             render(<ChangesReview sessionId="s1" turn={turn({ restored_at: '2026-10-16T00:01:00+00:00' })} onClose={() => {}} />);
             const dialog = await screen.findByRole('dialog', { name: /مراجعة التغييرات/ });
             expect(dialog.querySelector('h3')).toHaveTextContent('التغييرات في هذه الجولة');
-            await waitFor(() => expect(dialog).toHaveTextContent('ملف ثنائي: 0 ← 120 بايت.'));
+            // Sizes are isolated so they read left to right inside the Arabic line.
+            await waitFor(() => expect(stripIsolates(dialog.textContent ?? '')).toContain('ملف ثنائي: 0 ← 120 بايت.'));
             expect(dialog).toHaveTextContent('منشأ');
             expect(dialog).toHaveTextContent('تم التراجع عن هذه الجولة');
         } finally {
