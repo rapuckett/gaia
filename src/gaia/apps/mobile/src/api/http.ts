@@ -93,6 +93,7 @@ import type {
     EmbedderView,
     MemorySettings,
     MemorySettingsUpdateResponse,
+    MemoryStore,
     MemoryStats,
     PcAudioBytes,
     MemoryToolStat,
@@ -193,6 +194,7 @@ import {
     providerConnectPath,
     providerKeyPath,
     localCustomModelPath,
+    skillPath,
     providerModelsPath,
     followupOutcomePath,
     MAX_GENERATED_AUDIO_BYTES,
@@ -260,6 +262,8 @@ interface HeaderLimit {
 }
 
 /** The address without trailing slashes; GaiaConfigError when it isn't an http(s) URL. */
+const MEMORY_SUPPORT_FLAGS = ['due_dates', 'sources', 'sensitive_toggle', 'recategorize', 'goals', 'profile', 'advanced'] as const;
+
 export function normalizeBaseUrl(baseUrl: string): string {
     let url: URL;
     try {
@@ -1087,6 +1091,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             return getJson<AgentInstallStatus>(agentInstallStatusPath(id), options?.signal);
         },
 
+        removeSkill(name, options) {
+            return deleteJson<{ removed: string }>(skillPath(name), options?.signal);
+        },
+
         listSkills(options) {
             return getJson<SkillList>(ENDPOINTS.skills, options?.signal);
         },
@@ -1296,6 +1304,19 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         getMemorySettings(options) {
             return getJson<MemorySettings>(ENDPOINTS.memorySettings, options?.signal);
+        },
+
+        async getMemoryStore(options) {
+            const store = await getJson<MemoryStore>(ENDPOINTS.memoryStore, options?.signal);
+            // An older PC has no such route; guessing an agent would show the wrong memory.
+            const known =
+                store &&
+                (store.agent === 'gaiapy' || store.agent === 'gaiacpp') &&
+                typeof store.other_available === 'boolean' &&
+                store.supports &&
+                MEMORY_SUPPORT_FLAGS.every((flag) => typeof store.supports[flag] === 'boolean');
+            if (!known) throw new GaiaError('mem.store.unknown');
+            return store;
         },
 
         updateMemorySettings(settings, options) {

@@ -67,7 +67,7 @@ import type { FileDiff, TurnChanges, UndoResult, UndoSettings } from '@webui/typ
 import type { Automation, AutomationList } from '@webui/services/automationsApi';
 import type { DiscordConnectResult, DiscordStatus } from '@webui/services/messagingApi';
 import type { AgentCapabilities, SessionChanges, SessionEnvironment, SessionGit, SessionOutputs, UndoAllResult } from '@webui/types/sessionPanel';
-import type { DiscoveryFinding, Goal, GoalStats, InferenceInsight, KnowledgeCreateBody, KnowledgeListParams, KnowledgeSaveResult, KnowledgeUpdateBody, MemoryCleared, EmbedderDevice, EmbedderView, MemoryReinitializeResult, MemorySettings, MemorySettingsUpdateResponse, Priority as GoalPriority } from '@webui/services/memoryApi';
+import type { DiscoveryFinding, Goal, GoalStats, InferenceInsight, KnowledgeCreateBody, KnowledgeListParams, KnowledgeSaveResult, KnowledgeUpdateBody, MemoryCleared, EmbedderDevice, EmbedderView, MemoryReinitializeResult, MemorySettings, MemorySettingsUpdateResponse, MemoryStore, Priority as GoalPriority } from '@webui/services/memoryApi';
 import type { ImageSettings } from '@webui/services/imageApi';
 import type { SpeechModel, SpeechSettings } from '@webui/services/speechApi';
 import type { AboutYouItem, ActivityDay, ConvSession, ConvTurn, EntityInfo, KnowledgeEntry, TemporalItem, ToolStat } from '@webui/utils/memoryFormat.core';
@@ -313,7 +313,7 @@ export interface ProviderConnected {
     known_models?: boolean;
 }
 
-export type { EmbedderDevice, EmbedderOption, EmbedderView, MemoryCleared, MemoryReinitializeResult, MemorySettings, MemorySettingsUpdateResponse } from '@webui/services/memoryApi';
+export type { EmbedderDevice, EmbedderOption, EmbedderView, MemoryCleared, MemoryReinitializeResult, MemorySettings, MemorySettingsUpdateResponse, MemoryAgent, MemoryStore, MemoryStoreSupports } from '@webui/services/memoryApi';
 /** GET /api/automations, typed as Settings > Automations on the web types it. */
 export type { Automation, AutomationKind, AutomationList } from '@webui/services/automationsApi';
 /** What `POST /api/automations/{ref}/{action}` takes from a paired phone: the desktop's buttons (ui/routers/automations.py DEVICE_ACTIONS). */
@@ -838,6 +838,8 @@ export interface GaiaClient {
     /** A generated audio card's file, by its `/api/media/audio/<name>` `src`; refuses any other `src`, a reply that isn't audio, and an oversized file. */
     getGeneratedAudio(src: string, options?: RequestOptions): Promise<PcAudioBytes>;
     getMemorySettings(options?: RequestOptions): Promise<MemorySettings>;
+    /** Whose memory the memory routes serve, and what that store can do. */
+    getMemoryStore(options?: RequestOptions): Promise<MemoryStore>;
     /** Changes the memory switches named in `settings`; answers with all of them, and what the system scan did when discovery was switched on. */
     updateMemorySettings(settings: Partial<MemorySettings>, options?: RequestOptions): Promise<MemorySettingsUpdateResponse>;
     /** Where documents and memory are embedded, and the devices this PC offers for it. */
@@ -868,6 +870,8 @@ export interface GaiaClient {
     commitMemoryInference(insights: InferenceInsight[], options?: RequestOptions): Promise<{ stored: number }>;
     /** Every skill GAIA can load, plus the folders it skipped. */
     listSkills(options?: RequestOptions): Promise<SkillList>;
+    /** Removes a skill the person added; the PC refuses bundled and imported ones. */
+    removeSkill(name: string, options?: RequestOptions): Promise<{ removed: string }>;
     /** Skill libraries GAIA suggests adding from a link. */
     listFeaturedSkillLibraries(options?: RequestOptions): Promise<FeaturedLibraries>;
     /** Reads and audits the skills behind a link; writes nothing. */

@@ -13,7 +13,7 @@ const item = { source: 'user', updated_at: '2020-08-18T09:00:00' } as AboutYouIt
 
 describe('memoryMeta', () => {
     it('keeps the date whole in both halves of the Arabic line', () => {
-        const meta = memoryMeta(item, translator('ar'));
+        const meta = memoryMeta(item, translator('ar'))!;
         const english = 'Aug 18, 2020';
         expect(meta.split(`${FSI}${english}`)).toHaveLength(2);
         expect(stripIsolates(meta).replace(/ /g, ' ')).toContain('Aug 18, 2020');

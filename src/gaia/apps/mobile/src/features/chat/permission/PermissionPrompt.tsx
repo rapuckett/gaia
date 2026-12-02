@@ -6,8 +6,9 @@ import { AccessibilityInfo, Keyboard, Platform, useWindowDimensions, View, type 
 import { useKeyboardState } from 'react-native-keyboard-controller';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 
+import { riskNoteText } from '@webui/components/riskNote';
 import { cmdReading, decodedPowerShell } from '@webui/components/shownText';
-import { isolate, pluralKey, type Say } from '@webui/i18n/registry';
+import { isolate, pluralKey, type MessageKey, type Say } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
 import {
     alwaysScopeWith,
@@ -46,6 +47,7 @@ import {
 } from '@webui/utils/calendarApproval.core';
 import { CHANGE_PREVIEW_LINES, fileChange, fileText, fileUnseen } from '@webui/utils/permissionChange.core';
 
+import { automationArgsPhrase } from '@/features/schedules/automationSchedule';
 import { useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
 import { Button, Disclosure, HScroll, Icon, Notice, Pressable, Row, ScrollBox, Stack, Surface, Text, useTheme } from '@/ui';
@@ -197,6 +199,60 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
     );
 }
 
+const AUTOMATION_WRITE_TOOLS = new Set(['create_automation', 'edit_automation']);
+const AUTOMATION_FACT_KEYS = ['ref', 'name', 'every', 'at', 'days', 'quiet', 'check', 'say', 'prompt'] as const;
+
+const argText = (args: Record<string, unknown>, key: string): string => (typeof args[key] === 'string' ? (args[key] as string).trim() : '');
+
+function hasAutomationFacts(args: Record<string, unknown>): boolean {
+    return args.alert === true || AUTOMATION_FACT_KEYS.some((key) => argText(args, key) !== '');
+}
+
+/** The name, schedule and action of an automation change, so the card says what will run before it is approved. */
+function AutomationFacts({ tool, args }: { tool: string; args: Record<string, unknown> }) {
+    const t = useT();
+    const rows: { label: string; text: string; dir: 'auto' | 'ltr'; mono?: boolean }[] = [];
+    const push = (labelKey: MessageKey, text: string, dir: 'auto' | 'ltr' = 'auto', multiline = false) => {
+        if (text) rows.push({ label: t(labelKey), text: dir === 'ltr' ? visibleStrict(text) : visibleText(text, multiline), dir });
+    };
+    if (tool === 'edit_automation') {
+        push('permission.automation.target', argText(args, 'ref'));
+        push('permission.automation.newName', argText(args, 'name'));
+    } else {
+        push('permission.automation.name', argText(args, 'name'));
+    }
+    // One phrase for the schedule; a part it can't read stays as sent, so the card never says less.
+    const schedule = automationArgsPhrase({ every: argText(args, 'every'), at: argText(args, 'at'), days: argText(args, 'days') }, t);
+    if (schedule) {
+        rows.push({ label: t('permission.automation.when'), text: schedule, dir: 'auto' });
+    } else {
+        push('permission.automation.every', argText(args, 'every'), 'ltr');
+        push('permission.automation.when', argText(args, 'at'));
+        push('permission.automation.days', argText(args, 'days'));
+    }
+    push('permission.automation.quiet', argText(args, 'quiet'), 'ltr');
+    if (args.alert === true) rows.push({ label: t('permission.automation.mode'), text: t('permission.automation.alertOnly'), dir: 'auto' });
+    const check = argText(args, 'check');
+    if (check) rows.push({ label: t('permission.automation.check'), text: visibleCommand(check), dir: 'ltr', mono: true });
+    push('permission.automation.say', argText(args, 'say'), 'auto', true);
+    push('permission.automation.prompt', argText(args, 'prompt'), 'auto', true);
+    if (!rows.length) return null;
+    return (
+        <Stack gap="xs" testID="perm-automation">
+            {rows.map(({ label, text, dir, mono }) => (
+                <Stack key={label} gap="xs">
+                    <Text role="caption" tone="muted">
+                        {label}
+                    </Text>
+                    <Text role="label" dir={dir} align={dir === 'ltr' ? 'ltr' : undefined} mono={mono}>
+                        {text}
+                    </Text>
+                </Stack>
+            ))}
+        </Stack>
+    );
+}
+
 /** An email's header lines under translated labels; every value stays exactly as it will be sent. */
 function MailFacts({ header }: { header: MailHeader }) {
     const t = useT();
@@ -228,9 +284,12 @@ type CallWarning = { key: string; testID?: string; text: string; pc?: boolean };
 function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>) {
     const tool = prompt.tool ?? '';
     const args = prompt.toolArgs ?? {};
-    const field = summarizeField(prompt);
+    const automationFacts = AUTOMATION_WRITE_TOOLS.has(tool) && hasAutomationFacts(args);
+    const field = AUTOMATION_WRITE_TOOLS.has(tool) ? { key: '', text: '' } : summarizeField(prompt);
     const detail = field.text;
     const riskNote = typeof args._risk_note === 'string' ? args._risk_note : '';
+    // Fast and light words an unchecked command's note in English; the common ones read in the UI language.
+    const riskShown = riskNote ? riskNoteText(riskNote, t) : '';
     const outsidePath = outsideFolderPath(riskNote);
     const folder = riskNote && typeof args.working_directory === 'string' ? args.working_directory : '';
     // A file is approved on its content too: the path alone does not say what runs.
@@ -256,8 +315,14 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>) {
     // What the command runs when its own text hides it: base64 PowerShell, cmd's ^ escapes.
     const decoded = command ? decodedPowerShell(command) : '';
     const reading = command.includes('^') ? cmdReading(command) : '';
+    const automationHidden =
+        automationFacts &&
+        ([args.name, args.ref, args.say, args.prompt, args.days, args.at].some(unseen) ||
+            [args.every, args.quiet].some(unseenStrict) ||
+            unseenCommand(args.check));
     const hidden =
         detailCoded ||
+        automationHidden ||
         [code, relayed?.extras].some(unseen) ||
         [command, decoded].some(unseenCommand) ||
         [args.path, folder, relayed?.folder].some(unseenStrict);
@@ -272,7 +337,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>) {
     // Notes the person must read before approving, in the order the body showed them.
     const warnings: CallWarning[] = [];
     if (riskNote) {
-        warnings.push(outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }) } : { key: 'risk', testID: 'perm-risk-note', text: riskNote, pc: true });
+        warnings.push(outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }) } : { key: 'risk', testID: 'perm-risk-note', text: riskShown, pc: riskShown === riskNote });
     }
     if (script?.hiddenLines) {
         warnings.push({
@@ -291,7 +356,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>) {
     if (changeUnseen) warnings.push({ key: 'change-unseen', testID: 'perm-change-unseen', text: t('prompt.unseenChars') });
 
     return {
-        tool, args, detail, riskNote, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed,
+        tool, args, detail, riskNote, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed,
         shownDetail, command, decoded, reading, mail, warnings, summary: prompt.summary,
     };
 }
@@ -322,7 +387,7 @@ function CallWarnings({ warnings }: { warnings: CallWarning[] }) {
 /** What the call does, in the order the web card shows it. */
 function CallDetails({ facts, question }: { facts: CallFacts; question: string }) {
     const t = useT();
-    const { tool, args, detail, riskNote, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, shownDetail, command, decoded, reading, mail, summary } = facts;
+    const { tool, args, detail, riskNote, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, shownDetail, command, decoded, reading, mail, summary } = facts;
     const [showArgs, setShowArgs] = useState(false);
     const inFolder = (path: string) => (
         <Text role="caption" tone="secondary">
@@ -371,7 +436,8 @@ function CallDetails({ facts, question }: { facts: CallFacts; question: string }
             ) : null}
             {calendar && hasArgs ? <CalendarDetails tool={tool} args={args} /> : null}
             {calendar && !hasArgs && summary ? <Collapsible text={summary} whole /> : null}
-            {!detail && !code && !exactText && !relayed && !calendar && summary ? (
+            {automationFacts ? <AutomationFacts tool={tool} args={args} /> : null}
+            {!detail && !code && !exactText && !relayed && !calendar && !automationFacts && summary ? (
                 <Text role="caption" tone="secondary">
                     {visibleText(summary, true)}
                 </Text>
