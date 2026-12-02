@@ -13,6 +13,8 @@ from gaia.eval.scorecard import build_scorecard
 
 REPO = runner.REPO_ROOT
 
+pytestmark = pytest.mark.usefixtures("restore_gaia_logging")
+
 
 def _scorecard(path, run_id, status):
     result = {
