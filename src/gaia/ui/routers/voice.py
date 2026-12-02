@@ -17,7 +17,14 @@ from pydantic import BaseModel, Field
 
 from gaia.config import GaiaConfig, GaiaConfigError
 from gaia.logger import get_logger
-from gaia.ui.security import is_allowed_host, is_allowed_origin
+from gaia.ui.security import (
+    DEVICE_AUTH_SCOPE_KEY,
+    DEVICE_SCOPE_KEY,
+    LISTENER_SCOPE_KEY,
+    DevicePrincipal,
+    is_allowed_host,
+    is_allowed_origin,
+)
 from gaia.voice.errors import VoiceError
 from gaia.voice.lemonade import (
     ENGLISH_ASR_MODEL,
@@ -261,6 +268,15 @@ def socket_refusal(websocket: WebSocket) -> Optional[str]:
     origin = websocket.headers.get("origin", "")
     if not is_allowed_origin(origin, host, app):
         return "origin not allowed"
+    if websocket.scope.get(LISTENER_SCOPE_KEY) is not None:
+        # The device gate checked the token; the mobile access token means
+        # nothing on that listener.
+        if websocket.scope.get(DEVICE_AUTH_SCOPE_KEY) is not True:
+            return "device auth was skipped"
+        device = websocket.scope.get(DEVICE_SCOPE_KEY)
+        if not isinstance(device, DevicePrincipal) or not device.allowed:
+            return "not a paired device the PC allowed"
+        return None
     tunnel = getattr(app.state, "tunnel", None)
     if tunnel is None or not getattr(tunnel, "active", False):
         return None
@@ -288,6 +304,9 @@ async def voice_session(websocket: WebSocket) -> None:
         logger.warning("voice socket refused: %s", refusal)
         await websocket.close(code=4403, reason=refusal)
         return
+    device = websocket.scope.get(DEVICE_SCOPE_KEY)
+    if isinstance(device, DevicePrincipal):
+        logger.info("Device %s opened a voice session", device.device_id)
     await websocket.accept()
     send_lock = asyncio.Lock()
 

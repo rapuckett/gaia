@@ -176,6 +176,50 @@ def test_socket_refuses_tunnel_peer_without_token(app):
         ws.send_text(json.dumps({"type": "stop"}))
 
 
+def _on_device_listener(app, device):
+    """*app* as the device listener serves it, after the device gate let *device* in."""
+    from gaia.ui.security import (
+        DEVICE_AUTH_SCOPE_KEY,
+        DEVICE_SCOPE_KEY,
+        LISTENER_SCOPE_KEY,
+    )
+
+    async def gated(scope, receive, send):
+        scope = {
+            **scope,
+            LISTENER_SCOPE_KEY: "lan",
+            DEVICE_AUTH_SCOPE_KEY: True,
+            DEVICE_SCOPE_KEY: device,
+        }
+        await app(scope, receive, send)
+
+    return gated
+
+
+def test_socket_on_the_device_listener_takes_an_allowed_device_not_the_tunnel_token(
+    app,
+):
+    from gaia.ui.security import DevicePrincipal
+
+    class Tunnel:
+        active = True
+
+        def validate_token(self, token):
+            return False
+
+    app.state.tunnel = Tunnel()
+    allowed = TestClient(_on_device_listener(app, DevicePrincipal("d1", True)))
+    with allowed.websocket_connect("/api/voice/session") as ws:
+        ws.send_text(json.dumps({"type": "start", "purpose": "dictation"}))
+        assert ws.receive_json()["type"] == "ready"
+        ws.send_text(json.dumps({"type": "stop"}))
+    pending = TestClient(_on_device_listener(app, DevicePrincipal("d2", False)))
+    with pytest.raises(WebSocketDisconnect) as e:
+        with pending.websocket_connect("/api/voice/session") as ws:
+            ws.receive_json()
+    assert e.value.code == 4403
+
+
 def test_socket_dictation_round_trip(client):
     frame = np.full(1600, 1000, dtype="<i2").tobytes()
     with client.websocket_connect("/api/voice/session") as ws:
