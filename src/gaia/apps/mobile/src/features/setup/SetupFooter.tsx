@@ -17,7 +17,7 @@ import {
 import { View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 
 import { Button, Row, Stack, type ButtonProps } from '@/ui';
-import { useLargeText } from '@/ui/theme/a11y';
+import { a11yVisibility, useLargeText } from '@/ui/theme/a11y';
 
 type Register = (content: ReactNode) => void;
 
@@ -53,27 +53,44 @@ function isSpacer(action: ReactNode): boolean {
 }
 
 const UNEVEN_RATIO = 1.5;
-// What one label can hold on a half-width button: the bar's gutters and gap, the button's own padding, and about 8.5 pt a character.
-const CHAR_WIDTH = 8.5;
-const BUTTON_PADDING = 32;
-const BAR_CHROME = 40;
+// The footer Row's gap ("sm").
+const ROW_GAP = 8;
 
-const labelOf = (a: ReactNode): string => (isValidElement<{ label?: string }>(a) ? (a.props.label ?? '') : '');
 const isPrimary = (a: ReactNode): boolean => isValidElement<{ variant?: string }>(a) && a.props.variant === 'primary';
 
 function labelKey(actions: ReactNode[]): string {
     return actions.map((a) => (isValidElement<{ label?: string }>(a) ? (a.props.label ?? '') : '')).join('|');
 }
 
-/** Up to two actions share the row equally, so long labels wrap rather than spill; more, any at large text sizes, or two of very uneven height, stack full width. */
+/**
+ * Two buttons share a row only while each label fits its half on one line. A hidden pass lays the buttons out at their
+ * natural width, then the choice is locked for that label set, window width and text size, so the bar never flips.
+ */
+function useFitsRow(key: string, active: boolean) {
+    const [decided, setDecided] = useState<{ key: string; stack: boolean } | null>(null);
+    const sizes = useRef<{ key?: string; bar?: number; a?: number; b?: number }>({});
+    const settle = () => {
+        const { bar, a, b } = sizes.current;
+        if (bar === undefined || a === undefined || b === undefined || bar <= 0) return;
+        setDecided({ key, stack: Math.max(a, b) > (bar - ROW_GAP) / 2 + 0.5 });
+    };
+    const note = (field: 'bar' | 'a' | 'b') => (e: LayoutChangeEvent) => {
+        if (sizes.current.key !== key) sizes.current = { key };
+        sizes.current[field] = e.nativeEvent.layout.width;
+        settle();
+    };
+    const known = decided?.key === key;
+    return { measuring: active && !known, stack: known && decided.stack, note };
+}
+
+/** Up to two actions share the row equally, so long labels wrap rather than spill; more, any at large text sizes, any that would not fit one line in half the row, or two of very uneven height, stack full width. */
 function FooterActions({ children }: { children: ReactNode }) {
     const largeText = useLargeText();
-    const { width } = useWindowDimensions();
+    const { width, fontScale } = useWindowDimensions();
     const actions = actionsOf(children);
-    // A label that would wrap on a half-width button stacks the two full width, the main action on top.
-    const room = Math.floor(((width - BAR_CHROME) / 2 - BUTTON_PADDING) / CHAR_WIDTH);
-    const longLabel = actions.length === 2 && !actions.some(isSpacer) && actions.some((a) => labelOf(a).length > room);
-    const key = labelKey(actions);
+    const measurable = actions.length === 2 && !actions.some(isSpacer);
+    const key = `${labelKey(actions)}@${Math.round(width)}@${fontScale}`;
+    const fit = useFitsRow(key, measurable && !largeText);
     // Latched per key so a stacked footer never flips back to a row.
     const [unevenKey, setUnevenKey] = useState<string | null>(null);
     const heights = useRef<number[]>([]);
@@ -83,23 +100,38 @@ function FooterActions({ children }: { children: ReactNode }) {
         if (a === undefined || b === undefined || Math.min(a, b) <= 0) return;
         if (Math.max(a, b) / Math.min(a, b) > UNEVEN_RATIO) setUnevenKey(key);
     };
-    if (longLabel) {
-        const main = actions.filter(isPrimary);
-        return <Stack gap="sm">{[...main, ...actions.filter((a) => !isPrimary(a))].map(filled)}</Stack>;
+    if (fit.stack) {
+        return <Stack gap="sm">{[...actions.filter(isPrimary), ...actions.filter((a) => !isPrimary(a))].map(filled)}</Stack>;
     }
-    if (largeText || (actions.length === 2 && unevenKey === key && !actions.some(isSpacer))) {
+    if (largeText || (measurable && unevenKey === key)) {
         return <Stack gap="sm">{actions.filter((a) => !isSpacer(a)).map(filled)}</Stack>;
     }
     if (actions.length > 2) return <Stack gap="sm">{actions.map(filled)}</Stack>;
-    const measurable = actions.length === 2 && !actions.some(isSpacer);
     return (
-        <Row gap="sm">
-            {actions.map((action, i) => (
-                <View key={i} testID="setup-footer-slot" style={{ flex: 1, minWidth: 0 }} onLayout={measurable ? measure(i) : undefined}>
-                    {filled(action)}
+        <View>
+            {fit.measuring ? (
+                <View
+                    testID="setup-footer-probe"
+                    pointerEvents="none"
+                    {...a11yVisibility({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' })}
+                    onLayout={fit.note('bar')}
+                    style={{ position: 'absolute', start: 0, end: 0, flexDirection: 'row', gap: ROW_GAP, opacity: 0 }}
+                >
+                    {actions.map((action, i) => (
+                        <View key={i} testID={`setup-footer-probe-${i}`} style={{ flexShrink: 0 }} onLayout={fit.note(i === 0 ? 'a' : 'b')}>
+                            {action}
+                        </View>
+                    ))}
                 </View>
-            ))}
-        </Row>
+            ) : null}
+            <Row gap="sm">
+                {actions.map((action, i) => (
+                    <View key={i} testID="setup-footer-slot" style={{ flex: 1, minWidth: 0, opacity: fit.measuring ? 0 : 1 }} onLayout={measurable ? measure(i) : undefined}>
+                        {filled(action)}
+                    </View>
+                ))}
+            </Row>
+        </View>
     );
 }
 
