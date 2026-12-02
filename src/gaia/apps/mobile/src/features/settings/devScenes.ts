@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createFakeClient, type FakeClientData } from '@/api/fake';
+import { createFakeClient, FULL_HARNESS, harnessIn, type FakeClientData } from '@/api/fake';
 import type { SystemStatus } from '@webui/types';
 import { tEn } from '@webui/i18n/translator';
 
@@ -787,6 +787,21 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'mode-local-only': modeScene({ providers: blockedProviders }),
     'mode-not-downloaded': modeScene({ runModes: runModes(false, WANT.id) }),
     'mode-load-failed': modeScene({}, { override: { getRunModes: () => Promise.reject(new GaiaApiError(500, 'config.json is not valid JSON')) } }),
+    // SET-FEAT-01/02: Features. Automatic picked Light for a 16 GB PC; Balanced chosen with Image reading turned off (Customize
+    // opens by itself); a chat answering; a full PC; the read failing. `#tap=features-modes` rows send PUT /api/harness,
+    // and in 'features-refused' the PC answers that a chat is answering.
+    'features-auto': { section: 'features', gpuMemory: GPU, data: { harness: harnessIn('light') } },
+    'features-customized': {
+        section: 'features', gpuMemory: GPU,
+        data: { harness: harnessIn('balanced', { auto: false, auto_reason: null, recommended: 'light', overrides: { image_reading: false }, parts: { ...FULL_HARNESS.modes.balanced, image_reading: false }, saved_mb: 2150 }) },
+    },
+    'features-busy': { section: 'features', gpuMemory: GPU, data: { harness: harnessIn('light', { busy: true }) } },
+    'features-full': { section: 'features', gpuMemory: GPU, data: { harness: FULL_HARNESS } },
+    'features-refused': {
+        section: 'features', gpuMemory: GPU,
+        data: { harness: harnessIn('light'), harnessError: new GaiaApiError(409, 'GAIA is answering in a chat.', undefined, undefined, { status: 'features_chat_busy' }) },
+    },
+    'features-load-failed': { section: 'features', gpuMemory: GPU, data: { harness: new GaiaApiError(500, 'harness_modes.json is not valid JSON') } },
     // The read-aloud settings read fails with the PC's own text, kept on the detail line.
     'read-aloud-load-failed': { section: 'voice', gpuMemory: GPU, override: { getSpeechSettings: () => Promise.reject(new GaiaApiError(500, 'speech service is not running')) } },
 };
