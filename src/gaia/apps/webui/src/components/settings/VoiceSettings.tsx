@@ -12,20 +12,17 @@ import { Check, Download, Loader2 } from 'lucide-react';
 import { ApiError } from '../../services/api';
 import {
     downloadVoiceModel, getVoiceSettings, getVoiceStatus, updateVoiceSettings,
-    SILENCE_MS_MAX, SILENCE_MS_MIN, type VoiceSettings as Settings, type VoiceSettingsUpdate, type VoiceStatus,
+    type VoiceSettings as Settings, type VoiceSettingsUpdate, type VoiceStatus,
 } from '../../services/voiceApi';
 import { useChatStore } from '../../stores/chatStore';
 import { LOCALES, localeOptionLabel } from '../../i18n/registry';
 import { getT, useT } from '../../i18n/useT';
 import { VoiceReplyInvalidError } from '../../utils/voiceReply.core';
 import { log } from '../../utils/logger';
+import { ASR_MODELS, SILENCE_STEPS } from '../../utils/voiceSettings.core';
 import { savedMicId, saveMicId } from '../../voice/audio';
 import { ReadAloudSettings } from './ReadAloudSettings';
 import './VoiceSettings.css';
-
-/** Only the recognizers voice ships with; `auto` picks between them by language. */
-const ASR_MODELS = ['auto', 'Moonshine-Tiny-Streaming', 'Whisper-Base'];
-const SILENCE_STEPS = Array.from({ length: (SILENCE_MS_MAX - SILENCE_MS_MIN) / 100 + 1 }, (_, i) => SILENCE_MS_MIN + i * 100);
 
 function errorText(err: unknown): string {
     if (err instanceof VoiceReplyInvalidError) return getT()('voice.error.settings_invalid.body');

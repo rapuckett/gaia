@@ -53,8 +53,7 @@ export interface VoiceSettings {
 /** `language: ''` goes back to following the app's language. */
 export type VoiceSettingsUpdate = Partial<Omit<VoiceSettings, 'language'>> & { language?: string };
 
-export const SILENCE_MS_MIN = 300;
-export const SILENCE_MS_MAX = 1200;
+export { SILENCE_MS_MAX, SILENCE_MS_MIN } from '../utils/voiceSettings.core';
 
 export function getVoiceStatus(appLanguage: string): Promise<VoiceStatus> {
     return apiFetch<VoiceStatus>('GET', `/voice/status?lang=${encodeURIComponent(appLanguage)}`);

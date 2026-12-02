@@ -20,12 +20,12 @@ import Model from './panes/Model';
 import Notifications from './panes/Notifications';
 import Permissions from './panes/Permissions';
 import Privacy from './panes/Privacy';
-import ReadAloud from './panes/ReadAloud';
 import RunMode from './panes/RunMode';
 import Setup from './panes/Setup';
 import Skills from './panes/Skills';
+import Voice from './panes/Voice';
 
-/** The web's settings sections, in its nav order; `voice` is "Read aloud". */
+/** The web's settings sections, in its nav order; `voice` is Voice: Read aloud, listening and voice mode. */
 export type SectionId =
     | 'general'
     | 'setup'
@@ -67,7 +67,7 @@ export const SETTINGS_SECTIONS: Record<SectionId, SettingsSectionEntry> = {
     automations: { titleKey: 'settings.section.automations', icon: Clock, pane: Automations },
     memory: { titleKey: 'settings.section.memory', icon: Brain, pane: Memory },
     notifications: { titleKey: 'settings.section.notifications', icon: Bell, pane: Notifications },
-    voice: { titleKey: 'settings.section.voice', icon: Volume2, pane: ReadAloud },
+    voice: { titleKey: 'settings.section.voice', icon: Volume2, pane: Voice },
     privacy: { titleKey: 'settings.section.privacy', icon: Lock, pane: Privacy },
     advanced: { titleKey: 'settings.section.advanced', icon: Wrench, pane: Advanced },
     developer: { titleKey: 'settings.section.developer', icon: Code, pane: Developer },
