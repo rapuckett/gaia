@@ -1,12 +1,12 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { View } from 'react-native';
 
 import { LOG_SOURCES, type LogSource } from '@/data';
 import { useDirection, useT } from '@/i18n/useT';
-import { Divider, Pressable, Row, Stack, Text, type Tone } from '@/ui';
+import { Divider, Pressable, Row, ScrollFade, type ScrollFadeHandle, Stack, Text, type Tone } from '@/ui';
 
 import { SOURCE_LABELS } from './LogView';
 
@@ -16,7 +16,7 @@ const EDGE = 16;
 export function LogTabs({ value, onChange }: { value: LogSource; onChange: (source: LogSource) => void }) {
     const t = useT();
     const rtl = useDirection() === 'rtl';
-    const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+    const scroller = useRef<ScrollFadeHandle>(null);
     const spots = useRef<Partial<Record<LogSource, { x: number; width: number }>>>({});
     const [content, setContent] = useState(0);
     const [view, setView] = useState(0);
@@ -33,9 +33,8 @@ export function LogTabs({ value, onChange }: { value: LogSource; onChange: (sour
 
     return (
         <Stack gap="none">
-            <ScrollView
+            <ScrollFade
                 ref={scroller}
-                horizontal
                 showsHorizontalScrollIndicator={false}
                 nestedScrollEnabled
                 onLayout={(e) => setView(e.nativeEvent.layout.width)}
@@ -73,7 +72,7 @@ export function LogTabs({ value, onChange }: { value: LogSource; onChange: (sour
                         })}
                     </Row>
                 </Stack>
-            </ScrollView>
+            </ScrollFade>
             <Divider />
         </Stack>
     );
