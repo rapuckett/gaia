@@ -17,6 +17,13 @@ vi.mock('../../services/api');
 
 const mockedApi = vi.mocked(api);
 
+/** The folder result line; the library announces it through the live region rather than a status role. */
+const findFolderNotice = () => waitFor(() => {
+    const el = document.querySelector('.doc-folder-notice');
+    if (!el) throw new Error('no folder notice yet');
+    return el;
+});
+
 const FAILED_DOC: Document = {
     id: 'doc-fail-1',
     filename: 'broken.pdf',
@@ -445,7 +452,7 @@ describe('DocumentLibrary path box', () => {
 
         submitPath('/home/me/downloads');
 
-        const notice = await screen.findByRole('status');
+        const notice = await findFolderNotice();
         const text = stripIsolates(notice.textContent ?? '');
         expect(text).toContain("Files GAIA can't add: program.exe, song.mp3.");
         expect(text).toContain("Credential files GAIA won't add: secrets.json.");
@@ -466,7 +473,7 @@ describe('DocumentLibrary path box', () => {
 
         submitPath('/home/me/stress');
 
-        const notice = await screen.findByRole('status');
+        const notice = await findFolderNotice();
         const text = stripIsolates(notice.textContent ?? '');
         expect(text).toContain("Files GAIA can't add: weird.xyzunknown. 1 file couldn't be added.");
         expect(text).toContain("empty.txt: File is empty. Subfolders aren't included.");
@@ -487,7 +494,7 @@ describe('DocumentLibrary path box', () => {
 
         submitPath('/home/me/docs');
 
-        const notice = await screen.findByRole('status');
+        const notice = await findFolderNotice();
         const text = stripIsolates(notice.textContent ?? '');
         expect(text).toContain("1 file couldn't be added. broken.pdf: Could not read PDF. Subfolders aren't included.");
         expect(text.match(/broken\.pdf/g)).toHaveLength(1);
@@ -508,7 +515,7 @@ describe('DocumentLibrary path box', () => {
 
         submitPath('/home/me/docs');
 
-        const notice = await screen.findByRole('status');
+        const notice = await findFolderNotice();
         const text = stripIsolates(notice.textContent ?? '');
         expect(text).toContain('1 file couldn\'t be added. "broken.pdf" looks damaged.');
         expect(text).not.toContain('Could not read PDF');
@@ -728,7 +735,7 @@ describe('DocumentLibrary notices follow the interface language', () => {
 
         submitPath(container, '/home/me/docs');
 
-        const notice = await screen.findByRole('status');
+        const notice = await findFolderNotice();
         const text = stripIsolates(notice.textContent ?? '');
         expect(text).toContain(reason);
         expect(text).not.toContain('Could not read PDF');
@@ -752,7 +759,7 @@ describe('DocumentLibrary notices follow the interface language', () => {
 
         submitPath(container, '/home/me/trip');
 
-        const text = stripIsolates((await screen.findByRole('status')).textContent ?? '');
+        const text = stripIsolates((await findFolderNotice()).textContent ?? '');
         expect(text).toContain('الملفات التي لا يستطيع GAIA إضافتها: ملاحظات.exe');
         expect(text).toContain('ملفات بيانات الدخول التي لن يضيفها GAIA: credentials.json');
     });

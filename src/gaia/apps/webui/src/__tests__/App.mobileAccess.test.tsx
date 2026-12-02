@@ -5,7 +5,7 @@
 // outcome. A start or stop that fails or stops early must still announce, or
 // the switch stays disabled on "Starting…".
 
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../services/api');
@@ -77,13 +77,19 @@ async function renderReady(active: boolean) {
     announced = [];
 }
 
+/** Turning Phone access on opens the dialog; only its Start button starts the tunnel. */
+async function requestAndStart() {
+    act(() => requestMobileAccess(true));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start mobile access' }));
+}
+
 describe('Phone access requests always announce an outcome', () => {
     it('announces "off" when the tunnel fails to start', async () => {
         const errorSpy = vi.spyOn(log.system, 'error').mockImplementation(() => {});
         mocked.startTunnel.mockRejectedValue(new Error('ngrok exploded'));
         await renderReady(false);
 
-        act(() => requestMobileAccess(true));
+        await requestAndStart();
 
         await waitFor(() => expect(announced).toContain(false));
         expect(announced).not.toContain(true);
@@ -95,7 +101,7 @@ describe('Phone access requests always announce an outcome', () => {
         mocked.startTunnel.mockResolvedValue({ active: false, reason: 'ngrok_not_installed', installCommands: [] } as never);
         await renderReady(false);
 
-        act(() => requestMobileAccess(true));
+        await requestAndStart();
 
         await waitFor(() => expect(announced).toContain(false));
         expect(announced).not.toContain(true);
@@ -105,7 +111,7 @@ describe('Phone access requests always announce an outcome', () => {
         mocked.startTunnel.mockResolvedValue({ active: true } as never);
         await renderReady(false);
 
-        act(() => requestMobileAccess(true));
+        await requestAndStart();
 
         await waitFor(() => expect(announced).toContain(true));
     });

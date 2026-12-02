@@ -205,7 +205,7 @@ describe('PrivacySettings local only', () => {
         expect(alert).toHaveTextContent(
             'Local only is on. Your Lemonade Server at http://127.0.0.1:59999 keeps any cloud keys it already holds, '
             + "but GAIA will not send it cloud requests. GAIA couldn't check saved model choices because the model "
-            + "server isn't answering. Once it's back, review Settings → Agent & model.",
+            + "server isn't answering. Once it's back, review Settings › Agent & model.",
         );
         expect(alert.textContent).not.toMatch(/could not be picked|not reachable|api\/v1|Start it the way/);
         expect(screen.getByText('Technical details').closest('details')).toHaveTextContent('could not be picked');
@@ -222,7 +222,7 @@ describe('PrivacySettings local only', () => {
         fireEvent.click(await findReadySwitch());
 
         const alert = await screen.findByRole('alert');
-        expect(alert).toHaveTextContent("Local only is on. GAIA couldn't check saved model choices. Review Settings → Agent & model before continuing.");
+        expect(alert).toHaveTextContent("Local only is on. GAIA couldn't check saved model choices. Review Settings › Agent & model before continuing.");
         expect(alert.textContent).not.toMatch(/config\.json/);
         expect(screen.getByText('Technical details').closest('details')).toHaveTextContent("config.json: 'default_model' is not a string");
     });
