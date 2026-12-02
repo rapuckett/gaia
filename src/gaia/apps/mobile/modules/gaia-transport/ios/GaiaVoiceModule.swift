@@ -17,10 +17,10 @@ public class GaiaVoiceModule: Module {
     AsyncFunction("open") { (options: VoiceOpenOptions, promise: Promise) in
       // One audio session at a time: a new open ends any other, and waits for it to give the audio back.
       self.sessions.closeAll(wait: true)
-      let session = VoiceSessionHost(options: options, promise: promise, emit: { [weak self] name, body in
-        self?.sendEvent(name, body)
-      }, onEnded: { [weak self] id in
-        self?.sessions.remove(id)
+      let session = VoiceSessionHost(options: options, promise: promise, emit: { [weak module = self] name, body in
+        module?.sendEvent(name, body)
+      }, onEnded: { [weak module = self] id in
+        module?.sessions.remove(id)
       })
       self.sessions.add(options.id, session)
       session.open()
@@ -167,12 +167,12 @@ private final class VoiceSessionHost: VoiceHost, VoiceLink, @unchecked Sendable 
       let queue = self.queue
       let events = PinnedSocketEvents(
         // The socket's queue only hands off; all work happens on the session's queue.
-        onOpen: { [weak self] in queue.async { self?.controller.socketOpened() } },
-        onText: { [weak self] text in queue.async { self?.controller.socketText(text) } },
-        onBinary: { [weak self] data in queue.async { self?.controller.socketBinary(data) } },
-        onEnd: { [weak self] end in
+        onOpen: { [weak host = self] in queue.async { host?.controller.socketOpened() } },
+        onText: { [weak host = self] text in queue.async { host?.controller.socketText(text) } },
+        onBinary: { [weak host = self] data in queue.async { host?.controller.socketBinary(data) } },
+        onEnd: { [weak host = self] end in
           queue.async {
-            self?.controller.socketEnded(
+            host?.controller.socketEnded(
               code: end.code, reason: end.reason, status: end.status,
               fault: end.failure.map { VoiceFault(code: $0.code, message: $0.message) })
           }
