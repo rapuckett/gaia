@@ -50,7 +50,7 @@ const tick = () => act(async () => void (await jest.advanceTimersByTimeAsync(AGE
 describe('why gaiacpp is blocked', () => {
     it.each([
         ['no_release', null, /this GAIA release doesn't include it/, undefined],
-        ['unreachable', 'GAIA could not reach the download server.', /couldn't get its details from the download server/, undefined],
+        ['unreachable', 'GAIA could not reach the download server.', /GAIA couldn't get its details from the download server/, undefined],
         ['unverifiable', 'Checksum list unsigned.', /can't be verified, so GAIA won't install it/, undefined],
         [null, 'No gaiacpp build for linux-riscv64.', /isn't installed on (this|your) PC, so it can't be picked/, 'No gaiacpp build for linux-riscv64.'],
         [null, null, /isn't installed on (this|your) PC, so it can't be picked/, undefined],

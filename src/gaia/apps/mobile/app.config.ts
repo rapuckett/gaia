@@ -17,7 +17,7 @@ const APP_IDS: Record<AppEnv, string> = {
 const DEV_HTTP_HOSTS = ['10.0.2.2', '127.0.0.1', 'localhost'];
 
 // webui's LOCALES codes; Expo's config loader can't import its TypeScript, so src/appConfig.test.ts checks the copy.
-const LOCALE_CODES = ['en', 'ar'];
+const LOCALE_CODES = ['en', 'ar', 'pt-BR', 'es-419'];
 
 // One text per permission, passed to every plugin that writes it, so plugin order can't change it.
 const CAMERA_USE = 'GAIA uses the camera to scan the pairing code on your PC and to take photos you attach to a chat.';
