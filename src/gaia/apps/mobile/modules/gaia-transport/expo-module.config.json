@@ -4,6 +4,6 @@
     "modules": ["GaiaTransportModule", "GaiaVoiceModule"]
   },
   "android": {
-    "modules": ["ai.amd.gaia.transport.GaiaTransportModule"]
+    "modules": ["ai.amd.gaia.transport.GaiaTransportModule", "ai.amd.gaia.transport.GaiaVoiceModule"]
   }
 }
