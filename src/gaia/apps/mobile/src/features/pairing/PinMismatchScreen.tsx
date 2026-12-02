@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useAnnounce } from '@/platform/useAnnounce';
+import { usePairAgainCardShown } from '@/state/pairAgainCard';
 import { Button, Icon, Notice, Row, Screen, Sheet, Stack, Text } from '@/ui';
 import { ShieldAlert } from '@/ui/icons';
 
@@ -28,12 +29,13 @@ export interface PinMismatchScreenProps {
 export function PinMismatchScreen({ onPairAgain, checking = false, unreachablePc = null, otherDevicePc = null, onForget, forgetting = false, forgetError = null }: PinMismatchScreenProps) {
     const t = useT();
     useAnnounce(checking ? t('mobileApp.pairing.again.busy') : null);
+    const unreachable = unreachablePc !== null && !checking;
+    usePairAgainCardShown(unreachable || otherDevicePc !== null);
     if (otherDevicePc !== null) {
         return (
             <OtherDevice pc={otherDevicePc} onTryAgain={onPairAgain} checking={checking} onForget={onForget} forgetting={forgetting} forgetError={forgetError} />
         );
     }
-    const unreachable = unreachablePc !== null && !checking;
     return (
         <Screen edges={['top', 'bottom', 'start', 'end']}>
             <Stack flex={1} justify="center" gap="lg" padding="xl">

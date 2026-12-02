@@ -34,6 +34,12 @@
     white-space: nowrap;
 }
 
+/* Arabic tags carry the English gloss: on a phone-width menu they drop under a long name instead of squeezing it. */
+html[dir='rtl'] .popover-item-body.is-inline {
+    flex-wrap: wrap;
+    row-gap: 2px;
+}
+
 .popover-item-meta {
     flex-shrink: 0;
     margin-inline-start: auto;
