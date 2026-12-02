@@ -12,7 +12,14 @@ from __future__ import annotations
 import asyncio
 from typing import List, Optional
 
-from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from pydantic import BaseModel, Field
 
 from gaia.config import GaiaConfig, GaiaConfigError
@@ -26,6 +33,7 @@ from gaia.ui.security import (
     DevicePrincipal,
     is_allowed_host,
     is_allowed_origin,
+    require_pc_or_allowed_device,
 )
 from gaia.voice.errors import VoiceError
 from gaia.voice.lemonade import (
@@ -235,7 +243,10 @@ async def voice_status(lang: str = "en") -> VoiceStatus:
     )
 
 
-@router.post("/api/voice/models/download")
+@router.post(
+    "/api/voice/models/download",
+    dependencies=[Depends(require_pc_or_allowed_device)],
+)
 async def download_voice_model(body: DownloadRequest, request: Request) -> dict:
     """Download one speech model through Lemonade, after the user asked."""
     from gaia.audio.lemonade_service import LemonadeAudioService
@@ -292,11 +303,9 @@ def socket_refusal(websocket: WebSocket) -> Optional[str]:
     )
     if peer in _LOCAL_PEERS and not forwarded:
         return None
-    token = (
-        api_token.bearer(websocket.headers.get("authorization", ""))
-        or websocket.cookies.get(_TUNNEL_COOKIE)
-        or websocket.query_params.get("token")
-    )
+    token = api_token.bearer(
+        websocket.headers.get("authorization", "")
+    ) or websocket.cookies.get(_TUNNEL_COOKIE)
     if not token or not tunnel.validate_token(token):
         return "mobile access token missing or invalid"
     return None

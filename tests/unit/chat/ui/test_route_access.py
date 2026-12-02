@@ -94,6 +94,7 @@ PC_OR_DEVICE = {
     "DELETE /api/memory/all",
     "DELETE /api/providers/{provider}/key",
     "DELETE /api/schedules/{name:path}",
+    "DELETE /api/usage",
     "DELETE /v1/connections/{provider}",
     "GET /api/automations",
     "GET /api/devices",
@@ -147,6 +148,7 @@ PC_OR_DEVICE = {
     "POST /api/setup/vision-model",
     "POST /api/skills/link/add",
     "POST /api/system/download-model",
+    "POST /api/voice/models/download",
     "PUT /api/chat/permissions",
     "PUT /api/connectors/{connector_id}/activations/{agent_id:path}",
     "PUT /api/connectors/{connector_id}/grants/{agent_id:path}",
@@ -156,6 +158,7 @@ PC_OR_DEVICE = {
     "PUT /api/goals/{goal_id}/retry",
     "PUT /api/goals/{goal_id}/status",
     "PUT /api/goals/{goal_id}/tasks/{task_id}",
+    "PUT /api/harness",
     "PUT /api/images/settings",
     "PUT /api/schedules/{name:path}",
     "PUT /api/system/model-server/backend",
@@ -206,7 +209,6 @@ REMOTE = {
     "DELETE /api/sessions/{session_id}/messages/{message_id}/and-below",
     "DELETE /api/skills/{name}",
     "DELETE /api/skills/{name}/preferences",
-    "DELETE /api/usage",
     "GET /api/agent-programs",
     "GET /api/agent-programs/{program_id}/download",
     "GET /api/agents",
@@ -370,9 +372,7 @@ REMOTE = {
     "POST /api/system/load-model",
     "POST /api/system/unload-model",
     "POST /api/system/warm-up",
-    "POST /api/voice/models/download",
     "PUT /api/chat/permissions/{session_id}",
-    "PUT /api/harness",
     "PUT /api/memory/embedder",
     "PUT /api/memory/knowledge/{knowledge_id}",
     "PUT /api/memory/settings",
@@ -2049,6 +2049,36 @@ def test_voice_settings_changed_from_a_phone_are_recorded_for_the_pc(setup):
     )
     assert resp.status_code == 200 and resp.json()["captions"] is True
     assert _newest_changes(app, device, 1) == [("voiceSettingsChanged", {})]
+
+
+def test_a_device_clearing_usage_or_retrying_a_goal_is_recorded_for_the_pc(
+    setup, monkeypatch, tmp_path
+):
+    from gaia.agents.base.goal_store import GoalStore
+    from gaia.ui.routers import goals
+
+    app, clients, device = setup
+    before = _newest_changes(app, device, 1)
+    assert clients["pc"].delete("/api/usage", headers=UI).status_code == 200
+    assert _newest_changes(app, device, 1) == before
+    assert clients["device"].delete("/api/usage", headers=UI).status_code == 200
+    assert _newest_changes(app, device, 1) == [("usageCleared", {})]
+
+    store = GoalStore(db_path=tmp_path / "goals.db")
+    monkeypatch.setattr(goals, "_store", store)
+    try:
+        created = clients["pc"].post(
+            "/api/goals", json={"title": "t", "description": "d"}, headers=UI
+        )
+        assert created.status_code == 201, created.text
+        goal_id = created.json()["id"]
+        for _ in range(3):
+            store.record_unfinished_run(goal_id, "blocked", max_tries=3, first_wait_s=0)
+        resp = clients["device"].put(f"/api/goals/{goal_id}/retry", headers=UI)
+        assert resp.status_code == 200 and resp.json()["status"] == "queued"
+        assert _newest_changes(app, device, 1) == [("goalRetried", {})]
+    finally:
+        store.close()
 
 
 def test_an_allowed_device_adds_skills_from_a_link(setup, monkeypatch):

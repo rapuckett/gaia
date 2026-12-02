@@ -378,9 +378,9 @@ runs on the phone.
   PC. Mobile access already gives the secure context that `getUserMedia` needs; a plain
   `http://` LAN address would not.
 - **The same socket rules as the rest of mobile access.** `WS /api/voice/session` checks the
-  tunnel host and origin the way `security.py` checks every other request. Voice settings that
-  change the PC (model downloads, the recognizer) follow the existing mobile-access rules; voice
-  adds no new PC-only gate.
+  tunnel host and origin the way `security.py` checks every other request, and takes the tunnel
+  token only as a bearer or cookie, never in the URL. Voice settings follow the existing
+  mobile-access rules; a speech model download, like setup's, needs the PC or a paired device.
 - **One-time notice** the first time voice opens on a phone: "Your voice goes to your PC over
   mobile access, like your messages. Nothing is processed on this phone or by a cloud speech
   service." The tunnel carries audio exactly as it already carries chat text; see

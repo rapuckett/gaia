@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from gaia import harness_modes as hm
@@ -22,7 +22,8 @@ from gaia.logger import get_logger
 
 from ..database import ChatDatabase
 from ..dependencies import get_db
-from ..security import require_ui_header
+from ..devices.changes import record_device_change
+from ..security import require_pc_or_allowed_device, require_ui_header
 
 logger = get_logger(__name__)
 
@@ -288,9 +289,12 @@ def get_features() -> Dict[str, Any]:
         ) from e
 
 
-@router.put("/api/harness", dependencies=[Depends(require_ui_header)])
+@router.put(
+    "/api/harness",
+    dependencies=[Depends(require_ui_header), Depends(require_pc_or_allowed_device)],
+)
 def update_features(
-    body: FeaturesUpdate, db: ChatDatabase = Depends(get_db)
+    body: FeaturesUpdate, request: Request, db: ChatDatabase = Depends(get_db)
 ) -> Dict[str, Any]:
     mode: Optional[str] = None if body.mode == AUTO else body.mode
     cfg = GaiaConfig.load()
@@ -337,6 +341,7 @@ def update_features(
         " (automatic)" if after.auto else "",
         after.overrides or "",
     )
+    record_device_change(request, "featuresChanged")
     moved, problems = follow_image_reading(db, after)
     if moved:
         from .providers import clear_restore_notice

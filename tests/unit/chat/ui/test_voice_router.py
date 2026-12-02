@@ -91,7 +91,7 @@ def app(monkeypatch):
 
 @pytest.fixture
 def client(app):
-    return TestClient(app, headers={"X-Gaia-UI": "1"})
+    return TestClient(app, headers={"X-Gaia-UI": "1"}, client=("127.0.0.1", 50000))
 
 
 def test_status_lists_missing_models(client):
@@ -168,8 +168,14 @@ def test_socket_refuses_tunnel_peer_without_token(app):
         with client.websocket_connect("/api/voice/session", headers=headers) as ws:
             ws.receive_json()
     assert e.value.code == 4403
+    with pytest.raises(WebSocketDisconnect) as e:
+        with client.websocket_connect(
+            "/api/voice/session?token=good", headers=headers
+        ) as ws:
+            ws.receive_json()
+    assert e.value.code == 4403, "a token in the URL is never accepted"
     with client.websocket_connect(
-        "/api/voice/session?token=good", headers=headers
+        "/api/voice/session", headers={**headers, "Authorization": "Bearer good"}
     ) as ws:
         ws.send_text(json.dumps({"type": "start", "purpose": "dictation"}))
         assert ws.receive_json()["type"] == "ready"
