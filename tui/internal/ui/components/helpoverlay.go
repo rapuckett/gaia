@@ -302,6 +302,7 @@ const chatHelpText = `  GAIA Chat
               /voice /connectors /sessions /agent /mode
               /developer
   /cost       Spend · /cost help rates · /context fill
+  Ctrl+R      Dictate (/dictate) · /talk: voice mode
   /update     New GAIA release? · /update now
   /           Browse commands on an empty line: ↑/↓ or
               click to pick, Enter to run, Esc to close

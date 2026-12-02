@@ -120,6 +120,15 @@ const (
 	workingDirectoryContractMinor = 24
 )
 
+// replyStyleContract is the contract version from which the flagship's
+// `/query` takes `reply_style` (schema 2.34): "voice" asks for a spoken
+// <spoken> summary first and a status sentence before each tool call. Gaia
+// only, like surface.
+const (
+	replyStyleContractMajor = 2
+	replyStyleContractMinor = 34
+)
+
 // versionProbeTimeout bounds the negotiation round-trip. Short: it is a local
 // daemon relay, and the probe must never be the reason a turn feels slow. On
 // failure the client assumes the peer is old, which is the answer that keeps
@@ -147,6 +156,8 @@ type peerContract struct {
 	supportsSurface bool
 	// supportsWorkingDirectory is true only when the peer is the gaia agent at >= 2.24.
 	supportsWorkingDirectory bool
+	// supportsReplyStyle is true only when the peer is the gaia agent at >= 2.34.
+	supportsReplyStyle bool
 	// answered is true only when the /version probe actually heard from the
 	// peer: a parsed 200 body, or a 404 (no such route -- which is itself a
 	// definitive "old enough to predate every contract this file tracks").
@@ -266,9 +277,11 @@ func (s *SSEClient) probeContract(ctx context.Context, inst *daemon.Instance) pe
 		contractAtLeast(payload.APIVersion, surfaceContractMajor, surfaceContractMinor)
 	supportsWorkingDirectory := s.agentID == surfaceAgentID &&
 		contractAtLeast(payload.APIVersion, workingDirectoryContractMajor, workingDirectoryContractMinor)
-	s.opts.Logf("sse: '%s' speaks contract %s (mid-run questions: %t, session: %t, mid-run follow-ups: %t, tool decisions: %t, surface: %t, start folder: %t)",
+	supportsReplyStyle := s.agentID == surfaceAgentID &&
+		contractAtLeast(payload.APIVersion, replyStyleContractMajor, replyStyleContractMinor)
+	s.opts.Logf("sse: '%s' speaks contract %s (mid-run questions: %t, session: %t, mid-run follow-ups: %t, tool decisions: %t, surface: %t, start folder: %t, reply style: %t)",
 		s.agentID, payload.APIVersion, supports, supportsSession, supportsFollowUp, supportsDecision,
-		supportsSurface, supportsWorkingDirectory)
+		supportsSurface, supportsWorkingDirectory, supportsReplyStyle)
 	agentVersion := payload.Version
 	if agentVersion == "" {
 		agentVersion = payload.AgentVersion
@@ -283,6 +296,7 @@ func (s *SSEClient) probeContract(ctx context.Context, inst *daemon.Instance) pe
 		supportsSurface:          supportsSurface,
 		answered:                 true,
 		supportsWorkingDirectory: supportsWorkingDirectory,
+		supportsReplyStyle:       supportsReplyStyle,
 	}
 }
 
@@ -373,6 +387,20 @@ func noticeForMissingMemory(agentID, version string) string {
 			"memory view when the next one publishes.",
 		agentID, have, memoryContractMajor, memoryContractMinor,
 		updateCommand("install", agentID))
+}
+
+// noticeForMissingReplyStyle is why voice mode refuses to start: the agent
+// can't be asked for a spoken reply, and voice mode without one would read
+// the whole on-screen answer aloud.
+func noticeForMissingReplyStyle(agentID, version string) string {
+	have := "an older contract"
+	if version != "" {
+		have = "contract " + version
+	}
+	return fmt.Sprintf(
+		"Voice mode needs a newer GAIA agent: the installed '%s' agent speaks %s, and "+
+			"spoken replies need %d.%d or newer. GAIA updates its agent with the next release.",
+		agentID, have, replyStyleContractMajor, replyStyleContractMinor)
 }
 
 // updateCommand names the AGENT-scoped hub command, never the bare verb.
