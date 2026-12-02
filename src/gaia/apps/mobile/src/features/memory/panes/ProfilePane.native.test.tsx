@@ -40,7 +40,7 @@ async function mount(data: FakeClientData, notify: (n: { tone: string; text: str
             </GaiaClientProvider>
         </QueryClientProvider>
     );
-    await render(<ProfilePane notify={notify} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrap });
+    await render(<ProfilePane notify={notify} dismissNotice={() => undefined} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrap });
     return client;
 }
 

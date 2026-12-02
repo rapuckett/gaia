@@ -15,7 +15,7 @@ import { AddMemory } from '../about/AddMemory';
 import { MemoryRow } from '../about/MemoryRow';
 import type { MemoryPaneProps } from '../tabs';
 
-export function AboutPane({ notify, memoryEnabled, onOpenAdvanced }: MemoryPaneProps) {
+export function AboutPane({ notify, dismissNotice, memoryEnabled, onOpenAdvanced }: MemoryPaneProps) {
     const t = useT();
     const [want, setWant] = useState(ABOUT_PAGE_SIZE);
     const [forgetting, setForgetting] = useState<string | null>(null);
@@ -58,7 +58,10 @@ export function AboutPane({ notify, memoryEnabled, onOpenAdvanced }: MemoryPaneP
                 // A store without due dates refuses one, even an empty one.
                 ...(dueDates && item.due_at ? { due_at: item.due_at } : {}),
             },
-            { onError: (error) => notify({ tone: 'danger', text: plainFailureText(t, 'mem.about.restoreFailed', {}, error) }) },
+            {
+                onSuccess: () => dismissNotice(),
+                onError: (error) => notify({ tone: 'danger', text: plainFailureText(t, 'mem.about.restoreFailed', {}, error) }),
+            },
         );
 
     const onForget = (item: AboutYouItem) => {

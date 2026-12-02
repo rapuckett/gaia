@@ -16,6 +16,8 @@ export type MemoryTabKey = 'about' | 'goals' | 'profile' | 'advanced';
 export interface MemoryPaneProps {
     /** Shows a result in the screen's one notice slot. */
     notify: (notice: MemoryNotice) => void;
+    /** Clears the screen's notice, e.g. after an Undo has put a memory back. */
+    dismissNotice: () => void;
     /** Whether memory is on; undefined until the settings have loaded. */
     memoryEnabled: boolean | undefined;
     /** Opens the Advanced tab, where memory is switched on. */

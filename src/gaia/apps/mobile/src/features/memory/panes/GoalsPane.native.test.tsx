@@ -33,7 +33,7 @@ async function mount(data: FakeClientData, notify: (notice: MemoryNotice) => voi
             </GaiaClientProvider>
         </QueryClientProvider>
     );
-    await render(<GoalsPane notify={notify} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrap });
+    await render(<GoalsPane notify={notify} dismissNotice={() => undefined} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrap });
     return client;
 }
 
