@@ -50,12 +50,14 @@ function client(state: CompareState) {
             providers: [
                 { id: 'local', name: 'Local', remote: false, configured: true, blocked: false, privacy_notice: '' },
                 { id: 'fireworks', name: 'Fireworks AI', remote: true, configured: true, blocked: false, privacy_notice: '' },
+                { id: 'amd', name: 'AMD LLM Gateway', remote: true, configured: true, blocked: false, privacy_notice: '' },
             ],
             ...(state === 'retry-error' ? { lemonade_error: 'The model server did not answer.' } : {}),
         },
         providerModels: {
             local: { provider: 'local', models: [model('Gemma-4-E4B-it-GGUF', { size_gb: 5.1 }), model('Qwen3-4B-Instruct-GGUF', { size_gb: 2.5 })] },
-            fireworks: { provider: 'fireworks', models: [model(CLOUD_ID, { display_name: 'Qwen3.6', size_gb: null }), model('accounts/fireworks/models/glm-5', { display_name: 'GLM 5', size_gb: null })] },
+            fireworks: { provider: 'fireworks', models: [model(CLOUD_ID, { display_name: 'Qwen3.6', size_gb: null, rank: 1 }), model('accounts/fireworks/models/glm-5', { display_name: 'GLM 5', size_gb: null, rank: 2 }), model('accounts/fireworks/models/kimi-k2', { display_name: 'Kimi K2', size_gb: null })] },
+            amd: { provider: 'amd', models: [model('amd.Qwen3-Coder', { display_name: 'Qwen3 Coder', size_gb: null, rank: 1 })] },
         },
     });
     if (state === 'retry-loading') base.listProviderSummaries = () => new Promise<never>(() => undefined);
