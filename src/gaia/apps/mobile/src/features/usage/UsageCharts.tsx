@@ -16,7 +16,7 @@ import { a11yVisibility } from '@/ui/theme/a11y';
 
 import { dayLabel, dayTotals, indexAt, TIME_PARTS, timeTotal, tokensSummary } from './usageView';
 
-const LEFT = 40;
+const LEFT = 48;
 const RIGHT = 6;
 const TOP = 16;
 
