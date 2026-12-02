@@ -17,15 +17,17 @@ export function FooterStats({ stats }: { stats: MemoryStats }) {
         <Stack gap="sm" testID="memory-footer-stats">
             <Divider />
             <Row wrap gap="md">
-                <Text role="caption" tone="muted">
-                    {t('mem.footer.database')}: {isolate(formatSize(stats.db_size_bytes), 'ltr')}
-                </Text>
+                {stats.db_size_bytes != null ? (
+                    <Text role="caption" tone="muted">
+                        {t('mem.footer.database')}: {isolate(formatSize(stats.db_size_bytes), 'ltr')}
+                    </Text>
+                ) : null}
                 {knowledge.avg_confidence != null ? (
                     <Text role="caption" tone="muted">
                         {t('mem.footer.avgConfidence', { n: knowledge.avg_confidence.toFixed(2) })}
                     </Text>
                 ) : null}
-                {knowledge.entity_count > 0 ? (
+                {knowledge.entity_count != null && knowledge.entity_count > 0 ? (
                     <Text role="caption" tone="muted">
                         {t('mem.footer.entities', { n: knowledge.entity_count })}
                     </Text>

@@ -339,40 +339,40 @@ export interface EmbeddingCoverage {
     coverage_pct: number;
 }
 
-/** GET /api/memory/stats. The web types it inside `MemoryDashboard.tsx`; the generated API types leave it out. */
+/** GET /api/memory/stats; a figure is null where gaiacpp doesn't track it. The web types it inside `MemoryDashboard.tsx`; the generated API types leave it out. */
 export interface MemoryStats {
     knowledge: {
         total: number;
-        total_retrievals: number;
+        total_retrievals: number | null;
         by_category: Record<string, number>;
         by_context: Record<string, number>;
         sensitive_count: number;
-        entity_count: number;
-        avg_confidence: number;
+        entity_count: number | null;
+        avg_confidence: number | null;
         oldest: string | null;
         newest: string | null;
     };
     conversations: {
-        total_turns: number;
-        total_sessions: number;
+        total_turns: number | null;
+        total_sessions: number | null;
         consolidated_sessions?: number;
         first_session: string | null;
         last_session: string | null;
     };
     tools: {
-        total_calls: number;
-        unique_tools: number;
-        overall_success_rate: number;
-        total_errors: number;
+        total_calls: number | null;
+        unique_tools: number | null;
+        overall_success_rate: number | null;
+        total_errors: number | null;
     };
     temporal: {
-        upcoming_count: number;
-        overdue_count: number;
+        upcoming_count: number | null;
+        overdue_count: number | null;
     };
     /** Null when the coverage query failed; `embedding_error` says why. */
     embedding?: EmbeddingCoverage | null;
     embedding_error?: string;
-    db_size_bytes: number;
+    db_size_bytes: number | null;
 }
 
 export interface ConsolidateMemoryResult {

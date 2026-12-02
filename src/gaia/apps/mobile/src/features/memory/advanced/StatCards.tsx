@@ -61,8 +61,10 @@ export function StatCards({ stats, activity }: { stats: MemoryStats; activity: A
               : t('mem.stat.noEntries');
     const sessionsSub =
         formatDateRange(conversations.first_session, conversations.last_session, dateLocale(t)) ||
-        t('mem.stat.totalTurns', { n: isolate(String(conversations.total_turns), 'ltr') });
-    const hasCalls = tools.total_calls > 0;
+        t('mem.stat.totalTurns', { n: isolate(String(conversations.total_turns ?? 0), 'ltr') });
+    const totalCalls = tools.total_calls ?? 0;
+    const totalRetrievals = knowledge.total_retrievals ?? 0;
+    const hasRate = tools.overall_success_rate != null && totalCalls > 0;
 
     return (
         <Stack gap="sm">
@@ -70,26 +72,26 @@ export function StatCards({ stats, activity }: { stats: MemoryStats; activity: A
                 <Tile testID="memory-stat-stored" value={String(knowledge.total)} label={t('mem.stat.stored')} sub={stored} />
                 <Tile
                     testID="memory-stat-retrieved"
-                    value={String(knowledge.total_retrievals)}
+                    value={String(totalRetrievals)}
                     label={t('mem.stat.retrieved')}
                     sub={
-                        knowledge.total && knowledge.total_retrievals
-                            ? t('mem.stat.avgRecall', { n: (knowledge.total_retrievals / knowledge.total).toFixed(1) })
+                        knowledge.total && totalRetrievals
+                            ? t('mem.stat.avgRecall', { n: (totalRetrievals / knowledge.total).toFixed(1) })
                             : t('mem.stat.noRecalls')
                     }
                 />
-                <Tile testID="memory-stat-sessions" value={String(conversations.total_sessions)} label={t('mem.stat.sessions')} sub={sessionsSub} />
+                <Tile testID="memory-stat-sessions" value={String(conversations.total_sessions ?? 0)} label={t('mem.stat.sessions')} sub={sessionsSub} />
                 <Tile
                     testID="memory-stat-tools"
-                    value={String(tools.total_calls)}
+                    value={String(totalCalls)}
                     label={t('mem.stat.toolCalls')}
-                    sub={t('mem.stat.toolsExclMemory', { n: tools.unique_tools })}
+                    sub={t('mem.stat.toolsExclMemory', { n: tools.unique_tools ?? 0 })}
                 />
                 <Tile
                     testID="memory-stat-success"
-                    value={hasCalls ? `${Math.round(tools.overall_success_rate * 100)}%` : '—'}
+                    value={hasRate ? `${Math.round((tools.overall_success_rate ?? 0) * 100)}%` : '—'}
                     label={t('mem.stat.successRate')}
-                    sub={hasCalls ? t('mem.stat.errors', { n: tools.total_errors }) : t('mem.stat.noToolCalls')}
+                    sub={totalCalls > 0 ? t('mem.stat.errors', { n: tools.total_errors ?? 0 }) : t('mem.stat.noToolCalls')}
                 />
             </Row>
             <Text role="caption" tone="muted">
