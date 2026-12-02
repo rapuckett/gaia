@@ -10,6 +10,7 @@ import { GaiaClientProvider } from '@/data';
 import { ConnectionBanner } from '@/features/banners/ConnectionBanner';
 import { HistoryNotice } from '@/features/chat/HistoryNotice';
 import { useT } from '@/i18n/useT';
+import { useLocaleStore } from '@/state/locale';
 import { tEn } from '@webui/i18n/translator';
 import { usePickLoadStore } from '@/state/pickLoad';
 import { Screen, SheetScope, Stack, UIProvider } from '@/ui';
@@ -26,7 +27,7 @@ import { ResearchChip, useResearch } from './ResearchChip';
 import { useResearchStore } from '@/state/research';
 
 /** Developer gallery (`/dev/composer?state=`): the context meter, spend meter, run mode menu and picked-model load banner in each state. */
-export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionChecking', 'permissionUnknown', 'private-off', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills'] as const;
+export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'cloudRow', 'cloudRowLong', 'cloudRowAr', 'cloudRowSheet', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionChecking', 'permissionUnknown', 'private-off', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills'] as const;
 export type ComposerMenuState = (typeof COMPOSER_MENU_STATES)[number];
 
 const USAGE: ContextUsage = {
@@ -68,6 +69,9 @@ const SPEND: ChatSpending = {
     today: { usd: 0.1807, answers: 9, unpriced_answers: 1, chats: 4, since: '2026-11-15T00:00:00Z' },
     price_source: 'list',
 };
+
+const LONG_SPEND: ChatSpending = { ...SPEND, chat: { usd: 12.34, answers: 40, unpriced_answers: 0, items: [] }, today: { usd: 56.78, answers: 90, unpriced_answers: 0, chats: 6, since: '2026-11-15T00:00:00Z' } };
+const ZERO_SPEND: ChatSpending = { ...SPEND, chat: { usd: 0, answers: 0, unpriced_answers: 0, items: [] }, today: { usd: 0, answers: 0, unpriced_answers: 0, chats: 0, since: '2026-11-15T00:00:00Z' } };
 
 const model = (id: string, extra: Partial<ProviderModel> = {}): ProviderModel =>
     ({ id, display_name: NAMES[id] ?? id.replace(/-GGUF$/, ''), context_length: 65536, downloaded: true, labels: [], rank: null, note: null, evidence: null, state: 'downloaded', size_gb: 5.1, available: true, ...extra }) as ProviderModel;
@@ -173,7 +177,8 @@ function ResearchComposer({ state, usage }: { state: ComposerMenuState; usage: C
 
 export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
     const t = useT();
-    const cloud = state === 'spend' || state === 'spendOpen' || state === 'menuCloudInUse' || state === 'menuDownload';
+    const cloudRow = state.startsWith('cloudRow');
+    const cloud = cloudRow || state === 'spend' || state === 'spendOpen' || state === 'menuCloudInUse' || state === 'menuDownload';
     const spendScene = cloud;
     const chipScene = state.startsWith('permission') || state.startsWith('private-') || state === 'folder-own' || state === 'folder-add';
     const client = useMemo(() => {
@@ -183,7 +188,7 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
         const base = createFakeClient({
             activeModel: active,
             localModel: cloud ? { ...LOCAL_STATUS, active_remote: true, active_display_name: 'Qwen3.6' } : LOCAL_STATUS,
-            chatSpending: SPEND,
+            chatSpending: state === 'cloudRow' ? ZERO_SPEND : state.startsWith('cloudRow') ? LONG_SPEND : SPEND,
             skills: { skills: SKILLS, invalid: {} },
             providerModels: { local: { provider: 'local', models: state === 'menuEmpty' ? [] : LOCAL }, ...(noKey ? {} : { fireworks: { provider: 'fireworks', models: CLOUD } }) },
             providers: { providers: [
@@ -203,6 +208,11 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
         if (state === 'pickLoading') usePickLoadStore.setState({ pickLoad: { model: 'Qwen3.6-35B-A3B-GGUF', seconds: 14, error: null } });
         else if (state === 'pickFailed') usePickLoadStore.setState({ pickLoad: { model: 'Qwen3.6-35B-A3B-GGUF', seconds: 0, error: { reason: 'Not enough free memory to load the model.' } } });
         return () => usePickLoadStore.getState().clear();
+    }, [state]);
+    useEffect(() => {
+        if (state !== 'cloudRowAr') return;
+        useLocaleStore.setState({ locale: 'ar' });
+        return () => useLocaleStore.setState({ locale: null });
     }, [state]);
     const usage = state === 'meterLow' ? { ...USAGE, used: 19660 } : state === 'meterHigh' ? { ...USAGE, used: 47180 } : state === 'warning' ? { ...USAGE, used: 61000, at_risk: ['What did the vendor contract say about renewal?', 'Summarize the board notes'] } : USAGE;
     return (
@@ -227,17 +237,27 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
                                 onChange={setText}
                                 onSend={noop}
                                 onStop={noop}
-                                attachments={state === 'attachPaste' ? NO_ATTACHMENTS : undefined}
+                                attachments={state === 'attachPaste' || cloudRow ? NO_ATTACHMENTS : undefined}
                                 attachMenu={state === 'attachPaste' ? { open: true, paste: true } : undefined}
-                                leftControls={chipScene ? <LeftChip state={state} /> : undefined}
+                                leftControls={
+                                    chipScene ? (
+                                        <LeftChip state={state} />
+                                    ) : cloudRow ? (
+                                        <>
+                                            <PermissionChip mode="ask" onChange={noop} />
+                                            <ResearchChip sessionId="dev" />
+                                        </>
+                                    ) : undefined
+                                }
                                 rightControls={
                                     chipScene ? undefined : (
                                     <>
                                         <SpendMeter sessionId="dev" busy={false} initialOpen={state === 'spendOpen'} />
                                         {spendScene ? null : <ContextMeter usage={usage} initialOpen={state === 'context'} onDetails={noop} />}
                                         <RunModeChip
-                                            initialOpen={MENU_STATES.includes(state)}
-                                            initialExpanded={state === 'menuInfo' || state === 'menuSwitching' || state === 'menuEmpty' || state === 'menuOpen' || state === 'menuDownloading' ? ['local'] : state === 'menuCloud' || state === 'menuNoKey' || state === 'menuKeyNotWorking' ? ['cloud'] : undefined}
+                                            sessionId="dev"
+                                            initialOpen={MENU_STATES.includes(state) || state === 'cloudRowSheet'}
+                                            initialExpanded={state === 'cloudRowSheet' ? ['cloud'] : state === 'menuInfo' || state === 'menuSwitching' || state === 'menuEmpty' || state === 'menuOpen' || state === 'menuDownloading' ? ['local'] : state === 'menuCloud' || state === 'menuNoKey' || state === 'menuKeyNotWorking' ? ['cloud'] : undefined}
                                             initialInfoRow={state === 'menuInfo' ? 'Qwen3.6-35B-A3B-GGUF' : undefined}
                                             initialSwitchError={state === 'menuNeverStarted' ? t('modelMenu.autoSwitch.neverStarted', { name: 'Qwen3.6-35B-A3B' }) : undefined}
                                             forceSwitching={state === 'menuSwitching' ? 'Qwen3-4B-Instruct-GGUF' : undefined}
