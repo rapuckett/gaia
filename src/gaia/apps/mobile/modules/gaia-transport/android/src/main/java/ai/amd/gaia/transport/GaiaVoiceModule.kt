@@ -199,7 +199,7 @@ private class VoiceSessionHost(
     try {
       socket = openPinnedSocket(vault, options.pcId, options.url, listener)
       controller.link = this
-      ticker = executor.scheduleAtFixedRate(
+      ticker = executor.scheduleWithFixedDelay(
         {
           audio.pollPlayed()
           controller.tick()

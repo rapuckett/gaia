@@ -420,6 +420,8 @@ internal class AndroidVoiceAudio(
   }
 
   companion object {
+    // Newer types are plain ints that an older phone never reports.
+    @SuppressLint("InlinedApi")
     private val HEADSET_ORDER = listOf(
       AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
       AudioDeviceInfo.TYPE_BLE_HEADSET,
