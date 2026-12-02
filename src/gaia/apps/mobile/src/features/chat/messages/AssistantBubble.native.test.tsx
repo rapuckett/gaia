@@ -106,3 +106,19 @@ describeNative('AssistantBubble failed turn', () => {
         expect(at).toEqual([...at].sort((a, b) => a - b));
     });
 });
+
+describeNative('AssistantBubble spoken lead', () => {
+    it('shows the spoken summary as its own plain, semibold paragraph above the answer', async () => {
+        await show('<spoken>It is **sunny**.</spoken>\n\nHigh of 72.');
+        const lead = screen.getByTestId('spoken-lead');
+        expect(screen.getByText('It is **sunny**.')).toBeTruthy();
+        expect(lead.props.accessibilityLabel).toBeUndefined();
+        expect(screen.getByText(/High of 72/)).toBeTruthy();
+        expect(screen.queryByText(/<spoken>/)).toBeNull();
+    });
+
+    it('shows no lead for an answer with no spoken block', async () => {
+        await show('Plain answer.');
+        expect(screen.queryByTestId('spoken-lead')).toBeNull();
+    });
+});
