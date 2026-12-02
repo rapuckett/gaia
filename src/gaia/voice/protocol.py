@@ -14,6 +14,10 @@ Client → server (JSON text frames):
 Client → server (binary): PCM16 16 kHz mono mic frames, when the host has no
 microphone of its own.
 
+Limits: a mic frame is at most 64 KB, a ``speak`` text 4,000 characters, and at
+most ``MAX_QUEUED_PIECES`` pieces of speech wait at once; past that the session
+ends with a ``bad_request`` error saying why.
+
 Server → client (JSON): ``ready``, ``speech_started``, ``speech_stopped``,
 ``partial``, ``final``, ``level``, ``speaking``, ``spoken_piece``,
 ``speaking_done``, ``speech_stopped_by_user``, ``limit``, ``error``, ``closed``.

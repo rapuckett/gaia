@@ -38,6 +38,11 @@ class ClauseChunker:
             if piece:
                 out.append(piece)
 
+    @property
+    def pending(self) -> str:
+        """Text fed but not yet cut into a piece."""
+        return self._buf
+
     def finish(self) -> List[str]:
         piece, self._buf = self._buf.strip(), ""
         return [piece] if piece else []

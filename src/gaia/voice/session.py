@@ -53,6 +53,11 @@ MAX_REOPENS = 3
 REOPEN_WINDOW = 120.0
 PURPOSES = ("dictation", "voice")
 SPEAK_KINDS = ("spoken", "status")
+#: Pieces waiting to be spoken. A voice reply's spoken block is at most a few
+#: sentences and stale status lines are skipped, so normal use stays far below.
+MAX_QUEUED_PIECES = 64
+#: Spoken text held back until a sentence ends.
+MAX_UNSPOKEN_CHARS = 4000
 
 
 class AudioSink(Protocol):
@@ -278,19 +283,38 @@ class VoiceSession:
         if kind == "status":
             line = first_sentence(text)
             if line:
-                self._queue.put_nowait(_Piece(line, "status", self._generation))
+                self._queue_pieces([line], "status")
             return
         self._mark("text")
-        for piece in self._chunker.feed(text):
-            self._queue.put_nowait(_Piece(piece, "spoken", self._generation))
+        pieces = self._chunker.feed(text)
+        if len(self._chunker.pending) > MAX_UNSPOKEN_CHARS:
+            raise VoiceError(
+                "bad_request",
+                f"Over {MAX_UNSPOKEN_CHARS} characters of speech came with no "
+                "sentence end. Send speech in sentences, then start voice again.",
+            )
+        self._queue_pieces(pieces, "spoken")
+
+    def _queue_pieces(self, texts: List[str], kind: str, end: bool = False) -> None:
+        """Queue *texts* to speak, then the block's end when *end*; refuse them
+        all when the queue would overflow."""
+        if self._queue.qsize() + len(texts) + end > MAX_QUEUED_PIECES:
+            raise VoiceError(
+                "bad_request",
+                f"Over {MAX_QUEUED_PIECES} pieces of speech are already waiting. "
+                "Interrupt or wait for GAIA to finish speaking, then start voice "
+                "again.",
+            )
+        for text in texts:
+            self._queue.put_nowait(_Piece(text, kind, self._generation))
+        if end:
+            self._queue.put_nowait(_Piece("", "end", self._generation))
 
     async def speak_end(self) -> None:
         """The spoken block is complete: flush the last clause."""
         if self._speaker is None:
             return
-        for piece in self._chunker.finish():
-            self._queue.put_nowait(_Piece(piece, "spoken", self._generation))
-        self._queue.put_nowait(_Piece("", "end", self._generation))
+        self._queue_pieces(self._chunker.finish(), "spoken", end=True)
 
     async def interrupt(self) -> None:
         """Barge-in: drop queued and playing speech at once."""

@@ -280,6 +280,40 @@ def test_socket_voice_speaks_pcm(client, app):
         ws.send_text(json.dumps({"type": "stop"}))
 
 
+def test_a_speech_backlog_past_the_cap_ends_the_session_with_a_reason(
+    client, app, monkeypatch
+):
+    import threading
+
+    for entry in app.state.catalog:
+        entry["downloaded"] = True
+    stuck = threading.Event()
+
+    class StuckTTS(FakeTTS):
+        def synthesize(self, text, voice, speed):
+            stuck.wait(10)
+            return super().synthesize(text, voice, speed)
+
+    monkeypatch.setattr(lemonade_tts, "LemonadeTTSClient", StuckTTS)
+    try:
+        with client.websocket_connect("/api/voice/session") as ws:
+            ws.send_text(json.dumps({"type": "start", "purpose": "voice"}))
+            assert ws.receive_json()["type"] == "ready"
+            # One piece is being synthesized; the rest wait in the queue.
+            for n in range(session_mod.MAX_QUEUED_PIECES + 2):
+                ws.send_text(json.dumps({"type": "speak", "text": f"Line {n}. "}))
+            events = []
+            while not events or events[-1]["type"] != "closed":
+                message = ws.receive()
+                if message.get("text"):
+                    events.append(json.loads(message["text"]))
+            (error,) = [e for e in events if e["type"] == "error"]
+            assert error["code"] == "bad_request"
+            assert "Interrupt or wait" in error["message"]
+    finally:
+        stuck.set()
+
+
 def test_voice_config_keys_validate(tmp_path):
     path = tmp_path / "config.json"
     path.write_text(json.dumps({"voice_turn_taking": "telepathy"}), encoding="utf-8")
