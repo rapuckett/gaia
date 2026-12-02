@@ -192,6 +192,15 @@ describe('createHttpClient requests', () => {
         expect(JSON.parse(call.body!)).toEqual({ session_id: 'sid', message: 'hello', stream: true });
     });
 
+    it('sendMessage: replyStyle voice sends reply_style, and a plain send does not', async () => {
+        const { fetch, calls } = createRecordingFetch(() => streamResponse(['data: {"type":"done"}\n\n']));
+        const client = createHttpClient({ baseUrl: BASE, fetch });
+        await collect(client.sendMessage('sid', 'hi', { replyStyle: 'voice' }));
+        await collect(client.sendMessage('sid', 'hi'));
+        expect(JSON.parse(calls[0]!.body!)).toEqual({ session_id: 'sid', message: 'hi', stream: true, reply_style: 'voice' });
+        expect(JSON.parse(calls[1]!.body!)).toEqual({ session_id: 'sid', message: 'hi', stream: true });
+    });
+
     const JSON_HEADERS = { ...UI_HEADERS, 'Content-Type': 'application/json' };
     it.each<[string, (c: GaiaClient) => Promise<unknown>, string, string, Record<string, string>, unknown]>([
         ['getSession', (c) => c.getSession('a b'), 'GET', '/api/sessions/a%20b', UI_HEADERS, undefined],
@@ -247,6 +256,17 @@ describe('createHttpClient requests', () => {
             { model_name: 'm' },
         ],
         ['loadModel', (c) => c.loadModel('m', false), 'POST', '/api/system/load-model', JSON_HEADERS, { model_name: 'm', force: false }],
+        ['getVoiceStatus, the lang encoded', (c) => c.getVoiceStatus('pt-BR'), 'GET', '/api/voice/status?lang=pt-BR', UI_HEADERS, undefined],
+        ['getVoiceSettings', (c) => c.getVoiceSettings(), 'GET', '/api/voice/settings', UI_HEADERS, undefined],
+        [
+            'updateVoiceSettings',
+            (c) => c.updateVoiceSettings({ volume: 40, language: '' }),
+            'PUT',
+            '/api/voice/settings',
+            JSON_HEADERS,
+            { volume: 40, language: '' },
+        ],
+        ['downloadVoiceModel', (c) => c.downloadVoiceModel('Whisper-Base'), 'POST', '/api/voice/models/download', JSON_HEADERS, { model: 'Whisper-Base' }],
         ['listConnectors', (c) => c.listConnectors(), 'GET', '/api/connectors', UI_HEADERS, undefined],
         ['disableConnector', (c) => c.disableConnector('slack'), 'POST', '/api/connectors/slack/disable', JSON_HEADERS, {}],
         [

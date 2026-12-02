@@ -59,6 +59,9 @@ export const queryKeys = {
     connectorGrants: (connectorId: string) => ['connectorGrants', connectorId] as const,
     connectors: ['connectors'] as const,
     documents: ['documents'] as const,
+    voice: ['voice'] as const,
+    voiceStatus: (lang: string) => ['voice', 'status', lang] as const,
+    voiceSettings: ['voice', 'settings'] as const,
 };
 
 export function requireClient(client: GaiaClient | null): GaiaClient {

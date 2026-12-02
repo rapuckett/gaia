@@ -47,6 +47,9 @@
     display: block;
 }
 
+/* While dictating, the live box shows the draft; an author `display` would override `hidden`. */
+.composer-field .composer-input[hidden] { display: none; }
+
 /* Typeset exactly as the text box, so each glyph lands under its caret position. */
 .composer-mirror {
     position: absolute;

@@ -4,7 +4,7 @@
 import type { Translate } from '@webui/i18n/translator';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { GaiaClientProvider } from '@/data';
 import { ChatAlertNotice, ConnectionBanner } from '@/features/banners/ConnectionBanner';
@@ -87,10 +87,11 @@ function Body({ scene }: { scene: NotificationScene }) {
 function NotificationsView({ found }: { found: NotificationScene }) {
     const t = useT();
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
-    const [client] = useState(() => {
+    const [client] = useState(() => notificationSceneClient(found));
+    // Seeding writes stores that mounted components read, so it can't run during render.
+    useEffect(() => {
         seed(found, t);
-        return notificationSceneClient(found);
-    });
+    }, [found, t]);
     return (
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>

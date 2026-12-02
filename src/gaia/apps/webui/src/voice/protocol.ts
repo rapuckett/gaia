@@ -18,9 +18,12 @@ export const VOICE_ERROR_CODES = [
     'bad_request',
 ] as const;
 
-export type VoiceErrorCode = (typeof VOICE_ERROR_CODES)[number];
+/** Raised in this app, never sent by the server: the PC's settings answer was unusable. */
+export const VOICE_CLIENT_ERROR_CODES = ['settings_invalid'] as const;
 
-export function isVoiceErrorCode(code: unknown): code is VoiceErrorCode {
+export type VoiceErrorCode = (typeof VOICE_ERROR_CODES)[number] | (typeof VOICE_CLIENT_ERROR_CODES)[number];
+
+export function isVoiceErrorCode(code: unknown): code is (typeof VOICE_ERROR_CODES)[number] {
     return typeof code === 'string' && (VOICE_ERROR_CODES as readonly string[]).includes(code);
 }
 

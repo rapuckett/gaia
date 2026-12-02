@@ -38,6 +38,7 @@ import { MessageList } from './messages/MessageList';
 import { ownsTryAgain, TailIssues } from './ReplyErrors';
 import { registerOpenChat } from './sendToOpenChat';
 import { OfflineNotice, SessionPanel } from './session-panel';
+import { markReplyDone } from './eyes/replyDone';
 import { buildTail, serverDownReplyId } from './tailState';
 import { DocumentViewHost } from './documents/DocumentView';
 import { TurnTail } from './TurnTail';
@@ -73,7 +74,10 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
     useChatReadAloud(sessionId, stream, saved);
     useTurnAnnouncer(stream, saved);
     const refreshChanges = useRefreshTurnChanges(sessionId);
-    useTurnEnd(busy, () => void refreshChanges());
+    useTurnEnd(busy, () => {
+        void refreshChanges();
+        markReplyDone();
+    });
 
     // A chat made by a retired agent can be read but not continued.
     const retiredAgent = session.data?.agent_type && session.data.agent_type !== FLAGSHIP_AGENT_ID ? session.data.agent_type : null;

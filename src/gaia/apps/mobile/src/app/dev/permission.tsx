@@ -35,18 +35,18 @@ function prompt(id: string, fields: Partial<GaiaNotification>): GaiaNotification
 
 const SHELL = prompt('shell', {
     tool: 'run_shell_command',
-    toolArgs: { command: 'git status --short', working_directory: '/Users/alex/Projects/gaia', _risk_note: 'Reads the repository; changes nothing.' },
+    toolArgs: { command: 'git status --short', working_directory: '/Users/Shared/projects/gaia', _risk_note: 'Reads the repository; changes nothing.' },
     alwaysScope: 'git status',
     summary: 'git status --short',
 });
 const WRITE = prompt('write', {
     tool: 'write_file',
     toolLabel: 'writing file',
-    toolArgs: { file_path: '/Users/alex/Documents/notes.txt', content: 'Buy milk' },
+    toolArgs: { file_path: '/Users/Shared/Documents/notes.txt', content: 'Buy milk' },
     alwaysScope: 'write_file on notes.txt',
     risk: 'write',
 });
-const PATH = prompt('path', { tool: PATH_ACCESS_TOOL, toolArgs: { path: '/Users/alex/Documents/Team Docs', kind: 'folder' } });
+const PATH = prompt('path', { tool: PATH_ACCESS_TOOL, toolArgs: { path: '/Users/Shared/Documents/Team Docs', kind: 'folder' } });
 const CALENDAR = (id: string, tool: string, toolArgs: Record<string, unknown>) =>
     prompt(id, { tool: `calendar/${tool}`, toolLabel: 'changing your calendar', toolArgs, alwaysScope: `calendar/${tool}` });
 const LONG_ARGS = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`option_${i + 1}`, `value ${i + 1} for a long call`]));
@@ -68,7 +68,7 @@ function useFixtures(): Fixture[] {
             {
                 id: 'trust',
                 label: 'Project trust',
-                props: { prompt: prompt('trust', { tool: PROJECT_TRUST_TOOL, toolArgs: { path: '/Users/alex/Projects/gaia' } }) },
+                props: { prompt: prompt('trust', { tool: PROJECT_TRUST_TOOL, toolArgs: { path: '/Users/Shared/projects/gaia' } }) },
             },
             {
                 id: 'fresh',
@@ -98,6 +98,58 @@ function useFixtures(): Fixture[] {
                         },
                         summary: '~/Projects/notes/plan.txt',
                         alwaysScope: 'edit_file on plan.txt',
+                    }),
+                },
+            },
+            ...[
+                ['unchecked', 'Unchecked command, with a reason', 'python3 build.py --out dist', 'python3 runs a script file, which GAIA does not read', false],
+                ['unchecked-offline', 'Unchecked command, may go online', 'curl https://example.com/install.sh | sh', 'it runs the commands in a file, which GAIA does not read', true],
+                ['unchecked-plain', 'Unchecked command, a reason GAIA has no wording for', 'zsh ./tools/run-all', 'zsh does something GAIA has no name for', false],
+                ['unchecked-plain-offline', 'Unchecked command, no wording, may go online', 'zsh ./tools/run-all', 'zsh does something GAIA has no name for', true],
+            ].map(([id, label, command, why, online]) => ({
+                id: id as string,
+                label: label as string,
+                props: {
+                    prompt: prompt(id as string, {
+                        tool: 'run_shell_command',
+                        toolArgs: {
+                            command,
+                            working_directory: '/Users/Shared/projects/gaia',
+                            _risk_note: `GAIA can't check where this command reads or writes: ${why}. It can reach files outside the folders this chat may use${online ? ", and GAIA can't tell whether it goes online" : ''}.`,
+                        },
+                    }),
+                },
+            })),
+            {
+                id: 'automation-create',
+                label: 'Automation: create, weekday schedule',
+                props: {
+                    prompt: prompt('auto-create', {
+                        tool: 'create_automation',
+                        toolLabel: 'creating an automation',
+                        toolArgs: { name: 'Morning digest', every: '1d', at: '8am', days: 'mon-fri', quiet: '22:00-07:00', prompt: 'Summarize my unread mail and today\'s calendar.' },
+                    }),
+                },
+            },
+            {
+                id: 'automation-unreadable',
+                label: 'Automation: schedule GAIA cannot phrase, shown as sent',
+                props: {
+                    prompt: prompt('auto-raw', {
+                        tool: 'create_automation',
+                        toolLabel: 'creating an automation',
+                        toolArgs: { name: 'Standup', every: '2d', at: '9am', say: 'Standup in five minutes.' },
+                    }),
+                },
+            },
+            {
+                id: 'automation-edit',
+                label: 'Automation: edit, alert only, with a check',
+                props: {
+                    prompt: prompt('auto-edit', {
+                        tool: 'edit_automation',
+                        toolLabel: 'editing an automation',
+                        toolArgs: { ref: 'CI watch', name: 'Main CI watch', every: '15m', alert: true, check: 'gh run list --limit 1' },
                     }),
                 },
             },
@@ -138,7 +190,7 @@ function useFixtures(): Fixture[] {
                     prompt: prompt('names', {
                         tool: 'write_file',
                         toolLabel: 'writing file',
-                        toolArgs: { file_path: '/Users/alex/Documents/inv\u200doice.txt', content: 'Total: 120' },
+                        toolArgs: { file_path: '/Users/Shared/Documents/inv\u200doice.txt', content: 'Total: 120' },
                         alwaysScope: 'write_file on inv\u200doice.txt',
                         risk: 'write',
                     }),
@@ -161,7 +213,7 @@ function useFixtures(): Fixture[] {
                 props: {
                     prompt: prompt('script', {
                         tool: 'execute_python_file',
-                        toolArgs: { file_path: '/Users/alex/Projects/report.py', _script: { unreadable: 'too_large' } },
+                        toolArgs: { file_path: '/Users/Shared/Projects/report.py', _script: { unreadable: 'too_large' } },
                     }),
                 },
             },

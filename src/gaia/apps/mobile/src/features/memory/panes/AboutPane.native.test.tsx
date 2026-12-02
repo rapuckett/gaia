@@ -46,6 +46,7 @@ describeNative('AboutPane', () => {
         const client = createFakeClient({ memoryKnowledge: SAMPLE_KNOWLEDGE });
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         const notices: MemoryNotice[] = [];
+        const dismissNotice = jest.fn();
         const wrap = ({ children }: { children: ReactNode }) => (
             <QueryClientProvider client={queryClient}>
                 <GaiaClientProvider client={client}>
@@ -57,7 +58,7 @@ describeNative('AboutPane', () => {
                 </GaiaClientProvider>
             </QueryClientProvider>
         );
-        await render(<AboutPane notify={(n) => notices.push(n)} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrap });
+        await render(<AboutPane notify={(n) => notices.push(n)} dismissNotice={dismissNotice} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrap });
         await screen.findByText('Call me Sam.');
 
         fireEvent.press(screen.getByTestId('memory-about-more-k8'));
@@ -66,8 +67,10 @@ describeNative('AboutPane', () => {
         expect(client.knowledgeCalls).toEqual([{ action: 'delete', id: 'k8' }]);
         expect(screen.queryByText('Call me Sam.')).toBeNull();
 
+        expect(dismissNotice).not.toHaveBeenCalled();
         notices[0]!.action!.onPress();
         await screen.findByText('Call me Sam.');
+        await waitFor(() => expect(dismissNotice).toHaveBeenCalledTimes(1));
         const restored = client.knowledgeCalls[1]!;
         expect(restored.action).toBe('add');
         expect(restored.action === 'add' && restored.body).toMatchObject({ content: 'Call me Sam.', category: 'preference' });
@@ -75,7 +78,7 @@ describeNative('AboutPane', () => {
 
     it('opens Edit and Forget from the "..." button, named for the memory, and Edit opens the field', async () => {
         const client = createFakeClient({ memoryKnowledge: SAMPLE_KNOWLEDGE });
-        await render(<AboutPane notify={() => undefined} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrapper(client) });
+        await render(<AboutPane notify={() => undefined} dismissNotice={() => undefined} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrapper(client) });
         await screen.findByText('Call me Sam.');
         expect(screen.queryByTestId('memory-about-forget-k8')).toBeNull();
         expect(screen.getByLabelText('More actions for Call me Sam.')).toBeTruthy();
@@ -90,7 +93,7 @@ describeNative('AboutPane', () => {
     it('opens the same sheet on a long-press of the row, and Forget there deletes with Undo and no extra confirm', async () => {
         const client = createFakeClient({ memoryKnowledge: SAMPLE_KNOWLEDGE });
         const notices: MemoryNotice[] = [];
-        await render(<AboutPane notify={(n) => notices.push(n)} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrapper(client) });
+        await render(<AboutPane notify={(n) => notices.push(n)} dismissNotice={() => undefined} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrapper(client) });
         fireEvent(await screen.findByText('Call me Sam.'), 'longPress');
         expect(await screen.findByTestId('memory-about-edit-open-k8')).toBeTruthy();
         fireEvent.press(screen.getByTestId('memory-about-forget-k8'));
@@ -100,7 +103,7 @@ describeNative('AboutPane', () => {
 
     it('puts Copy first in the sheet and copies the memory text exactly', async () => {
         const client = createFakeClient({ memoryKnowledge: SAMPLE_KNOWLEDGE });
-        await render(<AboutPane notify={() => undefined} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrapper(client) });
+        await render(<AboutPane notify={() => undefined} dismissNotice={() => undefined} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrapper(client) });
         await screen.findByText('Call me Sam.');
         fireEvent.press(screen.getByTestId('memory-about-more-k8'));
         const copy = await screen.findByTestId('memory-about-copy-k8');
@@ -113,7 +116,7 @@ describeNative('AboutPane', () => {
     it('disables Copy and Edit while a sensitive memory is hidden, and never copies it', async () => {
         const client = createFakeClient({ memoryKnowledge: SAMPLE_KNOWLEDGE });
         (Clipboard.setStringAsync as jest.Mock).mockClear();
-        await render(<AboutPane notify={() => undefined} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrapper(client) });
+        await render(<AboutPane notify={() => undefined} dismissNotice={() => undefined} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrapper(client) });
         await screen.findByTestId('memory-about-reveal-k5');
         fireEvent.press(screen.getByTestId('memory-about-more-k5'));
         const copy = await screen.findByTestId('memory-about-copy-k5');
@@ -142,7 +145,7 @@ describeNative('AboutPane', () => {
                     </GaiaClientProvider>
                 </QueryClientProvider>
             );
-            await render(<AboutPane notify={() => undefined} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrap });
+            await render(<AboutPane notify={() => undefined} dismissNotice={() => undefined} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrap });
             const body = await screen.findByText('Call me Sam.');
             expect(body.props.style).toMatchObject({ writingDirection: 'ltr', textAlign: physicalAlign(true) });
             expect((await screen.findByText('اتصل بي سام.')).props.style).toMatchObject({ writingDirection: 'rtl', textAlign: physicalAlign(true) });
@@ -167,7 +170,7 @@ describeNative('AboutPane paging', () => {
                 </GaiaClientProvider>
             </QueryClientProvider>
         );
-        await render(<AboutPane notify={() => undefined} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrap });
+        await render(<AboutPane notify={() => undefined} dismissNotice={() => undefined} memoryEnabled onOpenAdvanced={() => undefined} />, { wrapper: wrap });
         await screen.findByText('Call me Sam.');
         expect(await screen.findByText(/of 230/)).toBeTruthy();
         expect(screen.getByLabelText('Show more')).toBeTruthy();

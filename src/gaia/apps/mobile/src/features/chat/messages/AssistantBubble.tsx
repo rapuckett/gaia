@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { finalGlyph, replyMood } from '@webui/utils/gaiaEyes';
 import { ranChangingTool } from '@webui/utils/changingTool.core';
 import { isAuthRequiredMessage } from '@webui/utils/connectorRetry.core';
 import { cardsFromSteps } from '@webui/utils/renderCards.core';
@@ -30,8 +31,11 @@ import { GrantNote, isAgentNotGranted } from '../GrantNote';
 import { CutOffNote, StoppedNote } from '../EndingNotes';
 import { Markdown } from '../markdown/Markdown';
 import { SavedReplyErrors, showsFailedLead, showsTextBelowNotice } from '../ReplyErrors';
+import { MoodEyes } from '../eyes/Eyes';
+import { replyIsFresh, useReplyDone } from '../eyes/replyDone';
 import { AnswerComparison } from '../compare/AnswerComparison';
 import { useAnswerComparison } from '../compare/useAnswerComparison';
+import { withoutSpokenTags } from './spokenLead';
 import { useMessageActions, type MessageContext } from './useMessageActions';
 
 export interface AssistantBubbleProps {
@@ -56,7 +60,7 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
     const t = useT();
     const cutOff = streaming ? null : splitCutOff(message.content);
     const cancelled = message.content.trim() === SERVER_CANCELLED_TEXT;
-    const text = cancelled ? '' : cutOff ? cutOff.body : message.content;
+    const text = cancelled ? '' : withoutSpokenTags(cutOff ? cutOff.body : message.content);
     const activity = useMemo(() => savedActivity(message), [message]);
     const cards = message.cards ?? cardsFromSteps(message.agentSteps);
     const summaryFiles = turnSummaryOf(message)?.files;
@@ -73,6 +77,12 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
         undefined,
         readable && speechAvailable ? [{ label: readAloud.label, icon: readAloud.active ? Square : Volume2, onPress: readAloud.toggle }] : undefined,
     );
+    // GAIA's eyes settle on a reaction to a reply that did its work; failed and stopped ones show their own notes.
+    const eyesApply = !streaming && !cancelled && !activity.isError && !message.failed && spoken.trim() !== '';
+    const mood = useMemo(() => (eyesApply ? replyMood(spoken) : null), [eyesApply, spoken]);
+    const glyph = eyesApply ? finalGlyph(mood, spoken) : 'brain';
+    const doneAt = useReplyDone((s) => s.at);
+    const playsMood = eyesApply && !!context?.latest && activity.steps.length === 0 && mood !== null && replyIsFresh(doneAt);
     const compare = useAnswerComparison(message.session_id);
     const answerText = (
         <Pressable
@@ -90,7 +100,12 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
     return (
         <Stack paddingX="lg" paddingY="xs">
             {!streaming && !cancelled ? <LibraryNotices notices={libraryNoticesOf(message)} /> : null}
-            {activity.steps.length > 0 ? <ActivityTimeline steps={activity.steps} answer={text} /> : null}
+            {playsMood && mood ? (
+                <Row>
+                    <MoodEyes mood={mood} />
+                </Row>
+            ) : null}
+            {activity.steps.length > 0 ? <ActivityTimeline steps={activity.steps} answer={text} finalGlyph={glyph} /> : null}
             <AnswerCards cards={cards} />
             {sessionId && !streaming && !cancelled ? <SavedDocumentCards sessionId={sessionId} files={writtenFiles} /> : null}
             {textBelowNotice ? null : answerText}

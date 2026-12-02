@@ -70,6 +70,7 @@ export const ENDPOINTS = {
     memoryReinitialize: '/api/memory/reinitialize',
     memorySettings: '/api/memory/settings',
     memoryStats: '/api/memory/stats',
+    memoryStore: '/api/memory/store',
     memoryStreamDiscovery: '/api/memory/stream-discovery',
     memoryStreamInference: '/api/memory/stream-inference',
     memoryTools: '/api/memory/tools',
@@ -146,6 +147,7 @@ export const ENDPOINTS = {
     setupStatus: '/api/setup/status',
     setupVisionModel: '/api/setup/vision-model',
     skills: '/api/skills',
+    skillItem: '/api/skills/{name}',
     skillsFeatured: '/api/skills/featured',
     skillsLinkAdd: '/api/skills/link/add',
     skillsLinkPreview: '/api/skills/link/preview',
@@ -196,6 +198,9 @@ export const ENDPOINTS = {
     systemWarmUp: '/api/system/warm-up',
     tunnelStatus: '/api/tunnel/status',
     usage: '/api/usage',
+    voiceModelsDownload: '/api/voice/models/download',
+    voiceSettings: '/api/voice/settings',
+    voiceStatus: '/api/voice/status',
     document: '/api/documents/{doc_id}',
     documentCancel: '/api/documents/{doc_id}/cancel',
     documentFile: '/api/documents/{doc_id}/file',
@@ -400,6 +405,10 @@ export function cloudPricesPath(provider: string): string {
 
 export function providerModelsPath(provider: string): string {
     return ENDPOINTS.providerModels.replace('{provider}', encodeURIComponent(provider));
+}
+
+export function skillPath(name: string): string {
+    return ENDPOINTS.skillItem.replace('{name}', encodeURIComponent(name));
 }
 
 export function localCustomModelPath(model: string): string {

@@ -112,3 +112,42 @@ describe('SetupFooterBar with uneven actions', () => {
         expect(screen.getAllByTestId('setup-footer-slot')).toHaveLength(2);
     });
 });
+
+describe('SetupFooterBar measuring labels', () => {
+    const at = (width: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width, height: 44 } } });
+    async function renderPair(secondary: string) {
+        await render(
+            <SetupFooterProvider>
+                <SetupFooter>
+                    <Button label={secondary} />
+                    <Button label="Download and start" variant="primary" />
+                </SetupFooter>
+                <SetupFooterBar />
+            </SetupFooterProvider>,
+            { wrapper: ThemeProvider },
+        );
+        const probe = screen.getByTestId('setup-footer-probe', { includeHiddenElements: true });
+        return { probe };
+    }
+
+    it('stacks, primary on top, when a label is too wide for half the bar, however few characters it has', async () => {
+        const { probe } = await renderPair('Personalizar la instalación del modelo');
+        const [a, b] = [0, 1].map((i) => screen.getByTestId(`setup-footer-probe-${i}`, { includeHiddenElements: true }));
+        await fireEvent(probe, 'layout', at(350));
+        await fireEvent(a, 'layout', at(260));
+        await fireEvent(b, 'layout', at(120));
+        expect(screen.queryAllByTestId('setup-footer-slot')).toHaveLength(0);
+        const buttons = screen.getAllByRole('button');
+        expect(buttons.map((x) => x.props.accessibilityLabel ?? x.props['aria-label'])).toEqual(['Download and start', 'Personalizar la instalación del modelo']);
+    });
+
+    it('keeps one row when both labels fit their half', async () => {
+        const { probe } = await renderPair('Customize');
+        const [a, b] = [0, 1].map((i) => screen.getByTestId(`setup-footer-probe-${i}`, { includeHiddenElements: true }));
+        await fireEvent(probe, 'layout', at(350));
+        await fireEvent(a, 'layout', at(90));
+        await fireEvent(b, 'layout', at(150));
+        expect(screen.getAllByTestId('setup-footer-slot')).toHaveLength(2);
+        expect(screen.queryByTestId('setup-footer-probe', { includeHiddenElements: true })).toBeNull();
+    });
+});

@@ -68,7 +68,7 @@ import type { Automation, AutomationList } from '@webui/services/automationsApi'
 import type { DiscordConnectResult, DiscordStatus } from '@webui/services/messagingApi';
 import type { DocumentContent, DocumentEvent, DocumentList } from '@webui/types/artifact';
 import type { AgentCapabilities, SessionChanges, SessionEnvironment, SessionGit, SessionOutputs, UndoAllResult } from '@webui/types/sessionPanel';
-import type { DiscoveryFinding, Goal, GoalStats, InferenceInsight, KnowledgeCreateBody, KnowledgeListParams, KnowledgeSaveResult, KnowledgeUpdateBody, MemoryCleared, EmbedderDevice, EmbedderView, MemoryReinitializeResult, MemorySettings, MemorySettingsUpdateResponse, Priority as GoalPriority } from '@webui/services/memoryApi';
+import type { DiscoveryFinding, Goal, GoalStats, InferenceInsight, KnowledgeCreateBody, KnowledgeListParams, KnowledgeSaveResult, KnowledgeUpdateBody, MemoryCleared, EmbedderDevice, EmbedderView, MemoryReinitializeResult, MemorySettings, MemorySettingsUpdateResponse, MemoryStore, Priority as GoalPriority } from '@webui/services/memoryApi';
 import type { ImageSettings } from '@webui/services/imageApi';
 import type { SpeechModel, SpeechSettings } from '@webui/services/speechApi';
 import type { AboutYouItem, ActivityDay, ConvSession, ConvTurn, EntityInfo, KnowledgeEntry, TemporalItem, ToolStat } from '@webui/utils/memoryFormat.core';
@@ -96,7 +96,12 @@ import type {
     ToolConfirmRequest,
     UserInputRequest as ApiUserInputRequest,
     UserInputResponse,
+    VoiceSettings,
+    VoiceSettingsUpdate,
+    VoiceStatus,
 } from '@webui/types/api.gen';
+
+export type { VoiceModel, VoiceSettings, VoiceSettingsUpdate, VoiceStatus } from '@webui/types/api.gen';
 
 export type { LogLineInfo, LogReadResponse, LogSourcesResponse } from '@webui/types/api.gen';
 export type { AgentInstallStatus } from '@webui/services/api';
@@ -310,7 +315,7 @@ export interface ProviderConnected {
     known_models?: boolean;
 }
 
-export type { EmbedderDevice, EmbedderOption, EmbedderView, MemoryCleared, MemoryReinitializeResult, MemorySettings, MemorySettingsUpdateResponse } from '@webui/services/memoryApi';
+export type { EmbedderDevice, EmbedderOption, EmbedderView, MemoryCleared, MemoryReinitializeResult, MemorySettings, MemorySettingsUpdateResponse, MemoryAgent, MemoryStore, MemoryStoreSupports } from '@webui/services/memoryApi';
 /** GET /api/automations, typed as Settings > Automations on the web types it. */
 export type { Automation, AutomationKind, AutomationList } from '@webui/services/automationsApi';
 /** What `POST /api/automations/{ref}/{action}` takes from a paired phone: the desktop's buttons (ui/routers/automations.py DEVICE_ACTIONS). */
@@ -509,6 +514,17 @@ export interface RequestOptions {
     signal?: AbortSignal;
 }
 
+export interface SendOptions extends RequestOptions {
+    /** `voice` asks for a reply that opens with a short `<spoken>` block. */
+    replyStyle?: 'voice';
+}
+
+/** What `POST /api/voice/models/download` answers once the speech model is on the PC. */
+export interface VoiceModelDownloaded {
+    model: string;
+    downloaded: boolean;
+}
+
 export interface UploadOptions extends RequestOptions {
     /** Bytes sent so far, of the body's total; only a paired PC's pinned connection reports them. */
     onUploadProgress?: (sent: number, total: number) => void;
@@ -665,7 +681,7 @@ export interface GaiaClient {
     /** Hands a message to the running turn, read at its next step; rejects when the turn can't take it. */
     sendFollowUp(sessionId: string, text: string, options?: RequestOptions): Promise<FollowUpResult>;
     /** Starts a turn and streams it to its `done` or `error` event. */
-    sendMessage(sessionId: string, message: string, options?: RequestOptions): AsyncIterable<StreamEvent>;
+    sendMessage(sessionId: string, message: string, options?: SendOptions): AsyncIterable<StreamEvent>;
     /**
      * Streams the chat's running turn: every event so far, then the live ones.
      * Ends at once, with no events, when no turn is running.
@@ -820,9 +836,18 @@ export interface GaiaClient {
     getSpeechModel(options?: RequestOptions): Promise<SpeechModel>;
     /** Speaks `text` (at most MAX_SPEECH_CHARS) as audio, in the saved voice unless one is given. */
     speak(text: string, voice?: { voice?: string; speed?: number }, options?: RequestOptions): Promise<PcAudioBytes>;
+    /** Whether voice is ready for `lang` (the app's language), its speech models and the saved voice settings. */
+    getVoiceStatus(lang: string, options?: RequestOptions): Promise<VoiceStatus>;
+    getVoiceSettings(options?: RequestOptions): Promise<VoiceSettings>;
+    /** Changes the named settings; `language: ''` goes back to following the app's language. */
+    updateVoiceSettings(change: VoiceSettingsUpdate, options?: RequestOptions): Promise<VoiceSettings>;
+    /** Downloads one speech model through the PC's Lemonade; rejects 422 for an id that is not a voice model. */
+    downloadVoiceModel(model: string, options?: RequestOptions): Promise<VoiceModelDownloaded>;
     /** A generated audio card's file, by its `/api/media/audio/<name>` `src`; refuses any other `src`, a reply that isn't audio, and an oversized file. */
     getGeneratedAudio(src: string, options?: RequestOptions): Promise<PcAudioBytes>;
     getMemorySettings(options?: RequestOptions): Promise<MemorySettings>;
+    /** Whose memory the memory routes serve, and what that store can do. */
+    getMemoryStore(options?: RequestOptions): Promise<MemoryStore>;
     /** Changes the memory switches named in `settings`; answers with all of them, and what the system scan did when discovery was switched on. */
     updateMemorySettings(settings: Partial<MemorySettings>, options?: RequestOptions): Promise<MemorySettingsUpdateResponse>;
     /** Where documents and memory are embedded, and the devices this PC offers for it. */
@@ -853,6 +878,8 @@ export interface GaiaClient {
     commitMemoryInference(insights: InferenceInsight[], options?: RequestOptions): Promise<{ stored: number }>;
     /** Every skill GAIA can load, plus the folders it skipped. */
     listSkills(options?: RequestOptions): Promise<SkillList>;
+    /** Removes a skill the person added; the PC refuses bundled and imported ones. */
+    removeSkill(name: string, options?: RequestOptions): Promise<{ removed: string }>;
     /** Skill libraries GAIA suggests adding from a link. */
     listFeaturedSkillLibraries(options?: RequestOptions): Promise<FeaturedLibraries>;
     /** Reads and audits the skills behind a link; writes nothing. */
