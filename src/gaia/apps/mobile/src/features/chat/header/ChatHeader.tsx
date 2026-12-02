@@ -158,7 +158,7 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
                     <Notice tone="danger" message={error.text} detail={error.detail} onDismiss={() => setError(null)} testID="header-error" />
                 </Stack>
             ) : null}
-            <ResourceStripSlot />
+            <ResourceStripSlot sessionId={sessionId} />
             <DocsBar sessionId={sessionId} onFailed={setError} onManage={onManageDocuments} />
         </>
     );
