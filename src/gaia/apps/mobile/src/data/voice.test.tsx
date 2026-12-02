@@ -18,7 +18,7 @@ const SETTINGS: VoiceSettings = {
 };
 const STATUS: VoiceStatus = {
     ready: true, language: 'en', asr_model: 'Whisper-Base', tts_model: 'kokoro-v1', speaks: true, models: [],
-    turn_taking: 'hands_free', silence_ms: 700, status_updates: true, captions: true, volume: 80,
+    turn_taking: 'hands_free', silence_ms: 700, status_updates: true, captions: true, wake_word: true, volume: 80, chime: true,
 };
 
 function setup() {
@@ -42,6 +42,23 @@ describe('voice data', () => {
         await waitFor(() => expect(settings.result.current.data).toEqual(SETTINGS));
         expect(spy).toHaveBeenCalledWith('ar', expect.anything());
         expect(queryClient.getQueryData(queryKeys.voiceStatus('ar'))).toEqual(STATUS);
+        queryClient.clear();
+    });
+
+    it('a status without its volume fails with the field named, never a default', async () => {
+        const { volume: _volume, ...old } = STATUS;
+        const client = createFakeClient({ voiceStatus: old as VoiceStatus });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={client}>{children}</GaiaClientProvider>
+            </QueryClientProvider>
+        );
+        const status = await renderHook(() => useVoiceStatus('en'), { wrapper });
+        await waitFor(() => expect(status.result.current.isError).toBe(true));
+        expect(status.result.current.error).toMatchObject({
+            messageKey: 'mobileApp.yourPc.voice.error.settings_invalid.body', params: { fields: 'volume' },
+        });
         queryClient.clear();
     });
 
