@@ -191,6 +191,8 @@ describeNative('/dev/settings', () => {
         ['dev-mcp-failed', 'Failed'],
         ['dev-mcp-ok', /12.* tools/],
         ['dev-off', 'Developer mode'],
+        ['mem-fast-agent', /Fast and light/],
+        ['images-fast-agent', /Fast and light/],
         ['dev-running', /On. New chats can work on GAIA.s code/],
         ['dev-blocked-model', 'Choose a chat model'],
         ['dev-blocked-harness', 'Choose an agent'],

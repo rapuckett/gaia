@@ -33,6 +33,7 @@ export default function Developer() {
             <Stack gap="lg" paddingX="lg" paddingY="md">
                 {data ? (
                     <>
+                        <Notice tone="info" message={t('mobileApp.settings.developer.pcOnly')} testID="developer-pc-only-note" />
                         <ModeCard settings={data} />
                         <CoderCard settings={data} />
                         <TierCard settings={data} />
@@ -58,10 +59,10 @@ export default function Developer() {
     );
 }
 
-/** The PC-only note, or the line saying an environment variable holds the value. */
-function LockLine({ locked, lockedKey, testID }: { locked: boolean; lockedKey: MessageKey; testID: string }) {
+/** The line saying an environment variable holds the value, shown under the row it locks. */
+function LockLine({ locked, lockedKey }: { locked: boolean; lockedKey: MessageKey }) {
     const t = useT();
-    return locked ? <Text role="caption" tone="muted" testID={testID}>{t(lockedKey)}</Text> : <PcOnlyNotice testID={testID} />;
+    return locked ? <Text role="caption" tone="muted">{t(lockedKey)}</Text> : null;
 }
 
 function ModeCard({ settings }: { settings: Settings }) {
@@ -79,6 +80,8 @@ function ModeCard({ settings }: { settings: Settings }) {
                     description={t('settings.developer.modeHint')}
                     descriptionBelow
                     disabled
+                    dimSwitchOnly
+                    accessibilityHint={t('mobileApp.settings.developer.pcOnly')}
                     onValueChange={() => undefined}
                     testID="developer-mode-switch"
                 />
@@ -107,7 +110,7 @@ function ModeCard({ settings }: { settings: Settings }) {
                     />
                 ) : null}
                 {settings.developer_settings_error ? <Text role="caption" tone="danger"><Ltr>{settings.developer_settings_error}</Ltr></Text> : null}
-                <LockLine locked={settings.developer_mode_locked} lockedKey="settings.developer.locked" testID="developer-mode-note" />
+                <LockLine locked={settings.developer_mode_locked} lockedKey="settings.developer.locked" />
             </Stack>
             <Sheet open={aboutOpen} onClose={() => setAboutOpen(false)} title={t('settings.developer.aboutTitle')}>
                 <Stack gap="md">
@@ -126,7 +129,7 @@ function ValueRow({ label, children }: { label: string; children: ReactNode }) {
         <Row gap="md" align="start">
             <Text role="label">{label}</Text>
             <Stack flex={1} align="end">
-                <Text role="label" weight="semibold" mono align="end">{children}</Text>
+                <Text role="label" weight="semibold" align="end">{children}</Text>
             </Stack>
         </Row>
     );
@@ -140,6 +143,8 @@ function CoderCard({ settings }: { settings: Settings }) {
         : claude
           ? t('settings.developer.coderClaudeNote')
           : t('settings.developer.coderHint');
+    // Unset, the PC picks its recommended model.
+    const model = settings.developer_coder_model || settings.developer_mode_recommended_model || settings.developer_coder_models[0] || '';
     return (
         <Card padding="lg" testID="developer-coder">
             <Stack gap="md">
@@ -147,15 +152,13 @@ function CoderCard({ settings }: { settings: Settings }) {
                     {claude ? t.bare('settings.developer.coderClaudeCode') : t.bare('settings.developer.coderGaia')}
                 </ValueRow>
                 <Text role="caption" tone="muted">{hint}</Text>
-                {!claude ? (
-                    <>
-                        <ValueRow label={t('settings.developer.coderModel')}>
-                            {settings.developer_coder_model ? <Ltr>{shortModelName(settings.developer_coder_model)}</Ltr> : null}
-                        </ValueRow>
+                {!claude && model ? (
+                    <Stack gap="xs">
+                        <Text role="label">{t('settings.developer.coderModel')}</Text>
+                        <Text role="label" weight="semibold" mono dir="ltr" align="ltr" testID="developer-coder-model">{shortModelName(model)}</Text>
                         <Text role="caption" tone="muted">{t('settings.developer.coderModelHint')}</Text>
-                    </>
+                    </Stack>
                 ) : null}
-                <PcOnlyNotice testID="developer-coder-note" />
             </Stack>
         </Card>
     );
@@ -172,7 +175,7 @@ function TierCard({ settings }: { settings: Settings }) {
                 {on && settings.feature_tier === 'full' ? (
                     <Text role="caption" tone="warning">{t('settings.developer.tierFullWarning')}</Text>
                 ) : null}
-                <LockLine locked={settings.feature_tier_locked} lockedKey="settings.developer.tierLocked" testID="developer-tier-note" />
+                <LockLine locked={settings.feature_tier_locked} lockedKey="settings.developer.tierLocked" />
             </Stack>
         </Card>
     );

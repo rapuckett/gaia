@@ -294,7 +294,7 @@ const SETTINGS: Settings = {
     custom_model: null, model_status: null, dynamic_tools: false, dynamic_tools_locked: false,
     agent_mode: 'manual', network_policy: 'cloud_allowed', flagship_agent: 'gaiapy', gaiacpp_available: false,
     developer_mode: false, developer_mode_locked: false, developer_mode_blocked_by: '', developer_mode_chat_model: null,
-    developer_mode_recommended_model: '', developer_settings_error: '', feature_tier: '', feature_tier_locked: false,
+    developer_mode_recommended_model: 'deepseek-v4p1-flash', developer_settings_error: '', feature_tier: '', feature_tier_locked: false,
     developer_coder: 'gaia', developer_coder_model: '', developer_coder_models: [], developer_coder_claude_code_installed: false,
 };
 const advanced = (settings: Partial<Settings>, mcp?: MCPServerStatus[]): SettingsScene => ({
@@ -621,6 +621,9 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-ADV-24: an ID over 256 characters is refused in the app's language, and Save is off.
     'adv-custom-invalid': { ...advanced({ custom_model: `user.${'long-model-name-'.repeat(20)}GGUF` }), target: 'custom-model' },
     'adv-custom-pc-only': { section: 'advanced', gpuMemory: GPU, data: { settings: SETTINGS }, override: { getSettings: refused } },
+    // MEM-61, SET-IMAGE-01: Fast and light can't use the embedder or image settings; each pane says so and links to Agent & model.
+    'mem-fast-agent': embedderScene(EMBEDDER, { data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: { ...SETTINGS, flagship_agent: 'gaiacpp' } } }),
+    'images-fast-agent': { section: 'images', gpuMemory: GPU, data: { settings: { ...SETTINGS, flagship_agent: 'gaiacpp' } } },
     // SET-ADV-21, 22 moved to Developer (SET-DEV-01): Dynamic tools (writable) and MCP servers (open when one failed).
     'dev-dynamic-on': developer({ dynamic_tools: true }),
     'dev-dynamic-locked': developer({ dynamic_tools: true, dynamic_tools_locked: true }),
