@@ -121,6 +121,8 @@ import type {
     UndoResult,
     UndoSettings,
     UserInputRequest,
+    HarnessView,
+    RunModesView,
 } from './client.types';
 import { foldText, splitMatch } from '@webui/utils/chatSearch';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
@@ -199,6 +201,14 @@ export interface FakeClientData {
     customReports?: Record<string, CustomModelReport>;
     /** Makes selectModel fail with this. */
     selectError?: GaiaApiError;
+    /** What getRunModes answers; a select, update or reset fails with 503 without it. */
+    runModes?: RunModesView;
+    /** Makes selectRunMode, updateRunMode and resetRunMode fail with this. */
+    runModeError?: GaiaApiError;
+    /** What getHarness answers (an Error rejects); a PC running Full with nothing to say when unset. */
+    harness?: HarnessView | Error;
+    /** Makes updateHarness and postHarnessNotice fail with this. */
+    harnessError?: GaiaApiError;
     /** What getWarmUp answers; a function can answer differently per poll. */
     warmUp?: WarmUpStatus | (() => WarmUpStatus);
     /** Makes getWarmUp or requestWarmUp fail with this. */
@@ -449,6 +459,10 @@ export interface FakeGaiaClient extends GaiaClient {
     readonly followUps: { sessionId: string; text: string }[];
     readonly restarts: { confirm: boolean }[];
     readonly selected: string[];
+    /** Each run-mode write, in order: `select`, `update` (with its chat model) or `reset`. */
+    readonly runModeCalls: { call: 'select' | 'update' | 'reset'; mode: string; chat?: string }[];
+    /** Each updateHarness body, and `notice` for each postHarnessNotice, in order. */
+    readonly harnessCalls: (HarnessUpdateBody | 'notice')[];
     readonly customAdds: { url: string; quant?: string }[];
     /** Every retryWith asked, in order. */
     readonly retries: { sessionId: string; messageId: number; model: string }[];
@@ -540,6 +554,33 @@ export interface FakeGaiaClient extends GaiaClient {
     readonly memoryStatsReads: number;
 }
 
+type HarnessUpdateBody = Parameters<GaiaClient['updateHarness']>[0];
+
+const ALL_PARTS: HarnessView['parts'] = { memory: true, document_search: true, image_reading: true, web: true, skills: true, media: true, helpers: true, full_model_server: true };
+
+/** A PC that runs everything and has no lighter-mode notice to show. */
+export const FULL_HARNESS: HarnessView = {
+    mode: 'full', auto: true, auto_reason: 'ram', recommended: 'full', recommended_reason: 'ram', ram_gb: 64, chat_model: 'Gemma 4 E4B',
+    image_reading_available: true, embedder_mb: 780, overrides: {}, parts: ALL_PARTS,
+    part_ids: ['memory', 'document_search', 'image_reading', 'web', 'skills', 'media', 'helpers', 'full_model_server'],
+    // As src/gaia/harness_modes.json.
+    modes: {
+        light: { ...ALL_PARTS, memory: false, document_search: false, image_reading: false, skills: false, media: false, helpers: false, full_model_server: false },
+        balanced: { ...ALL_PARTS, media: false, helpers: false, full_model_server: false },
+        full: ALL_PARTS,
+    },
+    applies_to: {
+        memory: ['gaiapy', 'gaiacpp'], document_search: ['gaiapy', 'gaiacpp'], image_reading: ['gaiapy', 'gaiacpp'], web: ['gaiapy', 'gaiacpp'],
+        skills: ['gaiapy', 'gaiacpp'], media: ['gaiapy'], helpers: ['gaiacpp'], full_model_server: ['gaiapy', 'gaiacpp'],
+    },
+    harness: 'gaiapy', saved_mb: 0, mode_saved_mb: { light: 2930, balanced: 1090, full: 0 }, busy: false, notice: false,
+};
+
+/** The PC in `mode`, chosen automatically for its 16 GB, with that mode's parts. */
+export function harnessIn(mode: HarnessView['mode'], extra: Partial<HarnessView> = {}): HarnessView {
+    return { ...FULL_HARNESS, mode, recommended: mode, ram_gb: 16, parts: FULL_HARNESS.modes[mode], saved_mb: FULL_HARNESS.mode_saved_mb[mode], ...extra };
+}
+
 export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const sessions = [...(data.sessions ?? [])];
     const messages = data.messages ?? {};
@@ -560,6 +601,8 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const activations: Record<string, Record<string, boolean>> = cloneNested(data.activations);
     const restarts: FakeGaiaClient['restarts'] = [];
     const selected: string[] = [];
+    const runModeCalls: FakeGaiaClient['runModeCalls'] = [];
+    const harnessCalls: FakeGaiaClient['harnessCalls'] = [];
     const customAdds: FakeGaiaClient['customAdds'] = [];
     const retries: FakeGaiaClient['retries'] = [];
     const kept: FakeGaiaClient['kept'] = [];
@@ -755,6 +798,8 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         followUps,
         restarts,
         selected,
+        runModeCalls,
+        harnessCalls,
         customAdds,
         retries,
         kept,
@@ -977,6 +1022,57 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             if (!data.activeModel) throw new GaiaApiError(503, 'This fake client was given no active model.');
             data.activeModel = { ...data.activeModel, model };
             return data.activeModel;
+        },
+        async getRunModes() {
+            if (!data.runModes) throw new GaiaApiError(503, 'This fake client was given no run modes.');
+            return data.runModes;
+        },
+        async selectRunMode(mode) {
+            runModeCalls.push({ call: 'select', mode });
+            if (data.runModeError) throw data.runModeError;
+            if (!data.runModes) throw new GaiaApiError(503, 'This fake client was given no run modes.');
+            data.runModes = { active: mode, modes: data.runModes.modes.map((m) => ({ ...m, active: m.id === mode })) };
+            return data.runModes;
+        },
+        async updateRunMode(mode, chat) {
+            runModeCalls.push({ call: 'update', mode, chat });
+            if (data.runModeError) throw data.runModeError;
+            if (!data.runModes) throw new GaiaApiError(503, 'This fake client was given no run modes.');
+            data.runModes = {
+                ...data.runModes,
+                modes: data.runModes.modes.map((m) => (m.id === mode ? { ...m, chat: { ...m.chat, model: chat, display_name: chat, customized: chat !== m.chat.default_model } } : m)),
+            };
+            return data.runModes;
+        },
+        async resetRunMode(mode) {
+            runModeCalls.push({ call: 'reset', mode });
+            if (data.runModeError) throw data.runModeError;
+            if (!data.runModes) throw new GaiaApiError(503, 'This fake client was given no run modes.');
+            data.runModes = {
+                ...data.runModes,
+                modes: data.runModes.modes.map((m) => (m.id === mode ? { ...m, chat: { ...m.chat, model: m.chat.default_model, display_name: m.chat.default_display_name, customized: false } } : m)),
+            };
+            return data.runModes;
+        },
+        async getHarness() {
+            if (data.harness instanceof Error) throw data.harness;
+            return data.harness ?? FULL_HARNESS;
+        },
+        async updateHarness(body) {
+            harnessCalls.push(body);
+            if (data.harnessError) throw data.harnessError;
+            const view = data.harness instanceof Error || !data.harness ? FULL_HARNESS : data.harness;
+            const mode = body.mode === 'auto' ? view.recommended : body.mode;
+            const parts = { ...view.modes[mode], ...body.overrides };
+            data.harness = { ...view, mode, auto: body.mode === 'auto', overrides: body.overrides, parts, notice: false, saved_mb: view.mode_saved_mb[mode] ?? 0 };
+            return data.harness;
+        },
+        async postHarnessNotice() {
+            harnessCalls.push('notice');
+            if (data.harnessError) throw data.harnessError;
+            const view = data.harness instanceof Error || !data.harness ? FULL_HARNESS : data.harness;
+            data.harness = { ...view, notice: false };
+            return data.harness;
         },
         async getPermissions(sessionId): Promise<SessionPermissions> {
             return permissionsOf(sessionId);

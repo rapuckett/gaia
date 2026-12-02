@@ -3,7 +3,7 @@
 
 import type { DocumentListResponse, PreflightReport } from '@/api/client.types';
 import { GaiaApiError, GaiaError, GaiaNetworkError, GaiaUploadUnsupportedError } from '@/api/errors';
-import { createFakeClient, type FakeClientData } from '@/api/fake';
+import { createFakeClient, harnessIn, type FakeClientData } from '@/api/fake';
 
 import type { Document } from '@webui/types';
 import { unsupportedTypeMessage } from '@webui/utils/uploadErrors.core';
@@ -111,6 +111,8 @@ export const DOCUMENTS_SCENES: Record<string, DocumentsScene> = {
     empty: scene({}),
     'empty-next-chat': scene({ chat: false }),
     library: scene({ docs: MIXED }),
+    // DOC-43: Document search is off under Settings › Features, so nothing can be added or attached.
+    'library-off-in-features': scene({ docs: MIXED, data: { harness: harnessIn('light') } }),
     // DOC-42: in this chat, in this chat and others, in n chats, in none.
     usage: scene({ docs: MIXED, attached: ['d1', 'd2'] }),
     'usage-filter-none': scene({ docs: MIXED, attached: ['d1', 'd2'], start: { filter: 'zzz' } }),
