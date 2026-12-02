@@ -21,10 +21,19 @@ export interface MathContext {
     color: string;
     /** The answer column's width, 0 before it is measured. */
     columnWidth: number;
+    /** The prose line a formula sits in, in points at the person's text size. */
+    line: { fontSize: number; height: number };
 }
 
 // The desktop draws formulas at 1.05em of the prose.
 export const MATH_SCALE = 1.05;
+
+// Inter's ascent and descent, in ems: where a line of prose has room above and below its baseline.
+const PROSE_ASCENT = 0.969;
+const PROSE_DESCENT = 0.241;
+const PROSE_FONT_LINE = PROSE_ASCENT + PROSE_DESCENT;
+// A formula needing more than this many prose lines would space its whole paragraph out, so it gets a line of its own.
+const MAX_LINE_GROWTH = 1.5;
 
 function rendererOf(math: MathContext): MathModule {
     if (!math.renderer) throw new Error('A formula was rendered without the formula renderer: Markdown loads it when the tree has math.');
@@ -42,14 +51,23 @@ export function FormulaDrawing({ formula, tex, math, inline }: { formula: DrawnF
     const width = formula.width * math.size;
     const height = (formula.height + formula.depth) * math.size;
     const depth = formula.depth * math.size;
-    // Web lowers the box in the line, so the line grows only as much as the formula needs; native lays an inline
-    // box on the baseline at a fixed line height, so it is moved down after layout (Markdown makes the room).
-    const place = !inline || depth <= 0 ? null : Platform.OS === 'web' ? ({ verticalAlign: -depth } as unknown as ViewStyle) : { transform: [{ translateY: depth }] };
     return (
-        <View accessible accessibilityRole="text" accessibilityLabel={tex} testID={inline ? 'math-inline' : 'math-display'} style={{ width, height, ...place }}>
+        <View accessible accessibilityRole="text" accessibilityLabel={tex} testID={inline ? 'math-inline' : 'math-display'} style={{ width, height, ...(inline ? inlinePlacement(depth, math.line) : null) }}>
             <SvgXml xml={formula.svg} width={width} height={height} color={math.color} />
         </View>
     );
+}
+
+/**
+ * Moves an inline formula so its baseline sits on the text's. Web lowers the box in the line. Native lays the box's
+ * bottom on the baseline, so it moves down by the depth after layout; iOS also centers the text in a line taller than
+ * the font by raising it, but leaves the box on the unraised baseline, so the box moves up by that much too.
+ */
+function inlinePlacement(depth: number, line: MathContext['line']): ViewStyle | null {
+    if (Platform.OS === 'web') return depth > 0 ? ({ verticalAlign: -depth } as unknown as ViewStyle) : null;
+    const lift = Platform.OS === 'ios' ? Math.max(0, (line.height - PROSE_FONT_LINE * line.fontSize) / 2) : 0;
+    const drop = depth - lift;
+    return drop === 0 ? null : { transform: [{ translateY: drop }] };
 }
 
 /** Content wider than the answer scrolls sideways on its own, with the shared fades at the edges while more is hidden. */
@@ -57,7 +75,10 @@ function FormulaScroller({ children, center, testID }: { children: ReactNode; ce
     return (
         <View style={{ direction: 'ltr' }} {...dirProp('ltr')}>
             <ScrollFade
+                dir="ltr"
+                // VoiceOver reads a scroll bar out as part of the answer.
                 showsHorizontalScrollIndicator={false}
+                showsVerticalScrollIndicator={false}
                 nestedScrollEnabled
                 contentContainerStyle={center ? { flexGrow: 1, justifyContent: 'center' } : undefined}
                 testID={testID}
@@ -73,28 +94,43 @@ export function BlockFormula({ tex, math, display, streaming = false }: { tex: s
     const formula = drawFormula(math, tex, display);
     if (!formula) return <CodeBlock lang="tex" code={tex} streaming={streaming} />;
     return (
-        <FormulaScroller center={display} testID={display ? 'math-display-scroll' : 'math-wide-scroll'}>
+        <FormulaScroller center={display} testID={display ? 'math-display-scroll' : 'math-own-line-scroll'}>
             <FormulaDrawing formula={formula} tex={tex} math={math} inline={false} />
         </FormulaScroller>
     );
 }
 
-export type ParagraphRun = { kind: 'text'; nodes: PhrasingContent[] } | { kind: 'wide'; tex: string };
+export type ParagraphRun = { kind: 'text'; nodes: PhrasingContent[] } | { kind: 'formula'; tex: string };
 
-/** A paragraph split around its inline formulas that are wider than the column, which can't wrap and get lines of their own. */
-export function splitWideFormulas(nodes: PhrasingContent[], math: MathContext): ParagraphRun[] {
-    if (!math.renderer || math.columnWidth <= 0) return [{ kind: 'text', nodes }];
+/** The line height, in points, a formula needs so it stays inside its line with the text centered in it. */
+function lineNeeded(formula: DrawnFormula, math: MathContext): number {
+    const ascent = PROSE_ASCENT * math.line.fontSize;
+    const descent = PROSE_DESCENT * math.line.fontSize;
+    const above = formula.height * math.size - ascent;
+    const below = formula.depth * math.size - descent;
+    return ascent + descent + 2 * Math.max(above, below, 0);
+}
+
+/**
+ * A paragraph split around the inline formulas that get lines of their own: those wider than the column, which can't
+ * wrap, and on native those too tall for the line, since native text has one line height for the whole paragraph.
+ */
+export function splitOwnLineFormulas(nodes: PhrasingContent[], math: MathContext): ParagraphRun[] {
+    if (!math.renderer) return [{ kind: 'text', nodes }];
     const runs: ParagraphRun[] = [];
     let current: PhrasingContent[] = [];
     const flush = () => {
         if (current.some((n) => n.type !== 'text' || n.value.trim() !== '')) runs.push({ kind: 'text', nodes: current });
         current = [];
     };
+    const ownLine = (formula: DrawnFormula) =>
+        (math.columnWidth > 0 && formula.width * math.size > math.columnWidth) ||
+        (Platform.OS !== 'web' && lineNeeded(formula, math) > MAX_LINE_GROWTH * math.line.height);
     for (const node of nodes) {
         const formula = node.type === 'inlineMath' ? drawFormula(math, node.value, false) : null;
-        if (node.type === 'inlineMath' && formula && formula.width * math.size > math.columnWidth) {
+        if (node.type === 'inlineMath' && formula && ownLine(formula)) {
             flush();
-            runs.push({ kind: 'wide', tex: node.value });
+            runs.push({ kind: 'formula', tex: node.value });
         } else {
             current.push(node);
         }
@@ -103,33 +139,23 @@ export function splitWideFormulas(nodes: PhrasingContent[], math: MathContext): 
     return runs;
 }
 
-// Inter's ascent and descent, in ems: where a line of prose has room above and below its baseline.
-const PROSE_ASCENT = 0.969;
-const PROSE_DESCENT = 0.241;
-
 /**
- * The line height, in points, a native paragraph needs so its inline formulas don't reach into the lines around it,
- * or null when `lineHeight` already holds them. Native text has one line height per paragraph, so every line grows.
+ * The line height, in points, a native paragraph needs so its inline formulas stay inside their lines, or null when
+ * the prose line already holds them. Native text has one line height per paragraph, so every line grows.
  */
-export function lineHeightForFormulas(nodes: PhrasingContent[], math: MathContext, fontSize: number, lineHeight: number): number | null {
+export function lineHeightForFormulas(nodes: PhrasingContent[], math: MathContext): number | null {
     if (Platform.OS === 'web' || !math.renderer) return null;
-    const ascent = PROSE_ASCENT * fontSize;
-    const descent = PROSE_DESCENT * fontSize;
-    let need = lineHeight;
+    let need = math.line.height;
     const visit = (list: PhrasingContent[]) => {
         for (const node of list) {
             if (node.type === 'inlineMath') {
                 const formula = drawFormula(math, node.value, false);
-                if (!formula) continue;
-                // Text sits centered in its line, so the line grows by twice whichever side lacks room.
-                const above = formula.height * math.size - ascent;
-                const below = formula.depth * math.size - descent;
-                need = Math.max(need, ascent + descent + 2 * Math.max(above, below));
+                if (formula) need = Math.max(need, lineNeeded(formula, math));
             } else if ('children' in node) {
                 visit(node.children as PhrasingContent[]);
             }
         }
     };
     visit(nodes);
-    return need > lineHeight ? Math.ceil(need) : null;
+    return need > math.line.height ? Math.ceil(need) : null;
 }

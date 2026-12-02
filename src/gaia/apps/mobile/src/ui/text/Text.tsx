@@ -40,6 +40,8 @@ export interface TextProps {
     tabular?: boolean;
     /** A taller line than the role's, in points before the person's text size applies: room for a tall inline formula. */
     minLineHeight?: number;
+    /** Inline views (a formula) may draw past the text's box; native Text clips them by default. */
+    overflowVisible?: boolean;
     /** Inline code: mono on the code surface. */
     code?: boolean;
     /** Writing direction of this run; explicit `ltr`/`rtl` never move the line, `auto` aligns the block to its content. Content whose language differs from the UI's. `auto` follows the first strong letter of a string child. */
@@ -170,6 +172,7 @@ export function Text({
     underline,
     tabular,
     minLineHeight,
+    overflowVisible,
     code,
     dir: dirProp,
     glossInline,
@@ -211,6 +214,7 @@ export function Text({
         }
     }
     if (!nested || tone) style.color = toneColor(colors, tone ?? 'primary');
+    if (overflowVisible) style.overflow = 'visible';
     if (italic) style.fontStyle = 'italic';
     if (tabular) style.fontVariant = ['tabular-nums'];
     if (code) {

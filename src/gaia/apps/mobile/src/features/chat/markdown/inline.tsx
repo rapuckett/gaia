@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { PhrasingContent } from 'mdast';
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, isValidElement, useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo } from 'react-native';
 
 import { isolate } from '@webui/i18n/registry';
@@ -194,6 +194,30 @@ function link(url: string, children: ReactNode, key: string, ctx: InlineContext)
             {children}
         </Text>
     );
+}
+
+/**
+ * What a screen reader says for rendered inline content that holds a formula: its text with each formula's TeX in
+ * place. iOS reads a view inside text as a blank, and can't reach it on its own. Null without a formula, and with a
+ * link, which must stay its own element.
+ */
+export function spokenLabel(content: ReactNode): string | null {
+    let formula = false;
+    let pressable = false;
+    const say = (node: ReactNode): string => {
+        if (typeof node === 'string' || typeof node === 'number') return String(node);
+        if (Array.isArray(node)) return node.map(say).join('');
+        if (!isValidElement(node)) return '';
+        const props = node.props as { tex?: string; onPress?: unknown; accessibilityRole?: string; children?: ReactNode };
+        if (node.type === FormulaDrawing) {
+            formula = true;
+            return props.tex ?? '';
+        }
+        if (props.onPress || props.accessibilityRole === 'link') pressable = true;
+        return say(props.children);
+    };
+    const text = say(content);
+    return formula && !pressable ? text : null;
 }
 
 /** The text of a phrasing node, for choosing a block's direction. */

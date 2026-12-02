@@ -55,8 +55,25 @@ describe('formulas in an answer', () => {
         const formula = await screen.findByTestId('math-display');
         expect(formula.props.accessibilityLabel).toBe('\\int_0^1 x\\,dx');
         expect(formula.props.accessibilityRole).toBe('text');
-        expect(screen.getByTestId('math-display-scroll')).toBeTruthy();
         expect(screen.queryByText(/\\int/)).toBeNull();
+        // A scroll bar would be read out with the formula.
+        const scroller = screen.getByTestId('math-display-scroll');
+        expect(scroller.props.showsVerticalScrollIndicator).toBe(false);
+        expect(scroller.props.showsHorizontalScrollIndicator).toBe(false);
+    });
+
+    it('reads a paragraph with formulas as its text, each formula as its TeX in place', async () => {
+        await show('With 50 columns and 4 read, $R \\approx 12.5$, so it costs $5. Then $E=mc^2$ ends it.\n\nNo formula here.');
+        await screen.findAllByTestId('math-inline');
+        expect(screen.getByText(/With 50 columns/).props.accessibilityLabel).toBe('With 50 columns and 4 read, R \\approx 12.5, so it costs $5. Then E=mc^2 ends it.');
+        expect(screen.getByText('No formula here.').props.accessibilityLabel).toBeUndefined();
+    });
+
+    it('leaves a paragraph with a link unlabeled, so the link stays its own element', async () => {
+        await show('See [the guide](https://example.com) for $E=mc^2$.');
+        await screen.findByTestId('math-inline');
+        expect(screen.getByRole('link')).toBeTruthy();
+        expect(screen.getByText(/See/).props.accessibilityLabel).toBeUndefined();
     });
 
     it('shows a formula that does not parse as code: a code span inline, a code block on its own line', async () => {
@@ -90,5 +107,12 @@ describe('formulas in an answer', () => {
         await screen.findAllByTestId('math-inline');
         expect(lineHeight(/Plain/)).toBe(PROSE_LINE);
         expect(lineHeight(/Tall/)).toBeGreaterThan(PROSE_LINE);
+    });
+
+    it('gives an inline formula too tall for a modestly taller line a line of its own', async () => {
+        await show('The vector $\\begin{pmatrix} a \\\\ b \\\\ c \\end{pmatrix}$ has three parts.');
+        expect(await screen.findByTestId('math-own-line-scroll')).toBeTruthy();
+        expect(StyleSheet.flatten(screen.getByText(/The vector/).props.style).lineHeight).toBe(PROSE_LINE);
+        expect(screen.getByText(/has three parts/)).toBeTruthy();
     });
 });
