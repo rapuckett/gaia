@@ -2,19 +2,23 @@
 // SPDX-License-Identifier: MIT
 
 import type { PhrasingContent, Root, RootContent } from 'mdast';
-import { useCallback, useMemo, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useWindowDimensions, View } from 'react-native';
 
 import { buildCitationIndex, type LibraryDoc } from '@webui/utils/citations';
 import { isolate } from '@webui/i18n/registry';
 import { useDirection, useT } from '@/i18n/useT';
 import { openPcFile } from '@/features/files/openPcFile';
 import { useFileScope } from '@/features/files/scopeContext';
-import { contentDir, Divider, HScroll, Icon, Notice, NumberMarker, Row, Stack, Surface, Text } from '@/ui';
+import { contentDir, Divider, HScroll, Icon, Notice, NumberMarker, Row, Stack, Surface, Text, useTheme } from '@/ui';
 import { Check, Square } from '@/ui/icons';
 import { ForcedDirection } from '@/ui/text/ForcedDirection';
+import { lineHeightOf } from '@/ui/text/Text';
 
 import { CodeBlock } from './CodeBlock';
-import { Caret, plainText, renderInline, type InlineContext } from './inline';
+import { Caret, plainText, renderInline, spokenParts, type InlineContext, type SpokenLink } from './inline';
+import { BlockFormula, lineHeightForFormulas, MATH_SCALE, splitOwnLineFormulas, type MathContext } from './math/MathFormula';
+import { hasMath, mathRenderer } from './math/mathRenderer';
 import { parseAnswer, parseFormatting } from './parse';
 import { useThrottledText } from './useStreamingText';
 
@@ -36,6 +40,8 @@ export interface MarkdownProps {
 interface RenderContext extends InlineContext {
     uiDir: 'ltr' | 'rtl';
     streaming: boolean;
+    /** The person's text size, as a multiple of the default. */
+    fontScale: number;
 }
 
 type Dir = 'ltr' | 'rtl';
@@ -106,20 +112,80 @@ function renderList(node: Extract<RootContent, { type: 'list' }>, ctx: RenderCon
     );
 }
 
+/**
+ * A paragraph with formulas and links, as one element: iOS can neither read a formula inside text nor reach it, so
+ * the paragraph reads with each formula's TeX in place, and each link is an action on it.
+ */
+function spokenWithLinks(text: ReactNode, label: string, links: SpokenLink[], ctx: RenderContext, key: string): ReactNode {
+    const actions = links.map((link, i) => ({ name: `link${i}`, label: ctx.t('citation.openLink', { text: link.text }) }));
+    return (
+        <View
+            key={key}
+            accessible
+            accessibilityRole="text"
+            accessibilityLabel={label}
+            accessibilityActions={actions}
+            onAccessibilityAction={(e) => links[actions.findIndex((a) => a.name === e.nativeEvent.actionName)]?.open()}
+        >
+            {text}
+        </View>
+    );
+}
+
+/** A heading's spoken label when it holds a formula and no link. */
+function headingLabel(content: ReactNode): string | undefined {
+    const spoken = spokenParts(content);
+    return spoken && spoken.links.length === 0 ? spoken.label : undefined;
+}
+
 function renderBlock(node: RootContent, ctx: RenderContext, key: string, caret = false): ReactNode {
     switch (node.type) {
-        case 'paragraph':
+        case 'paragraph': {
+            const dir = contentDir(plainText(node), ctx.uiDir);
+            const runs = splitOwnLineFormulas(node.children, ctx.math);
+            const prose = (children: PhrasingContent[], runKey: string, withCaret: boolean) => {
+                const room = lineHeightForFormulas(children, ctx.math);
+                const runCtx = room === null ? ctx : { ...ctx, math: { ...ctx.math, line: { ...ctx.math.line, height: room } } };
+                const content = inline({ children }, runCtx, runKey, withCaret);
+                const spoken = spokenParts(content);
+                const text = (
+                    <Text
+                        key={runKey}
+                        role="prose"
+                        selectable
+                        dir={dir}
+                        align={dir}
+                        minLineHeight={room === null ? undefined : room / ctx.fontScale}
+                        overflowVisible={hasMath({ type: 'paragraph', children })}
+                        accessibilityLabel={spoken && spoken.links.length === 0 ? spoken.label : undefined}
+                    >
+                        {content}
+                    </Text>
+                );
+                return spoken && spoken.links.length > 0 ? spokenWithLinks(text, spoken.label, spoken.links, ctx, runKey) : text;
+            };
+            if (runs.length === 1 && runs[0].kind === 'text') return prose(runs[0].nodes, key, caret);
             return (
-                <Text key={key} role="prose" selectable dir={contentDir(plainText(node), ctx.uiDir)} align={contentDir(plainText(node), ctx.uiDir)}>
-                    {inline(node, ctx, key, caret)}
-                </Text>
+                <Stack key={key} gap="xs">
+                    {runs.map((run, i) =>
+                        run.kind === 'formula' ? (
+                            <BlockFormula key={`${key}.${i}`} tex={run.tex} math={ctx.math} display={false} />
+                        ) : (
+                            prose(run.nodes, `${key}.${i}`, caret && i === runs.length - 1)
+                        ),
+                    )}
+                </Stack>
             );
+        }
+        case 'math':
+            return <BlockFormula key={key} tex={node.value} math={ctx.math} display streaming={ctx.streaming} />;
         case 'heading': {
             const dir = contentDir(plainText(node), ctx.uiDir);
             const role = node.depth === 1 ? 'title' : node.depth === 2 ? 'body' : 'ui';
+            const content = inline(node, ctx, key, caret);
             return (
-                <Text key={key} role={role} weight="semibold" selectable dir={dir} align={dir} accessibilityRole="header">
-                    {inline(node, ctx, key, caret)}
+                <Text key={key} role={role} weight="semibold" selectable dir={dir} align={dir} accessibilityRole="header" accessibilityLabel={headingLabel(content)}>
+                    {content}
                 </Text>
             );
         }
@@ -179,10 +245,17 @@ export function Markdown({ text, variant = 'answer', streaming: streamingProp = 
     const shown = useThrottledText(text, streaming, STREAM_PARSE_MS);
     const tree = useMemo(() => (formatting ? parseFormatting(shown) : parseAnswer(shown, streaming)), [shown, streaming, formatting]);
     const index = useMemo(() => buildCitationIndex(formatting ? NO_DOCS : documents), [documents, formatting]);
-    const ctx: RenderContext = { index, t, onOpenCitation: formatting ? undefined : (onOpenCitation ?? (sessionId ? openCitation : undefined)), sessionId: formatting ? null : sessionId, uiDir, streaming };
+    const needsMath = useMemo(() => hasMath(tree), [tree]);
+    const renderer = mathRenderer(needsMath);
+    const { colors, type } = useTheme();
+    const { fontScale } = useWindowDimensions();
+    const [columnWidth, setColumnWidth] = useState(0);
+    const line = { fontSize: type.prose * fontScale, height: lineHeightOf(type.prose, 'prose', uiDir === 'rtl') * fontScale };
+    const math: MathContext = { renderer, size: type.prose * fontScale * MATH_SCALE, color: colors.textPrimary, columnWidth, line };
+    const ctx: RenderContext = { index, t, onOpenCitation: formatting ? undefined : (onOpenCitation ?? (sessionId ? openCitation : undefined)), sessionId: formatting ? null : sessionId, uiDir, streaming, math, fontScale };
     const caretInline = streaming && endsInline(tree);
 
-    return (
+    const answer = (
         <Stack gap="md">
             {renderBlocks(tree.children, ctx, 'm', caretInline)}
             {streaming && !caretInline && (
@@ -199,4 +272,7 @@ export function Markdown({ text, variant = 'answer', streaming: streamingProp = 
             )}
         </Stack>
     );
+    // Only an answer with formulas measures its column, to know which ones are too wide for a line.
+    if (!needsMath) return answer;
+    return <View onLayout={(e) => setColumnWidth(e.nativeEvent.layout.width)}>{answer}</View>;
 }
