@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 
 import { failureRecordId } from '@webui/utils/streamErrors.core';
-import { offersAgentRecovery } from '@webui/utils/agentRecovery.core';
+import { agentsFault, offersAgentRecovery } from '@webui/utils/agentRecovery.core';
 import { isErrorContent, namesAgentLog } from '@webui/utils/answerErrors.core';
 
 import type { Message } from '@/api/client.types';
@@ -20,6 +20,7 @@ import { Archive, Info, RotateCcw, ScrollText } from '@/ui/icons';
 
 import { savedActivity } from './activity/savedActivity';
 import { ChatAgentRecovery } from './ChatAgentRecovery';
+import { NativeAgentFailedNotice, ranOnNative } from './NativeAgentFailedNotice';
 import { FailedLead, OpenSettingsButtons, causeTitleKey, failedTurnOf } from './FailedTurnCard';
 import { useMessageActionsContext } from './messages/MessageActionsContext';
 import { chatErrorInfo, namesFailureRecord, reportTitle } from './chatErrors';
@@ -95,6 +96,7 @@ export function SavedReplyErrors({ message, fixShownBelow = false, latest = fals
         retry?.(message.id).catch((err: unknown) => setRetryFailure(describeHttpFailure(err, t)));
     };
     const ownsRetry = ownsTryAgain(message, { fixShownBelow, latest, busy, readOnly });
+    const native = !fixShownBelow && agentsFault(message) && ranOnNative(message, latest, busy);
     return (
         <Stack gap="sm">
             {isError && !fixShownBelow ? <ErrorBanner title={titleKey ? t(titleKey) : undefined} /> : null}
@@ -118,7 +120,9 @@ export function SavedReplyErrors({ message, fixShownBelow = false, latest = fals
                 </Row>
             ) : null}
             <PcOnlyFailureLines showLog={false} showReport={showReport} />
-            {offersAgentRecovery(message, ownsRetry) ? <ChatAgentRecovery onTryAgain={tryAgain} /> : null}
+            {offersAgentRecovery(message, ownsRetry) ? (
+                <ChatAgentRecovery onTryAgain={tryAgain} otherwise={native ? <NativeAgentFailedNotice /> : null} />
+            ) : native ? <NativeAgentFailedNotice /> : null}
         </Stack>
     );
 }

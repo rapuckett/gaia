@@ -1,0 +1,98 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { FlatList, Platform } from 'react-native';
+
+import type { Message } from '@/api/client.types';
+import { translator } from '@/i18n/useT';
+import { ThemeProvider } from '@/ui';
+import { SheetHost } from '@/ui/overlays/SheetHost';
+
+import { MessageListView } from './MessageList';
+import { ranOnNative } from '../NativeAgentFailedNotice';
+import { UploadedFileLoaderContext, readUploadedText } from './uploadedFile';
+import { UserBubble } from './UserBubble';
+
+jest.mock('react-native-safe-area-context', () => ({
+    useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+    SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
+
+const t = translator('en');
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+
+describeNative('empty chat', () => {
+    it('draws outside the inverted list, so it is not flipped', async () => {
+        await render(
+            <ThemeProvider>
+                <MessageListView messages={[]} idle />
+            </ThemeProvider>,
+        );
+        expect(screen.getByText(t('chat.empty.title'))).toBeTruthy();
+        expect(screen.getByText(t('chat.empty.hint'))).toBeTruthy();
+        expect(screen.UNSAFE_queryByType(FlatList)).toBeNull();
+    });
+
+    it('leaves out the hint for a chat that cannot be continued', async () => {
+        await render(
+            <ThemeProvider>
+                <MessageListView messages={[]} idle readOnly />
+            </ThemeProvider>,
+        );
+        expect(screen.queryByText(t('chat.empty.hint'))).toBeNull();
+    });
+});
+
+describeNative('attached file preview', () => {
+    const message: Message = { id: 1, session_id: 's', role: 'user', content: 'Read this\n[notes.txt](/api/files/uploads/notes.txt)', created_at: '2026-12-02T10:00:00Z', rag_sources: null };
+    const open = async (loader: () => Promise<{ bytes: Uint8Array; cut: boolean }>) => {
+        await render(
+            <ThemeProvider>
+                <UploadedFileLoaderContext.Provider value={loader}>
+                    <SheetHost>
+                        <UserBubble message={message} />
+                    </SheetHost>
+                </UploadedFileLoaderContext.Provider>
+            </ThemeProvider>,
+        );
+        await act(async () => {
+            fireEvent.press(screen.getByTestId('user-attachment'));
+        });
+    };
+
+    it('shows the first part of a text file', async () => {
+        await open(async () => ({ bytes: new TextEncoder().encode('hello notes'), cut: true }));
+        expect(await screen.findByText('hello notes')).toBeTruthy();
+        expect(screen.getByText(t('attachment.cut'))).toBeTruthy();
+    });
+
+    it('a failed read stays in the sheet with Try again and never shows the API path', async () => {
+        const loader = jest.fn().mockRejectedValueOnce(new Error('PC said no')).mockResolvedValue({ bytes: new TextEncoder().encode('second try'), cut: false });
+        await open(loader);
+        expect(await screen.findByText(t('attachment.failed', { name: 'notes.txt' }))).toBeTruthy();
+        expect(screen.queryByText(/\/api\/files/)).toBeNull();
+        await act(async () => {
+            fireEvent.press(screen.getByText(t('msg.tryAgain')));
+        });
+        expect(await screen.findByText('second try')).toBeTruthy();
+    });
+
+    it('says a binary file cannot be shown', () => {
+        expect(readUploadedText(new Uint8Array([0x25, 0x50, 0x00, 0xff]), false).status).toBe('none');
+    });
+});
+
+describe('Fast and light suggestion', () => {
+    const base = { id: 1, session_id: 's', role: 'assistant', content: 'x', created_at: '', rag_sources: null, failed: true, failure: 'agent_failed' } as Message;
+    const native = { ...base, agent_program: 'gaiacpp' } as Message;
+    it('applies only to the latest agent failure on gaiacpp, never to a model failure', () => {
+        expect(ranOnNative(native, true, false)).toBe(true);
+        expect(ranOnNative(native, false, false)).toBe(false);
+        expect(ranOnNative(native, true, true)).toBe(false);
+        expect(ranOnNative({ ...native, failure: 'model_unavailable' }, true, false)).toBe(false);
+        expect(ranOnNative({ ...native, failure: 'model_server_down' }, true, false)).toBe(false);
+        expect(ranOnNative({ ...base, agent_program: 'gaiapy' } as Message, true, false)).toBe(false);
+    });
+});

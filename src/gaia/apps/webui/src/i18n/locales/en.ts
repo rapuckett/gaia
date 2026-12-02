@@ -5045,6 +5045,8 @@ export const enMessages = {
     'mobileApp.error.auth': 'GAIA did not accept this phone\'s pairing: {detail}. Pair this phone with your PC again.',
     'mobileApp.error.authNoDetail': 'GAIA did not accept this phone\'s pairing. Pair this phone with your PC again.',
     'mobileApp.error.httpNoDetail': "Something went wrong on your PC.",
+    'mobileApp.plain.appHelp.memory.loadFailed': "Couldn't read this setting.",
+    'mobileApp.plain.appHelp.memory.saveFailed': "The setting wasn't changed.",
     'mobileApp.plain.docs.deleteFailed': "Couldn't remove {name}.",
     'mobileApp.plain.docs.cancelFailed': "Couldn't cancel indexing {name}.",
     'mobileApp.plain.docs.retryFailed': "Couldn't retry indexing {name}.",
