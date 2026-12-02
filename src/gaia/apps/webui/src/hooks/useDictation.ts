@@ -123,7 +123,7 @@ export function useDictation(onText: (text: string) => void): Dictation {
         setDownloadError(null);
         setLimited(false);
         if (!micSupported()) {
-            setError({ code: 'mic_missing', detail: 'this page has no microphone access (a secure context is required)' });
+            setError({ code: 'mic_missing', detail: 'this page has no microphone access (a secure context is required)' }); // english: logged only, never shown
             return;
         }
         const ctx = createVoiceContext();

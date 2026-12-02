@@ -46,7 +46,7 @@ export class VoiceSocket {
         this.ws.onclose = (e: CloseEvent) => {
             if (this.ended || this.failed) return;
             log.ui.warn(`Voice socket closed unexpectedly (code ${e.code}${e.reason ? `: ${e.reason}` : ''})`);
-            this.fail({ code: 'session_lost', detail: e.reason || `closed with code ${e.code}` });
+            this.fail({ code: 'session_lost', detail: e.reason || `closed with code ${e.code}` }); // english: logged only, never shown
         };
     }
 
@@ -119,7 +119,7 @@ export class VoiceSocket {
         }
         if (event.type === 'closed') {
             // The server closes after its own error; one that closes without saying why lost the session.
-            if (!this.ended) this.fail({ code: 'session_lost', detail: 'the server ended the voice session' });
+            if (!this.ended) this.fail({ code: 'session_lost', detail: 'the server ended the voice session' }); // english: logged only, never shown
             return;
         }
         this.handlers.onEvent(event);

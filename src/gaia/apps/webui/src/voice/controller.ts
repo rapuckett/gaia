@@ -558,7 +558,7 @@ async function connect(): Promise<void> {
     const locale = useChatStore.getState().locale;
     set({ error: null, phase: 'warming', downloadError: null });
     if (!micSupported()) {
-        fail({ code: 'mic_missing', detail: 'this page has no microphone access (a secure context is required)' });
+        fail({ code: 'mic_missing', detail: 'this page has no microphone access (a secure context is required)' }); // english: logged only, never shown
         return;
     }
     const micReady = me.mic.start().then(() => null, (err: unknown) => err);
