@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Settings2 } from 'lucide-react';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { useT } from '../../i18n/useT';
 import { getSpeechSettings, updateSpeechSettings, type SpeechSettings } from '../../services/speechApi';
 import { useVoiceStore } from '../../stores/voiceStore';
@@ -23,6 +24,7 @@ export function VoiceQuickSettings() {
     const pushToTalk = useVoiceStore((s) => s.pushToTalk);
     const chime = useVoiceStore((s) => s.status?.chime !== false);
     const boxRef = useRef<HTMLDivElement>(null);
+    useEscapeToClose(open, () => setOpen(false));
 
     useEffect(() => {
         if (!open) return;
