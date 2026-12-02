@@ -88,13 +88,10 @@ function NotificationsView({ found }: { found: NotificationScene }) {
     const t = useT();
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     const [client] = useState(() => notificationSceneClient(found));
-    const [seeded, setSeeded] = useState(false);
     // Seeding writes stores that mounted components read, so it can't run during render.
     useEffect(() => {
         seed(found, t);
-        setSeeded(true);
     }, [found, t]);
-    if (!seeded) return null;
     return (
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>
