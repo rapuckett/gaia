@@ -7,7 +7,7 @@ import { CircleAlert } from 'lucide-react-native';
 import { useDirection, useT } from '@/i18n/useT';
 import { Eye, EyeOff } from '../icons';
 import { IconButton } from './IconButton';
-import { LARGE_TEXT_SCALE } from '../theme/a11y';
+import { a11yVisibility, LARGE_TEXT_SCALE } from '../theme/a11y';
 import { fontFamily } from '../theme/fonts';
 import { useTheme } from '../theme/ThemeProvider';
 import { contentDir, inputAlign } from '../text/direction';
@@ -148,8 +148,7 @@ export function TextField({
                 </View>
             ) : null}
             <Pressable
-                accessible={false}
-                importantForAccessibility="no"
+                {...a11yVisibility({ accessible: false, importantForAccessibility: 'no' })}
                 disabled={disabled}
                 onPress={() => inner.current?.focus()}
                 testID={testID ? `${testID}-box` : undefined}

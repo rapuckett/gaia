@@ -34,9 +34,10 @@ export function RetrySheet({ open, onClose, answeredBy, onPick }: RetrySheetProp
         setShowAll(false);
         onClose();
     };
-    const row = (m: RetryModel, hint: string) => (
+    const row = (m: RetryModel, hint: string, providerId: string) => (
         <ListRow
             key={m.id}
+            testID={`retry-model-${providerId}-${m.id}`}
             title={isolate(m.name, 'ltr')}
             subtitle={m.sizeGb ? isolate(`${m.sizeGb} GB`, 'ltr') : hint}
             onPress={() => {
@@ -52,9 +53,9 @@ export function RetrySheet({ open, onClose, answeredBy, onPick }: RetrySheetProp
             const visible = collapsed ? models.filter((m) => m.rank !== null) : models;
             const heading = provider.id === active?.provider && cloudName ? t('retry.onProvider', { provider: cloudName }) : providerName(t, { id: provider.id as ProviderId, name: provider.name });
             return (
-                <Stack key={provider.id} gap="sm">
+                <Stack key={provider.id} gap="sm" testID={`retry-group-${provider.id}`}>
                     <Text role="caption" tone="muted">{heading}</Text>
-                    {visible.map((m) => row(m, t('retry.cloudHint')))}
+                    {visible.map((m) => row(m, t('retry.cloudHint'), provider.id))}
                     {collapsed && models.some((m) => m.rank === null) ? (
                         <Button size="sm" variant="secondary" label={t('settings.model.showAll')} onPress={() => setShowAll(true)} testID={`retry-show-all-${provider.id}`} />
                     ) : null}
@@ -62,10 +63,12 @@ export function RetrySheet({ open, onClose, answeredBy, onPick }: RetrySheetProp
             );
         });
     const localSection = () => (
-        <>
-            {local.length > 0 && cloudName ? <Text role="caption" tone="muted">{t('retry.onThisPc', { provider: cloudName })}</Text> : null}
-            {local.map((m) => row(m, t('retry.localHint')))}
-        </>
+        local.length > 0 ? (
+            <Stack gap="sm" testID="retry-group-local">
+                {cloudName ? <Text role="caption" tone="muted">{t('retry.onThisPc', { provider: cloudName })}</Text> : null}
+                {local.map((m) => row(m, t('retry.localHint'), 'local'))}
+            </Stack>
+        ) : null
     );
 
     return (

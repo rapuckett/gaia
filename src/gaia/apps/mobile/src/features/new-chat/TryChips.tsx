@@ -10,6 +10,7 @@ import { View } from 'react-native';
 
 import { useT } from '@/i18n/useT';
 import { Chip, Row } from '@/ui';
+import { a11yVisibility } from '@/ui/theme/a11y';
 import type { LucideIcon } from '@/ui/icons';
 import { ChefHat, Code, FileText, ListChecks, Mail, Receipt, ScrollText, Search } from '@/ui/icons';
 
@@ -46,8 +47,7 @@ export function TryChips({ cards, onPick, pending = false, leave }: TryChipsProp
         <View
             accessibilityRole="toolbar"
             accessibilityLabel={t('newChat.cardsLabel')}
-            accessibilityElementsHidden={pending}
-            importantForAccessibility={pending ? 'no-hide-descendants' : 'auto'}
+            {...a11yVisibility({ accessibilityElementsHidden: pending, importantForAccessibility: pending ? 'no-hide-descendants' : 'auto' })}
             pointerEvents={pending ? 'none' : 'auto'}
             style={pending ? { opacity: 0 } : undefined}
             testID={pending ? 'try-chips-pending' : 'try-chips'}

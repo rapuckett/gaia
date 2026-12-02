@@ -10419,6 +10419,19 @@ async function checkVoice(page: Page, locale: string, name: string): Promise<voi
     if (locale === 'ar') expect(await untranslated(page, '.voice-screen', 'bdi, pre, .vs-result, .vs-you, .vs-said'), name).toEqual([]);
 }
 
+/** How many places in the composer a person can see `text`: shown text, and the value of a visible text box. */
+const composerShows = (page: Page, text: string) => page.locator('.composer').evaluate((composer, needle) => {
+    let seen = 0;
+    for (const box of composer.querySelectorAll('textarea, input')) {
+        if ((box as HTMLTextAreaElement).value.includes(needle) && box.checkVisibility()) seen += 1;
+    }
+    for (const el of composer.querySelectorAll(':not(textarea)')) {
+        const own = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('');
+        if (own.includes(needle) && el.checkVisibility()) seen += 1;
+    }
+    return seen;
+}, text);
+
 const VOICE_SIZES = [['desktop', { width: 1400, height: 900 }], ['phone', { width: 375, height: 812 }]] as const;
 
 for (const locale of ['en', 'ar']) {
@@ -10554,9 +10567,13 @@ for (const locale of ['en', 'ar']) {
         await expect(page.locator('.composer-rec-time')).toBeVisible();
         await shot(page, `dictation-${locale}-recording`);
         expect(await audit(page)).toEqual([]);
+        // The live box carries the draft; the text box behind it must not show it a second time.
+        const draft = locale === 'ar' ? 'ملاحظة للفريق:' : 'Note for the team:';
+        expect(await composerShows(page, draft)).toBe(1);
         await page.setViewportSize({ width: 375, height: 812 });
         await hideClosedDrawer(page);
         await shot(page, `dictation-${locale}-recording-phone`);
+        expect(await composerShows(page, draft)).toBe(1);
         // The rest of this phone row is crowded already; these are the parts dictation adds.
         expect((await audit(page)).filter((p) => /composer-(mic|rec|livebox|dictation)/.test(p))).toEqual([]);
         await page.keyboard.press('Enter');

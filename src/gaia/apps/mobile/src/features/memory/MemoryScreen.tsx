@@ -133,7 +133,7 @@ export function MemoryScreen({ onBack, onOpenChat, onChangeAgent, initialTab = '
                 </Stack>
             ) : (
                 <MemoryScrollContext.Provider value={scrollRef}>
-                    <Pane notify={notify} memoryEnabled={settings.data?.memory_enabled} onOpenAdvanced={() => setTab('advanced')} onOpenChat={onOpenChat} />
+                    <Pane notify={notify} dismissNotice={dismiss} memoryEnabled={settings.data?.memory_enabled} onOpenAdvanced={() => setTab('advanced')} onOpenChat={onOpenChat} />
                 </MemoryScrollContext.Provider>
             )}
         </Screen>
