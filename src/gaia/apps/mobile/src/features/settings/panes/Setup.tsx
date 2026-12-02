@@ -4,11 +4,12 @@
 import { formatSize, ltrIn } from '@webui/components/setup/format';
 import { isolate } from '@webui/i18n/registry';
 import { tEn } from '@webui/i18n/translator';
+import { restoreFailedText } from '@webui/utils/restoreNotice';
 import { isServerDown } from '@webui/utils/serverDown';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 
-import { useActiveModel, useGpuMemory, useSetupPlan, useSetupPreflight } from '@/data';
+import { useActiveModel, useGpuMemory, useSetupPlan, useSetupPreflight, useSystemStatus } from '@/data';
 import { describeError, describeHttpFailure, useT } from '@/i18n/useT';
 import { reopenSetup } from '@/features/setup/SetupGate';
 import { Button, Icon, ListRow, Notice, Sheet, Stack, Surface, Text } from '@/ui';
@@ -35,6 +36,13 @@ export default function Setup() {
     const hardware = useSetupPreflight();
     const active = useActiveModel();
     const [asking, setAsking] = useState(false);
+    const serverDown = useSystemStatus().data?.lemonade_running === false;
+    // A failed restore of the model in use means chat can't answer, whatever else is set up.
+    const restore = active.data?.restore;
+    const chatUnusable = !serverDown && restore?.status === 'failed' && !!active.data?.model && restore.model_id === active.data.model;
+    const chatFailure = chatUnusable && restore?.message
+        ? restoreFailedText(t, { message: restore.message, model: restore.model, reason: restore.reason, reasonCode: restore.reason_code })
+        : null;
 
     const chatName = chatModelName(active.data, plan.data);
     const catalog = plan.data?.catalog;
@@ -105,8 +113,9 @@ export default function Setup() {
                 <Surface radius="lg" border padding="md">
                     <Stack gap="sm">
                         <Text role="ui" accessibilityRole="header">
-                            <Text role="ui" weight="semibold">{t('settings.setup.ready')}</Text>
-                            {chatName ? <Text role="label" tone="muted">{` ${t('settings.setup.running', { name: isolate(chatName, 'ltr') })}`}</Text> : null}
+                            <Text role="ui" weight="semibold">{t(serverDown ? 'settings.setup.serverDown' : chatUnusable ? 'settings.setup.chatUnusable' : 'settings.setup.ready')}</Text>
+                            {chatFailure ? <Text role="label" tone="muted">{` ${chatFailure}`}</Text> : null}
+                            {chatName && !serverDown && !chatUnusable ? <Text role="label" tone="muted">{` ${t('settings.setup.running', { name: isolate(chatName, 'ltr') })}`}</Text> : null}
                         </Text>
                         <Button variant="secondary" size="sm" label={t('settings.setup.runAgain')} onPress={() => setAsking(true)} testID="setup-run-again" />
                     </Stack>

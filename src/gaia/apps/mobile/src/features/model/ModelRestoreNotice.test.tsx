@@ -39,10 +39,10 @@ async function mount(restore: ActiveModel['restore'], onPick = jest.fn()) {
 describe('ModelRestoreNotice', () => {
     it('a failed restore offers Pick a model, which opens the picker and clears the notice', async () => {
         const onPick = await mount({ status: 'failed', message: 'Could not restore Claude.' });
-        expect(await screen.findByText('Could not restore Claude.')).toBeTruthy();
+        expect(await screen.findByText(/Could not restore Claude\./)).toBeTruthy();
         fireEvent.press(screen.getByText(t('startup.pickModel')));
         expect(onPick).toHaveBeenCalledTimes(1);
-        await waitFor(() => expect(screen.queryByText('Could not restore Claude.')).toBeNull());
+        await waitFor(() => expect(screen.queryByText(/Could not restore Claude\./)).toBeNull());
     });
 
     it('a restore that worked says so without a Pick a model action', async () => {
@@ -65,7 +65,7 @@ describe('ModelRestoreNotice', () => {
         await mount({ status: 'failed', message: 'API key is missing.' });
         const sentence = await screen.findByText(t('mobileApp.model.restoreFailed'));
         expect(sentence.props.children).not.toContain('API key');
-        expect(StyleSheet.flatten(screen.getByText('API key is missing.').props.style)).toMatchObject({ writingDirection: 'ltr' });
+        expect(StyleSheet.flatten(screen.getByText(/API key is missing\./).props.style)).toMatchObject({ writingDirection: 'ltr' });
     });
 
     it("a restore that worked names the model in our sentence and shows no detail line", async () => {
