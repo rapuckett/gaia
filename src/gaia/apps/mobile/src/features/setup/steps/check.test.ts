@@ -48,12 +48,13 @@ describe('checkRows', () => {
         expect(rows[3]).toMatchObject({ state: 'question', value: 'Choose below' });
     });
 
-    it('fails the server and memory rows when the server install stops', () => {
+    it('fails the server row, and leaves memory and the devices unchecked, when the server install stops', () => {
         const rows = checkRows(
             { hardware: hardware(), hardwareError: null, plan: plan({ lemonade: { mode: 'gaia', url: null, reachable: false }, capacity_gb: null }), serverRun: { state: 'failed', server_only: true }, awaitingChoice: false },
             t,
         );
-        expect(rows[1]!.state).toBe('failed');
+        expect(rows[1]!.state).toBe('unchecked');
+        expect(rows[1]!.value).toBe('Checked once the model server answers');
         expect(rows[3]!.state).toBe('failed');
     });
 });

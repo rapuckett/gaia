@@ -1,12 +1,15 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { isolate } from '@webui/i18n/registry';
 import type { SetupTest } from '@webui/types';
 
-import { useCancelSetup, useRedownloadSetupModel, useStartSetup } from '@/data';
+import { requireClient, useCancelSetup, useGaiaClient, useRedownloadSetupModel, useStartSetup } from '@/data';
+import { AgentRecovery } from '@/features/new-chat/AgentRecovery';
+import { failureLine, programName } from '@/features/settings/panes/model/agentText';
+import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
 import { Button, Card, Disclosure, Icon, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
 import { Check, Clock, Minus, X } from '@/ui/icons';
@@ -15,7 +18,7 @@ import { SetupFooter } from '../SetupFooter';
 import type { SetupStepContext } from '../SetupScreen';
 import { useConfirmSheet } from '../sheets/ConfirmSheet';
 import { SetupLogs } from '../sheets/SetupLogs';
-import { redownloadBody, rerunOptions, testView, whyKey } from './testView';
+import { onNative, redownloadBody, rerunOptions, testView, whyKey } from './testView';
 
 type Shown = SetupTest['state'] | 'waiting';
 
@@ -43,12 +46,14 @@ function Details({ text, open, onToggle }: { text: string; open: boolean; onTogg
     );
 }
 
-function ResultRow({ state, label, subject, value, why, error }: {
+function ResultRow({ state, label, subject, value, why, said, error }: {
     state: Shown;
     label: string;
     subject?: string;
     value: string;
     why?: string;
+    /** The agent's own words, in view: they say what to fix. */
+    said?: ReactNode;
     error?: string | null;
 }) {
     const [open, setOpen] = useState(false);
@@ -60,6 +65,7 @@ function ResultRow({ state, label, subject, value, why, error }: {
                 {subject ? <Ltr>{subject}</Ltr> : null}
                 <Text role="caption" tone={state === 'failed' ? 'danger' : 'secondary'}>{value}</Text>
                 {why ? <Text role="caption">{why}</Text> : null}
+                {said}
                 {error ? <Details text={error} open={open} onToggle={() => setOpen((o) => !o)} /> : null}
             </Stack>
         </Row>
@@ -76,6 +82,11 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
     const redownload = useRedownloadSetupModel();
     const { ask, sheet } = useConfirmSheet();
     const [errorOpen, setErrorOpen] = useState(false);
+    const client = useGaiaClient();
+    const [switching, setSwitching] = useState(false);
+    const [recoveryBusy, setRecoveryBusy] = useState(false);
+    const [switchError, setSwitchError] = useState<{ text: string; detail?: string } | null>(null);
+    const [switchPcOnly, setSwitchPcOnly] = useState(false);
 
     if (!run) return <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.test.title')}</Text>;
 
@@ -84,8 +95,31 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
     const view = testView(run, catalog, canRedownload);
     const nameOf = (id: string) => catalog.find((e) => e.id === id)?.name ?? id;
     const actionError = [start, redownload, cancel].find((m) => m.isError)?.error;
-    const busy = start.isPending || redownload.isPending;
+    const busy = start.isPending || redownload.isPending || switching;
     const rowErrors = view.rows.some((r) => r.error === run.error);
+    const name = programName('gaiacpp');
+
+    // The model passed its own tests; run them again on the Python agent, and switch only if that agent can start.
+    const finishOnPython = async () => {
+        setSwitching(true);
+        setSwitchError(null);
+        setSwitchPcOnly(false);
+        try {
+            const api = requireClient(client);
+            const listing = await api.getAgentPrograms();
+            if (listing.programs.find((p) => p.id === 'gaiapy')?.installed !== true) {
+                setSwitchError({ text: t.compose((say) => say('newChat.agent.switchFailed', { error: say('newChat.agent.pythonMissing', { name }) })) });
+                return;
+            }
+            await api.updateSettings({ flagship_agent: 'gaiapy' });
+            start.mutate({ options: rerunOptions(run, catalog) });
+        } catch (err) {
+            if (isPcRefusal(err)) setSwitchPcOnly(true);
+            else setSwitchError(failureLine('newChat.agent.switchFailed', err, t));
+        } finally {
+            setSwitching(false);
+        }
+    };
 
     const downloadAgain = async (id: string) => {
         const size = catalog.find((e) => e.id === id)?.full_size_gb;
@@ -111,12 +145,15 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
                 ) : null}
                 <Button
                     label={t('setup.test.tryAgain')}
-                    variant={view.broken.length ? 'secondary' : 'primary'}
+                    variant={view.broken.length || view.nativeFailed ? 'secondary' : 'primary'}
                     busy={start.isPending}
-                    disabled={redownload.isPending}
+                    disabled={redownload.isPending || switching || (view.recovery !== null && recoveryBusy)}
                     wrap
                     onPress={() => start.mutate({ options: rerunOptions(run, catalog) })}
                 />
+                {view.nativeFailed && !view.recovery ? (
+                    <Button label={t('setup.test.finishOnPython')} variant="primary" wrap busy={switching} disabled={start.isPending} onPress={() => void finishOnPython()} testID="setup-test-finish-python" />
+                ) : null}
                 {view.broken.map((id) => (
                     <Button
                         key={id}
@@ -151,7 +188,10 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
                                 label={t(`setup.test.job.${r.job}`)}
                                 subject={r.subject ? nameOf(r.subject) : undefined}
                                 value={resultText(r, t)}
-                                why={r.error ? t(whyKey(r, canRedownload)) : undefined}
+                                why={r.error ? (onNative(r) ? t('setup.test.why.agentNative', { name }) : t(whyKey(r, canRedownload))) : undefined}
+                                said={onNative(r) && r.agent_error && !r.agent_problem ? (
+                                    <Text role="caption">{`${t('setup.test.agentSaid', { name })} `}<Ltr>{r.agent_error}</Ltr></Text>
+                                ) : undefined}
                                 error={r.error}
                             />
                         ))}
@@ -170,7 +210,13 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
                     </Stack>
                 </Stack>
             </Card>
-            {view.lead ? <Notice tone={run.state === 'cancelled' ? 'info' : 'danger'} message={t(view.lead)} /> : null}
+            {view.recovery ? (
+                <AgentRecovery problem={view.recovery} answeredAt={0} onRetry={() => start.mutate({ options: rerunOptions(run, catalog) })} onBusy={setRecoveryBusy} nested />
+            ) : null}
+            {view.lead && !view.recovery ? <Notice tone={run.state === 'cancelled' ? 'info' : 'danger'} message={t(view.lead)} /> : null}
+            {view.nativeFailed && !view.recovery ? <Text role="caption" tone="secondary">{t('setup.agent.hint')}</Text> : null}
+            {switchError ? <Notice tone="danger" message={switchError.text} detail={switchError.detail} /> : null}
+            {switchPcOnly ? <PcOnlyNotice testID="setup-test-switch-pc-only" /> : null}
             {view.stopped && run.error && !rowErrors ? (
                 <Details text={run.error} open={errorOpen} onToggle={() => setErrorOpen((o) => !o)} />
             ) : null}
