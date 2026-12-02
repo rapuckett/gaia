@@ -249,12 +249,12 @@ class MemoryKnowledgeStats(WireModel):
     """Knowledge-table aggregates for the dashboard header."""
 
     total: int
-    total_retrievals: int
+    total_retrievals: Optional[int]
     by_category: Dict[str, int]
     by_context: Dict[str, int]
     sensitive_count: int
-    entity_count: int
-    avg_confidence: float
+    entity_count: Optional[int]
+    avg_confidence: Optional[float]
     oldest: Optional[str]
     newest: Optional[str]
 
@@ -262,8 +262,8 @@ class MemoryKnowledgeStats(WireModel):
 class MemoryConversationStats(WireModel):
     """Conversation-table aggregates."""
 
-    total_turns: int
-    total_sessions: int
+    total_turns: Optional[int]
+    total_sessions: Optional[int]
     first_session: Optional[str]
     last_session: Optional[str]
 
@@ -271,37 +271,37 @@ class MemoryConversationStats(WireModel):
 class MemoryToolStats(WireModel):
     """Tool-history aggregates."""
 
-    total_calls: int
-    unique_tools: int
-    overall_success_rate: float
-    total_errors: int
-    denied_calls: int
+    total_calls: Optional[int]
+    unique_tools: Optional[int]
+    overall_success_rate: Optional[float]
+    total_errors: Optional[int]
+    denied_calls: Optional[int]
 
 
 class MemoryTemporalStats(WireModel):
     """Counts of time-sensitive knowledge rows."""
 
-    upcoming_count: int
-    overdue_count: int
+    upcoming_count: Optional[int]
+    overdue_count: Optional[int]
 
 
 class MemoryProcedureStats(WireModel):
     """Procedural-memory aggregates."""
 
-    total: int
-    active: int
+    total: Optional[int]
+    active: Optional[int]
     last_recalled: Optional[str]
 
 
 class MemoryStatsResponse(WireModel):
-    """Memory dashboard header stats."""
+    """Memory dashboard header stats; None where gaiacpp doesn't track a figure."""
 
     knowledge: MemoryKnowledgeStats
     conversations: MemoryConversationStats
     tools: MemoryToolStats
     temporal: MemoryTemporalStats
     procedures: MemoryProcedureStats
-    db_size_bytes: int
+    db_size_bytes: Optional[int]
     embedding: Optional[MemoryEmbeddingCoverage]
     embedding_error: Optional[str] = None
 
@@ -317,16 +317,16 @@ class MemoryActivityDay(WireModel):
 
 
 class MemoryKnowledgeItem(WireModel):
-    """One knowledge row (the embedding BLOB is never sent)."""
+    """One knowledge row (the embedding BLOB is never sent); gaiacpp's lack some fields."""
 
     id: str
     category: str
     content: str
     domain: Optional[str]
-    source: str
-    confidence: float
+    source: Optional[str]
+    confidence: Optional[float]
     metadata: Any  # free-form per-row JSON, None when absent or corrupt
-    use_count: int
+    use_count: Optional[int]
     context: str
     sensitive: bool
     entity: Optional[str]

@@ -250,9 +250,9 @@ def test_is_within_refuses_a_symlink_alias_when_realpath_is_broken(
 ):
     """#9021: when realpath cannot be resolved, a symlink that aliases the
     protected home must not slip through the lexical fallback."""
-    home = account_home()
-    assert home is not None
-    protected = home / ".gaia"
+    # A stand-in home: a link to the real ~/.gaia is itself refused as a write.
+    protected = tmp_path / "home" / ".gaia"
+    protected.mkdir(parents=True)
     link = tmp_path / "alias"
     try:
         link.symlink_to(protected, target_is_directory=True)
