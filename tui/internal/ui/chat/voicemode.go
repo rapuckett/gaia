@@ -596,18 +596,10 @@ func (m ChatModel) voiceWorkLog(rows int) []string {
 			}
 		}
 	}
-	log := collapseActivity(settleFailures(items, !live))
-	elapsed := m.turnElapsed(time.Now())
-	open := -1
-	if n := len(log); live && n > 0 && !log[n-1].Done {
-		open = n - 1
-	}
-	var lines []string
-	for i, item := range log {
-		lines = append(lines, m.renderActivityItem(item, i == open, elapsed, 0)...)
-	}
-	if live && open < 0 {
-		lines = append(lines, m.renderLiveLine(m.idlePhrase(len(log)), elapsed))
+	// The same bullets and live status line as the chat view.
+	lines := m.renderEntries(buildEntries(items, m.expandWork, !live), !live)
+	if live {
+		lines = append(lines, m.statusLine(time.Now()))
 	}
 	if len(lines) > rows {
 		lines = lines[len(lines)-rows:]

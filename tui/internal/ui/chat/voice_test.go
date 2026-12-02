@@ -240,7 +240,7 @@ func useStatus(t *testing.T, st voice.Status) {
 }
 
 func voiceModel(t *testing.T, c *voiceClient) *teaLoop {
-	m := NewChatModel(c, "gaia", "", false)
+	m := NewChatModel(c, "gaia", "")
 	m.width, m.height = 100, 30
 	r := newRuntime(t, m)
 	next, cmd := r.m.submit("/talk")
