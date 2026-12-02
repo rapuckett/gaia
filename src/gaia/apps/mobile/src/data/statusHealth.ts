@@ -61,6 +61,10 @@ export function createStatusHealth(now: () => number = Date.now) {
             const slow = afterOutage || streak >= STATUS_SLOW_STREAK;
             set({ slow, lost: false, slowPending: !slow });
         },
+        /** A send that got no start in time: GAIA is stuck, so say slow now; the next answered status clears it. */
+        stall(): void {
+            set({ slow: true, lost: false, slowPending: false });
+        },
         get: (): StatusHealth => health,
         subscribe(listener: () => void): () => void {
             listeners.add(listener);
