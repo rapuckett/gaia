@@ -15,6 +15,7 @@ export {
   Calculator,
   CalendarClock,
   Camera,
+  ChartColumn,
   Check,
   ChefHat,
   ChevronDown,
