@@ -140,6 +140,7 @@ import type {
     SpeechSettings,
     SpendingReport,
     ChatSpending,
+    UsageReport,
     FileDiff,
     TurnChanges,
     UndoAllResult,
@@ -705,6 +706,14 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             return getJson<SpendingReport>(ENDPOINTS.spending, options?.signal);
         },
 
+        getUsage(days, options) {
+            return getJson<UsageReport>(`${ENDPOINTS.usage}?days=${encodeURIComponent(String(days))}`, options?.signal);
+        },
+
+        clearUsage(options) {
+            return deleteJson<{ cleared: number }>(ENDPOINTS.usage, options?.signal);
+        },
+
         getChatSpending(sessionId, since, model, options) {
             return getJson<ChatSpending>(chatSpendingPath(sessionId, since, model), options?.signal);
         },
@@ -1213,6 +1222,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         cancelGoal(goalId, options) {
             return putJson<Goal>(goalPath(goalId, 'cancel'), undefined, options?.signal);
+        },
+
+        retryGoal(goalId, options) {
+            return putJson<Goal>(goalPath(goalId, 'retry'), undefined, options?.signal);
         },
 
         async deleteGoal(goalId, options) {

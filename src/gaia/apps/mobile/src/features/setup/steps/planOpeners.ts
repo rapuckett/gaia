@@ -11,6 +11,8 @@ export interface PlanOpeners {
     openModels?: () => void;
     /** The plan's agent line, Change: Customize, scrolled to its agent picker. */
     openAgent?: () => void;
+    /** The plan's agent line while Cloud is picked: only the agent picker. */
+    openAgentOnly?: () => void;
     /** Cloud, Continue: the provider and key screen. */
     openKey?: () => void;
     /** "Change how memory is split": the GPU memory screen. */

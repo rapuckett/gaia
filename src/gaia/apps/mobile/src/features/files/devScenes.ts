@@ -77,7 +77,7 @@ export const FILE_BROWSER_START: Record<FileBrowserScene, { path?: string; searc
     denied: { path: `${HOME}/Desktop` },
 };
 
-export type FilePreviewScene = 'loading' | 'text' | 'table' | 'binary' | 'refused';
+export type FilePreviewScene = 'loading' | 'text' | 'table' | 'binary' | 'empty' | 'refused';
 
 const previewBase = { extension: '', modified: ago(60), is_text: true, encoding: 'utf-8' };
 
@@ -87,6 +87,7 @@ export function filePreviewScene(scene: FilePreviewScene) {
         filePreviews: {
             [`${DOCS}/notes.txt`]: { ...previewBase, name: 'notes.txt', path: `${DOCS}/notes.txt`, extension: '.txt', size: 2048, size_display: '2 KB', total_lines: 84, preview_lines: ['Board prep', '', '- Confirm Q3 numbers with finance', '- Send the deck on Thursday', '- Ask legal about the vendor clause'] },
             [`${DOCS}/budget.csv`]: { ...previewBase, name: 'budget.csv', path: `${DOCS}/budget.csv`, extension: '.csv', size: 9216, size_display: '9 KB', total_lines: 241, row_count: 240, columns: ['Region', 'Quarter', 'Revenue', 'Cost'], preview_lines: ['Region,Quarter,Revenue,Cost', 'EMEA,Q1,120400,88200', 'APAC,Q1,98100,70400', 'AMER,Q1,210900,150300'] },
+            [`${DOCS}/empty.txt`]: { ...previewBase, name: 'empty.txt', path: `${DOCS}/empty.txt`, extension: '.txt', size: 0, size_display: '0 B', total_lines: 0, preview_lines: [] },
             [`${DOCS}/q3-board.pdf`]: { ...previewBase, name: 'q3-board.pdf', path: `${DOCS}/q3-board.pdf`, extension: '.pdf', is_text: false, size: 481_000, size_display: '470 KB', preview_lines: [] },
         },
     });
@@ -102,5 +103,6 @@ export const FILE_PREVIEW_PATH: Record<FilePreviewScene, string> = {
     text: `${DOCS}/notes.txt`,
     table: `${DOCS}/budget.csv`,
     binary: `${DOCS}/q3-board.pdf`,
+    empty: `${DOCS}/empty.txt`,
     refused: `${HOME}/Trips/d4-demo-trip-plan.txt`,
 };

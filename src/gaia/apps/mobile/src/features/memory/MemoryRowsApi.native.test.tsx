@@ -86,7 +86,7 @@ describeNative('Memory maintenance and goal suggestions against the real client'
     it('MEM-21: Accept sends PUT /api/goals/{id}/approve with no body, and the suggestion leaves the list', async () => {
         const { calls, queryClient, wrapper } = mount();
         await render(<MemoryScreen onBack={() => undefined} initialTab="goals" />, { wrapper });
-        expect(await screen.findByText('Agent suggested 1 goal(s) — review before execution')).toBeTruthy();
+        expect(await screen.findByText('GAIA suggested a goal. Review it before it runs.')).toBeTruthy();
         expect(writes(calls)).toEqual([]);
         await fireEvent.press(screen.getByTestId('goals-accept-g1'));
         await waitFor(() => expect(writes(calls)).toHaveLength(1));

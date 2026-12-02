@@ -35,7 +35,7 @@ function Row1({ entry: e, ticked, onToggle, disabled, progress, imagesCovered }:
     const status = downloading
         ? t('setup.models.status.downloading', { done: ltrIn(locale, formatBytes(progress.bytes_done)), total: ltrIn(locale, formatBytes(progress.bytes_total)) })
         : statusText(e, t, locale);
-    const note = [purposeLine(e, t), fitLine(e, t, locale), e.fits === null ? t('setup.models.fit.unknown') : null].filter(Boolean).join(' ');
+    const note = [purposeLine(e, t), fitLine(e, t, locale), e.fits === null ? t(e.capacity_gb != null && e.need_gb == null ? 'setup.models.fit.unknownNeed' : 'setup.models.fit.unknown') : null].filter(Boolean).join(' ');
     return (
         <MarkedRow
             kind="checkbox"

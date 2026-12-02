@@ -52,6 +52,7 @@ import type {
     SkillInfo,
     SpendingReport,
     ChatSpending,
+    UsageReport,
     StartScreen,
     StreamEvent,
     SystemStatus,
@@ -154,6 +155,7 @@ export type {
     SkillSource,
     SpendingReport,
     ChatSpending,
+    UsageReport,
     StartScreen,
     StreamEvent,
     SystemStatus,
@@ -352,40 +354,40 @@ export interface EmbeddingCoverage {
     coverage_pct: number;
 }
 
-/** GET /api/memory/stats. The web types it inside `MemoryDashboard.tsx`; the generated API types leave it out. */
+/** GET /api/memory/stats; a figure is null where gaiacpp doesn't track it. The web types it inside `MemoryDashboard.tsx`; the generated API types leave it out. */
 export interface MemoryStats {
     knowledge: {
         total: number;
-        total_retrievals: number;
+        total_retrievals: number | null;
         by_category: Record<string, number>;
         by_context: Record<string, number>;
         sensitive_count: number;
-        entity_count: number;
-        avg_confidence: number;
+        entity_count: number | null;
+        avg_confidence: number | null;
         oldest: string | null;
         newest: string | null;
     };
     conversations: {
-        total_turns: number;
-        total_sessions: number;
+        total_turns: number | null;
+        total_sessions: number | null;
         consolidated_sessions?: number;
         first_session: string | null;
         last_session: string | null;
     };
     tools: {
-        total_calls: number;
-        unique_tools: number;
-        overall_success_rate: number;
-        total_errors: number;
+        total_calls: number | null;
+        unique_tools: number | null;
+        overall_success_rate: number | null;
+        total_errors: number | null;
     };
     temporal: {
-        upcoming_count: number;
-        overdue_count: number;
+        upcoming_count: number | null;
+        overdue_count: number | null;
     };
     /** Null when the coverage query failed; `embedding_error` says why. */
     embedding?: EmbeddingCoverage | null;
     embedding_error?: string;
-    db_size_bytes: number;
+    db_size_bytes: number | null;
 }
 
 export interface ConsolidateMemoryResult {
@@ -778,6 +780,8 @@ export interface GaiaClient {
     rejectGoal(goalId: string, options?: RequestOptions): Promise<Goal>;
     /** Stops a queued or running goal. */
     cancelGoal(goalId: string, options?: RequestOptions): Promise<Goal>;
+    /** Puts a failed goal back in the queue. */
+    retryGoal(goalId: string, options?: RequestOptions): Promise<Goal>;
     /** Deletes a goal and its tasks. */
     deleteGoal(goalId: string, options?: RequestOptions): Promise<void>;
     /** One page of stored memories; the About you tab asks `about_user` so GAIA's own notes stay out. */
@@ -962,6 +966,10 @@ export interface GaiaClient {
     getCloudPrices(provider: string, options?: RequestOptions): Promise<CloudPriceList>;
     /** This month's cloud spending at list price, the monthly limit and where it stands. */
     getSpending(options?: RequestOptions): Promise<SpendingReport>;
+    /** The last `days` days of answers, tokens, speed and cost, on the PC and in the cloud. */
+    getUsage(days: number, options?: RequestOptions): Promise<UsageReport>;
+    /** Forgets the usage history on the PC; chats and their answers stay. */
+    clearUsage(options?: RequestOptions): Promise<{ cleared: number }>;
     /** This chat's cloud spending and every chat's since `since` (the local day's start), for `model`. */
     getChatSpending(sessionId: string, since: string, model: string | null, options?: RequestOptions): Promise<ChatSpending>;
     /** Sets the monthly limit in dollars; null removes it. Answers with the new report. */

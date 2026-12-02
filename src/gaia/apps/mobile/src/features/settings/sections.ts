@@ -4,12 +4,13 @@
 import type { ComponentType } from 'react';
 
 import type { LucideIcon } from '@/ui/icons';
-import { Bell, Brain, Clock, Cloud, Cpu, Feather, Image, Info, ListChecks, Lock, MessageSquare, Plug, ShieldQuestion, SlidersHorizontal, Sparkles, Volume2, Wrench } from '@/ui/icons';
+import { Bell, Brain, Clock, Cloud, Code, Cpu, Feather, Image, Info, ListChecks, Lock, MessageSquare, Plug, ShieldQuestion, SlidersHorizontal, Sparkles, Volume2, Wrench } from '@/ui/icons';
 
 import About from './panes/About';
 import Advanced from './panes/Advanced';
 import Automations from './panes/Automations';
 import Connectors from './panes/Connectors';
+import Developer from './panes/Developer';
 import General from './panes/General';
 import Features from './panes/Features';
 import Images from './panes/Images';
@@ -42,6 +43,7 @@ export type SectionId =
     | 'voice'
     | 'privacy'
     | 'advanced'
+    | 'developer'
     | 'about';
 
 export interface SettingsSectionEntry {
@@ -68,6 +70,7 @@ export const SETTINGS_SECTIONS: Record<SectionId, SettingsSectionEntry> = {
     voice: { titleKey: 'settings.section.voice', icon: Volume2, pane: ReadAloud },
     privacy: { titleKey: 'settings.section.privacy', icon: Lock, pane: Privacy },
     advanced: { titleKey: 'settings.section.advanced', icon: Wrench, pane: Advanced },
+    developer: { titleKey: 'settings.section.developer', icon: Code, pane: Developer },
     about: { titleKey: 'settings.section.about', icon: Info, pane: About },
 };
 

@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { useRouter } from 'expo-router';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { View } from 'react-native';
 
@@ -8,16 +9,27 @@ import {
     AGENT_OPTIONS, agentInstalled, agentNeedsDownload, agentOff, type AgentOption, type AgentPick,
 } from '@webui/components/setup/agentPrograms';
 import { formatBytes } from '@webui/components/setup/format';
+import { isolate } from '@webui/i18n/registry';
 
 import type { AgentProgram, FlagshipAgent } from '@/api/client.types';
 import { useAgentDownload, useAgentPrograms, useAgentProgramsRefused, useSetFlagshipAgent } from '@/data';
 import { AgentDownloadRow } from '@/features/setup/steps/AgentDownloadRow';
 import { useT } from '@/i18n/useT';
+import type { MessageKey } from '@webui/i18n/registry';
 import { Badge, Button, Card, Disclosure, Ltr, Pressable, Row, Spinner, Stack, Surface, Text } from '@/ui';
 import { Download } from '@/ui/icons';
 
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
-import { blockedLine, downloadNote, failureLine, programName, type AgentLine } from './agentText';
+import { agentName, blockedLine, busyChats, downloadNote, failureLine, programName, type AgentLine } from './agentText';
+
+/** What changes for the person on Fast and light, each checked against the agent. */
+const DIFFERENCES: MessageKey[] = [
+    'setup.agent.diff.memory',
+    'setup.agent.diff.undo',
+    'setup.agent.diff.search',
+    'setup.agent.diff.media',
+    'setup.agent.diff.context',
+];
 
 /** Developer gallery only: opens "Compare the two" on arrival. */
 export const SeedAgentCompare = createContext(false);
@@ -42,6 +54,8 @@ interface RowProps {
     hint?: string;
     /** A gaiacpp that can be had says it isn't downloaded yet. */
     showNotDownloaded: boolean;
+    /** A copy from another GAIA release: still runs, and Update replaces it. */
+    outOfDate?: boolean;
     /** Dimmed only when it can't be had here or the card is busy; a downloadable row stays at full strength. */
     dimmed: boolean;
     /** Sits under the row's text inside its frame, and pressing it does not select the row. */
@@ -50,7 +64,7 @@ interface RowProps {
 }
 
 /** One full-width radio row: the program's name, what it is, its size and tags. */
-function AgentRow({ option, program, selected, pickable, dimmed, hint, showNotDownloaded, action, onPress }: RowProps) {
+function AgentRow({ option, program, selected, pickable, dimmed, hint, showNotDownloaded, outOfDate, action, onPress }: RowProps) {
     const t = useT();
     const off = agentOff(program);
     const size = program?.size_bytes ?? null;
@@ -78,6 +92,7 @@ function AgentRow({ option, program, selected, pickable, dimmed, hint, showNotDo
                             <Row gap="sm" wrap>
                                 <Badge tone="accent" label={t.bare(option.tag)} accessibilityLabel={t(option.tag)} />
                                 {off ? <Badge label={t.bare('setup.agent.notInstalled')} accessibilityLabel={t('setup.agent.notInstalled')} /> : null}
+                                {outOfDate ? <Badge label={t.bare('setup.agent.outOfDate')} accessibilityLabel={t('setup.agent.outOfDate')} /> : null}
                                 {showNotDownloaded ? <Badge label={t.bare('settings.model.notDownloaded')} accessibilityLabel={t('settings.model.notDownloaded')} /> : null}
                             </Row>
                         </Stack>
@@ -107,6 +122,7 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
     const [open, setOpen] = useState(useContext(SeedAgentCompare));
     const [saveFailure, setSaveFailure] = useState<unknown>(null);
     const [savePcOnly, setSavePcOnly] = useState(false);
+    const router = useRouter();
     const listing = programs.data;
 
     const switchTo = (id: FlagshipAgent) => {
@@ -117,11 +133,17 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
 
     // Switch only after a download started here with Download; one followed in is only shown.
     const { refetch } = programs;
+    // An Update, or a download followed in, never switches.
+    const switchAfter = useRef(false);
     const download = useAgentDownload((startedHere) => {
         void refetch().then(() => {
-            if (startedHere) switchTo('gaiacpp');
+            if (startedHere && switchAfter.current) switchTo('gaiacpp');
         });
     });
+    const startDownload = (thenSwitch: boolean) => {
+        switchAfter.current = thenSwitch;
+        void download.start();
+    };
     const { follow } = download;
 
     // A download already running (from the PC, or setup) is followed, not started again.
@@ -164,6 +186,11 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
     const selected = pending ?? listing.current;
     const cpp = program('gaiacpp');
     const note = downloadNote(cpp, inSettings, t);
+    const outdated = !!cpp && cpp.installed && cpp.update_available === true && cpp.can_download;
+    const outdatedNote = !outdated ? null
+        : cpp.version && cpp.release_version
+          ? t('setup.agent.outdated', { name: agentName('gaiacpp'), found: isolate(cpp.version, 'ltr'), expected: isolate(cpp.release_version, 'ltr') })
+          : t('setup.agent.outdatedNoVersion', { name: agentName('gaiacpp') });
     const blocked = cpp && agentOff(cpp) ? blockedLine(cpp, t) : null;
     const busy = inSettings && (save.isPending || downloading);
 
@@ -187,7 +214,9 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
                     const off = agentOff(p);
                     const getIt = agentNeedsDownload(p, inSettings);
                     // While its download runs, or after it failed, the block below the rows has the bar or Retry instead.
-                    const showDownload = getIt && !off && !downloading && job?.state !== 'failed';
+                    const idle = !downloading && job?.state !== 'failed';
+                    const old = o.id === 'gaiacpp' && outdated;
+                    const showDownload = (getIt || old) && !off && idle;
                     const row = (
                         <AgentRow
                             key={o.id}
@@ -198,16 +227,17 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
                             dimmed={!p || off || disabled || busy}
                             hint={off ? blocked?.text : o.id === 'gaiacpp' ? (note ?? undefined) : undefined}
                             showNotDownloaded={!!p && !agentInstalled(p) && !off}
+                            outOfDate={old && !showDownload}
                             action={showDownload ? (
                                 <Row gap="sm">
                                     <Button
-                                        label={t('setup.agent.download')}
-                                        accessibilityLabel={t('setup.agent.downloadNamed', { name: programName(o.id) })}
+                                        label={old ? t('setup.agent.update') : t('setup.agent.download')}
+                                        accessibilityLabel={t(old ? 'setup.agent.updateNamed' : 'setup.agent.downloadNamed', { name: agentName(o.id) })}
                                         icon={Download}
                                         variant="secondary"
                                         size="sm"
                                         disabled={save.isPending || disabled}
-                                        onPress={() => void download.start()}
+                                        onPress={() => startDownload(!old)}
                                         testID="agent-choice-download"
                                     />
                                 </Row>
@@ -215,6 +245,14 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
                             onPress={() => choose(o.id)}
                         />
                     );
+                    if (old && !off) {
+                        return (
+                            <Stack key={o.id} gap="xs">
+                                {row}
+                                {outdatedNote ? <Text role="caption" tone="secondary">{outdatedNote}</Text> : null}
+                            </Stack>
+                        );
+                    }
                     // A greyed-out row that doesn't say why reads as broken.
                     if (off && blocked) {
                         return (
@@ -232,8 +270,8 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
                 <AgentDownloadRow
                     job={job}
                     name="gaiacpp"
-                    onRetry={() => void download.start()}
-                    failedNote={inSettings ? t('setup.agent.stays', { name: programName(listing.current) }) : undefined}
+                    onRetry={() => startDownload(!outdated)}
+                    failedNote={inSettings ? t('setup.agent.stays', { name: agentName(listing.current) }) : undefined}
                     interrupted={download.interrupted}
                     failure={download.failure}
                 />
@@ -246,11 +284,28 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
                             {o.id === 'gaiacpp' && note ? <Text role="caption" tone="secondary">{note}</Text> : null}
                         </Stack>
                     ))}
+                    <Stack gap="xs">
+                        {DIFFERENCES.map((key) => (
+                            <Text key={key} role="caption" tone="secondary">{`\u2022 ${t(key, { name: agentName('gaiacpp'), other: agentName('gaiapy') })}`}</Text>
+                        ))}
+                    </Stack>
                     <Text role="caption" tone="secondary">{t(inSettings ? 'settings.agent.nextMessage' : 'setup.agent.hint')}</Text>
                 </Stack>
             </Disclosure>
             {savePcOnly ? <PcOnlyNotice testID="agent-choice-save-pc-only" /> : null}
             {saveFailure ? <Line line={failureLine('setup.agent.saveFailed', saveFailure, t)} tone="danger" /> : null}
+            {inSettings && saveFailure
+                ? busyChats(saveFailure).map((chat) => (
+                      <Button
+                          key={chat.id}
+                          label={t('setup.agent.openBusyChat', { title: chat.title || t('docs.untitledChat') })}
+                          variant="secondary"
+                          size="sm"
+                          onPress={() => router.navigate({ pathname: '/chat/[id]', params: { id: chat.id } })}
+                          testID={`agent-busy-chat-${chat.id}`}
+                      />
+                  ))
+                : null}
         </>,
     );
 }

@@ -1,11 +1,13 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import type { DocumentResponse, IndexFolderResponse } from '@/api/client.types';
+import type { DocumentListResponse, DocumentResponse, IndexFolderResponse } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { useAddDocument, useAddPcPath, useSetupPreflight } from '@/data';
+import { queryKeys } from '@/data/queries';
 import { describeError, describeHttpFailure, plainOr, useT } from '@/i18n/useT';
 import { pickDocuments, pickPhotos, type PickedFile } from '@/platform/pickers';
 import { ActionSheet, Button, Notice, ProgressLine, Row, Sheet, Stack, Text, TextField } from '@/ui';
@@ -123,6 +125,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
     const add = useAddDocument();
     const addPath = useAddPcPath();
     const preflight = useSetupPreflight();
+    const queryClient = useQueryClient();
     const holdForNextChat = useNextChatDocs((s) => s.add);
     const [line, setLine] = useState<AddLine | null>(() => (initialLine ? resolveStart(t, initialLine) : null));
     const [path, setPath] = useState(initialPath ?? '');
@@ -142,7 +145,10 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
         if (document.indexing_status === 'failed') return { kind: 'unreadable', message: serverNotAddedText(document.error_kind, name, t) ?? t('docs.notAdded', { name }) };
         if (attachError) return attachFailed(filename, attachError);
         if (!chatId) holdForNextChat([document.id]);
-        return { kind: 'done', message: chatId ? t('docs.attached', { name, chat: chatName ?? '' }) : t('docs.willAttach', { name }) };
+        const attached = chatId ? t('docs.attached', { name, chat: chatName ?? '' }) : t('docs.willAttach', { name });
+        // The PC matches by content, so a renamed copy comes back as the file already in the library.
+        const sameAs = document.filename && document.filename !== filename && queryClient.getQueryData<DocumentListResponse>(queryKeys.documents)?.documents.some((d) => d.id === document.id) ? document.filename : null;
+        return { kind: 'done', message: sameAs ? `${t('docs.sameContents', { name: isolateUnit(filename), existing: isolateUnit(sameAs) })} ${attached}` : attached };
     }
 
     // The PC's answer as it sent it, through the same formatting as a picked file's.

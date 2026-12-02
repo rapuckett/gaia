@@ -88,6 +88,7 @@ function TextBody({ preview, name }: { preview: FilePreviewResponse; name: strin
     const lines = preview.preview_lines ?? [];
     const total = preview.total_lines ?? lines.length;
     const markdown = MARKDOWN_EXTENSIONS.has(extensionOf(name));
+    if (lines.length === 0 && !preview.columns) return <Text tone="secondary">{t('fileBrowser.emptyFile')}</Text>;
     return (
         <Stack gap="sm">
             {preview.columns ? (
