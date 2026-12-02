@@ -14,6 +14,7 @@ import { useGateRecheck } from '@/features/setup/gateRecheck';
 import { useAnnounce } from '@/platform/useAnnounce';
 import { useBannerDismissedStore } from '@/state/bannerDismissed';
 import { useChatAlertBannerStore, type ChatAlertBanner } from '@/state/chatAlertBanner';
+import { usePairAgainCardStore } from '@/state/pairAgainCard';
 import { usePickLoadStore } from '@/state/pickLoad';
 import { Disclosure, Ltr, Notice, ProgressLine, Stack } from '@/ui';
 
@@ -62,7 +63,9 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
     const { dismissed, dismiss, reconcile } = useBannerDismissedStore();
     useEffect(() => reconcile(picked), [picked?.id, picked?.dismissible, reconcile]); // eslint-disable-line react-hooks/exhaustive-deps
     const shown = hideServerDown && isServerDownBanner(picked) ? null : picked;
-    const banner = shown && shown.id === dismissed ? null : shown;
+    const cardShown = usePairAgainCardStore((s) => s.shown);
+    // The Pair-again card already explains the problem.
+    const banner = cardShown || (shown && shown.id === dismissed) ? null : shown;
     const queryClient = useQueryClient();
     const recheckGate = useGateRecheck();
     // The PC forgets the failure, so it stays closed after a reload; a refused call brings the banner back.

@@ -15,6 +15,7 @@ import { GaiaClientProvider } from '@/data';
 import { shouldRetryQuery } from '@/data/queryRetry';
 import { translator } from '@/i18n/useT';
 import { useBannerDismissedStore } from '@/state/bannerDismissed';
+import { usePairAgainCardShown } from '@/state/pairAgainCard';
 import { ThemeProvider } from '@/ui';
 
 import { ConnectionBanner } from './ConnectionBanner';
@@ -60,7 +61,28 @@ async function advance(ms: number) {
     for (let spent = 0; spent < ms; spent += 1_000) await act(async () => void (await jest.advanceTimersByTimeAsync(1_000)));
 }
 
+function PairAgainCard() {
+    usePairAgainCardShown(true);
+    return null;
+}
+
 describeNative('ConnectionBanner', () => {
+    it('steps aside while a Pair-again card is mounted and returns once it unmounts', async () => {
+        const client = createFakeClient({ status: failedDownload });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const ui = (card: boolean) => (
+            <>
+                {card ? <PairAgainCard /> : null}
+                <ConnectionBanner />
+            </>
+        );
+        const view = await render(ui(true), { wrapper: wrapper(client, queryClient) });
+        await act(async () => void (await Promise.resolve()));
+        expect(screen.queryByTestId('banner-download')).toBeNull();
+        await view.rerender(ui(false));
+        expect(await screen.findByTestId('banner-download')).toBeTruthy();
+    });
+
     describe('when a PC that answered goes away', () => {
         beforeEach(() => jest.useFakeTimers());
         afterEach(() => jest.useRealTimers());
