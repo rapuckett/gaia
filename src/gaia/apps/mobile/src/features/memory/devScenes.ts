@@ -5,7 +5,7 @@ import { createFakeClient, type ProfileScript } from '@/api/fake';
 import type { GaiaClient, Goal, MemoryActivityDay, MemoryConversation, MemoryKnowledgeEntry, MemoryKnowledgeItem, MemoryStats, MemoryToolStat, MemoryTurn, MemoryUpcomingItem, ProfileStreamEvent } from '@/api/client.types';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 
-export type MemoryScene = 'on' | 'off' | 'loading' | 'failed' | 'actionFails' | 'statsEmpty' | 'statsManyTools' | 'aboutEmpty' | 'aboutFailed' | 'aboutMany' | 'aboutShowMore' | 'goalsEmpty' | 'goalsFailed' | 'goalsStoreError' | 'goalsStoreDamaged' | 'knowledgeRich' | 'knowledgeEmpty' | 'knowledgeFailed' | 'knowledgeMany' | 'profileIdle' | 'profileScanning' | 'profileReview' | 'profileScanningFull' | 'profileReviewFull' | 'profileFailedFull' | 'profileSavedFull' | 'profileSaved' | 'profileInferring' | 'profileInferenceReview' | 'profileFailed' | 'profileOff' | 'discoveryOff' | 'profilePaired' | 'profileConsentRest' | 'profileConsentConfirm' | 'profileConsentRace';
+export type MemoryScene = 'on' | 'off' | 'loading' | 'failed' | 'actionFails' | 'statsEmpty' | 'statsNulls' | 'statsManyTools' | 'aboutEmpty' | 'aboutFailed' | 'aboutMany' | 'aboutShowMore' | 'goalsEmpty' | 'goalsRetry' | 'goalsFailed' | 'goalsStoreError' | 'goalsStoreDamaged' | 'knowledgeRich' | 'knowledgeEmpty' | 'knowledgeFailed' | 'knowledgeMany' | 'profileIdle' | 'profileScanning' | 'profileReview' | 'profileScanningFull' | 'profileReviewFull' | 'profileFailedFull' | 'profileSavedFull' | 'profileSaved' | 'profileInferring' | 'profileInferenceReview' | 'profileFailed' | 'profileOff' | 'discoveryOff' | 'profilePaired' | 'profileConsentRest' | 'profileConsentConfirm' | 'profileConsentRace';
 
 export const SAMPLE_MEMORY_STATS: MemoryStats = {
     knowledge: {
@@ -16,6 +16,15 @@ export const SAMPLE_MEMORY_STATS: MemoryStats = {
     tools: { total_calls: 90, unique_tools: 8, overall_success_rate: 0.94, total_errors: 5 },
     temporal: { upcoming_count: 1, overdue_count: 0 },
     db_size_bytes: 1_800_000,
+};
+
+/** What gaiacpp reports: the figures it doesn't track are null. */
+const NULL_MEMORY_STATS: MemoryStats = {
+    knowledge: { total: 12, total_retrievals: null, by_category: { fact: 8, note: 4 }, by_context: { global: 12 }, sensitive_count: 0, entity_count: null, avg_confidence: null, oldest: null, newest: null },
+    conversations: { total_turns: null, total_sessions: null, first_session: null, last_session: null },
+    tools: { total_calls: null, unique_tools: null, overall_success_rate: null, total_errors: null },
+    temporal: { upcoming_count: null, overdue_count: null },
+    db_size_bytes: null,
 };
 
 const EMPTY_MEMORY_STATS: MemoryStats = {
@@ -246,7 +255,7 @@ export const sceneIsPaired = (scene: MemoryScene): boolean => scene === 'profile
 
 /** The stats scenes read what only the Advanced tab shows, so they open there unless the URL names a tab. */
 export const sceneDefaultTab = (scene: MemoryScene): 'advanced' | undefined =>
-    scene === 'loading' || scene === 'failed' || scene === 'actionFails' || scene === 'statsEmpty' || scene === 'statsManyTools' || scene === 'discoveryOff' ? 'advanced' : undefined;
+    scene === 'loading' || scene === 'failed' || scene === 'actionFails' || scene === 'statsEmpty' || scene === 'statsNulls' || scene === 'statsManyTools' || scene === 'discoveryOff' ? 'advanced' : undefined;
 
 /** A fake PC for the dev gallery route, one per state the screen has to show. */
 export function memoryScene(scene: MemoryScene): GaiaClient {
@@ -254,14 +263,14 @@ export function memoryScene(scene: MemoryScene): GaiaClient {
     const client = createFakeClient({
         profileStreams: PROFILE_SCRIPTS[scene] ?? { discovery: DISCOVERY_DONE, inference: INSIGHTS_DONE },
         memorySettings: { memory_enabled: scene !== 'off' && scene !== 'profileOff', mcp_memory_enabled: false, system_discovery_consent: scene !== 'discoveryOff' && scene !== 'profileConsentRest' && scene !== 'profileConsentConfirm' },
-        memoryStats: scene === 'failed' ? [new GaiaApiError(503, 'The backend is not running')] : [empty ? EMPTY_MEMORY_STATS : SAMPLE_MEMORY_STATS],
+        memoryStats: scene === 'failed' ? [new GaiaApiError(503, 'The backend is not running')] : [empty ? EMPTY_MEMORY_STATS : scene === 'statsNulls' ? NULL_MEMORY_STATS : SAMPLE_MEMORY_STATS],
         memoryActivity: (days) => (empty ? [] : sampleActivity(days)),
         memoryTools: empty ? [] : scene === 'statsManyTools' ? MANY_TOOLS : SAMPLE_TOOLS,
         memoryUpcoming: empty ? [] : SAMPLE_UPCOMING,
         memoryKnowledge: knowledgeFor(scene),
         memoryKnowledgeTotal: scene === 'aboutShowMore' ? MANY_KNOWLEDGE.length : undefined,
         memoryConversations: scene === 'knowledgeFailed' ? new GaiaApiError(503, 'The backend is not running') : scene === 'knowledgeEmpty' ? { sessions: [], turns: {} } : BROWSER_CONVERSATIONS,
-        goals: scene === 'goalsFailed' ? new GaiaApiError(503, 'The backend is not running') : scene === 'goalsEmpty' ? [] : SAMPLE_GOALS,
+        goals: scene === 'goalsFailed' ? new GaiaApiError(503, 'The backend is not running') : scene === 'goalsEmpty' ? [] : scene === 'goalsRetry' ? SAMPLE_GOALS.filter((g) => g.status === 'failed' || g.status === 'pending_approval') : SAMPLE_GOALS,
         goalStoreError: scene === 'goalsStoreError' || scene === 'goalsStoreDamaged' ? 'The goal list is unreadable: unexpected end of JSON input.' : null,
         goalStoreDamaged: scene === 'goalsStoreDamaged',
         embeddingCoverage: { total_items: 42, with_embedding: 36, without_embedding: 6, coverage_pct: 85.7 },

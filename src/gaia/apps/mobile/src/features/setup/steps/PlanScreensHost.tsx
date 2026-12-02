@@ -35,6 +35,7 @@ export function PlanWithScreens({ ctx }: { ctx: SetupStepContext }) {
         return {
             openModels: opener('models'),
             openAgent: opener('models', true),
+            openAgentOnly: opener('agent'),
             openKey: opener('key'),
             openGpu: opener('gpu'),
             confirmNoFit: (request, proceed) => {

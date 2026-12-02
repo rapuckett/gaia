@@ -11,7 +11,7 @@ import type { AgentProblem } from '@/api/client.types';
 import {
     agentProgramKeys, requireClient, useAgentDownload, useAgentPrograms, useAgentProgramsRefused, useGaiaClient, useSetFlagshipAgent,
 } from '@/data';
-import { failureLine, programName, type AgentLine } from '@/features/settings/panes/model/agentText';
+import { agentName, failureLine, type AgentLine } from '@/features/settings/panes/model/agentText';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { AgentDownloadRow } from '@/features/setup/steps/AgentDownloadRow';
 import { useT } from '@/i18n/useT';
@@ -28,6 +28,10 @@ export interface AgentRecoveryProps {
     onRetry: () => void;
     /** A message was sent while the agent can't start; it stayed in the box. */
     kept?: boolean;
+    /** Told when a download, switch or retry starts and ends, so the host can hold its own buttons. */
+    onBusy?: (busy: boolean) => void;
+    /** Shown inside a box that is already an alert: no box of its own and no second announcement. */
+    nested?: boolean;
 }
 
 function Line({ line }: { line: AgentLine }) {
@@ -40,7 +44,7 @@ function Line({ line }: { line: AgentLine }) {
 }
 
 /** The chosen gaiacpp can't start: why, and the two ways out. Nothing changes until the person picks one. */
-export function AgentRecovery({ problem, answeredAt, onRetry, kept = false }: AgentRecoveryProps) {
+export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBusy, nested = false }: AgentRecoveryProps) {
     const t = useT();
     const { colors, radius, space } = useTheme();
     const client = useGaiaClient();
@@ -116,6 +120,11 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false }: Ag
     const job = isPcRefusal(download.failure) ? null : download.job;
     const downloading = job?.state === 'downloading';
     const busy = downloading || switching || retrying;
+    const busyRef = useRef(onBusy);
+    useEffect(() => {
+        busyRef.current = onBusy;
+        busyRef.current?.(busy);
+    }, [onBusy, busy]);
 
     const startingText = t('newChat.agent.starting');
     const showStarting = retrying && !downloading;
@@ -123,23 +132,23 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false }: Ag
         if (showStarting && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(startingText);
     }, [showStarting, startingText]);
     const program = listing?.programs.find((p) => p.id === NAME) ?? null;
-    const name = programName(NAME);
+    const name = agentName(NAME);
     const code = program && !program.can_download ? program.unavailable_code : null;
     const cantDownload: AgentLine | null = !program || program.can_download ? null
-        : code ? { text: t.compose((say) => say('newChat.agent.cantDownload', { name, reason: say(AGENT_WHY[code]) })), tone: 'secondary' }
+        : code ? { text: t.compose((say) => say('newChat.agent.cantDownload', { name: say('setup.agent.gaiacpp'), reason: say(AGENT_WHY[code]) })), tone: 'secondary' }
             : program.unavailable_reason ? { text: t('mobileApp.newChat.agent.cantDownload', { name }), detail: program.unavailable_reason, tone: 'secondary' } : null;
     const checkFailed = programs.error && !isPcRefusal(programs.error) ? failureLine('newChat.agent.checkFailed', programs.error, t, { name }) : null;
     const switchFailed: AgentLine | null = pythonMissing
-        ? { text: t.compose((say) => say('newChat.agent.switchFailed', { error: say('newChat.agent.pythonMissing', { name }) })) }
+        ? { text: t.compose((say) => say('newChat.agent.switchFailed', { error: say('newChat.agent.pythonMissing', { name: say('setup.agent.gaiacpp') }) })) }
         : switchError ? failureLine('newChat.agent.switchFailed', switchError, t) : null;
 
     return (
         <View
             testID="agent-recovery"
-            style={{ backgroundColor: colors.dangerDim, borderRadius: radius.md, borderWidth: 1, borderColor: `${colors.danger}40`, padding: space.md }}
+            style={nested ? undefined : { backgroundColor: colors.dangerDim, borderRadius: radius.md, borderWidth: 1, borderColor: `${colors.danger}40`, padding: space.md }}
         >
             <Stack gap="sm">
-                <Text role="ui" weight="semibold" tone="danger" accessibilityRole="alert">
+                <Text role="ui" weight="semibold" tone="danger" accessibilityRole={nested ? undefined : 'alert'}>
                     {t(problem.code === 'gaiacpp_invalid' ? 'newChat.agent.invalid' : 'newChat.agent.missing', { name })}
                 </Text>
                 {kept ? <View accessibilityLiveRegion="polite"><Text role="label" tone="secondary">{keptText}</Text></View> : null}
