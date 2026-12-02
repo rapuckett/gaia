@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { ref } from '@webui/i18n/registry';
+import { LOCALES, ref } from '@webui/i18n/registry';
 
 import { GaiaApiError, GaiaAuthError, GaiaNetworkError, GaiaTurnError } from '@/api/errors';
 
@@ -144,5 +144,21 @@ describe('plainFailure', () => {
         expect(plainFailure(t, 'settings.price.loadFailed', {}, new Error('offline'), 'reason').text).toBe('Prices could not be loaded: offline');
         const what = ref('mem.goals.createFailed');
         expect(plainFailureText(t, 'mem.goals.failed', { what }, new GaiaApiError(500, 'x'))).toBe(`${t('mem.goals.createFailed')}.`);
+    });
+});
+
+describe('a key a locale has not translated', () => {
+    it('reads in English for that key only', () => {
+        const pt = LOCALES.find((l) => l.meta.code === 'pt-BR')!;
+        const messages = pt.messages as Record<string, string | undefined>;
+        const saved = messages['setup.back'];
+        delete messages['setup.back'];
+        try {
+            const t = translator('pt-BR');
+            expect(t('setup.back')).toBe(translator('en')('setup.back'));
+            expect(t('sidebar.newChat')).toBe('Nova conversa');
+        } finally {
+            messages['setup.back'] = saved;
+        }
     });
 });
