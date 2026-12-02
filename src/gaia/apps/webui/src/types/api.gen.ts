@@ -2621,8 +2621,8 @@ export interface MemoryConsolidateResponse {
 export interface MemoryConversationStats {
   first_session: string | null;
   last_session: string | null;
-  total_sessions: number;
-  total_turns: number;
+  total_sessions: number | null;
+  total_turns: number | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -2657,11 +2657,11 @@ export interface MemoryEntity {
   [k: string]: unknown | undefined;
 }
 /**
- * One knowledge row (the embedding BLOB is never sent).
+ * One knowledge row (the embedding BLOB is never sent); gaiacpp's lack some fields.
  */
 export interface MemoryKnowledgeItem {
   category: string;
-  confidence: number;
+  confidence: number | null;
   content: string;
   context: string;
   created_at: string;
@@ -2673,10 +2673,10 @@ export interface MemoryKnowledgeItem {
   metadata: unknown;
   reminded_at: string | null;
   sensitive: boolean;
-  source: string;
+  source: string | null;
   superseded_by: string | null;
   updated_at: string;
-  use_count: number;
+  use_count: number | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -2693,19 +2693,19 @@ export interface MemoryKnowledgePage {
  * Knowledge-table aggregates for the dashboard header.
  */
 export interface MemoryKnowledgeStats {
-  avg_confidence: number;
+  avg_confidence: number | null;
   by_category: {
     [k: string]: number | undefined;
   };
   by_context: {
     [k: string]: number | undefined;
   };
-  entity_count: number;
+  entity_count: number | null;
   newest: string | null;
   oldest: string | null;
   sensitive_count: number;
   total: number;
-  total_retrievals: number;
+  total_retrievals: number | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -2723,9 +2723,9 @@ export interface MemoryKnowledgeWriteResponse {
  * Procedural-memory aggregates.
  */
 export interface MemoryProcedureStats {
-  active: number;
+  active: number | null;
   last_recalled: string | null;
-  total: number;
+  total: number | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -2822,11 +2822,11 @@ export interface MemorySettingsUpdateResponse {
   [k: string]: unknown | undefined;
 }
 /**
- * Memory dashboard header stats.
+ * Memory dashboard header stats; None where gaiacpp doesn't track a figure.
  */
 export interface MemoryStatsResponse {
   conversations: MemoryConversationStats;
-  db_size_bytes: number;
+  db_size_bytes: number | null;
   embedding: MemoryEmbeddingCoverage | null;
   embedding_error?: string | null;
   knowledge: MemoryKnowledgeStats;
@@ -2839,19 +2839,19 @@ export interface MemoryStatsResponse {
  * Counts of time-sensitive knowledge rows.
  */
 export interface MemoryTemporalStats {
-  overdue_count: number;
-  upcoming_count: number;
+  overdue_count: number | null;
+  upcoming_count: number | null;
   [k: string]: unknown | undefined;
 }
 /**
  * Tool-history aggregates.
  */
 export interface MemoryToolStats {
-  denied_calls: number;
-  overall_success_rate: number;
-  total_calls: number;
-  total_errors: number;
-  unique_tools: number;
+  denied_calls: number | null;
+  overall_success_rate: number | null;
+  total_calls: number | null;
+  total_errors: number | null;
+  unique_tools: number | null;
   [k: string]: unknown | undefined;
 }
 /**
