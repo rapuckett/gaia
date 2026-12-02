@@ -5,6 +5,7 @@ import Foundation
 
 let socketPingSeconds: TimeInterval = 15
 let socketMaxQueuedBytes = 1 << 20
+let socketMaxMessageBytes = 1 << 20
 private let socketSetupSeconds: TimeInterval = 10
 private let socketCloseGraceSeconds: TimeInterval = 5
 
@@ -38,6 +39,7 @@ final class PinnedSocket: NSObject, URLSessionWebSocketDelegate, @unchecked Send
   private let events: PinnedSocketEvents
   private let pingSeconds: TimeInterval
   private let maxQueuedBytes: Int
+  private let maxMessageBytes: Int
   private let queue: OperationQueue = {
     let queue = OperationQueue()
     queue.maxConcurrentOperationCount = 1
@@ -58,8 +60,9 @@ final class PinnedSocket: NSObject, URLSessionWebSocketDelegate, @unchecked Send
 
   init(
     pin: Data, events: PinnedSocketEvents, pingSeconds: TimeInterval = socketPingSeconds,
-    maxQueuedBytes: Int = socketMaxQueuedBytes
+    maxQueuedBytes: Int = socketMaxQueuedBytes, maxMessageBytes: Int = socketMaxMessageBytes
   ) {
+    self.maxMessageBytes = maxMessageBytes
     self.pin = pin
     self.events = events
     self.pingSeconds = pingSeconds
@@ -78,6 +81,7 @@ final class PinnedSocket: NSObject, URLSessionWebSocketDelegate, @unchecked Send
     var request = request
     request.httpShouldHandleCookies = false
     let task = session.webSocketTask(with: request)
+    task.maximumMessageSize = maxMessageBytes
     let endedEarly = lock.withLock { () -> Bool in
       self.session = session
       self.task = task
@@ -209,8 +213,26 @@ final class PinnedSocket: NSObject, URLSessionWebSocketDelegate, @unchecked Send
 
   private func receive(_ task: URLSessionWebSocketTask) {
     task.receive { [weak self] result in
+      // A failed receive is reported by didCompleteWithError or didCloseWith.
       guard let self, case .success(let message) = result else { return }
       guard self.lock.withLock({ !self.ended }) else { return }
+      let size: Int
+      switch message {
+      case .string(let text): size = text.utf8.count
+      case .data(let data): size = data.count
+      @unknown default: size = 0
+      }
+      // URLSession's maximumMessageSize let a message just over it through, so the cap is checked here too.
+      guard size <= self.maxMessageBytes else {
+        task.cancel(with: .messageTooBig, reason: nil)
+        self.end(
+          SocketEnd(
+            code: URLSessionWebSocketTask.CloseCode.messageTooBig.rawValue, reason: "", status: nil,
+            failure: SocketFailure(
+              code: "network",
+              message: "The PC sent a message over \(self.maxMessageBytes / 1024) KiB, so the voice connection was closed.")))
+        return
+      }
       switch message {
       case .string(let text): self.events.onText(text)
       case .data(let data): self.events.onBinary(data)

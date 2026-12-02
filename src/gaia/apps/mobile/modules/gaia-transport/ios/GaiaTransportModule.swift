@@ -184,6 +184,9 @@ func authorizedRequest(pcId: String, url: String, headers: [String: String]) thr
   guard let pin = pinBytes(secret.pin) else {
     throw transportError("keychain", "The paired PC's saved pin is damaged. Pair the phone again.")
   }
+  guard isDeviceToken(secret.token) else {
+    throw transportError("keychain", "The paired PC's saved token is damaged. Pair the phone again.")
+  }
   var request = URLRequest(url: target)
   for (name, value) in headers where name.lowercased() != "authorization" {
     request.setValue(value, forHTTPHeaderField: name)
@@ -202,14 +205,18 @@ func openPinnedSocket(pcId: String, url: String, events: PinnedSocketEvents) thr
     throw transportError(
       "origin_mismatch", "A voice address carries no query or user info, so the connection wasn't opened.")
   }
-  // The saved origins are https; the upgrade is checked against them under that scheme.
+  // The saved origins are https; the upgrade is checked against them under that scheme, then dialed as checked.
   parts.scheme = "https"
   guard let checked = parts.string else {
     throw transportError("origin_mismatch", "That address isn't the paired PC's, so the connection wasn't opened.")
   }
   let (authorized, pin) = try authorizedRequest(pcId: pcId, url: checked, headers: [:])
+  parts.scheme = "wss"
+  guard let dialed = parts.url else {
+    throw transportError("origin_mismatch", "That address isn't a valid wss:// address, so the connection wasn't opened.")
+  }
   var request = authorized
-  request.url = URL(string: url)
+  request.url = dialed
   let socket = PinnedSocket(pin: pin, events: events)
   socket.open(request)
   return socket
@@ -243,9 +250,16 @@ private func checkedRoutes(_ json: String) throws -> [RouteOrigin] {
   return routes
 }
 
+/// Same scheme (https only), host and port, the port defaulted to 443 when the URL names none.
 private func sameOrigin(_ url: URL, _ origin: String) -> Bool {
   guard let expected = URL(string: origin), url.scheme == "https", expected.scheme == "https" else { return false }
-  return url.host?.lowercased() == expected.host?.lowercased() && url.port == expected.port
+  return url.host?.lowercased() == expected.host?.lowercased() && (url.port ?? 443) == (expected.port ?? 443)
+}
+
+/// Whether `token` is a device token as the PC issues them; anything else is refused before it is saved or sent.
+func isDeviceToken(_ token: String) -> Bool {
+  token.count > tokenPrefix.count && token.hasPrefix(tokenPrefix)
+    && token.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
 }
 
 private final class OpenRequests: @unchecked Sendable {
@@ -384,7 +398,7 @@ private final class Pairing: @unchecked Sendable {
       return
     }
     guard var answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-      let token = answer.removeValue(forKey: "token") as? String, token.hasPrefix(tokenPrefix)
+      let token = answer.removeValue(forKey: "token") as? String, isDeviceToken(token)
     else {
       promise.reject(transportError("bad_response", "The PC's pairing answer had no device token."))
       return

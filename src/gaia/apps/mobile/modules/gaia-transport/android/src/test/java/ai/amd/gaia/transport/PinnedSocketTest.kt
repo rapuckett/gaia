@@ -86,6 +86,7 @@ class PinnedSocketTest {
     assertNull(upgrade.requestUrl!!.query)
     assertNull(upgrade.getHeader("Origin"))
     assertNull(upgrade.getHeader("Cookie"))
+    assertNull("compression was offered", upgrade.getHeader("Sec-WebSocket-Extensions"))
 
     socket.close()
     val end = phone.awaitEnd()
@@ -140,6 +141,40 @@ class PinnedSocketTest {
   }
 
   @Test
+  fun aPcThatNegotiatesCompressionAnywayIsRefused() {
+    server.enqueue(MockResponse().withWebSocketUpgrade(PcSide {}).setHeader("Sec-WebSocket-Extensions", "permessage-deflate"))
+    val phone = Recorder()
+    openPinnedSocket(vault, "pc-1", voiceUrl(), phone)
+    assertEquals("network", phone.awaitEnd().error?.code)
+    assertFalse(phone.opened)
+  }
+
+  @Test
+  fun aMessageOverTheCapEndsTheSocketAs1009() {
+    server.enqueue(MockResponse().withWebSocketUpgrade(PcSide { it.send(ByteArray((SOCKET_MAX_MESSAGE_BYTES + 1).toInt()).toByteString()) }))
+    val phone = Recorder()
+    openPinnedSocket(vault, "pc-1", voiceUrl(), phone)
+    val end = phone.awaitEnd()
+    assertEquals(1009, end.code)
+    assertEquals("network", end.error?.code)
+    assertTrue("the oversized message was delivered", phone.binaries.isEmpty())
+  }
+
+  @Test
+  fun nothingIsDeliveredAfterTheEndWhenCanceledMidBurst() {
+    server.enqueue(MockResponse().withWebSocketUpgrade(PcSide { socket -> repeat(2000) { socket.send("{\"type\":\"level\",\"n\":$it}") } }))
+    val phone = Recorder(expectMessages = 1, slow = true)
+    val socket = openPinnedSocket(vault, "pc-1", voiceUrl(), phone)
+    assertTrue("the burst never started", phone.messages.await(10, TimeUnit.SECONDS))
+    socket.cancel()
+    assertEquals("aborted", phone.awaitEnd().error?.code)
+    Thread.sleep(300)
+    assertEquals("end", phone.order.last())
+    assertEquals(1, phone.order.count { it == "end" })
+    assertTrue("the whole burst arrived before the cancel", phone.texts.size < 2000)
+  }
+
+  @Test
   fun onlyThePairedPcsWssAddressWithoutAQueryIsOpened() {
     val base = "${server.hostName}:${server.port}"
     for (url in listOf(
@@ -187,28 +222,36 @@ class PinnedSocketTest {
     }
   }
 
-  private class Recorder(expectMessages: Int = 0) : PinnedSocketListener {
+  private class Recorder(expectMessages: Int = 0, private val slow: Boolean = false) : PinnedSocketListener {
     val open = CountDownLatch(1)
     val messages = CountDownLatch(expectMessages)
     private val ended = CountDownLatch(1)
     private val ends = CopyOnWriteArrayList<SocketEnd>()
     val texts = CopyOnWriteArrayList<String>()
     val binaries = CopyOnWriteArrayList<ByteArray>()
+    val order = CopyOnWriteArrayList<String>()
     val opened get() = open.count == 0L
 
-    override fun onOpen() = open.countDown()
+    override fun onOpen() {
+      order.add("open")
+      open.countDown()
+    }
 
     override fun onText(text: String) {
+      order.add("text")
       texts.add(text)
       messages.countDown()
+      if (slow) Thread.sleep(1)
     }
 
     override fun onBinary(bytes: ByteArray) {
+      order.add("binary")
       binaries.add(bytes)
       messages.countDown()
     }
 
     override fun onEnd(end: SocketEnd) {
+      order.add("end")
       ends.add(end)
       ended.countDown()
     }

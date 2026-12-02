@@ -3,19 +3,26 @@
 
 package ai.amd.gaia.transport
 
+import java.io.IOException
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import okhttp3.EventListener
 import okhttp3.Headers
 import okhttp3.HttpUrl
+import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
+import okio.utf8Size
 
 internal const val SOCKET_PING_SECONDS = 15L
 internal const val SOCKET_MAX_QUEUED_BYTES = 1L shl 20
+internal const val SOCKET_MAX_MESSAGE_BYTES = 1L shl 20
+private const val MESSAGE_TOO_BIG = 1009
 
 /**
  * How a socket ended. `code` and `reason` are the WebSocket close; `status` is the handshake's HTTP status when the
@@ -23,7 +30,7 @@ internal const val SOCKET_MAX_QUEUED_BYTES = 1L shl 20
  */
 internal class SocketEnd(val code: Int, val reason: String, val status: Int?, val error: TransportException?)
 
-/** Callbacks arrive on OkHttp's reader thread, one at a time; `onEnd` comes exactly once and nothing follows it. */
+/** Callbacks arrive one at a time on the socket's own event thread; `onEnd` comes exactly once and nothing follows it. */
 internal interface PinnedSocketListener {
   fun onOpen()
   fun onText(text: String)
@@ -54,6 +61,21 @@ internal fun openPinnedSocket(
 }
 
 /**
+ * Offers the PC no permessage-deflate, so a message is never larger in memory than on the wire; a PC that answers
+ * with an extension anyway is refused.
+ */
+internal class NoWebSocketExtensions : Interceptor {
+  override fun intercept(chain: Interceptor.Chain): Response {
+    val response = chain.proceed(chain.request().newBuilder().removeHeader("Sec-WebSocket-Extensions").build())
+    if (response.header("Sec-WebSocket-Extensions") != null) {
+      response.close()
+      throw IOException("the PC answered with a WebSocket extension this phone didn't offer")
+    }
+    return response
+  }
+}
+
+/**
  * A WebSocket over TLS pinned to a PC's certificate, with the same pin check as PinnedRequest. No cookies, Origin,
  * redirects or retries; a ping every `pingSeconds` turns a dead link into a network end. Reconnecting is the caller's.
  */
@@ -70,12 +92,18 @@ internal class PinnedSocket(
   private var closing = false
   private var ended = false
   private var peerClose: SocketEnd? = null
+  // One event thread per socket, so onEnd is queued after every message it was ended behind.
+  private val eventThread = ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, LinkedBlockingQueue()) { runnable ->
+    Thread(runnable, "GaiaSocketEvents").apply { isDaemon = true }
+  }.apply { allowCoreThreadTimeOut(true) }
 
   fun open(url: HttpUrl, headers: Headers) {
     // readTimeout bounds the TLS handshake and the upgrade; OkHttp lifts it once the socket is open.
     val client = pinnedClient(pin, setupSeconds, setupSeconds, EventListener.NONE) { synchronized(lock) { pinMismatch = true } }
       .newBuilder()
       .pingInterval(pingSeconds, TimeUnit.SECONDS)
+      // An application interceptor: OkHttp skips network interceptors on a WebSocket call.
+      .addInterceptor(NoWebSocketExtensions())
       .build()
     val request = Request.Builder().url(url).headers(headers).build()
     val opened = client.newWebSocket(request, Events())
@@ -132,7 +160,27 @@ internal class PinnedSocket(
       socket
     }
     open?.cancel()
-    listener.onEnd(end)
+    eventThread.execute { listener.onEnd(end) }
+  }
+
+  /** Runs `event` on the event thread unless the socket has ended by the time it gets there. */
+  private fun deliver(event: () -> Unit) {
+    eventThread.execute { if (synchronized(lock) { !ended }) event() }
+  }
+
+  /** False, after ending the socket, when a message from the PC is over the cap. */
+  private fun withinCap(webSocket: WebSocket, size: Long): Boolean {
+    if (size <= SOCKET_MAX_MESSAGE_BYTES) return true
+    webSocket.close(MESSAGE_TOO_BIG, null)
+    end(
+      SocketEnd(
+        MESSAGE_TOO_BIG,
+        "",
+        null,
+        transportError("network", "The PC sent a message over ${SOCKET_MAX_MESSAGE_BYTES / 1024} KiB, so the voice connection was closed."),
+      ),
+    )
+    return false
   }
 
   private fun failure(t: Throwable, response: Response?): SocketEnd {
@@ -155,15 +203,15 @@ internal class PinnedSocket(
 
   private inner class Events : WebSocketListener() {
     override fun onOpen(webSocket: WebSocket, response: Response) {
-      if (synchronized(lock) { !ended }) listener.onOpen()
+      deliver { listener.onOpen() }
     }
 
     override fun onMessage(webSocket: WebSocket, text: String) {
-      if (synchronized(lock) { !ended }) listener.onText(text)
+      if (withinCap(webSocket, text.utf8Size())) deliver { listener.onText(text) }
     }
 
     override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-      if (synchronized(lock) { !ended }) listener.onBinary(bytes.toByteArray())
+      if (withinCap(webSocket, bytes.size.toLong())) deliver { listener.onBinary(bytes.toByteArray()) }
     }
 
     override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {

@@ -97,6 +97,12 @@ do {
 }
 
 do {
+  let (_, phone) = connect("/big")
+  let end = phone.waitEnd()
+  check(end?.code == 1009 && end?.failure?.code == "network" && phone.binaries.isEmpty, "a message over 1 MiB ends the socket as 1009")
+}
+
+do {
   let (socket, phone) = connect("/hold", pingSeconds: 1)
   check(phone.waitOpen(), "a pinging socket opens")
   Thread.sleep(forTimeInterval: 3.5)
