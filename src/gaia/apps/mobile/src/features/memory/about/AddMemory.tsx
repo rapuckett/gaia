@@ -19,7 +19,7 @@ const KINDS = [
     { value: 'note', label: 'mem.about.kind.note' },
 ] as const;
 
-export function AddMemory({ notify }: Pick<MemoryPaneProps, 'notify'>) {
+export function AddMemory({ notify, dueDates = true }: Pick<MemoryPaneProps, 'notify'> & { dueDates?: boolean }) {
     const t = useT();
     const add = useAddMemory();
     const [text, setText] = useState('');
@@ -62,7 +62,7 @@ export function AddMemory({ notify }: Pick<MemoryPaneProps, 'notify'>) {
                         hideLabel
                         value={category}
                         onChange={setCategory}
-                        options={KINDS.map((kind) => ({ value: kind.value, label: t.bare(kind.label) }))}
+                        options={KINDS.filter((kind) => dueDates || kind.value !== 'reminder').map((kind) => ({ value: kind.value, label: t.bare(kind.label) }))}
                         testID="memory-about-add-kind"
                     />
                 </Stack>
