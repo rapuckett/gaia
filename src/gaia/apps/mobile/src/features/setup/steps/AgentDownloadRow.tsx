@@ -28,6 +28,7 @@ export interface AgentDownloadRowProps {
 /** The gaiacpp download in the model rows' look: name, state, a bar, bytes done of total, and Retry once it failed. */
 export function AgentDownloadRow({ job, name, onRetry, failedNote, interrupted = false, failure, busy = false }: AgentDownloadRowProps) {
     const t = useT();
+    const title = name === 'gaiacpp' ? t.bare('setup.agent.gaiacpp') : keepTogether(name);
     const total = job.bytes_total ?? 0;
     const pct = job.state === 'done' ? 100 : total > 0 ? Math.min(100, (job.bytes_done / total) * 100) : 0;
     const failed = job.state === 'failed';
@@ -45,14 +46,14 @@ export function AgentDownloadRow({ job, name, onRetry, failedNote, interrupted =
             <Row gap="sm" align="center">
                 {mark}
                 <Stack flex={1}>
-                    <Text weight="medium" dir="ltr" numberOfLines={1} ellipsize="tail">{keepTogether(name)}</Text>
+                    <Text weight="medium" numberOfLines={1} ellipsize="tail">{title}</Text>
                 </Stack>
             </Row>
             <Row gap="sm" align="center">
                 <Text role="caption" tone={failed ? 'danger' : 'secondary'}>{state}</Text>
                 {job.state === 'downloading' ? <Ltr>{`${Math.floor(pct)}%`}</Ltr> : null}
             </Row>
-            <ProgressLine value={pct / 100} accessibilityLabel={t('setup.progress.rowLabel', { name, state })} />
+            <ProgressLine value={pct / 100} accessibilityLabel={t('setup.progress.rowLabel', { name: title, state })} />
             {job.state === 'downloading' ? <Text role="caption" tone="secondary">{total > 0 ? sizes : isolate(sizes, 'ltr')}</Text> : null}
             {failed ? (
                 <Stack gap="xs">

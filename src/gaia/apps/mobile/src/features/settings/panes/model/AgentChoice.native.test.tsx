@@ -74,7 +74,7 @@ describeNative('AgentChoice in Settings', () => {
         await tick();
         await tick();
         expect(client.flagshipAgentSets).toEqual(['gaiacpp']);
-        expect(screen.getByRole('radio', { name: /gaiacpp/, checked: true })).toBeTruthy();
+        expect(screen.getByRole('radio', { name: /Fast and light/, checked: true })).toBeTruthy();
     });
 
     it('follows a download the PC started, and does not switch when it finishes', async () => {
@@ -98,7 +98,7 @@ describeNative('AgentChoice in Settings', () => {
 
     it('shows a saved agent this version cannot run with nothing selected', async () => {
         await mount({ agentPrograms: listing({ installed: true, can_download: false }, { current: 'gaiacode' }) });
-        expect(await screen.findByRole('radio', { name: /gaiapy/ })).toBeTruthy();
+        expect(await screen.findByRole('radio', { name: /Full-featured/ })).toBeTruthy();
         expect(screen.queryByRole('radio', { checked: true })).toBeNull();
     });
 
@@ -107,7 +107,7 @@ describeNative('AgentChoice in Settings', () => {
         await fireEvent.press(await screen.findByTestId('agent-choice-gaiacpp'));
         expect(await screen.findByTestId('agent-choice-save-pc-only')).toBeTruthy();
         expect(client.flagshipAgentSets).toEqual(['gaiacpp']);
-        expect(screen.getByRole('radio', { name: /gaiapy/, checked: true })).toBeTruthy();
+        expect(screen.getByRole('radio', { name: /Full-featured/, checked: true })).toBeTruthy();
         expect(screen.queryByText(/Couldn't switch the agent/)).toBeNull();
     });
 

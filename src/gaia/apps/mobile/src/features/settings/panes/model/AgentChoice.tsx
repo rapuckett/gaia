@@ -76,7 +76,7 @@ function AgentRow({ option, program, selected, pickable, dimmed, hint, showNotDo
                     disabled={!pickable}
                     dimmed={dimmed}
                     accessibilityRole="radio"
-                    accessibilityLabel={`${programName(option.id)} ${t(option.label)}`}
+                    accessibilityLabel={t(option.label)}
                     accessibilityHint={hint}
                     aria-checked={selected}
                     testID={`agent-choice-${option.id}`}
@@ -85,8 +85,7 @@ function AgentRow({ option, program, selected, pickable, dimmed, hint, showNotDo
                         <Text tone={selected ? 'accent' : 'muted'}>{selected ? '\u25CF' : '\u25CB'}</Text>
                         <Stack gap="xs" flex={1}>
                             <Row gap="sm" wrap align="center">
-                                <Text role="ui" weight="semibold" tone={off ? 'muted' : undefined}>{programName(option.id)}</Text>
-                                <Text role="ui" tone={off ? 'muted' : 'secondary'}>{t(option.label)}</Text>
+                                <Text role="ui" weight="semibold" tone={off ? 'muted' : undefined}>{t(option.label)}</Text>
                                 {size != null ? <Ltr>{formatBytes(size)}</Ltr> : null}
                             </Row>
                             <Row gap="sm" wrap>
@@ -189,8 +188,8 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
     const outdated = !!cpp && cpp.installed && cpp.update_available === true && cpp.can_download;
     const outdatedNote = !outdated ? null
         : cpp.version && cpp.release_version
-          ? t('setup.agent.outdated', { name: programName('gaiacpp'), found: isolate(cpp.version, 'ltr'), expected: isolate(cpp.release_version, 'ltr') })
-          : t('setup.agent.outdatedNoVersion', { name: programName('gaiacpp') });
+          ? t('setup.agent.outdated', { name: agentName('gaiacpp'), found: isolate(cpp.version, 'ltr'), expected: isolate(cpp.release_version, 'ltr') })
+          : t('setup.agent.outdatedNoVersion', { name: agentName('gaiacpp') });
     const blocked = cpp && agentOff(cpp) ? blockedLine(cpp, t) : null;
     const busy = inSettings && (save.isPending || downloading);
 
@@ -232,7 +231,7 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
                                 <Row gap="sm">
                                     <Button
                                         label={old ? t('setup.agent.update') : t('setup.agent.download')}
-                                        accessibilityLabel={t(old ? 'setup.agent.updateNamed' : 'setup.agent.downloadNamed', { name: programName(o.id) })}
+                                        accessibilityLabel={t(old ? 'setup.agent.updateNamed' : 'setup.agent.downloadNamed', { name: agentName(o.id) })}
                                         icon={Download}
                                         variant="secondary"
                                         size="sm"
@@ -286,7 +285,7 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
                     ))}
                     <Stack gap="xs">
                         {DIFFERENCES.map((key) => (
-                            <Text key={key} role="caption" tone="secondary">{`\u2022 ${t(key, { name: programName('gaiacpp'), other: programName('gaiapy') })}`}</Text>
+                            <Text key={key} role="caption" tone="secondary">{`\u2022 ${t(key, { name: agentName('gaiacpp'), other: agentName('gaiapy') })}`}</Text>
                         ))}
                     </Stack>
                     <Text role="caption" tone="secondary">{t(inSettings ? 'settings.agent.nextMessage' : 'setup.agent.hint')}</Text>

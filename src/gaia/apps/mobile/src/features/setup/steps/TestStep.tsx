@@ -8,7 +8,7 @@ import type { SetupTest } from '@webui/types';
 
 import { requireClient, useCancelSetup, useGaiaClient, useRedownloadSetupModel, useStartSetup } from '@/data';
 import { AgentRecovery } from '@/features/new-chat/AgentRecovery';
-import { failureLine, programName } from '@/features/settings/panes/model/agentText';
+import { agentName, failureLine } from '@/features/settings/panes/model/agentText';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
 import { Button, Card, Disclosure, Icon, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
@@ -97,7 +97,7 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
     const actionError = [start, redownload, cancel].find((m) => m.isError)?.error;
     const busy = start.isPending || redownload.isPending || switching;
     const rowErrors = view.rows.some((r) => r.error === run.error);
-    const name = programName('gaiacpp');
+    const name = agentName('gaiacpp');
 
     // The model passed its own tests; run them again on the Python agent, and switch only if that agent can start.
     const finishOnPython = async () => {
@@ -108,7 +108,7 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
             const api = requireClient(client);
             const listing = await api.getAgentPrograms();
             if (listing.programs.find((p) => p.id === 'gaiapy')?.installed !== true) {
-                setSwitchError({ text: t.compose((say) => say('newChat.agent.switchFailed', { error: say('newChat.agent.pythonMissing', { name }) })) });
+                setSwitchError({ text: t.compose((say) => say('newChat.agent.switchFailed', { error: say('newChat.agent.pythonMissing', { name: say('setup.agent.gaiacpp') }) })) });
                 return;
             }
             await api.updateSettings({ flagship_agent: 'gaiapy' });

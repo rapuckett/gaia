@@ -11,7 +11,7 @@ import type { AgentProblem } from '@/api/client.types';
 import {
     agentProgramKeys, requireClient, useAgentDownload, useAgentPrograms, useAgentProgramsRefused, useGaiaClient, useSetFlagshipAgent,
 } from '@/data';
-import { failureLine, programName, type AgentLine } from '@/features/settings/panes/model/agentText';
+import { agentName, failureLine, type AgentLine } from '@/features/settings/panes/model/agentText';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { AgentDownloadRow } from '@/features/setup/steps/AgentDownloadRow';
 import { useT } from '@/i18n/useT';
@@ -132,14 +132,14 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
         if (showStarting && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(startingText);
     }, [showStarting, startingText]);
     const program = listing?.programs.find((p) => p.id === NAME) ?? null;
-    const name = programName(NAME);
+    const name = agentName(NAME);
     const code = program && !program.can_download ? program.unavailable_code : null;
     const cantDownload: AgentLine | null = !program || program.can_download ? null
-        : code ? { text: t.compose((say) => say('newChat.agent.cantDownload', { name, reason: say(AGENT_WHY[code]) })), tone: 'secondary' }
+        : code ? { text: t.compose((say) => say('newChat.agent.cantDownload', { name: say('setup.agent.gaiacpp'), reason: say(AGENT_WHY[code]) })), tone: 'secondary' }
             : program.unavailable_reason ? { text: t('mobileApp.newChat.agent.cantDownload', { name }), detail: program.unavailable_reason, tone: 'secondary' } : null;
     const checkFailed = programs.error && !isPcRefusal(programs.error) ? failureLine('newChat.agent.checkFailed', programs.error, t, { name }) : null;
     const switchFailed: AgentLine | null = pythonMissing
-        ? { text: t.compose((say) => say('newChat.agent.switchFailed', { error: say('newChat.agent.pythonMissing', { name }) })) }
+        ? { text: t.compose((say) => say('newChat.agent.switchFailed', { error: say('newChat.agent.pythonMissing', { name: say('setup.agent.gaiacpp') }) })) }
         : switchError ? failureLine('newChat.agent.switchFailed', switchError, t) : null;
 
     return (
