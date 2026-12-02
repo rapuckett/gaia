@@ -4039,10 +4039,27 @@ test.describe('arrivals ease in (en)', () => {
 
     test('a section grows open over several frames instead of jumping', async ({ page }) => {
         await openSkills(page, 'no-preference');
-        const heights = await openFrames(page);
-        const full = heights[heights.length - 1];
-        const between = heights.filter((h) => h > heights[0] + 1 && h < full - 1);
-        expect(between.length, `heights: ${heights.map(Math.round).join(' ')}`).toBeGreaterThanOrEqual(3);
+        // Judged from the first frame that moves, by the clock: on a loaded machine the ease starts late and drops frames.
+        const frames = await page.locator('.settings-pane details:not([open])').first().evaluate((el) =>
+            new Promise<{ at: number; height: number }[]>((done) => {
+                const seen: { at: number; height: number }[] = [];
+                (el.querySelector('summary') as HTMLElement).click();
+                const tick = () => {
+                    seen.push({ at: performance.now(), height: el.getBoundingClientRect().height });
+                    const moved = seen.findIndex((f) => f.height > seen[0].height + 1);
+                    if (seen.length < 120 && (moved < 0 || seen.length - moved < 30)) requestAnimationFrame(tick);
+                    else done(seen);
+                };
+                requestAnimationFrame(tick);
+            }));
+        const full = frames[frames.length - 1].height;
+        const first = frames.findIndex((f) => f.height > frames[0].height + 1);
+        const opened = frames.findIndex((f) => f.height >= full - 1);
+        const between = first < 1 ? 0 : opened - first;
+        const span = first < 1 ? 0 : Math.round(frames[opened].at - frames[first - 1].at);
+        const report = `heights: ${frames.map((f) => Math.round(f.height)).join(' ')}; from the last closed frame to open: ${span}ms`;
+        expect(between, report).toBeGreaterThanOrEqual(1);
+        expect(span, report).toBeGreaterThanOrEqual(100);
     });
 
     test('with reduced motion a section opens at once', async ({ page }) => {
