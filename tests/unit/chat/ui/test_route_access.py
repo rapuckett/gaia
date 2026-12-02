@@ -34,11 +34,12 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, APIWebSocketRoute
 from fastapi.testclient import TestClient
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.routing import Mount
+from starlette.websockets import WebSocketDisconnect
 
 from gaia.config import GaiaConfig
 from gaia.llm.gateway import GatewayKey
@@ -301,6 +302,8 @@ REMOTE = {
     "GET /api/system/warm-up",
     "GET /api/system/work-in-progress",
     "GET /api/tunnel/status",
+    "GET /api/voice/settings",
+    "GET /api/voice/status",
     "GET /v1/connections",
     "GET /v1/connections/",
     "GET /v1/connections/{provider}",
@@ -354,6 +357,7 @@ REMOTE = {
     "POST /api/system/load-model",
     "POST /api/system/unload-model",
     "POST /api/system/warm-up",
+    "POST /api/voice/models/download",
     "PUT /api/chat/permissions/{session_id}",
     "PUT /api/memory/embedder",
     "PUT /api/memory/knowledge/{knowledge_id}",
@@ -367,6 +371,8 @@ REMOTE = {
     "PUT /api/skills/{name}/preferences",
     "PUT /api/speech/settings",
     "PUT /api/spending/limit",
+    "PUT /api/voice/settings",
+    "WS /api/voice/session",
 }
 
 EXPECTED = {
@@ -419,6 +425,8 @@ def _routes(app):
                 continue
             if isinstance(route, Mount):
                 found[f"MOUNT {route.path}"] = route
+            elif isinstance(getattr(route, "original_route", route), APIWebSocketRoute):
+                found[f"WS {route.path}"] = route
             elif isinstance(route, APIRoute) or hasattr(route, "original_route"):
                 for method in route.methods:
                     found[f"{method} {route.path}"] = route
@@ -584,11 +592,38 @@ def test_every_route_is_classified(setup):
                         wrong.append(f"{key}: {caller} refused ({e.status_code})")
                 continue
             sent += 1
+            if method == "WS":
+                if _socket_opens(clients[caller], path):
+                    wrong.append(f"{key}: {caller} connected")
+                continue
             status = clients[caller].request(method, path, json={}).status_code
             if status not in refusals:
                 wrong.append(f"{key}: {caller} got {status}")
     assert not wrong, "\n".join(wrong)
     assert sent > 500 and guarded > 40, (sent, guarded)
+
+
+def _socket_opens(client, path):
+    """Whether a websocket to *path* is accepted; it is closed at once if so."""
+    try:
+        with client.websocket_connect(path):
+            return True
+    except WebSocketDisconnect:
+        return False
+
+
+def test_an_allowed_phone_opens_the_voice_socket_with_mobile_access_on(setup):
+    """Through the real device gate, with the tunnel on: its token is never asked for."""
+    app, clients, _ = setup
+    assert app.state.tunnel.active
+    assert _socket_opens(clients["device"], "/api/voice/session")
+    assert _socket_opens(clients["tunnel"], "/api/voice/session")
+    for caller in ("pending", "no_token"):
+        assert not _socket_opens(clients[caller], "/api/voice/session"), caller
+    foreign = {"origin": "https://evil.example"}
+    with pytest.raises(WebSocketDisconnect):
+        with clients["device"].websocket_connect("/api/voice/session", headers=foreign):
+            pass
 
 
 def test_the_daemons_gateway_change_is_not_on_the_agent_ui(setup):

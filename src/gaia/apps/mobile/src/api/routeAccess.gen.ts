@@ -302,4 +302,5 @@ export const ROUTE_ACCESS: Readonly<Record<string, RouteAccessClass>> = {
     'PUT /api/spending/limit': 'remote',
     'PUT /api/system/model-server/backend': 'pc_or_device',
     'PUT /api/voice/settings': 'remote',
+    'WS /api/voice/session': 'remote',
 };
