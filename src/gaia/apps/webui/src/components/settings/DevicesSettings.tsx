@@ -81,6 +81,10 @@ const CHANGE_KINDS = {
     agentProgramSwitched: ['settings.devices.change.agentProgramSwitched', ['program']],
     goalApproved: ['settings.devices.change.goalApproved', []],
     goalRejected: ['settings.devices.change.goalRejected', []],
+    goalRetried: ['settings.devices.change.goalRetried', []],
+    featuresChanged: ['settings.devices.change.featuresChanged', []],
+    runModeEdited: ['settings.devices.change.runModeEdited', []],
+    usageCleared: ['settings.devices.change.usageCleared', []],
     scheduleCreated: ['settings.devices.change.scheduleCreated', ['name']],
     scheduleResumed: ['settings.devices.change.scheduleResumed', ['name']],
     scheduleRun: ['settings.devices.change.scheduleRun', ['name']],
@@ -179,6 +183,15 @@ function changeWhat(c: DeviceChange): { what: MessageRef; unknownKind?: string }
             return { what: ref('settings.devices.change.permissionsDefault') };
         case 'serverTarget':
             return { what: ref(p.mode === 'gaia' ? 'settings.devices.change.serverTargetGaia' : 'settings.devices.change.serverTarget') };
+        case 'runModeChanged': {
+            if (!present(p.model)) return missing('model');
+            const key = p.mode === 'cloud' ? 'settings.devices.change.runModeCloud' : p.mode === 'local' ? 'settings.devices.change.runModeLocal' : undefined;
+            if (!key) {
+                if (firstSight(`runModeChanged:${String(p.mode)}`)) log.ui.warn(`A run mode change with a mode this app has no label for: ${String(p.mode)}`);
+                return generic;
+            }
+            return { what: ref(key, { model: val('model') }) };
+        }
         case 'deviceRemoved':
             return present(p.device)
                 ? { what: ref('settings.devices.change.deviceRemoved', { device: val('device') }) }
