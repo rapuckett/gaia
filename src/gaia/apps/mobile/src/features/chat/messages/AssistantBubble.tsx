@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { ranChangingTool } from '@webui/utils/changingTool.core';
 import { isAuthRequiredMessage } from '@webui/utils/connectorRetry.core';
 import { cardsFromSteps } from '@webui/utils/renderCards.core';
 import { cleanToolCallContent } from '@webui/utils/toolCallContent';
@@ -90,7 +91,7 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
             {textBelowNotice ? null : answerText}
             {!streaming && !cancelled ? <AnswerFooter latencyMs={latencyMs} stats={message.stats} ended={activity.ended} /> : null}
             {sessionId && !streaming && !cancelled && message.id > 0 ? (
-                <TurnChanges sessionId={sessionId} messageId={message.id} reportError={newest} />
+                <TurnChanges sessionId={sessionId} messageId={message.id} reportError={newest} ranChangingTool={ranChangingTool(message.agentSteps)} agentProgram={message.agentProgram} />
             ) : null}
             {cutOff ? <CutOffNote cutOff={cutOff} /> : null}
             {cancelled ? <StoppedNote stop={{ state: 'stopped' }} /> : null}

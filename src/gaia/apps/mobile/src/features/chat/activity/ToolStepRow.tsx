@@ -76,7 +76,7 @@ export function ToolStepRow({ step, awaitingUser = false, now, testID, thoughtTe
     const waiting = !!step.active && awaitingUser;
     const line = waiting ? t('activity.waiting') : toolRowText(step, t);
     const count = step.count ?? 1;
-    const notRun = (!!step.declined || !!step.timedOut || !!step.autoDeclined) && !step.active;
+    const notRun = (!!step.declined || !!step.timedOut || !!step.refused || !!step.autoDeclined || !!step.skipped) && !step.active;
     // Cut off by the end of the turn: no outcome and no longer running (the row says "didn't finish").
     const interrupted = !step.active && step.success == null && !step.result && !notRun;
     const exitCode = step.commandOutput && step.commandOutput.returnCode !== 0 ? step.commandOutput.returnCode : null;

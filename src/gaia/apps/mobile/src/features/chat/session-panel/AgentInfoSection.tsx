@@ -18,9 +18,18 @@ const NAMED_CATEGORIES: Record<string, MessageKey> = {
     mcp: 'tools.cat.mcp',
     skill: 'tools.cat.skill',
     agent: 'tools.cat.agent',
+    vlm: 'tools.cat.vlm',
+    shell: 'tools.cat.shell',
+    automations: 'tools.cat.automations',
+    file_io: 'tools.cat.file_io',
+    file_search: 'tools.cat.file_search',
+    code_index: 'tools.cat.code_index',
+    rag: 'tools.cat.rag',
+    skills: 'tools.cat.skills',
+    browser: 'tools.cat.browser',
 };
 
-/** A category's heading: a mixin name (`file_io`) reads as `file io`. */
+/** A category's heading; an unnamed mixin (`custom_tools`) reads as `custom tools`. */
 function categoryLabel(category: string, t: Translate): string {
     const key = NAMED_CATEGORIES[category];
     return key ? t(key) : category.replace(/_/g, ' ');
