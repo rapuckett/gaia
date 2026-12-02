@@ -140,6 +140,7 @@ import type {
     SpeechSettings,
     SpendingReport,
     ChatSpending,
+    UsageReport,
     FileDiff,
     TurnChanges,
     UndoAllResult,
@@ -703,6 +704,14 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         getSpending(options) {
             return getJson<SpendingReport>(ENDPOINTS.spending, options?.signal);
+        },
+
+        getUsage(days, options) {
+            return getJson<UsageReport>(`${ENDPOINTS.usage}?days=${encodeURIComponent(String(days))}`, options?.signal);
+        },
+
+        clearUsage(options) {
+            return deleteJson<{ cleared: number }>(ENDPOINTS.usage, options?.signal);
         },
 
         getChatSpending(sessionId, since, model, options) {
