@@ -12,6 +12,7 @@ import { FIXTURES } from '@/features/chat/messages/__fixtures__/messages';
 import { SessionPanelGallery, type SessionPanelGalleryState } from '@/features/chat/session-panel/SessionPanelGallery';
 import { TURN_SCENES, TurnScenes, type TurnScene } from '@/features/chat/messages/TurnScenes';
 import { LIVE_SCENES, LiveScenes, type LiveScene } from '@/features/chat/messages/LiveScenes';
+import { NEW_ROW_SCENES, NewRowScenes, type NewRowScene } from '@/features/chat/messages/NewRowScenes';
 import { UIProvider } from '@/ui';
 
 const OPEN_STATES = ['actions', 'delete', 'edit', 'drop', 'guided', 'guided-sets', 'prescan-dismissing', 'prescan-done', 'images-one', 'images-four', 'images-viewer', 'images-long', 'images-failed', 'images-failed-viewer'];
@@ -27,6 +28,7 @@ export default function MessagesGalleryRoute() {
     if ((COMPARE_STATES as readonly string[]).includes(state ?? '')) return <KeyedScene sceneKey={state as string} scene={CompareGallery} props={{ state: state as CompareState }} />;
     if ((CARD_SCENES as readonly string[]).includes(state ?? '')) return <KeyedScene sceneKey={state as string} scene={CardScenes} props={{ state: state as CardScene }} />;
     if ((TURN_SCENES as readonly string[]).includes(state ?? '')) return <KeyedScene sceneKey={state as string} scene={TurnScenes} props={{ state: state as TurnScene }} />;
+    if ((NEW_ROW_SCENES as readonly string[]).includes(state ?? '')) return <KeyedScene sceneKey={state as string} scene={NewRowScenes} props={{ state: state as NewRowScene }} />;
     if ((LIVE_SCENES as readonly string[]).includes(state ?? '')) return <KeyedScene sceneKey={state as string} scene={LiveScenes} props={{ state: state as LiveScene }} />;
     const panel = state?.startsWith('panel-') ? state.slice('panel-'.length) : undefined;
     if (panel && PANEL_STATES.includes(panel)) {
