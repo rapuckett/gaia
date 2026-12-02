@@ -121,15 +121,6 @@ export function isExtensionSupported(extension: string): boolean {
 }
 
 
-/** The backend's message without its leading category label, e.g. "File not found:". */
-function stripPrefix(message: string, prefix: string): string {
-    if (!message.startsWith(prefix)) return message;
-    const rest = message.slice(prefix.length).trim();
-    // What follows the label is now the sentence's start.
-    return rest.charAt(0).toUpperCase() + rest.slice(1);
-}
-
-
 /** The extension of a file name with its dot, lower-cased; empty when it has none. */
 export function fileExtension(filename: string): string {
     return filename.includes('.') ? '.' + filename.split('.').pop()?.toLowerCase() : '';
@@ -214,7 +205,7 @@ export function describeUploadError(t: Translate, { filename, error, status, kin
     if (isFileTypeError && !ext) {
         return {
             title: t('docs.noExtension', { name: filename }),
-            detail: stripPrefix(error, 'File type not allowed:'), // english: matched against the backend's error text
+            detail: t('docs.noExtensionDetail'),
             icon: 'warning',
             report: null,
         };

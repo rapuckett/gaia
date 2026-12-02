@@ -14,9 +14,11 @@ import { MAX_STREAM_RECONNECTS } from '@webui/utils/streamErrors.core';
 
 import { useChatReadAloud } from '@/features/audio/useChatReadAloud';
 import { modelMenuKeys, useAnswerQuestion, useChatStream, useContextUsage, usePermissionMode, useMessages, useRefreshTurnChanges, useSession } from '@/data';
+import type { QueuedPick } from '@/features/composer/RunModeMenu';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
+import { HarnessNotice } from '@/features/banners/HarnessNotice';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
-import { AgentChip, Composer, ContextMeter, ContextWarning, ModelChip, PermissionChip, SessionFolderChip, ResearchChip, SpendMeter, useAttachments, useComposerQueue, useFollowUpEvents, useResearch } from '@/features/composer';
+import { AgentChip, Composer, ContextMeter, ContextWarning, PermissionChip, RunModeChip, SessionFolderChip, ResearchChip, SpendMeter, useAttachments, useComposerQueue, useFollowUpEvents, useResearch } from '@/features/composer';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { FileScope } from '@/features/files';
 import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
@@ -42,7 +44,7 @@ import { useTurnAnnouncer, useTurnEnd } from './useTurnAnnouncer';
 
 const NO_MESSAGES: never[] = [];
 
-export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }: { sessionId: string; onManageDocuments?: () => void; initialQueuedModel?: string }) {
+export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }: { sessionId: string; onManageDocuments?: () => void; initialQueuedModel?: QueuedPick }) {
     const t = useT();
     const session = useSession(sessionId);
     const messages = useMessages(sessionId);
@@ -193,6 +195,9 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                 <View testID="chat-footer" onLayout={() => promptRearm.current?.()}>
                     <FlagshipAgentBanner />
                     <ModelRestoreNotice />
+                    <Stack paddingX="lg">
+                        <HarnessNotice />
+                    </Stack>
                     {actionError ? (
                         <Stack paddingX="lg">
                             <Notice
@@ -232,6 +237,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                         running={busy}
                         attachments={attachments}
                         wrap={research.wrap}
+                        prepare={research.prepare}
                         leftControls={
                             <>
                                 <PermissionChip
@@ -254,7 +260,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                                 <ContextMeter usage={context.usage} onDetails={() => setPanelOpen(true)} />
                                 <SessionFolderChip sessionId={sessionId} live={busy} onOpen={showEnvironment} />
                                 <AgentChip />
-                                <ModelChip turnRunning={busy} initialQueued={initialQueuedModel} />
+                                <RunModeChip turnRunning={busy} initialQueued={initialQueuedModel} />
                             </>
                         }
                     />

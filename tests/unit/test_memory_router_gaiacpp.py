@@ -183,7 +183,7 @@ def client(python_store, acquired):
     memory_router_mod._store = python_store
     db = ChatDatabase(":memory:")
     app.dependency_overrides[get_db] = lambda: db
-    with TestClient(app, headers={"X-Gaia-UI": "1"}) as c:
+    with TestClient(app, client=("127.0.0.1", 50000), headers={"X-Gaia-UI": "1"}) as c:
         yield c
     memory_router_mod._store = None
     db.close()

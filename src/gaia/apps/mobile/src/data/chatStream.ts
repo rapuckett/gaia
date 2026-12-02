@@ -17,6 +17,7 @@ import {
     GaiaStreamDroppedError,
     GaiaStreamError,
     GaiaStreamStalledError,
+    GaiaStreamTimeoutError,
     GaiaUnreachableError,
     type GaiaError,
 } from '@/api/errors';
@@ -37,7 +38,7 @@ import {
 } from '@/state/chatStreams';
 
 import { useGaiaClient } from './GaiaClientProvider';
-import { queryKeys } from './queries';
+import { markBackendStalled, queryKeys } from './queries';
 
 export type { ChatStreamStatus, ConfirmationRequest, PermissionRequest, QuestionRequest } from '@/state/chatStreams';
 
@@ -260,6 +261,7 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
                     ? new GaiaUnreachableError(err)
                     : new GaiaStreamError('chatError.liveViewLost', { n: MAX_STREAM_RECONNECTS + 1 }, { cause: err })
                 : asGaiaError(err);
+        if (err instanceof GaiaStreamTimeoutError && err.endpoint === 'send') markBackendStalled(deps.queryClient);
         expirePendingPrompts(sessionId);
         update(sessionId, run, (turn) => ({
             ...turn,

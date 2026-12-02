@@ -19,6 +19,8 @@ export interface ScrollFadeProps extends Omit<ScrollViewProps, 'horizontal'> {
     background?: string;
     /** Also the scroller's testID; the fades are `<testID>-fade-start` and `<testID>-fade`. */
     testID?: string;
+    /** The direction the content is pinned to, when it isn't the UI's: a formula reads left to right in Arabic too. */
+    dir?: 'ltr' | 'rtl';
 }
 
 function Fade({ side, color, testID, ltr }: { side: 'start' | 'end'; color: string; testID?: string; ltr: boolean }) {
@@ -40,11 +42,12 @@ function Fade({ side, color, testID, ltr }: { side: 'start' | 'end'; color: stri
 
 /** A horizontal ScrollView with a 24 pt fade at each edge while more content is hidden that way. */
 export const ScrollFade = forwardRef<ScrollFadeHandle, ScrollFadeProps>(function ScrollFade(
-    { background, testID, onLayout, onContentSizeChange, onScroll, scrollEventThrottle = 64, ...rest },
+    { background, testID, dir: pinned, onLayout, onContentSizeChange, onScroll, scrollEventThrottle = 64, ...rest },
     ref,
 ) {
     const { colors } = useTheme();
-    const dir = useDirection();
+    const uiDir = useDirection();
+    const dir = pinned ?? uiDir;
     const [box, setBox] = useState({ view: 0, content: 0 });
     const [offset, setOffset] = useState(0);
     const color = background ?? colors.bgPrimary;

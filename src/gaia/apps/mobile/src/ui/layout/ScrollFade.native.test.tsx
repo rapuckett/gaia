@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Platform, StyleSheet, Text } from 'react-native';
+import { Platform, StyleSheet, Text, type ViewStyle } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { ReactNode } from 'react';
 
+import { DirectionOverride } from '@/i18n/useT';
 import { ScrollFade, ThemeProvider } from '@/ui';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
@@ -16,8 +17,8 @@ const wrap = ({ children }: { children: ReactNode }) => (
     </SafeAreaProvider>
 );
 
-async function setup(view: number, content: number) {
-    await render(<ScrollFade testID="row"><Text>x</Text></ScrollFade>, { wrapper: wrap });
+async function setup(view: number, content: number, element = <ScrollFade testID="row"><Text>x</Text></ScrollFade>) {
+    await render(element, { wrapper: wrap });
     const scroller = screen.getByTestId('row');
     await fireEvent(scroller, 'layout', { nativeEvent: { layout: { width: view, height: 40, x: 0, y: 0 } } });
     await fireEvent(scroller, 'contentSizeChange', content, 40);
@@ -51,5 +52,18 @@ describeNative('ScrollFade', () => {
             expect(StyleSheet.flatten(fade.props.style).width).toBe(24);
             expect(fade.props.pointerEvents).toBe('none');
         }
+    });
+
+    it('fades toward the right edge of a left-to-right row in a right-to-left UI', async () => {
+        await setup(
+            300,
+            500,
+            <DirectionOverride.Provider value="rtl">
+                <ScrollFade testID="row" dir="ltr"><Text>x</Text></ScrollFade>
+            </DirectionOverride.Provider>,
+        );
+        const slices = screen.getByTestId('row-fade').props.children as { props: { style: ViewStyle } }[];
+        const opacities = slices.map((slice) => StyleSheet.flatten(slice.props.style)?.opacity as number);
+        expect(opacities[opacities.length - 1]).toBeGreaterThan(opacities[0]);
     });
 });

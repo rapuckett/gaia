@@ -46,6 +46,12 @@ describe('changeText', () => {
         ['folderRemoved', { folder: 'taxes' }, 'Took the folder taxes from a chat'],
         ['agentProgramDownloaded', { program: 'gaiacpp' }, 'Downloaded the agent program gaiacpp'],
         ['agentProgramSwitched', { program: 'gaiacpp' }, 'Switched the agent program to gaiacpp'],
+        ['usageCleared', {}, 'Cleared the usage history'],
+        ['featuresChanged', {}, 'Changed which features run'],
+        ['goalRetried', {}, 'Retried a goal'],
+        ['runModeEdited', {}, 'Changed the run mode settings'],
+        ['runModeChanged', { mode: 'cloud', model: 'GLM 5.3 Flash' }, 'Switched chats to Cloud, on GLM 5.3 Flash'],
+        ['runModeChanged', { mode: 'local', model: 'Qwen3 4B' }, 'Switched chats to Local, on Qwen3 4B'],
     ])('%s %j reads "%s"', (kind, params, expected) => {
         expect(text(kind, params)).toBe(expected);
     });

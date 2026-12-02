@@ -14,11 +14,12 @@ interface GoalCardProps {
     goal: Goal;
     busy: boolean;
     onCancel: (goal: Goal) => void;
+    onRetry: (goal: Goal) => void;
     onDelete: (goal: Goal) => void;
 }
 
 /** One goal: status, priority, source and task count in the header; its notes, tasks, Cancel and Delete open under it. */
-export function GoalCard({ goal, busy, onCancel, onDelete }: GoalCardProps) {
+export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardProps) {
     const t = useT();
     const [open, setOpen] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -56,6 +57,18 @@ export function GoalCard({ goal, busy, onCancel, onDelete }: GoalCardProps) {
                     </Row>
                 </Stack>
             </Pressable>
+            {goal.status === 'failed' ? (
+                <Stack paddingX="md" paddingY="sm" align="start">
+                    <Button
+                        label={t.bare('mem.goals.retry')}
+                        accessibilityLabel={`${t('mem.goals.retry')}: ${goal.title}`}
+                        variant="secondary"
+                        disabled={busy}
+                        onPress={() => onRetry(goal)}
+                        testID={`goal-retry-${goal.id}`}
+                    />
+                </Stack>
+            ) : null}
             {open ? (
                 <>
                     <Divider />

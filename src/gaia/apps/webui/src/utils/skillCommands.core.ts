@@ -1,17 +1,28 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-/** A composer that holds only `/` and a skill name being typed. No DOM, so the phone shares it. */
-const TYPING_COMMAND = /^\/[a-z0-9-]*$/i;
+import { commandAtCaret, type TypedCommand } from './skillCommand';
+
+/** The `/` word being typed at the end of the text, anywhere in the message. No DOM, so the phone shares it. */
+export function typingSkillCommand(value: string): TypedCommand | null {
+    return commandAtCaret(value, value.length);
+}
 
 export function isTypingSkillCommand(value: string): boolean {
-    return TYPING_COMMAND.test(value);
+    return typingSkillCommand(value) !== null;
+}
+
+/** *value* with the `/` word being typed replaced by `/name `. */
+export function pickSkillCommand(value: string, name: string): string {
+    const word = typingSkillCommand(value);
+    return `${word ? value.slice(0, word.start) : value}/${name} `;
 }
 
 /** The skills whose /name starts with what is typed; none unless a command is being typed. */
 export function matchSkillCommands<T extends { name: string; always_on?: boolean | null }>(skills: readonly T[], value: string): T[] {
-    if (!isTypingSkillCommand(value)) return [];
-    const typed = value.toLowerCase();
+    const word = typingSkillCommand(value);
+    if (!word) return [];
+    const typed = word.typed.toLowerCase();
     // An always-on skill (GAIA's voice) shapes every answer; there is nothing to run.
     return skills.filter((s) => !s.always_on && `/${s.name}`.toLowerCase().startsWith(typed));
 }

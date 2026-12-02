@@ -9,10 +9,11 @@ import { shortModelName } from '@webui/utils/modelList.core';
 
 import { GaiaApiError } from '@/api/errors';
 import type { ImageSettingsUpdate } from '@/api/client.types';
-import { useImageSettings, useLocalModels, useUpdateImageSettings } from '@/data';
+import { useImageSettings, useIsFastAgent, useLocalModels, useUpdateImageSettings } from '@/data';
 import { useT } from '@/i18n/useT';
 import { Button, Card, Notice, Row, Select, Spinner, Stack, Text } from '@/ui';
 
+import { FastAgentNotice } from './FastAgentNotice';
 import { openSettings } from '../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { failureLine } from './model/agentText';
@@ -21,7 +22,8 @@ import { SettingsAnchor } from '../targets';
 /** Settings › Image creation: the model, size and steps GAIA creates images with. */
 export default function Images() {
     const t = useT();
-    const settings = useImageSettings();
+    const fast = useIsFastAgent();
+    const settings = useImageSettings(fast);
     const update = useUpdateImageSettings();
     const localModels = useLocalModels(true);
     const saving = update.isPending;
@@ -36,6 +38,13 @@ export default function Images() {
 
     const save = (change: ImageSettingsUpdate) => update.mutate(change);
 
+    if (fast) {
+        return (
+            <Stack gap="lg" padding="lg">
+                <FastAgentNotice message="images.settings.fastAgentCannot" from="images" testID="images-fast-agent" />
+            </Stack>
+        );
+    }
     if (settings.error) {
         const err = settings.error;
         const unreachable = err instanceof GaiaApiError && err.status === 503;

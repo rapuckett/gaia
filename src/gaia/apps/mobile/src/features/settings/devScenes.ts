@@ -1,12 +1,12 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createFakeClient, type FakeClientData } from '@/api/fake';
+import { createFakeClient, FULL_HARNESS, harnessIn, type FakeClientData } from '@/api/fake';
 import type { SystemStatus } from '@webui/types';
 import { tEn } from '@webui/i18n/translator';
 
 import type { SkillsAddSeed } from '@/features/skills';
-import type { AgentDownload, AgentProgram, AgentPrograms, Automation, AutomationList, LinkAddResult, LinkPreview, LinkSkill, ContextChoice, EmbedderView, Session, SkillInfo, DiscordStatus, GaiaClient, GatewayFields, CustomModelReport, ImageModel, ImageSettings, LocalModelStatus, GpuMemoryStatus, LemonadeTarget, MCPServerStatus, ModelServerInfo, ProviderModel, ProviderSummary, Settings, SpendingReport } from '@/api/client.types';
+import type { AgentDownload, AgentProgram, AgentPrograms, RunMode, RunModesView, Automation, AutomationList, LinkAddResult, LinkPreview, LinkSkill, ContextChoice, EmbedderView, Session, SkillInfo, DiscordStatus, GaiaClient, GatewayFields, CustomModelReport, ImageModel, ImageSettings, LocalModelStatus, GpuMemoryStatus, LemonadeTarget, MCPServerStatus, ModelServerInfo, ProviderModel, ProviderSummary, Settings, SpendingReport } from '@/api/client.types';
 import { PC_ONLY_REFUSAL } from '@/api/constants';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import type { DevicePromptKind, DevicePromptNote, DevicePromptState } from '@/features/devices/devicePrompts';
@@ -17,7 +17,7 @@ import type { SectionId } from './sections';
 
 /** A settings pane on a fake PC: which section, and the anchor it opens on. */
 export interface SettingsScene {
-    section: Extract<SectionId, 'advanced' | 'automations' | 'general' | 'images' | 'memory' | 'messaging' | 'model' | 'permissions' | 'privacy' | 'setup' | 'skills' | 'voice'>;
+    section: Extract<SectionId, 'advanced' | 'automations' | 'developer' | 'features' | 'general' | 'images' | 'memory' | 'messaging' | 'mode' | 'model' | 'permissions' | 'privacy' | 'setup' | 'skills' | 'voice'>;
     target?: string;
     gpuMemory: GpuMemoryStatus | Error;
     status?: FakeClientData['status'];
@@ -197,6 +197,30 @@ const embedderScene = (embedder: EmbedderView, scene: Partial<SettingsScene> = {
     section: 'memory', gpuMemory: GPU, data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: embedder }, ...scene,
 });
 const never = () => new Promise<never>(() => undefined);
+
+const runChat = (model: string, display_name: string, provider: 'local' | 'fireworks', customized = false) => ({
+    model, display_name, provider, provider_name: provider === 'fireworks' ? 'Fireworks AI' : null,
+    default_model: customized ? 'fireworks.qwen3p6' : model, default_display_name: customized ? 'Qwen3.6' : display_name, customized,
+});
+const LOCAL_CAPS: RunMode['capabilities'] = [
+    { id: 'vision', place: 'local', model: CHAT_MODEL, display_name: 'Gemma 4 E4B', unavailable: null, cloud_note: null, settings: null },
+    { id: 'speech_to_text', place: 'local', model: 'Whisper-Large-v3-Turbo', display_name: 'Whisper Large v3 Turbo', unavailable: null, cloud_note: null, settings: null },
+    { id: 'read_aloud', place: 'local', model: null, display_name: null, unavailable: 'platform', cloud_note: null, settings: 'voice' },
+    { id: 'images', place: 'local', model: 'SDXL-Turbo', display_name: 'SDXL Turbo', unavailable: null, cloud_note: null, settings: 'images' },
+];
+const CLOUD_CAPS: RunMode['capabilities'] = LOCAL_CAPS.map((c) => ({ ...c, cloud_note: c.id === 'vision' ? 'not_tested' : 'not_offered' }));
+/** Both run modes; `cloud` in use when asked, Cloud's chat model customized when asked. */
+const runModes = (cloudActive: boolean, localChat: string = CHAT_MODEL, cloudCustomized = false): RunModesView => ({
+    active: cloudActive ? 'cloud' : 'local',
+    modes: [
+        { id: 'local', active: !cloudActive, chat: runChat(localChat, localChat === CHAT_MODEL ? 'Gemma 4 E4B (Multimodal)' : 'Qwen3.6 35B A3B', 'local'), capabilities: LOCAL_CAPS },
+        { id: 'cloud', active: cloudActive, chat: cloudCustomized ? runChat('fireworks.kimi-k2', 'Kimi K2', 'fireworks', true) : runChat('fireworks.qwen3p6', 'Qwen3.6', 'fireworks'), capabilities: CLOUD_CAPS },
+    ],
+});
+const MODE_LOCAL = [model(CHAT_MODEL, { display_name: 'Gemma 4 E4B (Multimodal)', downloaded: true }), WANT, { ...WANT_SMALL, downloaded: true }];
+const modeScene = (data: FakeClientData, extra: Partial<SettingsScene> = {}): SettingsScene => ({
+    section: 'mode', gpuMemory: GPU, data: { ...cloud(FIREWORKS_MODELS), providerModels: { ...cloud(FIREWORKS_MODELS).providerModels, local: { provider: 'local', models: MODE_LOCAL } }, runModes: runModes(false), ...data }, ...extra,
+});
 const refused = () => Promise.reject(new GaiaApiError(403, PC_ONLY_REFUSAL));
 const TYPED_KEY = 'fw-demo-key-0000';
 // The PC's error echoes the key, so the scene shows it masked on the detail line.
@@ -294,11 +318,14 @@ const SETTINGS: Settings = {
     custom_model: null, model_status: null, dynamic_tools: false, dynamic_tools_locked: false,
     agent_mode: 'manual', network_policy: 'cloud_allowed', flagship_agent: 'gaiapy', gaiacpp_available: false,
     developer_mode: false, developer_mode_locked: false, developer_mode_blocked_by: '', developer_mode_chat_model: null,
-    developer_mode_recommended_model: '', developer_settings_error: '', feature_tier: '', feature_tier_locked: false,
+    developer_mode_recommended_model: 'deepseek-v4p1-flash', developer_settings_error: '', feature_tier: '', feature_tier_locked: false,
     developer_coder: 'gaia', developer_coder_model: '', developer_coder_models: [], developer_coder_claude_code_installed: false,
 };
 const advanced = (settings: Partial<Settings>, mcp?: MCPServerStatus[]): SettingsScene => ({
     section: 'advanced', gpuMemory: GPU, data: { settings: { ...SETTINGS, ...settings }, ...(mcp ? { mcpServers: mcp } : {}) },
+});
+const developer = (settings: Partial<Settings>, mcp?: MCPServerStatus[]): SettingsScene => ({
+    section: 'developer', gpuMemory: GPU, data: { settings: { ...SETTINGS, ...settings }, ...(mcp ? { mcpServers: mcp } : {}) },
 });
 const MCP_OK: MCPServerStatus[] = [
     { name: 'filesystem', connected: true, tool_count: 1, error: null },
@@ -618,12 +645,22 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-ADV-24: an ID over 256 characters is refused in the app's language, and Save is off.
     'adv-custom-invalid': { ...advanced({ custom_model: `user.${'long-model-name-'.repeat(20)}GGUF` }), target: 'custom-model' },
     'adv-custom-pc-only': { section: 'advanced', gpuMemory: GPU, data: { settings: SETTINGS }, override: { getSettings: refused } },
-    // SET-ADV-21: Dynamic tools, closed until tapped (`#tap=advanced-dynamic-toggle`): on, and locked by GAIA_DYNAMIC_TOOLS.
-    'adv-dynamic-on': advanced({ dynamic_tools: true }),
-    'adv-dynamic-locked': advanced({ dynamic_tools: true, dynamic_tools_locked: true }),
-    // SET-ADV-22: MCP servers: open when one failed, and closed until tapped when all connected (`#tap=advanced-mcp-toggle`).
-    'adv-mcp-failed': advanced({}, MCP_FAILED),
-    'adv-mcp-ok': advanced({}, MCP_OK),
+    // MEM-61, SET-IMAGE-01: Fast and light can't use the embedder or image settings; each pane says so and links to Agent & model.
+    'mem-fast-agent': embedderScene(EMBEDDER, { data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: { ...SETTINGS, flagship_agent: 'gaiacpp' } } }),
+    'images-fast-agent': { section: 'images', gpuMemory: GPU, data: { settings: { ...SETTINGS, flagship_agent: 'gaiacpp' } } },
+    // SET-ADV-21, 22 moved to Developer (SET-DEV-01): Dynamic tools (writable) and MCP servers (open when one failed).
+    'dev-dynamic-on': developer({ dynamic_tools: true }),
+    'dev-dynamic-locked': developer({ dynamic_tools: true, dynamic_tools_locked: true }),
+    'dev-mcp-failed': developer({}, MCP_FAILED),
+    'dev-mcp-ok': developer({}, MCP_OK),
+    // SET-DEV-01: developer mode is read-only here: off, running, blocked by the model, no model, Fast and light, and locked by GAIA_DEVELOPER_MODE.
+    'dev-off': developer({}),
+    'dev-running': developer({ developer_mode: true, developer_coder_models: ['Qwen3.6-35B-A3B-GGUF'], developer_coder_model: 'Qwen3.6-35B-A3B-GGUF', developer_coder_claude_code_installed: true }),
+    'dev-blocked-model': developer({ developer_mode: true, developer_mode_blocked_by: 'model', developer_mode_chat_model: 'Gemma-4-E4B-it-GGUF' }),
+    'dev-blocked-no-model': developer({ developer_mode: true, developer_mode_blocked_by: 'model' }),
+    'dev-blocked-harness': developer({ developer_mode: true, developer_mode_blocked_by: 'harness' }),
+    'dev-locked': developer({ developer_mode: true, developer_mode_locked: true, feature_tier: 'compact', feature_tier_locked: true }),
+    'dev-claude-gone': developer({ developer_mode: true, developer_coder: 'claude-code' }),
 
     // SET-ADV-06, 07: the status card's model actions: not downloaded (Download), another model loaded or a window too small (Load model).
     'adv-not-downloaded': running({ model_loaded: null, model_downloaded: false }),
@@ -672,6 +709,9 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
         section: 'model', gpuMemory: GPU,
         data: { agentPrograms: { ...AGENT_PROGRAMS, download: AGENT_DOWNLOADING }, agentDownloads: [{ state: 'idle', bytes_done: 0, bytes_total: null, error: null }] },
     },
+    'model-agent-outdated': { section: 'model', gpuMemory: GPU, agentCompareOpen: true, data: { agentPrograms: agentListing('gaiapy', { installed: true, can_download: true, update_available: true, version: '0.4.0', release_version: '0.4.1' }) } },
+    // SET-SETUP-01: the chat model in use failed to restore, so Setup does not say Ready.
+    'setup-chat-unusable': { section: 'setup', gpuMemory: GPU, data: { activeModel: { provider: 'fireworks', model: 'fireworks.deepseek-v4p1-flash', display_name: 'DeepSeek V4.1 Flash', label: 'DeepSeek V4.1 Flash', remote: true, is_default: true, restore: { status: 'failed', message: "Couldn't restore your last model, deepseek-v4p1-flash: it has no working key. Pick a model to continue.", model: 'deepseek-v4p1-flash', reason: 'it has no working key', reason_code: 'no_key', model_id: 'fireworks.deepseek-v4p1-flash' } } } },
     'model-agent-compare': { section: 'model', gpuMemory: GPU, agentCompareOpen: true },
     'model-agent-blocked': { section: 'model', gpuMemory: GPU, data: { agentPrograms: agentListing('gaiapy', { can_download: false, size_bytes: null, unavailable_reason: "GAIA couldn't reach the download server.", unavailable_code: 'unreachable' }) } },
     'model-agent-unknown': { section: 'model', gpuMemory: GPU, data: { agentPrograms: { ...AGENT_PROGRAMS, current: 'gaiacode' } } },
@@ -754,6 +794,34 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
             sessions: ['a', 'b', 'c', 'd', 'e', 'f'].map(chat),
             deleteSessionErrors: Object.fromEntries(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => [id, new GaiaApiError(500, `chat ${id} is open on the PC`)])),
         },
+    },
+    // SET-MODE-01: Settings › Run mode. Local in use (`#tap=run-mode-use-cloud` shows the cloud consent); Cloud in use with
+    // a customized chat model (Reset enabled); Cloud with no key; Local only on; Local's model not downloaded; the read failing.
+    'mode-local': modeScene({}),
+    'mode-cloud-in-use': modeScene({ runModes: runModes(true, CHAT_MODEL, true), activeModel: { provider: 'fireworks', model: 'fireworks.kimi-k2', display_name: 'Kimi K2', label: null, remote: true, is_default: false, downloaded: true } }),
+    'mode-no-key': modeScene({ providers: providers(false) }),
+    'mode-local-only': modeScene({ providers: blockedProviders }),
+    'mode-not-downloaded': modeScene({ runModes: runModes(false, WANT.id) }),
+    'mode-load-failed': modeScene({}, { override: { getRunModes: () => Promise.reject(new GaiaApiError(500, 'config.json is not valid JSON')) } }),
+    // SET-FEAT-01/02: Features. Automatic picked Light for a 16 GB PC; Balanced chosen with Image reading turned off (Customize
+    // opens by itself); a chat answering; a full PC; the read failing. `#tap=features-modes` rows send PUT /api/harness,
+    // and in 'features-refused' the PC answers that a chat is answering.
+    'features-auto': { section: 'features', gpuMemory: GPU, data: { harness: harnessIn('light') } },
+    'features-customized': {
+        section: 'features', gpuMemory: GPU,
+        data: { harness: harnessIn('balanced', { auto: false, auto_reason: null, recommended: 'light', overrides: { image_reading: false }, parts: { ...FULL_HARNESS.modes.balanced, image_reading: false }, saved_mb: 2150 }) },
+    },
+    'features-busy': { section: 'features', gpuMemory: GPU, data: { harness: harnessIn('light', { busy: true }) } },
+    'features-full': { section: 'features', gpuMemory: GPU, data: { harness: FULL_HARNESS } },
+    'features-refused': {
+        section: 'features', gpuMemory: GPU,
+        data: { harness: harnessIn('light'), harnessError: new GaiaApiError(409, 'GAIA is answering in a chat.', undefined, undefined, { status: 'features_chat_busy' }) },
+    },
+    'features-load-failed': { section: 'features', gpuMemory: GPU, data: { harness: new GaiaApiError(500, 'harness_modes.json is not valid JSON') } },
+    // SET-MEM-04: Memory is off under Features, so the switch is held and the notice links to Features.
+    'memory-off-in-features': {
+        section: 'memory', gpuMemory: GPU,
+        data: { harness: harnessIn('light'), memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER },
     },
     // The read-aloud settings read fails with the PC's own text, kept on the detail line.
     'read-aloud-load-failed': { section: 'voice', gpuMemory: GPU, override: { getSpeechSettings: () => Promise.reject(new GaiaApiError(500, 'speech service is not running')) } },

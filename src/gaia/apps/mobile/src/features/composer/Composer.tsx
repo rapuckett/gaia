@@ -1,13 +1,14 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useEffect, useMemo, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Platform, View, type TextInput, type ViewStyle } from 'react-native';
 
 import { bracketParts } from '@webui/i18n/registry';
 import { MAX_MESSAGE_CHARS } from '@webui/utils/messageLimits';
+import { pickSkillCommand } from '@webui/utils/skillCommands.core';
 
-import { useT } from '@/i18n/useT';
+import { plainFailure, useT } from '@/i18n/useT';
 import { IconButton, Notice, Row, Stack, Surface, TextField } from '@/ui';
 import { ArrowUp, Square } from '@/ui/icons';
 import { INPUT_MAX_FONT_SCALE } from '@/ui/theme/a11y';
@@ -45,6 +46,8 @@ export interface ComposerProps {
     inputRef?: Ref<ComponentRef<typeof TextInput>>;
     /** Turns the typed text into the message to send (research mode's `/research` prefix); attachments' links are added after. */
     wrap?(text: string): string;
+    /** A promise when this send must first read something (research mode's skill list); a rejection keeps the message in the box. */
+    prepare?(text: string): Promise<void> | null;
     leftControls?: ReactNode;
     rightControls?: ReactNode;
 }
@@ -74,15 +77,22 @@ export function Composer({
     attachMenu,
     inputRef,
     wrap,
+    prepare,
     leftControls,
     rightControls,
 }: ComposerProps) {
     const t = useT();
     const [own, setOwn] = useState('');
     const [stopping, setStopping] = useState(false);
+    const [prepareError, setPrepareError] = useState<unknown>(null);
+    const preparing = useRef(false);
+    const latest = useRef('');
     const [chipsWidth, setChipsWidth] = useState(0);
     const [fullWidths, setFullWidths] = useState<Partial<Record<RoomId, number>>>({});
     const text = value ?? own;
+    useEffect(() => {
+        latest.current = text;
+    });
     const report = useCallback(
         (id: RoomId, width: number) => setFullWidths((prev) => (prev[id] === width ? prev : { ...prev, [id]: width })),
         [],
@@ -112,6 +122,7 @@ export function Composer({
     if (!running && stopping) setStopping(false);
 
     const setText = (next: string) => {
+        if (prepareError) setPrepareError(null);
         if (value === undefined) setOwn(next);
         onChange?.(next);
     };
@@ -129,12 +140,32 @@ export function Composer({
     const canSend = !disabledReason && !starting && !attachments?.uploading && hasContent && !tooLong && !refusedNames;
 
     // Clears without blurring, so the keyboard stays up for the next message.
-    const send = () => {
-        if (!canSend) return;
-        if (onSend(sent) !== false) {
+    const deliver = (message: string) => {
+        const out = wrap && !answering ? wrap(message) : message;
+        if (onSend(attachments ? attachments.compose(out) : out) !== false) {
             setText('');
             attachments?.clear();
         }
+    };
+
+    const send = () => {
+        if (!canSend || preparing.current) return;
+        const wait = answering ? null : prepare?.(message);
+        if (!wait) {
+            deliver(message);
+            return;
+        }
+        preparing.current = true;
+        setPrepareError(null);
+        wait.then(
+            () => {
+                // Edited during the wait: the box now holds the message the person means, so it stays unsent.
+                if (latest.current.trim() === message) deliver(message);
+            },
+            (e: unknown) => setPrepareError(e),
+        ).finally(() => {
+            preparing.current = false;
+        });
     };
 
     const stop = () => {
@@ -166,7 +197,8 @@ export function Composer({
             {refusedNames && hasContent ? (
                 <Notice tone="danger" message={t.plural('composer.removeRefused', refused.length, { names: refusedNames })} testID="composer-refused" />
             ) : null}
-            {disabledReason ? null : <SkillMenu value={text} onPick={(name) => setText(`/${name} `)} />}
+            {prepareError ? <PrepareNotice error={prepareError} /> : null}
+            {disabledReason ? null : <SkillMenu value={text} onPick={(name) => setText(pickSkillCommand(text, name))} />}
             <Surface tone="card" border radius="xl" padding="sm">
                 <Stack gap="xs">
                     {attachments ? <AttachmentChips attachments={attachments} /> : null}
@@ -220,5 +252,18 @@ export function Composer({
                 </Stack>
             </Surface>
         </Stack>
+    );
+}
+
+function PrepareNotice({ error }: { error: unknown }) {
+    const t = useT();
+    const failure = plainFailure(t, 'composer.researchSkillsUnavailable', {}, error);
+    return (
+        <Notice
+            tone="danger"
+            message={failure.text}
+            detail={failure.detail}
+            testID="composer-research-skills"
+        />
     );
 }

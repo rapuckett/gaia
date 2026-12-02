@@ -5,6 +5,7 @@ import { formatBytes, ltrIn } from '@webui/components/setup/format';
 import { isolate, keepTogether } from '@webui/i18n/registry';
 
 import type { AgentDownload } from '@/api/client.types';
+import { downloadRefusal, agentName } from '@/features/settings/panes/model/agentText';
 import { technicalDetail, useT } from '@/i18n/useT';
 import { Button, Icon, Ltr, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
 import { Check, CircleAlert, RotateCw } from '@/ui/icons';
@@ -34,7 +35,8 @@ export function AgentDownloadRow({ job, name, onRetry, failedNote, interrupted =
     const sizes = total > 0
         ? t.compose((say, code) => say('setup.progress.of', { done: ltrIn(code, formatBytes(job.bytes_done)), total: ltrIn(code, formatBytes(total)) }))
         : formatBytes(job.bytes_done);
-    const details = job.error ?? (failure ? technicalDetail(failure) : null);
+    const refusal = failure ? downloadRefusal(failure) : undefined;
+    const details = job.error ?? (failure && !refusal ? technicalDetail(failure) : null);
     const mark = job.state === 'done' ? <Icon icon={Check} size="sm" tone="success" />
         : failed ? <Icon icon={CircleAlert} size="sm" tone="danger" />
         : <Spinner />;
@@ -54,7 +56,8 @@ export function AgentDownloadRow({ job, name, onRetry, failedNote, interrupted =
             {job.state === 'downloading' ? <Text role="caption" tone="secondary">{total > 0 ? sizes : isolate(sizes, 'ltr')}</Text> : null}
             {failed ? (
                 <Stack gap="xs">
-                    <Text tone="danger" accessibilityRole="alert">{t('setup.agent.downloadFailed', { name: isolate(name, 'ltr') })}</Text>
+                    <Text tone="danger" accessibilityRole="alert">{t('setup.agent.downloadFailed', { name: agentName(name) })}</Text>
+                    {refusal ? <Text role="caption" tone="secondary">{t(refusal, { name: agentName(name) })}</Text> : null}
                     {interrupted ? <Text role="caption" tone="secondary">{t('setup.agent.downloadInterrupted')}</Text> : null}
                     {failedNote ? <Text role="caption" tone="secondary">{failedNote}</Text> : null}
                     {details ? <Details text={details} /> : null}

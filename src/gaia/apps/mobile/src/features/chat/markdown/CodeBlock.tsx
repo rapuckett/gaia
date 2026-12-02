@@ -17,6 +17,7 @@ const COPIED_MS = 2000;
 export function CodeBlock({ lang, code, streaming }: { lang: string; code: string; streaming: boolean }) {
     const t = useT();
     const [copied, setCopied] = useState(false);
+    const [copyFailed, setCopyFailed] = useState(false);
     const [expanded, setExpanded] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const lines = countLines(code);
@@ -34,11 +35,18 @@ export function CodeBlock({ lang, code, streaming }: { lang: string; code: strin
     const copy = () => {
         Clipboard.setStringAsync(code).then(
             () => {
+                setCopyFailed(false);
                 setCopied(true);
                 if (timer.current) clearTimeout(timer.current);
                 timer.current = setTimeout(() => setCopied(false), COPIED_MS);
             },
-            (error: unknown) => console.error('Copying the code block to the clipboard failed', error),
+            (error: unknown) => {
+                console.error('Copying the code block to the clipboard failed', error);
+                setCopied(false);
+                setCopyFailed(true);
+                if (timer.current) clearTimeout(timer.current);
+                timer.current = setTimeout(() => setCopyFailed(false), COPIED_MS);
+            },
         );
     };
 
@@ -53,13 +61,13 @@ export function CodeBlock({ lang, code, streaming }: { lang: string; code: strin
                     </Stack>
                     <Pressable
                         onPress={copy}
-                        accessibilityLabel={copied ? t('msg.copiedAria') : t('code.copyAria')}
+                        accessibilityLabel={copyFailed ? t('msg.copyFailed') : copied ? t('msg.copiedAria') : t('code.copyAria')}
                     >
                         <Stack paddingX="md">
                             <Row gap="xs" dir="ltr">
                                 <Icon icon={copied ? Check : Copy} size="sm" tone="secondary" />
                                 <Text role="caption" tone="secondary">
-                                    {copied ? t('code.copied') : t('code.copy')}
+                                    {copyFailed ? t('msg.copyFailed') : copied ? t('code.copied') : t('code.copy')}
                                 </Text>
                             </Row>
                         </Stack>

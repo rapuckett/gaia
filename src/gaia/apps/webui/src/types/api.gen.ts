@@ -112,6 +112,7 @@ export interface ApiSchemas {
   DocumentUploadRequest: DocumentUploadRequest;
   DownloadModelResponse: DownloadModelResponse;
   DownloadProgress: DownloadProgress;
+  DownloadRequest: DownloadRequest;
   EditScheduleRequest: EditScheduleRequest;
   EmbedderBody: EmbedderBody;
   EstimatedTokenizer: EstimatedTokenizer;
@@ -416,6 +417,10 @@ export interface ApiSchemas {
   ValidationError: ValidationError;
   VisionModelRequest: VisionModelRequest;
   Voice: Voice;
+  VoiceModel: VoiceModel;
+  VoiceSettings: VoiceSettings;
+  VoiceSettingsUpdate: VoiceSettingsUpdate;
+  VoiceStatus: VoiceStatus;
   WarmUpStatus: WarmUpStatus;
   WorkInProgress: WorkInProgress;
   gaia__ui__routers__setup__DownloadModelRequest: Gaia_Ui_Routers_Setup__DownloadModelRequest;
@@ -889,6 +894,7 @@ export interface ChatRequest {
     | [PageElement, PageElement, PageElement, PageElement, PageElement, PageElement, PageElement]
     | [PageElement, PageElement, PageElement, PageElement, PageElement, PageElement, PageElement, PageElement]
     | null;
+  reply_style?: "text" | "voice";
   session_id: string;
   stream?: boolean;
 }
@@ -1734,6 +1740,9 @@ export interface DownloadProgress {
   state: string;
   total_bytes?: number;
   total_files?: number;
+}
+export interface DownloadRequest {
+  model: string;
 }
 /**
  * Request to change when a scheduled task runs and what it asks.
@@ -2612,8 +2621,8 @@ export interface MemoryConsolidateResponse {
 export interface MemoryConversationStats {
   first_session: string | null;
   last_session: string | null;
-  total_sessions: number;
-  total_turns: number;
+  total_sessions: number | null;
+  total_turns: number | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -2648,11 +2657,11 @@ export interface MemoryEntity {
   [k: string]: unknown | undefined;
 }
 /**
- * One knowledge row (the embedding BLOB is never sent).
+ * One knowledge row (the embedding BLOB is never sent); gaiacpp's lack some fields.
  */
 export interface MemoryKnowledgeItem {
   category: string;
-  confidence: number;
+  confidence: number | null;
   content: string;
   context: string;
   created_at: string;
@@ -2664,10 +2673,10 @@ export interface MemoryKnowledgeItem {
   metadata: unknown;
   reminded_at: string | null;
   sensitive: boolean;
-  source: string;
+  source: string | null;
   superseded_by: string | null;
   updated_at: string;
-  use_count: number;
+  use_count: number | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -2684,19 +2693,19 @@ export interface MemoryKnowledgePage {
  * Knowledge-table aggregates for the dashboard header.
  */
 export interface MemoryKnowledgeStats {
-  avg_confidence: number;
+  avg_confidence: number | null;
   by_category: {
     [k: string]: number | undefined;
   };
   by_context: {
     [k: string]: number | undefined;
   };
-  entity_count: number;
+  entity_count: number | null;
   newest: string | null;
   oldest: string | null;
   sensitive_count: number;
   total: number;
-  total_retrievals: number;
+  total_retrievals: number | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -2714,9 +2723,9 @@ export interface MemoryKnowledgeWriteResponse {
  * Procedural-memory aggregates.
  */
 export interface MemoryProcedureStats {
-  active: number;
+  active: number | null;
   last_recalled: string | null;
-  total: number;
+  total: number | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -2813,11 +2822,11 @@ export interface MemorySettingsUpdateResponse {
   [k: string]: unknown | undefined;
 }
 /**
- * Memory dashboard header stats.
+ * Memory dashboard header stats; None where gaiacpp doesn't track a figure.
  */
 export interface MemoryStatsResponse {
   conversations: MemoryConversationStats;
-  db_size_bytes: number;
+  db_size_bytes: number | null;
   embedding: MemoryEmbeddingCoverage | null;
   embedding_error?: string | null;
   knowledge: MemoryKnowledgeStats;
@@ -2830,19 +2839,19 @@ export interface MemoryStatsResponse {
  * Counts of time-sensitive knowledge rows.
  */
 export interface MemoryTemporalStats {
-  overdue_count: number;
-  upcoming_count: number;
+  overdue_count: number | null;
+  upcoming_count: number | null;
   [k: string]: unknown | undefined;
 }
 /**
  * Tool-history aggregates.
  */
 export interface MemoryToolStats {
-  denied_calls: number;
-  overall_success_rate: number;
-  total_calls: number;
-  total_errors: number;
-  unique_tools: number;
+  denied_calls: number | null;
+  overall_success_rate: number | null;
+  total_calls: number | null;
+  total_errors: number | null;
+  unique_tools: number | null;
   [k: string]: unknown | undefined;
 }
 /**
@@ -4832,6 +4841,51 @@ export interface UserInputResponse {
  */
 export interface VisionModelRequest {
   model_id?: string | null;
+}
+export interface VoiceModel {
+  downloaded: boolean;
+  id: string;
+  purpose: string;
+  size_gb?: number | null;
+}
+export interface VoiceSettings {
+  asr_model?: string;
+  captions?: boolean;
+  chime?: boolean;
+  language?: string | null;
+  silence_ms?: number;
+  status_updates?: boolean;
+  turn_taking?: string;
+  volume?: number;
+  wake_word?: boolean;
+}
+export interface VoiceSettingsUpdate {
+  asr_model?: string | null;
+  captions?: boolean | null;
+  chime?: boolean | null;
+  language?: string | null;
+  silence_ms?: number | null;
+  status_updates?: boolean | null;
+  turn_taking?: string | null;
+  volume?: number | null;
+  wake_word?: boolean | null;
+}
+export interface VoiceStatus {
+  asr_model: string;
+  captions: boolean;
+  chime?: boolean;
+  error?: string | null;
+  error_code?: string | null;
+  language: string;
+  models?: VoiceModel[];
+  ready: boolean;
+  silence_ms: number;
+  speaks: boolean;
+  status_updates: boolean;
+  tts_model: string;
+  turn_taking: string;
+  volume?: number;
+  wake_word?: boolean;
 }
 /**
  * Work that quitting or unloading the model would cut short.

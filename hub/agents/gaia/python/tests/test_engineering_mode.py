@@ -15,7 +15,6 @@ from gaiapy.engineering_tools import (
 )
 from gaiapy.stdio import build_parser
 
-from gaia import developer_mode
 from gaia.agents.base.console import OutputHandler
 from gaia.agents.base.tools import _TOOL_REGISTRY
 from gaia.config import GaiaConfig

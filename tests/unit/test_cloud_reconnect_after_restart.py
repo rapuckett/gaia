@@ -483,6 +483,10 @@ def _gateway_started_offline(lemond, monkeypatch):
     """GAIA's Lemonade holds a gateway token but could not read its model list."""
     lemond.gateway = {"online": False, "discovered": False}
     monkeypatch.setattr("gaia.llm.gateway.recall_token", lambda: "kept-amd-key")
+    monkeypatch.setattr(
+        "gaia.llm.gateway.recall_stored_key",
+        lambda: _bound_key("kept-amd-key"),
+    )
     return LemonadeProvider(
         model="amd.DeepSeek-V4.1-Flash", base_url=lc.resolve_lemonade_base_url()
     )

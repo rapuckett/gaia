@@ -11,9 +11,12 @@ import { queryKeys, useActiveRuns } from '@/data';
 import { ChatDrawerContent } from '@/features/chats/ChatDrawerContent';
 import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { useChatStreamStore } from '@/state/chatStreams';
+import { useNewChatReset } from '@/state/newChatReset';
 import { useTheme } from '@/ui';
 
+import { openLibrary } from './libraryEntry';
 import { useIsPermanentDrawer } from './ScreenHeader';
+import { activeMenuRoute, menuRouteNames } from './routes';
 import { activeChatId, liveRunsFromTurns, openChat, openNewChat } from './navigation';
 
 export function AppDrawer({ navigation, state }: DrawerContentComponentProps) {
@@ -44,10 +47,11 @@ export function AppDrawer({ navigation, state }: DrawerContentComponentProps) {
                 activeId={activeChatId(pathname)}
                 live={live}
                 queues={queues}
-                routeNames={state.routeNames}
-                activeRoute={pathname.split('/')[1] || null}
+                routeNames={menuRouteNames(state.routeNames)}
+                activeRoute={activeMenuRoute(pathname)}
                 onOpenRoute={(route) => {
-                    router.push(`/${route}`);
+                    if (route === 'documents') openLibrary(router);
+                    else router.push(`/${route}`);
                     navigation.closeDrawer();
                 }}
                 onSelect={(id) => {
@@ -55,6 +59,7 @@ export function AppDrawer({ navigation, state }: DrawerContentComponentProps) {
                     navigation.closeDrawer();
                 }}
                 onNewChat={() => {
+                    if (pathname === '/new') useNewChatReset.getState().request();
                     openNewChat(router);
                     navigation.closeDrawer();
                 }}

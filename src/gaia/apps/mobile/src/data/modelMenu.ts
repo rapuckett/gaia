@@ -1,10 +1,10 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { shortModelName } from '@webui/utils/modelList.core';
+import { distinctLabels, shortModelName } from '@webui/utils/modelList.core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { ActiveModel, PermissionMode, ProviderModel, ProviderModelsResponse, SessionPermissions } from '@/api/client.types';
+import type { ActiveModel, PermissionMode, ProviderModel, ProviderModelsResponse, ProviderSummary, SessionPermissions } from '@/api/client.types';
 import { DOWNLOAD_POLL_MS } from '@/api/constants';
 import { usePickLoadStore } from '@/state/pickLoad';
 
@@ -104,18 +104,37 @@ export interface RetryModel {
     id: string;
     name: string;
     sizeGb: number | null;
+    /** A cloud model's place in the provider's ranking, null when unranked. */
+    rank: number | null;
+}
+
+/** One connected cloud provider's ready models, ranked ones first. */
+export interface RetryCloudGroup {
+    provider: ProviderSummary;
+    models: RetryModel[];
 }
 
 export interface RetryChoices {
-    /** The other models of the cloud service in use; empty on a local chat. */
-    cloud: RetryModel[];
+    /** Ready models of every connected cloud provider, the chat's own provider first. */
+    cloud: RetryCloudGroup[];
     /** Downloaded models on this PC, from every local provider. */
     local: RetryModel[];
 }
 
-const toRetryModel = (m: ProviderModel): RetryModel => ({ id: m.id, name: m.display_name || shortModelName(m.id), sizeGb: m.size_gb ?? null });
+const toRetryModel = (m: ProviderModel): RetryModel => ({ id: m.id, name: m.display_name || shortModelName(m.id), sizeGb: m.size_gb ?? null, rank: m.rank ?? null });
 
-/** The models "Retry with another model" offers: the cloud service this chat runs on, then what is downloaded on this PC. */
+function cloudModels(providerId: string, listed: ProviderModel[]): RetryModel[] {
+    const available = listed.filter((m) => m.available !== false);
+    const bareAuto = `${providerId}.auto`;
+    // The router's own auto entry duplicates the provider's bare auto.
+    const models = available.some((m) => m.id === bareAuto) ? available.filter((m) => m.id !== `${providerId}.firerouter/auto`) : available;
+    const labels = distinctLabels(models);
+    return models
+        .map((m) => ({ id: m.id, name: m.id === bareAuto && labels[m.id] === 'auto' ? 'Auto' : labels[m.id], sizeGb: null, rank: m.rank ?? null }))
+        .sort((a, b) => (a.rank !== null && b.rank !== null ? a.rank - b.rank : a.rank !== null ? -1 : b.rank !== null ? 1 : 0));
+}
+
+/** The models "Retry with another model" offers: every connected cloud provider's, then what is downloaded on this PC. */
 export function useRetryChoices(open: boolean, cloudProvider: string | null) {
     const client = useGaiaClient();
     return useQuery<RetryChoices>({
@@ -126,15 +145,20 @@ export function useRetryChoices(open: boolean, cloudProvider: string | null) {
             const c = requireClient(client);
             const { providers: listed, lemonade_error } = await c.listProviderSummaries({ signal });
             if (lemonade_error) throw new Error(lemonade_error);
-            const providers = listed.filter((p) => p.configured && !p.blocked);
-            const inUse = cloudProvider ? providers.find((p) => p.remote && p.id === cloudProvider) : undefined;
-            const [cloudList, ...lists] = await Promise.all([
-                inUse ? c.listProviderModels(inUse.id, { signal }) : Promise.resolve(null),
-                ...providers.filter((p) => !p.remote).map((p) => c.listProviderModels(p.id, { signal })),
+            const remote = listed
+                .filter((p) => p.remote && !p.blocked && (p.id === cloudProvider || p.configured))
+                .sort((a, b) => (a.id === cloudProvider ? -1 : b.id === cloudProvider ? 1 : 0));
+            const local = listed.filter((p) => !p.remote && p.configured && !p.blocked);
+            const [cloudLists, localLists] = await Promise.all([
+                Promise.all(remote.map(async (provider) => ({ provider, list: await c.listProviderModels(provider.id, { signal }) }))),
+                Promise.all(local.map((p) => c.listProviderModels(p.id, { signal }))),
             ]);
             return {
-                cloud: cloudList && !cloudList.blocked ? cloudList.models.filter((m) => m.available !== false).map((m) => ({ ...toRetryModel(m), sizeGb: null })) : [],
-                local: lists.flatMap((l) => l.models.filter((m) => m.downloaded).map(toRetryModel)),
+                cloud: cloudLists
+                    .filter(({ list }) => !list.blocked)
+                    .map(({ provider, list }) => ({ provider, models: cloudModels(provider.id, list.models) }))
+                    .filter(({ models }) => models.length > 0),
+                local: localLists.flatMap((l) => l.models.filter((m) => m.downloaded).map(toRetryModel)),
             };
         },
     });

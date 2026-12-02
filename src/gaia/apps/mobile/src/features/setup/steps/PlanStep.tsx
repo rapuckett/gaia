@@ -134,9 +134,10 @@ export function Contents({ plan, run, models }: { plan: SetupPlan; run: SetupRun
 }
 
 /** "Agent: Full-featured · Change": shown only where the PC has a second agent to pick; Change opens Customize at its agent picker. */
-function AgentLine({ disabled }: { disabled: boolean }) {
+function AgentLine({ disabled, cloud = false }: { disabled: boolean; cloud?: boolean }) {
     const t = useT();
-    const { openAgent } = usePlanOpeners();
+    const { openAgent: openCustomize, openAgentOnly } = usePlanOpeners();
+    const openAgent = cloud ? openAgentOnly : openCustomize;
     const { pick } = useAgentPick();
     const label = planAgentLabel(useAgentPrograms().data, pick?.id);
     if (!label) return null;
@@ -181,7 +182,7 @@ function LocalCard({ view, chatChosen, picked, disabled, onPick }: {
                 <Fact label={t('setup.plan.diskAfter')}>{after != null ? formatSize(Math.max(0, after)) : '\u2014'}</Fact>
             </Stack>
             <Reasons items={reasons} />
-            <AgentLine disabled={disabled} />
+            {picked ? <AgentLine disabled={disabled} /> : null}
             {view.pending.length > 0 ? <Text role="caption" tone="muted">{t('setup.plan.cancelAnytime')}</Text> : null}
         </RadioCard>
     );
@@ -196,6 +197,7 @@ function CloudCard({ blocked, picked, disabled, onPick }: { blocked: boolean; pi
             ) : (
                 <Reasons items={[t('setup.plan.cloudWhy.stillLocal'), t('setup.plan.cloudWhy.key'), t('setup.plan.cloudWhy.sent')]} />
             )}
+            {picked && !blocked ? <AgentLine disabled={disabled} cloud /> : null}
         </RadioCard>
     );
 }

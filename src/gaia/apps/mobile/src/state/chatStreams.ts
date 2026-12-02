@@ -154,6 +154,11 @@ export function applyEvent(turn: ChatTurn, event: StreamEvent): ChatTurn {
             if (turn.status === 'stopping') return { ...withoutPrompts(turn), stopState: 'stopped', stopError: error };
             return { ...withoutPrompts(turn), error };
         }
+        // Like the web view: a resolved prompt only closes the open ones, and the live speed has no strip here.
+        case 'permission_resolved':
+            return withoutPrompts(turn);
+        case 'speed':
+            return turn;
         default:
             return AGENT_EVENT_TYPES.has(event.type) ? applyAgentEvent(turn, event) : turn;
     }

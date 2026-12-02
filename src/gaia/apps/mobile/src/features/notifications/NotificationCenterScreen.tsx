@@ -237,7 +237,7 @@ function NotificationItem({ n, now, locale, waiting, answered, onOpenChat, onLai
                     </Row>
                     <Text role="ui" weight={n.read ? 'regular' : 'semibold'} testID={`ntf-title-${n.id}`}>{title}</Text>
                     <Text role="label" tone="secondary">{message}</Text>
-                    {n.type === 'policy_alert' ? <PolicyDetails n={n} /> : null}
+                    {n.type === 'policy_alert' ? <PolicyDetails n={n} body={message} /> : null}
                     {canAnswer ? (
                         <Row gap="sm" stack>
                             <Stack flex={1}>
@@ -259,7 +259,8 @@ function NotificationItem({ n, now, locale, waiting, answered, onOpenChat, onLai
     );
 }
 
-function PolicyDetails({ n }: { n: GaiaNotification }) {
+/** The policy alert's facts. The reason row is dropped when it only repeats the alert's body. */
+export function PolicyDetails({ n, body }: { n: GaiaNotification; body: string }) {
     const t = useT();
     const line = (label: string, value: string) => (
         <Row gap="sm" wrap>
@@ -270,7 +271,12 @@ function PolicyDetails({ n }: { n: GaiaNotification }) {
     return (
         <Stack gap="xs">
             {n.tool ? line(t('activity.policy.tool'), n.tool) : null}
-            {n.reason ? <Text role="caption" tone="muted">{t('notifications.reason')}: {isolate(n.reason, 'ltr')}</Text> : null}
+            {n.reason && n.reason.trim() !== body.trim() ? (
+                <Row gap="sm" wrap>
+                    <Text role="caption" tone="muted">{t('notifications.reason')}</Text>
+                    <Text role="body">{isolate(n.reason, 'ltr')}</Text>
+                </Row>
+            ) : null}
             {n.ruleIds && n.ruleIds.length > 0 ? line(t('activity.policy.rules'), n.ruleIds.join(', ')) : null}
             {n.policyVersion ? line(t('activity.policy.policy'), n.policyVersion) : null}
             {n.receiptId ? line(t('activity.policy.receipt'), n.receiptId) : (
