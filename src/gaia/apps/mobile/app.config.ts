@@ -21,7 +21,7 @@ const LOCALE_CODES = ['en', 'ar', 'pt-BR', 'es-419'];
 
 // One text per permission, passed to every plugin that writes it, so plugin order can't change it.
 const CAMERA_USE = 'GAIA uses the camera to scan the pairing code on your PC and to take photos you attach to a chat.';
-const MICROPHONE_USE = 'GAIA uses the microphone to record voice messages.';
+const MICROPHONE_USE = 'GAIA uses the microphone so you can talk to it. Your voice goes to your PC, like your messages.';
 const PHOTOS_USE = 'GAIA opens your photo library so you can attach photos to a chat.';
 const PHOTOS_ADD_USE = 'GAIA saves the images you choose to your photo library.';
 // bgPrimary light and dark in src/ui/tokens/generated.ts; Expo's config loader can't import it, so src/appConfig.test.ts checks the copies.
@@ -193,7 +193,13 @@ export default function appConfig(): ExpoConfig {
             ],
             [
                 'expo-audio',
-                { microphonePermission: MICROPHONE_USE, enableBackgroundPlayback: true, enableBackgroundRecording: false },
+                // RECORD_AUDIO for voice and dictation, asked at runtime; never in the background.
+                {
+                    microphonePermission: MICROPHONE_USE,
+                    recordAudioAndroid: true,
+                    enableBackgroundPlayback: true,
+                    enableBackgroundRecording: false,
+                },
             ],
             'expo-background-task',
             // Listed even without push, so Expo's default doesn't add the push entitlement; plugins/withPush strips what's left.
