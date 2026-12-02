@@ -80,6 +80,11 @@ export const RESOURCE_SCENES: Record<string, ResourceScene> = {
         turns: LOCAL,
         choices: EVERY,
     },
+    slowing: {
+        usage: { ...USAGE, temperature: { celsius: 92, level: null, throttled: true, speed_percent: 70, source: 'cpu', history: [88, 90, 92] } },
+        turns: LOCAL,
+        choices: EVERY,
+    },
     'tile-tip': { usage: USAGE, turns: LOCAL, choices: EVERY, initial: { tip: 'speed' } },
     'tile-hidden': { usage: USAGE, turns: LOCAL, choices: { ...EVERY, closed: ['gpu'], lastClosed: 'gpu', closes: 1 } },
     'tiles-hidden-twice': { usage: USAGE, turns: LOCAL, choices: { ...EVERY, closed: ['gpu', 'npu'], lastClosed: 'npu', closes: 2 } },
@@ -95,7 +100,11 @@ function performance(turns: TurnPerformance[]): ChatPerformance {
 }
 
 export function resourceSceneClient(scene: ResourceScene): GaiaClient {
-    return createFakeClient({ resources: scene.usage, chatPerformance: performance(scene.turns ?? []) });
+    return createFakeClient({
+        resources: scene.usage,
+        chatPerformance: performance(scene.turns ?? []),
+        activeModel: { provider: 'local', model: 'Qwen3.6-35B-A3B-GGUF', display_name: 'Qwen3.6 35B A3B', label: 'Qwen3.6 35B A3B', remote: false, is_default: true },
+    });
 }
 
 export function sceneChoices(scene: ResourceScene): Choices {

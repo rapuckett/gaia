@@ -15,15 +15,17 @@ import {
     type Tile,
 } from '@webui/utils/resourceTiles.core';
 
-import { useChatPerformance, useResourceUsage } from '@/data';
+import { useActiveModel, useChatPerformance, useLocalModels, useResourceUsage } from '@/data';
 import { IDLE_TURN, useChatStreamStore } from '@/state/chatStreams';
 import { useT } from '@/i18n/useT';
 import { Card, IconButton, Notice, Pressable, Row, ScrollFade, SmallButton, Stack, Text, useTheme } from '@/ui';
 import { SlidersHorizontal, X } from '@/ui/icons';
+import { inUseName } from '@/features/settings/panes/model/modelText';
 
 import { ResourceChooser } from './ResourceChooser';
 import { ResourceTipSheet } from './ResourceTipSheet';
 import { useResourceChoices } from './resourceChoices';
+import { warningsFirst } from './resourceOrder';
 import { useLiveSpeed } from './useLiveSpeed';
 
 /** This PC's stats, then the model's, in one row that scrolls sideways; a tap on a tile shows its tip and hides it. */
@@ -39,6 +41,8 @@ export function ResourceStrip({ sessionId = '', onClose, initial }: { sessionId?
     const busy = turn.status !== 'idle';
     const perf = useChatPerformance(sessionId, { enabled: sessionId !== '', live: busy });
     const stats = useMemo(() => modelStats(perf.data?.turns ?? []), [perf.data]);
+    const active = useActiveModel();
+    const localModels = useLocalModels(true);
     const live = useLiveSpeed(sessionId, turn.events, busy);
     const writing = live != null;
 
@@ -57,9 +61,10 @@ export function ResourceStrip({ sessionId = '', onClose, initial }: { sessionId?
     }, [writing, reveal]);
 
     const hardware = usage?.ready ? buildTiles(t, usage, choices.unit) : [];
-    const model = buildModelTiles(t, stats, live);
+    const modelName = (id: string) => inUseName(id, null, localModels.data?.models, active.data?.model === id ? active.data.display_name : null);
+    const model = buildModelTiles(t, stats, live, modelName);
     const shown = (tile: Tile) => tileVisible(choices, tile.kind);
-    const tiles = [...hardware.filter(shown), ...model.filter(shown)];
+    const tiles = warningsFirst([...hardware.filter(shown), ...model.filter(shown)], usage);
     const known = hardware.length + model.length > 0;
     const tipTile = tipKind ? [...hardware, ...model].find((tile) => tile.kind === tipKind) : undefined;
     const lastClosed = choices.lastClosed ? t(KIND_TEXT[choices.lastClosed]) : null;
