@@ -3,6 +3,7 @@
 
 /** Voice readiness, its speech models and its settings (`gaia/ui/routers/voice.py`). */
 
+import { checkVoiceSettings } from '../utils/voiceReply.core';
 import { apiFetch } from './api';
 
 export interface VoiceModel {
@@ -29,11 +30,11 @@ export interface VoiceStatus {
     status_updates: boolean;
     captions: boolean;
     /** Hands-free only: answer when addressed by name, or just after GAIA spoke. */
-    wake_word?: boolean;
+    wake_word: boolean;
     /** How loud GAIA speaks, 0-100. */
-    volume?: number;
+    volume: number;
     /** The short tone that says GAIA heard you. */
-    chime?: boolean;
+    chime: boolean;
 }
 
 export interface VoiceSettings {
@@ -52,8 +53,7 @@ export interface VoiceSettings {
 /** `language: ''` goes back to following the app's language. */
 export type VoiceSettingsUpdate = Partial<Omit<VoiceSettings, 'language'>> & { language?: string };
 
-export const SILENCE_MS_MIN = 300;
-export const SILENCE_MS_MAX = 1200;
+export { SILENCE_MS_MAX, SILENCE_MS_MIN } from '../utils/voiceSettings.core';
 
 export function getVoiceStatus(appLanguage: string): Promise<VoiceStatus> {
     return apiFetch<VoiceStatus>('GET', `/voice/status?lang=${encodeURIComponent(appLanguage)}`);
@@ -63,10 +63,10 @@ export function downloadVoiceModel(model: string): Promise<{ model: string; down
     return apiFetch('POST', '/voice/models/download', { model });
 }
 
-export function getVoiceSettings(): Promise<VoiceSettings> {
-    return apiFetch<VoiceSettings>('GET', '/voice/settings');
+export async function getVoiceSettings(): Promise<VoiceSettings> {
+    return checkVoiceSettings(await apiFetch<VoiceSettings>('GET', '/voice/settings'));
 }
 
-export function updateVoiceSettings(change: VoiceSettingsUpdate): Promise<VoiceSettings> {
-    return apiFetch<VoiceSettings>('PUT', '/voice/settings', change);
+export async function updateVoiceSettings(change: VoiceSettingsUpdate): Promise<VoiceSettings> {
+    return checkVoiceSettings(await apiFetch<VoiceSettings>('PUT', '/voice/settings', change));
 }

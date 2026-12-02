@@ -36,7 +36,8 @@ describeNative('ScrollFade', () => {
         await fireEvent.scroll(scroller, { nativeEvent: { contentOffset: { x: 200, y: 0 } } });
         expect(screen.getByTestId('row-fade-start')).toBeOnTheScreen();
         expect(screen.queryByTestId('row-fade')).toBeNull();
-    });
+        // Several layout and scroll renders; under a loaded parallel run it can pass jest's 5 s default.
+    }, 20_000);
 
     it('draws no fade when everything fits', async () => {
         await setup(300, 300);

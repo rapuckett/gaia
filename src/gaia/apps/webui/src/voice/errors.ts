@@ -20,6 +20,7 @@ export const VOICE_ERROR_TEXT: Record<VoiceErrorCode, { title: MessageKey; body:
     tts_failed: { title: 'voice.error.tts_failed', body: 'voice.error.tts_failed.body', action: 'retry' },
     asr_failed: { title: 'voice.error.asr_failed', body: 'voice.error.asr_failed.body', action: 'retry' },
     session_lost: { title: 'voice.error.session_lost', body: 'voice.error.session_lost.body', action: 'retry' },
+    settings_invalid: { title: 'voice.error.settings_invalid', body: 'voice.error.settings_invalid.body', action: 'retry' },
     bad_request: { title: 'voice.error.bad_request', body: 'voice.error.bad_request.body', action: 'retry' },
 };
 

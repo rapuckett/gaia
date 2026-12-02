@@ -125,6 +125,9 @@ import type {
     SessionGit,
     SessionList,
     SessionOutputs,
+    DocumentContent,
+    DocumentEvent,
+    DocumentList,
     SessionPermissions,
     SessionSearchResponse,
     SetupCheck,
@@ -217,6 +220,8 @@ import {
     SEND_HEADER_TIMEOUT_MS,
     SETUP_CHECK_HEADER_TIMEOUT_MS,
     SESSION_EVENTS_IDLE_MS,
+    ARTIFACT_EVENTS_IDLE_MS,
+    sessionArtifactsPath,
     SESSION_PAGE_SIZE,
     sessionCapabilitiesPath,
     sessionOutputsPath,
@@ -864,6 +869,37 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         getCapabilities(sessionId, options) {
             return getJson<AgentCapabilities>(sessionCapabilitiesPath(sessionId), options?.signal);
+        },
+
+        listArtifacts(sessionId, options) {
+            return getJson<DocumentList>(sessionArtifactsPath(sessionId), options?.signal);
+        },
+
+        readArtifact(sessionId, path, options) {
+            return getJson<DocumentContent>(sessionArtifactsPath(sessionId, 'content', path), options?.signal);
+        },
+
+        async *watchArtifact(sessionId, path, options) {
+            const connection = new AbortController();
+            const drop = () => connection.abort();
+            if (options?.signal?.aborted) drop();
+            else options?.signal?.addEventListener('abort', drop);
+            try {
+                const res = await request('GET', sessionArtifactsPath(sessionId, 'events', path), undefined, connection.signal, {
+                    endpoint: 'attach',
+                    ms: ATTACH_HEADER_TIMEOUT_MS,
+                    abort: drop,
+                });
+                if (!res.body) throw new GaiaStreamError('mobileApp.error.noBody');
+                for await (const event of parseSseStream(res.body, () => ARTIFACT_EVENTS_IDLE_MS)) {
+                    yield event as unknown as DocumentEvent;
+                    if (event.type === 'error') return;
+                }
+                throw new GaiaStreamError('mobileApp.error.streamClosed');
+            } finally {
+                options?.signal?.removeEventListener('abort', drop);
+                drop();
+            }
         },
 
         getOutputs(sessionId, options) {

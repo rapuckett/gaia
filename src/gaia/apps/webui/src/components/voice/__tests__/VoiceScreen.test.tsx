@@ -36,6 +36,7 @@ import { VoiceScreen } from '../VoiceScreen';
 const STATUS = {
     ready: true, error: null, error_code: null, language: 'en', asr_model: 'Moonshine-Tiny-Streaming', tts_model: 'kokoro-v1',
     speaks: true, models: [], turn_taking: 'hands_free' as const, silence_ms: 500, status_updates: true, captions: true,
+    wake_word: true, volume: 60, chime: true,
 };
 
 function show(state: Partial<VoiceState>, phone = false) {

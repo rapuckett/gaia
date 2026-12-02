@@ -18,10 +18,14 @@ import { downloadVoiceModel, getVoiceSettings, getVoiceStatus, updateVoiceSettin
 import { useChatStore } from '../stores/chatStore';
 import { useVoiceStore, VOICE_IDLE, type VoiceLogRow, type VoicePhase } from '../stores/voiceStore';
 import { log } from '../utils/logger';
+import { checkVoiceStatus, VoiceReplyInvalidError } from '../utils/voiceReply.core';
 import { createVoiceContext, MicCapture, micErrorCode, micSupported, SpeechPlayer } from './audio';
 import { isVoiceErrorCode, type ServerEvent, type SpeakKind, type VoiceFailure } from './protocol';
 import { VoiceSocket } from './socket';
+import { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, yesOrNo } from './conversationRules.core';
 import { VoiceTurnTap, type TurnOutcome } from './turnTap';
+
+export { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, yesOrNo };
 
 export interface VoiceHost {
     /** Send `text` as this chat's next message, spoken style. False when the chat can't take it now. */
@@ -162,23 +166,6 @@ function bargeIn(): void {
     if (caption) set({ caption: { ...caption, lit: Infinity } });
 }
 
-const NO = /\b(no|nope|don'?t|do not|stop|cancel|deny|never ?mind)\b/i;
-const YES = /\b(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|go for it|allow|approve|please)\b/i;
-
-/** A spoken answer to "yes or no?": true, false, or null when it was neither. */
-export function yesOrNo(text: string): boolean | null {
-    if (NO.test(text)) return false;
-    if (YES.test(text)) return true;
-    return null;
-}
-
-const QUIET = /\b(don'?t|do not|stop|quit|no need to) (respond|answer|reply|talk|speak|listen)(ing)?\b|\bnot talking to you\b|\b(be|stay|keep) quiet\b|\bignore (us|me|this|that)\b|\bgo (?:back )?to sleep\b|\bstand ?by\b|\bavoid speaking\b|\bgood ?night\b|\bgood ?bye\b|\bthat'?s all(?: for now)?\b|\bwe'?re done\b/i;
-// Recognizers spell her name many ways, and sometimes fuse it with "hey" ("Hegaya").
-const NAME = /\b(?:(?:hey|hi|hello|ok|okay|yo)[\s,]+)?(?:he|hey)?(?:gaia|gaya|gaea|gaiya|gaija|kaia|kaya|guya|gyah?)\b[\s,.!?:-]*/i;
-
-/** A conversation stays open this long after GAIA last spoke; then she needs her name again. */
-export const FOLLOW_UP_MS = 60_000;
-
 function wakeWord(): boolean {
     return !!live?.status?.wake_word && !get().pushToTalk;
 }
@@ -223,36 +210,6 @@ export function toggleMute(): void {
     }
 }
 
-/** Whether `text` asks GAIA to stay out of the conversation. */
-export function asksForQuiet(text: string): boolean {
-    return QUIET.test(text);
-}
-
-/** What follows GAIA's name (maybe nothing); null when she was not addressed. */
-export function afterName(text: string): string | null {
-    const hit = NAME.exec(text);
-    return hit ? text.slice(hit.index + hit[0].length).trim() : null;
-}
-
-const STOP_LEAD = /^\W*(stop|wait|cancel|never ?mind|hold on|hang on|actually|no)\b[\s,.!-]*/i;
-
-/** What follows a leading "stop" or "wait" (maybe nothing); null when `text` is not telling GAIA to stop. */
-export function afterStopWord(text: string): string | null {
-    const lead = STOP_LEAD.exec(text);
-    if (!lead) return null;
-    let rest = text.slice(lead[0].length);
-    // "no, wait, stop" is still only a stop.
-    for (let more = STOP_LEAD.exec(rest); more; more = STOP_LEAD.exec(rest)) rest = rest.slice(more[0].length);
-    return rest.trim();
-}
-
-const IMAGE_PATH = /((?:[A-Za-z]:\\|\/)[^\n"<>|]*?\.(?:png|jpe?g|webp|gif))/i;
-
-/** The picture a tool result names, if any. */
-export function imageIn(result: string): string | undefined {
-    return IMAGE_PATH.exec(result)?.[1];
-}
-
 function setAsking(on: boolean): void {
     if (!live || live.asking === on) return;
     live.asking = on;
@@ -263,17 +220,6 @@ function setAsking(on: boolean): void {
 function say(key: Parameters<ReturnType<typeof getT>>[0]): void {
     if (speaks()) live?.socket?.speak(tEn(key), 'status');
     else set({ caption: { kind: 'status', text: getT()(key), lit: Infinity } });
-}
-
-const BACKCHANNELS = new Set(['yeah', 'yep', 'yes', 'ok', 'okay', 'right', 'sure', 'mhm', 'mm', 'hmm', 'uh', 'huh', 'i', 'see', 'got', 'it', 'cool', 'nice', 'great', 'wow', 'oh', 'ah']);
-const FLOOR_WORDS = new Set(['stop', 'wait', 'no', 'hold', 'cancel', 'pause', 'quiet', 'enough']);
-
-/** Whether `text` is only a listener's acknowledgment (mirrors gaia.voice.turns). */
-export function isBackchannel(text: string): boolean {
-    const tokens = text.toLowerCase().match(/[a-z0-9']+/g) ?? [];
-    if (tokens.length === 0 || tokens.length > 3) return false;
-    if (tokens.some((t) => FLOOR_WORDS.has(t))) return false;
-    return tokens.every((t) => BACKCHANNELS.has(t));
 }
 
 function startTurn(text: string): void {
@@ -546,6 +492,23 @@ function fail(failure: VoiceFailure): void {
     set({ error: failure, phase: 'paused' });
 }
 
+async function readStatus(locale: string): Promise<VoiceStatus> {
+    return checkVoiceStatus(await getVoiceStatus(locale));
+}
+
+function invalidReply(err: VoiceReplyInvalidError): VoiceFailure {
+    return { code: 'settings_invalid', detail: err.fields.join(', ') };
+}
+
+/** A settings call failed: an unusable answer stops voice with a visible error, anything else is logged. */
+function settingsFailed(me: Live, what: string, err: unknown): void {
+    if (err instanceof VoiceReplyInvalidError) {
+        if (live === me) fail(invalidReply(err));
+        return;
+    }
+    log.ui.warn(what, err);
+}
+
 function failureFromStatus(status: VoiceStatus): VoiceFailure {
     const code = isVoiceErrorCode(status.error_code) ? status.error_code : 'bad_request';
     const missing = status.models.filter((m) => !m.downloaded).map((m) => m.id).join(', ');
@@ -564,15 +527,19 @@ async function connect(): Promise<void> {
     const micReady = me.mic.start().then(() => null, (err: unknown) => err);
     let status: VoiceStatus;
     try {
-        status = await getVoiceStatus(locale);
+        status = await readStatus(locale);
     } catch (err) {
         if (live !== me) return;
+        if (err instanceof VoiceReplyInvalidError) {
+            fail(invalidReply(err));
+            return;
+        }
         fail({ code: 'lemonade_unreachable', detail: err instanceof Error ? err.message : String(err) });
         return;
     }
     if (live !== me) return;
     me.status = status;
-    me.player.setVolume((status.volume ?? 100) / 100);
+    me.player.setVolume(status.volume / 100);
     set({
         status,
         pushToTalk: status.turn_taking === 'push_to_talk',
@@ -738,7 +705,11 @@ export async function downloadModel(model: string): Promise<void> {
     }
     set({ downloading: null });
     if (!live) return;
-    const status = await getVoiceStatus(useChatStore.getState().locale).catch((err: unknown) => {
+    const status = await readStatus(useChatStore.getState().locale).catch((err: unknown) => {
+        if (err instanceof VoiceReplyInvalidError) {
+            set({ error: invalidReply(err) });
+            return null;
+        }
         set({ downloadError: err instanceof Error ? err.message : String(err) });
         return null;
     });
@@ -763,13 +734,14 @@ function refreshSettings(): void {
     if (!me) return;
     getVoiceSettings().then(
         (saved) => { if (live === me) applySettings(saved); },
-        (err: unknown) => log.ui.warn('Voice settings could not be re-read', err),
+        (err: unknown) => settingsFailed(me, 'Voice settings could not be re-read', err), // english: logged only, never shown
     );
 }
 
 /** How loud GAIA speaks, 0 to 1. */
 export function voiceVolume(): number {
-    return (live?.status?.volume ?? 100) / 100;
+    const volume = live?.status?.volume;
+    return volume === undefined ? 1 : volume / 100;
 }
 
 export function setVolume(volume: number): void {
@@ -778,7 +750,7 @@ export function setVolume(volume: number): void {
     me.player.setVolume(volume);
     updateVoiceSettings({ volume: Math.round(volume * 100) }).then(
         (saved) => { if (live === me) applySettings(saved); },
-        (err: unknown) => log.ui.warn('The volume could not be saved', err),
+        (err: unknown) => settingsFailed(me, 'The volume could not be saved', err), // english: logged only, never shown
     );
 }
 
@@ -788,7 +760,7 @@ export function setChime(on: boolean): void {
     if (!me?.status) return;
     updateVoiceSettings({ chime: on }).then(
         (saved) => { if (live === me) applySettings(saved); },
-        (err: unknown) => log.ui.warn('The chime setting could not be saved', err),
+        (err: unknown) => settingsFailed(me, 'The chime setting could not be saved', err), // english: logged only, never shown
     );
 }
 
@@ -798,7 +770,7 @@ export function setWakeWord(on: boolean): void {
     if (!me?.status) return;
     updateVoiceSettings({ wake_word: on }).then(
         (saved) => { if (live === me) applySettings(saved); },
-        (err: unknown) => log.ui.warn('The wake word setting could not be saved', err),
+        (err: unknown) => settingsFailed(me, 'The wake word setting could not be saved', err), // english: logged only, never shown
     );
 }
 

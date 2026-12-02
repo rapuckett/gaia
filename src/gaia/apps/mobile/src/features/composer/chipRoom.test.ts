@@ -67,4 +67,24 @@ describe('collapsedChips', () => {
         expect(collapsedChips({ ...row, folder: 90, meter: 80 }, 480)).toEqual(['research', 'meter', 'folder']);
         expect(collapsedChips(row, 380)).toEqual(['research']);
     });
+
+    describe('the cloud cost', () => {
+        const ROW = { permission: 65, research: 82, model: 79, spend: 133, spendChat: 41 };
+
+        it('shows in full while it fits', () => {
+            expect(collapsedChips(ROW, 400)).toEqual([]);
+        });
+
+        it('drops its "today" part first, then leaves the row, both before any chip gives up its label', () => {
+            expect(collapsedChips(ROW, 330)).toEqual(['spendToday']);
+            expect(collapsedChips(ROW, 300)).toEqual(['spendToday']);
+            expect(collapsedChips(ROW, 250)).toEqual(['spend']);
+        });
+
+        it('takes back the room a later step freed', () => {
+            // 228 fits the chips with Research as an icon, but not the cost beside them.
+            expect(collapsedChips(ROW, 270)).toEqual(['spend']);
+            expect(collapsedChips(ROW, 228)).toEqual(['spend', 'research']);
+        });
+    });
 });

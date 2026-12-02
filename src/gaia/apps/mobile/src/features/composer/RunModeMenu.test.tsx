@@ -82,7 +82,7 @@ const flush = async () => {
     for (let i = 0; i < 6; i++) await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 };
 
-async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () => undefined }: { turnRunning?: boolean; onQueue?: (pick: QueuedPick | null) => void } = {}) {
+async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () => undefined, spendLine = null }: { turnRunning?: boolean; onQueue?: (pick: QueuedPick | null) => void; spendLine?: string | null } = {}) {
     const client = createFakeClient({
         providers: { providers: [local, fireworks(localOnly)], lemonade_error: null },
         activeModel: active,
@@ -99,7 +99,7 @@ async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () 
         r.render(
             <QueryClientProvider client={queryClient}>
                 <GaiaClientProvider client={client}>
-                    <RunModeMenu open onClose={() => undefined} turnRunning={turnRunning} queued={null} onQueue={onQueue} switchError={null} onSwitchError={() => undefined} pickAfterDownload={null} onPickAfterDownload={() => undefined} initialExpanded={['cloud']} />
+                    <RunModeMenu spendLine={spendLine} open onClose={() => undefined} turnRunning={turnRunning} queued={null} onQueue={onQueue} switchError={null} onSwitchError={() => undefined} pickAfterDownload={null} onPickAfterDownload={() => undefined} initialExpanded={['cloud']} />
                 </GaiaClientProvider>
             </QueryClientProvider>,
         );
@@ -111,6 +111,22 @@ async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () 
     };
     return { client, r, done };
 }
+
+describe('run mode menu cloud cost', () => {
+    it('shows the cost line under the Cloud row only, when the composer row has no room for it', async () => {
+        const { r, done } = await openMenu(false, { spendLine: 'This chat $12.34 · today $56.78' });
+        expect(byId(r, 'run-mode-spend').props.children).toBe('This chat $12.34 · today $56.78');
+        expect(byId(r, 'run-mode-cloud').queryAll((i) => i.props.testID === 'run-mode-spend')).toHaveLength(1);
+        expect(byId(r, 'run-mode-local').queryAll((i) => i.props.testID === 'run-mode-spend')).toHaveLength(0);
+        await done();
+    });
+
+    it('shows no cost line when there is none to move', async () => {
+        const { r, done } = await openMenu(false);
+        expect(byId(r, 'run-mode-spend')).toBeUndefined();
+        await done();
+    });
+});
 
 describe('run mode menu cloud consent', () => {
     it("shows the provider's notice before Local moves to Cloud, and switches only on Use", async () => {

@@ -3,12 +3,14 @@
 
 import { useState } from 'react';
 
+import { isolate } from '@webui/i18n/registry';
+
 import { formatUsd, useActiveModel, useChatSpending } from '@/data';
 import { openSettings } from '@/features/settings/openSettings';
 import { dateLocale, useT } from '@/i18n/useT';
 import { Button, Divider, Ltr, Pressable, Row, Sheet, Stack, Text } from '@/ui';
 
-import { useChipCollapsed } from './ChipFitContext';
+import { ChipMeasure, useChipCollapsed } from './ChipFitContext';
 
 export interface SpendMeterProps {
     sessionId: string;
@@ -24,9 +26,10 @@ export function SpendMeter({ sessionId, busy, initialOpen = false }: SpendMeterP
     const [open, setOpen] = useState(initialOpen);
     const model = useActiveModel().data?.model ?? null;
     const { data: spend, refetch } = useChatSpending(sessionId, model, { busy, enabled: model !== null });
-    // The meter's bar goes first when the row is tight; this chip goes with it, before the model name is cut.
-    const hidden = useChipCollapsed('meter');
-    if (!spend?.paid || spend.model !== model || hidden) return null;
+    // The row's measurement shortens this chip to the chat's amount first, then moves it into the run-mode sheet.
+    const hidden = useChipCollapsed('spend');
+    const chatOnly = useChipCollapsed('spendToday');
+    if (!spend?.paid || spend.model !== model) return null;
 
     const { chat, today } = spend;
     const floor = (s: { usd: number; unpriced_answers: number }) => `${s.unpriced_answers > 0 ? '≥ ' : ''}${formatUsd(s.usd)}`;
@@ -42,8 +45,27 @@ export function SpendMeter({ sessionId, busy, initialOpen = false }: SpendMeterP
         </Row>
     );
 
+    const chatAmount = (
+        <Text role="caption" tone="secondary" compact numberOfLines={1}>
+            <Ltr>{floor(chat)}</Ltr>
+        </Text>
+    );
+    const todayPart = (
+        <Text role="caption" tone="muted" compact numberOfLines={1}>
+            {`· ${t.bare('spend.today')} `}
+            <Ltr>{floor(today)}</Ltr>
+        </Text>
+    );
     return (
         <>
+            <ChipMeasure id="spend">
+                <Row gap="xs">
+                    {chatAmount}
+                    {todayPart}
+                </Row>
+            </ChipMeasure>
+            <ChipMeasure id="spendChat">{chatAmount}</ChipMeasure>
+            {hidden ? null : (
             <Pressable
                 onPress={() => {
                     setOpen(true);
@@ -56,15 +78,11 @@ export function SpendMeter({ sessionId, busy, initialOpen = false }: SpendMeterP
                 testID="spend-meter"
             >
                 <Row gap="xs">
-                    <Text role="caption" tone="secondary" compact>
-                        <Ltr>{floor(chat)}</Ltr>
-                    </Text>
-                    <Text role="caption" tone="muted" compact>
-                        {`· ${t.bare('spend.today')} `}
-                        <Ltr>{floor(today)}</Ltr>
-                    </Text>
+                    {chatAmount}
+                    {chatOnly ? null : todayPart}
                 </Row>
             </Pressable>
+            )}
             <Sheet open={open} onClose={() => setOpen(false)} title={t('spend.window')}>
                 <Stack gap="md">
                     <Stack gap="sm">
@@ -115,4 +133,14 @@ export function SpendMeter({ sessionId, busy, initialOpen = false }: SpendMeterP
             </Sheet>
         </>
     );
+}
+
+/** The chat's and today's cloud spending as one line for the run-mode sheet, when the composer row has no room for the chip; null when there is none to show. */
+export function useSpendLine(sessionId: string | undefined, busy: boolean): string | null {
+    const t = useT();
+    const model = useActiveModel().data?.model ?? null;
+    const { data: spend } = useChatSpending(sessionId ?? '', model, { busy, enabled: model !== null && sessionId !== undefined });
+    if (!sessionId || !spend?.paid || spend.model !== model) return null;
+    const floor = (s: { usd: number; unpriced_answers: number }) => `${s.unpriced_answers > 0 ? '≥ ' : ''}${formatUsd(s.usd)}`;
+    return `${t('spend.thisChat')} ${isolate(floor(spend.chat), 'ltr')} · ${t.bare('spend.today')} ${isolate(floor(spend.today), 'ltr')}`;
 }
