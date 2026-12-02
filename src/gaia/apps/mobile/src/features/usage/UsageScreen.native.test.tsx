@@ -52,10 +52,19 @@ describeNative('UsageScreen', () => {
 
         await fireEvent(chart, 'layout', { nativeEvent: { layout: { width: 390, height: 168, x: 0, y: 0 } } });
         const touch = await screen.findByTestId('usage-tokens-chart-touch');
+        expect(screen.getByTestId('usage-picked-day')).toHaveTextContent('Tap a bar to see that day.');
         await fireEvent.press(touch, { nativeEvent: { locationX: 120 } });
         expect(screen.getByTestId('usage-picked-day')).toHaveTextContent(/On your PC .+ · Cloud .+/);
         await fireEvent.press(touch, { nativeEvent: { locationX: 120 } });
         expect(screen.getByTestId('usage-picked-day')).not.toHaveTextContent(/Cloud/);
+    });
+
+    it('says reuse is unknown instead of pricing a reused row', async () => {
+        const { wrapper } = setup('reuse-unknown');
+        await render(<UsageScreen onBack={() => {}} />, { wrapper });
+        expect(await screen.findByTestId('usage-reuse-unknown')).toBeTruthy();
+        expect(screen.queryByText('reused')).toBeNull();
+        expect(screen.getByText('new')).toBeTruthy();
     });
 
     it('asks before it clears the history, then shows the empty state', async () => {

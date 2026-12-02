@@ -150,7 +150,9 @@ export function PickedDay({ report, index }: { report: UsageReport; index: numbe
                 <Text role="caption" tone="secondary">
                     {`${dayLabel(day.date, t)}: ${t('usage.legend.local')} ${isolate(formatTokens(day.local), 'ltr')} · ${t('usage.legend.cloud')} ${isolate(formatTokens(day.cloud), 'ltr')}`}
                 </Text>
-            ) : null}
+            ) : (
+                <Text role="caption" tone="muted">{t('mobileApp.usage.tapHint')}</Text>
+            )}
         </View>
     );
 }

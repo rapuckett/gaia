@@ -13,7 +13,7 @@ import { useDeviceRefused } from '@/api/routeAccess';
 import { useClearUsage, useQueryFailure, useUsage } from '@/data';
 import { plainFailure, useT } from '@/i18n/useT';
 import { ActionSheet, Button, EmptyState, ErrorState, Notice, Screen, SegmentedControl, Select, Skeleton, Stack, Text, useTheme } from '@/ui';
-import { Trash2 } from '@/ui/icons';
+import { ChartColumn, Trash2 } from '@/ui/icons';
 
 import { PcOnlyAction } from '../logs/PcOnlyAction';
 import { SettingsHeader } from '../settings/SettingsHeader';
@@ -70,7 +70,7 @@ export function UsageScreen({ onBack, initialDays = 30 }: { onBack: () => void; 
     } else if (!report) {
         body = <Loading label={t('usage.loading')} />;
     } else if (answers === 0) {
-        body = <EmptyState title={t('usage.empty', { n: days })} />;
+        body = <EmptyState icon={ChartColumn} title={t('mobileApp.usage.emptyTitle', { n: days })} message={t('mobileApp.usage.emptyHint')} />;
     } else {
         body = (
             <Stack gap="lg">

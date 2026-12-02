@@ -118,18 +118,20 @@ export function SavedRows({ report, card }: { report: UsageReport; card: RateCar
     const t = useT();
     const local = report.totals.local;
     const saved = localSavings(local, card);
+    const unknownReuse = local.tokens_reuse_unknown > 0;
     const rows = [
         ['usage.saved.new', saved.fresh, card.input],
         ['usage.saved.reused', saved.reused, card.cached],
         ['usage.saved.written', saved.written, card.output],
     ] as const;
+    const shown = rows.filter(([key]) => !(unknownReuse && key === 'usage.saved.reused'));
     return (
         <Stack gap="sm" testID="usage-saved-rows">
-            {rows.map(([key, tokens, price]) => (
+            {shown.map(([key, tokens, price]) => (
                 <KeyValue key={key} label={t(key)} value={`${formatTokens(tokens)} × ${perMillion(price)} = ${formatUsd((tokens * price) / 1e6)}`} />
             ))}
             <KeyValue label={t('usage.saved.total')} value={formatUsd(saved.usd)} testID="usage-saved-total" />
-            {local.tokens_reuse_unknown > 0 ? <Text role="caption" tone="muted">{t('usage.saved.reuseUnknown')}</Text> : null}
+            {unknownReuse ? <Text role="caption" tone="muted" testID="usage-reuse-unknown">{t('usage.saved.reuseUnknown')}</Text> : null}
             {local.uncounted > 0 ? <Text role="caption" tone="muted">{t.plural('usage.saved.uncounted', local.uncounted)}</Text> : null}
         </Stack>
     );
