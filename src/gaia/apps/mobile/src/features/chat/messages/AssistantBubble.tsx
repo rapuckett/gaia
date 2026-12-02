@@ -33,6 +33,7 @@ import { MoodEyes } from '../eyes/Eyes';
 import { replyIsFresh, useReplyDone } from '../eyes/replyDone';
 import { AnswerComparison } from '../compare/AnswerComparison';
 import { useAnswerComparison } from '../compare/useAnswerComparison';
+import { withoutSpokenTags } from './spokenLead';
 import { useMessageActions, type MessageContext } from './useMessageActions';
 
 export interface AssistantBubbleProps {
@@ -57,7 +58,7 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
     const t = useT();
     const cutOff = streaming ? null : splitCutOff(message.content);
     const cancelled = message.content.trim() === SERVER_CANCELLED_TEXT;
-    const text = cancelled ? '' : cutOff ? cutOff.body : message.content;
+    const text = cancelled ? '' : withoutSpokenTags(cutOff ? cutOff.body : message.content);
     const activity = useMemo(() => savedActivity(message), [message]);
     const cards = message.cards ?? cardsFromSteps(message.agentSteps);
     const spoken = useMemo(() => cleanToolCallContent(text, false), [text]);

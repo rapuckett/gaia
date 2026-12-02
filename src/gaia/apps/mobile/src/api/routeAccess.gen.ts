@@ -33,7 +33,7 @@ export const ROUTE_ACCESS: Readonly<Record<string, RouteAccessClass>> = {
     'DELETE /api/sessions/{session_id}/documents/{doc_id}': 'remote',
     'DELETE /api/sessions/{session_id}/messages/{message_id}': 'remote',
     'DELETE /api/sessions/{session_id}/messages/{message_id}/and-below': 'remote',
-    'DELETE /api/skills/{name}': 'remote',
+    'DELETE /api/skills/{name}': 'pc_or_device',
     'DELETE /api/skills/{name}/preferences': 'remote',
     'DELETE /api/usage': 'pc_or_device',
     'DELETE /v1/connections/{provider}': 'pc_or_device',

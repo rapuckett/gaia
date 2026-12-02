@@ -50,9 +50,7 @@ class GaiaTransportModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
-  private val vault: DeviceVault by lazy {
-    DeviceVault(File(context.noBackupFilesDir, VAULT_DIR), AesGcmCipher(KeystoreKey::get))
-  }
+  private val vault: DeviceVault by lazy { deviceVault(context) }
 
   private val relayDomain: String? by lazy { builtInRelayDomain(context) }
 
@@ -170,46 +168,14 @@ class GaiaTransportModule : Module() {
     }
   }
 
-  /** `route` is the kind of the paired PC's address the request goes to: home, tailnet or relay. */
-  private class Authorized(val url: HttpUrl, val headers: Headers, val pin: ByteArray, val route: String)
-
   /** The request to the paired PC with its device token, or null once the promise is rejected. */
-  private fun authorized(pcId: String, url: String, headers: Map<String, String>, promise: Promise): Authorized? {
-    val secret = try {
-      vault.load(pcId)
+  private fun authorized(pcId: String, url: String, headers: Map<String, String>, promise: Promise): Authorized? =
+    try {
+      authorize(vault, pcId, url, headers)
     } catch (e: TransportException) {
       promise.reject(e)
-      return null
+      null
     }
-    if (secret == null) {
-      promise.reject(transportError("not_paired", "This phone isn't paired with that PC. Pair it again from the PC."))
-      return null
-    }
-    val target = url.toHttpUrlOrNull()
-    val route = target?.let { secret.origins.firstOrNull { origin -> sameOrigin(it, origin.origin) } }
-    if (target == null || route == null) {
-      promise.reject(transportError("origin_mismatch", "That address isn't the paired PC's, so the request wasn't sent."))
-      return null
-    }
-    val pin = pinBytes(secret.pin)
-    if (pin == null) {
-      promise.reject(transportError("keychain", "The paired PC's saved pin is damaged. Pair the phone again."))
-      return null
-    }
-    if (!isDeviceToken(secret.token)) {
-      promise.reject(transportError("keychain", "The paired PC's saved token is damaged. Pair the phone again."))
-      return null
-    }
-    val sent = try {
-      requestHeaders(
-        headers.filterKeys { it.lowercase(Locale.ROOT) != "authorization" } + ("Authorization" to "Bearer ${secret.token}"),
-      ).build()
-    } catch (e: TransportException) {
-      promise.reject(e)
-      return null
-    }
-    return Authorized(target, sent, pin, route.kind)
-  }
 
   private fun send(
     id: String, pinned: PinnedRequest, outgoing: Outgoing, upload: UploadBody?, promise: Promise,
@@ -225,6 +191,33 @@ class GaiaTransportModule : Module() {
       }
     }
   }
+}
+
+/** The vault every module of this package reads paired PCs from. */
+internal fun deviceVault(context: Context) =
+  DeviceVault(File(context.noBackupFilesDir, VAULT_DIR), AesGcmCipher(KeystoreKey::get))
+
+/** `route` is the kind of the paired PC's address the request goes to: home, tailnet or relay. */
+internal class Authorized(val url: HttpUrl, val headers: Headers, val pin: ByteArray, val route: String)
+
+/** `url` on the paired PC with `headers` and the device token as a bearer; JavaScript's own Authorization is dropped. */
+internal fun authorize(vault: DeviceVault, pcId: String, url: String, headers: Map<String, String>): Authorized {
+  val secret = vault.load(pcId)
+    ?: throw transportError("not_paired", "This phone isn't paired with that PC. Pair it again from the PC.")
+  val target = url.toHttpUrlOrNull()
+  val route = target?.let { secret.origins.firstOrNull { origin -> sameOrigin(it, origin.origin) } }
+  if (target == null || route == null) {
+    throw transportError("origin_mismatch", "That address isn't the paired PC's, so the request wasn't sent.")
+  }
+  val pin = pinBytes(secret.pin)
+    ?: throw transportError("keychain", "The paired PC's saved pin is damaged. Pair the phone again.")
+  if (!isDeviceToken(secret.token)) {
+    throw transportError("keychain", "The paired PC's saved token is damaged. Pair the phone again.")
+  }
+  val sent = requestHeaders(
+    headers.filterKeys { it.lowercase(Locale.ROOT) != "authorization" } + ("Authorization" to "Bearer ${secret.token}"),
+  ).build()
+  return Authorized(target, sent, pin, route.kind)
 }
 
 private fun describe(head: ResponseHead): Map<String, Any?> = mapOf("status" to head.status, "headers" to head.headers)

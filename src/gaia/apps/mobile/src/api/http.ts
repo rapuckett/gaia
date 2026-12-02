@@ -139,6 +139,9 @@ import type {
     ImageSettings,
     RunModesView,
     SpeechSettings,
+    VoiceModelDownloaded,
+    VoiceSettings,
+    VoiceStatus,
     SpendingReport,
     ChatSpending,
     UsageReport,
@@ -888,7 +891,7 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
         },
 
         sendMessage(sessionId, message, options) {
-            const body = { session_id: sessionId, message, stream: true };
+            const body = { session_id: sessionId, message, stream: true, ...(options?.replyStyle ? { reply_style: options.replyStyle } : {}) };
             return streamTurn('POST', ENDPOINTS.chatSend, body, 'send', SEND_HEADER_TIMEOUT_MS, options?.signal);
         },
 
@@ -1263,6 +1266,22 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         getSpeechModel(options) {
             return getJson<SpeechModel>(ENDPOINTS.speechModel, options?.signal);
+        },
+
+        getVoiceStatus(lang, options) {
+            return getJson<VoiceStatus>(`${ENDPOINTS.voiceStatus}?lang=${encodeURIComponent(lang)}`, options?.signal);
+        },
+
+        getVoiceSettings(options) {
+            return getJson<VoiceSettings>(ENDPOINTS.voiceSettings, options?.signal);
+        },
+
+        updateVoiceSettings(change, options) {
+            return putJson<VoiceSettings>(ENDPOINTS.voiceSettings, change, options?.signal);
+        },
+
+        downloadVoiceModel(model, options) {
+            return postJson<VoiceModelDownloaded>(ENDPOINTS.voiceModelsDownload, { model }, options?.signal);
         },
 
         async speak(text, voice, options): Promise<PcAudioBytes> {

@@ -46,6 +46,7 @@ describe('changeText', () => {
         ['folderRemoved', { folder: 'taxes' }, 'Took the folder taxes from a chat'],
         ['agentProgramDownloaded', { program: 'gaiacpp' }, 'Downloaded the agent program gaiacpp'],
         ['agentProgramSwitched', { program: 'gaiacpp' }, 'Switched the agent program to gaiacpp'],
+        ['skillRemoved', { name: 'notes' }, 'Removed the skill notes'],
         ['usageCleared', {}, 'Cleared the usage history'],
         ['featuresChanged', {}, 'Changed which features run'],
         ['goalRetried', {}, 'Retried a goal'],
