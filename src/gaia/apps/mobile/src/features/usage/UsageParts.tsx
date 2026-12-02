@@ -13,6 +13,7 @@ import { formatTokens, formatUsd, localSavings } from '@webui/utils/usage.core';
 import { useT } from '@/i18n/useT';
 import { Badge, Card, IconButton, Row, Sheet, Stack, Text } from '@/ui';
 import { Info } from '@/ui/icons';
+import { useSurfaceStyle } from '@/ui/layout/Surface';
 
 import { answerTotal, floorMark, modelCost, modelSaved, percent, perMillion, tokenTotals } from './usageView';
 
@@ -45,15 +46,14 @@ export function Panel({ title, tip, legend, children, testID }: { title: string;
 }
 
 function Tile({ label, value, sub, success, testID }: { label: string; value: string; sub?: string; success?: boolean; testID: string }) {
+    const card = useSurfaceStyle({ tone: 'card', radius: 'lg', padding: 'md', border: true });
     return (
-        <View style={{ flex: 1 }}>
-            <Card padding="md" testID={testID}>
-                <Stack gap="xs">
-                    <Text role="caption" tone="muted">{label}</Text>
-                    <Text role="title" weight="semibold" tone={success ? 'success' : undefined} dir="ltr" numberOfLines={1}>{value}</Text>
-                    {sub ? <Text role="caption" tone="muted">{sub}</Text> : null}
-                </Stack>
-            </Card>
+        <View style={[{ flex: 1 }, card]} testID={testID}>
+            <Stack gap="xs">
+                <Text role="caption" tone="muted">{label}</Text>
+                <Text role="title" weight="semibold" tone={success ? 'success' : undefined} dir="ltr" numberOfLines={1}>{value}</Text>
+                {sub ? <Text role="caption" tone="muted">{sub}</Text> : null}
+            </Stack>
         </View>
     );
 }
