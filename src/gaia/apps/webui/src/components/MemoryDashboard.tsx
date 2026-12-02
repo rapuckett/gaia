@@ -767,7 +767,7 @@ export function MemoryDashboard() {
             content: entry.content,
             category: entry.category,
             domain: entry.domain || '',
-            context: entry.context,
+            context: entry.context ?? '',
             entity: entry.entity || '',
             sensitive: entry.sensitive,
             due_at: entry.due_at || '',
@@ -1762,7 +1762,7 @@ export function MemoryDashboard() {
                                                                 </div>
                                                             </td>
                                                             <td>
-                                                                <span className="mem-date-cell"><Code value={entry.context} keys={CONTEXT_KEYS} /></span>
+                                                                <span className="mem-date-cell"><Code value={entry.context ?? ''} keys={CONTEXT_KEYS} /></span>
                                                             </td>
                                                             <td>
                                                                 {entry.entity ? (
