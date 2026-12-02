@@ -106,13 +106,29 @@ const audit = async (page: Page): Promise<string[]> => {
     // A state that just landed (a fetch resolving) is mid-transition, and an inherited
     // colour starts a second one on the child; audit where they all end.
     await page.evaluate(async () => {
-        for (let round = 0; round < 10; round++) {
-            const moving = document.getAnimations().filter((a) => a instanceof CSSTransition);
-            if (!moving.length) return;
-            await Promise.all(moving.map((a) => a.finished.catch(() => undefined)));
+        const describe = (a: CSSTransition) => {
+            const el = (a.effect as KeyframeEffect | null)?.target;
+            const timing = a.effect?.getComputedTiming();
+            const where = el ? `<${el.tagName.toLowerCase()} class="${String(el.className).slice(0, 40)}">` : 'no element';
+            return `${where} ${a.transitionProperty} duration ${timing?.duration}ms delay ${timing?.delay}ms ${a.playState} at ${a.currentTime}ms`;
+        };
+        // One in a closed <details> stays listed as finished forever in Chromium, and the audit skips what isn't rendered.
+        const moving = () => document.getAnimations().filter((a): a is CSSTransition =>
+            a instanceof CSSTransition && !!(a.effect as KeyframeEffect | null)?.target?.checkVisibility());
+        const remaining = (a: CSSTransition) => Math.max(0, Number(a.effect?.getComputedTiming().endTime) - Number(a.currentTime ?? 0)) || 0;
+        // Polled, not awaited: a transition cancelled after it was listed hands out a `finished` that never settles.
+        const deadlines = new Map<Animation, number>();
+        const start = performance.now();
+        for (;;) {
+            const now = performance.now();
+            const current = moving();
+            if (!current.length) return;
+            for (const a of current) if (!deadlines.has(a)) deadlines.set(a, now + remaining(a) + 3000);
+            const stuck = current.filter((a) => now > deadlines.get(a)!);
+            if (stuck.length) throw new Error(`audit: CSS transitions never finished: ${stuck.map(describe).join('; ')}`);
+            if (now - start > 10_000) throw new Error(`audit: CSS transitions still starting after 10 s: ${current.map(describe).join('; ')}`);
             await new Promise((done) => requestAnimationFrame(done));
         }
-        throw new Error('audit: CSS transitions still starting after 10 rounds');
     });
     return page.evaluate(() => {
         const problems: string[] = [];
