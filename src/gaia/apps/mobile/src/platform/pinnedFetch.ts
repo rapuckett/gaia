@@ -146,3 +146,8 @@ export async function pinnedFetch(pcId: string, url: string, init: FetchRequestI
         },
     };
 }
+
+/** Tells the onNetworkFailure handler about a network-level failure that didn't come through a pinned request (the voice socket). */
+export function notifyNetworkFailure(): void {
+    networkFailure?.();
+}
