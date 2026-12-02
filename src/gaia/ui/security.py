@@ -641,6 +641,7 @@ class ApiTokenMiddleware:
         if kind == "websocket":
             # Refused before accept: the client sees a 403 handshake answer.
             async def refuse(status: int, detail: str, **_: Any) -> None:
+                del status, detail  # a websocket refusal carries only the close code
                 await send({"type": "websocket.close", "code": 1008})
 
         else:
