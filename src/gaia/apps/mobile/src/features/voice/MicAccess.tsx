@@ -53,7 +53,7 @@ export function MicExplainer({ onContinue, onNotNow, busy, os = osOf() }: { onCo
 }
 
 /** In place of the voice error card and the dictation start when the permission is off for good; Settings is the only way out. */
-export function MicDeniedCard({ onOpenSettings, os = osOf() }: { onOpenSettings: () => void; os?: Os }) {
+export function MicDeniedCard({ onOpenSettings, onNotNow, os = osOf() }: { onOpenSettings: () => void; onNotNow: () => void; os?: Os }) {
     const t = useT();
     return (
         <Stack gap="lg" padding="xl" align="center" width="100%" testID="mic-denied">
@@ -65,6 +65,7 @@ export function MicDeniedCard({ onOpenSettings, os = osOf() }: { onOpenSettings:
                 {t(os === 'android' ? 'mobileApp.mic.deniedAndroid' : 'mobileApp.mic.deniedIos')}
             </Text>
             <Button variant="primary" label={t('mobileApp.localNetwork.openSettings')} onPress={onOpenSettings} full testID="mic-settings" />
+            <Button variant="secondary" label={t('setup.again.notNow')} onPress={onNotNow} full testID="mic-denied-not-now" />
         </Stack>
     );
 }

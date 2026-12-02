@@ -25,8 +25,8 @@ function Card({ children }: { children: React.ReactNode }) {
 }
 
 /** The real hook on a permission that was refused once and may still be asked: a tap shows the explainer again. */
-function Live({ status }: { status: MicStatus }) {
-    const mic = useMicAccess({ permission: fake(status) });
+function Live({ status, os }: { status: MicStatus; os: 'ios' | 'android' }) {
+    const mic = useMicAccess({ permission: fake(status), os });
     useEffect(() => {
         void mic.ask();
         // Once, as a tap would.
@@ -41,10 +41,10 @@ export function MicSceneView({ scene }: { scene: MicScene }) {
         <UIProvider>
             {scene === 'explainer-ios' ? <MicExplainer os="ios" onContinue={none} onNotNow={none} /> : null}
             {scene === 'explainer-android' ? <MicExplainer os="android" onContinue={none} onNotNow={none} /> : null}
-            {scene === 'denied-ios' ? <Card><MicDeniedCard os="ios" onOpenSettings={none} /></Card> : null}
-            {scene === 'denied-android' ? <Card><MicDeniedCard os="android" onOpenSettings={none} /></Card> : null}
-            {scene === 'can-ask-again-android' ? <Live status="denied" /> : null}
-            {scene === 'blocked-live' ? <Live status="blocked" /> : null}
+            {scene === 'denied-ios' ? <Card><MicDeniedCard os="ios" onOpenSettings={none} onNotNow={none} /></Card> : null}
+            {scene === 'denied-android' ? <Card><MicDeniedCard os="android" onOpenSettings={none} onNotNow={none} /></Card> : null}
+            {scene === 'can-ask-again-android' ? <Live status="denied" os="android" /> : null}
+            {scene === 'blocked-live' ? <Live status="blocked" os="ios" /> : null}
         </UIProvider>
     );
 }

@@ -7,8 +7,8 @@ import { AppState } from 'react-native';
 import { MicDeniedCard, MicExplainer } from './MicAccess';
 import { micPermission as defaultPermission, type MicPermission, type MicStatus } from './micPermission';
 
-/** `granted`: go on. `dismissed`: the person chose Not now. `denied`: the system prompt was refused but can be asked again. `blocked`: only Settings can turn it on. */
-export type MicOutcome = 'granted' | 'dismissed' | 'denied' | 'blocked';
+/** `granted`: go on. `dismissed`: the person chose Not now, on the explainer or the denied card. `denied`: the system prompt was refused but can be asked again. */
+export type MicOutcome = 'granted' | 'dismissed' | 'denied';
 
 type Shown = 'explainer' | 'blocked' | null;
 
@@ -17,16 +17,14 @@ export interface MicAccess {
     ask(): Promise<MicOutcome>;
     /** The explainer or the denied card to render in place of the screen, or null. */
     element: ReactNode;
-    /** Takes the denied card down. */
-    dismiss(): void;
 }
 
 /**
  * The microphone gate for the composer's Dictate button and voice mode. Undetermined, or denied while Android can
- * still ask, shows the explainer and then the system prompt; blocked shows the denied card. After a trip to Settings
+ * still ask, shows the explainer and then the system prompt; blocked shows the denied card, which ends in `granted` (back from Settings) or `dismissed`. After a trip to Settings
  * the permission is checked once on return, and `onGranted` runs if it is on now.
  */
-export function useMicAccess({ onGranted, permission = defaultPermission }: { onGranted?: () => void; permission?: MicPermission } = {}): MicAccess {
+export function useMicAccess({ onGranted, permission = defaultPermission, os }: { onGranted?: () => void; permission?: MicPermission; os?: 'ios' | 'android' } = {}): MicAccess {
     const [shown, setShown] = useState<Shown>(null);
     const [busy, setBusy] = useState(false);
     const pending = useRef<{ resolve: (o: MicOutcome) => void; reject: (e: unknown) => void } | null>(null);
@@ -41,14 +39,14 @@ export function useMicAccess({ onGranted, permission = defaultPermission }: { on
     }, []);
 
     const afterStatus = useCallback(
-        (status: MicStatus): MicOutcome => {
+        (status: MicStatus): MicOutcome | null => {
+            if (status === 'blocked') {
+                setShown('blocked');
+                return null;
+            }
             if (status === 'granted') {
                 setShown(null);
                 return 'granted';
-            }
-            if (status === 'blocked') {
-                setShown('blocked');
-                return 'blocked';
             }
             setShown(null);
             return 'denied';
@@ -59,18 +57,19 @@ export function useMicAccess({ onGranted, permission = defaultPermission }: { on
     const ask = useCallback(async (): Promise<MicOutcome> => {
         const status = await permission.get();
         if (status === 'granted') return 'granted';
-        if (status === 'blocked') return afterStatus(status);
         settle('dismissed');
-        setShown('explainer');
+        if (status === 'blocked') setShown('blocked');
+        else setShown('explainer');
         return new Promise<MicOutcome>((resolve, reject) => {
             pending.current = { resolve, reject };
         });
-    }, [permission, afterStatus, settle]);
+    }, [permission, settle]);
 
     const onContinue = useCallback(async () => {
         setBusy(true);
         try {
-            settle(afterStatus(await permission.request()));
+            const outcome = afterStatus(await permission.request());
+            if (outcome) settle(outcome);
         } catch (e) {
             setShown(null);
             pending.current?.reject(e);
@@ -81,6 +80,11 @@ export function useMicAccess({ onGranted, permission = defaultPermission }: { on
     }, [permission, afterStatus, settle]);
 
     const onNotNow = useCallback(() => {
+        setShown(null);
+        settle('dismissed');
+    }, [settle]);
+
+    const closeCard = useCallback(() => {
         setShown(null);
         settle('dismissed');
     }, [settle]);
@@ -105,19 +109,20 @@ export function useMicAccess({ onGranted, permission = defaultPermission }: { on
                 .then((status) => {
                     if (status !== 'granted') return;
                     setShown(null);
+                    settle('granted');
                     granted.current?.();
                 })
                 .catch((e: unknown) => console.error("Couldn't check the microphone permission", e));
         });
         return () => sub.remove();
-    }, [shown, permission]);
+    }, [shown, permission, settle]);
 
     const element =
         shown === 'explainer' ? (
-            <MicExplainer onContinue={() => void onContinue()} onNotNow={onNotNow} busy={busy} />
+            <MicExplainer os={os} onContinue={() => void onContinue()} onNotNow={onNotNow} busy={busy} />
         ) : shown === 'blocked' ? (
-            <MicDeniedCard onOpenSettings={openSettings} />
+            <MicDeniedCard os={os} onOpenSettings={openSettings} onNotNow={closeCard} />
         ) : null;
 
-    return { ask, element, dismiss: () => setShown(null) };
+    return { ask, element };
 }
