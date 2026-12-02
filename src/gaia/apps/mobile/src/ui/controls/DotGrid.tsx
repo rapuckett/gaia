@@ -4,6 +4,7 @@
 import { type ComponentRef, forwardRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Defs, Mask, Pattern, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { a11yVisibility } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 
 // The desktop's new-chat backdrop at rest (webui npuTiles.ts): 2 px dots on a 30 px pitch.
@@ -13,6 +14,7 @@ const DOT = 2;
 const DIMMED = 0.3;
 const FULL_AT = 1.5;
 const EXTRA_Y = 10;
+const HIDDEN = a11yVisibility({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' });
 
 export type DotGridHandle = ComponentRef<typeof View>;
 
@@ -41,10 +43,9 @@ export const DotGrid = forwardRef<DotGridHandle, DotGridProps>(function DotGrid(
             style={StyleSheet.absoluteFill}
             pointerEvents="none"
             onLayout={onLayout}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
+            {...HIDDEN}
         >
-            <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} {...HIDDEN}>
                 <Defs>
                     <Pattern id="dot-grid" width={PITCH} height={PITCH} patternUnits="userSpaceOnUse">
                         <Rect x={mid} y={mid} width={DOT} height={DOT} fill={colors.textPrimary} fillOpacity={scheme === 'dark' ? 0.17 : 0.14} />
