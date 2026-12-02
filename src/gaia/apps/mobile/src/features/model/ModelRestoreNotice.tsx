@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 
 import { keepTogether } from '@webui/i18n/registry';
+import { restoreFailedText } from '@webui/utils/restoreNotice';
 
 import { useActiveModel } from '@/data';
 import { openSettings } from '@/features/settings/openSettings';
@@ -14,6 +15,8 @@ import { Notice } from '@/ui';
 const RESTORED_NOTICE_MS = 6000;
 const RECHECK_MS = 5000;
 const RECHECKS = 24;
+/** Warnings the person dismissed this launch; a re-read of the same failure must not bring one back. */
+const dismissedThisLaunch = new Set<string>();
 
 /** What the PC said (`holdOk` keeps the success notice up, for the dev gallery's scene). about putting the saved model back: news for a moment when it worked, a way to pick another when it did not. */
 export function ModelRestoreNotice({ onPick = () => openSettings('model'), holdOk = false }: { onPick?: () => void; holdOk?: boolean }) {
@@ -28,7 +31,7 @@ export function ModelRestoreNotice({ onPick = () => openSettings('model'), holdO
     // The PC's own sentence stays off ours: it goes on the detail line.
     const failed = restore?.status === 'failed';
     const sentence = failed ? t('mobileApp.model.restoreFailed') : ok && name ? t('mobileApp.model.restored', { name: keepTogether(name) }) : message;
-    const detail = failed ? message : undefined;
+    const detail = failed && message ? restoreFailedText(t, { message, model: restore?.model, reason: restore?.reason, reasonCode: restore?.reason_code }) : undefined;
     const recheck = restore?.status === 'pending' || (restore?.status === 'failed' && !!restore.retry);
     const { refetch } = active;
 
@@ -47,14 +50,18 @@ export function ModelRestoreNotice({ onPick = () => openSettings('model'), holdO
         return () => clearTimeout(timer);
     }, [ok, message, holdOk]);
 
-    if (!message || dismissed === message) return null;
+    const dismiss = () => {
+        dismissedThisLaunch.add(message ?? '');
+        setDismissed(message);
+    };
+    if (!message || dismissed === message || dismissedThisLaunch.has(message)) return null;
     return (
         <Notice
             tone={ok ? 'info' : 'warning'}
             message={sentence ?? message}
             detail={detail ?? undefined}
-            action={ok ? undefined : { label: t('startup.pickModel'), onPress: () => { setDismissed(message); onPick(); } }}
-            onDismiss={() => setDismissed(message)}
+            action={ok ? undefined : { label: t('startup.pickModel'), onPress: () => { dismiss(); onPick(); } }}
+            onDismiss={dismiss}
             dismissLabel={t('banner.dismiss')}
             role="status"
             testID="model-restore-notice"

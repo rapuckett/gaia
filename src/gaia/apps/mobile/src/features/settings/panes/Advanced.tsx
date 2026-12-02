@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 
 import { isolate } from '@webui/i18n/registry';
 import type { SystemStatus } from '@webui/types';
+import { shortModelName } from '@webui/utils/modelList.core';
 
 import { useModelActions, useQueryFailure, useSystemStatus } from '@/data';
 import { technicalDetail, useT } from '@/i18n/useT';
@@ -137,14 +138,16 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
                 {setupNeeded ? <SetUpLocalButton /> : null}
                 <StatusRow
                     label={t('settings.section.model')}
-                    value={status.model_loaded ? <Ltr>{status.model_loaded}</Ltr> : t.bare('settings.advanced.noneLoaded')}
-                    ok={!!status.model_loaded && (cloud || status.expected_model_loaded !== false)}
+                    value={cloud && modelName ? <Ltr>{shortModelName(modelName)}</Ltr> : status.model_loaded ? <Ltr>{status.model_loaded}</Ltr> : t.bare('settings.advanced.noneLoaded')}
+                    ok={cloud ? !!modelName : !!status.model_loaded && status.expected_model_loaded !== false}
                     hint={
-                        !status.model_loaded
-                            ? t('settings.advanced.loadsFirst')
-                            : !cloud && status.expected_model_loaded === false
-                              ? t('settings.advanced.expected', { name: isolate(name, 'ltr') })
-                              : undefined
+                        cloud
+                            ? undefined
+                            : !status.model_loaded
+                              ? t(status.lemonade_running ? 'settings.advanced.loadsFirst' : 'settings.advanced.loadsWhenBack')
+                              : status.expected_model_loaded === false
+                                ? t('settings.advanced.expected', { name: isolate(name, 'ltr') })
+                                : undefined
                     }
                 />
                 <StatusRow

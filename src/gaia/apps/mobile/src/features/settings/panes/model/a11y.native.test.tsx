@@ -59,7 +59,7 @@ describeNative('AgentChoice accessibility', () => {
         expect(walk().some((n) => n.props.accessibilityRole === 'radiogroup')).toBe(true);
         const download = list.find((t) => t.testID === 'agent-choice-download');
         expect(download?.role).toBe('button');
-        expect(download?.name).toMatch(/gaiacpp/);
+        expect(download?.name).toMatch(/Fast and light/);
         // The Download button sits beside the radio, not inside it, so a screen reader can reach both.
         const row = walk().find((n) => n.props.testID === 'agent-choice-gaiacpp')!;
         expect(JSON.stringify(row)).not.toContain('agent-choice-download');

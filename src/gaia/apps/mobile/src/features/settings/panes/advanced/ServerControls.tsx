@@ -4,17 +4,16 @@
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
-import { isolate } from '@webui/i18n/registry';
 import { middleTruncate } from '@webui/utils/format';
 
-import { useMcpStatus, useSettings, useUpdateSettings } from '@/data';
+import { useSettings } from '@/data';
 import { technicalDetail, useT } from '@/i18n/useT';
-import { Badge, Card, Disclosure, Ltr, Notice, Row, Spinner, Stack, Switch, Text } from '@/ui';
+import { Card, Disclosure, Ltr, Notice, Spinner, Stack, Text } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { SettingsAnchor } from '../../targets';
 import { CustomModel } from './CustomModel';
-import { ActionError, RawDetails } from './errors';
+import { RawDetails } from './errors';
 import { LemonadeTarget } from './LemonadeTarget';
 import { ModelServerPanel } from './ModelServerPanel';
 
@@ -41,14 +40,12 @@ function SettingCard({ title, hint, open, onToggle, trailing, testID, children }
     );
 }
 
-/** The model server's address, backend and choice, the custom model ID, dynamic tools and MCP status. */
+/** The model server's address, backend and choice, and the custom model ID. */
 export function ServerControlsSlot() {
     return (
         <>
             <ModelServerCard />
             <CustomModelCard />
-            <DynamicToolsCard />
-            <McpCard />
         </>
     );
 }
@@ -105,66 +102,5 @@ function CustomModelCard() {
                 )}
             </SettingCard>
         </SettingsAnchor>
-    );
-}
-
-function DynamicToolsCard() {
-    const t = useT();
-    const [open, setOpen] = useState(false);
-    const settings = useSettings();
-    const update = useUpdateSettings();
-    const data = settings.data;
-    const locked = data?.dynamic_tools_locked ?? false;
-    // The flip shows at once; a failure puts the saved value back.
-    const on = update.isPending && update.variables?.dynamic_tools !== undefined ? update.variables.dynamic_tools : (data?.dynamic_tools ?? false);
-    return (
-        <SettingCard title={t('settings.advanced.dynamicTitle')} open={open} onToggle={() => setOpen((v) => !v)} testID="advanced-dynamic">
-            <Stack gap="sm">
-                <Text role="caption" tone="muted">{t('settings.advanced.dynamicDesc')}</Text>
-                <Switch
-                    value={on}
-                    label={t('mobileApp.settings.advanced.dynamicEnable')}
-                    disabled={!data || update.isPending || locked}
-                    onValueChange={(next) => update.mutate({ dynamic_tools: next })}
-                    testID="advanced-dynamic-switch"
-                />
-                {locked ? <Text role="caption" tone="muted">{t('settings.advanced.dynamicLocked')}</Text> : null}
-                {update.isError ? <ActionError error={update.error} title={t('settings.advanced.saveFailed')} /> : null}
-            </Stack>
-        </SettingCard>
-    );
-}
-
-function McpCard() {
-    const t = useT();
-    const status = useMcpStatus();
-    const [picked, setPicked] = useState<boolean | null>(null);
-    const servers = status.data?.servers ?? [];
-    if (servers.length === 0) return null;
-    const open = picked ?? servers.some((s) => !s.connected);
-    return (
-        <SettingCard
-            title={t('settings.advanced.mcp')}
-            trailing={<Badge shape="pill" label={String(servers.length)} />}
-            open={open}
-            onToggle={() => setPicked(!open)}
-            testID="advanced-mcp"
-        >
-            <Stack gap="md">
-                {servers.map((s) => (
-                    <Stack key={s.name} gap="xs">
-                        <Row gap="md">
-                            <Stack flex={1}>
-                                <Text role="label" tone="secondary"><Ltr>{s.name}</Ltr></Text>
-                            </Stack>
-                            <Text role="label" weight="medium" tone={s.connected ? 'success' : 'warning'}>
-                                {s.connected ? t.plural('settings.advanced.tools', s.tool_count, { n: isolate(String(s.tool_count), 'ltr') }) : t.bare('settings.custom.failed')}
-                            </Text>
-                        </Row>
-                        {!s.connected && s.error ? <RawDetails text={s.error} /> : null}
-                    </Stack>
-                ))}
-            </Stack>
-        </SettingCard>
     );
 }

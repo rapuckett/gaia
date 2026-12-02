@@ -20,6 +20,10 @@ export interface SwitchProps {
     disabled?: boolean;
     /** Put the description under the title-and-switch row, full width. */
     descriptionBelow?: boolean;
+    /** Read by screen readers after the label; for a switch that can't be changed here, why. */
+    accessibilityHint?: string;
+    /** With `disabled`: dims only the switch, so its title and description stay readable. */
+    dimSwitchOnly?: boolean;
     testID?: string;
 }
 
@@ -30,7 +34,7 @@ const INSET = (TRACK_H - KNOB) / 2;
 const TRAVEL = TRACK_W - KNOB - INSET * 2;
 
 // The whole row is the touch target; the knob slides toward the end edge when on.
-export function Switch({ value, onValueChange, label, description, disabled, descriptionBelow, testID }: SwitchProps) {
+export function Switch({ value, onValueChange, label, description, disabled, descriptionBelow, accessibilityHint, dimSwitchOnly, testID }: SwitchProps) {
     const { colors, radius, space } = useTheme();
     const rtl = useDirection() === 'rtl';
     const restSide = physicalAlign(rtl);
@@ -51,6 +55,8 @@ export function Switch({ value, onValueChange, label, description, disabled, des
         <Pressable
             onPress={() => onValueChange(!value)}
             disabled={disabled}
+            dimmed={dimSwitchOnly ? false : disabled}
+            accessibilityHint={accessibilityHint}
             accessibilityRole="switch"
             accessibilityLabel={description ? `${label}. ${description}` : label}
             aria-checked={value}
@@ -73,6 +79,7 @@ export function Switch({ value, onValueChange, label, description, disabled, des
                         height: TRACK_H,
                         borderRadius: radius.full,
                         backgroundColor: value ? colors.accentSolid : colors.border,
+                        opacity: dimSwitchOnly && disabled ? 0.45 : 1,
                     }}
                 >
                     <Animated.View

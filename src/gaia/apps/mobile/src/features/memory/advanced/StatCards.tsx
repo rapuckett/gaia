@@ -36,9 +36,11 @@ function Tile({ value, label, sub, testID }: { value: string; label: string; sub
             <Text role="label" weight="medium" tone="secondary">
                 {label}
             </Text>
-            <Text role="caption" tone="muted">
-                {sub}
-            </Text>
+            {sub ? (
+                <Text role="caption" tone="muted">
+                    {sub}
+                </Text>
+            ) : null}
         </View>
     );
 }
@@ -61,8 +63,12 @@ export function StatCards({ stats, activity }: { stats: MemoryStats; activity: A
               : t('mem.stat.noEntries');
     const sessionsSub =
         formatDateRange(conversations.first_session, conversations.last_session, dateLocale(t)) ||
-        t('mem.stat.totalTurns', { n: isolate(String(conversations.total_turns), 'ltr') });
-    const hasCalls = tools.total_calls > 0;
+        (conversations.total_turns != null ? t('mem.stat.totalTurns', { n: isolate(String(conversations.total_turns), 'ltr') }) : '');
+    // gaiacpp doesn't track some figures: they read as a dash, never as a 0 that means "none".
+    const dash = (n: number | null | undefined) => (n != null ? String(n) : '\u2014');
+    const totalCalls = tools.total_calls ?? 0;
+    const totalRetrievals = knowledge.total_retrievals ?? 0;
+    const hasRate = tools.overall_success_rate != null && totalCalls > 0;
 
     return (
         <Stack gap="sm">
@@ -70,26 +76,28 @@ export function StatCards({ stats, activity }: { stats: MemoryStats; activity: A
                 <Tile testID="memory-stat-stored" value={String(knowledge.total)} label={t('mem.stat.stored')} sub={stored} />
                 <Tile
                     testID="memory-stat-retrieved"
-                    value={String(knowledge.total_retrievals)}
+                    value={dash(knowledge.total_retrievals)}
                     label={t('mem.stat.retrieved')}
                     sub={
-                        knowledge.total && knowledge.total_retrievals
-                            ? t('mem.stat.avgRecall', { n: (knowledge.total_retrievals / knowledge.total).toFixed(1) })
-                            : t('mem.stat.noRecalls')
+                        knowledge.total_retrievals == null
+                            ? ''
+                            : knowledge.total && totalRetrievals
+                              ? t('mem.stat.avgRecall', { n: (totalRetrievals / knowledge.total).toFixed(1) })
+                              : t('mem.stat.noRecalls')
                     }
                 />
-                <Tile testID="memory-stat-sessions" value={String(conversations.total_sessions)} label={t('mem.stat.sessions')} sub={sessionsSub} />
+                <Tile testID="memory-stat-sessions" value={dash(conversations.total_sessions)} label={t('mem.stat.sessions')} sub={sessionsSub} />
                 <Tile
                     testID="memory-stat-tools"
-                    value={String(tools.total_calls)}
+                    value={dash(tools.total_calls)}
                     label={t('mem.stat.toolCalls')}
-                    sub={t('mem.stat.toolsExclMemory', { n: tools.unique_tools })}
+                    sub={tools.unique_tools != null ? t('mem.stat.toolsExclMemory', { n: tools.unique_tools }) : ''}
                 />
                 <Tile
                     testID="memory-stat-success"
-                    value={hasCalls ? `${Math.round(tools.overall_success_rate * 100)}%` : '—'}
+                    value={hasRate ? `${Math.round((tools.overall_success_rate ?? 0) * 100)}%` : '—'}
                     label={t('mem.stat.successRate')}
-                    sub={hasCalls ? t('mem.stat.errors', { n: tools.total_errors }) : t('mem.stat.noToolCalls')}
+                    sub={tools.total_calls == null ? '' : totalCalls > 0 ? t('mem.stat.errors', { n: tools.total_errors ?? 0 }) : t('mem.stat.noToolCalls')}
                 />
             </Row>
             <Text role="caption" tone="muted">
