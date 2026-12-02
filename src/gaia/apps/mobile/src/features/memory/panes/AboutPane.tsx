@@ -3,9 +3,10 @@
 
 import { Fragment, useState } from 'react';
 
+import { ref } from '@webui/i18n/registry';
 import { ABOUT_GROUPS, ABOUT_PAGE_SIZE, oneLineQuote, type AboutYouItem } from '@webui/utils/memoryFormat.core';
 
-import { useAddMemory, useForgetMemory, useMemoryKnowledge } from '@/data';
+import { useAddMemory, useForgetMemory, useMemoryKnowledge, useMemoryStore } from '@/data';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { plainFailure, plainFailureText, useT } from '@/i18n/useT';
 import { Button, Divider, LoadingState, SectionHeader, Stack, Surface, Text } from '@/ui';
@@ -19,6 +20,7 @@ export function AboutPane({ notify, dismissNotice, memoryEnabled, onOpenAdvanced
     const [want, setWant] = useState(ABOUT_PAGE_SIZE);
     const [forgetting, setForgetting] = useState<string | null>(null);
     const list = useMemoryKnowledge(want);
+    const store = useMemoryStore().data;
     const forget = useForgetMemory();
     const restore = useAddMemory();
 
@@ -39,6 +41,11 @@ export function AboutPane({ notify, dismissNotice, memoryEnabled, onOpenAdvanced
         );
     }
 
+    // The Screen shows this pane only once it knows the store, so no answer yet reads as a full one.
+    const dueDates = store?.supports.due_dates ?? true;
+    const sources = store?.supports.sources ?? true;
+    const agentName = ref(store?.agent === 'gaiacpp' ? 'setup.agent.gaiacpp' : 'setup.agent.gaiapy');
+
     const undo = (item: AboutYouItem) =>
         restore.mutate(
             {
@@ -48,7 +55,8 @@ export function AboutPane({ notify, dismissNotice, memoryEnabled, onOpenAdvanced
                 context: item.context ?? undefined,
                 entity: item.entity ?? undefined,
                 sensitive: item.sensitive,
-                due_at: item.due_at ?? undefined,
+                // A store without due dates refuses one, even an empty one.
+                ...(dueDates && item.due_at ? { due_at: item.due_at } : {}),
             },
             {
                 onSuccess: () => dismissNotice(),
@@ -83,7 +91,12 @@ export function AboutPane({ notify, dismissNotice, memoryEnabled, onOpenAdvanced
             <Stack gap="md" paddingX="lg">
                 {heading}
                 <Text tone="secondary">{t('mem.about.intro')}</Text>
-                <AddMemory notify={notify} />
+                {!dueDates || !sources ? (
+                    <Text role="caption" tone="muted" testID="memory-about-limits">
+                        {[!dueDates ? t('mem.about.limit.dueDates', { name: agentName }) : '', !sources ? t('mem.about.limit.sources', { name: agentName }) : ''].filter(Boolean).join(' ')}
+                    </Text>
+                ) : null}
+                <AddMemory notify={notify} dueDates={dueDates} />
             </Stack>
             {list.isError && !items && isPcRefusal(list.error) ? (
                 <Stack paddingX="lg">
@@ -117,7 +130,7 @@ export function AboutPane({ notify, dismissNotice, memoryEnabled, onOpenAdvanced
                                 {group.rows.map((item, i) => (
                                     <Fragment key={item.id}>
                                         {i > 0 ? <Divider /> : null}
-                                        <MemoryRow item={item} forgetting={forgetting === item.id} onForget={onForget} notify={notify} />
+                                        <MemoryRow item={item} dueDates={dueDates} sources={sources} forgetting={forgetting === item.id} onForget={onForget} notify={notify} />
                                     </Fragment>
                                 ))}
                             </Surface>

@@ -26,6 +26,7 @@ import {
 } from '@/ui';
 
 import { ChipButton } from '../schedules/ChipButton';
+import { RemoveSkillSheet } from './RemoveSkillSheet';
 import { AddSkillsSheet, type SkillsAddSeed } from './AddSkillsSheet';
 import { SettingsGroup } from './SettingsGroup';
 import { SkillDescription } from './SkillDescription';
@@ -52,6 +53,7 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
     const [howOpen, setHowOpen] = useState(false);
     const seed = useContext(SeedSkillsAdd);
     const [adding, setAdding] = useState(!!seed);
+    const [removing, setRemoving] = useState<string | null>(null);
     const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
     const all = skills.data?.skills ?? [];
@@ -64,7 +66,7 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
     const toggleGroup = (id: string, byDefault: boolean) => () =>
         setOpenGroups((prev) => ({ ...prev, [id]: !(prev[id] ?? byDefault) }));
     const row = (s: SkillInfo) => (
-        <SkillRow key={s.name} skill={s} onTry={() => onTry(s.name, t('settings.skills.tryPrompt', { name: s.name }))} />
+        <SkillRow key={s.name} skill={s} onTry={() => onTry(s.name, t('settings.skills.tryPrompt', { name: s.name }))} onRemove={() => setRemoving(s.name)} />
     );
 
     return (
@@ -133,12 +135,13 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
                     </>
                 )}
             </Stack>
+            <RemoveSkillSheet name={removing} onClose={() => setRemoving(null)} />
             <AddSkillsSheet open={adding} onClose={() => setAdding(false)} seed={typeof seed === 'object' ? seed : undefined} />
         </>
     );
 }
 
-function SkillRow({ skill, onTry }: { skill: SkillInfo; onTry: () => void }) {
+function SkillRow({ skill, onTry, onRemove }: { skill: SkillInfo; onTry: () => void; onRemove: () => void }) {
     const t = useT();
     return (
         <View style={{ paddingVertical: 9 }}>
@@ -149,8 +152,21 @@ function SkillRow({ skill, onTry }: { skill: SkillInfo; onTry: () => void }) {
                         {skill.always_on ? <Text role="ui" tone="muted">{` · ${t('settings.skills.alwaysOn')}`}</Text> : null}
                     </Text>
                     <SkillDescription text={skill.description} />
-                    {!skill.always_on ? (
-                        <ChipButton variant="plain" label={t.bare('settings.skills.try')} accessibilityLabel={t('settings.skills.try')} onPress={onTry} />
+                    {!skill.always_on || skill.source === 'user' ? (
+                        <Row gap="sm" wrap>
+                            {!skill.always_on ? (
+                                <ChipButton variant="plain" label={t.bare('settings.skills.try')} accessibilityLabel={t('settings.skills.try')} onPress={onTry} />
+                            ) : null}
+                            {skill.source === 'user' ? (
+                                <ChipButton
+                                    variant="danger"
+                                    label={t.bare('settings.skills.remove')}
+                                    accessibilityLabel={t('settings.skills.removeAria', { name: skill.name })}
+                                    onPress={onRemove}
+                                    testID={`skill-remove-${skill.name}`}
+                                />
+                            ) : null}
+                        </Row>
                     ) : null}
                 </Stack>
             </Row>
