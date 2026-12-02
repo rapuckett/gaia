@@ -5545,7 +5545,7 @@ const messages: Messages = {
     'mobileApp.mem.log.noConsent': 'A Descoberta do sistema está desativada, então o GAIA não leu nada no seu PC.',
     'mobileApp.mem.profile.intro': 'Ajude o GAIA a conhecer você mais rápido. As duas varreduras rodam no seu PC e não enviam nada para lugar nenhum. Você vê o que elas encontraram e escolhe o que manter antes de qualquer coisa ser salva na memória.',
     'mobileApp.resources.settingsHint': 'Uso de CPU, memória, GPU, NPU e rede no seu PC, atualizado a cada segundo.',
-    'mobileApp.resources.tileTip': 'Cerca de {stat}',
+    'mobileApp.resources.tileTip': 'Sobre {stat}',
     'mobileApp.settings.advanced.notInstalledHint': 'Configure para executar modelos no seu PC. Os provedores na nuvem continuam funcionando.',
     'mobileApp.settings.advanced.notRunningHint': 'Ele normalmente inicia sozinho. Os modelos no seu PC voltam a funcionar quando ele voltar.',
     'mobileApp.settings.ctx.explain': 'Até {size}, o máximo que {name} comporta no seu PC ({memory}). Uma janela maior usa mais memória. O GAIA recarrega o modelo para aplicar, exceto em um Lemonade que você mesmo executa.',
