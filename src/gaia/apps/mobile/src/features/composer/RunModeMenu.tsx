@@ -1,0 +1,600 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { View } from 'react-native';
+
+import { isDownloading, modelState, sameListedModel } from '@webui/components/modelMeta';
+import { isolate } from '@webui/i18n/registry';
+import { needsCloudConsent } from '@webui/utils/cloudConsent.core';
+import { providerName, providerNotice } from '@webui/utils/providerText';
+
+import type { ProviderModel, RunModeId } from '@/api/client.types';
+import { useActiveModel, useChangeRunMode, useDownloadModel, useProviderModels, useProviders, useRunModes, useSelectModel, type ProviderRow } from '@/data';
+import { openSettings } from '@/features/settings/openSettings';
+import { describeHttpFailure, technicalDetail, useT, type Translate } from '@/i18n/useT';
+import { Button, Divider, Icon, IconButton, ListRow, Ltr, Notice, Pressable, ProgressLine, Row, Sheet, Spinner, Stack, StatusDot, Text, useTheme } from '@/ui';
+import { Check, ChevronDown, ChevronRight, Cloud, Cpu, Info, KeyRound, SlidersHorizontal } from '@/ui/icons';
+
+import { missedPoll, newStartWatch } from './downloadStart.core';
+import { modelDetails } from './modelDetails';
+
+/** The id without its provider prefix or catalogue path, when the PC gave no friendly name. */
+export function modelLabel(m: Pick<ProviderModel, 'id' | 'display_name'>): string {
+    return m.display_name || m.id.slice(m.id.lastIndexOf('/') + 1);
+}
+
+const ICON_BOX = 16;
+export const RUN_MODES: RunModeId[] = ['local', 'cloud'];
+
+const sameModel = (a: string | null | undefined, b: string | null | undefined) =>
+    !!a && !!b && a.toLowerCase().replace(/^user\./, '') === b.toLowerCase().replace(/^user\./, '');
+
+
+/** A mode or model picked while a reply runs, used from the next message; named as the chip names it. */
+export interface QueuedPick {
+    model: string;
+    name: string;
+    mode: RunModeId;
+}
+
+export interface SwitchNotice {
+    message: string;
+    /** The PC's own words, shown on their own line. */
+    detail?: string;
+}
+
+/** The sentence names the model; the PC's reason goes on its own line. */
+export function switchAfterFailed(model: string, err: unknown, t: Translate): SwitchNotice {
+    return { message: t('mobileApp.error.switchAfterDownloadFailed', { model: isolate(model, 'ltr') }), detail: technicalDetail(err) };
+}
+
+/** A model row; `provider` is null for a model on the PC. */
+type RowFn = (m: ProviderModel, provider: ProviderRow | null) => ReactElement;
+
+/** One cloud provider's models under Cloud; Fireworks shows its ranked models until "Show all". */
+function CloudGroup({ provider, open, row, showAll, onShowAll, kept, toSettings }: {
+    provider: ProviderRow;
+    open: boolean;
+    row: RowFn;
+    showAll: boolean;
+    onShowAll: () => void;
+    kept: (id: string) => boolean;
+    toSettings: (provider: string) => void;
+}) {
+    const t = useT();
+    const list = useProviderModels(provider.blocked || !provider.configured ? undefined : provider.id, open);
+    const blocked = provider.blocked || !!list.data?.blocked;
+    const models = (list.data?.models ?? []).filter((m) => m.available !== false);
+    const collapsed = provider.id === 'fireworks' && !showAll && models.some((m) => m.rank !== null);
+    const shown = collapsed ? models.filter((m) => m.rank !== null || kept(m.id)) : models;
+    const keyed = !!provider.key_source;
+    return (
+        <Stack gap="xs" testID={`model-group-${provider.id}`}>
+            <Text role="label" weight="semibold" tone="secondary">
+                {providerName(t, provider)}
+            </Text>
+            {blocked ? (
+                <Text role="caption" tone="danger" testID={`model-blocked-${provider.id}`}>
+                    {t('settings.privacy.localOnlyBlocked')}
+                </Text>
+            ) : !provider.configured ? (
+                <ListRow
+                    title={t(keyed ? 'runMode.settings.checkKey' : 'modelMenu.addKey')}
+                    subtitle={keyed ? t('modelMenu.replaceInSettings') : t('modelMenu.connectInSettings', { provider: providerName(t, provider) })}
+                    subtitleLines={3}
+                    leading={<Icon icon={KeyRound} size="sm" tone="secondary" />}
+                    onPress={() => toSettings(provider.id)}
+                    testID={`model-menu-key-${provider.id}`}
+                />
+            ) : list.isError ? (
+                <Notice tone="danger" message={describeHttpFailure(list.error, t).text} detail={describeHttpFailure(list.error, t).detail} />
+            ) : list.isSuccess && models.length === 0 ? (
+                <Text role="caption" tone="secondary">
+                    {t('modelMenu.noModels')}
+                </Text>
+            ) : (
+                shown.map((m) => row(m, provider))
+            )}
+            {!blocked && collapsed && models.some((m) => m.rank === null && !kept(m.id)) ? (
+                <ListRow title={t('settings.model.showAll')} onPress={onShowAll} testID={`model-show-all-${provider.id}`} />
+            ) : null}
+        </Stack>
+    );
+}
+
+export interface RunModeMenuProps {
+    open: boolean;
+    onClose: () => void;
+    /** A reply is running: a mode or model picked now is used from the next message. */
+    turnRunning: boolean;
+    /** The model picked while a reply ran. */
+    queued: QueuedPick | null;
+    onQueue: (pick: QueuedPick | null) => void;
+    /** Why the switch after a download failed; the chip shows a warning while it is set. */
+    switchError: SwitchNotice | null;
+    onSwitchError: (message: string | null, detail?: string) => void;
+    /** Opens with these modes' model lists shown (developer gallery). */
+    initialExpanded?: RunModeId[];
+    /** Starts with this row's facts open (developer gallery). */
+    initialInfoRow?: string;
+    /** Shows this row as being switched to (developer gallery). */
+    forceSwitching?: string;
+    /** A model picked before it was on the PC, switched to once its download ends; held by the chip so it outlives the sheet. */
+    pickAfterDownload: string | null;
+    onPickAfterDownload: (model: string | null) => void;
+    /** Picks this mode once the sheet has its data, as a tap on its row would (developer gallery). */
+    initialPick?: RunModeId;
+}
+
+/** Where GAIA runs: Local or Cloud, each mode's models, and the way to Settings › Run mode. */
+export function RunModeMenu({ open, onClose, turnRunning, queued, onQueue, switchError, onSwitchError, initialExpanded, initialInfoRow, forceSwitching, pickAfterDownload, onPickAfterDownload, initialPick }: RunModeMenuProps) {
+    const t = useT();
+    const { colors, space } = useTheme();
+    const active = useActiveModel().data;
+    const providers = useProviders().data?.providers;
+    const modes = useRunModes(open);
+    const select = useSelectModel();
+    const change = useChangeRunMode();
+    const download = useDownloadModel();
+    const local = useProviderModels('local', open || pickAfterDownload !== null);
+    const [error, setError] = useState<{ text: string; detail?: string } | null>(null);
+    // A download asked for, waiting on the user's yes; `pick` switches to it once downloaded. `at` is the row it was asked on.
+    const [askDownload, setAskDownload] = useState<{ model: ProviderModel; pick: boolean; at: 'mode' | 'row' } | null>(null);
+    // A cloud model or Cloud itself picked from a local model waits here on its provider's privacy notice.
+    const [askCloud, setAskCloud] = useState<{ model: string; provider: ProviderRow; at: 'mode' | 'row' } | null>(null);
+    const [expanded, setExpanded] = useState<Record<RunModeId, boolean>>({ local: false, cloud: false });
+    const [showAll, setShowAll] = useState(false);
+    // The row whose facts are open; a phone has no hover, so each row has an info button.
+    const [infoRow, setInfoRow] = useState<string | null>(initialInfoRow ?? null);
+    const startWatch = useRef(newStartWatch());
+    const [wasOpen, setWasOpen] = useState(false);
+    const current = queued?.model ?? active?.model;
+    const switchingTo = select.isPending ? select.variables : forceSwitching;
+    const busy = select.isPending || change.isPending;
+
+    // A fresh open starts clean; reset while rendering, not in an effect.
+    if (open !== wasOpen) {
+        setWasOpen(open);
+        if (open) {
+            setError(null);
+            setAskDownload(null);
+            setAskCloud(null);
+            setShowAll(false);
+            setInfoRow(initialInfoRow ?? null);
+            setExpanded({ local: !!initialExpanded?.includes('local'), cloud: !!initialExpanded?.includes('cloud') });
+        }
+    }
+
+    const cloudProviders = providers?.filter((p) => p.remote) ?? [];
+    const localModels = (local.data?.models ?? []).filter((m) => m.available !== false);
+    const chatOf = (mode: RunModeId) => modes.data?.modes.find((m) => m.id === mode)?.chat ?? null;
+    // The mode new messages run in: a queued pick already counts.
+    const currentMode: RunModeId | null = queued?.mode ?? (active?.model ? (active.remote ? 'cloud' : 'local') : null);
+
+    const finish = () => {
+        setAskCloud(null);
+        setAskDownload(null);
+        onClose();
+    };
+
+    /** Switch to *model* (named *name*, in *mode*): queued while a reply runs, else now. */
+    const choose = (model: string, name: string, mode: RunModeId) => {
+        setError(null);
+        if (turnRunning) {
+            onQueue(sameModel(model, active?.model) ? null : { model, name, mode });
+            finish();
+            return;
+        }
+        select.mutate(model, {
+            onSuccess: () => {
+                onSwitchError(null);
+                finish();
+            },
+            onError: (err) => setError(describeHttpFailure(err, t)),
+        });
+    };
+
+    /** The switch once a picked model has downloaded; its failure goes to the chip, which outlives the sheet. */
+    const switchAfterDownload = (model: string, name: string) => {
+        if (turnRunning) {
+            onQueue(sameModel(model, active?.model) ? null : { model, name, mode: 'local' });
+            return;
+        }
+        select.mutate(model, {
+            onSuccess: () => onSwitchError(null),
+            onError: (err) => {
+                const failed = switchAfterFailed(name, err, t);
+                onSwitchError(failed.message, failed.detail);
+            },
+        });
+    };
+
+    /** Nothing moves to the cloud until "Use {model}" under its provider's notice is pressed. */
+    const consented = (model: string, provider: ProviderRow, at: 'mode' | 'row') => {
+        if (needsCloudConsent(provider, active, model, askCloud?.model)) {
+            setAskDownload(null);
+            setAskCloud({ model, provider, at });
+            return false;
+        }
+        setAskCloud(null);
+        return true;
+    };
+
+    const chooseCloud = (model: string, name: string, provider: ProviderRow) => {
+        if (consented(model, provider, 'row')) choose(model, name, 'cloud');
+    };
+
+    const listedLocal = (id: string | undefined) => (id ? localModels.find((m) => sameListedModel(id, m.id)) : undefined);
+
+    /** Switch to *mode* on its chat model; whatever stands in the way shows in its open list. */
+    const pickMode = (mode: RunModeId) => {
+        if (mode === currentMode) {
+            finish();
+            return;
+        }
+        setError(null);
+        // Picking Local drops a cloud question still waiting.
+        if (mode === 'local') setAskCloud(null);
+        setExpanded((x) => ({ ...x, [mode]: true }));
+        const chat = chatOf(mode);
+        if (!chat) return;
+        if (mode === 'local') {
+            const hit = listedLocal(chat.model);
+            if (!hit) {
+                if (localModels.length > 0) setError({ text: t('runMode.modelNotListed.local', { name: chat.display_name }) });
+                return;
+            }
+            if (modelState(hit) === 'not_downloaded') {
+                if (isDownloading(hit)) return;
+                setAskCloud(null);
+                setAskDownload({ model: hit, pick: true, at: 'mode' });
+                return;
+            }
+        } else {
+            const provider = cloudProviders.find((p) => p.id === chat.provider);
+            if (!provider || provider.blocked || !provider.configured) return;
+            if (!consented(chat.model, provider, 'mode')) return;
+        }
+        if (turnRunning) {
+            onQueue({ model: chat.model, name: chat.display_name, mode });
+            finish();
+            return;
+        }
+        change.mutate(
+            { kind: 'select', mode },
+            {
+                onSuccess: finish,
+                onError: (err) => setError(describeHttpFailure(err, t)),
+            },
+        );
+    };
+
+    useEffect(() => {
+        // Until the request answers, the row still reads "not downloaded".
+        if (!pickAfterDownload || !local.data || download.isPending) return;
+        const picked = pickAfterDownload;
+        const m = local.data.models.find((x) => x.id === picked);
+        if (!m) {
+            onPickAfterDownload(null);
+            onSwitchError(t('modelMenu.autoSwitch.gone', { name: picked }));
+            return;
+        }
+        if (isDownloading(m)) {
+            startWatch.current.polls = 0;
+            return;
+        }
+        if (m.download_progress?.state === 'error') {
+            onPickAfterDownload(null);
+            onSwitchError(t('mobileApp.model.downloadFailedShort', { model: isolate(modelLabel(m), 'ltr') }), m.download_progress.message || undefined);
+        } else if (m.download_progress?.state === 'complete' || modelState(m) !== 'not_downloaded') {
+            onPickAfterDownload(null);
+            onSwitchError(null);
+            switchAfterDownload(m.id, modelLabel(m));
+        } else if (missedPoll(startWatch.current, local.dataUpdatedAt)) {
+            onPickAfterDownload(null);
+            onSwitchError(t('modelMenu.autoSwitch.neverStarted', { name: modelLabel(m) }));
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [local.data, local.dataUpdatedAt, download.isPending, pickAfterDownload]);
+
+    const startDownload = (m: ProviderModel, pick: boolean) => {
+        setAskDownload(null);
+        setError(null);
+        onSwitchError(null);
+        if (pick) {
+            onPickAfterDownload(m.id);
+            startWatch.current = newStartWatch();
+        }
+        download.mutate(m.id, {
+            onError: (err) => {
+                onPickAfterDownload(null);
+                setError(describeHttpFailure(err, t));
+            },
+        });
+    };
+
+    const downloadNotice = (m: ProviderModel, pick: boolean) => (
+        <Notice
+            tone="info"
+            message={`${
+                m.size_gb ? t('modelMenu.downloadConfirm', { name: modelLabel(m), size: isolate(`${m.size_gb} GB`, 'ltr') }) : t('modelMenu.downloadConfirmNoSize', { name: modelLabel(m) })
+            }${pick ? ` ${t('modelMenu.switchWhenDone')}` : ''}`}
+            action={{ label: t('modelMenu.download'), onPress: () => startDownload(m, pick) }}
+            onDismiss={() => setAskDownload(null)}
+            dismissLabel={t('modelMenu.cancel')}
+            testID={`model-download-confirm-${m.id}`}
+        />
+    );
+
+    const cloudNotice = (ask: { model: string; provider: ProviderRow }, name: string) => (
+        <Notice
+            tone="info"
+            message={providerNotice(t, ask.provider)}
+            action={{ label: t('modelMenu.useModel', { name }), onPress: () => (askCloud?.at === 'mode' ? pickMode('cloud') : chooseCloud(ask.model, name, ask.provider)) }}
+            onDismiss={() => setAskCloud(null)}
+            dismissLabel={t('modelMenu.cancel')}
+            testID={`model-consent-${ask.model}`}
+        />
+    );
+
+    const row: RowFn = (m, provider) => {
+        const remote = !!provider;
+        const state = modelState(m);
+        const downloading = isDownloading(m);
+        const needsDownload = !remote && state === 'not_downloaded' && !sameModel(current, m.id);
+        const name = modelLabel(m);
+        const switching = sameModel(switchingTo, m.id);
+        const tag = remote ? null : m.support === 'verified' ? t('setup.label.verified') : m.support === 'untested' ? t('setup.label.untested') : null;
+        const percent = Math.round(m.download_progress?.percent ?? 0);
+        const status = remote ? null : downloading ? t('modelMenu.downloading', { percent }) : needsDownload ? t('modelMenu.notDownloaded') : state === 'loaded' ? t('modelStatus.state.loaded') : t('modelMenu.ready');
+        // One muted line under the name: size · tag · status; the ring and the dot stand for their status.
+        const meta = [!remote && m.size_gb ? isolate(`${m.size_gb} GB`, 'ltr') : null, tag, downloading ? isolate(`${percent}%`, 'ltr') : state === 'loaded' && !remote ? null : status]
+            .filter((x): x is string => !!x)
+            .join(' · ');
+        const picked = sameModel(current, m.id);
+        const onPress =
+            downloading || busy
+                ? undefined
+                : () => {
+                      onPickAfterDownload(null);
+                      if (provider) chooseCloud(m.id, name, provider);
+                      else if (needsDownload) {
+                          setAskCloud(null);
+                          setAskDownload({ model: m, pick: true, at: 'row' });
+                      } else choose(m.id, name, 'local');
+                  };
+        return (
+            <Stack key={`${provider?.id ?? 'local'}:${m.id}`} gap="xs">
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingEnd: space.xs, backgroundColor: picked ? colors.bgActive : 'transparent' }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                        <Pressable
+                            onPress={onPress}
+                            disabled={!onPress}
+                            dimmed={false}
+                            aria-selected={picked}
+                            accessibilityLabel={[name, !remote && m.size_gb ? isolate(`${m.size_gb} GB`, 'ltr') : null, tag, status].filter(Boolean).join(', ')}
+                            testID={`model-row-${m.id}`}
+                        >
+                            <View style={{ paddingHorizontal: space.lg, paddingVertical: space.sm, minHeight: 48 }}>
+                                <Row gap="md" align="start">
+                                    <View style={{ width: ICON_BOX, height: ICON_BOX, marginTop: 2, alignItems: 'center', justifyContent: 'center' }}>
+                                        {switching ? <Spinner size="sm" /> : picked ? <Icon icon={Check} size="sm" tone="accent" /> : null}
+                                    </View>
+                                    <View style={{ flex: 1, minWidth: 0 }}>
+                                        <Text role="ui" weight={picked ? 'semibold' : 'medium'} numberOfLines={2}>
+                                            {name}
+                                        </Text>
+                                        {meta || downloading || (state === 'loaded' && !remote) ? (
+                                            <Row gap="xs" align="center" wrap>
+                                                {meta ? (
+                                                    <Text role="caption" tone="muted">
+                                                        {meta}
+                                                    </Text>
+                                                ) : null}
+                                                {downloading ? <Spinner size="sm" /> : null}
+                                                {state === 'loaded' && !remote ? <StatusDot tone="success" solid label={t('modelStatus.state.loaded')} /> : null}
+                                            </Row>
+                                        ) : null}
+                                    </View>
+                                </Row>
+                            </View>
+                        </Pressable>
+                    </View>
+                    <IconButton icon={Info} size="sm" label={t('modelMenu.aboutModel', { name })} onPress={() => setInfoRow(infoRow === m.id ? null : m.id)} testID={`model-info-${m.id}`} />
+                </View>
+                {infoRow === m.id ? (
+                    <Stack gap="xs" paddingX="md" testID={`model-facts-${m.id}`}>
+                        {modelDetails(m, remote, t).map((d) => (
+                            <Text key={d} role="caption" tone="secondary">
+                                {d}
+                            </Text>
+                        ))}
+                        {m.placement?.warning ? (
+                            <Text role="caption" tone="warning">
+                                {m.placement.warning}
+                            </Text>
+                        ) : null}
+                        <Text role="caption" tone="muted">
+                            <Ltr>{m.id}</Ltr>
+                        </Text>
+                    </Stack>
+                ) : null}
+                {askDownload?.at === 'row' && askDownload.model.id === m.id ? downloadNotice(m, askDownload.pick) : null}
+                {provider && askCloud?.at === 'row' && askCloud.model === m.id && askCloud.provider.id === provider.id ? cloudNotice(askCloud, name) : null}
+            </Stack>
+        );
+    };
+
+    /** The line under a mode's name: its chat model, or what stands in the way of using it. */
+    const modeState = (mode: RunModeId): { text: string; warning: boolean; percent?: number } | null => {
+        const chat = chatOf(mode);
+        const name = chat?.display_name ?? null;
+        if (mode === 'cloud') {
+            if (cloudProviders.some((p) => p.blocked)) return { text: t('settings.privacy.localOnlyBlocked'), warning: true };
+            if (providers && !cloudProviders.some((p) => p.configured)) {
+                // A key that found no models was rejected, or the provider is listing none.
+                const keyed = cloudProviders.some((p) => p.key_source);
+                return { text: t(keyed ? 'runMode.keyNotWorking' : 'runMode.needsKey'), warning: keyed || currentMode === 'cloud' };
+            }
+            return name ? { text: name, warning: false } : null;
+        }
+        const hit = listedLocal(chat?.model);
+        if (name && hit && isDownloading(hit)) {
+            const percent = Math.round(hit.download_progress?.percent ?? 0);
+            return { text: t('modelMenu.downloading', { percent }), warning: false, percent };
+        }
+        if (name && hit && modelState(hit) === 'not_downloaded') return { text: t('runMode.notDownloaded', { name }), warning: true };
+        if (name && hit?.tight) return { text: t('runMode.tight', { name }), warning: true };
+        return name ? { text: name, warning: false } : null;
+    };
+
+    const picked = useRef(false);
+    const ready = !!modes.data && !!providers && (initialPick !== 'local' || !!local.data);
+    useEffect(() => {
+        if (!open || !initialPick || !ready || picked.current) return;
+        picked.current = true;
+        pickMode(initialPick);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open, initialPick, ready]);
+
+    const firstToDownload = (list: ProviderModel[]) => list.find((m) => !sameModel(current, m.id) && (modelState(m) === 'not_downloaded' || isDownloading(m)));
+    // The models on this PC first; to download, the verified ones before the rest.
+    const rank = (m: ProviderModel) => (sameModel(current, m.id) || (modelState(m) !== 'not_downloaded' && !isDownloading(m)) ? 0 : m.support === 'verified' ? 1 : 2);
+    const ordered = [...localModels].sort((a, b) => rank(a) - rank(b));
+    const firstDownload = firstToDownload(ordered);
+    const unavailable = (local.data?.models ?? []).filter((m) => m.available === false).length;
+    const toSettings = (provider?: string) => {
+        onClose();
+        openSettings('model', undefined, undefined, undefined, provider);
+    };
+    const cloudChat = chatOf('cloud')?.model;
+    const kept = (id: string) => sameModel(current, id) || (!!cloudChat && sameListedModel(cloudChat, id));
+    // Fireworks always (its key can be asked for), another provider once set up or held off; the one in use first.
+    const cloudShown = cloudProviders
+        .filter((p) => p.id === 'fireworks' || p.configured || p.blocked)
+        .sort((a, b) => Number(b.id === active?.provider) - Number(a.id === active?.provider));
+
+    const modeRow = (mode: RunModeId) => {
+        const state = modeState(mode);
+        const name = t(`runMode.${mode}`);
+        const chat = chatOf(mode);
+        const askHere = askDownload?.at === 'mode' && mode === 'local' ? askDownload : null;
+        const consentHere = askCloud?.at === 'mode' && mode === 'cloud' ? askCloud : null;
+        return (
+            <Stack key={mode} gap="xs" testID={`run-mode-${mode}`}>
+                <ListRow
+                    title={name}
+                    subtitle={t(`runMode.${mode}Note`)}
+                    subtitleLines={3}
+                    detail={state?.text}
+                    detailTone={state?.warning ? 'warning' : 'secondary'}
+                    leading={
+                        <Row gap="xs">
+                            <View style={{ width: ICON_BOX, height: ICON_BOX, alignItems: 'center', justifyContent: 'center' }}>
+                                {change.isPending && change.variables?.mode === mode ? <Spinner size="sm" /> : currentMode === mode ? <Icon icon={Check} size="sm" tone="accent" /> : null}
+                            </View>
+                            <Icon icon={mode === 'cloud' ? Cloud : Cpu} size="sm" tone="secondary" />
+                        </Row>
+                    }
+                    // The chevron rides in the row, so the selected fill runs under it too.
+                    trailing={
+                        <IconButton
+                            icon={expanded[mode] ? ChevronDown : ChevronRight}
+                            size="sm"
+                            label={t(`runMode.showModels.${mode}`)}
+                            onPress={() => setExpanded((x) => ({ ...x, [mode]: !x[mode] }))}
+                            testID={`run-mode-expand-${mode}`}
+                        />
+                    }
+                    selected={currentMode === mode}
+                    onPress={busy || !modes.data ? undefined : () => pickMode(mode)}
+                    testID={`run-mode-row-${mode}`}
+                />
+                {state?.percent !== undefined ? <ProgressLine value={state.percent / 100} accessibilityLabel={state.text} /> : null}
+                {askHere ? downloadNotice(askHere.model, askHere.pick) : null}
+                {consentHere && chat ? cloudNotice(consentHere, chat.display_name) : null}
+                {expanded[mode] ? (
+                    <Stack gap="sm" paddingX="sm" testID={`run-mode-models-${mode}`}>
+                        {mode === 'local' ? (
+                            <>
+                                {local.isLoading ? (
+                                    <Row gap="sm">
+                                        <Spinner size="sm" />
+                                        <Text role="caption" tone="secondary">
+                                            {t('modelMenu.loading')}
+                                        </Text>
+                                    </Row>
+                                ) : null}
+                                {local.isError ? <Notice tone="danger" message={describeHttpFailure(local.error, t).text} detail={describeHttpFailure(local.error, t).detail} /> : null}
+                                {local.isSuccess && localModels.length === 0 ? (
+                                    <Text role="caption" tone="secondary">
+                                        {t('modelMenu.noModels')}
+                                    </Text>
+                                ) : null}
+                                {ordered.map((m) => (
+                                    <Stack key={m.id} gap="xs">
+                                        {m === firstDownload ? (
+                                            <Text role="caption" tone="muted">
+                                                {t('modelMenu.availableToDownload')}
+                                            </Text>
+                                        ) : null}
+                                        {row(m, null)}
+                                    </Stack>
+                                ))}
+                                {unavailable > 0 ? <ListRow title={t.plural('modelMenu.unavailable', unavailable)} subtitleLines={2} onPress={() => toSettings()} testID="model-menu-unavailable" /> : null}
+                            </>
+                        ) : (
+                            cloudShown.map((p) => (
+                                <CloudGroup key={p.id} provider={p} open={open && expanded.cloud} row={row} showAll={showAll} onShowAll={() => setShowAll(true)} kept={kept} toSettings={toSettings} />
+                            ))
+                        )}
+                    </Stack>
+                ) : null}
+            </Stack>
+        );
+    };
+
+    return (
+        <Sheet open={open} onClose={finish} title={t('runMode.menuLabel')} footer={<Button variant="secondary" full label={t('modelMenu.cancel')} onPress={finish} />}>
+            <Stack gap="sm">
+                {queued ? (
+                    <Text role="caption" tone="secondary" testID="model-menu-queued">
+                        {t('modelChip.queuedTitle', { model: isolate(queued.name, 'ltr') })}
+                    </Text>
+                ) : turnRunning ? (
+                    // With a model queued, the queued line above says it; this would repeat half of it.
+                    <Text role="caption" tone="secondary">
+                        {active?.model ? t('modelMenu.keepsModel', { model: active.display_name || active.model }) : t('modelMenu.keepsItsModel')}
+                    </Text>
+                ) : null}
+                {switchError ? <Notice tone="danger" message={switchError.message} detail={switchError.detail} onDismiss={() => onSwitchError(null)} dismissLabel={t('modelChip.switchFailed')} testID="run-mode-switch-error" /> : null}
+                {error ? <Notice tone="danger" message={error.text} detail={error.detail} testID="run-mode-error" /> : null}
+                {modes.isLoading ? (
+                    <Row gap="sm">
+                        <Spinner size="sm" />
+                        <Text role="caption" tone="secondary">
+                            {t('modelMenu.loading')}
+                        </Text>
+                    </Row>
+                ) : null}
+                {modes.isError ? <Notice tone="danger" message={describeHttpFailure(modes.error, t).text} detail={describeHttpFailure(modes.error, t).detail} testID="run-mode-load-error" /> : null}
+                <View accessibilityRole="list" accessibilityLabel={t('runMode.menuLabel')}>
+                    <Stack gap="sm">{RUN_MODES.map(modeRow)}</Stack>
+                </View>
+                <Divider />
+                <ListRow
+                    title={t('runMode.customizeMenu')}
+                    subtitle={t('runMode.customizeNote')}
+                    subtitleLines={2}
+                    leading={<Icon icon={SlidersHorizontal} size="sm" tone="secondary" />}
+                    onPress={() => {
+                        onClose();
+                        openSettings('mode');
+                    }}
+                    testID="run-mode-customize"
+                />
+            </Stack>
+        </Sheet>
+    );
+}

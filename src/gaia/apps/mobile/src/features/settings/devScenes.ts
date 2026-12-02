@@ -1,12 +1,12 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createFakeClient, type FakeClientData } from '@/api/fake';
+import { createFakeClient, FULL_HARNESS, harnessIn, type FakeClientData } from '@/api/fake';
 import type { SystemStatus } from '@webui/types';
 import { tEn } from '@webui/i18n/translator';
 
 import type { SkillsAddSeed } from '@/features/skills';
-import type { AgentDownload, AgentProgram, AgentPrograms, Automation, AutomationList, LinkAddResult, LinkPreview, LinkSkill, ContextChoice, EmbedderView, Session, SkillInfo, DiscordStatus, GaiaClient, GatewayFields, CustomModelReport, ImageModel, ImageSettings, LocalModelStatus, GpuMemoryStatus, LemonadeTarget, MCPServerStatus, ModelServerInfo, ProviderModel, ProviderSummary, Settings, SpendingReport } from '@/api/client.types';
+import type { AgentDownload, AgentProgram, AgentPrograms, RunMode, RunModesView, Automation, AutomationList, LinkAddResult, LinkPreview, LinkSkill, ContextChoice, EmbedderView, Session, SkillInfo, DiscordStatus, GaiaClient, GatewayFields, CustomModelReport, ImageModel, ImageSettings, LocalModelStatus, GpuMemoryStatus, LemonadeTarget, MCPServerStatus, ModelServerInfo, ProviderModel, ProviderSummary, Settings, SpendingReport } from '@/api/client.types';
 import { PC_ONLY_REFUSAL } from '@/api/constants';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import type { DevicePromptKind, DevicePromptNote, DevicePromptState } from '@/features/devices/devicePrompts';
@@ -17,7 +17,7 @@ import type { SectionId } from './sections';
 
 /** A settings pane on a fake PC: which section, and the anchor it opens on. */
 export interface SettingsScene {
-    section: Extract<SectionId, 'advanced' | 'automations' | 'developer' | 'general' | 'images' | 'memory' | 'messaging' | 'model' | 'permissions' | 'privacy' | 'setup' | 'skills' | 'voice'>;
+    section: Extract<SectionId, 'advanced' | 'automations' | 'developer' | 'features' | 'general' | 'images' | 'memory' | 'messaging' | 'mode' | 'model' | 'permissions' | 'privacy' | 'setup' | 'skills' | 'voice'>;
     target?: string;
     gpuMemory: GpuMemoryStatus | Error;
     status?: FakeClientData['status'];
@@ -197,6 +197,30 @@ const embedderScene = (embedder: EmbedderView, scene: Partial<SettingsScene> = {
     section: 'memory', gpuMemory: GPU, data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: embedder }, ...scene,
 });
 const never = () => new Promise<never>(() => undefined);
+
+const runChat = (model: string, display_name: string, provider: 'local' | 'fireworks', customized = false) => ({
+    model, display_name, provider, provider_name: provider === 'fireworks' ? 'Fireworks AI' : null,
+    default_model: customized ? 'fireworks.qwen3p6' : model, default_display_name: customized ? 'Qwen3.6' : display_name, customized,
+});
+const LOCAL_CAPS: RunMode['capabilities'] = [
+    { id: 'vision', place: 'local', model: CHAT_MODEL, display_name: 'Gemma 4 E4B', unavailable: null, cloud_note: null, settings: null },
+    { id: 'speech_to_text', place: 'local', model: 'Whisper-Large-v3-Turbo', display_name: 'Whisper Large v3 Turbo', unavailable: null, cloud_note: null, settings: null },
+    { id: 'read_aloud', place: 'local', model: null, display_name: null, unavailable: 'platform', cloud_note: null, settings: 'voice' },
+    { id: 'images', place: 'local', model: 'SDXL-Turbo', display_name: 'SDXL Turbo', unavailable: null, cloud_note: null, settings: 'images' },
+];
+const CLOUD_CAPS: RunMode['capabilities'] = LOCAL_CAPS.map((c) => ({ ...c, cloud_note: c.id === 'vision' ? 'not_tested' : 'not_offered' }));
+/** Both run modes; `cloud` in use when asked, Cloud's chat model customized when asked. */
+const runModes = (cloudActive: boolean, localChat: string = CHAT_MODEL, cloudCustomized = false): RunModesView => ({
+    active: cloudActive ? 'cloud' : 'local',
+    modes: [
+        { id: 'local', active: !cloudActive, chat: runChat(localChat, localChat === CHAT_MODEL ? 'Gemma 4 E4B (Multimodal)' : 'Qwen3.6 35B A3B', 'local'), capabilities: LOCAL_CAPS },
+        { id: 'cloud', active: cloudActive, chat: cloudCustomized ? runChat('fireworks.kimi-k2', 'Kimi K2', 'fireworks', true) : runChat('fireworks.qwen3p6', 'Qwen3.6', 'fireworks'), capabilities: CLOUD_CAPS },
+    ],
+});
+const MODE_LOCAL = [model(CHAT_MODEL, { display_name: 'Gemma 4 E4B (Multimodal)', downloaded: true }), WANT, { ...WANT_SMALL, downloaded: true }];
+const modeScene = (data: FakeClientData, extra: Partial<SettingsScene> = {}): SettingsScene => ({
+    section: 'mode', gpuMemory: GPU, data: { ...cloud(FIREWORKS_MODELS), providerModels: { ...cloud(FIREWORKS_MODELS).providerModels, local: { provider: 'local', models: MODE_LOCAL } }, runModes: runModes(false), ...data }, ...extra,
+});
 const refused = () => Promise.reject(new GaiaApiError(403, PC_ONLY_REFUSAL));
 const TYPED_KEY = 'fw-demo-key-0000';
 // The PC's error echoes the key, so the scene shows it masked on the detail line.
@@ -770,6 +794,34 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
             sessions: ['a', 'b', 'c', 'd', 'e', 'f'].map(chat),
             deleteSessionErrors: Object.fromEntries(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => [id, new GaiaApiError(500, `chat ${id} is open on the PC`)])),
         },
+    },
+    // SET-MODE-01: Settings › Run mode. Local in use (`#tap=run-mode-use-cloud` shows the cloud consent); Cloud in use with
+    // a customized chat model (Reset enabled); Cloud with no key; Local only on; Local's model not downloaded; the read failing.
+    'mode-local': modeScene({}),
+    'mode-cloud-in-use': modeScene({ runModes: runModes(true, CHAT_MODEL, true), activeModel: { provider: 'fireworks', model: 'fireworks.kimi-k2', display_name: 'Kimi K2', label: null, remote: true, is_default: false, downloaded: true } }),
+    'mode-no-key': modeScene({ providers: providers(false) }),
+    'mode-local-only': modeScene({ providers: blockedProviders }),
+    'mode-not-downloaded': modeScene({ runModes: runModes(false, WANT.id) }),
+    'mode-load-failed': modeScene({}, { override: { getRunModes: () => Promise.reject(new GaiaApiError(500, 'config.json is not valid JSON')) } }),
+    // SET-FEAT-01/02: Features. Automatic picked Light for a 16 GB PC; Balanced chosen with Image reading turned off (Customize
+    // opens by itself); a chat answering; a full PC; the read failing. `#tap=features-modes` rows send PUT /api/harness,
+    // and in 'features-refused' the PC answers that a chat is answering.
+    'features-auto': { section: 'features', gpuMemory: GPU, data: { harness: harnessIn('light') } },
+    'features-customized': {
+        section: 'features', gpuMemory: GPU,
+        data: { harness: harnessIn('balanced', { auto: false, auto_reason: null, recommended: 'light', overrides: { image_reading: false }, parts: { ...FULL_HARNESS.modes.balanced, image_reading: false }, saved_mb: 2150 }) },
+    },
+    'features-busy': { section: 'features', gpuMemory: GPU, data: { harness: harnessIn('light', { busy: true }) } },
+    'features-full': { section: 'features', gpuMemory: GPU, data: { harness: FULL_HARNESS } },
+    'features-refused': {
+        section: 'features', gpuMemory: GPU,
+        data: { harness: harnessIn('light'), harnessError: new GaiaApiError(409, 'GAIA is answering in a chat.', undefined, undefined, { status: 'features_chat_busy' }) },
+    },
+    'features-load-failed': { section: 'features', gpuMemory: GPU, data: { harness: new GaiaApiError(500, 'harness_modes.json is not valid JSON') } },
+    // SET-MEM-04: Memory is off under Features, so the switch is held and the notice links to Features.
+    'memory-off-in-features': {
+        section: 'memory', gpuMemory: GPU,
+        data: { harness: harnessIn('light'), memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER },
     },
     // The read-aloud settings read fails with the PC's own text, kept on the detail line.
     'read-aloud-load-failed': { section: 'voice', gpuMemory: GPU, override: { getSpeechSettings: () => Promise.reject(new GaiaApiError(500, 'speech service is not running')) } },

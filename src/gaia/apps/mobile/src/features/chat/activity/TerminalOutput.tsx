@@ -21,6 +21,7 @@ const COPIED_MS = 2000;
 export function TerminalOutput({ output }: { output: CommandOutput }) {
     const t = useT();
     const [copied, setCopied] = useState(false);
+    const [copyFailed, setCopyFailed] = useState(false);
     const [expanded, setExpanded] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     useEffect(
@@ -38,11 +39,18 @@ export function TerminalOutput({ output }: { output: CommandOutput }) {
     const copy = () => {
         Clipboard.setStringAsync(output.stdout || output.stderr || '').then(
             () => {
+                setCopyFailed(false);
                 setCopied(true);
                 if (timer.current) clearTimeout(timer.current);
                 timer.current = setTimeout(() => setCopied(false), COPIED_MS);
             },
-            (error: unknown) => console.error('Copying the command output to the clipboard failed', error),
+            (error: unknown) => {
+                console.error('Copying the command output to the clipboard failed', error);
+                setCopied(false);
+                setCopyFailed(true);
+                if (timer.current) clearTimeout(timer.current);
+                timer.current = setTimeout(() => setCopyFailed(false), COPIED_MS);
+            },
         );
     };
 
@@ -74,12 +82,12 @@ export function TerminalOutput({ output }: { output: CommandOutput }) {
                         ) : null}
                     </Stack>
                     {hasOutput ? (
-                        <Pressable onPress={copy} accessibilityLabel={copied ? t('msg.copiedAria') : t('activity.copyOutputAria')}>
+                        <Pressable onPress={copy} accessibilityLabel={copyFailed ? t('msg.copyFailed') : copied ? t('msg.copiedAria') : t('activity.copyOutputAria')}>
                             <Stack paddingX="md">
                                 <Row gap="xs" dir="ltr">
                                     <Icon icon={copied ? Check : Copy} size="sm" tone="secondary" />
                                     <Text role="caption" tone="secondary">
-                                        {copied ? t('msg.copied') : t('activity.copyOutput')}
+                                        {copyFailed ? t('msg.copyFailed') : copied ? t('msg.copied') : t('activity.copyOutput')}
                                     </Text>
                                 </Row>
                             </Stack>

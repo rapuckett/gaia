@@ -7,23 +7,24 @@ import { createRoot } from 'test-renderer';
 
 import { translator } from '@webui/i18n/translator';
 
-import type { ActiveModel, ProviderModel, ProviderSummary } from '@/api/client.types';
+import type { ActiveModel, ProviderModel, ProviderSummary, RunModesView } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 
 import { GaiaApiError } from '@/api/errors';
 import { translator as appTranslator } from '@/i18n/useT';
 
-import { ModelMenu, switchAfterFailed } from './ModelMenu';
+import { RunModeMenu, switchAfterFailed, type QueuedPick } from './RunModeMenu';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 jest.mock('@/features/settings/openSettings', () => ({ openSettings: jest.fn() }));
-jest.mock('@/ui/icons', () => ({ Check: 'Check', Download: 'Download', Info: 'Info', KeyRound: 'KeyRound' }));
+jest.mock('@/ui/icons', () => ({ Check: 'Check', ChevronDown: 'ChevronDown', ChevronRight: 'ChevronRight', Cloud: 'Cloud', Cpu: 'Cpu', Download: 'Download', Info: 'Info', KeyRound: 'KeyRound', SlidersHorizontal: 'SlidersHorizontal' }));
 jest.mock('@/ui', () => {
     const { createElement: mockElement } = jest.requireActual('react');
     const host = (type: string) => (props: Record<string, unknown>) => mockElement(type, props, props.children as ReactNode);
     return {
+        Badge: host('Badge'),
         Button: host('Button'),
         Divider: () => null,
         Icon: host('Icon'),
@@ -31,6 +32,9 @@ jest.mock('@/ui', () => {
         ListRow: host('ListRow'),
         Ltr: host('Ltr'),
         Notice: host('Notice'),
+        ProgressLine: () => null,
+        Pressable: host('Pressable'),
+        useTheme: () => ({ colors: {}, space: {} }),
         Row: host('Row'),
         Sheet: (p: { open: boolean; children?: ReactNode }) => (p.open ? mockElement('Sheet', null, p.children) : null),
         Spinner: () => null,
@@ -63,6 +67,14 @@ const model = (id: string, display_name: string): ProviderModel => ({
     available: true,
 });
 const active: ActiveModel = { provider: 'local', model: 'Gemma-4-E4B-it-GGUF', display_name: 'Gemma 4 E4B', label: null, remote: false, is_default: true, downloaded: true };
+const chat = (model: string, display_name: string, provider: 'local' | 'fireworks') => ({ model, display_name, provider, provider_name: null, default_model: model, default_display_name: display_name, customized: false });
+const MODES: RunModesView = {
+    active: 'local',
+    modes: [
+        { id: 'local', active: true, chat: chat('Gemma-4-E4B-it-GGUF', 'Gemma 4 E4B', 'local'), capabilities: [] },
+        { id: 'cloud', active: false, chat: chat(CLOUD, 'Kimi K2', 'fireworks'), capabilities: [] },
+    ],
+};
 
 type Root = ReturnType<typeof createRoot>;
 const byId = (r: Root, testID: string) => r.container.queryAll((i) => i.props.testID === testID)[0];
@@ -70,10 +82,11 @@ const flush = async () => {
     for (let i = 0; i < 6; i++) await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 };
 
-async function openMenu(localOnly: boolean) {
+async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () => undefined }: { turnRunning?: boolean; onQueue?: (pick: QueuedPick | null) => void } = {}) {
     const client = createFakeClient({
         providers: { providers: [local, fireworks(localOnly)], lemonade_error: null },
         activeModel: active,
+        runModes: MODES,
         providerModels: {
             local: { provider: 'local', models: [model('Gemma-4-E4B-it-GGUF', 'Gemma 4 E4B')] },
             // Listed even under Local only, so the test shows the menu itself holds them off.
@@ -86,7 +99,7 @@ async function openMenu(localOnly: boolean) {
         r.render(
             <QueryClientProvider client={queryClient}>
                 <GaiaClientProvider client={client}>
-                    <ModelMenu open onClose={() => undefined} turnRunning={false} queued={null} onQueue={() => undefined} switchError={null} onSwitchError={() => undefined} />
+                    <RunModeMenu open onClose={() => undefined} turnRunning={turnRunning} queued={null} onQueue={onQueue} switchError={null} onSwitchError={() => undefined} pickAfterDownload={null} onPickAfterDownload={() => undefined} initialExpanded={['cloud']} />
                 </GaiaClientProvider>
             </QueryClientProvider>,
         );
@@ -99,24 +112,48 @@ async function openMenu(localOnly: boolean) {
     return { client, r, done };
 }
 
-describe('model menu cloud consent', () => {
-    it("shows the provider's notice before a local chat moves to a cloud model, and cancelling switches nothing", async () => {
+describe('run mode menu cloud consent', () => {
+    it("shows the provider's notice before Local moves to Cloud, and switches only on Use", async () => {
         const { client, r, done } = await openMenu(false);
-        await act(async () => byId(r, `model-row-${CLOUD}`).props.onPress());
+        await act(async () => byId(r, 'run-mode-row-cloud').props.onPress());
         const consent = byId(r, `model-consent-${CLOUD}`);
         expect(consent.props.message).toBe(en('providers.fireworks.notice'));
         expect(consent.props.action.label).toBe(en('modelMenu.useModel', { name: 'Kimi K2' }));
-        expect(client.selected).toEqual([]);
+        expect(client.runModeCalls).toEqual([]);
 
         await act(async () => consent.props.onDismiss());
         await flush();
         expect(byId(r, `model-consent-${CLOUD}`)).toBeUndefined();
-        expect(client.selected).toEqual([]);
+        expect(client.runModeCalls).toEqual([]);
 
+        await act(async () => byId(r, 'run-mode-row-cloud').props.onPress());
+        await act(async () => byId(r, `model-consent-${CLOUD}`).props.action.onPress());
+        await flush();
+        expect(client.runModeCalls).toEqual([{ call: 'select', mode: 'cloud' }]);
+        expect(client.selected).toEqual([]);
+        await done();
+    });
+
+    it("asks the same before a cloud model picked from Cloud's list", async () => {
+        const { client, r, done } = await openMenu(false);
         await act(async () => byId(r, `model-row-${CLOUD}`).props.onPress());
+        expect(byId(r, `model-consent-${CLOUD}`).props.message).toBe(en('providers.fireworks.notice'));
+        expect(client.selected).toEqual([]);
         await act(async () => byId(r, `model-consent-${CLOUD}`).props.action.onPress());
         await flush();
         expect(client.selected).toEqual([CLOUD]);
+        await done();
+    });
+
+    it('queues Cloud for the next message while a reply runs, still only after consent', async () => {
+        const onQueue = jest.fn();
+        const { client, r, done } = await openMenu(false, { turnRunning: true, onQueue });
+        await act(async () => byId(r, 'run-mode-row-cloud').props.onPress());
+        expect(onQueue).not.toHaveBeenCalled();
+        await act(async () => byId(r, `model-consent-${CLOUD}`).props.action.onPress());
+        expect(onQueue).toHaveBeenCalledWith({ model: CLOUD, name: 'Kimi K2', mode: 'cloud' });
+        expect(client.runModeCalls).toEqual([]);
+        expect(client.selected).toEqual([]);
         await done();
     });
 
@@ -124,6 +161,9 @@ describe('model menu cloud consent', () => {
         const { client, r, done } = await openMenu(true);
         expect(byId(r, 'model-blocked-fireworks').props.children).toBe(en('settings.privacy.localOnlyBlocked'));
         expect(byId(r, `model-row-${CLOUD}`)).toBeUndefined();
+        await act(async () => byId(r, 'run-mode-row-cloud').props.onPress());
+        await flush();
+        expect(client.runModeCalls).toEqual([]);
         expect(client.selected).toEqual([]);
         await done();
     });

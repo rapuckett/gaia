@@ -134,7 +134,9 @@ import type {
     Settings,
     SkillList,
     SpeechModel,
+    HarnessView,
     ImageSettings,
+    RunModesView,
     SpeechSettings,
     SpendingReport,
     ChatSpending,
@@ -148,6 +150,7 @@ import type {
 } from './client.types';
 import {
     agentInstallStatusPath,
+    runModePath,
     agentProgramDownloadPath,
     logReadPath,
     ATTACH_HEADER_TIMEOUT_MS,
@@ -736,6 +739,34 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         selectModel(model, options) {
             return postJson<ActiveModel>(ENDPOINTS.providersSelect, { model }, options?.signal);
+        },
+
+        getRunModes(options) {
+            return getJson<RunModesView>(ENDPOINTS.runModes, options?.signal);
+        },
+
+        selectRunMode(mode, options) {
+            return postJson<RunModesView>(ENDPOINTS.runModesSelect, { mode }, options?.signal);
+        },
+
+        updateRunMode(mode, chat, options) {
+            return putJson<RunModesView>(runModePath(mode), { chat }, options?.signal);
+        },
+
+        resetRunMode(mode, options) {
+            return postJson<RunModesView>(runModePath(mode, true), undefined, options?.signal);
+        },
+
+        getHarness(options) {
+            return getJson<HarnessView>(ENDPOINTS.harness, options?.signal);
+        },
+
+        updateHarness(body, options) {
+            return putJson<HarnessView>(ENDPOINTS.harness, body, options?.signal);
+        },
+
+        postHarnessNotice(options) {
+            return postJson<HarnessView>(ENDPOINTS.harnessNotice, undefined, options?.signal);
         },
 
         getPermissions(sessionId, options) {

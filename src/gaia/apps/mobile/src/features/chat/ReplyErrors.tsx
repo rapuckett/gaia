@@ -83,7 +83,9 @@ export function SavedReplyErrors({ message, fixShownBelow = false, latest = fals
     const { retry, busy, readOnly } = useMessageActionsContext();
     const [retryFailure, setRetryFailure] = useState<{ text: string; detail?: string } | null>(null);
     const isError = message.failed === true || isErrorContent(message.content);
-    const local = useSession(message.session_id).data?.inference_remote === false;
+    const picked = useSession(message.session_id).data?.inference_remote;
+    // The turn's own model, not the one picked since; older turns fall back to the pick.
+    const local = (message.turnSummary?.model?.remote ?? picked) === false;
     const agentLog = useMemo(() => offersAgentLog(message), [message]);
     const showLog = local && isError && !agentLog;
     const showReport = failureRecordId(message.content) !== null;

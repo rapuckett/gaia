@@ -25,6 +25,7 @@ import {
     PROMPT_CODE_PREVIEW_LINES,
     requiresFreshConsent,
     SCRIPT_UNREADABLE,
+    shortCommand,
     shortScope,
     shownArgs,
     shownField,
@@ -449,9 +450,16 @@ export function PermissionPrompt({
     // A coded copy for the wording only; the answer and repeat count keep the raw scope.
     const shownScope = { ...prompt, alwaysScope: prompt.alwaysScope && visibleStrict(prompt.alwaysScope) };
     // Isolate the file or folder name so an LTR name can't reorder the Arabic around it.
-    const scopeIn = (say: Say) =>
-        alwaysScopeWith(shownScope, say, (name) => `\u2068${shortScope(` ${name}`).trim()}\u2069`) ??
-        visibleStrict(prompt.alwaysLabel ?? scope ?? '');
+    const shellScope = /^bash_execute:(?:exact|cmd):/.test(prompt.alwaysScope ?? '');
+    // The button is one line, so a shell command's line breaks read as a return arrow there; the card shows them whole.
+    const scopeIn = (say: Say, button = false) =>
+        alwaysScopeWith(
+            button && shellScope ? { ...prompt, alwaysScope: visibleStrict(prompt.alwaysScope!.replace(/\r?\n/g, ' \u21B5 ')) } : shownScope,
+            say,
+            shellScope
+                ? (cmd) => `\u2066${button ? shortCommand(cmd) : cmd}\u2069`
+                : (name) => `\u2068${shortScope(` ${name}`).trim()}\u2069`,
+        ) ?? visibleStrict(prompt.alwaysLabel ?? scope ?? '');
     const suggestAlways = !!scope && repeats > 0;
     const allowLabel = t(
         prompt.tool === PROJECT_TRUST_TOOL ? 'prompt.trust.allow' : prompt.tool === PATH_ACCESS_TOOL ? 'prompt.allowForChat' : 'prompt.allowOnce',
@@ -495,7 +503,7 @@ export function PermissionPrompt({
             />
             {scope ? (
                 <Button
-                    label={t.compose((say) => say('prompt.alwaysAllow', { scope: shortScope(scopeIn(say)) }))}
+                    label={t.compose((say) => say('prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : shortScope(scopeIn(say)) }))}
                     // A lasting grant stays outlined even when suggested, as on the desktop: only the hint suggests it.
                     variant="secondary"
                     full={!wide}

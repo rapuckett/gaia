@@ -37,6 +37,8 @@ export * from './sessionOutputs';
 export * from './setup';
 export * from './skills';
 export * from './images';
+export * from './harness';
+export * from './runModes';
 export * from './speech';
 export * from './spending';
 export * from './turnChanges';
