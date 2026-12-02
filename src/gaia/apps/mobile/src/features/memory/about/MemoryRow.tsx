@@ -33,9 +33,9 @@ const whenLabel = (when: ReturnType<typeof relativeDay>): string => (typeof when
 
 /** The small line under a memory: where it came from and when, each half in its own language. */
 export function memoryMeta(item: AboutYouItem, t: Translate): string {
-    const source = ref(sourceKey(item.source));
+    const source = ref(sourceKey(item.source ?? ''));
     return relativeDay(item.updated_at, t) === null
-        ? t(sourceKey(item.source))
+        ? t(sourceKey(item.source ?? ''))
         : t.compose((say, code) => say('mem.about.meta', { source, when: whenLabel(relativeDay(item.updated_at, translator(code))) }));
 }
 

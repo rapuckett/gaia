@@ -88,7 +88,7 @@ export function KnowledgeDetail({ item, edit, forget, onEdit, onChanged, onFilte
     return (
         <Stack gap="lg" testID="memory-knowledge-detail">
             <Row gap="sm" wrap>
-                <Badge label={categoryLabel(item.category, item.source, t, true)} tone={CATEGORY_TONE[item.category] ?? 'neutral'} accessibilityLabel={categoryLabel(item.category, item.source, t, false)} />
+                <Badge label={categoryLabel(item.category, item.source ?? undefined, t, true)} tone={CATEGORY_TONE[item.category] ?? 'neutral'} accessibilityLabel={categoryLabel(item.category, item.source ?? undefined, t, false)} />
                 {item.sensitive ? <Badge label={t.bare('mem.form.sensitive')} tone="warning" accessibilityLabel={t('mem.form.sensitive')} /> : null}
                 {item.due_at ? <Badge label={when(item.due_at)} tone={isOverdue(item.due_at) ? 'danger' : 'warning'} /> : null}
             </Row>
@@ -147,7 +147,7 @@ export function KnowledgeDetail({ item, edit, forget, onEdit, onChanged, onFilte
 
             <Divider />
             <Stack gap="md">
-                <Field label={t('mem.col.context')}>{item.context}</Field>
+                <Field label={t('mem.col.context')}>{item.context ?? ''}</Field>
                 {item.entity ? (
                     <Stack gap="xs" align="start">
                         <Field label={t('mem.col.entity')}>{item.entity}</Field>

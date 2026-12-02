@@ -136,7 +136,7 @@ function clientFor(state: NewChatScene) {
     }
     if (state === 'new-chat-agent-fast') {
         const settings = {
-            custom_model: null, model_status: null, context_size: null, dynamic_tools: false, dynamic_tools_locked: false,
+            custom_model: null, model_status: null, dynamic_tools: false, dynamic_tools_locked: false,
             agent_mode: 'manual', network_policy: 'cloud_allowed', flagship_agent: 'gaiacpp', gaiacpp_available: true,
         } as Settings;
         return createFakeClient({ ...base, settings });

@@ -45,7 +45,7 @@ export function AboutPane({ notify, memoryEnabled, onOpenAdvanced }: MemoryPaneP
                 content: item.content,
                 category: item.category,
                 domain: item.domain ?? undefined,
-                context: item.context,
+                context: item.context ?? undefined,
                 entity: item.entity ?? undefined,
                 sensitive: item.sensitive,
                 due_at: item.due_at ?? undefined,

@@ -113,7 +113,7 @@ const ROOM_PERMISSION = {
 } as StreamEvent;
 const MANY_MESSAGES = FIXTURES.many.messages;
 const FAST_SETTINGS = {
-    custom_model: null, model_status: null, context_size: null, dynamic_tools: false, dynamic_tools_locked: false,
+    custom_model: null, model_status: null, dynamic_tools: false, dynamic_tools_locked: false,
     agent_mode: 'manual', network_policy: 'cloud_allowed', flagship_agent: 'gaiacpp', gaiacpp_available: false,
 } as Settings;
 const FAST_PROGRAMS: AgentPrograms = {
