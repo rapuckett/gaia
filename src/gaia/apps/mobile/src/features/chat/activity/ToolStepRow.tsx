@@ -6,13 +6,15 @@ import {
     argRows, failureText, formatElapsed, formatToolLatency, thoughtLabel, toolRowText, type ActivityRow,
 } from '@webui/utils/agentActivity.core';
 import { isolate } from '@webui/i18n/registry';
+import { eyesPhase } from '@webui/utils/gaiaEyes';
 import { useState } from 'react';
 
 import { useT } from '@/i18n/useT';
 import { useEnsureModel } from '@/data';
-import { Disclosure, Icon, Notice, Row, ScrollBox, Spinner, Stack, Text } from '@/ui';
+import { Disclosure, Icon, Notice, Row, ScrollBox, Stack, Text } from '@/ui';
 import { Ban, CircleAlert } from '@/ui/icons';
 
+import { LiveEyes } from '../eyes/Eyes';
 import { CodeBlock } from '../markdown/CodeBlock';
 import { ChunksView, FileListView } from './SourceLists';
 import { TerminalOutput } from './TerminalOutput';
@@ -106,8 +108,8 @@ export function ToolStepRow({ step, awaitingUser = false, now, testID, thoughtTe
         </Row>
     );
     const leading =
-        step.active && !waiting ? (
-            <Spinner size="sm" />
+        step.active ? (
+            <LiveEyes phase={waiting ? 'wait' : eyesPhase(toolRowText(step), false)} />
         ) : notRun ? (
             <Icon icon={Ban} size="sm" tone="muted" />
         ) : interrupted ? (

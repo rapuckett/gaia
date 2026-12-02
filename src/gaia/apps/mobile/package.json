@@ -5,6 +5,7 @@
   "main": "expo-router/entry",
   "scripts": {
     "gen:tokens": "node scripts/gen-tokens.mjs",
+    "gen:gaia-eyes": "node scripts/gen-gaia-eyes.mjs",
     "check:tokens": "node scripts/gen-tokens.mjs --check",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
