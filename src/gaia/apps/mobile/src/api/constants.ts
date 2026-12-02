@@ -103,6 +103,9 @@ export const ENDPOINTS = {
     schedules: '/api/schedules',
     sessions: '/api/sessions',
     session: '/api/sessions/{session_id}',
+    sessionArtifactContent: '/api/sessions/{session_id}/artifacts/content',
+    sessionArtifactEvents: '/api/sessions/{session_id}/artifacts/events',
+    sessionArtifacts: '/api/sessions/{session_id}/artifacts',
     sessionCapabilities: '/api/sessions/{session_id}/capabilities',
     sessionChanges: '/api/sessions/{session_id}/changes',
     sessionChangesDiff: '/api/sessions/{session_id}/changes/{turn_id}/diff',
@@ -434,6 +437,13 @@ export function sessionOutputsPath(sessionId: string): string {
     return ENDPOINTS.sessionOutputs.replace('{session_id}', encodeURIComponent(sessionId));
 }
 
+/** The documents a chat wrote (`list`), one document's text (`content`), or its change stream (`events`); the two with a file take its `path`. */
+export function sessionArtifactsPath(sessionId: string, part?: 'content' | 'events', path?: string): string {
+    const key = part === 'content' ? 'sessionArtifactContent' : part === 'events' ? 'sessionArtifactEvents' : 'sessionArtifacts';
+    const base = ENDPOINTS[key].replace('{session_id}', encodeURIComponent(sessionId));
+    return path === undefined ? base : `${base}?path=${encodeURIComponent(path)}`;
+}
+
 export function sessionCapabilitiesPath(sessionId: string): string {
     return ENDPOINTS.sessionCapabilities.replace('{session_id}', encodeURIComponent(sessionId));
 }
@@ -552,6 +562,8 @@ export const SEND_HEADER_TIMEOUT_MS = 90_000;
 /** How long a disconnect waits for the PC to report whether the provider confirmed the revoke. */
 export const CONNECTOR_REVOKE_OUTCOME_MS = 3_000;
 export const SESSION_EVENTS_IDLE_MS = 90_000;
+/** A document's change stream sends a keepalive every 30 s. */
+export const ARTIFACT_EVENTS_IDLE_MS = 90_000;
 /** An attach replays at once; a slower answer means the backend is stuck or unreachable. */
 export const ATTACH_HEADER_TIMEOUT_MS = 30_000;
 /** The PC's setup check probes its model server without loading anything; a slower answer means it is stuck or unreachable. */

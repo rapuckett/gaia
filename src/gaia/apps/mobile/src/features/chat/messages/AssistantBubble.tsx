@@ -23,6 +23,8 @@ import { ActivityTimeline } from '../activity/ActivityTimeline';
 import { AnswerFooter } from '../activity/AnswerFooter';
 import { savedActivity } from '../activity/savedActivity';
 import { AnswerCards } from '../cards/RenderCard';
+import { SavedDocumentCards } from '../documents/DocumentCards';
+import { turnSummaryOf } from '../session-panel/turnSummary';
 import { EmailConnect } from '../EmailConnect';
 import { LibraryNotices, libraryNoticesOf } from '../LibraryNotices';
 import { GrantNote, isAgentNotGranted } from '../GrantNote';
@@ -61,6 +63,8 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
     const text = cancelled ? '' : withoutSpokenTags(cutOff ? cutOff.body : message.content);
     const activity = useMemo(() => savedActivity(message), [message]);
     const cards = message.cards ?? cardsFromSteps(message.agentSteps);
+    const summaryFiles = turnSummaryOf(message)?.files;
+    const writtenFiles = useMemo(() => summaryFiles?.map((f) => f.path), [summaryFiles]);
     const spoken = useMemo(() => cleanToolCallContent(text, false), [text]);
     const speakId = readAloudId(message);
     const readAloud = useReadAloud(speakId, spoken);
@@ -103,6 +107,7 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
             ) : null}
             {activity.steps.length > 0 ? <ActivityTimeline steps={activity.steps} answer={text} finalGlyph={glyph} /> : null}
             <AnswerCards cards={cards} />
+            {sessionId && !streaming && !cancelled ? <SavedDocumentCards sessionId={sessionId} files={writtenFiles} /> : null}
             {textBelowNotice ? null : answerText}
             {!streaming && !cancelled ? <AnswerFooter latencyMs={latencyMs} stats={message.stats} ended={activity.ended} /> : null}
             {sessionId && !streaming && !cancelled && message.id > 0 ? (
