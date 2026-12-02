@@ -357,12 +357,19 @@ def test_pc_adds_any_document_and_a_device_its_chats(app, device, chat, home):
     pc = TestClient(app, client=PC)
     added = pc.post(
         "/api/documents/upload-path",
+        json={"filepath": str(home / "elsewhere.md")},
+        headers=UI,
+    )
+    assert added.status_code == 200, added.text
+    served = pc.get(f"/api/documents/{added.json()['id']}/file")
+    assert served.status_code == 200 and served.text == "not this chat's\n"
+    # A credential file is refused even on the PC.
+    secret = pc.post(
+        "/api/documents/upload-path",
         json={"filepath": str(home / ".docker" / "config.json")},
         headers=UI,
     )
-    assert added.status_code == 200
-    served = pc.get(f"/api/documents/{added.json()['id']}/file")
-    assert served.status_code == 200 and "registry-secret" in served.text
+    assert secret.status_code == 403
     assert (
         pc.post(
             "/api/documents/index-folder",

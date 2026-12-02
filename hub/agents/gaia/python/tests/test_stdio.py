@@ -971,7 +971,6 @@ def test_model_command_never_reaches_process_query(stub_lemonade):
 
 
 def test_model_no_arg_lists_switchable_models(monkeypatch):
-    from gaiapy import stdio as stdio_mod
 
     monkeypatch.setattr(
         model_switch, "_lemonade_models", lambda base_url: ["Gemma-4-E4B-it-GGUF"]
@@ -989,7 +988,6 @@ def test_model_no_arg_lists_switchable_models(monkeypatch):
 
 
 def test_model_switch_to_claude_succeeds(monkeypatch, stub_lemonade):
-    from gaiapy import stdio as stdio_mod
 
     sentinel_client = object()
     monkeypatch.setattr(model_switch, "create_client", lambda **kwargs: sentinel_client)
@@ -1021,7 +1019,6 @@ def test_model_switch_to_claude_succeeds(monkeypatch, stub_lemonade):
 
 
 def test_model_switch_to_local_succeeds(monkeypatch, stub_lemonade):
-    from gaiapy import stdio as stdio_mod
 
     sentinel_client = object()
     monkeypatch.setattr(
@@ -1052,7 +1049,6 @@ def test_model_switch_to_a_custom_model_uses_the_name_lemonade_lists(
     monkeypatch, stub_lemonade
 ):
     """A model registered as user.X is listed as X; /model user.X must find it."""
-    from gaiapy import stdio as stdio_mod
 
     built = []
     monkeypatch.setattr(
@@ -1099,7 +1095,6 @@ def test_model_switch_unknown_claude_id_is_refused_not_accepted(monkeypatch):
 
 
 def test_model_switch_unknown_local_id_is_refused_not_accepted(monkeypatch):
-    from gaiapy import stdio as stdio_mod
 
     monkeypatch.setattr(
         model_switch, "_lemonade_models", lambda base_url: ["Gemma-4-E4B-it-GGUF"]
@@ -1121,7 +1116,6 @@ def test_missing_cloud_model_is_listed_again_after_its_key_is_replayed(
     monkeypatch, stub_lemonade
 ):
     """A restarted Lemonade forgot the gateway key; the readiness probe hands it back."""
-    from gaiapy import stdio as stdio_mod
 
     model = "amd.gpt-4.1"
     listings = [_listed("Gemma-4-E4B-it-GGUF"), _listed("Gemma-4-E4B-it-GGUF", model)]
@@ -1145,7 +1139,6 @@ def test_missing_cloud_model_is_listed_again_after_its_key_is_replayed(
 
 
 def test_cloud_model_still_missing_after_replay_is_refused(monkeypatch):
-    from gaiapy import stdio as stdio_mod
 
     monkeypatch.setattr(
         model_switch, "_lemonade_models", lambda base_url: ["Gemma-4-E4B-it-GGUF"]
@@ -1168,7 +1161,6 @@ def test_cloud_model_still_missing_after_replay_is_refused(monkeypatch):
 
 
 def test_missing_local_model_does_not_probe_for_a_key(monkeypatch):
-    from gaiapy import stdio as stdio_mod
 
     monkeypatch.setattr(
         model_switch, "_lemonade_models", lambda base_url: ["Gemma-4-E4B-it-GGUF"]
@@ -1186,7 +1178,6 @@ def test_missing_local_model_does_not_probe_for_a_key(monkeypatch):
 
 def test_model_switch_missing_credential_leaves_previous_model_running(monkeypatch):
     """FAIL LOUDLY: a bad/missing credential must not half-swap the session."""
-    from gaiapy import stdio as stdio_mod
 
     def _boom(**kwargs):
         raise ValueError(
@@ -1213,7 +1204,6 @@ def test_model_switch_missing_credential_leaves_previous_model_running(monkeypat
 def test_model_switch_lemonade_unreachable_is_actionable_and_leaves_model_running(
     monkeypatch, stub_lemonade
 ):
-    from gaiapy import stdio as stdio_mod
 
     def _unreachable(base_url):
         raise RuntimeError(
@@ -1254,7 +1244,6 @@ def test_model_switch_after_a_lemonade_restart_uses_the_new_port(
     monkeypatch, stub_lemonade
 ):
     """The agent's config keeps the port it started on; every switch hit it."""
-    from gaiapy import stdio as stdio_mod
 
     listed, built = [], []
     monkeypatch.setattr(
@@ -1276,7 +1265,6 @@ def test_model_switch_after_a_lemonade_restart_uses_the_new_port(
 
 
 def test_model_list_after_a_lemonade_restart_reads_the_new_port(monkeypatch):
-    from gaiapy import stdio as stdio_mod
 
     listed = []
     monkeypatch.setattr(
@@ -1293,7 +1281,6 @@ def test_model_list_after_a_lemonade_restart_reads_the_new_port(monkeypatch):
 
 
 def test_model_switch_when_lemonade_cannot_be_restarted_keeps_the_model(monkeypatch):
-    from gaiapy import stdio as stdio_mod
 
     from gaia.llm.lemonade_client import LemonadeClientError
 
@@ -1318,7 +1305,6 @@ def test_model_switch_when_lemonade_cannot_be_restarted_keeps_the_model(monkeypa
 def test_model_switch_survives_alongside_history_and_skills(monkeypatch, stub_lemonade):
     """The whole point: switching models must not disturb what makes the
     flagship agent stateful (see test_the_agent_survives_between_turns)."""
-    from gaiapy import stdio as stdio_mod
 
     monkeypatch.setattr(model_switch, "create_client", lambda **kwargs: object())
     agent = _ModelSwitchAgent()
@@ -1482,7 +1468,6 @@ def test_a_health_failure_names_gaias_own_server_when_one_is_recorded(
 def test_the_rollback_restores_an_absent_model_id(monkeypatch, stub_lemonade):
     """_apply_switch CREATES cfg.model_id; rollback must put back what was
     there, not None-because-nobody-looked."""
-    from gaiapy import stdio as stdio_mod
 
     monkeypatch.setattr(
         model_switch,
@@ -1847,7 +1832,6 @@ def test_model_switch_rolls_back_when_rebuild_system_prompt_fails(monkeypatch):
     """The original implementation mutated agent/chat and THEN called
     rebuild_system_prompt() — a failure there escaped as a raw exception
     with the client already swapped. Caught in review; this pins the fix."""
-    from gaiapy import stdio as stdio_mod
 
     monkeypatch.setattr(model_switch, "create_client", lambda **kwargs: object())
     agent = _ModelSwitchAgent()

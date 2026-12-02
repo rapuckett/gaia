@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { PhrasingContent } from 'mdast';
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, isValidElement, useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo } from 'react-native';
 
 import { isolate } from '@webui/i18n/registry';
@@ -23,12 +23,15 @@ import { openLinkFromPress } from '@/platform/openLink';
 import { Icon, Text } from '@/ui';
 import { FileText } from '@/ui/icons';
 
+import { drawFormula, FormulaDrawing, type MathContext } from './math/MathFormula';
+
 export interface InlineContext {
     index: CitationIndex;
     t: Translate;
     onOpenCitation?: (doc: LibraryDoc, page?: number) => void;
     /** The chat whose folders a file link may read; without one, a PC file link isn't offered. */
     sessionId?: string | null;
+    math: MathContext;
 }
 
 const OPENABLE_URL = /^(https?|mailto):/i;
@@ -152,6 +155,11 @@ function inlineCode(value: string, ctx: InlineContext, key: string, page?: numbe
     if (doc) return citation(doc, page, ctx, key);
     const path = filePathOfCodeSpan(value);
     if (path) return pathText(path, ctx, key, value.trim());
+    return codeSpan(value, key);
+}
+
+/** A backtick span: left to right on the code surface. */
+function codeSpan(value: string, key: string): ReactNode {
     // No-break spaces keep a command on one line, so it never splits into reordered pieces.
     return (
         <Text key={key} code dir="ltr">
@@ -188,10 +196,45 @@ function link(url: string, children: ReactNode, key: string, ctx: InlineContext)
     );
 }
 
+/** A tappable part of a spoken paragraph: a link, citation or file path. */
+export interface SpokenLink {
+    text: string;
+    open: () => void;
+}
+
+/**
+ * What a screen reader says for rendered inline content that holds a formula: its text with each formula's TeX in
+ * place, since iOS reads a view inside text as a blank and can't reach it on its own; and its links, which must stay
+ * reachable. Null without a formula.
+ */
+export function spokenParts(content: ReactNode): { label: string; links: SpokenLink[] } | null {
+    let formula = false;
+    const links: SpokenLink[] = [];
+    const say = (node: ReactNode, inLink: boolean): string => {
+        if (typeof node === 'string' || typeof node === 'number') return String(node);
+        if (Array.isArray(node)) return node.map((child) => say(child, inLink)).join('');
+        if (!isValidElement(node)) return '';
+        const props = node.props as { tex?: string; onPress?: unknown; children?: ReactNode };
+        if (node.type === FormulaDrawing) {
+            formula = true;
+            return props.tex ?? '';
+        }
+        const onPress = props.onPress;
+        if (inLink || typeof onPress !== 'function') return say(props.children, inLink);
+        const text = say(props.children, true);
+        links.push({ text: text.trim(), open: () => (onPress as () => void)() });
+        return text;
+    };
+    const label = say(content, false);
+    return formula ? { label, links } : null;
+}
+
 /** The text of a phrasing node, for choosing a block's direction. */
-export function plainText(node: { value?: string; children?: unknown[] }): string {
+export function plainText(node: { type?: string; value?: string; children?: unknown[] }): string {
+    // A formula reads left to right whatever language surrounds it.
+    if (node.type === 'inlineMath' || node.type === 'math') return '';
     if (typeof node.value === 'string') return node.value;
-    return (node.children ?? []).map((c) => plainText(c as { value?: string; children?: unknown[] })).join(' ');
+    return (node.children ?? []).map((c) => plainText(c as { type?: string; value?: string; children?: unknown[] })).join(' ');
 }
 
 export function renderInline(nodes: PhrasingContent[], ctx: InlineContext, keyBase = ''): ReactNode[] {
@@ -237,6 +280,12 @@ export function renderInline(nodes: PhrasingContent[], ctx: InlineContext, keyBa
             case 'break':
                 out.push('\n');
                 return;
+            case 'inlineMath': {
+                // A formula that doesn't parse shows as its source in a code span, as on the desktop.
+                const formula = drawFormula(ctx.math, node.value, false);
+                out.push(formula ? <FormulaDrawing key={key} formula={formula} tex={node.value} math={ctx.math} inline /> : codeSpan(node.value, key));
+                return;
+            }
             case 'link':
                 out.push(link(node.url, renderInline(node.children, ctx, `${key}.`), key, ctx));
                 return;

@@ -105,7 +105,11 @@ def ui(tmp_path, monkeypatch):
     env = {"FAKE_LEMONADE_MAX_LLM": "1", "FAKE_LEMONADE_NPU": "1"}
     with FakeLemonade(downloaded=(GPU, NPU, EMBEDDER), env=env) as server:
         monkeypatch.setenv("LEMONADE_BASE_URL", server.base_url)
-        yield Ui(server, db, TestClient(app, headers={"X-Gaia-UI": "1"}))
+        yield Ui(
+            server,
+            db,
+            TestClient(app, client=("127.0.0.1", 50000), headers={"X-Gaia-UI": "1"}),
+        )
         warmup._warmer.wait(60)
     db.close()
     providers.reset_restore_state()

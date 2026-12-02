@@ -50,9 +50,11 @@ def test_an_unanswered_prompt_is_recorded_as_a_timeout():
 def test_the_timeout_status_names_its_phase_tool_and_wait():
     handler = SSEOutputHandler()
     assert not handler.confirm_tool_execution("write_file", {}, timeout=0.01)
-    events = [handler.event_queue.get_nowait() for _ in range(2)]
+    events = [handler.event_queue.get_nowait() for _ in range(3)]
     assert events[0]["type"] == "permission_request"
-    event = events[1]
+    assert events[1]["type"] == "permission_resolved"
+    assert events[1]["timed_out"] is True
+    event = events[2]
     assert event["type"] == "status"
     assert event["status"] == "warning"
     assert event["phase"] == "confirm_timeout"
