@@ -5725,6 +5725,13 @@ const messages: Messages = {
     'mobileApp.changes.chat.files.two': '{n} archivos',
     'mobileApp.changes.chat.files.few': '{n} archivos',
     'mobileApp.changes.chat.files.many': '{n} archivos',
+    'mobileApp.modelMenu.addFromLink': 'Agregar un modelo desde un enlace…',
+    'mobileApp.modelMenu.addFromLinkNote': 'Cualquier modelo de chat GGUF en Hugging Face',
+    'mobileApp.modelMenu.label': 'Elegir un modelo',
+    'mobileApp.modelMenu.models': 'Modelos',
+    'mobileApp.modelMenu.providers': 'Proveedores y claves…',
+    'mobileApp.settings.advanced.dynamicEnable': 'Activar la carga dinámica de herramientas',
+    'mobileApp.setup.ledeStart': 'Unos minutos de configuración y luego tu primer chat.',
 };
 
 export const es419: Locale = {
