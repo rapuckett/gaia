@@ -164,7 +164,7 @@ export function Composer({
                 />
             ) : null}
             {refusedNames && hasContent ? (
-                <Notice tone="danger" message={t('composer.removeRefused', { names: refusedNames })} testID="composer-refused" />
+                <Notice tone="danger" message={t.plural('composer.removeRefused', refused.length, { names: refusedNames })} testID="composer-refused" />
             ) : null}
             {disabledReason ? null : <SkillMenu value={text} onPick={(name) => setText(`/${name} `)} />}
             <Surface tone="card" border radius="xl" padding="sm">

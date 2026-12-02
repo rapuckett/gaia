@@ -291,8 +291,11 @@ const PROBE_ERROR = "GAIA couldn't use a Lemonade Server at that address. Check 
 const YOURS_INFO: Partial<ModelServerInfo> = { owner: 'user', base_url: 'http://192.168.1.20:13305' };
 const YOURS: Partial<LemonadeTarget> = { mode: 'external', base_url: 'http://192.168.1.20:13305', saved_base_url: 'http://192.168.1.20:13305' };
 const SETTINGS: Settings = {
-    custom_model: null, model_status: null, context_size: null, dynamic_tools: false, dynamic_tools_locked: false,
+    custom_model: null, model_status: null, dynamic_tools: false, dynamic_tools_locked: false,
     agent_mode: 'manual', network_policy: 'cloud_allowed', flagship_agent: 'gaiapy', gaiacpp_available: false,
+    developer_mode: false, developer_mode_locked: false, developer_mode_blocked_by: '', developer_mode_chat_model: null,
+    developer_mode_recommended_model: '', developer_settings_error: '', feature_tier: '', feature_tier_locked: false,
+    developer_coder: 'gaia', developer_coder_model: '', developer_coder_models: [], developer_coder_claude_code_installed: false,
 };
 const advanced = (settings: Partial<Settings>, mcp?: MCPServerStatus[]): SettingsScene => ({
     section: 'advanced', gpuMemory: GPU, data: { settings: { ...SETTINGS, ...settings }, ...(mcp ? { mcpServers: mcp } : {}) },

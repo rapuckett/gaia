@@ -87,7 +87,7 @@ export function GoalsPane({ notify }: MemoryPaneProps) {
 
     return (
         <Stack gap="lg" paddingX="lg" paddingY="md" testID="memory-pane-goals">
-            <Text tone="secondary">{t('mem.goals.intro')}</Text>
+            <Text tone="secondary">{t('mem.goals.intro', { name: ref('chat.title.goals') })}</Text>
             {health.data?.error ? (
                 health.data.damaged ? (
                     <Stack gap="sm" align="start" testID="goals-store-damaged">

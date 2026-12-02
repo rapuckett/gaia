@@ -79,6 +79,7 @@ PC_ONLY = {
     "POST /api/tunnel/start",
     "POST /api/tunnel/stop",
     "POST /v1/connections/{provider}",
+    "PUT /api/sessions/{session_id}/artifacts/content",
 }
 
 PC_OR_DEVICE = {
@@ -152,6 +153,7 @@ PC_OR_DEVICE = {
     "PUT /api/goals/{goal_id}/approve",
     "PUT /api/goals/{goal_id}/cancel",
     "PUT /api/goals/{goal_id}/reject",
+    "PUT /api/goals/{goal_id}/retry",
     "PUT /api/goals/{goal_id}/status",
     "PUT /api/goals/{goal_id}/tasks/{task_id}",
     "PUT /api/images/settings",
@@ -204,6 +206,7 @@ REMOTE = {
     "DELETE /api/sessions/{session_id}/messages/{message_id}/and-below",
     "DELETE /api/skills/{name}",
     "DELETE /api/skills/{name}/preferences",
+    "DELETE /api/usage",
     "GET /api/agent-programs",
     "GET /api/agent-programs/{program_id}/download",
     "GET /api/agents",
@@ -236,6 +239,7 @@ REMOTE = {
     "GET /api/goals/stats",
     "GET /api/goals/{goal_id}",
     "GET /api/gpu-memory",
+    "GET /api/harness",
     "GET /api/health",
     "GET /api/images/settings",
     "GET /api/lemonade/detect",
@@ -256,6 +260,7 @@ REMOTE = {
     "GET /api/memory/knowledge/{knowledge_id}",
     "GET /api/memory/settings",
     "GET /api/memory/stats",
+    "GET /api/memory/store",
     "GET /api/memory/tools",
     "GET /api/memory/upcoming",
     "GET /api/onboarding/preflight",
@@ -265,6 +270,7 @@ REMOTE = {
     "GET /api/providers/local/context",
     "GET /api/providers/local/status",
     "GET /api/providers/{provider}/models",
+    "GET /api/run-modes",
     "GET /api/schedules",
     "GET /api/schedules/{name:path}",
     "GET /api/schedules/{name:path}/results",
@@ -272,6 +278,9 @@ REMOTE = {
     "GET /api/sessions/events",
     "GET /api/sessions/search",
     "GET /api/sessions/{session_id}",
+    "GET /api/sessions/{session_id}/artifacts",
+    "GET /api/sessions/{session_id}/artifacts/content",
+    "GET /api/sessions/{session_id}/artifacts/events",
     "GET /api/sessions/{session_id}/capabilities",
     "GET /api/sessions/{session_id}/changes",
     "GET /api/sessions/{session_id}/changes/git",
@@ -302,6 +311,7 @@ REMOTE = {
     "GET /api/system/warm-up",
     "GET /api/system/work-in-progress",
     "GET /api/tunnel/status",
+    "GET /api/usage",
     "GET /api/voice/settings",
     "GET /api/voice/status",
     "GET /v1/connections",
@@ -328,6 +338,7 @@ REMOTE = {
     "POST /api/files/upload",
     "POST /api/files/upload-media",
     "POST /api/gpu-memory/pending",
+    "POST /api/harness/notice",
     "POST /api/memory/consolidate",
     "POST /api/memory/knowledge",
     "POST /api/memory/prune",
@@ -339,6 +350,8 @@ REMOTE = {
     "POST /api/providers/local/restart",
     "POST /api/providers/select",
     "POST /api/providers/{provider}/connect",
+    "POST /api/run-modes/select",
+    "POST /api/run-modes/{mode}/reset",
     "POST /api/schedules/parse",
     "POST /api/sessions",
     "POST /api/sessions/{session_id}/activate",
@@ -359,10 +372,12 @@ REMOTE = {
     "POST /api/system/warm-up",
     "POST /api/voice/models/download",
     "PUT /api/chat/permissions/{session_id}",
+    "PUT /api/harness",
     "PUT /api/memory/embedder",
     "PUT /api/memory/knowledge/{knowledge_id}",
     "PUT /api/memory/settings",
     "PUT /api/providers/local/context",
+    "PUT /api/run-modes/{mode}",
     "PUT /api/sessions/{session_id}",
     "PUT /api/sessions/{session_id}/environment/internet",
     "PUT /api/sessions/{session_id}/pin",
@@ -2160,7 +2175,7 @@ def test_an_allowed_device_downloads_and_switches_the_agent_program(
     monkeypatch.setattr(
         system,
         "_set_flagship_agent",
-        lambda choice, request: switched.append(choice) or True,
+        lambda choice, request, db: switched.append(choice) or True,
     )
     ui = {"X-Gaia-UI": "1"}
     url = "/api/agent-programs/gaiacpp/download"
@@ -2206,7 +2221,7 @@ def test_a_switch_that_changes_nothing_records_nothing_and_saves_no_other_field(
     app, clients, device = setup
     before = _program_rows(app, device)
 
-    def stub(choice, request):
+    def stub(choice, request, db):
         if isinstance(outcome, Exception):
             raise outcome
         return outcome
@@ -2350,7 +2365,7 @@ def test_an_allowed_device_turns_local_only_off_and_on(setup, monkeypatch):
     assert len(audit.lines) == 2 and all(device.device_id in a for a in audit.lines)
 
 
-@pytest.mark.parametrize("fields", [{"agent_mode": "manual"}, {"context_size": 65536}])
+@pytest.mark.parametrize("fields", [{"agent_mode": "manual"}, {"developer_mode": True}])
 def test_a_device_cannot_change_a_setting_pc_settings_hides(setup, fields):
     """Only what PC Settings shows; the refusal saves nothing it came with."""
     app, clients, _ = setup

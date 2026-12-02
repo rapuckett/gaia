@@ -123,7 +123,7 @@ function DynamicToolsCard() {
                 <Text role="caption" tone="muted">{t('settings.advanced.dynamicDesc')}</Text>
                 <Switch
                     value={on}
-                    label={t('settings.advanced.dynamicEnable')}
+                    label={t('mobileApp.settings.advanced.dynamicEnable')}
                     disabled={!data || update.isPending || locked}
                     onValueChange={(next) => update.mutate({ dynamic_tools: next })}
                     testID="advanced-dynamic-switch"
