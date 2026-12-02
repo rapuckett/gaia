@@ -10,10 +10,11 @@ import { SERVER_CANCELLED_TEXT, splitCutOff } from '@webui/utils/turnEnding.core
 
 import type { Message } from '@/api/client.types';
 import { useMemo } from 'react';
+import { View } from 'react-native';
 
 import { useSpeechSettings } from '@/data';
 import { useT } from '@/i18n/useT';
-import { IconButton, Pressable, Row, Stack } from '@/ui';
+import { IconButton, Pressable, Row, Stack, Text } from '@/ui';
 import { Check, Copy, Ellipsis, RotateCcw, Square, Volume2 } from '@/ui/icons';
 import { ReadAloudButton, ReadAloudErrorNotice, ReadAloudNote, useReadAloud } from '@/features/audio/ReadAloud';
 import { readAloudId } from '@/features/audio/useChatReadAloud';
@@ -35,7 +36,7 @@ import { MoodEyes } from '../eyes/Eyes';
 import { replyIsFresh, useReplyDone } from '../eyes/replyDone';
 import { AnswerComparison } from '../compare/AnswerComparison';
 import { useAnswerComparison } from '../compare/useAnswerComparison';
-import { withoutSpokenTags } from './spokenLead';
+import { splitSpokenLead, withoutSpokenTags } from './spokenLead';
 import { useMessageActions, type MessageContext } from './useMessageActions';
 
 export interface AssistantBubbleProps {
@@ -63,6 +64,7 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
     const text = cancelled ? '' : withoutSpokenTags(cutOff ? cutOff.body : message.content);
     const activity = useMemo(() => savedActivity(message), [message]);
     const cards = message.cards ?? cardsFromSteps(message.agentSteps);
+    const { lead, body } = useMemo(() => splitSpokenLead(cutOff ? cutOff.body : cancelled ? '' : message.content), [cutOff, cancelled, message.content]);
     const summaryFiles = turnSummaryOf(message)?.files;
     const writtenFiles = useMemo(() => summaryFiles?.map((f) => f.path), [summaryFiles]);
     const spoken = useMemo(() => cleanToolCallContent(text, false), [text]);
@@ -92,7 +94,18 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
             minSize={0}
             {...(cancelled ? {} : actions.a11y)}
         >
-            {text && !(!streaming && showsFailedLead(message, fixShownBelow)) ? <Markdown text={text} streaming={streaming} /> : null}
+            {text && !(!streaming && showsFailedLead(message, fixShownBelow)) ? (
+                <>
+                    {lead ? (
+                        <View style={{ marginBottom: 6 }}>
+                            <Text role="prose" weight="semibold" dir="auto" testID="spoken-lead">
+                                {lead}
+                            </Text>
+                        </View>
+                    ) : null}
+                    {body.trim() ? <Markdown text={body} streaming={streaming} /> : null}
+                </>
+            ) : null}
         </Pressable>
     );
     // Every failed turn reads the same: steps, the cause, the turn's text, Details, then the buttons.

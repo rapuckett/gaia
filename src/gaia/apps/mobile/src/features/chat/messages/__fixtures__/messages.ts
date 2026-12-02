@@ -201,6 +201,7 @@ export type MessagesFixture =
     | 'route'
     | 'route-degraded'
     | 'short'
+    | 'spoken-lead'
     | 'streaming'
     | 'math-inline'
     | 'math-display'
@@ -327,6 +328,14 @@ export const FIXTURES: Record<MessagesFixture, { messages: Message[]; live?: Mes
     loading: { messages: [] },
     'library-notices': { messages: LIBRARY_NOTICES },
     long: { messages: [...SHORT.slice(0, 2), msg('user', LONG_USER, 4), msg('assistant', ANSWER, 5)] },
+    'spoken-lead': {
+        messages: [
+            msg('user', 'What is on my calendar tomorrow?', 0),
+            msg('assistant', '<spoken>You have three things tomorrow, and the first is at nine.</spoken>\n\n- **9:00** Team standup\n- **13:00** Design review\n- **16:30** Call with the vendor', 1),
+            msg('user', 'Say hello in Arabic.', 2),
+            msg('assistant', '<spoken>مرحبا, which is hello in Arabic.</spoken>\n\nThe word is written **مرحبا** and read marhaba.', 3),
+        ],
+    },
     many: { messages: MANY },
     media: { messages: MEDIA },
     policy: { messages: POLICY },

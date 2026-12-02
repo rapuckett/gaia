@@ -149,7 +149,7 @@ def test_flag_beats_env_and_unknown_flag_id_names_the_flag(
     monkeypatch.setenv(dev_backend.DOWNLOADED_ENV, "Nope")
     seen = {}
 
-    def fake_run(*args):
+    def fake_run(*args, **_kwargs):
         seen["extra"] = args[-2]
         return 0
 
