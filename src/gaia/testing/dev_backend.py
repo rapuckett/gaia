@@ -816,7 +816,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             gpu_gb,
             extra,
             fake_embeddings,
-            args.fake_voice,
+            fake_voice=args.fake_voice,
         )
     except DevBackendError as e:
         print(f"Error: {e}", file=sys.stderr)

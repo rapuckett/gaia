@@ -86,8 +86,8 @@ def test_dictation_hears_but_never_speaks(client):
 def test_the_flag_reaches_run(monkeypatch, tmp_path):
     got = {}
 
-    def record(*args, **_kwargs):
-        got["fake_voice"] = args[-1]
+    def record(*_args, **kwargs):
+        got["fake_voice"] = kwargs.get("fake_voice")
         return 0
 
     monkeypatch.setattr(dev_backend, "run", record)
