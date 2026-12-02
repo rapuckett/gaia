@@ -4,6 +4,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
+import { openPcFile } from '@/features/files/openPcFile';
 import { ThemeProvider } from '@/ui';
 
 import { Markdown } from './Markdown';
@@ -14,6 +15,7 @@ jest.mock('./math/renderer', () => {
     return jest.requireActual('./math/renderer');
 });
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
+jest.mock('@/features/files/openPcFile', () => ({ ...jest.requireActual('@/features/files/openPcFile'), openPcFile: jest.fn() }));
 
 const show = (text: string) =>
     render(
@@ -69,11 +71,21 @@ describe('formulas in an answer', () => {
         expect(screen.getByText('No formula here.').props.accessibilityLabel).toBeUndefined();
     });
 
-    it('leaves a paragraph with a link unlabeled, so the link stays its own element', async () => {
+    it('reads a paragraph with a formula and a link as one element, with the link as an action', async () => {
         await show('See [the guide](https://example.com) for $E=mc^2$.');
         await screen.findByTestId('math-inline');
+        const paragraph = screen.getByLabelText('See the guide for E=mc^2.');
+        expect(paragraph.props.accessible).toBe(true);
+        expect(paragraph.props.accessibilityActions).toEqual([{ name: 'link0', label: 'Open link: the guide' }]);
+        await act(async () => fireEvent(paragraph, 'accessibilityAction', { nativeEvent: { actionName: 'link0' } }));
+        expect(openPcFile).toHaveBeenCalledWith('https://example.com', null);
+    });
+
+    it('leaves a paragraph with a link and no formula as it was, the link its own element', async () => {
+        await show('Read [the notes](https://example.org) first.');
+        expect(screen.getByText(/Read/).props.accessibilityLabel).toBeUndefined();
         expect(screen.getByRole('link')).toBeTruthy();
-        expect(screen.getByText(/See/).props.accessibilityLabel).toBeUndefined();
+        expect(screen.queryByLabelText(/the notes/)).toBeNull();
     });
 
     it('shows a formula that does not parse as code: a code span inline, a code block on its own line', async () => {

@@ -676,6 +676,7 @@ export const enMessages = {
     'code.copy': 'Copy',
     'citation.open': 'Open {name}',
     'citation.openPage': 'Open page {page}',
+    'citation.openLink': 'Open link: {text}',
     'code.copied': 'Copied',
     'code.expand': 'Expand ({size})',
     'code.collapse': 'Collapse',

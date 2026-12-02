@@ -16,7 +16,7 @@ import { ForcedDirection } from '@/ui/text/ForcedDirection';
 import { lineHeightOf } from '@/ui/text/Text';
 
 import { CodeBlock } from './CodeBlock';
-import { Caret, plainText, renderInline, spokenLabel, type InlineContext } from './inline';
+import { Caret, plainText, renderInline, spokenParts, type InlineContext, type SpokenLink } from './inline';
 import { BlockFormula, lineHeightForFormulas, MATH_SCALE, splitOwnLineFormulas, type MathContext } from './math/MathFormula';
 import { hasMath, mathRenderer } from './math/mathRenderer';
 import { parseAnswer, parseFormatting } from './parse';
@@ -112,6 +112,32 @@ function renderList(node: Extract<RootContent, { type: 'list' }>, ctx: RenderCon
     );
 }
 
+/**
+ * A paragraph with formulas and links, as one element: iOS can neither read a formula inside text nor reach it, so
+ * the paragraph reads with each formula's TeX in place, and each link is an action on it.
+ */
+function spokenWithLinks(text: ReactNode, label: string, links: SpokenLink[], ctx: RenderContext, key: string): ReactNode {
+    const actions = links.map((link, i) => ({ name: `link${i}`, label: ctx.t('citation.openLink', { text: link.text }) }));
+    return (
+        <View
+            key={key}
+            accessible
+            accessibilityRole="text"
+            accessibilityLabel={label}
+            accessibilityActions={actions}
+            onAccessibilityAction={(e) => links[actions.findIndex((a) => a.name === e.nativeEvent.actionName)]?.open()}
+        >
+            {text}
+        </View>
+    );
+}
+
+/** A heading's spoken label when it holds a formula and no link. */
+function headingLabel(content: ReactNode): string | undefined {
+    const spoken = spokenParts(content);
+    return spoken && spoken.links.length === 0 ? spoken.label : undefined;
+}
+
 function renderBlock(node: RootContent, ctx: RenderContext, key: string, caret = false): ReactNode {
     switch (node.type) {
         case 'paragraph': {
@@ -121,8 +147,8 @@ function renderBlock(node: RootContent, ctx: RenderContext, key: string, caret =
                 const room = lineHeightForFormulas(children, ctx.math);
                 const runCtx = room === null ? ctx : { ...ctx, math: { ...ctx.math, line: { ...ctx.math.line, height: room } } };
                 const content = inline({ children }, runCtx, runKey, withCaret);
-                const spoken = spokenLabel(content);
-                return (
+                const spoken = spokenParts(content);
+                const text = (
                     <Text
                         key={runKey}
                         role="prose"
@@ -131,11 +157,12 @@ function renderBlock(node: RootContent, ctx: RenderContext, key: string, caret =
                         align={dir}
                         minLineHeight={room === null ? undefined : room / ctx.fontScale}
                         overflowVisible={hasMath({ type: 'paragraph', children })}
-                        accessibilityLabel={spoken ?? undefined}
+                        accessibilityLabel={spoken && spoken.links.length === 0 ? spoken.label : undefined}
                     >
                         {content}
                     </Text>
                 );
+                return spoken && spoken.links.length > 0 ? spokenWithLinks(text, spoken.label, spoken.links, ctx, runKey) : text;
             };
             if (runs.length === 1 && runs[0].kind === 'text') return prose(runs[0].nodes, key, caret);
             return (
@@ -157,7 +184,7 @@ function renderBlock(node: RootContent, ctx: RenderContext, key: string, caret =
             const role = node.depth === 1 ? 'title' : node.depth === 2 ? 'body' : 'ui';
             const content = inline(node, ctx, key, caret);
             return (
-                <Text key={key} role={role} weight="semibold" selectable dir={dir} align={dir} accessibilityRole="header" accessibilityLabel={spokenLabel(content) ?? undefined}>
+                <Text key={key} role={role} weight="semibold" selectable dir={dir} align={dir} accessibilityRole="header" accessibilityLabel={headingLabel(content)}>
                     {content}
                 </Text>
             );

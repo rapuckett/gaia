@@ -676,6 +676,7 @@ const messages: Messages = {
     'code.copy': 'نسخ',
     'citation.open': 'فتح {name}',
     'citation.openPage': 'فتح الصفحة {page}',
+    'citation.openLink': 'فتح الرابط: {text}',
     'code.copied': 'تم النسخ',
     'code.expand': 'توسيع ({size})',
     'code.collapse': 'طيّ',

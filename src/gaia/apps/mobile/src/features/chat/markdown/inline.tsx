@@ -196,28 +196,37 @@ function link(url: string, children: ReactNode, key: string, ctx: InlineContext)
     );
 }
 
+/** A tappable part of a spoken paragraph: a link, citation or file path. */
+export interface SpokenLink {
+    text: string;
+    open: () => void;
+}
+
 /**
  * What a screen reader says for rendered inline content that holds a formula: its text with each formula's TeX in
- * place. iOS reads a view inside text as a blank, and can't reach it on its own. Null without a formula, and with a
- * link, which must stay its own element.
+ * place, since iOS reads a view inside text as a blank and can't reach it on its own; and its links, which must stay
+ * reachable. Null without a formula.
  */
-export function spokenLabel(content: ReactNode): string | null {
+export function spokenParts(content: ReactNode): { label: string; links: SpokenLink[] } | null {
     let formula = false;
-    let pressable = false;
-    const say = (node: ReactNode): string => {
+    const links: SpokenLink[] = [];
+    const say = (node: ReactNode, inLink: boolean): string => {
         if (typeof node === 'string' || typeof node === 'number') return String(node);
-        if (Array.isArray(node)) return node.map(say).join('');
+        if (Array.isArray(node)) return node.map((child) => say(child, inLink)).join('');
         if (!isValidElement(node)) return '';
-        const props = node.props as { tex?: string; onPress?: unknown; accessibilityRole?: string; children?: ReactNode };
+        const props = node.props as { tex?: string; onPress?: unknown; children?: ReactNode };
         if (node.type === FormulaDrawing) {
             formula = true;
             return props.tex ?? '';
         }
-        if (props.onPress || props.accessibilityRole === 'link') pressable = true;
-        return say(props.children);
+        const onPress = props.onPress;
+        if (inLink || typeof onPress !== 'function') return say(props.children, inLink);
+        const text = say(props.children, true);
+        links.push({ text: text.trim(), open: () => (onPress as () => void)() });
+        return text;
     };
-    const text = say(content);
-    return formula && !pressable ? text : null;
+    const label = say(content, false);
+    return formula ? { label, links } : null;
 }
 
 /** The text of a phrasing node, for choosing a block's direction. */
