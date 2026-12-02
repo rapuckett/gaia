@@ -10,11 +10,15 @@ import { useActiveModel, useSelectModel } from '@/data';
 import { useT } from '@/i18n/useT';
 import { CircleHelp, Cloud, Cpu, Download, TriangleAlert } from '@/ui/icons';
 
+import { useChipCollapsed } from './ChipFitContext';
 import { ControlChip } from './ControlChip';
+import { useSpendLine } from './SpendMeter';
 import { RunModeMenu, type QueuedPick, type SwitchNotice } from './RunModeMenu';
 
 /** Where the next message runs, Local or Cloud; tap to switch mode or pick a mode's model. */
-export function RunModeChip({ turnRunning = false, initialOpen = false, initialExpanded, initialInfoRow, forceSwitching, initialSwitchError, initialQueued, initialPick }: {
+export function RunModeChip({ sessionId, turnRunning = false, initialOpen = false, initialExpanded, initialInfoRow, forceSwitching, initialSwitchError, initialQueued, initialPick }: {
+    /** The chat, so the sheet can show its cloud cost when the composer row has no room for it. */
+    sessionId?: string;
     turnRunning?: boolean;
     initialOpen?: boolean;
     initialExpanded?: RunModeId[];
@@ -32,6 +36,8 @@ export function RunModeChip({ turnRunning = false, initialOpen = false, initialE
     const [switchError, setSwitchError] = useState<SwitchNotice | null>(initialSwitchError ? { message: initialSwitchError } : null);
     const [pickAfterDownload, setPickAfterDownload] = useState<string | null>(null);
     const active = useActiveModel().data;
+    const spendLine = useSpendLine(sessionId, turnRunning);
+    const spendMoved = useChipCollapsed('spend');
     const { mutate } = useSelectModel();
     useEffect(() => {
         if (turnRunning || !queued) return;
@@ -71,6 +77,7 @@ export function RunModeChip({ turnRunning = false, initialOpen = false, initialE
                 open={open}
                 onClose={() => setOpen(false)}
                 turnRunning={turnRunning}
+                spendLine={spendMoved ? spendLine : null}
                 queued={queued}
                 onQueue={setQueued}
                 initialExpanded={initialExpanded}

@@ -264,7 +264,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                                 <ContextMeter usage={context.usage} onDetails={() => setPanelOpen(true)} />
                                 <SessionFolderChip sessionId={sessionId} live={busy} onOpen={showEnvironment} />
                                 <AgentChip />
-                                <RunModeChip turnRunning={busy} initialQueued={initialQueuedModel} />
+                                <RunModeChip sessionId={sessionId} turnRunning={busy} initialQueued={initialQueuedModel} />
                             </>
                         }
                     />
