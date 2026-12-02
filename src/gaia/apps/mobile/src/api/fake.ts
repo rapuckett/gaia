@@ -61,6 +61,7 @@ import type {
     MemoryTurn,
     EmbedderView,
     MemorySettings,
+    MemoryStore,
     MemoryStats,
     MemoryToolStat,
     MemoryUpcomingItem,
@@ -142,6 +143,11 @@ function reportProgress(total: number, onUploadProgress?: (sent: number, total: 
     onUploadProgress(total, total);
 }
 
+const FULL_FEATURED_STORE: MemoryStore = {
+    agent: 'gaiapy',
+    other_available: false,
+    supports: { due_dates: true, sources: true, sensitive_toggle: true, recategorize: true, goals: true, profile: true, advanced: true },
+};
 const ZERO_TOKENS = { answers: 0, tokens_in: 0, tokens_cached: 0, tokens_reuse_unknown: 0, tokens_out: 0, uncounted: 0 };
 
 const EMPTY_PERFORMANCE: ChatPerformance = {
@@ -397,6 +403,11 @@ export interface FakeClientData {
     deleteSessionErrors?: Record<string, Error>;
     /** Thrown by updateMemorySettings. */
     memorySettingsError?: Error;
+    /** Whose memory the PC serves; Full-featured's when absent. */
+    memoryStore?: MemoryStore;
+    memoryStoreError?: Error;
+    /** Thrown by removeSkill. */
+    skillRemoveError?: Error;
     /** Thrown by setMemoryEmbedder. */
     memoryEmbedderError?: Error;
     /** Each stats read answers the next entry (the last one repeats); an Error entry is thrown. */
@@ -474,6 +485,7 @@ export interface FakeGaiaClient extends GaiaClient {
     /** Every chooseRetry asked, in order. */
     readonly kept: { sessionId: string; messageId: number; keep: 'original' | 'retry' }[];
     readonly customRemoved: string[];
+    readonly skillsRemoved: string[];
     readonly contextSets: { model: string; ctxSize: number | null }[];
     /** How often memory was wiped (clears) and wiped then re-collected (reinitializes). */
     readonly memoryWipes: { clears: number; reinitializes: number };
@@ -613,6 +625,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const retries: FakeGaiaClient['retries'] = [];
     const kept: FakeGaiaClient['kept'] = [];
     const customRemoved: string[] = [];
+    const skillsRemoved: string[] = [];
     const contextSets: FakeGaiaClient['contextSets'] = [];
     const memoryWipes = { clears: 0, reinitializes: 0 };
     const spendingLimitSets: FakeGaiaClient['spendingLimitSets'] = [];
@@ -811,6 +824,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         retries,
         kept,
         customRemoved,
+        skillsRemoved,
         contextSets,
         memoryWipes,
         spendingLimitSets,
@@ -1470,6 +1484,12 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             if (!statuses?.length) throw new GaiaApiError(404, `No install status for '${id}'.`);
             return statuses[Math.min(polls++, statuses.length - 1)]!;
         },
+        async removeSkill(name) {
+            if (data.skillRemoveError) throw data.skillRemoveError;
+            skillsRemoved.push(name);
+            if (data.skills) data.skills = { ...data.skills, skills: data.skills.skills.filter((s) => s.name !== name) };
+            return { removed: name };
+        },
         async listSkills() {
             return { skills: [...(data.skills?.skills ?? [])], invalid: { ...(data.skills?.invalid ?? {}) } };
         },
@@ -1714,6 +1734,10 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         async getMemorySettings() {
             if (!data.memorySettings) throw new GaiaApiError(503, 'This fake client was given no memory settings.');
             return data.memorySettings;
+        },
+        async getMemoryStore() {
+            if (data.memoryStoreError) throw data.memoryStoreError;
+            return data.memoryStore ?? FULL_FEATURED_STORE;
         },
         async updateMemorySettings(settings) {
             if (!data.memorySettings) throw new GaiaApiError(503, 'This fake client was given no memory settings.');

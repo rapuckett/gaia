@@ -24,6 +24,7 @@ import type {
     MemorySettings,
     MemorySettingsUpdateResponse,
     MemoryStats,
+    MemoryStore,
     MemoryToolStat,
     MemoryTurn,
     MemoryUpcomingItem,
@@ -42,6 +43,7 @@ export const memoryKeys = {
     all: ['memory'] as const,
     stats: ['memory', 'stats'] as const,
     settings: ['memory', 'settings'] as const,
+    store: ['memory', 'store'] as const,
     coverage: ['memory', 'coverage'] as const,
     embedder: ['memory', 'embedder'] as const,
     activity: (days: number) => ['memory', 'activity', days] as const,
@@ -71,6 +73,16 @@ export function useMemorySettings() {
         queryKey: memoryKeys.settings,
         enabled: client !== null,
         queryFn: ({ signal }) => requireClient(client).getMemorySettings({ signal }),
+    });
+}
+
+/** Whose memory the PC serves (the chosen agent's) and what that store can do. */
+export function useMemoryStore() {
+    const client = useGaiaClient();
+    return useQuery<MemoryStore>({
+        queryKey: memoryKeys.store,
+        enabled: client !== null,
+        queryFn: ({ signal }) => requireClient(client).getMemoryStore({ signal }),
     });
 }
 

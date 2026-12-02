@@ -9,14 +9,18 @@ import { cardsFromEvents } from '@webui/utils/renderCards.core';
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
 import { useT } from '@/i18n/useT';
 import { useAnnounce } from '@/platform/useAnnounce';
-import { Button, Notice, Row, Spinner, Stack, Text } from '@/ui';
+import { Button, Notice, Row, Stack, Text } from '@/ui';
 import { RotateCcw } from '@/ui/icons';
+import { tEn } from '@webui/i18n/useT';
+import { eyesPhase } from '@webui/utils/gaiaEyes';
 
 import { ActivityTimeline } from './activity/ActivityTimeline';
+import { LiveEyes } from './eyes/Eyes';
 import { endRunningSteps, stepsFromEvents } from './activity/stepsFromEvents';
 import { AnswerCards } from './cards/RenderCard';
 import { chatErrorInfo, isModelServerDown } from './chatErrors';
 import { StoppedNote } from './EndingNotes';
+import { liveStatusLine } from './liveStatus';
 import { LibraryNotices, libraryNoticesFromEvents } from './LibraryNotices';
 import { Markdown } from './markdown/Markdown';
 import { RecordingProgress } from './recording/RecordingProgress';
@@ -65,7 +69,7 @@ export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onConti
             {showLine ? (
                 <View accessibilityRole="progressbar" accessibilityLiveRegion="polite">
                     <Row gap="sm">
-                        <Spinner size="sm" />
+                        <LiveEyes phase={eyesPhase(liveStatusLine(tail.events, { waitingOnPerson: awaitingUser, answering: tail.text !== '' }, tEn), awaitingUser)} />
                         <Text role="label" tone="secondary" numberOfLines={1} testID="live-line">
                             {line ?? t('msg.thinking')}
                         </Text>

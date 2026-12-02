@@ -66,6 +66,7 @@ const CHANGE_KINDS = {
     folderRemoved: ['settings.devices.change.folderRemoved', ['folder']],
     skillAdded: ['settings.devices.change.skillAdded', ['name']],
     skillAddedCode: ['settings.devices.change.skillAddedCode', ['name']],
+    skillRemoved: ['settings.devices.change.skillRemoved', ['name']],
     connectorSetup: ['settings.devices.change.connectorSetup', ['connector']],
     discordPaired: ['settings.devices.change.discordPaired', ['account']],
     memoryWiped: ['settings.devices.change.memoryWiped', []],

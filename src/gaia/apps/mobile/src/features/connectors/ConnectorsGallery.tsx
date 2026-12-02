@@ -31,10 +31,11 @@ import { ConnectorsScreen } from './ConnectorsScreen';
  * Connect, and with `#tap=connector-connect-google`: `googleBrowser` waits on the browser, `googleFinishing` waits on the PC, `googleDone` ends
  * connected, `googleDenied` (declined at Google), `googleTimeout`, `googleExpired` (PC answers 404), `googleStateMismatch` (400), `googleRefused`
  * (403 at the start), `googleFailed` (the PC's generic 500) and `googleSuperseded` (a sign-in started on the PC replaced it) each end on their notice; `googleCancelled` opens on the cancelled notice, no tap needed. CON-18: every scene ends with the Extend with MCP link. CON-16: `personalize` opens a just-connected Gmail tile with the after-connect Personalize GAIA offer, `personalizeTile` the plain per-tile offer, and `personalizeFailed` a just-connected server whose offer fails (`#tap=personalize-linear`: the sentence plus the PC's reason), `personalizeMcp` a just-connected server on a paired phone (the same Personalize button as on the PC).
+ * CON-22: `customServer` opens a server added in mcp_servers.json with its on switch and no Disconnect or setup, `customServerOff` the same turned off (`#tap=connector-actions-notes` opens its menu).
  * CON-19: the PC's key store held back an account: `keyStoreLocked` (the locked notice with Try again), `keyStoreWaiting` (its prompt still open), and
  * `keyStoreHeldBack` (a held-back account alone, as plain text with its line).
  */
-export const CONNECTOR_SCENES = ['serverOn', 'serverOff', 'grants', 'loading', 'error', 'none', 'groups', 'menu', 'code', 'codeFailed', 'many', 'disconnected', 'revoked', 'nothingStored', 'unreadable', 'accountsOne', 'accountsMany', 'personalize', 'personalizeTile', 'personalizeFailed', 'personalizeMcp', 'oauthSetup', 'oauthClient', 'mcpConfigure', 'checkRunning', 'checkOk', 'checkSlow', 'checkFailed', 'checkLocked', 'googleReady', 'googleBrowser', 'googleFinishing', 'googleDone', 'googleDenied', 'googleTimeout', 'googleExpired', 'googleStateMismatch', 'googleRefused', 'googleFailed', 'googleSuperseded', 'googleCancelled', 'keyStoreLocked', 'keyStoreWaiting', 'keyStoreHeldBack'] as const;
+export const CONNECTOR_SCENES = ['serverOn', 'serverOff', 'grants', 'loading', 'error', 'none', 'groups', 'menu', 'code', 'codeFailed', 'many', 'disconnected', 'revoked', 'nothingStored', 'unreadable', 'accountsOne', 'accountsMany', 'personalize', 'personalizeTile', 'personalizeFailed', 'personalizeMcp', 'oauthSetup', 'oauthClient', 'mcpConfigure', 'checkRunning', 'checkOk', 'checkSlow', 'checkFailed', 'checkLocked', 'googleReady', 'googleBrowser', 'googleFinishing', 'googleDone', 'googleDenied', 'googleTimeout', 'googleExpired', 'googleStateMismatch', 'googleRefused', 'googleFailed', 'googleSuperseded', 'googleCancelled', 'keyStoreLocked', 'keyStoreWaiting', 'keyStoreHeldBack', 'customServer', 'customServerOff'] as const;
 export type ConnectorScene = (typeof CONNECTOR_SCENES)[number];
 
 const server = (over: Partial<ConnectorRow> = {}) =>
@@ -178,6 +179,8 @@ const LIST_SCENES: Partial<Record<ConnectorScene, { data: FakeClientData; expand
         override: { activateConnectorAgent: () => Promise.reject(new GaiaApiError(500, 'The keyring is locked.')) },
     },
     personalizeMcp: { data: { connectors: [server()], grants: { linear: {} }, activations: { linear: {} } }, expanded: 'linear' },
+    customServer: { data: { connectors: [server({ id: 'notes', display_name: 'Notes', custom: true, activations: { 'installed:gaia': true } } as Partial<ConnectorRow>)], agents: [agent('gaia', 'GAIA', { consumes_mcp_servers: true })], activations: { notes: { gaia: true } } }, expanded: 'notes' },
+    customServerOff: { data: { connectors: [server({ id: 'notes', display_name: 'Notes', custom: true, activations: { 'installed:gaia': false } } as Partial<ConnectorRow>)], agents: [agent('gaia', 'GAIA', { consumes_mcp_servers: true })], activations: { notes: { gaia: false } } }, expanded: 'notes' },
     menu: { data: { connectors: [server()], activations: { linear: { gaia: true } } } },
     code: { data: { connectors: [account('microsoft', 'Microsoft Personal')], deviceSignIn: DEVICE_CODE }, expanded: 'microsoft' },
     codeFailed: { data: { connectors: [account('microsoft', 'Microsoft Personal')], deviceSignIn: DEVICE_CODE, signInEnd: { outcome: 'failed' } }, expanded: 'microsoft' },
