@@ -3450,6 +3450,8 @@ const brightness = (hex: string): number =>
 
 for (const locale of ['ar', 'en']) {
     test(`settings close button stays pinned while the pane scrolls (${locale})`, async ({ page }) => {
+        // Advanced barely overflows a 900 px window now, and by less in a font with tighter lines.
+        await page.setViewportSize({ width: 1400, height: 640 });
         await open(page, '', locale);
         await page.getByRole('button', { name: /Settings/ }).first().click();
         const dialog = page.getByRole('dialog');
@@ -4135,14 +4137,17 @@ for (const locale of ['en', 'ar']) {
         await expect(menu.locator('.popover-subheading')).toBeVisible();
         // Every provider's list is in, so nothing grows the menu after it is measured.
         await expect(menu.getByRole('option', { name: /glm-5p3-flash/ })).toBeAttached();
-        await menu.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+        const last = menu.locator('button').last();
+        // Scroll again until the last row is inside the box: the menu can still resize (a late font) after one scroll.
+        await expect.poll(async () => {
+            await menu.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+            const [m, r] = [await menu.boundingBox(), await last.boundingBox()];
+            return m && r ? r.y + r.height - (m.y + m.height) : Infinity;
+        }, { message: 'the last row stays below the menu box' }).toBeLessThanOrEqual(1);
         const box = (await menu.boundingBox())!;
         expect(box.y).toBeGreaterThanOrEqual(0);
         expect(box.y + box.height).toBeLessThanOrEqual(800);
-        const last = menu.locator('button').last();
         await expect(last).toBeInViewport();
-        const row = (await last.boundingBox())!;
-        expect(row.y + row.height).toBeLessThanOrEqual(box.y + box.height + 1);
         // Verified rows to download come before untested ones.
         const tags = await menu.locator('.popover-subheading ~ .popover-row .mc-chip').evaluateAll((chips) => chips.map((c) => c.classList.contains('is-verified')));
         expect(tags[0]).toBe(true);
