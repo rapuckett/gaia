@@ -151,7 +151,14 @@ export default function Model({ provider: requested }: { provider?: string }) {
             {provider ? (
                 <Card padding="md">
                     <Stack gap="md">
-                        {provider.remote && provider.privacy_notice.trim() ? <Notice tone="info" role="note" message={providerNotice(t, provider)} /> : null}
+                        {provider.remote && (provider.custom || provider.privacy_notice.trim()) ? <Notice tone="info" role="note" message={providerNotice(t, provider)} /> : null}
+                        {provider.custom ? <Text role="caption" tone="muted">{t('settings.providers.unverified')}</Text> : null}
+                        {provider.custom && provider.host ? (
+                            <Stack gap="xs">
+                                <Text role="label" weight="medium" tone="secondary">{t('settings.providers.address')}</Text>
+                                <Text role="caption" tone="muted" selectable testID="model-provider-address">{isolate(provider.host)}</Text>
+                            </Stack>
+                        ) : null}
                         {blocked ? <Notice tone="danger" message={t('settings.privacy.localOnlyBlocked')} /> : null}
                         <Disclosure title={t('settings.model.howItWorks')} open={howOpen} onToggle={() => setHowOpen((o) => !o)}>
                             <Stack gap="sm">
@@ -161,7 +168,7 @@ export default function Model({ provider: requested }: { provider?: string }) {
                                 {local ? <LocalMemory /> : null}
                             </Stack>
                         </Disclosure>
-                        {provider.remote && !connected ? (
+                        {provider.remote && !provider.custom && !connected ? (
                             <Stack gap="sm">
                                 <Text role="label" weight="medium" tone="secondary">{t('settings.model.prices')}</Text>
                                 <CloudPrices provider={provider.id} />

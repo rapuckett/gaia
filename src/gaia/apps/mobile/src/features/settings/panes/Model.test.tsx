@@ -161,6 +161,32 @@ describe('Model pane provider notice', () => {
     });
 });
 
+describe('Model pane, a provider added on the PC', () => {
+    const venice: ProviderSummary = {
+        id: 'venice', name: 'Venice', remote: true, custom: true, host: 'api.venice.ai', configured: true, blocked: false,
+        privacy_notice: 'Chat history is sent to Venice (api.venice.ai). Usage may incur charges.',
+    };
+    const data = (p: ProviderSummary): FakeClientData => ({
+        providers: { providers: [local, p], lemonade_error: null },
+        activeModel: { ...active, provider: 'venice', remote: true },
+        providerModels: { venice: { provider: 'venice', models: [] } },
+        contexts: {},
+    });
+
+    it('shows its notice, the untested line and its host, and offers no remove button', async () => {
+        const shown = await render(data(venice));
+        expect(shown).toContain('Chat history is sent to Venice (api.venice.ai)');
+        expect(shown).toContain("GAIA hasn't tested this provider");
+        expect(shown).toContain('api.venice.ai');
+        expect(shown).not.toMatch(/Remove provider/);
+    });
+
+    it('shows no untested line or address for a built-in provider', async () => {
+        const shown = await render(data({ ...venice, id: 'fireworks', name: 'Fireworks AI', custom: undefined, host: undefined }));
+        expect(shown).not.toContain("hasn't tested");
+    });
+});
+
 describe('Model pane top', () => {
     const cloud: ProviderSummaryList = {
         providers: [local, { id: 'fireworks', name: 'Fireworks AI', remote: true, privacy_notice: '', configured: false, blocked: false }],

@@ -12590,6 +12590,17 @@
         "title": "Configured",
         "type": "boolean"
       },
+      "custom": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Custom"
+      },
       "env_var": {
         "anyOf": [
           {
@@ -12611,6 +12622,17 @@
           }
         ],
         "title": "Error"
+      },
+      "host": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Host"
       },
       "id": {
         "title": "Id",

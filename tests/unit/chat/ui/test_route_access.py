@@ -1043,6 +1043,8 @@ def test_a_paired_device_may_read_provider_summaries(setup, monkeypatch):
             "error",
             "env_var",
             "key_from_gaia_env",
+            "custom",
+            "host",
         }
         for p in listed.values()
     )
