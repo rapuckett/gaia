@@ -53,10 +53,14 @@ func init() {
 	}
 }
 
+// realHome is the home this process started with, before isolateHome replaced it.
+var realHome string
+
 // isolateHome points HOME and GAIA_HOME at a temp dir: a test that starts the
 // chat model runs the installed gaia CLI, which would write the real ~/.gaia.
 func isolateHome() {
-	realHome, err := os.UserHomeDir()
+	var err error
+	realHome, err = os.UserHomeDir()
 	if err != nil {
 		panic("testguard: cannot find the real home to pin Go's caches: " + err.Error())
 	}
