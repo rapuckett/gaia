@@ -140,7 +140,7 @@ function Collapsible({ text, limit = PROMPT_CODE_PREVIEW_LINES, whole, testID }:
                     aria-expanded={expanded}
                     accessibilityLabel={expanded ? t('prompt.showLess') : t('prompt.showAllLines', { n: lines.length })}
                 >
-                    <Text role="label" tone="accent" weight="medium">
+                    <Text role="label" tone="accent" weight="medium" maxScale={CARD_MAX_SCALE}>
                         {expanded ? t('prompt.showLess') : t('prompt.showAllLines', { n: lines.length })}
                     </Text>
                 </Pressable>
@@ -160,7 +160,7 @@ function ChangePreview({ args, whole }: { args: Record<string, unknown>; whole?:
     const more = t('prompt.showAllLines', { n: change.kind === 'edit' ? change.lines.length : 0 });
     return (
         <Stack gap="xs" testID="perm-change">
-            <Text role="label" weight="medium">
+            <Text role="label" weight="medium" maxScale={NOTE_MAX_SCALE}>
                 {t(change.kind === 'edit' ? 'prompt.willChange' : 'prompt.willWrite')}
             </Text>
             {change.kind === 'edit' ? (
@@ -173,13 +173,13 @@ function ChangePreview({ args, whole }: { args: Record<string, unknown>; whole?:
                         }))}
                     />
                     {long ? (
-                        <Button variant="secondary" size="sm" label={expanded ? t('prompt.showLess') : more} onPress={() => setExpanded((v) => !v)} />
+                        <Button variant="secondary" size="sm" maxScale={CARD_MAX_SCALE} label={expanded ? t('prompt.showLess') : more} onPress={() => setExpanded((v) => !v)} />
                     ) : null}
                 </Stack>
             ) : change.text ? (
                 <Collapsible text={fileText(change.text, true)} limit={CHANGE_PREVIEW_LINES} whole={whole} />
             ) : (
-                <Text role="caption" tone="secondary">
+                <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                     {t('prompt.emptyFile')}
                 </Text>
             )}
@@ -197,19 +197,19 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
         <Stack gap="xs" testID="perm-calendar">
             {rows.map(({ label, value }) => (
                 <Stack key={label} gap="xs">
-                    <Text role="caption" tone="muted">
+                    <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
                         {label}
                     </Text>
-                    <Text role="label" dir="auto">
+                    <Text role="label" dir="auto" maxScale={NOTE_MAX_SCALE}>
                         {when(value)}
                     </Text>
                 </Stack>
             ))}
-            <Text role="caption" tone="muted">
+            <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
                 {peopleLabel}
             </Text>
             {people.map((person) => (
-                <Text key={person} role="label" dir="auto">
+                <Text key={person} role="label" dir="auto" maxScale={NOTE_MAX_SCALE}>
                     {person}
                 </Text>
             ))}
@@ -259,10 +259,10 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
         <Stack gap="xs" testID="perm-automation">
             {rows.map(({ label, text, dir, mono }) => (
                 <Stack key={label} gap="xs">
-                    <Text role="caption" tone="muted">
+                    <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
                         {label}
                     </Text>
-                    <Text role="label" dir={dir} align={dir === 'ltr' ? 'ltr' : undefined} mono={mono}>
+                    <Text role="label" dir={dir} align={dir === 'ltr' ? 'ltr' : undefined} mono={mono} maxScale={NOTE_MAX_SCALE}>
                         {text}
                     </Text>
                 </Stack>
@@ -282,11 +282,11 @@ function MailFacts({ header }: { header: MailHeader }) {
                 return (
                     <Stack key={i} gap="xs">
                         {key ? (
-                            <Text role="caption" tone="muted">
+                            <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
                                 {t(key)}
                             </Text>
                         ) : null}
-                        <Text role="label" dir={MAIL_ADDRESS_FIELDS.has(label) ? 'ltr' : 'auto'}>
+                        <Text role="label" dir={MAIL_ADDRESS_FIELDS.has(label) ? 'ltr' : 'auto'} maxScale={NOTE_MAX_SCALE}>
                             {value}
                         </Text>
                     </Stack>
@@ -409,8 +409,8 @@ function CallDetails({ facts, question, whole }: { facts: CallFacts; question: s
     const { tool, args, detail, riskNote, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, shownDetail, command, decoded, reading, mail, summary } = facts;
     const [showArgs, setShowArgs] = useState(false);
     const inFolder = (path: string) => (
-        <Text role="caption" tone="secondary">
-            {t.bare('prompt.in')} <Text mono>{markName(path)}</Text>
+        <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
+            {t.bare('prompt.in')} <Text mono maxScale={NOTE_MAX_SCALE}>{markName(path)}</Text>
         </Text>
     );
 
@@ -427,7 +427,7 @@ function CallDetails({ facts, question, whole }: { facts: CallFacts; question: s
             {folder ? inFolder(folder) : null}
             {code ? <Collapsible text={visibleText(code, true)} whole={whole} /> : null}
             {script?.text != null && !script.text.trim() ? (
-                <Text role="caption" tone="secondary" testID="perm-script-empty">
+                <Text role="caption" tone="secondary" testID="perm-script-empty" maxScale={NOTE_MAX_SCALE}>
                     {t('prompt.scriptEmpty')}
                 </Text>
             ) : null}
@@ -436,20 +436,20 @@ function CallDetails({ facts, question, whole }: { facts: CallFacts; question: s
             {exactText ? <Collapsible text={mail ? mail.body : exactText} whole testID="perm-exact-text" /> : null}
             {relayed ? <Collapsible text={visibleCommand(relayed.command)} whole /> : null}
             {decoded ? (
-                <Text role="caption" tone="secondary">
+                <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                     {t('prompt.decodedCommand')}
                 </Text>
             ) : null}
             {decoded ? <Collapsible text={visibleCommand(decoded)} whole testID="perm-decoded" /> : null}
             {reading && reading !== command ? (
-                <Text role="caption" tone="secondary">
+                <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                     {t('prompt.cmdReading')}
                 </Text>
             ) : null}
             {reading && reading !== command ? <Collapsible text={visibleCommand(reading)} whole testID="perm-cmd-reading" /> : null}
             {relayed?.folder ? inFolder(relayed.folder) : null}
             {relayed?.extras ? (
-                <Text role="caption" tone="secondary">
+                <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                     {visibleText(relayed.extras, false)}
                 </Text>
             ) : null}
@@ -457,12 +457,12 @@ function CallDetails({ facts, question, whole }: { facts: CallFacts; question: s
             {calendar && !hasArgs && summary ? <Collapsible text={summary} whole /> : null}
             {automationFacts ? <AutomationFacts tool={tool} args={args} /> : null}
             {!detail && !code && !exactText && !relayed && !calendar && !automationFacts && summary ? (
-                <Text role="caption" tone="secondary">
+                <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                     {visibleText(summary, true)}
                 </Text>
             ) : null}
             {requiresFreshConsent(tool) ? (
-                <Text role="label" tone="secondary">
+                <Text role="label" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                     {question}
                 </Text>
             ) : null}
@@ -471,6 +471,7 @@ function CallDetails({ facts, question, whole }: { facts: CallFacts; question: s
                 <Disclosure
                     title={t(fileChange(args) ? 'prompt.technicalDetails' : 'prompt.details')}
                     open={showArgs}
+                    maxScale={CARD_MAX_SCALE}
                     onToggle={() => setShowArgs((v) => !v)}
                     testID="perm-details"
                 >
@@ -728,7 +729,7 @@ export function PermissionPrompt({
                 {whole ? <CallWarnings warnings={facts.warnings} sheet /> : null}
                 <CallDetails facts={facts} question={question} whole={whole} />
                 {suggestAlways && !expired ? (
-                    <Text role="caption" tone="secondary">
+                    <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                         {t.compose(
                             (say) => `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${say('prompt.alwaysHint', { scope: scopeIn(say) })}`,
                         )}
@@ -778,10 +779,11 @@ export function PermissionPrompt({
             open={sheetOpen}
             onClose={() => setSheetOpen(false)}
             title={heading}
+            maxScale={CARD_MAX_SCALE}
             scrollTestID="perm-details-sheet-scroll"
             footer={
                 <View onLayout={(e) => setSheetFooterH(Math.round(e.nativeEvent.layout.height))} testID="perm-details-sheet-footer">
-                    <Button label={t('sp.closeShort')} full onPress={() => setSheetOpen(false)} testID="perm-details-sheet-close" />
+                    <Button label={t('sp.closeShort')} full maxScale={CARD_MAX_SCALE} onPress={() => setSheetOpen(false)} testID="perm-details-sheet-close" />
                 </View>
             }
         >

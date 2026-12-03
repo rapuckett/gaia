@@ -33,25 +33,27 @@ export interface DisclosureProps {
     testID?: string;
     /** Goes on the header press target, so a device flow can tap the toggle. */
     headerTestID?: string;
+    /** Caps how far the title and hint grow with the system text size. */
+    maxScale?: number;
 }
 
-export function Disclosure({ title, open, onToggle, children, leading, trailing, hint, hintDanger, accessibilityLabel, count, boxed, testID, headerTestID }: DisclosureProps) {
+export function Disclosure({ title, open, onToggle, children, leading, trailing, hint, hintDanger, accessibilityLabel, count, boxed, testID, headerTestID, maxScale }: DisclosureProps) {
     const { colors, radius, space } = useTheme();
     const largeText = useLargeText();
     const header = (
         <Pressable onPress={onToggle} accessibilityLabel={accessibilityLabel ?? title} aria-expanded={open} testID={headerTestID}>
             <View style={boxed ? { paddingHorizontal: space.md, paddingVertical: space.sm } : undefined}>
                 <Row gap="sm" align={hint || largeText ? 'start' : 'center'}>
-                    <FirstLine role="ui">
+                    <FirstLine role="ui" maxScale={maxScale}>
                         <Icon icon={open ? ChevronDown : ChevronRight} size="sm" tone="secondary" />
                     </FirstLine>
-                    {leading ? <FirstLine role="ui">{leading}</FirstLine> : null}
+                    {leading ? <FirstLine role="ui" maxScale={maxScale}>{leading}</FirstLine> : null}
                     <Stack flex={1} gap="xs">
-                        <Text role="ui" weight="semibold" dir="auto">
+                        <Text role="ui" weight="semibold" dir="auto" maxScale={maxScale}>
                             {title}
                         </Text>
                         {hint ? (
-                            <Text role={hintDanger ? 'caption' : 'label'} tone={hintDanger ? 'danger' : 'secondary'} dir={hintDanger ? 'auto' : undefined} numberOfLines={hintDanger ? 2 : undefined}>
+                            <Text role={hintDanger ? 'caption' : 'label'} tone={hintDanger ? 'danger' : 'secondary'} dir={hintDanger ? 'auto' : undefined} numberOfLines={hintDanger ? 2 : undefined} maxScale={maxScale}>
                                 {hint}
                             </Text>
                         ) : null}

@@ -19,15 +19,17 @@ export interface SheetProps {
     dismissible?: boolean;
     scrollTestID?: string;
     scrollToEnd?: boolean;
+    /** Caps how far the title grows with the system text size. */
+    maxScale?: number;
 }
 
 // Renders nothing in place: the content shows in the SheetHost, one sheet at a time, except that a sheet opened from inside another shows over it.
-export function Sheet({ open, onClose, title, children, footer, dismissible = true, scrollTestID, scrollToEnd }: SheetProps) {
+export function Sheet({ open, onClose, title, children, footer, dismissible = true, scrollTestID, scrollToEnd, maxScale }: SheetProps) {
     const id = useId();
     const scope = useSheetScope();
     const parent = useParentSheet();
     useEffect(() => {
-        if (open) sheetStore.present({ id, open: true, onClose, title, children, footer, dismissible, scrollTestID, scrollToEnd, scope, parent });
+        if (open) sheetStore.present({ id, open: true, onClose, title, children, footer, dismissible, scrollTestID, scrollToEnd, maxScale, scope, parent });
         else sheetStore.release(id);
     });
     useEffect(() => () => sheetStore.release(id), [id]);
