@@ -12,7 +12,7 @@ import type { Message } from '@/api/client.types';
 import { useMemo } from 'react';
 import { View } from 'react-native';
 
-import { useSpeechSettings } from '@/data';
+import { useLibraryDocs, useSpeechSettings } from '@/data';
 import { useT } from '@/i18n/useT';
 import { IconButton, Pressable, Row, Stack, Text } from '@/ui';
 import { Check, Copy, Ellipsis, RotateCcw, Square, Volume2 } from '@/ui/icons';
@@ -38,6 +38,7 @@ import { AnswerComparison } from '../compare/AnswerComparison';
 import { useAnswerComparison } from '../compare/useAnswerComparison';
 import { splitSpokenLead, withoutSpokenTags } from './spokenLead';
 import { useMessageActions, type MessageContext } from './useMessageActions';
+import { buildCitationIndex, findCitations } from '@webui/utils/citations';
 import { dominantDirection } from '@webui/i18n/textDirection.core';
 
 export interface AssistantBubbleProps {
@@ -61,6 +62,7 @@ const hasLinks = (text: string) => /\]\(|https?:|`|\[|\$\$/.test(text);
 
 export function AssistantBubble({ message, streaming = false, latencyMs, context, sessionId, newest = false, fixShownBelow = false }: AssistantBubbleProps) {
     const t = useT();
+    const documents = useLibraryDocs();
     const cutOff = streaming ? null : splitCutOff(message.content);
     const cancelled = message.content.trim() === SERVER_CANCELLED_TEXT;
     const text = cancelled ? '' : withoutSpokenTags(cutOff ? cutOff.body : message.content);
@@ -88,12 +90,13 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
     const glyph = eyesApply ? finalGlyph(mood, spoken) : 'brain';
     const doneAt = useReplyDone((s) => s.at);
     const playsMood = eyesApply && !!context?.latest && activity.steps.length === 0 && mood !== null && replyIsFresh(doneAt);
+    const citesLibrary = useMemo(() => findCitations(buildCitationIndex(documents), text).length > 0, [documents, text]);
     const compare = useAnswerComparison(message.session_id);
     const answerText = (
         <Pressable
             onLongPress={cancelled ? undefined : actions.openSheet}
             accessibilityRole="text"
-            accessible={!hasLinks(text)}
+            accessible={!hasLinks(text) && !citesLibrary}
             minSize={0}
             {...(cancelled ? {} : actions.a11y)}
         >
@@ -106,7 +109,7 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
                             </Text>
                         </View>
                     ) : null}
-                    {body.trim() ? <Markdown text={body} streaming={streaming} /> : null}
+                    {body.trim() ? <Markdown text={body} streaming={streaming} documents={documents} /> : null}
                 </>
             ) : null}
         </Pressable>

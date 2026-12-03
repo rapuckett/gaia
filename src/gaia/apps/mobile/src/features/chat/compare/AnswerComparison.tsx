@@ -5,6 +5,7 @@ import { isolate } from '@webui/i18n/registry';
 import { shortModelName } from '@webui/utils/modelList.core';
 
 import type { Message } from '@/api/client.types';
+import { useLibraryDocs } from '@/data';
 import { useT, type Translate } from '@/i18n/useT';
 import { retryModel, type Comparison } from '@/state/answerComparison';
 import { Button, Card, IconButton, Notice, Row, Spinner, Stack, Text } from '@/ui';
@@ -33,6 +34,7 @@ function Meta({ parts }: { parts: (string | null | undefined)[] }) {
 /** The original answer with another model's stacked under it; keeping one continues the chat from it. */
 export function AnswerComparison({ original, originalModel, originalLatencyMs, comparison, onKeep, onClose }: AnswerComparisonProps) {
     const t = useT();
+    const documents = useLibraryDocs();
     const { state, keeping } = comparison;
     const model = retryModel(state);
     const originalName = originalModel ? shortModelName(originalModel) : t('compare.original');
@@ -46,7 +48,7 @@ export function AnswerComparison({ original, originalModel, originalLatencyMs, c
                 <Stack gap="sm">
                     <Text role="ui" weight="semibold">{originalName}</Text>
                     <Meta parts={[originalLatencyMs != null && originalLatencyMs > 0 ? seconds(t, originalLatencyMs / 1000) : null, rate(t, original.stats?.tokens_per_second)]} />
-                    <Markdown text={original.content} />
+                    <Markdown text={original.content} documents={documents} />
                     <Button
                         label={t(keeping === 'original' ? 'compare.keeping' : 'compare.keep')}
                         variant="secondary"
@@ -77,7 +79,7 @@ export function AnswerComparison({ original, originalModel, originalLatencyMs, c
                                     rate(t, state.result.stats.tokens_per_second),
                                 ]}
                             />
-                            <Markdown text={state.result.content} />
+                            <Markdown text={state.result.content} documents={documents} />
                             <Button
                                 label={t(keeping === 'retry' ? 'compare.keeping' : 'compare.keep')}
                                 full
