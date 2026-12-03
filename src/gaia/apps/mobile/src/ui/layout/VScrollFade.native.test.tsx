@@ -25,11 +25,12 @@ async function setup(view: number, content: number) {
 }
 
 describeNative('VScrollFade', () => {
-    it('holds the cap and a full border on the outer box, and fades the bottom until the end', async () => {
+    it('holds the cap on the outer box, draws no frame, and fades the bottom until the end', async () => {
         const scroller = await setup(198, 500);
         const outer = StyleSheet.flatten(screen.getByTestId('box').props.style);
-        expect(outer).toMatchObject({ maxHeight: 200, borderWidth: 1 });
-        expect(outer.borderRadius).toBeGreaterThan(0);
+        expect(outer).toMatchObject({ maxHeight: 200 });
+        expect(outer.borderWidth).toBeUndefined();
+        expect(outer.marginHorizontal).toBeUndefined();
         expect(screen.queryByTestId('box-fade-start')).toBeNull();
         expect(screen.getByTestId('box-fade')).toBeOnTheScreen();
         await fireEvent.scroll(scroller, { nativeEvent: { contentOffset: { x: 0, y: 60 } } });
@@ -40,9 +41,8 @@ describeNative('VScrollFade', () => {
         expect(screen.queryByTestId('box-fade')).toBeNull();
     }, 20_000);
 
-    it('adds no border or fade while the content fits under the cap', async () => {
+    it('shows no fade while the content fits under the cap', async () => {
         await setup(120, 120);
-        expect(StyleSheet.flatten(screen.getByTestId('box').props.style).borderWidth).toBeUndefined();
         expect(screen.queryByTestId('box-fade')).toBeNull();
         expect(screen.queryByTestId('box-fade-start')).toBeNull();
     });

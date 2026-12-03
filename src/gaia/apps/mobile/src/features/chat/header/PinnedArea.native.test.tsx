@@ -105,13 +105,14 @@ describeNative('the pinned area above the chat', () => {
         const style = StyleSheet.flatten(box.props.style) as { maxHeight: number };
         expect(style.maxHeight).toBe(Math.round(Dimensions.get('window').height * PINNED_MAX_FRACTION));
         expect(PINNED_MAX_FRACTION).toBe(0.25);
-        // Over the cap the outer box keeps its whole border and fades toward what scrolls.
+        // Over the cap it fades toward what scrolls, with no frame of its own and a gap before the first bubble.
         const scroller = screen.getByTestId('pinned-area-scroll');
         const content = Math.round(Dimensions.get('window').height * PINNED_MAX_FRACTION) + 200;
         expect(screen.queryByTestId('pinned-area-fade')).toBeNull();
         await fireEvent(scroller, 'layout', { nativeEvent: { layout: { width: 300, height: content - 200, x: 0, y: 0 } } });
         await fireEvent(scroller, 'contentSizeChange', 300, content);
-        expect(StyleSheet.flatten(box.props.style)).toMatchObject({ borderWidth: 1 });
+        expect(StyleSheet.flatten(box.props.style)).toMatchObject({ marginBottom: 8 });
+        expect(StyleSheet.flatten(box.props.style).borderWidth).toBeUndefined();
         expect(screen.getByTestId('pinned-area-fade')).toBeOnTheScreen();
     });
 
@@ -143,7 +144,12 @@ describeNative('the pinned area above the chat', () => {
         expect(screen.getByTestId('composer-controls')).toBeTruthy();
         const windowHeight = Dimensions.get('window').height;
         const cap = (id: string) => (StyleSheet.flatten(screen.getByTestId(id).props.style) as { maxHeight: number }).maxHeight;
-        expect(cap('approval-scroll')).toBe(Math.round(windowHeight * APPROVAL_MAX_FRACTION));
+        // Only the card's body scrolls, inside the cap; the answers sit below it, outside the scroll region.
+        expect(cap('perm-details-scroll')).toBeLessThanOrEqual(Math.round(windowHeight * APPROVAL_MAX_FRACTION));
+        let up = screen.getByTestId('perm-allow').parent;
+        while (up && up.props.testID !== 'perm-details-scroll') up = up.parent;
+        expect(up).toBeNull();
+        expect(screen.getByTestId('perm-details-scroll-scroll')).toBeTruthy();
         expect(cap('pinned-area')).toBe(Math.round(windowHeight * PINNED_MAX_FRACTION));
         await act(async () => writeTurn('chat-1', null));
     });

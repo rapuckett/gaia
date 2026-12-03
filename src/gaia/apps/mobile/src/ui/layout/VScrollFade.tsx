@@ -35,27 +35,21 @@ function Fade({ side, color, testID }: { side: 'top' | 'bottom'; color: string; 
 }
 
 /**
- * A vertically capped box: past `maxHeight` it gets its own border and radius and scrolls inside them, with a 24 pt fade
- * at each edge while more content is hidden that way. Under the cap it adds nothing around its children.
+ * A vertically capped scroll region with a 24 pt fade at each edge while more content is hidden that way. It draws no
+ * frame: what scrolls inside keeps its own borders and fades out at the cut.
  */
 export function VScrollFade({ maxHeight, children, background, testID, keyboardShouldPersistTaps, style }: VScrollFadeProps) {
-    const { colors, radius, space } = useTheme();
+    const { colors } = useTheme();
     const [box, setBox] = useState({ view: 0, content: 0 });
     const [offset, setOffset] = useState(0);
     const color = background ?? colors.bgPrimary;
-    // Past the cap less the 1 pt border each side, the content no longer fits whole.
-    const capped = box.content > maxHeight - 2;
-    const overflowing = capped && box.content > box.view + 1;
+    const overflowing = box.content > box.view + 1;
     const awayFromTop = overflowing && offset > 1;
     const more = overflowing && offset < box.content - box.view - 1;
     return (
         <View
             testID={testID}
-            style={[
-                { flexGrow: 0, flexShrink: 0, maxHeight, overflow: 'hidden' },
-                capped && { marginHorizontal: space.sm, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md },
-                style,
-            ]}
+            style={[{ flexGrow: 0, flexShrink: 0, maxHeight, overflow: 'hidden' }, style]}
         >
             <ScrollView
                 style={{ flexGrow: 0, flexShrink: 1 }}
