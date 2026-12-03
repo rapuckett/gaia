@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within as queriesWithin } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { AccessibilityInfo, Dimensions, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -425,5 +425,16 @@ describeNative('the details sheet', () => {
         await layout('perm-details-sheet-footer', 358, 48);
         const style = screen.getByTestId('perm-details-sheet').props.style;
         expect(style.paddingBottom).toBeGreaterThanOrEqual(48);
+    });
+
+    it('caps its title and Close at 1.5x and its code at 2x', async () => {
+        await mount(LONGER_SCRIPT, { maxHeight: 58 + 24 + 260 + MIN_BODY_HEIGHT - 1 });
+        await measureFixed();
+        await fireEvent.press(screen.getByTestId('perm-show-details'));
+        await screen.findByTestId('perm-details-sheet');
+        const inSheet = queriesWithin(screen.getByTestId('sheet-host-overlay'));
+        expect(inSheet.getByRole('header').props.maxFontSizeMultiplier).toBe(1.5);
+        expect(screen.getByText('Close').props.maxFontSizeMultiplier).toBe(1.5);
+        expect(screen.getAllByText(/cleanup step 1"/)[0].props.maxFontSizeMultiplier).toBe(2);
     });
 });

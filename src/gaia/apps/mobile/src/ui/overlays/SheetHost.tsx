@@ -182,7 +182,7 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
                 <Row gap="sm" justify="between">
                     <View style={{ flex: 1, minWidth: 0, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
                         {entry.title ? (
-                            <Text role="title" weight="semibold" accessibilityRole="header">
+                            <Text role="title" weight="semibold" accessibilityRole="header" maxScale={entry.maxScale}>
                                 {entry.title}
                             </Text>
                         ) : null}
