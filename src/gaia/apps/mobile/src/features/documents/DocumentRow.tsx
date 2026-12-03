@@ -76,6 +76,8 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
             <Badge tone="warning" label={t('docs.missing')} />
         ) : null;
 
+    const rowLabel = [doc.filename, ...(running || badge ? [] : [size, ...(full ? [t('docs.indexedAt', { time: full })] : [])]), ...(usage ? [usage.label] : [])].join(', ');
+
     const retryButton = (
         <Button
             size="sm"
@@ -124,7 +126,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
                 titleEllipsize="middle"
                 trailing={largeText ? undefined : actions}
                 testID="doc-row-main"
-                accessibilityLabel={full ? `${doc.filename}, ${size}, ${t('docs.indexedAt', { time: full })}` : doc.filename}
+                accessibilityLabel={rowLabel}
             />
             {badge ? (
                 <Stack paddingX="lg" paddingY="xs">
