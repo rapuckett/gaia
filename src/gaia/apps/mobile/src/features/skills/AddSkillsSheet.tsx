@@ -7,20 +7,19 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Share, View } from 'react-native';
 
-import type { FeaturedLibrary, LinkAddResult, LinkPreview, LinkSkill } from '@/api/client.types';
+import type { LinkAddResult, LinkPreview, LinkSkill } from '@/api/client.types';
 import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { GaiaApiError } from '@/api/errors';
 import { useGaiaClient } from '@/data';
 import { queryKeys } from '@/data/queries';
-import { describeHttpFailure, technicalDetail, useT, type Translate } from '@/i18n/useT';
+import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
 import { Badge, Button, Disclosure, Divider, Ltr, Notice, Row, Sheet, Stack, Switch, TextField, Text } from '@/ui';
 
 import { SkillDescription } from './SkillDescription';
 import { useConfirmSheet } from '../setup/sheets/ConfirmSheet';
-import { ChipButton } from '../schedules/ChipButton';
 
-/** Dev scenes only: reads this link on arrival, ticks the code opt-in, and adds what can be added. */
+/** Reads this link on arrival (the inline Read field); dev scenes may also tick the code opt-in and add. */
 export interface SkillsAddSeed {
     read?: string;
     allowCode?: boolean;
@@ -72,20 +71,6 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<{ text: string; detail?: string } | null>(null);
     const [preview, setPreview] = useState<LinkPreview | null>(null);
-    const [featured, setFeatured] = useState<FeaturedLibrary[]>([]);
-    const [featuredError, setFeaturedError] = useState<string | null>(null);
-
-    useEffect(() => {
-        if (!open || !client) return;
-        const controller = new AbortController();
-        client
-            .listFeaturedSkillLibraries({ signal: controller.signal })
-            .then((r) => setFeatured(r.libraries))
-            .catch((err) => {
-                if (!controller.signal.aborted) setFeaturedError(technicalDetail(err));
-            });
-        return () => controller.abort();
-    }, [open, client, t]);
 
     const read = async (link: string, withCode = false): Promise<LinkPreview | null> => {
         const trimmed = link.trim();
@@ -211,25 +196,6 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
             }
         >
             <Stack gap="md">
-                {featured.length > 0 ? (
-                    <Row gap="sm" wrap>
-                        {featured.map((f) => (
-                            <ChipButton
-                                key={f.id}
-                                variant="plain"
-                                label={t('settings.skills.link.get', { name: f.name })}
-                                disabled={busy || adding}
-                                onPress={() => {
-                                    setUrl(f.url);
-                                    void read(f.url);
-                                }}
-                            />
-                        ))}
-                    </Row>
-                ) : null}
-                {featuredError ? (
-                    <Notice tone="danger" message={t('mobileApp.error.featuredLibrariesFailed')} detail={featuredError} />
-                ) : null}
                 <TextField
                     value={url}
                     onChangeText={setUrl}
