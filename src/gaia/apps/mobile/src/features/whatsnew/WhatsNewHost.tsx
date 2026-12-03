@@ -24,14 +24,19 @@ import { isQuietNow, QUIET_MS } from './quietMoment';
 /**
  * The few things new and fixed in the release the PC just updated to, once, at a quiet moment (`isQuietNow` for
  * 5 s running, as the PC waits). The PC keeps the shown flag: it is recorded only when the sheet opens, and a 409
- * means the other app showed it first. Backgrounding before a quiet moment drops it until the next launch.
+ * means the other app showed it first. Backgrounding before a quiet moment drops it until the next launch. Once
+ * recorded, a list that has not opened yet (quiet ended mid-request) waits in memory for the next quiet moment,
+ * across backgrounding; only a cold restart loses it.
  * Mount once, inside the providers.
  */
 export function WhatsNewHost() {
     const client = useGaiaClient();
     const [pending, setPending] = useState<WhatsNewHighlights | null>(null);
     const [list, setList] = useState<WhatsNewHighlights | null>(null);
+    const [marked, setMarked] = useState<WhatsNewHighlights | null>(null);
     const asked = useRef<unknown>(null);
+    const posting = useRef(false);
+    const quietNow = useRef(false);
 
     const pathname = usePathname();
     const keyboardUp = useKeyboardState((k) => k.isVisible);
@@ -42,6 +47,10 @@ export function WhatsNewHost() {
         return !!active || queue.length > 0;
     });
     const quiet = isQuietNow({ pathname, keyboardUp, sheetUp, turns, ...activity });
+
+    useEffect(() => {
+        quietNow.current = quiet;
+    }, [quiet]);
 
     useEffect(() => {
         if (!client || asked.current === client) return;
@@ -67,30 +76,35 @@ export function WhatsNewHost() {
     }, [pending]);
 
     useEffect(() => {
-        if (!client || !pending || !quiet) return;
-        let stopped = false;
+        if (!client || !(pending || marked) || !quiet) return;
         const timer = setTimeout(() => {
+            if (marked) {
+                setList(marked);
+                setMarked(null);
+                return;
+            }
+            if (!pending || posting.current) return;
+            posting.current = true;
             client
                 .markWhatsNewShown()
                 .then(() => {
-                    if (stopped) return;
-                    setList(pending);
+                    // The PC has recorded it: keep the list even if the quiet moment ended while the POST was in flight.
+                    if (quietNow.current) setList(pending);
+                    else setMarked(pending);
                     setPending(null);
                 })
                 .catch((err: unknown) => {
-                    if (err instanceof GaiaApiError && err.status === 409) {
-                        if (!stopped) setPending(null);
-                        return;
+                    if (!(err instanceof GaiaApiError && err.status === 409)) {
+                        console.warn("Could not record the What's new list as shown; not showing it this session", err);
                     }
-                    console.warn("Could not record the What's new list as shown; not showing it this session", err);
-                    if (!stopped) setPending(null);
+                    setPending(null);
+                })
+                .finally(() => {
+                    posting.current = false;
                 });
         }, QUIET_MS);
-        return () => {
-            stopped = true;
-            clearTimeout(timer);
-        };
-    }, [client, pending, quiet]);
+        return () => clearTimeout(timer);
+    }, [client, pending, marked, quiet]);
 
     return list ? <WhatsNewSheet list={list} onClose={() => setList(null)} /> : null;
 }

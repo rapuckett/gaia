@@ -147,4 +147,28 @@ describeNative('WhatsNewHost', () => {
         await advance(QUIET_MS);
         expect(shownTitles()).toEqual([]);
     });
+
+    it('opens at the next quiet moment when quiet broke while the shown POST was in flight, without a second POST', async () => {
+        const client = createFakeClient({ whatsNew: DUE });
+        let release: () => void = () => undefined;
+        const gate = new Promise<void>((r) => { release = r; });
+        const mark = client.markWhatsNewShown.bind(client);
+        client.markWhatsNewShown = jest.fn(async () => { await gate; return mark(); });
+        await mount(client);
+        await flush();
+        await advance(QUIET_MS);
+        expect(client.markWhatsNewShown).toHaveBeenCalledTimes(1);
+        await act(async () => { setAppActivity({ composerFocused: true, composerHasText: true }); });
+        await act(async () => { release(); });
+        await flush();
+        expect(shownTitles()).toEqual([]);
+        await advance(QUIET_MS * 2);
+        expect(shownTitles()).toEqual([]);
+        await act(async () => { setAppActivity({ composerFocused: false, composerHasText: false }); });
+        await advance(QUIET_MS - 1);
+        expect(shownTitles()).toEqual([]);
+        await advance(1);
+        expect(shownTitles()).toEqual([tEn('whatsNew.title')]);
+        expect(client.markWhatsNewShown).toHaveBeenCalledTimes(1);
+    });
 });
