@@ -236,7 +236,7 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
     useEffect(() => {
         if (!seeded || Platform.OS !== 'web' || !/^permission-tall-(mid|end)$/.test(state)) return undefined;
         const timer = setInterval(() => {
-            const box = document.querySelector<HTMLElement>('[data-testid="perm-details-scroll"]');
+            const box = document.querySelector<HTMLElement>('[data-testid="perm-details-scroll-scroll"]');
             if (!box || box.scrollHeight <= box.clientHeight) return;
             const room = box.scrollHeight - box.clientHeight;
             box.scrollTop = state.endsWith('end') ? room : Math.round(room / 2);

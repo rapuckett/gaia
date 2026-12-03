@@ -6,7 +6,7 @@ import { connectCardAccounts } from '@webui/utils/connectCards';
 import { isAuthRequiredMessage } from '@webui/utils/connectorRetry.core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import { TextInput, useWindowDimensions, View } from 'react-native';
 
 import { needsOutcome, nextToSend } from '@webui/utils/messageQueue';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
@@ -218,17 +218,16 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                     ) : null}
                     {connectorError ? <ConnectorRetry content={connectorError.content} providers={connectProviders} accounts={connectAccounts} onRetry={() => tryAgain(connectorError.id)} /> : null}
                     {permission ? (
-                        // Capped so the composer below always fits; a taller card scrolls inside this box.
-                        <ScrollView style={{ flexGrow: 0, flexShrink: 0, maxHeight: Math.round(windowHeight * APPROVAL_MAX_FRACTION) }} keyboardShouldPersistTaps="handled" testID="approval-scroll">
-                            <Stack paddingX="gutter">
-                                <PermissionPrompt
-                                    key={permission.prompt.id}
-                                    {...permission}
-                                    fullAccessPending={permissionMode.mode === 'full_access'}
-                                    rearmRef={promptRearm}
-                                />
-                            </Stack>
-                        </ScrollView>
+                        // Capped so the composer below always fits; a taller card scrolls its body inside itself.
+                        <Stack paddingX="gutter">
+                            <PermissionPrompt
+                                key={permission.prompt.id}
+                                {...permission}
+                                fullAccessPending={permissionMode.mode === 'full_access'}
+                                rearmRef={promptRearm}
+                                maxHeight={Math.round(windowHeight * APPROVAL_MAX_FRACTION)}
+                            />
+                        </Stack>
                     ) : null}
                     <QueuedMessages
                         items={queue.held}
