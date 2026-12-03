@@ -249,7 +249,11 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
                             {entry.children}
                         </View>
                     </ScrollView>
-                    {entry.footer ? <View style={{ paddingHorizontal: space.gutter, paddingBottom: space.lg }}>{entry.footer}</View> : null}
+                    {entry.footer ? (
+                        <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingTop: space.md }}>
+                            <View style={{ paddingHorizontal: space.gutter, paddingBottom: space.lg }}>{entry.footer}</View>
+                        </View>
+                    ) : null}
                 </Animated.View>
             </KeyboardAvoidingView>
         </View>
