@@ -1,9 +1,11 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Keyboard, Platform, useWindowDimensions, View, type AccessibilityActionEvent } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { AccessibilityInfo, Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View, type AccessibilityActionEvent } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { riskNoteText } from '@webui/components/riskNote';
 import { cmdReading, decodedPowerShell } from '@webui/components/shownText';
@@ -49,7 +51,7 @@ import { CHANGE_PREVIEW_LINES, fileChange, fileText, fileUnseen } from '@webui/u
 import { automationArgsPhrase } from '@webui/utils/automationSchedule.core';
 import { useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
-import { Button, Disclosure, HScroll, Icon, Notice, Pressable, Row, ScrollBox, Sheet, Stack, Surface, Text, useTheme, VScrollFade, type ButtonProps } from '@/ui';
+import { Button, Disclosure, HScroll, Icon, Notice, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Text, useTheme, VScrollFade, type ButtonProps } from '@/ui';
 import { ChevronRight, ShieldQuestion } from '@/ui/icons';
 
 import { useKeyboardUp } from '../header/useKeyboardUp';
@@ -87,6 +89,15 @@ const BODY_HEIGHT_SHARE = 0.35;
 /** About three lines of code: with less room the details move to a sheet. */
 export const MIN_BODY_HEIGHT = 96;
 
+// At accessibility text sizes the heading and buttons stop growing here, and the warnings and code at NOTE_MAX_SCALE,
+// so the card fits above the composer more often.
+const CARD_MAX_SCALE = 1.5;
+const NOTE_MAX_SCALE = 2;
+/** Lines the card's heading keeps past CARD_MAX_SCALE; the full-screen page shows it whole. */
+const CARD_TITLE_LINES = 2;
+/** How long the card must stay too tall before it opens full screen, so a relayout in passing (the keyboard going) opens nothing. */
+export const FULL_SCREEN_SETTLE_MS = 300;
+
 const ANSWER_IDS: Record<PermissionChoice, string> = { once: 'perm-allow', always: 'perm-always', deny: 'perm-deny' };
 
 const mark = (text: string): string => isolate(text, 'ltr');
@@ -103,7 +114,7 @@ function CodeBox({ lines, testID }: { lines: { text: string; tone?: CodeTone }[]
             <HScroll dir="ltr" hint hintBackground={colors.bgRecessed} testID={testID}>
                 <View style={{ minWidth: '100%', direction: 'ltr' }} {...dirProp('ltr')}>
                     {lines.map((line, i) => (
-                        <Text key={i} role="caption" mono dir="ltr" align="ltr" selectable tone={line.tone}>
+                        <Text key={i} role="caption" mono dir="ltr" align="ltr" selectable tone={line.tone} maxScale={NOTE_MAX_SCALE}>
                             {line.text}
                         </Text>
                     ))}
@@ -382,6 +393,7 @@ function CallWarnings({ warnings, sheet }: { warnings: CallWarning[]; sheet?: bo
                     tone="warning"
                     testID={testID && sheet ? `${testID}-sheet` : testID}
                     accessibilityRole={key === 'risk' ? 'text' : undefined}
+                    maxScale={NOTE_MAX_SCALE}
                     {...(pc ? { dir: 'ltr' as const, align: 'ltr' as const } : null)}
                 >
                     {text}
@@ -407,7 +419,7 @@ function CallDetails({ facts, question, whole }: { facts: CallFacts; question: s
             {shownDetail && riskNote ? <Collapsible text={shownDetail} whole /> : null}
             {shownDetail && !riskNote ? (
                 <View style={{ direction: 'ltr' }} {...dirProp('ltr')}>
-                    <Text role="label" tone="secondary" mono dir="ltr" align="ltr">
+                    <Text role="label" tone="secondary" mono dir="ltr" align="ltr" maxScale={NOTE_MAX_SCALE}>
                         {shownDetail}
                     </Text>
                 </View>
@@ -469,10 +481,45 @@ function CallDetails({ facts, question, whole }: { facts: CallFacts; question: s
     );
 }
 
+/** The full-screen approval's frame: one scrolling page in reading order, and a bar fixed below it. */
+function ApprovalPage({ children, bar, onRelayout, onEscape }: { children: ReactNode; bar: ReactNode; onRelayout(): void; onEscape(): void }) {
+    const insets = useSafeAreaInsets();
+    const { colors, space } = useTheme();
+    const sides = space.gutter + Math.max(insets.left, insets.right);
+    return (
+        <View
+            style={{ flex: 1, backgroundColor: colors.bgPrimary }}
+            accessibilityViewIsModal
+            aria-modal
+            importantForAccessibility="yes"
+            onAccessibilityEscape={onEscape}
+            onLayout={onRelayout}
+            testID="perm-modal"
+        >
+            <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={{ paddingTop: insets.top + space.lg, paddingBottom: space.lg, paddingHorizontal: sides }}
+                testID="perm-modal-scroll"
+            >
+                <View onLayout={onRelayout}>{children}</View>
+            </ScrollView>
+            <View
+                onLayout={onRelayout}
+                style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: space.md, paddingBottom: insets.bottom + space.md, paddingHorizontal: sides }}
+                testID="perm-modal-bar"
+            >
+                {bar}
+            </View>
+        </View>
+    );
+}
+
 /**
  * GAIA's permission question, inline above the composer. It is not dismissible and the
  * back gesture never answers it: only a button here does, and `busy` disables all of them.
  * A tap counts only once the card has sat still for APPROVAL_ARM_MS; a screen reader's activation counts at once.
+ * When its heading, warnings and answers can't all fit above the composer, it opens as a full-screen page instead,
+ * which closes only by an answer or the timeout.
  * The caller keys it by `prompt.id`, because the deadline and the arm wait are fixed when it mounts.
  */
 export function PermissionPrompt({
@@ -489,7 +536,7 @@ export function PermissionPrompt({
     keepClear = 0,
 }: PermissionPromptProps) {
     const t = useT();
-    const { width, height } = useWindowDimensions();
+    const { width, height, fontScale } = useWindowDimensions();
     const { space, colors } = useTheme();
     // `answers` is the full-size answers' height, kept while they're compact.
     const [fixedH, setFixedH] = useState({ head: 0, answers: 0, error: 0, row: 0 });
@@ -498,6 +545,10 @@ export function PermissionPrompt({
     // While the person types a queued message, only the heading and its answers fit above the keyboard.
     const typing = useKeyboardUp();
     const [sheetOpen, setSheetOpen] = useState(false);
+    const [sheetFooterH, setSheetFooterH] = useState(0);
+    // Once open, the full-screen page stays until the prompt is answered or times out, so it can't flicker back.
+    const [fullScreen, setFullScreen] = useState(false);
+    const denyRef = useRef<ComponentRef<typeof View>>(null);
     const reduced = useReducedMotion();
     const left = useCountdown(prompt.expiresAt, prompt.timeoutSeconds);
     const arm = useApprovalArm({ keyboard: true });
@@ -523,9 +574,6 @@ export function PermissionPrompt({
 
     const { heading, question } = permissionPromptText(prompt, t, markName);
     const facts = describeCall(prompt, t);
-    useEffect(() => {
-        AccessibilityInfo.announceForAccessibility(heading);
-    }, [heading]);
 
     const scope = requiresFreshConsent(prompt.tool) ? undefined : prompt.alwaysScope;
     // A coded copy for the wording only; the answer and repeat count keep the raw scope.
@@ -548,29 +596,29 @@ export function PermissionPrompt({
     const wide = width >= SIDE_BY_SIDE_MIN_WIDTH;
     const bodyMax = Math.max(MIN_BODY_HEIGHT, Math.round(height * BODY_HEIGHT_SHARE));
 
-    // A tap that lands before the card settles was aimed at whatever was there before; it answers nothing.
-    // A screen reader's activation is aimed by focus, so it answers at once: VoiceOver (and Full Keyboard Access)
+    // A tap that lands before the card settles was aimed at whatever was there before; it does nothing.
+    // A screen reader's activation is aimed by focus, so it acts at once: VoiceOver (and Full Keyboard Access)
     // through onAccessibilityTap, TalkBack through the standard activate action, which adds no custom action.
-    const answerBy = (choice: PermissionChoice) => {
-        const now = () => {
+    const guarded = (act: () => void) => ({
+        onPress: () => {
+            if (arm.armed()) act();
+        },
+        ...(Platform.OS === 'ios' ? { onAccessibilityTap: act } : {}),
+        ...(Platform.OS === 'android'
+            ? {
+                  accessibilityActions: TALKBACK_ACTIVATE,
+                  onAccessibilityAction: (e: AccessibilityActionEvent) => {
+                      if (e.nativeEvent.actionName === 'activate') act();
+                  },
+              }
+            : {}),
+    });
+    const answerBy = (choice: PermissionChoice) => ({
+        disabled: busy,
+        ...guarded(() => {
             if (!busy) onAnswer(choice);
-        };
-        return {
-            disabled: busy,
-            onPress: () => {
-                if (arm.armed()) now();
-            },
-            ...(Platform.OS === 'ios' ? { onAccessibilityTap: now } : {}),
-            ...(Platform.OS === 'android'
-                ? {
-                      accessibilityActions: TALKBACK_ACTIVATE,
-                      onAccessibilityAction: (e: AccessibilityActionEvent) => {
-                          if (e.nativeEvent.actionName === 'activate') now();
-                      },
-                  }
-                : {}),
-        };
-    };
+        }),
+    });
 
     // Allow once, Always allow, Deny: the desktop's order.
     const choices: PermissionChoice[] = scope ? ['once', 'always', 'deny'] : ['once', 'deny'];
@@ -579,12 +627,13 @@ export function PermissionPrompt({
         always: scope ? t.compose((say) => say('prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : shortScope(scopeIn(say)) })) : '',
         deny: t('prompt.deny'),
     };
-    const answerButton = (choice: PermissionChoice, look: Pick<ButtonProps, 'size' | 'full' | 'wrap' | 'shrink'>) => (
+    const answerButton = (choice: PermissionChoice, look: Pick<ButtonProps, 'size' | 'full' | 'wrap' | 'shrink' | 'ref'>) => (
         <Button
             key={choice}
             label={labels[choice]}
             // A lasting grant stays outlined even when suggested, as on the desktop: only the hint suggests it.
             variant={choice === 'once' ? 'primary' : 'secondary'}
+            maxScale={CARD_MAX_SCALE}
             {...look}
             {...answerBy(choice)}
             testID={ANSWER_IDS[choice]}
@@ -601,6 +650,34 @@ export function PermissionPrompt({
     // Too short even for the Show details row: the buttons go compact too, so none is pushed off the screen.
     const squeezed = !typing && inSheet && room < fixedH.row;
     const compact = typing || squeezed;
+    // The heading, warnings and answers alone, measured, don't fit (`room` counts a gap for the details they'd leave out).
+    // Above the keyboard the compact answers fit instead, and a cap that holds only mid-relayout opens nothing.
+    const measured = fixedH.head > 0 && fixedH.answers > 0;
+    const overflows = measured && !typing && room + space.md < 0;
+    useEffect(() => {
+        if (!overflows) return undefined;
+        const timer = setTimeout(() => setFullScreen(true), FULL_SCREEN_SETTLE_MS);
+        return () => clearTimeout(timer);
+    }, [overflows]);
+    const page = fullScreen && !expired;
+
+    // Announced once, as the card or the page it turns out to be: the page's heading takes VoiceOver's focus as it opens.
+    const announced = useRef(false);
+    const settled = maxHeight === undefined || measured || typing || expired;
+    useEffect(() => {
+        if (announced.current || !settled || page || overflows) return;
+        announced.current = true;
+        AccessibilityInfo.announceForAccessibility(heading);
+    }, [settled, page, overflows, heading]);
+    const onPageShow = () => {
+        arm.rearm();
+        if (announced.current) return;
+        announced.current = true;
+        if (Platform.OS === 'android') AccessibilityInfo.announceForAccessibility(heading);
+    };
+    const focusDeny = () => {
+        if (denyRef.current) AccessibilityInfo.sendAccessibilityEvent(denyRef.current, 'focus');
+    };
 
     // Above the keyboard the buttons share one row when their own widths fit the card, measured, never guessed from the labels.
     const needed = choices.every((c) => natural[c] !== undefined)
@@ -629,7 +706,8 @@ export function PermissionPrompt({
     );
 
     const details = (whole?: boolean) => (
-        <View testID={whole ? 'perm-details-sheet' : 'perm-details-body'}>
+        // The sheet's footer overlaps the end of its body, so the body ends that far above it.
+        <View testID={whole ? 'perm-details-sheet' : 'perm-details-body'} style={whole ? { paddingBottom: sheetFooterH + space.lg } : undefined}>
             <Stack gap="md">
                 {fullAccessPending ? <Notice tone="info" message={t('perm.fullPendingNote')} testID={whole ? undefined : 'perm-full-pending'} /> : null}
                 {whole ? <CallWarnings warnings={facts.warnings} sheet /> : null}
@@ -644,6 +722,12 @@ export function PermissionPrompt({
             </Stack>
         </View>
     );
+    const timer = (maxScale?: number) =>
+        left !== null ? (
+            <Text role="caption" tone="muted" maxScale={maxScale} testID="perm-timer">
+                {t('countdown.left', { time: mark(formatCountdown(left)) })} {'·'} {t('prompt.timer')}
+            </Text>
+        ) : null;
     // The warnings, then the buttons, then the timer: always at the card's foot, never inside what scrolls.
     const answers = expired ? (
         <Text role="label" tone="secondary" testID="perm-expired">
@@ -661,11 +745,7 @@ export function PermissionPrompt({
             ) : (
                 <Stack gap="sm">{choices.map((choice) => answerButton(choice, { full: true, wrap: true }))}</Stack>
             )}
-            {left !== null && !typing ? (
-                <Text role="caption" tone="muted" testID="perm-timer">
-                    {t('countdown.left', { time: mark(formatCountdown(left)) })} {'·'} {t('prompt.timer')}
-                </Text>
-            ) : null}
+            {typing ? null : timer()}
         </Stack>
     );
 
@@ -673,7 +753,80 @@ export function PermissionPrompt({
     const rearm = arm.rearm;
     useEffect(() => {
         rearm();
-    }, [rearm, typing, oneRow, inSheet, squeezed]);
+    }, [rearm, typing, oneRow, inSheet, squeezed, page]);
+
+    const showDetails = (look: Pick<ButtonProps, 'onPress' | 'onAccessibilityTap' | 'accessibilityActions' | 'onAccessibilityAction'>) => (
+        <Button label={t('mobileApp.permission.showDetails')} iconEnd={ChevronRight} full maxScale={CARD_MAX_SCALE} {...look} testID="perm-show-details" />
+    );
+    const detailsSheet = (
+        <Sheet
+            open={sheetOpen}
+            onClose={() => setSheetOpen(false)}
+            title={heading}
+            scrollTestID="perm-details-sheet-scroll"
+            footer={
+                <View onLayout={(e) => setSheetFooterH(Math.round(e.nativeEvent.layout.height))} testID="perm-details-sheet-footer">
+                    <Button label={t('sp.closeShort')} full onPress={() => setSheetOpen(false)} testID="perm-details-sheet-close" />
+                </View>
+            }
+        >
+            {details(true)}
+        </Sheet>
+    );
+    const headingRow = (lines?: number) => (
+        <Row gap="sm" align="start">
+            <Icon icon={ShieldQuestion} size="md" tone="accent" />
+            <Stack flex={1} gap="xs">
+                <Text role="ui" weight="semibold" accessibilityRole="header" maxScale={CARD_MAX_SCALE} numberOfLines={lines} largeLines={lines}>
+                    {heading}
+                </Text>
+            </Stack>
+        </Row>
+    );
+
+    if (page) {
+        // Deny and the deadline stay fixed below the page; Allow comes only after the warnings, so it is never reached past them.
+        return (
+            <Modal
+                visible
+                animationType={reduced ? 'none' : 'fade'}
+                presentationStyle="fullScreen"
+                statusBarTranslucent
+                navigationBarTranslucent
+                supportedOrientations={['portrait', 'landscape']}
+                // Android back never closes it: an open details sheet closes, otherwise focus goes to Deny.
+                onRequestClose={() => (sheetOpen ? setSheetOpen(false) : focusDeny())}
+                onShow={onPageShow}
+            >
+                <GestureHandlerRootView style={{ flex: 1 }}>
+                    <SafeAreaProvider>
+                        {/* Its details sheet draws over the page, not behind the modal. */}
+                        <SheetScope>
+                            <ApprovalPage
+                                onRelayout={arm.rearm}
+                                onEscape={focusDeny}
+                                bar={
+                                    <Stack gap="sm">
+                                        {answerButton('deny', { full: true, wrap: true, ref: denyRef })}
+                                        {timer(NOTE_MAX_SCALE)}
+                                    </Stack>
+                                }
+                            >
+                                <Stack gap="md">
+                                    {headingRow()}
+                                    <CallWarnings warnings={facts.warnings} />
+                                    {showDetails(guarded(() => setSheetOpen(true)))}
+                                    <Stack gap="sm">{choices.filter((c) => c !== 'deny').map((choice) => answerButton(choice, { full: true, wrap: true }))}</Stack>
+                                    {error ? <Notice tone="danger" message={error} detail={errorDetail ?? undefined} /> : null}
+                                </Stack>
+                            </ApprovalPage>
+                            {detailsSheet}
+                        </SheetScope>
+                    </SafeAreaProvider>
+                </GestureHandlerRootView>
+            </Modal>
+        );
+    }
 
     // Fade only, so the buttons sit where they land from the first frame. No entering under reduced motion: its single
     // frame can be dropped on Android (Reanimated 4.7.1), leaving the view at opacity 0. The footer is pinned to the
@@ -683,14 +836,7 @@ export function PermissionPrompt({
             <Surface tone="card" radius="lg" padding="lg" border="accent" role="alertdialog" accessibilityLabel={heading} testID="perm-card">
                 <Stack gap="md">
                     <View onLayout={(e) => setFixedH((f) => ({ ...f, head: Math.round(e.nativeEvent.layout.height) }))} testID="perm-head">
-                        <Row gap="sm" align="start">
-                            <Icon icon={ShieldQuestion} size="md" tone="accent" />
-                            <Stack flex={1} gap="xs">
-                                <Text role="ui" weight="semibold" accessibilityRole="header">
-                                    {heading}
-                                </Text>
-                            </Stack>
-                        </Row>
+                        {headingRow(fontScale > CARD_MAX_SCALE ? CARD_TITLE_LINES : undefined)}
                     </View>
                     {typing ? null : maxHeight === undefined ? (
                         <ScrollBox maxHeight={bodyMax} hint testID="perm-details-scroll">
@@ -698,13 +844,7 @@ export function PermissionPrompt({
                         </ScrollBox>
                     ) : inSheet ? (
                         <View onLayout={(e) => setFixedH((f) => ({ ...f, row: Math.round(e.nativeEvent.layout.height) }))}>
-                            <Button
-                                label={t('mobileApp.permission.showDetails')}
-                                iconEnd={ChevronRight}
-                                full
-                                onPress={() => setSheetOpen(true)}
-                                testID="perm-show-details"
-                            />
+                            {showDetails({ onPress: () => setSheetOpen(true) })}
                         </View>
                     ) : (
                         <VScrollFade maxHeight={detailsMax} background={colors.bgCard} testID="perm-details-scroll">
@@ -728,17 +868,7 @@ export function PermissionPrompt({
                     ) : null}
                 </Stack>
             </Surface>
-            {inSheet && !typing ? (
-                <Sheet
-                    open={sheetOpen}
-                    onClose={() => setSheetOpen(false)}
-                    title={heading}
-                    scrollTestID="perm-details-sheet-scroll"
-                    footer={<Button label={t('sp.closeShort')} full onPress={() => setSheetOpen(false)} testID="perm-details-sheet-close" />}
-                >
-                    {details(true)}
-                </Sheet>
-            ) : null}
+            {inSheet && !typing ? detailsSheet : null}
         </Animated.View>
     );
 }

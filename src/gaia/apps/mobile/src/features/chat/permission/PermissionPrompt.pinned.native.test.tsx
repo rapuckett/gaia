@@ -3,19 +3,30 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Dimensions, Platform } from 'react-native';
+import { AccessibilityInfo, Dimensions, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { GaiaNotification } from '@webui/types/agent';
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
+import { AX_FONT_SCALE, atFontScale } from '@/test-support/fontScale';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { KeyboardUpOverride } from '../header/useKeyboardUp';
-import { MIN_BODY_HEIGHT, PermissionPrompt } from './PermissionPrompt';
+import { FULL_SCREEN_SETTLE_MS, MIN_BODY_HEIGHT, PermissionPrompt } from './PermissionPrompt';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+
+type ModalProps = { visible?: boolean; transparent?: boolean; presentationStyle?: string; onRequestClose(): void; onShow?(): void; children?: ReactNode };
+const mockModal: { props: ModalProps | null } = { props: null };
+jest.mock('react-native/Libraries/Modal/Modal', () => ({
+    __esModule: true,
+    default: (props: ModalProps) => {
+        mockModal.props = props;
+        return props.children ?? null;
+    },
+}));
 
 const ANSWERS = ['perm-allow', 'perm-always', 'perm-deny'];
 const WARNINGS = ['perm-code-risk', 'perm-hidden-note', 'perm-risk-note'];
@@ -238,5 +249,160 @@ describeNative('an approval card above the keyboard', () => {
         } finally {
             jest.useRealTimers();
         }
+    });
+});
+
+describeNative('an approval at the largest text size', () => {
+    beforeEach(() => {
+        jest.useFakeTimers();
+        atFontScale(AX_FONT_SCALE);
+    });
+    afterEach(() => {
+        jest.useRealTimers();
+        jest.restoreAllMocks();
+        mockModal.props = null;
+    });
+
+    const modalWindow = () => {
+        if (!mockModal.props) throw new Error('the full-screen approval never rendered');
+        return mockModal.props;
+    };
+    const settle = (ms = FULL_SCREEN_SETTLE_MS) =>
+        act(async () => {
+            jest.advanceTimersByTime(ms);
+        });
+
+    /** AX5 on a 390 × 844 phone: the heading at its two-line cap, and the warnings and three answers taller than the footer's room. */
+    async function openFullScreen(onAnswer = jest.fn()) {
+        await mount(LONG_SCRIPT, { maxHeight: 560, onAnswer });
+        await layout('perm-head', 342, 92);
+        await layout('perm-answers', 342, 760);
+        await settle();
+        return screen.getByTestId('perm-modal');
+    }
+
+    it('caps the heading at 1.5x and two lines, the answers at 1.5x, and the warnings and code at 2x', async () => {
+        await mount(LONG_SCRIPT);
+        const heading = screen.getByRole('header');
+        expect(heading.props.maxFontSizeMultiplier).toBe(1.5);
+        expect(heading.props.numberOfLines).toBe(2);
+        expect(screen.getByText('Allow once').props.maxFontSizeMultiplier).toBe(1.5);
+        expect(screen.getByTestId('perm-code-risk').props.maxFontSizeMultiplier).toBe(2);
+        expect(screen.getByText(/cleanup step 1"/).props.maxFontSizeMultiplier).toBe(2);
+    });
+
+    it('opens full screen when the heading, warnings and answers do not fit: Deny and the deadline fixed below, the warnings before Allow', async () => {
+        const page = await openFullScreen();
+        expect(screen.queryByTestId('perm-card')).toBeNull();
+        expect(page.props.accessibilityViewIsModal).toBe(true);
+        expect(modalWindow()).toEqual(expect.objectContaining({ visible: true, presentationStyle: 'fullScreen' }));
+        expect(modalWindow().transparent).toBeFalsy();
+        for (const id of ['perm-deny', 'perm-timer']) {
+            expect(within(screen.getByTestId(id), 'perm-modal-bar')).toBe(true);
+            expect(within(screen.getByTestId(id), 'perm-modal-scroll')).toBe(false);
+        }
+        for (const id of ['perm-code-risk', 'perm-hidden-note', 'perm-show-details', 'perm-allow', 'perm-always']) {
+            expect(within(screen.getByTestId(id), 'perm-modal-scroll')).toBe(true);
+        }
+        // The page reads in order, and the heading is whole there.
+        const tree = JSON.stringify(screen.toJSON());
+        const at = (id: string) => tree.indexOf(`"testID":"${id}"`);
+        const heading = screen.getByRole('header');
+        expect(heading.props.numberOfLines).toBeUndefined();
+        expect(at('perm-code-risk')).toBeLessThan(at('perm-allow'));
+        expect(at('perm-hidden-note')).toBeLessThan(at('perm-allow'));
+        expect(at('perm-hidden-note')).toBeLessThan(at('perm-show-details'));
+        expect(at('perm-show-details')).toBeLessThan(at('perm-allow'));
+        expect(at('perm-allow')).toBeLessThan(at('perm-always'));
+        expect(at('perm-always')).toBeLessThan(at('perm-deny'));
+    });
+
+    it('opens nothing when the footer is short only in passing', async () => {
+        const card = (maxHeight: number) => <PermissionPrompt prompt={LONG_SCRIPT} maxHeight={maxHeight} keepClear={56} onAnswer={jest.fn()} />;
+        const view = await mount(LONG_SCRIPT, { maxHeight: 900 });
+        await layout('perm-head', 342, 92);
+        await layout('perm-answers', 342, 600);
+        await view.rerender(card(300));
+        await settle(FULL_SCREEN_SETTLE_MS / 2);
+        await view.rerender(card(900));
+        await settle(FULL_SCREEN_SETTLE_MS * 2);
+        expect(screen.queryByTestId('perm-modal')).toBeNull();
+        expectAnswersPinned(['perm-code-risk', 'perm-hidden-note']);
+    });
+
+    it('never closes on back or the escape gesture: back takes focus to Deny', async () => {
+        const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => undefined);
+        focus.mockClear();
+        const onAnswer = jest.fn();
+        const page = await openFullScreen(onAnswer);
+        await act(async () => {
+            modalWindow().onRequestClose();
+        });
+        expect(screen.getByTestId('perm-modal')).toBeTruthy();
+        expect(focus.mock.calls).toEqual([[expect.objectContaining({ props: expect.objectContaining({ testID: 'perm-deny' }) }), 'focus']]);
+        await act(async () => {
+            page.props.onAccessibilityEscape();
+        });
+        expect(screen.getByTestId('perm-modal')).toBeTruthy();
+        expect(onAnswer).not.toHaveBeenCalled();
+    });
+
+    it('back closes an open details sheet first, and the page stays', async () => {
+        await openFullScreen();
+        await settle(APPROVAL_ARM_MS);
+        await fireEvent.press(screen.getByTestId('perm-show-details'));
+        await screen.findByTestId('perm-details-sheet');
+        await act(async () => {
+            modalWindow().onRequestClose();
+        });
+        await settle(1000);
+        expect(screen.queryByTestId('perm-details-sheet')).toBeNull();
+        expect(screen.getByTestId('perm-modal')).toBeTruthy();
+    });
+
+    it('holds every tap until the page has sat still, again after a relayout', async () => {
+        const onAnswer = jest.fn();
+        await openFullScreen(onAnswer);
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        await fireEvent.press(screen.getByTestId('perm-show-details'));
+        expect(onAnswer).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('perm-details-sheet')).toBeNull();
+        await settle(APPROVAL_ARM_MS);
+        await layout('perm-modal-bar', 390, 300);
+        await fireEvent.press(screen.getByTestId('perm-deny'));
+        expect(onAnswer).not.toHaveBeenCalled();
+        await settle(APPROVAL_ARM_MS);
+        await fireEvent.press(screen.getByTestId('perm-deny'));
+        expect(onAnswer.mock.calls).toEqual([['deny']]);
+    });
+
+    it('is announced once', async () => {
+        const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+        announce.mockClear();
+        await openFullScreen();
+        await act(async () => {
+            modalWindow().onShow?.();
+        });
+        // VoiceOver reads the page's heading as it takes focus; TalkBack is told.
+        expect(announce).toHaveBeenCalledTimes(Platform.OS === 'android' ? 1 : 0);
+    });
+
+    it('closes when the deadline passes', async () => {
+        await openFullScreen();
+        await settle(601_000);
+        expect(screen.queryByTestId('perm-modal')).toBeNull();
+        expect(screen.getByTestId('perm-expired')).toBeTruthy();
+    });
+});
+
+describeNative('the details sheet', () => {
+    it('ends its body a footer above the bottom, so the last line scrolls clear of Close', async () => {
+        await mount(LONGER_SCRIPT, { maxHeight: 58 + 24 + 260 + MIN_BODY_HEIGHT - 1 });
+        await measureFixed();
+        await fireEvent.press(screen.getByTestId('perm-show-details'));
+        await screen.findByTestId('perm-details-sheet');
+        await layout('perm-details-sheet-footer', 358, 48);
+        const style = screen.getByTestId('perm-details-sheet').props.style;
+        expect(style.paddingBottom).toBeGreaterThanOrEqual(48);
     });
 });
