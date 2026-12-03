@@ -82,13 +82,13 @@ const flush = async () => {
     for (let i = 0; i < 6; i++) await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 };
 
-async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () => undefined, spendLine = null }: { turnRunning?: boolean; onQueue?: (pick: QueuedPick | null) => void; spendLine?: string | null } = {}) {
+async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () => undefined, spendLine = null, localModels = [model('Gemma-4-E4B-it-GGUF', 'Gemma 4 E4B')], expanded = ['cloud'] }: { turnRunning?: boolean; onQueue?: (pick: QueuedPick | null) => void; spendLine?: string | null; localModels?: ProviderModel[]; expanded?: ('local' | 'cloud')[] } = {}) {
     const client = createFakeClient({
         providers: { providers: [local, fireworks(localOnly)], lemonade_error: null },
         activeModel: active,
         runModes: MODES,
         providerModels: {
-            local: { provider: 'local', models: [model('Gemma-4-E4B-it-GGUF', 'Gemma 4 E4B')] },
+            local: { provider: 'local', models: localModels },
             // Listed even under Local only, so the test shows the menu itself holds them off.
             fireworks: { provider: 'fireworks', models: [model(CLOUD, 'Kimi K2')] },
         },
@@ -99,7 +99,7 @@ async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () 
         r.render(
             <QueryClientProvider client={queryClient}>
                 <GaiaClientProvider client={client}>
-                    <RunModeMenu spendLine={spendLine} open onClose={() => undefined} turnRunning={turnRunning} queued={null} onQueue={onQueue} switchError={null} onSwitchError={() => undefined} pickAfterDownload={null} onPickAfterDownload={() => undefined} initialExpanded={['cloud']} />
+                    <RunModeMenu spendLine={spendLine} open onClose={() => undefined} turnRunning={turnRunning} queued={null} onQueue={onQueue} switchError={null} onSwitchError={() => undefined} pickAfterDownload={null} onPickAfterDownload={() => undefined} initialExpanded={expanded} />
                 </GaiaClientProvider>
             </QueryClientProvider>,
         );
@@ -111,6 +111,21 @@ async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () 
     };
     return { client, r, done };
 }
+
+describe('run mode menu support tags', () => {
+    it('tags Verified green and Untested amber after the name, leaving the size in the muted line', async () => {
+        const { r, done } = await openMenu(false, {
+            expanded: ['local'],
+            localModels: [{ ...model('Gemma-4-E4B-it-GGUF', 'Gemma 4 E4B'), support: 'verified', size_gb: 5.1 }, { ...model('Qwen3-4B', 'Qwen3 4B'), support: 'untested', size_gb: 2.5 }],
+        });
+        const badges = (id: string) => byId(r, `model-row-${id}`).queryAll((i) => i.type === 'Badge');
+        expect(badges('Gemma-4-E4B-it-GGUF').map((b) => [b.props.label, b.props.tone])).toEqual([[en('setup.label.verified'), 'success']]);
+        expect(badges('Qwen3-4B').map((b) => [b.props.label, b.props.tone])).toEqual([[en('setup.label.untested'), 'warning']]);
+        const text = JSON.stringify(byId(r, 'model-row-Qwen3-4B').props.accessibilityLabel);
+        expect(text).toContain(en('setup.label.untested'));
+        await done();
+    });
+});
 
 describe('run mode menu cloud cost', () => {
     it('shows the cost line under the Cloud row only, when the composer row has no room for it', async () => {

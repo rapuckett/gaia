@@ -13,7 +13,7 @@ import type { ProviderModel, RunModeId } from '@/api/client.types';
 import { useActiveModel, useChangeRunMode, useDownloadModel, useProviderModels, useProviders, useRunModes, useSelectModel, type ProviderRow } from '@/data';
 import { openSettings } from '@/features/settings/openSettings';
 import { describeHttpFailure, technicalDetail, useT, type Translate } from '@/i18n/useT';
-import { Button, Divider, Icon, IconButton, ListRow, Ltr, Notice, Pressable, ProgressLine, Row, Sheet, Spinner, Stack, StatusDot, Text, useTheme } from '@/ui';
+import { Badge, Button, Divider, Icon, IconButton, ListRow, Ltr, Notice, Pressable, ProgressLine, Row, Sheet, Spinner, Stack, StatusDot, Text, useTheme } from '@/ui';
 import { Check, ChevronDown, ChevronRight, Cloud, Cpu, Info, KeyRound, SlidersHorizontal } from '@/ui/icons';
 
 import { missedPoll, newStartWatch } from './downloadStart.core';
@@ -348,10 +348,11 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
         const name = modelLabel(m);
         const switching = sameModel(switchingTo, m.id);
         const tag = remote ? null : m.support === 'verified' ? t('setup.label.verified') : m.support === 'untested' ? t('setup.label.untested') : null;
+        const tagTone = m.support === 'verified' ? 'success' : 'warning';
         const percent = Math.round(m.download_progress?.percent ?? 0);
         const status = remote ? null : downloading ? t('modelMenu.downloading', { percent }) : needsDownload ? t('modelMenu.notDownloaded') : state === 'loaded' ? t('modelStatus.state.loaded') : t('modelMenu.ready');
         // One muted line under the name: size · tag · status; the ring and the dot stand for their status.
-        const meta = [!remote && m.size_gb ? isolate(`${m.size_gb} GB`, 'ltr') : null, tag, downloading ? isolate(`${percent}%`, 'ltr') : state === 'loaded' && !remote ? null : status]
+        const meta = [!remote && m.size_gb ? isolate(`${m.size_gb} GB`, 'ltr') : null, downloading ? isolate(`${percent}%`, 'ltr') : state === 'loaded' && !remote ? null : status]
             .filter((x): x is string => !!x)
             .join(' · ');
         const picked = sameModel(current, m.id);
@@ -384,9 +385,12 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                                         {switching ? <Spinner size="sm" /> : picked ? <Icon icon={Check} size="sm" tone="accent" /> : null}
                                     </View>
                                     <View style={{ flex: 1, minWidth: 0 }}>
-                                        <Text role="ui" weight={picked ? 'semibold' : 'medium'} numberOfLines={2}>
-                                            {name}
-                                        </Text>
+                                        <Row gap="xs" align="center" wrap>
+                                            <Text role="ui" weight={picked ? 'semibold' : 'medium'} numberOfLines={2}>
+                                                {name}
+                                            </Text>
+                                            {tag ? <Badge label={tag} tone={tagTone} /> : null}
+                                        </Row>
                                         {meta || downloading || (state === 'loaded' && !remote) ? (
                                             <Row gap="xs" align="center" wrap>
                                                 {meta ? (
