@@ -11,6 +11,7 @@ export { FirstLine, type FirstLineProps } from './text/FirstLine';
 export { contentDir } from './text/direction';
 export { Stack, Row, Spacer, type StackProps, type RowProps } from './layout/layout';
 export { Floating, type FloatingProps } from './layout/Floating';
+export { LabelValueRow, type LabelValueRowProps } from './layout/LabelValueRow';
 export { HScroll } from './layout/HScroll';
 export { ScrollFade, SCROLL_FADE_WIDTH, type ScrollFadeHandle, type ScrollFadeProps } from './layout/ScrollFade';
 export { VScrollFade, type VScrollFadeProps } from './layout/VScrollFade';

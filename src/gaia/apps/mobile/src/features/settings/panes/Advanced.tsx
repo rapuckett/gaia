@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
 
 import { isolate } from '@webui/i18n/registry';
 import type { SystemStatus } from '@webui/types';
@@ -10,7 +9,7 @@ import { shortModelName } from '@webui/utils/modelList.core';
 
 import { useModelActions, useQueryFailure, useSystemStatus } from '@/data';
 import { technicalDetail, useT } from '@/i18n/useT';
-import { Button, Card, Disclosure, Divider, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Surface, Text } from '@/ui';
+import { Button, Card, Disclosure, Divider, LabelValueRow, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Surface, Text } from '@/ui';
 
 import { LogsCard } from '@/features/logs';
 
@@ -36,21 +35,17 @@ export default function Advanced() {
     );
 }
 
-export const STATUS_VALUE_STYLE = { flexShrink: 0, maxWidth: '100%', marginStart: 'auto' } as const;
-
 /** A label and its value: the value ends the label's line, or wraps to its own full-width line when it doesn't fit; the hint sits under it. */
 function StatusRow({ label, value, ok, hint }: { label: string; value: ReactNode; ok: boolean; hint?: string }) {
     return (
         <Surface tone="secondary" border radius="md" padding="md">
             <Stack gap="xs">
-                <Row gap="sm" align="start" wrap testID="advanced-status-row">
-                    <View style={{ flexShrink: 0 }}>
-                        <Text role="label">{label}</Text>
-                    </View>
-                    <View style={STATUS_VALUE_STYLE} testID="advanced-status-value">
-                        <Text role="label" weight="semibold" mono tone={ok ? 'success' : 'warning'}>{value}</Text>
-                    </View>
-                </Row>
+                <LabelValueRow
+                    testID="advanced-status-row"
+                    valueTestID="advanced-status-value"
+                    label={<Text role="label">{label}</Text>}
+                    value={<Text role="label" weight="semibold" mono tone={ok ? 'success' : 'warning'}>{value}</Text>}
+                />
                 {hint ? <Text role="caption" tone="muted" align="end">{hint}</Text> : null}
             </Stack>
         </Surface>

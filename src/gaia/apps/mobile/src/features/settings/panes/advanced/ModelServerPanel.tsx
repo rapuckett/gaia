@@ -3,33 +3,27 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { View } from 'react-native';
 
 import { isolate } from '@webui/i18n/registry';
 import { backendLabel, loadedModelDetail, modelKindLabel, OWNER_LABELS, runsOn } from '@webui/utils/modelServer.core';
 
 import { modelServerKeys, useModelActions, useModelServer, useSetModelServerBackend } from '@/data';
 import { technicalDetail, useT } from '@/i18n/useT';
-import { Button, Ltr, Notice, Row, SegmentedControl, Spinner, Stack, Text } from '@/ui';
+import { Button, LabelValueRow, Ltr, Notice, Row, SegmentedControl, Spinner, Stack, Text } from '@/ui';
 
 import { modelLabel } from '@/features/composer/RunModeMenu';
 import { openSettings } from '../../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { ActionError, LoadAnywaySheet, RawDetails } from './errors';
 
-/** A label and its value: the value sits at the end of the label's line, or wraps to its own full-width line when it doesn't fit. */
-export const VALUE_STYLE = { flexShrink: 0, maxWidth: '100%', marginStart: 'auto' } as const;
-
 function InfoRow({ label, children }: { label: string; children: ReactNode }) {
     return (
-        <Row gap="sm" align="start" wrap testID="advanced-info-row">
-            <View style={{ flexShrink: 0 }}>
-                <Text role="label" tone="secondary">{label}</Text>
-            </View>
-            <View style={VALUE_STYLE} testID="advanced-info-value">
-                <Text role="label" weight="medium">{children}</Text>
-            </View>
-        </Row>
+        <LabelValueRow
+            testID="advanced-info-row"
+            valueTestID="advanced-info-value"
+            label={<Text role="label" tone="secondary">{label}</Text>}
+            value={<Text role="label" weight="medium">{children}</Text>}
+        />
     );
 }
 
