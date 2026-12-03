@@ -58,6 +58,18 @@ describeNative('/dev/connectors scenes', () => {
         expect(screen.queryByText(/\(someone/)).toBeNull();
     });
 
+    it('oauthConnected: the tile header reads name, kind, status and the full address; actions stay a button', async () => {
+        await mount('oauthConnected');
+        expect(await screen.findByLabelText('Google, OAuth, Connected, someone.with.a.long.address@example.com')).toBeTruthy();
+        expect(screen.getByLabelText('Connector actions')).toBeTruthy();
+    });
+
+    it('a tile without an account reads without one', async () => {
+        await mount('disconnected');
+        expect(screen.queryByLabelText(/@example\.com/)).toBeNull();
+        expect(await screen.findByLabelText(/^Microsoft Personal(,|$)/)).toBeTruthy();
+    });
+
     it('personalize shows the after-connect offer', async () => {
         await mount('personalize');
         expect(await screen.findByText(/^Want GAIA to read your recent activity in Gmail/)).toBeTruthy();

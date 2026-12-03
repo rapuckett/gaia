@@ -48,7 +48,7 @@ async function mount() {
         </QueryClientProvider>
     );
     await render(<ConnectorsScreen />, { wrapper: wrap });
-    fireEvent.press(await screen.findByLabelText('Slack'));
+    fireEvent.press(await screen.findByLabelText(/^Slack(,|$)/));
     await screen.findByTestId('connector-check-slack');
     return { client, queryClient };
 }

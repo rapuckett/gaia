@@ -71,7 +71,7 @@ describeNative('ConnectorsScreen OAuth account', () => {
         const code = { user_code: 'ABCD-EFGH', verification_uri: 'https://microsoft.com/devicelogin', expires_in: 900, interval: 1, message: '' };
         const { data, queryClient, wrap } = setup([microsoft], undefined, code);
         await render(<ConnectorsScreen />, { wrapper: wrap });
-        fireEvent.press(await screen.findByLabelText('Microsoft'));
+        fireEvent.press(await screen.findByLabelText(/^Microsoft(,|$)/));
         fireEvent.press(await screen.findByText('Connect'));
         expect(await screen.findByText(/Connect this on your PC/)).toBeTruthy();
 
@@ -90,7 +90,7 @@ describeNative('ConnectorsScreen OAuth account', () => {
         const connected = { ...microsoft, configured: true, account_id: 'me@example.com' } as ConnectorRow;
         const { queryClient, wrap } = setup([connected], { revoke_supported: true, revoked_remotely: false, revoke_error: 'timeout', revoke_attempted: true });
         await render(<ConnectorsScreen />, { wrapper: wrap });
-        fireEvent.press(await screen.findByLabelText('Microsoft'));
+        fireEvent.press(await screen.findByLabelText(/^Microsoft(,|$)/));
         fireEvent.press(await screen.findByLabelText('Disconnect'));
         await screen.findByText(/^Disconnect Microsoft/);
         fireEvent.press((await screen.findAllByLabelText('Disconnect')).at(-1)!);
@@ -102,7 +102,7 @@ describeNative('ConnectorsScreen OAuth account', () => {
         const connected = { ...microsoft, configured: true, account_id: 'me@example.com' } as ConnectorRow;
         const { queryClient, wrap } = setup([connected], { revoke_supported: true, revoked_remotely: false, nothing_stored: true });
         await render(<ConnectorsScreen />, { wrapper: wrap });
-        fireEvent.press(await screen.findByLabelText('Microsoft'));
+        fireEvent.press(await screen.findByLabelText(/^Microsoft(,|$)/));
         fireEvent.press(await screen.findByLabelText('Disconnect'));
         await screen.findByText(/^Disconnect Microsoft/);
         fireEvent.press((await screen.findAllByLabelText('Disconnect')).at(-1)!);
@@ -116,7 +116,7 @@ describeNative('ConnectorsScreen MCP server', () => {
     it('pauses a server from the phone, and refuses to turn it back on with the PC-only text', async () => {
         const { client, queryClient, wrap } = setup([slack]);
         await render(<ConnectorsScreen />, { wrapper: wrap });
-        fireEvent.press(await screen.findByLabelText('Slack'));
+        fireEvent.press(await screen.findByLabelText(/^Slack(,|$)/));
         fireEvent.press(await screen.findByLabelText('Disable this MCP server'));
         await waitFor(async () => expect(((await client.listConnectors()).connectors[0] as ConnectorRow).enabled).toBe(false));
 
@@ -129,7 +129,7 @@ describeNative('ConnectorsScreen MCP server', () => {
     it('asks before Disconnect deletes the saved credentials', async () => {
         const { client, queryClient, wrap } = setup([slack]);
         await render(<ConnectorsScreen />, { wrapper: wrap });
-        fireEvent.press(await screen.findByLabelText('Slack'));
+        fireEvent.press(await screen.findByLabelText(/^Slack(,|$)/));
         fireEvent.press(await screen.findByTestId('connector-disconnect-slack'));
         expect(await screen.findByText(/^Disconnect Slack\?/)).toBeTruthy();
         expect(screen.getByTestId('connector-disconnect-confirm')).toBeTruthy();
@@ -200,7 +200,7 @@ describeNative('ConnectorsScreen server text', () => {
         if (withAgent) data.agents = [gaia as never];
         prepare(client);
         await render(<ConnectorsScreen />, { wrapper: wrap });
-        fireEvent.press(await screen.findByLabelText('Slack'));
+        fireEvent.press(await screen.findByLabelText(/^Slack(,|$)/));
         return queryClient;
     };
 
@@ -232,7 +232,7 @@ describeNative('ConnectorsScreen server text', () => {
         const { client, wrap } = setup([microsoft], undefined, { user_code: 'ABCD-EFGH', verification_uri: 'https://microsoft.com/devicelogin', expires_in: 900, interval: 1, message: '' });
         client.startConnectorDeviceSignIn = () => Promise.reject(new GaiaApiError(500, 'provider unreachable'));
         await render(<ConnectorsScreen />, { wrapper: wrap });
-        fireEvent.press(await screen.findByLabelText('Microsoft'));
+        fireEvent.press(await screen.findByLabelText(/^Microsoft(,|$)/));
         fireEvent.press(await screen.findByText('Sign in with a code'));
         await expectSplit('provider unreachable');
     });
@@ -243,7 +243,7 @@ describeNative('ConnectorsScreen after-connect Personalize offer', () => {
         const code = { user_code: 'ABCD-EFGH', verification_uri: 'https://microsoft.com/devicelogin', expires_in: 900, interval: 1, message: '' };
         const { data, queryClient, wrap } = setup([microsoft], undefined, code);
         await render(<ConnectorsScreen />, { wrapper: wrap });
-        fireEvent.press(await screen.findByLabelText('Microsoft'));
+        fireEvent.press(await screen.findByLabelText(/^Microsoft(,|$)/));
         fireEvent.press(await screen.findByText('Sign in with a code'));
         await screen.findByText(/ABCD-EFGH/);
         expect(screen.queryByText('Personalize GAIA')).toBeNull();
@@ -293,7 +293,7 @@ describeNative('ConnectorsScreen setup from the phone', () => {
     async function openSlackSheet(wrap: ReturnType<typeof setup>['wrap']) {
         await render(<ConnectorsScreen />, { wrapper: wrap });
         await fireEvent.press(await screen.findByTestId('connectors-group-servers'));
-        await fireEvent.press(await screen.findByLabelText('Slack'));
+        await fireEvent.press(await screen.findByLabelText(/^Slack(,|$)/));
         await fireEvent.press(await screen.findByTestId('connector-connect-mcp-slack'));
         await fireEvent.changeText(await screen.findByTestId('connector-setup-SLACK_MCP_XOXB_TOKEN'), 'xoxb-test-token');
     }
@@ -362,7 +362,7 @@ describeNative('ConnectorsScreen setup from the phone', () => {
         const { client, queryClient, wrap } = setup([google]);
         const sent = recordConfigure(client);
         await render(<ConnectorsScreen />, { wrapper: wrap });
-        await fireEvent.press(await screen.findByLabelText('Google'));
+        await fireEvent.press(await screen.findByLabelText(/^Google(,|$)/));
         await fireEvent.press(await screen.findByTestId('connector-client-google'));
         expect(await screen.findByText(/saved encrypted in your PC’s keyring/)).toBeTruthy();
         const clientId = screen.getByTestId('connector-setup-client_id').props;
