@@ -6,29 +6,28 @@ import { useState } from 'react';
 
 import { tEn } from '@webui/i18n/translator';
 import type { AgentInfo, AgentMcpServer, ConnectorAccount, ConnectorKeyStore, ConnectorListEntry, ConnectorRow, GaiaClient } from '@/api/client.types';
-import type { ConnectorCheck } from '@/data';
 import { createFakeClient, type FakeClientData } from '@/api/fake';
 import { GaiaApiError } from '@/api/errors';
-import { GaiaClientProvider } from '@/data';
+import { DeviceSignInSeedContext, GaiaClientProvider, type ConnectorCheck, type DeviceSignIn } from '@/data';
 import { useConnectionStore } from '@/state/connection';
 import { ScreenBannerProvider, UIProvider } from '@/ui';
 
 import type { LoopbackOutcome, OAuthLoopbackNative } from '../../../modules/gaia-oauth-loopback';
 
-import { BrowserSignInDepsContext, type BrowserSignIn, type BrowserSignInDeps } from './browserSignIn';
+import { BrowserSignInDepsContext, pcFailure, type BrowserSignIn, type BrowserSignInDeps } from './browserSignIn';
 import { ConnectorsScreen } from './ConnectorsScreen';
 
 /**
  * Developer gallery (`/dev/connectors?state=`): one MCP server's open detail, and the list's own states.
  * CON-01: `loading`, `error`, `none`. CON-03: `groups` (`#expand` opens the folded groups). CON-17: `groups#tap=connectors-group-agentServers` opens Custom agent servers.
  * CON-06: `menu` (`#tap=connector-actions-linear` opens the actions sheet). CON-08: `code`
- * (`#tap=device-sign-in-microsoft` shows the code), `codeFailed` (the same tap, then the failure).
+ * (`#tap=device-sign-in-microsoft` shows the code), `codeFailed` opens on the failure.
  * CON-02: `many` (8 connectors, so the search field shows). CON-05: `oauthConnected` (a connected OAuth tile with a long account address under its name). CON-11: `disconnected` and `revoked` open Microsoft Personal;
  * `#tap=connector-disconnect-microsoft,connector-disconnect-confirm`: `disconnected` answers that the provider has no revoke API, `revoked`
  * that the provider did not confirm removing access (reason on the notice); `nothingStored` (the same tap) that the PC held no sign-in to remove, `accountsOne` and `accountsMany` (one expired) open Google with its accounts; `unreadable` that it could not read the stored sign-in and removed the local copy unrevoked. CON-09: `oauthSetup` opens Google's first-time setup sheet. CON-10: `oauthClient`
  * opens a connected account's OAuth client sheet. CON-12: `mcpConfigure` opens Slack's key sheet. CON-13: `checkRunning`, `checkOk`, `checkSlow`,
  * `checkFailed` and `checkLocked` (the PC's key store is locked) show a Linear server's Check line (`#tap=connector-check-linear` runs it again). CON-07: on a paired phone, `googleReady` shows Google's
- * Connect, and with `#tap=connector-connect-google`: `googleBrowser` waits on the browser, `googleFinishing` waits on the PC, `googleDone` ends
+ * Connect, and with `#tap=connector-connect-google`: `googleBrowser` (opens waiting on the browser), `googleFinishing` waits on the PC, `googleDone` ends
  * connected, `googleDenied` (declined at Google), `googleTimeout`, `googleExpired` (PC answers 404), `googleStateMismatch` (400), `googleRefused`
  * (403 at the start), `googleFailed` (the PC's generic 500) and `googleSuperseded` (a sign-in started on the PC replaced it) each end on their notice; `googleCancelled` opens on the cancelled notice, no tap needed. CON-18: every scene ends with the Extend with MCP link. CON-16: `personalize` opens a just-connected Gmail tile with the after-connect Personalize GAIA offer, `personalizeTile` the plain per-tile offer, and `personalizeFailed` a just-connected server whose offer fails (`#tap=personalize-linear`: the sentence plus the PC's reason), `personalizeMcp` a just-connected server on a paired phone (the same Personalize button as on the PC).
  * CON-22: `customServer` opens a server added in mcp_servers.json with its on switch and no Disconnect or setup, `customServerOff` the same turned off (`#tap=connector-actions-notes` opens its menu).
@@ -97,6 +96,15 @@ const CHECKS: Partial<Record<ConnectorScene, ConnectorCheck>> = {
 
 /** `googleCancelled` opens on the end of a sign-in whose browser closed unfinished; Connect starts another that ends the same way. */
 export const CANCELLED: BrowserSignIn = { state: 'failed', reason: 'closed' };
+
+/** Scenes that open on a sign-in's end or its wait, so a still shot needs no tap; the listener behind them stays as in `GOOGLE_REDIRECTS`. */
+const GOOGLE_INITIAL: Partial<Record<ConnectorScene, BrowserSignIn>> = {
+    googleCancelled: CANCELLED,
+    googleBrowser: { state: 'browser' },
+    googleDenied: { state: 'failed', reason: 'denied' },
+    googleTimeout: { state: 'failed', reason: 'timeout' },
+    googleFailed: pcFailure(new GaiaApiError(500, "GAIA couldn't finish this on the PC. Open Settings › Connectors on the PC to see why."), 'complete'),
+};
 
 /** What the phone's loopback listener hands back in each Google scene; null waits on the browser. */
 const GOOGLE_REDIRECTS: Partial<Record<ConnectorScene, LoopbackOutcome | null>> = {
@@ -244,21 +252,24 @@ export function ConnectorsGallery({ state }: { state: ConnectorScene }) {
                   activations: { linear: { gaia: true } },
               }),
     );
-    const [deps] = useState(() => (state in GOOGLE_REDIRECTS ? galleryDeps(GOOGLE_REDIRECTS[state] ?? null, state === 'googleCancelled' ? CANCELLED : undefined) : null));
+    const [seed] = useState<DeviceSignIn | null>(() => (state === 'codeFailed' ? { state: 'ended', why: 'failed' } : null));
+    const [deps] = useState(() => (state in GOOGLE_REDIRECTS ? galleryDeps(GOOGLE_REDIRECTS[state] ?? null, GOOGLE_INITIAL[state]) : null));
     return (
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>
                 <BrowserSignInDepsContext.Provider value={deps}>
-                    <UIProvider>
-                        <ScreenBannerProvider banner={null}>
-                            <ConnectorsScreen
-                                initialExpanded={listScene ? listScene.expanded : 'linear'}
-                                initialJustConnected={state === 'personalize' ? 'gmail' : state === 'personalizeFailed' || state === 'personalizeMcp' ? 'linear' : undefined}
-                                initialSheet={SHEET_SCENES[state]}
-                                initialChecks={CHECKS[state] ? { linear: CHECKS[state] } : undefined}
-                            />
-                        </ScreenBannerProvider>
-                    </UIProvider>
+                    <DeviceSignInSeedContext.Provider value={seed}>
+                        <UIProvider>
+                            <ScreenBannerProvider banner={null}>
+                                <ConnectorsScreen
+                                    initialExpanded={listScene ? listScene.expanded : 'linear'}
+                                    initialJustConnected={state === 'personalize' ? 'gmail' : state === 'personalizeFailed' || state === 'personalizeMcp' ? 'linear' : undefined}
+                                    initialSheet={SHEET_SCENES[state]}
+                                    initialChecks={CHECKS[state] ? { linear: CHECKS[state] } : undefined}
+                                />
+                            </ScreenBannerProvider>
+                        </UIProvider>
+                    </DeviceSignInSeedContext.Provider>
                 </BrowserSignInDepsContext.Provider>
             </GaiaClientProvider>
         </QueryClientProvider>

@@ -37,6 +37,23 @@ describeNative('/dev/connectors scenes', () => {
         expect(useConnectionStore.getState().connection).toBeNull();
     });
 
+    it.each([
+        ['googleBrowser', 'browser-sign-in-block', /Finish signing in to Google in the browser/],
+        ['googleDenied', 'browser-sign-in-failed', /Google/],
+        ['googleTimeout', 'browser-sign-in-failed', /./],
+        ['googleFailed', 'browser-sign-in-failed', /couldn't finish this on the PC/i],
+    ] as [ConnectorScene, string, RegExp][])('%s opens on its own state, with no tap', async (state, testID, text) => {
+        await mount(state);
+        expect(await screen.findByTestId(testID)).toBeTruthy();
+        expect((await screen.findAllByText(text)).length).toBeGreaterThan(0);
+    });
+
+    it('codeFailed opens on the failed device sign-in, with no tap', async () => {
+        await mount('codeFailed');
+        expect((await screen.findAllByText(/Sign-in failed|failed/i)).length).toBeGreaterThan(0);
+        expect(screen.queryByTestId('device-code-block')).toBeNull();
+    });
+
     it('many shows the search field', async () => {
         await mount('many');
         expect(await screen.findByLabelText('Search connectors')).toBeTruthy();

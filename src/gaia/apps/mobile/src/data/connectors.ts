@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 import type {
     AgentList,
@@ -228,6 +228,9 @@ export type DeviceSignIn =
     | { state: 'ended'; why: 'cancelled' | 'failed'; error?: string }
     | { state: 'failed'; error: Error };
 
+/** Where every sign-in with a code starts; the developer gallery seeds an ended one so a still shot shows it. */
+export const DeviceSignInSeedContext = createContext<DeviceSignIn | null>(null);
+
 /** What a sign-in with a code asks for when its caller names nothing: everything the connector offers. */
 export function deviceSignInScopes(connector: ConnectorRow): string[] {
     return connector.available_scopes?.length ? connector.available_scopes : (connector.default_scopes ?? []);
@@ -241,7 +244,8 @@ export function deviceSignInScopes(connector: ConnectorRow): string[] {
 export function useDeviceSignIn(connector: ConnectorRow, scopes: string[] = deviceSignInScopes(connector)) {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
-    const [signIn, setSignIn] = useState<DeviceSignIn>({ state: 'idle' });
+    const seed = useContext(DeviceSignInSeedContext);
+    const [signIn, setSignIn] = useState<DeviceSignIn>(() => seed ?? { state: 'idle' });
     const scopeKey = scopes.join(' ');
     const configured = connector.configured;
 
