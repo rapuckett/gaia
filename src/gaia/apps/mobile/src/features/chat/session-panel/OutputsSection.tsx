@@ -8,7 +8,7 @@ import { useSessionOutputs } from '@/data';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { openPcFile } from '@/features/files/openPcFile';
 import { dateLocale, plainFailure, useT } from '@/i18n/useT';
-import { Button, Icon, Notice, Pressable, Row, Stack, Text } from '@/ui';
+import { Button, Icon, Notice, Row, Stack, Text } from '@/ui';
 import { Brain, CalendarClock, CornerDownRight, FileOutput, FileText, Image, Library, Volume2 } from '@/ui/icons';
 import { isolate, ref, type MessageKey } from '@webui/i18n/registry';
 import type { LucideIcon } from 'lucide-react-native';
@@ -122,26 +122,27 @@ function OutputRow({ item, sessionId, now, onGoToTurn }: { item: OutputItem; ses
                         {madeFrom}
                     </Text>
                 ) : null}
-                <Row gap="lg" wrap>
+                <Row gap="sm" wrap>
                     {item.message_id != null ? (
-                        <Pressable accessibilityLabel={t('out.goToAria', { name: item.name })} onPress={() => onGoToTurn(item.message_id as number)}>
-                            <Row gap="xs">
-                                <Icon icon={CornerDownRight} size="sm" tone="accent" />
-                                <Text role="caption" tone="accent" weight="medium">
-                                    {t('sp.goToTurn')}
-                                </Text>
-                            </Row>
-                        </Pressable>
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={CornerDownRight}
+                            label={t('sp.goToTurn')}
+                            accessibilityLabel={t('out.goToAria', { name: item.name })}
+                            onPress={() => onGoToTurn(item.message_id as number)}
+                            testID={`output-go-to-turn-${item.id}`}
+                        />
                     ) : null}
                     {canPreview ? (
-                        <Pressable
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            label={t('mobileApp.rail.preview')}
                             accessibilityLabel={`${t('mobileApp.rail.preview')}: ${item.name}`}
                             onPress={() => openPcFile(item.path as string, sessionId)}
-                        >
-                            <Text role="caption" tone="accent" weight="medium">
-                                {t('mobileApp.rail.preview')}
-                            </Text>
-                        </Pressable>
+                            testID={`output-preview-${item.id}`}
+                        />
                     ) : null}
                 </Row>
             </Stack>

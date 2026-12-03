@@ -165,3 +165,25 @@ describeNative('Environment: the full-access note while a prompt waits', () => {
         expect(screen.queryByTestId('environment-full-pending')).toBeNull();
     });
 });
+
+describeNative('Environment: git row', () => {
+    const repo = (uncommitted: string[]) => ({
+        root: '/Users/me/Quarterly reports', branch: 'main', remote: 'origin', default_branch: 'main', gh: true, files: [], uncommitted, ignored: [], draft: { title: 't', body: 'b' }, pr_blocked: null,
+    });
+
+    it('shows the repo, its branch and how many files are uncommitted', async () => {
+        const client = createFakeClient({ environments: { s1: ENV }, sessionGit: { s1: { available: true, repos: [repo(['a.md', 'b.md'])] } } });
+        await render(<EnvironmentSection sessionId="s1" live={false} />, { wrapper: wrapper(client) });
+        const row = await screen.findByTestId('environment-repo-/Users/me/Quarterly reports');
+        expect(within(row).getByText(/Quarterly reports/)).toBeTruthy();
+        expect(within(row).getByText(/main/)).toBeTruthy();
+        expect(within(row).getByText(/^.?2.? uncommitted$/)).toBeTruthy();
+    });
+
+    it('shows nothing when the chat has no repository', async () => {
+        const client = createFakeClient({ environments: { s1: ENV } });
+        await render(<EnvironmentSection sessionId="s1" live={false} />, { wrapper: wrapper(client) });
+        await screen.findByText(/^.?Reports.?$/);
+        expect(screen.queryByTestId(/environment-repo-/)).toBeNull();
+    });
+});

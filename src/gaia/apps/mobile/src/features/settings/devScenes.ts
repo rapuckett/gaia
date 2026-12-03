@@ -722,7 +722,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-MODEL-39: the Agent choice. gaiacpp in use; one downloading (followed from the PC); its download failed
     // (Details, Retry, Python stays); gaiacpp the PC can't reach the download server for; a saved agent this version
     // can't run (nothing selected); the PC refusing this phone the listing; and the listing unreadable.
-    'model-agent-gaiacpp': { section: 'model', gpuMemory: GPU, data: { agentPrograms: agentListing('gaiacpp', { installed: true, can_download: false }) } },
+    'model-agent-gaiacpp': { section: 'model', gpuMemory: GPU, data: { ...local([HAVE]), agentPrograms: agentListing('gaiacpp', { installed: true, can_download: false }) } },
     'model-agent-downloading': { section: 'model', gpuMemory: GPU, data: { agentPrograms: { ...AGENT_PROGRAMS, download: AGENT_DOWNLOADING }, agentDownloads: [AGENT_DOWNLOADING] } },
     'model-agent-download-failed': {
         section: 'model', gpuMemory: GPU,
