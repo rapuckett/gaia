@@ -184,6 +184,9 @@ function WhereYourDataIs() {
     return (
         <Card>
             <Stack gap="sm">
+                <Text role="label" weight="medium" accessibilityRole="header">
+                    {t('settings.privacy.whereTitle')}
+                </Text>
                 <Text role="label">{t('mobileApp.settings.privacy.stays')}</Text>
                 <Text role="label" tone={answers.state === 'remote' ? 'primary' : 'muted'}>
                     {answers.state === 'remote'

@@ -149,8 +149,13 @@ describeNative('the notification center layout', () => {
         expect(StyleSheet.flatten(screen.getByTestId('ntf-title-n-policy').props.style).fontFamily).toMatch(/400/);
     });
 
-    it('the pinned bar has a small Mark all read that works and a danger Clear that empties the list', async () => {
+    it('the pinned bar has a small Mark all read that works and a Clear that empties the list, styled like it (it deletes no data, so not danger)', async () => {
         await mount('permission-pending');
+        const look = (id: string) => {
+            const style = StyleSheet.flatten(screen.getByTestId(id).props.style);
+            return { backgroundColor: style?.backgroundColor, borderColor: style?.borderColor };
+        };
+        expect(look('ntf-clear')).toEqual(look('ntf-mark-all'));
         await fireEvent.press(screen.getByTestId('ntf-mark-all'));
         expect(useNotificationStore.getState().items.every((n) => n.read)).toBe(true);
         await fireEvent.press(screen.getByTestId('ntf-clear'));

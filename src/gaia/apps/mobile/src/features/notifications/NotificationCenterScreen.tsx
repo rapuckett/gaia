@@ -78,7 +78,7 @@ export function NotificationCenterScreen({ onBack, onOpenChat, receiptId }: { on
                 items.length > 0 ? (
                     <Row gap="sm" justify="between">
                         <Button label={t.bare('notifications.markAllRead')} accessibilityLabel={t('notifications.markAllRead')} icon={Check} variant="secondary" size="sm" disabled={unread === 0} onPress={markAllNotificationsRead} testID="ntf-mark-all" />
-                        <Button label={t('notifications.clear')} icon={Trash2} variant="danger" size="sm" onPress={clearNotifications} testID="ntf-clear" />
+                        <Button label={t('notifications.clear')} icon={Trash2} variant="secondary" size="sm" onPress={clearNotifications} testID="ntf-clear" />
                     </Row>
                 ) : undefined
             }

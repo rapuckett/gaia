@@ -37,6 +37,8 @@ const POLL_MS = 2000;
 
 export interface PairingFlowProps {
     initialStep?: PairingStep;
+    /** A pasted code, checked on first render for the error a refused one shows (the dev scenes' wrong and expired codes). */
+    initialText?: string;
     /** Called once a PC has allowed this phone, after the connection is set. */
     onPaired?: () => void;
     /** Replaces the built-in camera step behind "Scan the code". */
@@ -48,15 +50,23 @@ export interface PairingFlowProps {
 }
 
 /** First launch: welcome, how to pair, paste a link or code, wait for Allow, and the two ways it can fail. */
-export function PairingFlow({ initialStep = 'welcome', onPaired, onScan, onExit, backActive = true }: PairingFlowProps) {
+export function PairingFlow({ initialStep = 'welcome', initialText, onPaired, onScan, onExit, backActive = true }: PairingFlowProps) {
     const t = useT();
     const setConnection = useConnectionStore((s) => s.setConnection);
     const removedFrom = useConnectionStore((s) => s.removedFrom);
     const forgottenPc = useConnectionStore((s) => s.forgottenPc);
     const noPcInUse = useConnectionStore((s) => s.connection === null);
     const [view, setView] = useState<View>(forgottenPc ? 'how' : initialStep);
-    const [text, setText] = useState('');
-    const [error, setError] = useState<{ text: string; detail?: string } | null>(null);
+    const [text, setText] = useState(initialText ?? '');
+    const [error, setError] = useState<{ text: string; detail?: string } | null>(() => {
+        if (initialText === undefined) return null;
+        try {
+            parseInvite(initialText);
+            return null;
+        } catch (e) {
+            return describeHttpFailure(e, t);
+        }
+    });
     const [busy, setBusy] = useState(false);
     const alive = useRef(true);
     // Bumped when the person backs out of Pair while a code is being redeemed, so that answer is taken back.

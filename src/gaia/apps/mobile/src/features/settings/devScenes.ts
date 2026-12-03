@@ -679,6 +679,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'adv-wrong-model': running({ model_loaded: 'Llama-3.2-3B-Instruct-GGUF', expected_model_loaded: false }),
     'adv-small-context': running({ context_size_sufficient: false, model_context_size: 4096 }),
     // SET-ADV-08: More details is closed until opened (`#expand`); the second warns on a CPU device and a small window.
+    'advanced-top': { ...running({}), data: { modelServer: SERVER, lemonadeTarget: TARGET } },
     'adv-details': running({}),
     'adv-details-warn': running({ model_device: 'cpu', context_size_sufficient: false, model_context_size: 4096 }),
     // SET-ADV-10: the PC doesn't answer the status read.

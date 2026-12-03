@@ -39,6 +39,13 @@ describeNative('/dev/settings', () => {
         expect(screen.queryByText(/^No settings scene/)).toBeNull();
     });
 
+    it('advanced-top shows the status summary, then the model server rows', async () => {
+        mockState = 'advanced-top';
+        await mount();
+        expect(await screen.findByTestId('advanced-status')).toBeTruthy();
+        expect(await screen.findByText('Model server')).toBeTruthy();
+    });
+
     it('nav-back-link flashes its target row on arrival', async () => {
         // The jest reanimated mock drops animated styles, so the fade-out call is what shows the flash started.
         const fade = jest.spyOn(jest.requireMock('react-native-reanimated'), 'withTiming');

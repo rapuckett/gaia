@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { GaiaApiError } from '@/api/errors';
@@ -68,5 +68,30 @@ describeNative('Advanced pane', () => {
         expect(screen.getByText('Load model')).toBeTruthy();
         expect(client.modelLoads).toEqual([]);
         queryClient.clear();
+    });
+
+    it('moves a long model ID under its label and keeps a short value beside it', async () => {
+        const mountWith = async (status: SystemStatus) => {
+            const client = createFakeClient({ status });
+            const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+            await render(
+                <QueryClientProvider client={queryClient}>
+                    <GaiaClientProvider client={client}>
+                        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                            <ThemeProvider>
+                                <SheetHost>
+                                    <Advanced />
+                                </SheetHost>
+                            </ThemeProvider>
+                        </SafeAreaProvider>
+                    </GaiaClientProvider>
+                </QueryClientProvider>,
+            );
+        };
+        await mountWith({ ...WRONG_MODEL, model_loaded: 'Gemma-4-E4B-it-GGUF', expected_model_loaded: true } as SystemStatus);
+        const stacked = await screen.findByTestId('advanced-status-stacked');
+        expect(screen.getByText(/Gemma-4-E4B-it-GGUF/)).toBeTruthy();
+        expect(StyleSheet.flatten(stacked.props.style)?.flexDirection).not.toBe('row');
+        expect(screen.getAllByTestId('advanced-status-stacked')).toHaveLength(1);
     });
 });
