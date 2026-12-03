@@ -59,7 +59,7 @@ export function DictationSceneView({ scene }: { scene: DictationScene }) {
                         <Text role="caption" tone="muted">
                             {`dictation: ${scene}`}
                         </Text>
-                        <Composer value={text} onChange={setText} onSend={() => undefined} voice={voice} micPermission={permission} />
+                        <Composer value={text} onChange={setText} onSend={() => undefined} voice={voice} micPermission={permission} startDictating={scene !== 'idle'} />
                     </Stack>
                 </Screen>
             </ConnectionOverride.Provider>

@@ -68,6 +68,8 @@ export interface ComposerProps {
     micPermission?: MicPermission;
     /** Opens voice mode; its button takes Send's place while the box is empty. */
     onVoice?(): void;
+    /** Presses the mic button once on mount, so a developer-gallery scene shows a recording state without a tap. */
+    startDictating?: boolean;
 }
 
 // About the web box's 240 px cap at the body text size.
@@ -106,6 +108,7 @@ export function Composer({
     rightControls,
     voice,
     micPermission,
+    startDictating = false,
 }: ComposerProps) {
     const t = useT();
     const [own, setOwn] = useState('');
@@ -207,6 +210,15 @@ export function Composer({
             (e: unknown) => setMicFailure(e),
         );
     };
+
+    const autoStarted = useRef(false);
+    useEffect(() => {
+        if (!startDictating || autoStarted.current) return;
+        autoStarted.current = true;
+        toggleDictation();
+        // Once, as a tap would.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     // Reset during render, so a later reply never starts out as Stopping.
     if (!running && stopping) setStopping(false);
