@@ -50,6 +50,7 @@ jest.mock('@/ui', () => {
             return null;
         },
         Disclosure: ({ children }: { children?: unknown }) => children ?? null,
+        FirstLine: Pass,
         HScroll: Pass,
         Icon: () => null,
         Notice: ({ message, testID }: { message: string; testID?: string }) => <RNText testID={testID}>{message}</RNText>,
