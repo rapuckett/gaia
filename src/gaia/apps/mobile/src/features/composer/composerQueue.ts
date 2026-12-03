@@ -12,6 +12,7 @@ import {
     nextToSend,
     notStarted,
     promote,
+    QUEUE_BUSY_WAIT_MS,
     reconcile,
     remove,
     returned,
@@ -59,9 +60,29 @@ interface QueueState {
     drafts: Readonly<Record<string, string>>;
     /** Chats whose Stop is returning their queue to the box instead of sending it. */
     returning?: readonly string[];
+    /** Chats whose queued message found them busy, waiting a moment before trying again. */
+    busy?: readonly string[];
 }
 
-export const useComposerQueueStore = create<QueueState>(() => ({ byChat: {}, drafts: {}, returning: [] }));
+export const useComposerQueueStore = create<QueueState>(() => ({ byChat: {}, drafts: {}, returning: [], busy: [] }));
+
+const isBusy = (chat: string) => (useComposerQueueStore.getState().busy ?? []).includes(chat);
+
+function setBusy(chat: string, on: boolean): void {
+    useComposerQueueStore.setState((state) => {
+        const rest = (state.busy ?? []).filter((id) => id !== chat);
+        return { busy: on ? [...rest, chat] : rest };
+    });
+}
+
+/** The chat refused a queued message as busy: it waits in line and is tried again shortly, as on the PC. */
+function holdBusy(chat: string): void {
+    setBusy(chat, true);
+    setTimeout(() => setBusy(chat, false), QUEUE_BUSY_WAIT_MS);
+}
+
+/** A refusal meaning "not now": another turn holds the chat (409), or the model (429). */
+const isBusyRefusal = (err: unknown) => err instanceof GaiaApiError && (err.status === 409 || err.status === 429);
 
 export const isReturning = (chat: string) => (useComposerQueueStore.getState().returning ?? []).includes(chat);
 
@@ -99,7 +120,7 @@ export async function flushHeld(sessionId: string, send: SendHeld): Promise<void
         change(NEW_CHAT, () => []);
         change(sessionId, (items) => [...items, ...early]);
     }
-    for (let next = nextToSend(itemsOf(sessionId)); next && !isReturning(sessionId); next = nextToSend(itemsOf(sessionId))) {
+    for (let next = nextToSend(itemsOf(sessionId)); next && !isReturning(sessionId) && !isBusy(sessionId); next = nextToSend(itemsOf(sessionId))) {
         const { id, text } = next;
         change(sessionId, (items) => promote(items, id, 'queued', 'starting'));
         try {
@@ -109,6 +130,11 @@ export async function flushHeld(sessionId: string, send: SendHeld): Promise<void
                 return;
             }
         } catch (err) {
+            if (isBusyRefusal(err)) {
+                change(sessionId, (items) => notStarted(items, id));
+                holdBusy(sessionId);
+                return;
+            }
             const { error, failure } = failureOf(err);
             change(sessionId, (items) => markFailure(notStarted(items, id, error), id, failure));
             return;
@@ -210,6 +236,8 @@ export interface ComposerQueue {
     setDraft(next: string | ((prev: string) => string)): void;
     /** Stop is returning this chat's queue to its box, so nothing in it sends. */
     returning: boolean;
+    /** The chat refused the last try as busy, so the queue waits and tries again. */
+    busyRetry: boolean;
     /** Marks the Stop; false when that could not be saved. */
     markStopped(): boolean;
     /** Returns the unsent messages to the box once the reply is over. */
@@ -218,7 +246,7 @@ export interface ComposerQueue {
     takeHeld(): HeldMessage[];
     /** Puts in items that already failed to send. */
     queueHeld(sessionId: string, items: HeldMessage[]): void;
-    /** Sends now as the chat's next turn; false when a turn is already running. */
+    /** Sends as the chat's next turn: true once GAIA took it, false when a turn is already running; rejects when GAIA never took it. */
     deliver(sessionId: string, text: string): Promise<boolean | void>;
     /** Sends the held items in order once the chat exists. */
     flush(sessionId: string): Promise<void>;
@@ -231,6 +259,7 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
     const held = useComposerQueueStore((state) => state.byChat[key] ?? NONE);
     const draft = useComposerQueueStore((state) => state.drafts[key] ?? '');
     const returning = useComposerQueueStore((state) => (state.returning ?? []).includes(key));
+    const busyRetry = useComposerQueueStore((state) => (state.busy ?? []).includes(key));
 
     const hold = useCallback((text: string) => change(key, (items) => enqueue(items, text, 'queued')), [key]);
 
@@ -239,7 +268,13 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
     const deliver = useCallback(
         async (chat: string, text: string) => {
             if (!client) throw new GaiaConfigError('mobileApp.error.noConnection');
-            return sendTurn({ client, queryClient }, chat, text);
+            // Only once GAIA took it does it leave the queue; one it never took shows as Not sent.
+            return new Promise<boolean>((resolve, reject) => {
+                const started = sendTurn({ client, queryClient }, chat, text, {
+                    onQueuedOutcome: (outcome) => (outcome.taken ? resolve(true) : reject(outcome.error)),
+                });
+                if (!started) resolve(false);
+            });
         },
         [client, queryClient],
     );
@@ -287,7 +322,7 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
         return items;
     }, []);
 
-    return { held, hold, remove: dropItem, retry, steer, draft, setDraft, returning, markStopped, restore, takeHeld, queueHeld, deliver, flush };
+    return { held, hold, remove: dropItem, retry, steer, draft, setDraft, returning, busyRetry, markStopped, restore, takeHeld, queueHeld, deliver, flush };
 }
 
 /** Keeps the chat's queue in step with the running reply's follow-up events. */

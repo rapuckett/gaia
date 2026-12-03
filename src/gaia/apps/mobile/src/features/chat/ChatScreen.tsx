@@ -123,7 +123,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
     const steerable = stream.status === 'streaming' && !followUps.unavailable;
 
     // Messages typed while a reply runs go out one by one once it ends; after Stop they return to the box.
-    const sendable = !queue.returning && (nextToSend(queue.held) !== undefined || needsOutcome(queue.held));
+    const sendable = !queue.returning && !queue.busyRetry && (nextToSend(queue.held) !== undefined || needsOutcome(queue.held));
     const { flush, restore, returning } = queue;
     // A fresh status read means the PC answers again, so a restore that was waiting on it retries.
     const { dataUpdatedAt: pcAnsweredAt } = useSystemStatus();
@@ -252,6 +252,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                     <QueuedMessages
                         items={queue.held}
                         replying={busy}
+                        busyRetry={queue.busyRetry}
                         onRemove={queue.remove}
                         onRetry={queue.retry}
                         onSteer={steerable && !queue.returning ? queue.steer : undefined}

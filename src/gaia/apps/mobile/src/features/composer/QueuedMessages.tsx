@@ -20,15 +20,18 @@ export interface QueuedMessagesProps {
     onSteer?(id: number): void;
     /** A reply is running in this chat, so queued messages wait for it. */
     replying: boolean;
+    /** The chat refused the last try as busy, so the queue waits and tries again. */
+    busyRetry?: boolean;
 }
 
-function stateLine(item: HeldMessage, replying: boolean, t: Translate): string {
+function stateLine(item: HeldMessage, replying: boolean, busyRetry: boolean, t: Translate): string {
     switch (item.state) {
         case 'failed':
             return t('queue.notSentBare');
         case 'queued':
             if (item.note) return t('queue.steerRefused');
-            return t(replying ? 'queue.queued' : 'queue.next');
+            if (replying) return t('queue.queued');
+            return t(busyRetry ? 'queue.busy' : 'queue.next');
         case 'sending':
             return t('queue.sending');
         default:
@@ -68,7 +71,7 @@ function FailureDetail({ item, t }: { item: HeldMessage; t: Translate }) {
 }
 
 /** Messages typed while GAIA answers, oldest first. */
-export function QueuedMessages({ items, onRemove, onRetry, onSteer, replying }: QueuedMessagesProps) {
+export function QueuedMessages({ items, onRemove, onRetry, onSteer, replying, busyRetry = false }: QueuedMessagesProps) {
     const t = useT();
     const { colors, radius, space } = useTheme();
     // A message going out right now already shows in the chat.
@@ -132,7 +135,7 @@ export function QueuedMessages({ items, onRemove, onRetry, onSteer, replying }: 
                         <Row gap="sm" align="center">
                             <Stack flex={1}>
                                 <Text role="caption" tone={item.state === 'failed' ? 'danger' : 'secondary'}>
-                                    {stateLine(item, replying, t)}
+                                    {stateLine(item, replying, busyRetry, t)}
                                 </Text>
                             </Stack>
                             {item.state === 'failed' ? (

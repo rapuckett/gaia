@@ -47,6 +47,9 @@ export interface FollowUpOutcome {
     returned: string[];
 }
 
+/** How long a queued message waits after finding its chat busy before it is sent again. */
+export const QUEUE_BUSY_WAIT_MS = 3_000;
+
 let nextId = 1;
 
 export function item(text: string, state: QueuedState): QueuedMessage {

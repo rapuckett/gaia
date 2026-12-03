@@ -22,8 +22,7 @@ import { describeStreamError, isStreamInterrupted, streamErrorDetail, withDetail
 import { log } from '../utils/logger';
 import { getT } from '../i18n/useT';
 
-/** How long a queued message waits after finding its chat busy before it is sent again. */
-export const QUEUE_BUSY_WAIT_MS = 3_000;
+export { QUEUE_BUSY_WAIT_MS } from '../utils/messageQueue';
 
 export type SendOutcome =
     | { kind: 'accepted' }
@@ -93,7 +92,7 @@ function dropGone(sessionId: string): void {
 
 function hold(sessionId: string): void {
     useChatStore.getState().setQueueHold(sessionId, true);
-    setTimeout(() => useChatStore.getState().setQueueHold(sessionId, false), QUEUE_BUSY_WAIT_MS);
+    setTimeout(() => useChatStore.getState().setQueueHold(sessionId, false), messageQueue.QUEUE_BUSY_WAIT_MS);
 }
 
 /**
