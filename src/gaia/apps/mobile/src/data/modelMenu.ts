@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { distinctLabels, shortModelName } from '@webui/utils/modelList.core';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { ActiveModel, PermissionMode, ProviderModel, ProviderModelsResponse, ProviderSummary, SessionPermissions } from '@/api/client.types';
 import { DOWNLOAD_POLL_MS, STATUS_POLL_MS } from '@/api/constants';
@@ -54,6 +54,24 @@ export function useLocalModels(enabled: boolean) {
         enabled: client !== null && enabled,
         queryFn: ({ signal }) => requireClient(client).listProviderModels('local', { signal }),
     });
+}
+
+/** Reads a model's friendly name from lists already cached (active model, local list, any provider's list); never fetches. Falls back to the short id. */
+export function useModelDisplayName(): (id: string) => string {
+    const queryClient = useQueryClient();
+    const { data: active } = useQuery<ActiveModel>({ queryKey: modelMenuKeys.active, queryFn: skipToken });
+    const { data: local } = useQuery<ProviderModelsResponse>({ queryKey: modelMenuKeys.models('local'), queryFn: skipToken });
+    return (id) => {
+        const fromLocal = local?.models.find((m) => m.id === id)?.display_name;
+        if (fromLocal) return fromLocal;
+        const cached = queryClient.getQueriesData<ProviderModelsResponse>({ queryKey: ['providerModels'] });
+        for (const [, list] of cached) {
+            const found = list?.models.find((m) => m.id === id)?.display_name;
+            if (found) return found;
+        }
+        if (active?.model === id && active.display_name) return active.display_name;
+        return shortModelName(id);
+    };
 }
 
 /** Switches the model: `mutate(modelId)`. */
