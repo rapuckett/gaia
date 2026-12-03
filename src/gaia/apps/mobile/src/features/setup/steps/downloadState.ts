@@ -3,7 +3,7 @@
 
 import { downloadsActive, isMoving, scopedStatus, sortedModels, STATE_KEY } from '@webui/components/setup/downloadModel';
 import { overallFromPlan } from '@webui/components/setup/selection';
-import type { SetupModelProgress, SetupModelState, SetupPlan, SetupRunStatus } from '@webui/types';
+import type { SetupComponent, SetupModelProgress, SetupModelState, SetupPlan, SetupRunStatus } from '@webui/types';
 
 import type { Translate } from '@/i18n/useT';
 
@@ -13,6 +13,8 @@ export interface DownloadView {
     run: SetupRunStatus;
     rows: SetupModelProgress[];
     percent: number;
+    /** A part with no byte count (the GAIA assistant) still coming after the models are down; the line holds at 99%. */
+    waitingOn: SetupComponent['id'] | null;
     bytesDone: number;
     failedCount: number;
     active: boolean;
@@ -34,6 +36,11 @@ export function downloadView(status: SetupRunStatus | null, plan: SetupPlan | un
     const rows = sortedModels(run.models ?? []);
     const runFailed = run.state === 'failed' || run.state === 'cancelled';
     const models = run.models ?? [];
+    const running = run.state === 'running' || run.state === 'verifying';
+    const comingPart = running
+        ? (Object.keys(run.components ?? {}) as SetupComponent['id'][]).find((id) => run.components?.[id] === 'active') ?? null
+        : null;
+    const waitingOn = comingPart != null && (overall?.percent ?? 0) >= 100 ? comingPart : null;
     const active = downloadsActive(run);
     const downloadDone =
         runFailed &&
@@ -43,7 +50,8 @@ export function downloadView(status: SetupRunStatus | null, plan: SetupPlan | un
     return {
         run,
         rows,
-        percent: overall?.percent ?? 0,
+        percent: waitingOn ? 99 : overall?.percent ?? 0,
+        waitingOn,
         bytesDone: overall?.bytes_done ?? 0,
         failedCount: overall?.failed ?? rows.filter((m) => m.state === 'failed').length,
         active,
