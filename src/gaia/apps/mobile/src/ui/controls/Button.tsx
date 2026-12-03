@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import type { ComponentRef, Ref } from 'react';
 import { View, type AccessibilityActionEvent, type AccessibilityActionInfo } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Text } from '../text/Text';
@@ -33,6 +34,10 @@ export interface ButtonProps {
     onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
     /** iOS: VoiceOver's double tap and Full Keyboard Access's Space, instead of `onPress`. */
     onAccessibilityTap?: () => void;
+    /** Where the label stops growing with the person's text size. */
+    maxScale?: number;
+    /** The pressable's native view, to move a screen reader's focus to it. */
+    ref?: Ref<ComponentRef<typeof View>>;
     testID?: string;
 }
 
@@ -55,6 +60,8 @@ export function Button({
     accessibilityActions,
     onAccessibilityAction,
     onAccessibilityTap,
+    maxScale,
+    ref,
     testID,
 }: ButtonProps) {
     const { colors, radius } = useTheme();
@@ -85,6 +92,7 @@ export function Button({
                 onAccessibilityAction={onAccessibilityAction}
                 onAccessibilityTap={onAccessibilityTap}
                 aria-busy={!!busy}
+                ref={ref}
                 testID={testID}
             >
                 {({ highlight }) => (
@@ -107,7 +115,7 @@ export function Button({
                             <Icon icon={icon} size="sm" tone={v.tone} />
                         ) : null}
                         <View style={{ flexShrink: 1, minWidth: 0, paddingVertical: wrap || largeText ? 10 : size === 'sm' ? 2 : 4 }}>
-                            <Text role={size === 'sm' ? 'caption' : 'ui'} weight="medium" tone={v.tone} align="center" glossInline>
+                            <Text role={size === 'sm' ? 'caption' : 'ui'} weight="medium" tone={v.tone} align="center" glossInline maxScale={maxScale}>
                                 {label}
                             </Text>
                         </View>
