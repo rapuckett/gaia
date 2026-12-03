@@ -60,6 +60,12 @@ import { useCountdown } from './useCountdown';
 
 export type PermissionChoice = 'once' | 'always' | 'deny';
 
+/**
+ * Where maxHeight comes from: `measured` with this card in place, a first `guess` before that, or `short` when the
+ * footer overflowed with the card as it is (the cap is then the first guess again).
+ */
+export type ApprovalFit = 'measured' | 'guess' | 'short';
+
 export interface PermissionPromptProps {
     prompt: GaiaNotification;
     /** Earlier allows of this same call; above zero, Always becomes the suggested answer. */
@@ -76,6 +82,8 @@ export interface PermissionPromptProps {
     maxHeight?: number;
     /** Points of maxHeight the card leaves free when its details still get MIN_BODY_HEIGHT without them (the transcript's waiting row). */
     keepClear?: number;
+    /** How maxHeight was found; only a measured or short one can open the full-screen page. Unset, it counts as measured. */
+    fit?: ApprovalFit;
 }
 
 // TalkBack's double tap arrives as this action (ACTION_CLICK), not as a press, so it is never held back by the arm wait.
@@ -535,6 +543,7 @@ export function PermissionPrompt({
     rearmRef,
     maxHeight,
     keepClear = 0,
+    fit = 'measured',
 }: PermissionPromptProps) {
     const t = useT();
     const { width, height, fontScale } = useWindowDimensions();
@@ -652,10 +661,11 @@ export function PermissionPrompt({
     // Too short even for the Show details row: the buttons go compact too, so none is pushed off the screen.
     const squeezed = !typing && inSheet && room < fixedH.row;
     const compact = typing || squeezed;
-    // The heading, warnings and answers alone, measured, don't fit (`room` counts a gap for the details they'd leave out).
-    // Above the keyboard the compact answers fit instead, and a cap that holds only mid-relayout opens nothing.
+    // The heading, warnings and answers alone, measured, don't fit (`room` counts a gap for the details they'd leave out),
+    // or the footer still overflows with the details already behind Show details. Above the keyboard the compact answers
+    // fit instead, and a cap that holds only mid-relayout opens nothing.
     const measured = fixedH.head > 0 && fixedH.answers > 0;
-    const overflows = measured && !typing && room + space.md < 0;
+    const overflows = measured && !typing && (fit === 'measured' ? room + space.md < 0 : fit === 'short' && inSheet);
     useEffect(() => {
         if (!overflows) return undefined;
         const timer = setTimeout(() => setFullScreen(true), FULL_SCREEN_SETTLE_MS);
@@ -665,7 +675,7 @@ export function PermissionPrompt({
 
     // Announced once, as the card or the page it turns out to be: the page's heading takes VoiceOver's focus as it opens.
     const announced = useRef(false);
-    const settled = maxHeight === undefined || measured || typing || expired;
+    const settled = maxHeight === undefined || (measured && fit !== 'guess') || typing || expired;
     useEffect(() => {
         if (announced.current || !settled || page || overflows) return;
         announced.current = true;

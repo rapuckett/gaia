@@ -32,7 +32,8 @@ import { ConnectorRetry } from './ConnectorRetry';
 import { isAgentNotGranted } from './GrantNote';
 import { HistoryNotice, historyNoticeText } from './HistoryNotice';
 import { ChatHeader } from './header';
-import { PermissionPrompt } from './permission/PermissionPrompt';
+import { useKeyboardUp } from './header/useKeyboardUp';
+import { type ApprovalFit, PermissionPrompt } from './permission/PermissionPrompt';
 import { usePermissionPrompt } from './permission/usePermissionPrompt';
 import { liveStatusLine } from './liveStatus';
 import { MessageList } from './messages/MessageList';
@@ -66,8 +67,15 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
     const promptRearm = useRef<(() => void) | null>(null);
     // The transcript's height plus the card's is all the card may take: the space between the header and the composer.
     // The card leaves the transcript a point, so a transcript at 0 means the footer overflowed: measure afresh from the first cap.
-    const [list, setList] = useState(-1);
-    const [card, setCard] = useState({ id: '', height: 0 });
+    // Each measurement keeps the keyboard state it was taken in: one from before the keyboard moved is only a guess.
+    const keyboardUp = useKeyboardUp();
+    const [list, setList] = useState({ height: -1, keyboardUp: false });
+    const [card, setCard] = useState({ id: '', height: 0, keyboardUp: false });
+    const cardMeasured = !!permission && card.id === permission.prompt.id;
+    const fresh = cardMeasured && card.keyboardUp === keyboardUp && list.keyboardUp === keyboardUp;
+    // The card decides on the full-screen page only from a measured cap, never the first guess.
+    const approvalFit: ApprovalFit = fresh && list.height > 0 ? 'measured' : fresh && list.height === 0 ? 'short' : 'guess';
+    const approvalMax = list.height > 0 ? list.height + (cardMeasured ? card.height : 0) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION);
     const answer = useAnswerQuestion();
     const followUps = useFollowUpEvents(sessionId, stream.events);
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(null);
@@ -232,9 +240,13 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                     {permission ? (
                         // Capped so the composer below always fits; a taller card scrolls its details inside itself.
                         <View
+                            key={permission.prompt.id}
+                            testID="chat-approval"
                             onLayout={(e) => {
                                 const height = Math.round(e.nativeEvent.layout.height);
-                                setCard((c) => (c.id === permission.prompt.id && c.height === height ? c : { id: permission.prompt.id, height }));
+                                setCard((c) => (c.id === permission.prompt.id && c.height === height && c.keyboardUp === keyboardUp ? c : { id: permission.prompt.id, height, keyboardUp }));
+                                // A transcript still at 0 sends no layout of its own, so this layout confirms it.
+                                setList((l) => (l.height === 0 && l.keyboardUp !== keyboardUp ? { height: 0, keyboardUp } : l));
                             }}
                         >
                             <Stack paddingX="gutter">
@@ -243,7 +255,8 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                                     {...permission}
                                     fullAccessPending={permissionMode.mode === 'full_access'}
                                     rearmRef={promptRearm}
-                                    maxHeight={list >= 0 ? list + (card.id === permission.prompt.id ? card.height : 0) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION)}
+                                    maxHeight={approvalMax}
+                                    fit={approvalFit}
                                     keepClear={WAITING_ROW_HEIGHT}
                                 />
                             </Stack>
@@ -299,7 +312,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                 </View>
             }
         >
-            <View style={{ flex: 1, minHeight: 0 }} onLayout={(e) => setList(e.nativeEvent.layout.height < 1 ? -1 : Math.round(e.nativeEvent.layout.height))} testID="chat-transcript-area">
+            <View style={{ flex: 1, minHeight: 0 }} onLayout={(e) => setList({ height: Math.round(e.nativeEvent.layout.height), keyboardUp })} testID="chat-transcript-area">
                 {session.isError ? (
                     <ErrorState title={sessionFailure.text} detail={sessionFailure.detail} onRetry={() => void session.refetch()} />
                 ) : (

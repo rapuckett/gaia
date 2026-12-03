@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState, Dimensions, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { item, type QueuedMessage } from '@webui/utils/messageQueue';
@@ -17,13 +17,20 @@ import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { translator } from '@/i18n/useT';
+import { AX_FONT_SCALE, atFontScale } from '@/test-support/fontScale';
 import { useChatStreamStore } from '@/state/chatStreams';
 import { useResearchStore } from '@/state/research';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { ChatScreen } from './ChatScreen';
+import { FULL_SCREEN_SETTLE_MS } from './permission/PermissionPrompt';
 
+let mockKeyboardUp = false;
+jest.mock('react-native-keyboard-controller', () => ({
+    ...jest.requireActual('react-native-keyboard-controller/jest'),
+    useKeyboardState: (select: (s: { isVisible: boolean }) => unknown) => select({ isVisible: mockKeyboardUp }),
+}));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
 jest.mock('./header', () => ({ ChatHeader: () => null }));
 
@@ -394,6 +401,107 @@ describe('ChatScreen', () => {
             await waitFor(() => expect(useChatStreamStore.getState().resolved[CHAT]?.c1).toEqual({ state: 'expired' }));
             expect(screen.queryByTestId('perm-card')).toBeNull();
             expect(useChatStreamStore.getState().turns[CHAT]?.pendingPermission).toBeNull();
+        });
+
+        describe('a two-warning script card', () => {
+            const SCRIPT = [...Array.from({ length: 11 }, (_, i) => `print("cleanup step ${i + 1}")`), 'print("pay\u200bpal.com login")'].join('\n');
+            const CODE: StreamEvent = { type: 'permission_request', tool: 'run_python', confirm_id: 'c3', args: { code: SCRIPT }, timeout_seconds: 600 };
+            // About 600 pt between the chat header and the composer, as on a 390 × 844 phone.
+            const SPACE = 600;
+            let saved: ReturnType<typeof Dimensions.get>;
+            beforeAll(() => {
+                saved = Dimensions.get('window');
+                Dimensions.set({ window: { ...saved, width: 390, height: 844, fontScale: 1 } });
+            });
+            afterAll(() => Dimensions.set({ window: saved }));
+            afterEach(() => {
+                mockKeyboardUp = false;
+                jest.restoreAllMocks();
+            });
+
+            const layout = (id: string, height: number) =>
+                fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height } } });
+            const settle = () =>
+                act(async () => {
+                    await new Promise((resolve) => setTimeout(resolve, FULL_SCREEN_SETTLE_MS + 100));
+                });
+            async function showCard() {
+                const view = await mount(permissionClient(CODE));
+                await sendText('Tidy my project files.');
+                await screen.findByTestId('perm-card');
+                for (const id of ['perm-code-risk', 'perm-hidden-note']) expect(screen.getByTestId(id)).toBeTruthy();
+                return view;
+            }
+            /** The card arrives over the keyboard, compact, and the footer overflows; then the keyboard goes down. */
+            async function keyboardGoesDown(head: number, compactCard: number) {
+                mockKeyboardUp = true;
+                const view = await showCard();
+                await layout('perm-head', head);
+                await layout('chat-approval', compactCard);
+                await layout('chat-transcript-area', 0);
+                mockKeyboardUp = false;
+                await view.rerender(<ChatScreen sessionId={CHAT} />);
+            }
+
+            it.each([
+                ['the transcript is measured after the card', ['card', 'transcript']],
+                ['the card is measured after the transcript', ['transcript', 'card']],
+            ] as const)('stays inline at the default text size when %s, across the settle', async (_, order) => {
+                await showCard();
+                // Its heading, warnings, answers and countdown take about 400 pt with the card's padding.
+                await layout('perm-head', 24);
+                await layout('perm-answers', 318);
+                const card = 450;
+                for (const step of order) {
+                    await (step === 'card' ? layout('chat-approval', card) : layout('chat-transcript-area', SPACE - card));
+                    await settle();
+                    expect(screen.queryByTestId('perm-modal')).toBeNull();
+                }
+                await settle();
+                expect(screen.queryByTestId('perm-modal')).toBeNull();
+                expect(screen.getByTestId('perm-card')).toBeTruthy();
+                for (const id of ['perm-allow', 'perm-deny', 'perm-timer', 'perm-code-risk', 'perm-hidden-note']) expect(screen.getByTestId(id)).toBeTruthy();
+                await act(async () => hold.open());
+            });
+
+            it('stays inline when it arrives over the keyboard and the screen relayouts late once the keyboard is down', async () => {
+                await keyboardGoesDown(24, 260);
+                // The card's parts lay out at full size before the screen has caught up with the keyboard going.
+                await layout('perm-answers', 318);
+                await settle();
+                await settle();
+                expect(screen.queryByTestId('perm-modal')).toBeNull();
+                await layout('chat-approval', 450);
+                await layout('chat-transcript-area', SPACE - 450);
+                await settle();
+                expect(screen.queryByTestId('perm-modal')).toBeNull();
+                for (const id of ['perm-allow', 'perm-deny', 'perm-timer', 'perm-code-risk', 'perm-hidden-note']) expect(screen.getByTestId(id)).toBeTruthy();
+                await act(async () => hold.open());
+            });
+
+            it('opens the page at the largest text size after the keyboard goes down, with the transcript still at 0', async () => {
+                atFontScale(AX_FONT_SCALE);
+                await keyboardGoesDown(92, 700);
+                // The card grows to full size; the transcript stays at 0, so it reports no new layout.
+                await layout('perm-answers', 760);
+                await layout('chat-approval', 1000);
+                await settle();
+                expect(await screen.findByTestId('perm-modal')).toBeTruthy();
+                await act(async () => hold.open());
+            });
+
+            it('opens the full-screen page at the largest text size, where it overflows the footer', async () => {
+                atFontScale(AX_FONT_SCALE);
+                await showCard();
+                await layout('perm-head', 92);
+                await layout('perm-answers', 760);
+                await layout('chat-approval', 1000);
+                await layout('chat-transcript-area', 0);
+                await settle();
+                expect(await screen.findByTestId('perm-modal')).toBeTruthy();
+                expect(screen.queryByTestId('perm-card')).toBeNull();
+                await act(async () => hold.open());
+            });
         });
     });
 
