@@ -1833,7 +1833,7 @@ class ChatAgent(
         # most likely gone: one re-read now beats a second one at the next tool.
         if self.tool_loader.turns == 0 and getattr(self, "conversation_history", None):
             self.tool_loader.jump("resumed")
-        from gaia.ui.session_environment import without_folder_note
+        from gaia.agents.base.look_first import without_folder_note
 
         # A folder path is not the user's words: one named "shell-scripts"
         # would otherwise ask for the shell on every turn.

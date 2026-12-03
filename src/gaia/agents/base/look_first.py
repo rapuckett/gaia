@@ -23,6 +23,22 @@ _PATH_TOKEN = re.compile(
     r"(?<![\w@/\\])[\w\-]+\.[A-Za-z][A-Za-z0-9]{0,5}\b"
 )
 
+#: How the note naming a chat's granted folders opens; the UI writes it.
+FOLDER_NOTE_OPENINGS = (
+    "[This chat is working in the folder ",
+    "[This chat is working in these folders: ",
+)
+
+
+def without_folder_note(message: str) -> str:
+    """*message* without the granted-folder note a chat leads its requests with."""
+    if message.startswith(FOLDER_NOTE_OPENINGS):
+        _note, sep, rest = message.partition("]\n\n")
+        if sep:
+            return rest
+    return message
+
+
 LOOK_FIRST_PROMPT = (
     "You answered without opening anything, but the request is about {paths} "
     "in the workspace. Look with your tools first (search for it if that exact "
@@ -38,7 +54,7 @@ def named_workspace_paths(request: str, root: str) -> List[str]:
     """
     root_real = os.path.realpath(root)
     found: List[str] = []
-    for token in _PATH_TOKEN.findall(instruction_part(request)):
+    for token in _PATH_TOKEN.findall(instruction_part(without_folder_note(request))):
         token = token.rstrip(".")
         if not token or token in found:
             continue
