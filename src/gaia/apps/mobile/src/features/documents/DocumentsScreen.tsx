@@ -65,6 +65,8 @@ interface OpenChat {
     name: string;
     title: string;
     documentIds: readonly string[];
+    /** False until the chat has loaded, while which documents it holds is still unknown. */
+    loaded: boolean;
 }
 
 export function DocumentsScreen({ chatId, onBrowseFiles, onPreview, initial }: DocumentsScreenProps) {
@@ -75,7 +77,7 @@ function ChatLibrary({ chatId, onBrowseFiles, onPreview, initial }: { chatId: st
     const t = useT();
     const session = useSession(chatId);
     const title = session.data?.title || t.bare('docs.untitledChat');
-    return <Library chat={{ id: chatId, title, name: `“${title}”`, documentIds: session.data?.document_ids ?? [] }} onBrowseFiles={onBrowseFiles} onPreview={onPreview} initial={initial} />;
+    return <Library chat={{ id: chatId, title, name: `“${title}”`, documentIds: session.data?.document_ids ?? [], loaded: session.data !== undefined }} onBrowseFiles={onBrowseFiles} onPreview={onPreview} initial={initial} />;
 }
 
 function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat | null; onBrowseFiles?: (chatId: string) => void; onPreview?: DocumentsScreenProps['onPreview']; initial?: LibraryStart }) {
@@ -258,7 +260,8 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
                         retrying={reindex.isPending && reindex.variables === item.id}
                         inChat={!!chat?.documentIds.includes(item.id)}
                         inNextChat={nextIds.includes(item.id)}
-                        attach={docsOff || attachedIds.includes(item.id) ? undefined : { chatName: targetChat?.name ?? null, onAttach }}
+                        // Until the chat loads it can't say which documents it holds, so nothing is offered that could be a duplicate.
+                        attach={docsOff || (targetChat && !targetChat.loaded) || attachedIds.includes(item.id) ? undefined : { chatName: targetChat?.name ?? null, onAttach }}
                         onPreview={chat && onPreview ? (docId, name) => onPreview(chat.id, docId, name) : undefined}
                         onCancel={onCancel}
                         onRetry={onRetry}
