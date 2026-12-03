@@ -19,7 +19,7 @@ import { Badge, Button, Disclosure, Divider, Ltr, Notice, Row, Sheet, Stack, Swi
 import { SkillDescription } from './SkillDescription';
 import { useConfirmSheet } from '../setup/sheets/ConfirmSheet';
 
-/** Dev scenes only: reads this link on arrival, ticks the code opt-in, and adds what can be added. */
+/** Reads this link on arrival (the inline Read field); dev scenes may also tick the code opt-in and add. */
 export interface SkillsAddSeed {
     read?: string;
     allowCode?: boolean;
