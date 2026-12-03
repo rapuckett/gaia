@@ -47,6 +47,7 @@ export {
   Folder,
   FolderOpen,
   FolderPlus,
+  GitBranch,
   Globe,
   HardDrive,
   Hash,

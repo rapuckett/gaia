@@ -7,16 +7,17 @@ import { View } from 'react-native';
 import type { ActiveModel, LocalModelStatus, PermissionMode, ScopeEntry, Session, SessionEnvironment } from '@/api/client.types';
 import { sessionEnvironmentPath } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
-import { useActiveModel, useEnvironmentActions, useLocalModelStatus, usePermissionMode, usePhoneAccess, useSession, useSessionEnvironment } from '@/data';
+import { useActiveModel, useEnvironmentActions, useLocalModelStatus, usePermissionMode, usePhoneAccess, useSession, useSessionEnvironment, useSessionGit } from '@/data';
 import { isFolderRefusal } from '@/features/files/folderRefusal';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT, type Translate } from '@/i18n/useT';
 import { Button, IconButton, Notice, Pressable, Row, Stack, Text } from '@/ui';
-import { Cloud, Cpu, FileText, Folder, FolderPlus, Globe, Info, Monitor, ShieldAlert, ShieldCheck, Smartphone, X } from '@/ui/icons';
+import { Cloud, Cpu, FileText, Folder, FolderPlus, GitBranch, Globe, Info, Monitor, ShieldAlert, ShieldCheck, Smartphone, X } from '@/ui/icons';
 import { formatWindow } from '@webui/components/modelMeta';
 import { isolate } from '@webui/i18n/registry';
 import { environmentOffline } from '@webui/utils/sessionPanelSummary.core';
 
+import { repoName } from '../changes/GitSheet';
 import { failureNoticeProps } from '../header/failureText';
 import { CompactRow, InlineSegment, MiniSwitch, RowText } from './compact';
 import { FolderPicker } from './FolderPicker';
@@ -51,6 +52,7 @@ export function EnvironmentSection({ sessionId, live, promptWaiting }: SectionPr
             <Stack>
                 <RunsOn sessionId={sessionId} />
                 <Folders sessionId={sessionId} env={env} error={error} />
+                <Project sessionId={sessionId} live={live} />
                 <Permission sessionId={sessionId} promptWaiting={promptWaiting} />
                 <Internet sessionId={sessionId} env={env} />
                 <PhoneAccess />
@@ -219,6 +221,42 @@ function FolderRow({ entry, t, canRemove, busy, confirming, onAsk, onCancel, onC
                 </Row>
             </Stack>
         </CompactRow>
+    );
+}
+
+/** The git repository and branch holding the chat's changes; nothing when its files are in no repository. */
+function Project({ sessionId, live }: { sessionId: string; live: boolean }) {
+    const t = useT();
+    const { data: git } = useSessionGit(sessionId, live);
+    if (!git || !git.available || git.repos.length === 0) return null;
+    return (
+        <>
+            {git.repos.map((repo) => {
+                const name = repoName(repo.root);
+                const count = repo.uncommitted.length;
+                const uncommitted = count > 0 ? t.plural('env.uncommitted', count, { n: isolate(String(count), 'ltr') }) : null;
+                return (
+                    <CompactRow
+                        key={repo.root}
+                        icon={GitBranch}
+                        accessibilityLabel={[`${name} ${repo.branch}`, uncommitted].filter(Boolean).join(', ')}
+                        end={uncommitted ? <RowText tone="muted">{uncommitted}</RowText> : null}
+                        testID={`environment-repo-${repo.root}`}
+                    >
+                        <Row gap="sm">
+                            <Text role="label" tone="secondary" numberOfLines={1}>
+                                {isolate(name, 'ltr')}
+                            </Text>
+                            <Stack flex={1}>
+                                <Text role="caption" tone="muted" numberOfLines={1} ellipsize="middle">
+                                    {isolate(repo.branch, 'ltr')}
+                                </Text>
+                            </Stack>
+                        </Row>
+                    </CompactRow>
+                );
+            })}
+        </>
     );
 }
 
