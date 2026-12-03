@@ -17,6 +17,7 @@ import { VoiceErrorCard, type LocalSwitch, type VoiceErrorActions } from './Voic
 import { VoiceQuickSettings, type VoiceQuickActions } from './VoiceQuickSettings';
 import { VoiceShape, type ShapeState } from './VoiceShape';
 import { VoiceWorkSheet } from './VoiceWorkSheet';
+import { dominantDirection } from '@webui/i18n/textDirection.core';
 
 /** What the screen asks of the loop. */
 export interface VoiceScreenActions extends VoiceErrorActions, VoiceQuickActions {
@@ -62,12 +63,12 @@ function Captions() {
     return (
         <Stack gap="sm" testID="voice-captions">
             {heard ? (
-                <Text role="ui" tone="muted" italic={partial} align="center" dir="auto" testID="voice-heard">
+                <Text role="ui" tone="muted" italic={partial} align="center" dir={dominantDirection(heard)} testID="voice-heard">
                     {heard}
                 </Text>
             ) : null}
             {caption ? (
-                <Text role="title" align="center" dir="auto" accessibilityLabel={t('voice.lead')} testID="voice-caption">
+                <Text role="title" align="center" dir={dominantDirection(caption.text)} accessibilityLabel={t('voice.lead')} testID="voice-caption">
                     {words.map((w, i) => (
                         <Text key={i} role="title" tone={i < lit ? 'primary' : 'muted'}>
                             {w}

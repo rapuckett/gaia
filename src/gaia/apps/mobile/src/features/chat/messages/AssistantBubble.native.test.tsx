@@ -3,7 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
@@ -124,6 +124,13 @@ describeNative('AssistantBubble spoken lead', () => {
         expect(lead.props.accessibilityLabel).toBeUndefined();
         expect(screen.getByText(/High of 72/)).toBeTruthy();
         expect(screen.queryByText(/<spoken>/)).toBeNull();
+    });
+
+    it('lays out a mostly English lead that opens with an Arabic word left to right, left-aligned', async () => {
+        await show('<spoken>مرحبا, which is hello in Arabic.</spoken>\n\nDetail.');
+        const style = StyleSheet.flatten(screen.getByTestId('spoken-lead').props.style);
+        expect(style.writingDirection).toBe('ltr');
+        expect(style.textAlign).toBe('left');
     });
 
     it('shows no lead for an answer with no spoken block', async () => {

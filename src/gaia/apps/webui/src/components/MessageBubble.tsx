@@ -65,6 +65,7 @@ import { findFilePaths } from '../utils/windowsPaths';
 import { cleanToolCallContent } from '../utils/toolCallContent';
 export { cleanToolCallContent, escapeBareNumberLines } from '../utils/toolCallContent';
 import { leadLine } from '../voice/spoken';
+import { dominantDirection } from '../i18n/textDirection.core';
 import './MessageBubble.css';
 import { visibleName, markStrayDirection } from './CalendarApproval';
 
@@ -575,7 +576,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                         </>
                     ) : !(stopState && cleanedContent.trim() === SERVER_CANCELLED_TEXT) && (
                         <>
-                            {lead && <p className="msg-spoken-lead" dir="auto">{lead}</p>}
+                            {lead && <p className="msg-spoken-lead" dir={dominantDirection(lead)}>{lead}</p>}
                             <RenderedContent content={body} sessionId={message.session_id} showCursor={isStreaming && !!(lead || body) && !agentStepsActive} isStreaming={isStreaming} writtenFiles={writtenFiles} skills={userSkills} keepIndent={message.role === 'user'} />
                         </>
                     )}

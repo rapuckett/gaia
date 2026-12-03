@@ -1490,25 +1490,32 @@ for (const locale of ['ar', 'en']) {
 
 for (const locale of ['ar', 'en']) {
     for (const width of [1280, 390]) {
-        test(`the model chip menu fits in ${locale} at ${width}px`, async ({ page }, info) => {
+        test(`the model chip menu fits in ${locale} at ${width}px`, async ({ page }) => {
             await page.setViewportSize({ width, height: 1000 });
-            await open(page, '', locale, async (p) => {
-                await withModelPage(p, MODEL_LIST, null);
-                await p.route('**/api/providers/active', (route) => route.fulfill({
-                    json: {
-                        provider: 'fireworks', model: 'fireworks.glm-5p3-flash', label: 'glm-5p3-flash', remote: true,
-                        provider_name: 'Fireworks AI', is_default: false, restore: { status: 'none', message: null },
-                    },
-                }));
-            });
-            await page.locator('.composer-chip').filter({ hasText: 'glm-5p3-flash' }).click();
+            await open(page, '', locale, (p) => withCloudInUse(p));
+            await modeChip(page).click();
             const menu = page.getByRole('dialog');
-            await expect(menu.locator('.popover-heading').first()).toBeVisible();
+            await menu.locator('.run-mode-expand').first().click();
+            await expect(menu.locator('.popover-subheading')).toBeVisible();
             await settled(menu);
-            await page.screenshot({ path: info.outputPath(`model-chip-menu-${locale}-${width}.png`) });
+            await shot(page, `model-chip-menu-${locale}-${width}`);
             // The closed sidebar drawer waits off screen at phone width; judge the menu.
             const menuProblems = (await audit(page)).filter((p) => !p.startsWith('popover opens scrolled') && (width > 500 || /popover|model|composer|scrolls sideways/.test(p)));
             expect(menuProblems).toEqual([]);
+            // A long Latin name keeps its first letter; the fade takes its right end, in either UI direction.
+            const name = menu.locator('.popover-item-title.is-model').filter({ hasText: 'Qwen3-4B-Instruct-2507' });
+            const cut = await name.evaluate((el) => {
+                const box = el.getBoundingClientRect();
+                const range = document.createRange();
+                range.setStart(el.firstChild as Node, 0);
+                range.setEnd(el.firstChild as Node, 1);
+                const first = range.getBoundingClientRect();
+                const mask = getComputedStyle(el).maskImage;
+                return { overflows: el.scrollWidth > el.clientWidth, firstLeft: first.left - box.left, direction: getComputedStyle(el).direction, mask };
+            });
+            expect(cut.direction).toBe('ltr');
+            expect(cut.firstLeft).toBeGreaterThanOrEqual(0);
+            expect(cut.mask).toContain('to right');
         });
     }
 }
@@ -10523,6 +10530,8 @@ for (const locale of ['en', 'ar']) {
                 await expect(screenEl).toHaveCount(0);
                 // Back in the chat: the turn is an ordinary message, its spoken block a lead line.
                 await expect(page.locator('.msg-spoken-lead').last()).toBeVisible();
+                // The lead takes the direction of its majority script: left to right in English, right to left in Arabic.
+                await expect(page.locator('.msg-spoken-lead').last()).toHaveCSS('direction', locale === 'ar' ? 'rtl' : 'ltr');
                 await expect(page.locator('.chat-view, .task-view').first()).not.toContainText('<spoken>');
                 await shot(page, `${tag}-5-chat`);
                 // At phone width the Arabic chat row is crowded with or without voice; check what voice adds.
