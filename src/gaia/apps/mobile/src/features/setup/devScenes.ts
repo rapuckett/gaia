@@ -382,6 +382,7 @@ export const SETUP_SCENES: Record<string, SetupScene> = {
     'download/verify-failed': scene('download', { setupStatus: RUN_VERIFY_FAILED }),
     'gate/again': scene('check', {}, { shell: { again: true } }),
     'gate/check': scene('check', {}, { shell: {} }),
+    'gate/check-running': scene('check', { setupPlan: PLAN_COLD, setupStatus: SERVER_RUNNING }, { shell: {} }),
     'gate/download': scene('download', { setupStatus: RUN }, { shell: {} }),
     'gate/interrupted': scene('plan', { setupStatuses: [RUN, { state: 'idle' }] }, { shell: {} }),
     'gate/locked': scene('download', { setupStatus: RUN }, { shell: { viewing: 'check' } }),
