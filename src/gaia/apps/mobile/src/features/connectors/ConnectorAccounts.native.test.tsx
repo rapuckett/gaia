@@ -73,7 +73,7 @@ describeNative('Connector accounts', () => {
         const { client, queryClient, wrap } = setup([google([A, B])]);
         await render(<ConnectorsScreen />, { wrapper: wrap });
         expect(await screen.findByText(/2.* accounts/)).toBeTruthy();
-        fireEvent.press(await screen.findByLabelText('Google'));
+        fireEvent.press(await screen.findByLabelText(/^Google(,|$)/));
         expect(await screen.findByTestId('connector-accounts-google')).toBeTruthy();
         expect(screen.getByText('Default')).toBeTruthy();
         const list = screen.getByTestId('connector-accounts-google');
@@ -88,7 +88,7 @@ describeNative('Connector accounts', () => {
     it('asks before removing one account, names it, and leaves the others', async () => {
         const { client, queryClient, wrap } = setup([google([A, B])]);
         await render(<ConnectorsScreen />, { wrapper: wrap });
-        fireEvent.press(await screen.findByLabelText('Google'));
+        fireEvent.press(await screen.findByLabelText(/^Google(,|$)/));
         fireEvent.press(await screen.findByLabelText(/Disconnect .*blake@example.com/));
         expect(await screen.findByText(/^Disconnect .*blake@example.com.*\?/)).toBeTruthy();
         expect(screen.getByText('GAIA stops using this account. Your other Google accounts keep working.')).toBeTruthy();
@@ -103,7 +103,7 @@ describeNative('Connector accounts', () => {
         const { queryClient, wrap } = setup([google([A, account('blake@example.com', { status: 'reauth_required' })])]);
         await render(<ConnectorsScreen />, { wrapper: wrap });
         expect(await screen.findByText('Sign-in expired')).toBeTruthy();
-        fireEvent.press(await screen.findByLabelText('Google'));
+        fireEvent.press(await screen.findByLabelText(/^Google(,|$)/));
         expect(await screen.findByLabelText(/Reconnect .*blake@example.com/)).toBeTruthy();
         queryClient.clear();
     });
@@ -135,7 +135,7 @@ describeNative('Connector accounts', () => {
         const { client, data, queryClient, wrap } = setup([row]);
         data.deviceSignIn = code;
         await render(<ConnectorsScreen />, { wrapper: wrap });
-        fireEvent.press(await screen.findByLabelText('Microsoft'));
+        fireEvent.press(await screen.findByLabelText(/^Microsoft(,|$)/));
         fireEvent.press(await screen.findByLabelText(/Reconnect .*blake@example.com/));
         await waitFor(() => expect(client.deviceSignInTargets).toEqual([{ connectorId: 'microsoft', target: { account: 'id-blake@example.com' } }]));
         queryClient.clear();
