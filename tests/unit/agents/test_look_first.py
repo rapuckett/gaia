@@ -416,3 +416,13 @@ def test_a_noted_greeting_is_not_sent_back_to_look(agent, workspace):
 
     assert len(sent) == 1
     assert "Hello!" in result["result"]
+
+
+@pytest.mark.parametrize("folders", [["/a/one"], ["/a/one", "/b/two"]])
+def test_without_folder_note_undoes_with_folder_note(folders):
+    from gaia.agents.base.look_first import without_folder_note
+    from gaia.ui.session_environment import with_folder_note
+
+    message = "What do my notes say?"
+
+    assert without_folder_note(with_folder_note(message, folders)) == message
