@@ -38,6 +38,18 @@ describe('providerRows', () => {
     });
 });
 
+describe('providerRows, a provider the user added on the PC', () => {
+    it('keeps it with its host, and still drops an unknown id that is not marked custom', () => {
+        const { providers } = providerRows({
+            providers: [summary({ id: 'local' }), summary({ id: 'venice', custom: true, host: 'api.venice.ai' }), summary({ id: 'other' })],
+        });
+        expect(providers.map((p) => [p.id, p.custom, p.host])).toEqual([
+            ['local', undefined, undefined],
+            ['venice', true, 'api.venice.ai'],
+        ]);
+    });
+});
+
 describe('keyStoreOf', () => {
     it('reads key_store, and a PC that sends only key_state through the old values', () => {
         expect(keyStoreOf(summary({ id: 'fireworks', key_state: 'read', key_store: 'locked' }))).toBe('locked');

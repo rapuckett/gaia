@@ -22,14 +22,20 @@ export const providerKeys = {
     prices: (provider: string) => ['cloudPrices', provider] as const,
 };
 
-export interface ProviderRow extends Omit<ProviderSummary, 'id'> {
+export interface ProviderRow extends Omit<ProviderSummary, 'id' | 'custom' | 'host'> {
     id: ProviderId;
+    /** A provider the user added on the PC; the phone can use it but never add or remove one. */
+    custom?: boolean;
+    /** An added provider's host, never its full address. */
+    host?: string;
 }
 
-/** The PC's provider list as rows; an id this app has no row for is left out. */
+/** The PC's provider list as rows; a built-in or user-added provider, and no other id. */
 export function providerRows(list: ProviderSummaryList): { providers: ProviderRow[]; lemonadeError: string | null } {
     const known: readonly string[] = ['local', 'fireworks', 'amd'];
-    const providers = list.providers.filter((p): p is ProviderRow => known.includes(p.id));
+    const providers = list.providers
+        .filter((p) => known.includes(p.id) || p.custom === true)
+        .map(({ custom, host, ...p }): ProviderRow => ({ ...p, ...(custom ? { custom: true } : {}), ...(host ? { host } : {}) }));
     return { providers, lemonadeError: list.lemonade_error ?? null };
 }
 
