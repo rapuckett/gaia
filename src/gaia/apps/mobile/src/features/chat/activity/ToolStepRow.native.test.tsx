@@ -13,6 +13,12 @@ const step: AgentStep = {
     result: 'done', active: false, success: true, timestamp: 1,
 };
 
+const flat = (style: unknown): Record<string, number> => Object.assign({}, ...[style].flat(9).filter(Boolean));
+
+const borders = (node: { props: { style?: unknown }; children: unknown[] }): number =>
+    (flat(node.props.style).borderWidth > 0 ? 1 : 0) +
+    node.children.reduce<number>((n, c) => n + (typeof c === 'object' && c ? borders(c as never) : 0), 0);
+
 describe('ToolStepRow detail', () => {
     it('opens to the tool beside a small-caps label, then arguments and result in boxes', async () => {
         await render(<ToolStepRow step={step} now={0} testID="row" />, { wrapper: ThemeProvider });
@@ -33,5 +39,15 @@ describe('ToolStepRow detail', () => {
         await render(<ToolStepRow step={{ ...step, success: false, result: 'boom' }} now={0} testID="row" />, { wrapper: ThemeProvider });
         await fireEvent.press(screen.getByTestId('row'));
         expect(screen.getByText('ERROR')).toBeTruthy();
+    });
+
+    it('keeps the result in one bordered box, height-limited and scrollable', async () => {
+        await render(<ToolStepRow step={{ ...step, result: 'x\n'.repeat(500) }} now={0} testID="row" />, { wrapper: ThemeProvider });
+        await fireEvent.press(screen.getByTestId('row'));
+        const box = screen.getByTestId('step-result-box');
+        expect(borders(box)).toBe(1);
+        const scroll = screen.getByTestId('step-result-scroll');
+        expect(flat(scroll.props.style).maxHeight).toBe(240);
+        expect(flat(scroll.props.style).borderWidth).toBeUndefined();
     });
 });
