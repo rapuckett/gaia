@@ -46,8 +46,10 @@ import { TurnTail } from './TurnTail';
 import { useTurnAnnouncer, useTurnEnd } from './useTurnAnnouncer';
 
 const NO_MESSAGES: never[] = [];
-/** The most of the window a waiting approval card may take above the composer. */
+/** A waiting approval card's cap until the transcript's space has been measured. */
 export const APPROVAL_MAX_FRACTION = 0.4;
+/** About one status row: the card leaves the transcript's "Waiting for you" showing when it can. */
+const WAITING_ROW_HEIGHT = 56;
 
 export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }: { sessionId: string; onManageDocuments?: () => void; initialQueuedModel?: QueuedPick }) {
     const t = useT();
@@ -62,6 +64,10 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
     const queryClient = useQueryClient();
     const permission = usePermissionPrompt(sessionId);
     const promptRearm = useRef<(() => void) | null>(null);
+    // The transcript's height plus the card's is all the card may take: the space between the header and the composer.
+    // The card leaves the transcript a point, so a transcript at 0 means the footer overflowed: measure afresh from the first cap.
+    const [list, setList] = useState(-1);
+    const [card, setCard] = useState({ id: '', height: 0 });
     const answer = useAnswerQuestion();
     const followUps = useFollowUpEvents(sessionId, stream.events);
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(null);
@@ -224,16 +230,24 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                     ) : null}
                     {connectorError ? <ConnectorRetry content={connectorError.content} providers={connectProviders} accounts={connectAccounts} onRetry={() => tryAgain(connectorError.id)} /> : null}
                     {permission ? (
-                        // Capped so the composer below always fits; a taller card scrolls its body inside itself.
-                        <Stack paddingX="gutter">
-                            <PermissionPrompt
-                                key={permission.prompt.id}
-                                {...permission}
-                                fullAccessPending={permissionMode.mode === 'full_access'}
-                                rearmRef={promptRearm}
-                                maxHeight={Math.round(windowHeight * APPROVAL_MAX_FRACTION)}
-                            />
-                        </Stack>
+                        // Capped so the composer below always fits; a taller card scrolls its details inside itself.
+                        <View
+                            onLayout={(e) => {
+                                const height = Math.round(e.nativeEvent.layout.height);
+                                setCard((c) => (c.id === permission.prompt.id && c.height === height ? c : { id: permission.prompt.id, height }));
+                            }}
+                        >
+                            <Stack paddingX="gutter">
+                                <PermissionPrompt
+                                    key={permission.prompt.id}
+                                    {...permission}
+                                    fullAccessPending={permissionMode.mode === 'full_access'}
+                                    rearmRef={promptRearm}
+                                    maxHeight={list >= 0 ? list + (card.id === permission.prompt.id ? card.height : 0) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION)}
+                                    keepClear={WAITING_ROW_HEIGHT}
+                                />
+                            </Stack>
+                        </View>
                     ) : null}
                     <QueuedMessages
                         items={queue.held}
@@ -284,32 +298,34 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                 </View>
             }
         >
-            {session.isError ? (
-                <ErrorState title={sessionFailure.text} detail={sessionFailure.detail} onRetry={() => void session.refetch()} />
-            ) : (
-                <MessageList
-                    sessionId={sessionId}
-                    readOnly={!!retiredAgent}
-                    fixShownBelowId={serverDownReplyId(tail)}
-                    live={
-                        <>
-                            {historyNotice ? <HistoryNotice text={historyNotice} /> : null}
-                            {tail ? (
-                                <TurnTail
-                                    sessionId={sessionId}
-                                    tail={replyHasTryAgain ? { ...tail, canTryAgain: false } : tail}
-                                    line={line}
-                                    awaitingUser={!!stream.pendingPermission || !!stream.pendingQuestion}
-                                    onTryAgain={() => tryAgain(tail.replyId)}
-                                    onContinue={continueReply}
-                                />
-                            ) : null}
-                            {tail ? <TailIssues tail={tail} local={session.data?.inference_remote === false} /> : null}
-                            <ChatPrompts sessionId={sessionId} question={stream.pendingQuestion} confirmation={stream.pendingConfirmation} />
-                        </>
-                    }
-                />
-            )}
+            <View style={{ flex: 1, minHeight: 0 }} onLayout={(e) => setList(e.nativeEvent.layout.height < 1 ? -1 : Math.round(e.nativeEvent.layout.height))} testID="chat-transcript-area">
+                {session.isError ? (
+                    <ErrorState title={sessionFailure.text} detail={sessionFailure.detail} onRetry={() => void session.refetch()} />
+                ) : (
+                    <MessageList
+                        sessionId={sessionId}
+                        readOnly={!!retiredAgent}
+                        fixShownBelowId={serverDownReplyId(tail)}
+                        live={
+                            <>
+                                {historyNotice ? <HistoryNotice text={historyNotice} /> : null}
+                                {tail ? (
+                                    <TurnTail
+                                        sessionId={sessionId}
+                                        tail={replyHasTryAgain ? { ...tail, canTryAgain: false } : tail}
+                                        line={line}
+                                        awaitingUser={!!stream.pendingPermission || !!stream.pendingQuestion}
+                                        onTryAgain={() => tryAgain(tail.replyId)}
+                                        onContinue={continueReply}
+                                    />
+                                ) : null}
+                                {tail ? <TailIssues tail={tail} local={session.data?.inference_remote === false} /> : null}
+                                <ChatPrompts sessionId={sessionId} question={stream.pendingQuestion} confirmation={stream.pendingConfirmation} />
+                            </>
+                        }
+                    />
+                )}
+            </View>
             <SessionPanel sessionId={sessionId} open={panelOpen} onClose={() => setPanelOpen(false)} />
             <DocumentViewHost sessionId={sessionId} />
             <VoiceModal chatId={sessionId} open={voiceOpen} onClose={() => setVoiceOpen(false)} composer={composerInput} />
