@@ -83,6 +83,7 @@ function holdBusy(chat: string): void {
 
 /** A refusal meaning "not now": another turn holds the chat (409), or the model (429). */
 const isBusyRefusal = (err: unknown) => err instanceof GaiaApiError && (err.status === 409 || err.status === 429);
+const isChatGone = (err: unknown) => err instanceof GaiaApiError && err.status === 404;
 
 export const isReturning = (chat: string) => (useComposerQueueStore.getState().returning ?? []).includes(chat);
 
@@ -105,6 +106,13 @@ function change(chat: string, edit: (items: HeldMessage[]) => HeldMessage[]): vo
 }
 
 const itemsOf = (chat: string) => useComposerQueueStore.getState().byChat[chat] ?? NONE;
+
+/** GAIA no longer has this chat (deleted), so its queue can never be sent: dropped, as the PC does. */
+function dropGone(chat: string): void {
+    console.warn(`Chat ${chat} no longer exists; dropping its queued messages`);
+    change(chat, () => []);
+    setReturning(chat, false);
+}
 
 export type SendHeld = (sessionId: string, text: string) => Promise<boolean | void>;
 
@@ -135,6 +143,10 @@ export async function flushHeld(sessionId: string, send: SendHeld): Promise<void
                 holdBusy(sessionId);
                 return;
             }
+            if (isChatGone(err)) {
+                dropGone(sessionId);
+                return;
+            }
             const { error, failure } = failureOf(err);
             change(sessionId, (items) => markFailure(notStarted(items, id, error), id, failure));
             return;
@@ -154,6 +166,10 @@ export async function settleOffered(client: GaiaClient, sessionId: string): Prom
         change(sessionId, (items) => reconcile(items, outcome));
     } catch (err) {
         if (err instanceof GaiaApiError && err.status === 409) return;
+        if (isChatGone(err)) {
+            dropGone(sessionId);
+            return;
+        }
         const { error, failure } = failureOf(err);
         change(sessionId, (items) => {
             const delivered = new Set(items.filter((m) => m.state === 'delivered').map((m) => m.id));

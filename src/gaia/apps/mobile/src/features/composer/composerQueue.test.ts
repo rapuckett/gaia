@@ -3,11 +3,11 @@
 
 import { enqueue } from '@webui/utils/messageQueue';
 
-import { GaiaNetworkError } from '@/api/errors';
+import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 
 import type { GaiaClient } from '@/api/client.types';
 
-import { RESTORE_SETTLE_MS, flushHeld, isReturning, restoreStopped, setReturning, useComposerQueueStore } from './composerQueue';
+import { RESTORE_SETTLE_MS, flushHeld, isReturning, restoreStopped, setReturning, settleOffered, useComposerQueueStore } from './composerQueue';
 
 const NEW_CHAT = '';
 const queue = (chat: string) => useComposerQueueStore.getState().byChat[chat] ?? [];
@@ -49,6 +49,44 @@ describe('flushHeld', () => {
         expect(failed.error).not.toMatch(/mobileApp\.|\{/);
         expect(failed.failure).toMatchObject({ messageKey: 'mobileApp.error.network', params: { url: 'http://pc:4200', reason: 'refused' } });
         expect(JSON.parse(JSON.stringify(failed)).failure.messageKey).toBe('mobileApp.error.network');
+    });
+
+    it('drops the whole queue, without Not sent, when the send finds the chat deleted', async () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        hold('chat-1', 'first');
+        hold('chat-1', 'second');
+        const send = jest.fn().mockRejectedValue(new GaiaApiError(404, 'Session not found'));
+        await flushHeld('chat-1', send);
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(queue('chat-1')).toEqual([]);
+        warn.mockRestore();
+    });
+});
+
+describe('settleOffered', () => {
+    beforeEach(() => useComposerQueueStore.setState({ byChat: {}, drafts: {}, returning: [] }));
+
+    it('drops the queue, without Not sent, when GAIA says the chat is gone', async () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        hold('chat-1', 'offered');
+        hold('chat-1', 'later');
+        const [offered] = queue('chat-1');
+        useComposerQueueStore.setState((s) => ({ byChat: { 'chat-1': s.byChat['chat-1'].map((m) => (m.id === offered.id ? { ...m, state: 'delivered' as const } : m)) } }));
+        setReturning('chat-1', true);
+        const client = { getFollowUpOutcome: jest.fn().mockRejectedValue(new GaiaApiError(404, 'Session not found')) } as unknown as GaiaClient;
+        await settleOffered(client, 'chat-1');
+        expect(queue('chat-1')).toEqual([]);
+        expect(isReturning('chat-1')).toBe(false);
+        warn.mockRestore();
+    });
+
+    it('still marks an offered message Not sent on any other failure', async () => {
+        hold('chat-1', 'offered');
+        const [offered] = queue('chat-1');
+        useComposerQueueStore.setState((s) => ({ byChat: { 'chat-1': s.byChat['chat-1'].map((m) => (m.id === offered.id ? { ...m, state: 'delivered' as const } : m)) } }));
+        const client = { getFollowUpOutcome: jest.fn().mockRejectedValue(new GaiaApiError(500, 'boom')) } as unknown as GaiaClient;
+        await settleOffered(client, 'chat-1');
+        expect(queue('chat-1').map((m) => m.state)).toEqual(['failed']);
     });
 });
 
