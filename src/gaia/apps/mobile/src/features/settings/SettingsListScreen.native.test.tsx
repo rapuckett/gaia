@@ -1,0 +1,172 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { Platform, TextInput } from 'react-native';
+
+import { fakeHardwareKeyboard } from '@/test-support/fakeHardwareKeyboard';
+import { ThemeProvider } from '@/ui';
+
+import { SECTION_ORDER, type SectionId } from './sections';
+import { SettingsListScreen } from './SettingsListScreen';
+
+jest.mock('react-native-safe-area-context', () => ({
+    useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+    SafeAreaProvider: ({ children }: { children: unknown }) => children,
+}));
+
+const mockPush = jest.fn();
+let mockFocused = true;
+jest.mock('expo-router', () => ({
+    useRouter: () => ({ replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
+    useIsFocused: () => mockFocused,
+    router: { push: (href: unknown) => mockPush(href) },
+}));
+
+const row = (id: string) => screen.getByTestId(`settings-section-${id}`);
+const first = SECTION_ORDER[0];
+const second = SECTION_ORDER[1];
+const last = SECTION_ORDER[SECTION_ORDER.length - 1];
+
+/** The section whose row carries the focus ring, or null when none does. */
+function ringed(): string | null {
+    const rings = screen.queryAllByTestId('list-row-focus-ring');
+    if (rings.length === 0) return null;
+    expect(rings).toHaveLength(1);
+    const id = SECTION_ORDER.find((s) => within(rings[0].parent!).queryByTestId(`settings-section-${s}`));
+    return id ?? 'unknown';
+}
+
+const opened = () => mockPush.mock.calls.map(([href]) => (href as { params: { section: string } }).params.section);
+
+async function show(initialSection: SectionId = first) {
+    await render(
+        <ThemeProvider>
+            <SettingsListScreen initialSection={initialSection} />
+        </ThemeProvider>,
+    );
+}
+
+(Platform.OS === 'web' ? describe.skip : describe)('SET-NAV-06 the section list with a hardware keyboard', () => {
+    let keyboard: ReturnType<typeof fakeHardwareKeyboard>;
+    beforeEach(() => {
+        mockFocused = true;
+        mockPush.mockClear();
+    });
+    afterEach(() => act(() => keyboard.restore()));
+
+    it('SET-NAV-06: touch only, no row is current or ringed and no key is captured', async () => {
+        keyboard = fakeHardwareKeyboard();
+        await show();
+        SECTION_ORDER.forEach((id) => expect(row(id)).not.toBeSelected());
+        expect(ringed()).toBeNull();
+        expect(keyboard.capturing).toBe(false);
+        expect(keyboard.press('down')).toBe(false);
+    });
+
+    it('SET-NAV-06: with a keyboard the current section is filled, and the outline waits for a key', async () => {
+        keyboard = fakeHardwareKeyboard({ attached: true });
+        await show(second);
+        expect(row(second)).toBeSelected();
+        expect(ringed()).toBeNull();
+    });
+
+    it('SET-NAV-06: Down, Up, Home and End move the outline, wrapping at the ends, and leave the current section alone', async () => {
+        keyboard = fakeHardwareKeyboard({ attached: true });
+        await show();
+        await act(() => keyboard.press('down'));
+        expect(ringed()).toBe(second);
+        expect(row(first)).toBeSelected();
+        expect(row(second)).not.toBeSelected();
+        await act(() => keyboard.press('up'));
+        await act(() => keyboard.press('up'));
+        expect(ringed()).toBe(last);
+        await act(() => keyboard.press('down'));
+        expect(ringed()).toBe(first);
+        await act(() => keyboard.press('end'));
+        expect(ringed()).toBe(last);
+        await act(() => keyboard.press('home'));
+        expect(ringed()).toBe(first);
+        expect(row(first)).toBeSelected();
+        expect(mockPush).not.toHaveBeenCalled();
+    });
+
+    it('SET-NAV-06: Enter or Space opens the outlined section, which becomes current', async () => {
+        keyboard = fakeHardwareKeyboard({ attached: true });
+        await show();
+        await act(() => keyboard.press('end'));
+        await act(() => keyboard.press('enter'));
+        expect(row(last)).toBeSelected();
+        await act(() => keyboard.press('home'));
+        expect(row(last)).toBeSelected();
+        await act(() => keyboard.press('space'));
+        expect(opened()).toEqual([last, first]);
+        expect(row(first)).toBeSelected();
+        expect(row(last)).not.toBeSelected();
+    });
+
+    it('SET-NAV-06: a tap opens a section without the outline', async () => {
+        keyboard = fakeHardwareKeyboard({ attached: true });
+        await show();
+        await act(() => keyboard.press('down'));
+        await fireEvent.press(row(last));
+        expect(opened()).toEqual([last]);
+        expect(row(last)).toBeSelected();
+        expect(ringed()).toBeNull();
+    });
+
+    it('SET-NAV-06: without a keyboard, no outline shows even after a tap', async () => {
+        keyboard = fakeHardwareKeyboard();
+        await show();
+        await fireEvent.press(row(last));
+        expect(ringed()).toBeNull();
+    });
+
+    it('SET-NAV-06: a keyboard attached later turns the fill on; detaching it stops the capture', async () => {
+        keyboard = fakeHardwareKeyboard();
+        await show();
+        await act(() => keyboard.attach());
+        expect(row(first)).toBeSelected();
+        expect(keyboard.capturing).toBe(true);
+        await act(() => keyboard.detach());
+        expect(row(first)).not.toBeSelected();
+        expect(keyboard.capturing).toBe(false);
+    });
+
+    it('SET-NAV-06: a hidden list captures nothing', async () => {
+        mockFocused = false;
+        keyboard = fakeHardwareKeyboard({ attached: true });
+        await show();
+        expect(keyboard.capturing).toBe(false);
+    });
+
+    it('SET-NAV-06: a focused text field keeps its keys; nothing moves or opens', async () => {
+        keyboard = fakeHardwareKeyboard({ attached: true });
+        await show();
+        const field = jest.spyOn(TextInput.State, 'currentlyFocusedInput').mockReturnValue({} as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
+        try {
+            await act(() => keyboard.press('down'));
+            await act(() => keyboard.press('enter'));
+            await act(() => keyboard.press('space'));
+        } finally {
+            field.mockRestore();
+        }
+        expect(row(first)).toBeSelected();
+        expect(ringed()).toBeNull();
+        expect(mockPush).not.toHaveBeenCalled();
+    });
+
+    it('SET-NAV-06: the list comes back on the section that was current', async () => {
+        keyboard = fakeHardwareKeyboard({ attached: true });
+        await show();
+        await act(() => keyboard.press('end'));
+        await screen.unmount();
+        expect(keyboard.capturing).toBe(false);
+        await render(
+            <ThemeProvider>
+                <SettingsListScreen />
+            </ThemeProvider>,
+        );
+        expect(row(last)).toBeSelected();
+    });
+});
