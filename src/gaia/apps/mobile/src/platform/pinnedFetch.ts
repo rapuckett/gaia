@@ -24,9 +24,14 @@ export function onNetworkFailure(handler: (() => void) | null): void {
     networkFailure = handler;
 }
 
+/** Tells the onNetworkFailure handler that a connection to the paired PC failed at the network level. */
+export function notifyNetworkFailure(): void {
+    networkFailure?.();
+}
+
 /** Tells the onNetworkFailure handler about a rejection that came from the network, not from the PC. */
 export function reportIfNetworkFailure(err: unknown): never {
-    if ((err as { code?: unknown } | null)?.code === 'network') networkFailure?.();
+    if ((err as { code?: unknown } | null)?.code === 'network') notifyNetworkFailure();
     throw err;
 }
 

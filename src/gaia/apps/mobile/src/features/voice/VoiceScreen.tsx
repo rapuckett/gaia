@@ -1,0 +1,273 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { useEffect, useState, type ReactNode } from 'react';
+import { Pressable as NativePressable, View } from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import type { MessageKey } from '@webui/i18n/registry';
+
+import { useT } from '@/i18n/useT';
+import { useVoiceStore, type VoicePhase } from '@/state/voice';
+import { Icon, IconButton, Pressable, Row, Stack, StatusDot, Text, useTheme } from '@/ui';
+import { Keyboard, List, Mic, MicOff, Pause, SlidersHorizontal, Square, X } from '@/ui/icons';
+
+import { VoiceErrorCard, type LocalSwitch, type VoiceErrorActions } from './VoiceErrorCard';
+import { VoiceQuickSettings, type VoiceQuickActions } from './VoiceQuickSettings';
+import { VoiceShape, type ShapeState } from './VoiceShape';
+import { VoiceWorkSheet } from './VoiceWorkSheet';
+
+/** What the screen asks of the loop. */
+export interface VoiceScreenActions extends VoiceErrorActions, VoiceQuickActions {
+    primaryAction(): void;
+    toggleMute(): void;
+    holdStart(): void;
+    holdEnd(): void;
+    setCaptions(on: boolean): void;
+    onLevels(listener: (l: { mic: number; speech: number }) => void): () => void;
+}
+
+export interface VoiceScreenProps {
+    actions: VoiceScreenActions;
+    /** The chat's approval or question card while the turn waits on it. */
+    prompt?: ReactNode;
+    onBackToChat(): void;
+    onClose(): void;
+    /** A sheet open from the start (the gallery). */
+    initialSheet?: 'work' | 'settings';
+    /** Switching chat to Local, from the cloud_model card. */
+    localSwitch?: LocalSwitch;
+    /** Set to this screen's back step: true when it closed an open sheet. */
+    backStepRef?: { current: (() => boolean) | null };
+}
+
+export const BIG_BUTTON = 64;
+export const SIDE_BUTTON = 44;
+
+function shapeState(phase: VoicePhase, failed: boolean): ShapeState {
+    if (failed || phase === 'ptt_idle') return 'paused';
+    return phase;
+}
+
+function Captions() {
+    const t = useT();
+    const heard = useVoiceStore((s) => s.heard);
+    const partial = useVoiceStore((s) => s.heardPartial);
+    const caption = useVoiceStore((s) => s.caption);
+    const on = useVoiceStore((s) => s.captions);
+    if (!on) return null;
+    const words = caption ? caption.text.split(' ') : [];
+    const lit = caption?.lit ?? 0;
+    return (
+        <Stack gap="sm" testID="voice-captions">
+            {heard ? (
+                <Text role="ui" tone="muted" italic={partial} align="center" dir="auto" testID="voice-heard">
+                    {heard}
+                </Text>
+            ) : null}
+            {caption ? (
+                <Text role="title" align="center" dir="auto" accessibilityLabel={t('voice.lead')} testID="voice-caption">
+                    {words.map((w, i) => (
+                        <Text key={i} role="title" tone={i < lit ? 'primary' : 'muted'}>
+                            {w}
+                            {i < words.length - 1 ? ' ' : ''}
+                        </Text>
+                    ))}
+                </Text>
+            ) : null}
+        </Stack>
+    );
+}
+
+function BigIcon({ shown }: { shown: VoicePhase }) {
+    if (shown === 'listening') return <Icon icon={Pause} size="lg" tone="onAction" />;
+    if (shown === 'thinking' || shown === 'speaking') return <Icon icon={Square} size="lg" tone="onAction" />;
+    return <Icon icon={Mic} size="lg" tone="onAction" />;
+}
+
+/** Voice mode: the shape and its state word, captions, and "What GAIA did" in a sheet. Kept minimal on purpose. */
+export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialSheet, localSwitch, backStepRef }: VoiceScreenProps) {
+    const t = useT();
+    const { colors, space } = useTheme();
+    const insets = useSafeAreaInsets();
+    const phase = useVoiceStore((s) => s.phase);
+    const error = useVoiceStore((s) => s.error);
+    const status = useVoiceStore((s) => s.status);
+    const captions = useVoiceStore((s) => s.captions);
+    const tools = useVoiceStore((s) => s.tools);
+    const hasLog = useVoiceStore((s) => s.log.length > 0);
+    const pushToTalk = useVoiceStore((s) => s.pushToTalk);
+    const holding = useVoiceStore((s) => s.holding);
+    const standby = useVoiceStore((s) => s.standby);
+    const muted = useVoiceStore((s) => s.muted);
+    const pausedBy = useVoiceStore((s) => s.pausedBy);
+    const [sheet, setSheet] = useState<'work' | 'settings' | null>(initialSheet ?? null);
+    const level = useSharedValue(0);
+
+    useEffect(() => {
+        if (!backStepRef) return;
+        backStepRef.current = () => {
+            if (!sheet) return false;
+            setSheet(null);
+            return true;
+        };
+        return () => {
+            backStepRef.current = null;
+        };
+    }, [backStepRef, sheet]);
+
+    useEffect(
+        () =>
+            actions.onLevels((l) => {
+                level.value = useVoiceStore.getState().phase === 'speaking' ? l.speech : l.mic;
+            }),
+        [actions, level],
+    );
+
+    const failed = !!error;
+    const shown: VoicePhase = failed ? 'paused' : phase;
+    const stateKey: MessageKey = `voice.state.${standby && shown === 'listening' ? 'standby' : shown}`;
+    const englishOnly = !!status && !status.speaks;
+    const holdable = pushToTalk && !failed && (phase === 'ptt_idle' || phase === 'listening');
+    const bigLabel = t(`voice.big.${holdable ? 'ptt_idle' : shown}`);
+    const bigDisabled = !failed && phase === 'warming';
+
+    return (
+        <View style={{ flex: 1, backgroundColor: colors.bgPrimary, paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.md }} testID="voice-screen">
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.gutter }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: 999, backgroundColor: colors.bgSecondary }}>
+                    <StatusDot tone={failed && error?.code === 'session_lost' ? 'error' : 'success'} label={t('mobileApp.voice.where')} solid />
+                    <Text role="ui" weight="medium">
+                        {t('mobileApp.voice.where')}
+                    </Text>
+                </View>
+                <Row align="center">
+                    {!pushToTalk ? (
+                        <IconButton icon={muted ? MicOff : Mic} label={t(muted ? 'voice.unmute' : 'voice.mute')} onPress={actions.toggleMute} disabled={failed} testID="voice-mute" />
+                    ) : null}
+                    <Pressable
+                        onPress={() => actions.setCaptions(!captions)}
+                        disabled={englishOnly}
+                        accessibilityRole="switch"
+                        aria-checked={captions}
+                        accessibilityLabel={t('voice.captions')}
+                        round
+                        testID="voice-captions-toggle"
+                    >
+                        <View style={{ width: SIDE_BUTTON, height: SIDE_BUTTON, alignItems: 'center', justifyContent: 'center' }}>
+                            {/* english: the captions symbol */}
+                            <Text role="label" weight="bold" tone={captions ? 'primary' : 'muted'} dir="ltr">
+                                CC
+                            </Text>
+                        </View>
+                    </Pressable>
+                    <IconButton icon={SlidersHorizontal} label={t('voice.quick.open')} onPress={() => setSheet('settings')} testID="voice-quick-open" />
+                </Row>
+            </View>
+
+            <Stack flex={1} align="center" justify="center" gap="md" paddingX="gutter">
+                <VoiceShape state={shapeState(phase, failed)} level={level} />
+                <Text role="title" weight="semibold" tone={shown === 'paused' ? 'secondary' : 'primary'} align="center" testID="voice-state">
+                    {t.bare(stateKey)}
+                </Text>
+                {shown === 'paused' && pausedBy === 'standby' && !failed ? (
+                    <Text role="ui" tone="muted" align="center" testID="voice-standby-paused">
+                        {t('mobileApp.voice.standbyPaused')}
+                    </Text>
+                ) : null}
+            </Stack>
+
+            <Stack paddingX="gutter" gap="md">
+                {englishOnly && !failed ? (
+                    <Text role="ui" tone="muted" align="center" testID="voice-english-only">
+                        {t('voice.englishOnly')}
+                    </Text>
+                ) : null}
+                {failed ? <VoiceErrorCard actions={actions} localSwitch={localSwitch} /> : prompt ? prompt : <Captions />}
+                {hasLog ? (
+                    <Row justify="center">
+                        <Pressable onPress={() => setSheet('work')} aria-expanded={sheet === 'work'} aria-haspopup="dialog" shape={{ radius: 999 }} testID="voice-work-open">
+                            <View
+                                style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    gap: space.sm,
+                                    minHeight: SIDE_BUTTON,
+                                    paddingHorizontal: space.lg,
+                                    borderRadius: 999,
+                                    borderWidth: 1,
+                                    borderColor: colors.border,
+                                    backgroundColor: colors.bgSecondary,
+                                }}
+                            >
+                                <Icon icon={List} size="sm" tone="secondary" />
+                                <Text role="ui" weight="medium">
+                                    {t('voice.did')}
+                                </Text>
+                                <View style={{ minWidth: 22, height: 22, paddingHorizontal: space.xs, borderRadius: 11, backgroundColor: colors.bgTertiary, alignItems: 'center', justifyContent: 'center' }}>
+                                    <Text role="caption" tone="secondary" dir="ltr">
+                                        {String(tools)}
+                                    </Text>
+                                </View>
+                            </View>
+                        </Pressable>
+                    </Row>
+                ) : null}
+                <Row align="center" justify="between">
+                    <SideButton icon={Keyboard} label={t('voice.toChat')} onPress={onBackToChat} testID="voice-to-chat" />
+                    <NativePressable
+                        onPress={holdable ? undefined : actions.primaryAction}
+                        onPressIn={holdable ? actions.holdStart : undefined}
+                        onPressOut={holdable ? actions.holdEnd : undefined}
+                        disabled={bigDisabled}
+                        accessibilityRole="button"
+                        accessibilityLabel={bigLabel}
+                        accessibilityHint={holdable ? t('mobileApp.voice.holdHint') : undefined}
+                        aria-disabled={bigDisabled}
+                        aria-selected={holdable && holding}
+                        testID="voice-big"
+                        style={({ pressed }) => ({
+                            width: BIG_BUTTON,
+                            height: BIG_BUTTON,
+                            borderRadius: BIG_BUTTON / 2,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            backgroundColor: colors.actionFill,
+                            opacity: bigDisabled ? 0.5 : pressed || (holdable && holding) ? 0.8 : 1,
+                            transform: [{ scale: holdable && holding ? 1.08 : 1 }],
+                        })}
+                    >
+                        <BigIcon shown={holdable ? 'ptt_idle' : shown} />
+                    </NativePressable>
+                    <SideButton icon={X} label={t('voice.close')} onPress={onClose} testID="voice-close" />
+                </Row>
+            </Stack>
+
+            <VoiceWorkSheet open={sheet === 'work'} onClose={() => setSheet(null)} />
+            <VoiceQuickSettings open={sheet === 'settings'} onClose={() => setSheet(null)} actions={actions} />
+        </View>
+    );
+}
+
+function SideButton({ icon, label, onPress, testID }: { icon: typeof X; label: string; onPress: () => void; testID: string }) {
+    const { colors } = useTheme();
+    return (
+        <Pressable onPress={onPress} accessibilityLabel={label} round testID={testID}>
+            <View
+                style={{
+                    width: SIDE_BUTTON,
+                    height: SIDE_BUTTON,
+                    borderRadius: SIDE_BUTTON / 2,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    backgroundColor: colors.bgSecondary,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                }}
+            >
+                <Icon icon={icon} size="md" tone="primary" />
+            </View>
+        </Pressable>
+    );
+}
