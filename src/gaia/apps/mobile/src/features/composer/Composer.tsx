@@ -28,6 +28,8 @@ import { ChipFitContext } from './ChipFitContext';
 import { CHIP_GAP, collapsedChips, type RoomId } from './chipRoom';
 import { pickedFromPaste } from './pickFiles';
 import { SkillMenu } from './SkillMenu';
+import { setAppActivity } from '@/state/appActivity';
+
 import { useKeyboardRefocus } from './useKeyboardRefocus';
 import type { Attachments } from './useAttachments';
 
@@ -126,6 +128,11 @@ export function Composer({
         [inputRef],
     );
     const refocus = useKeyboardRefocus(field, running);
+    const hasText = text.trim().length > 0;
+    useEffect(() => {
+        setAppActivity({ composerHasText: hasText });
+    }, [hasText]);
+    useEffect(() => () => setAppActivity({ composerHasText: false, composerFocused: false }), []);
     const report = useCallback(
         (id: RoomId, width: number) => setFullWidths((prev) => (prev[id] === width ? prev : { ...prev, [id]: width })),
         [],
@@ -303,6 +310,8 @@ export function Composer({
                             disabled={!!disabledReason}
                             bare
                             inputRef={fieldRef}
+                            onFocus={() => setAppActivity({ composerFocused: true })}
+                            onBlur={() => setAppActivity({ composerFocused: false })}
                             autoFocus={dictated}
                             maxFontSizeMultiplier={INPUT_MAX_FONT_SCALE}
                             testID="composer-input"
