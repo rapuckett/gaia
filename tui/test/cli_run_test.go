@@ -14,6 +14,10 @@ import (
 	"testing"
 
 	"github.com/amd/gaia/tui/internal/daemon"
+	"github.com/amd/gaia/tui/internal/gaiaautomation"
+	"github.com/amd/gaia/tui/internal/gaiadiscord"
+	"github.com/amd/gaia/tui/internal/gaiainit"
+	"github.com/amd/gaia/tui/internal/gaiaslack"
 	"github.com/amd/gaia/tui/internal/ui"
 	"github.com/amd/gaia/tui/internal/ui/preflight"
 )
@@ -59,6 +63,14 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv(daemon.EnvHome, daemonHome)
+	// Tests never run the real gaia CLI; a test that needs one swaps in its own stub.
+	noRealGaia := func() (string, error) {
+		return "", errors.New("tests never run the real gaia CLI; stub the package's Binary in the test")
+	}
+	gaiadiscord.Binary = noRealGaia
+	gaiaslack.Binary = noRealGaia
+	gaiainit.Binary = noRealGaia
+	gaiaautomation.Binary = noRealGaia
 	code := m.Run()
 	restore()
 	restoreDaemon()
