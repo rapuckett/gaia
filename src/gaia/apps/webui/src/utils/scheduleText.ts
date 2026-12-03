@@ -8,16 +8,13 @@
 
 import { type Say } from '../i18n/registry';
 import { dateLocale, tEn, type Translate } from '../i18n/useT';
-import { formatClock as formatClockAt, formatNextClock, formatTime, formatTimeOfDay as formatTimeOfDayAt } from './scheduleText.core';
+import { formatClock as formatClockAt, formatNextRun as formatNextRunAt, formatTimeOfDay as formatTimeOfDayAt } from './scheduleText.core';
 
 export { describeSchedule, formatTime, isCountdownRange } from './scheduleText.core';
 
 /** Next run as the user's local clock time, plus how far away it is. */
 export function formatNextRun(iso: string | null, now?: Date, say: Say = tEn.bare, locale?: string): string {
-    if (!iso) return say('schedules.time.never');
-    const relative = formatTime(iso, say, now, locale);
-    const clock = formatNextClock(iso, now, locale);
-    return clock === null ? relative : say('schedules.time.clockIn', { clock, relative });
+    return formatNextRunAt(iso, now, say, locale);
 }
 
 /** A clock time as the UI language writes it, 12h or 24h. */
