@@ -13,7 +13,8 @@ import { commandsSummary, planProgress } from '@webui/utils/sessionPanelSummary.
 import type { Message, Schedule } from '@webui/types';
 
 import { useRunSchedule, useUpdateScheduleStatus } from '@/data';
-import { composeDateLocale, describeSchedule, formatNextClock, formatTime } from '@/features/schedules/scheduleText';
+import { composeDateLocale } from '@/features/schedules/composeDateLocale';
+import { describeSchedule, formatNextClock, formatTime } from '@webui/utils/scheduleText.core';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Chip, Icon, IconButton, Notice, Pressable, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
 import { Ban, CalendarClock, Check, Circle, CircleAlert, Code, FileText, Globe, ListChecks, Mail, MessageSquare, Pause, Play, Square, Terminal, X, Zap, type LucideIcon } from '@/ui/icons';

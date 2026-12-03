@@ -13,7 +13,8 @@ import { WHEN_PRESETS, scheduleInputText } from '@webui/utils/scheduleForm.core'
 
 import { Button, Chip, Notice, Row, Sheet, Stack, Text, TextField } from '@/ui';
 
-import { composeDateLocale, describeSchedule, formatNextClock, formatTime } from './scheduleText';
+import { composeDateLocale } from './composeDateLocale';
+import { describeSchedule, formatNextClock, formatTime } from '@webui/utils/scheduleText.core';
 
 const PARSE_DEBOUNCE_MS = 400;
 

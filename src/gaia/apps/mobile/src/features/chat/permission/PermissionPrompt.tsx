@@ -47,7 +47,7 @@ import {
 } from '@webui/utils/calendarApproval.core';
 import { CHANGE_PREVIEW_LINES, fileChange, fileText, fileUnseen } from '@webui/utils/permissionChange.core';
 
-import { automationArgsPhrase } from '@/features/schedules/automationSchedule';
+import { automationArgsPhrase } from '@webui/utils/automationSchedule.core';
 import { useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
 import { Button, Disclosure, HScroll, Icon, Notice, Pressable, Row, ScrollBox, Stack, Surface, Text, useTheme } from '@/ui';
