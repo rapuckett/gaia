@@ -321,7 +321,7 @@ function Tile({ header, open, children, overlays }: { header: ReactNode; open?: 
 }
 
 /** `plain`: a header that stands in for a pressable one, read as one piece of text and kept at the pressable's height. */
-function TileHeader({ name, account, trailing, onPress, open, menu, plain }: { name: string; account?: string | null; trailing?: ReactNode; onPress?: () => void; open?: boolean; menu?: ReactNode; plain?: boolean }) {
+function TileHeader({ name, label, account, trailing, onPress, open, menu, plain }: { name: string; label?: string; account?: string | null; trailing?: ReactNode; onPress?: () => void; open?: boolean; menu?: ReactNode; plain?: boolean }) {
     const { space } = useTheme();
     const body = (
         <View
@@ -345,7 +345,7 @@ function TileHeader({ name, account, trailing, onPress, open, menu, plain }: { n
         </View>
     );
     const main = onPress ? (
-        <Pressable onPress={onPress} accessibilityLabel={name} aria-expanded={!!open}>
+        <Pressable onPress={onPress} accessibilityLabel={label ?? name} aria-expanded={!!open}>
             {body}
         </Pressable>
     ) : (
@@ -472,6 +472,23 @@ function StatusText({ connector, check, t }: { connector: ConnectorRow; check?: 
         default:
             return null;
     }
+}
+
+/** What a screen reader says for a tile, in the PC header's order: name, kind, status, then the full account address. */
+function tileLabel(connector: ConnectorRow, check: ConnectorCheck | undefined, t: Translator): string {
+    const status = tileStatus(connector);
+    let state: string | null = null;
+    if (status.kind === 'connected') {
+        state = check?.state === 'failed' && !check.slow ? t('settings.connectors.notWorking') : t('settings.connectors.connected');
+    } else if (status.kind === 'accounts') {
+        state = [t.plural('settings.connectors.accountCount', status.count, { n: String(status.count) }), status.problem ? t(`settings.connectors.${status.problem}`) : null].filter(Boolean).join(', ');
+    } else if (status.kind === 'attention') state = t(`settings.connectors.${status.problem}`);
+    else if (status.kind === 'paused') state = t('settings.connectors.paused');
+    else if (status.kind === 'setupRequired') state = t('settings.connectors.setupRequired');
+    else if (status.kind === 'heldBack') state = t('settings.connectors.tile.heldBack');
+    const kind = connector.configured ? (connector.type === 'oauth_pkce' ? 'OAuth' : 'MCP') : null;
+    const account = status.kind === 'connected' ? status.accountId : null;
+    return [connector.display_name, kind, state, account].filter(Boolean).join(', ');
 }
 
 /** Centered on the title's first line, so a row that wraps keeps it beside the name. */
@@ -602,6 +619,7 @@ function ConnectorTile({
             header={
                 <TileHeader
                     name={connector.display_name}
+                    label={tileLabel(connector, server ? check : undefined, t)}
                     account={tileAccount}
                     onPress={unread ? undefined : onToggle}
                     plain={unread}

@@ -11,7 +11,7 @@ import { ResourceStrip } from './ResourceStrip';
 const NOTE_MS = 12_000;
 
 /** The strip while Settings has it on; closing it hides it in every chat and says how it comes back, as on the desktop. */
-export function ResourceStripSlot({ sessionId }: { sessionId?: string }) {
+export function ResourceStripSlot({ sessionId, holdHint = false }: { sessionId?: string; holdHint?: boolean }) {
     const show = useAppearance((s) => s.showResources);
     const setShow = useAppearance((s) => s.setShowResources);
     const [note, setNote] = useState(false);
@@ -32,6 +32,7 @@ export function ResourceStripSlot({ sessionId }: { sessionId?: string }) {
         return (
             <ResourceStrip
                 sessionId={sessionId}
+                holdHint={holdHint}
                 onClose={() => {
                     setShow(false);
                     setNote(true);
@@ -39,7 +40,7 @@ export function ResourceStripSlot({ sessionId }: { sessionId?: string }) {
             />
         );
     }
-    if (!note) return null;
+    if (!note || holdHint) return null;
     return <HiddenNote onShow={() => setShow(true)} />;
 }
 

@@ -3,18 +3,21 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import type { ActiveModel, Message, AgentPrograms, LocalModelStatus, Session, Settings, StartScreen, StreamEvent } from '@/api/client.types';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
-import { createFakeClient } from '@/api/fake';
+import { createFakeClient, harnessIn } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { jumpToMessage } from './messages/jumpToMessage';
 import { IDLE_TURN, useChatStreamStore, writeTurn } from '@/state/chatStreams';
 import { failureOf, useComposerQueueStore } from '@/features/composer/composerQueue';
-import { ScreenBannerProvider, UIProvider } from '@/ui';
+import { ScreenBannerProvider, UIProvider, useAppearance } from '@/ui';
 
 import { ChatScreen } from './ChatScreen';
+import { useResourceChoices } from './header/resourceChoices';
+import { RESOURCE_SCENES, sceneChoices } from './header/resourceScenes';
+import { KeyboardUpOverride } from './header/useKeyboardUp';
 import { FIXTURES } from './messages/__fixtures__/messages';
 
 /**
@@ -28,11 +31,15 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `agent-native-failed` (CV-69): a reply Fast and light itself failed on, with the way to Full-featured under it (`#tap=native-failed-use-python` switches); `-model` is a model failure, which gets no suggestion.
  * `empty`, `empty-retired` (CV-70): a chat with no messages, and one a retired agent made.
  * `queue-stop` (CMP-15): the same queue; `#tap=composer-stop` ends the turn and the queued texts return to the box.
+ * `pinned-notices`, `pinned-notices-keyboard` (DP7 PRM-01): the lighter-mode notice, the resource strip and the live-stats hint all eligible with an approval card waiting; the second shows the keyboard up, which hides the pinned area.
  * `?queued=<model id>`: the chip shows a model switch waiting for the turn to end ("name → id").
  * `?model=none`: the PC reports no model, so the chip shows its fallback name. Otherwise it shows Gemma 4 E4B, running on the PC.
  */
-export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'empty', 'empty-retired'] as const;
+export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard'] as const;
 export type ChatGalleryState = (typeof CHAT_STATES)[number];
+
+/** The web has no soft keyboard, so its scene shrinks the screen by a typical iPhone keyboard (844 - 336 pt). */
+const KEYBOARD_VIEWPORT = 508;
 
 const SESSION = {
     id: 'dev',
@@ -142,7 +149,11 @@ const STATUS: StreamEvent = { type: 'status', phase: 'reading', message: 'Readin
 
 function seedScene(state: ChatGalleryState) {
     if (state === 'env-offline') return;
-    if (state.startsWith('permission-')) {
+    if (state.startsWith('pinned-')) {
+        useAppearance.setState({ showResources: true });
+        useResourceChoices.setState(sceneChoices(RESOURCE_SCENES.hint!));
+        writeTurn('dev', { ...IDLE_TURN, status: 'streaming', pendingPermission: PERMISSION as typeof IDLE_TURN.pendingPermission });
+    } else if (state.startsWith('permission-')) {
         writeTurn('dev', {
             ...IDLE_TURN,
             status: 'streaming',
@@ -171,6 +182,9 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
             localModel: model === 'none' ? undefined : LOCAL_MODEL,
             messages: { dev: state.startsWith('permission-') ? [...MANY_MESSAGES] : state === 'agent-recovery' ? [FIXTURES.short.messages[0]!, FAILED_REPLY] : state === 'agent-native-failed' ? [FIXTURES.short.messages[0]!, NATIVE_FAILED_REPLY] : state === 'agent-native-failed-model' ? [FIXTURES.short.messages[0]!, { ...NATIVE_FAILED_REPLY, failure: 'model_unavailable' }] : state.startsWith('empty') ? [] : [FIXTURES.short.messages[0]!] },
             ...(state.startsWith('agent-') ? { settings: FAST_SETTINGS, agentPrograms: FAST_PROGRAMS, ...(state === 'agent-recovery' ? { start: FAST_START } : { start: { ...FAST_START, agent_problem: undefined } }) } : {}),
+            ...(state.startsWith('pinned-')
+                ? { harness: harnessIn('balanced', { notice: true }), resources: RESOURCE_SCENES.hint!.usage }
+                : {}),
             environments: state === 'env-offline' ? { dev: { session_id: 'dev', folders: [], removed: [], internet: false, enforced: true, internet_enforced: true } } : undefined,
         });
         if (state === 'env-offline') return base;
@@ -222,7 +236,7 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
     useEffect(() => {
         if (!seeded || Platform.OS !== 'web' || !/^permission-tall-(mid|end)$/.test(state)) return undefined;
         const timer = setInterval(() => {
-            const box = document.querySelector<HTMLElement>('[data-testid="perm-details-scroll"]');
+            const box = document.querySelector<HTMLElement>('[data-testid="perm-details-scroll-scroll"]');
             if (!box || box.scrollHeight <= box.clientHeight) return;
             const room = box.scrollHeight - box.clientHeight;
             box.scrollTop = state.endsWith('end') ? room : Math.round(room / 2);
@@ -236,7 +250,11 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
             <GaiaClientProvider client={client}>
                 <UIProvider>
                     <ScreenBannerProvider banner={null}>
+                      <KeyboardUpOverride.Provider value={state === 'pinned-notices-keyboard' ? true : state === 'pinned-notices' ? false : null}>
+                        <View style={state === 'pinned-notices-keyboard' && Platform.OS === 'web' ? { height: KEYBOARD_VIEWPORT } : { flex: 1 }}>
                         <ChatScreen sessionId="dev" initialQueuedModel={queued ? { model: queued, name: queued.slice(queued.lastIndexOf('/') + 1), mode: /^(fireworks|amd)\.|^accounts\//.test(queued) ? 'cloud' : 'local' } : undefined} />
+                        </View>
+                      </KeyboardUpOverride.Provider>
                     </ScreenBannerProvider>
                 </UIProvider>
             </GaiaClientProvider>

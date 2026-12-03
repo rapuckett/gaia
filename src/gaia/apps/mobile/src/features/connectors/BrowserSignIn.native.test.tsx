@@ -89,7 +89,7 @@ function setup(data: Omit<FakeClientData, 'connectors'>, deps: BrowserSignInDeps
 }
 
 async function pressConnect() {
-    fireEvent.press(await screen.findByLabelText('Google'));
+    fireEvent.press(await screen.findByLabelText(/^Google(,|$)/));
     fireEvent.press(await screen.findByTestId('connector-connect-google'));
 }
 
@@ -236,7 +236,7 @@ describeNative('Connect Google from a paired phone', () => {
         const { deps } = fakeDeps(() => null);
         const { queryClient, wrap } = setup({}, deps, false);
         await render(<ConnectorsScreen />, { wrapper: wrap });
-        fireEvent.press(await screen.findByLabelText('Google'));
+        fireEvent.press(await screen.findByLabelText(/^Google(,|$)/));
         expect(await screen.findByText(/This phone can't connect Google accounts/)).toBeTruthy();
         expect(screen.queryByTestId('connector-connect-google')).toBeNull();
         queryClient.clear();

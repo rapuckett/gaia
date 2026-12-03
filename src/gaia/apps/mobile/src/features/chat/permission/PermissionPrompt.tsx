@@ -3,7 +3,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Keyboard, Platform, useWindowDimensions, View, type AccessibilityActionEvent } from 'react-native';
-import { useKeyboardState } from 'react-native-keyboard-controller';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 
 import { riskNoteText } from '@webui/components/riskNote';
@@ -50,9 +49,10 @@ import { CHANGE_PREVIEW_LINES, fileChange, fileText, fileUnseen } from '@webui/u
 import { automationArgsPhrase } from '@webui/utils/automationSchedule.core';
 import { useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
-import { Button, Disclosure, HScroll, Icon, Notice, Pressable, Row, ScrollBox, Stack, Surface, Text, useTheme } from '@/ui';
+import { Button, Disclosure, HScroll, Icon, Notice, Pressable, Row, ScrollBox, Stack, Surface, Text, useTheme, VScrollFade } from '@/ui';
 import { ShieldQuestion } from '@/ui/icons';
 
+import { useKeyboardUp } from '../header/useKeyboardUp';
 import { useApprovalArm } from './useApprovalArm';
 import { useCountdown } from './useCountdown';
 
@@ -70,6 +70,8 @@ export interface PermissionPromptProps {
     onExpired?(): void;
     /** Set to the card's restart of its arm wait, for a parent whose layout can move the card (the chat's footer). */
     rearmRef?: { current: (() => void) | null };
+    /** The card's tallest size, for the chat footer: the heading and answers stay fixed and the body scrolls inside. Unset, the card sizes itself. */
+    maxHeight?: number;
 }
 
 // TalkBack's double tap arrives as this action (ACTION_CLICK), not as a press, so it is never held back by the arm wait.
@@ -478,11 +480,14 @@ export function PermissionPrompt({
     onAnswer,
     onExpired,
     rearmRef,
+    maxHeight,
 }: PermissionPromptProps) {
     const t = useT();
     const { width, height } = useWindowDimensions();
+    const { space, colors } = useTheme();
+    const [fixedH, setFixedH] = useState({ head: 0, answers: 0 });
     // While the person types a queued message, only the heading and its answers fit above the keyboard.
-    const typing = useKeyboardState((k) => k.isVisible);
+    const typing = useKeyboardUp();
     const reduced = useReducedMotion();
     const left = useCountdown(prompt.expiresAt, prompt.timeoutSeconds);
     const arm = useApprovalArm({ keyboard: true });
@@ -582,6 +587,54 @@ export function PermissionPrompt({
         </>
     );
 
+    const details = (
+        <View testID="perm-details-body">
+            <Stack gap="md">
+                {fullAccessPending ? <Notice tone="info" message={t('perm.fullPendingNote')} testID="perm-full-pending" /> : null}
+                <CallDetails facts={facts} question={question} />
+                {suggestAlways && !expired ? (
+                    <Text role="caption" tone="secondary">
+                        {t.compose(
+                            (say) => `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${say('prompt.alwaysHint', { scope: scopeIn(say) })}`,
+                        )}
+                    </Text>
+                ) : null}
+            </Stack>
+        </View>
+    );
+    const answers = expired ? (
+        <Text role="label" tone="secondary" testID="perm-expired">
+            {t('prompt.expired')}
+        </Text>
+    ) : (
+        <Stack gap="sm">
+            <CallWarnings warnings={facts.warnings} />
+            {wide ? (
+                <Row gap="sm" wrap>
+                    {buttons}
+                </Row>
+            ) : (
+                <Stack gap="sm">{buttons}</Stack>
+            )}
+            {left !== null && !typing ? (
+                <Text role="caption" tone="muted" testID="perm-timer">
+                    {t('countdown.left', { time: mark(formatCountdown(left)) })} {'·'} {t('prompt.timer')}
+                </Text>
+            ) : null}
+        </Stack>
+    );
+    // In the footer the card's own chrome stays put. The body scrolls above the answers when it gets at least
+    // MIN_BODY_HEIGHT; when it would get less, the answers scroll with it so none is ever cut.
+    const room = maxHeight === undefined ? Infinity : maxHeight - 2 * space.lg - 2 - 2 * space.md - fixedH.head - fixedH.answers;
+    const bodyFixed = maxHeight !== undefined && !typing && room >= MIN_BODY_HEIGHT;
+    const together = maxHeight !== undefined && !typing && !bodyFixed;
+    const togetherMax = (maxHeight ?? 0) - 2 * space.lg - 2 - space.md - fixedH.head;
+    const measuredAnswers = (
+        <View onLayout={(e) => setFixedH((f) => ({ ...f, answers: Math.round(e.nativeEvent.layout.height) }))} testID="perm-answers">
+            {answers}
+        </View>
+    );
+
     // Fade only, so the buttons sit where they land from the first frame. No entering under reduced motion: its single
     // frame can be dropped on Android (Reanimated 4.7.1), leaving the view at opacity 0. The footer is pinned to the
     // bottom, so the card changing size (an error below the buttons, a rotation) moves them: that starts the wait again.
@@ -589,52 +642,34 @@ export function PermissionPrompt({
         <Animated.View entering={reduced ? undefined : FadeIn} exiting={FadeOut} onLayout={arm.rearm}>
             <Surface tone="card" radius="lg" padding="lg" border="accent" role="alertdialog" accessibilityLabel={heading} testID="perm-card">
                 <Stack gap="md">
-                    <Row gap="sm" align="start">
-                        <Icon icon={ShieldQuestion} size="md" tone="accent" />
-                        <Stack flex={1} gap="xs">
-                            <Text role="ui" weight="semibold" accessibilityRole="header">
-                                {heading}
-                            </Text>
-                        </Stack>
-                    </Row>
-                    {typing ? null : (
-                        <ScrollBox maxHeight={bodyMax} hint testID="perm-details-scroll">
-                            <View testID="perm-details-body">
-                                <Stack gap="md">
-                                    {fullAccessPending ? <Notice tone="info" message={t('perm.fullPendingNote')} testID="perm-full-pending" /> : null}
-                                    <CallDetails facts={facts} question={question} />
-                                    {suggestAlways && !expired ? (
-                                        <Text role="caption" tone="secondary">
-                                            {t.compose(
-                                                (say) =>
-                                                    `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${say('prompt.alwaysHint', { scope: scopeIn(say) })}`,
-                                            )}
-                                        </Text>
-                                    ) : null}
-                                </Stack>
-                            </View>
-                        </ScrollBox>
-                    )}
-                    {expired ? (
-                        <Text role="label" tone="secondary" testID="perm-expired">
-                            {t('prompt.expired')}
-                        </Text>
-                    ) : (
-                        <Stack gap="sm">
-                            <CallWarnings warnings={facts.warnings} />
-                            {wide ? (
-                                <Row gap="sm" wrap>
-                                    {buttons}
-                                </Row>
-                            ) : (
-                                <Stack gap="sm">{buttons}</Stack>
-                            )}
-                            {left !== null && !typing ? (
-                                <Text role="caption" tone="muted" testID="perm-timer">
-                                    {t('countdown.left', { time: mark(formatCountdown(left)) })} {'·'} {t('prompt.timer')}
+                    <View onLayout={(e) => setFixedH((f) => ({ ...f, head: Math.round(e.nativeEvent.layout.height) }))}>
+                        <Row gap="sm" align="start">
+                            <Icon icon={ShieldQuestion} size="md" tone="accent" />
+                            <Stack flex={1} gap="xs">
+                                <Text role="ui" weight="semibold" accessibilityRole="header">
+                                    {heading}
                                 </Text>
-                            ) : null}
-                        </Stack>
+                            </Stack>
+                        </Row>
+                    </View>
+                    {typing ? null : maxHeight === undefined ? (
+                        <ScrollBox maxHeight={bodyMax} hint testID="perm-details-scroll">
+                            {details}
+                        </ScrollBox>
+                    ) : bodyFixed ? (
+                        <VScrollFade maxHeight={room} background={colors.bgCard} testID="perm-details-scroll">
+                            {details}
+                        </VScrollFade>
+                    ) : null}
+                    {together ? (
+                        <VScrollFade maxHeight={Math.max(togetherMax, MIN_BODY_HEIGHT)} background={colors.bgCard} testID="perm-details-scroll">
+                            <Stack gap="md">
+                                {details}
+                                {measuredAnswers}
+                            </Stack>
+                        </VScrollFade>
+                    ) : (
+                        measuredAnswers
                     )}
                     {error ? <Notice tone="danger" message={error} detail={errorDetail ?? undefined} /> : null}
                 </Stack>
