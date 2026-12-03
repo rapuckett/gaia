@@ -337,6 +337,26 @@ describe('DocumentsScreen', () => {
             expect(screen.queryByText('Not in any chat')).toBeNull();
         });
 
+        it('offers no row action while the chat is loading, so a document it holds is never offered again', async () => {
+            const client = createFakeClient({ documents: lib([withUsers('h1', 'here.txt', 1), withUsers('o1', 'elsewhere.txt', 2)]), sessions: [chat] });
+            const loaded = client.getSession.bind(client);
+            let release: () => void = () => undefined;
+            const gate = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            client.getSession = async (id) => {
+                await gate;
+                return loaded(id);
+            };
+            await mount(client, 'c1');
+            expect((await screen.findAllByText(/here\.txt/)).length).toBeGreaterThan(0);
+            expect(screen.queryByLabelText(/Add here\.txt to/)).toBeNull();
+            expect(screen.queryByLabelText(/Add elsewhere\.txt to/)).toBeNull();
+            await act(async () => release());
+            expect(await screen.findByLabelText(/Add elsewhere\.txt to “A chat”/)).toBeTruthy();
+            expect(screen.queryByLabelText(/Add here\.txt to/)).toBeNull();
+        });
+
         it('shows the row action only for a document not yet in the chat', async () => {
             await mount(createFakeClient({ documents: lib([withUsers('h1', 'here.txt', 1), withUsers('o1', 'elsewhere.txt', 2)]), sessions: [chat] }), 'c1');
             // Wait for the chat itself: until it loads, every document is offered to an untitled chat.
