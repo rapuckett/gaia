@@ -250,8 +250,8 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
                         </View>
                     </ScrollView>
                     {entry.footer ? (
-                        <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingTop: space.md }}>
-                            <View style={{ paddingHorizontal: space.gutter, paddingBottom: space.lg }}>{entry.footer}</View>
+                        <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingTop: space.md, paddingHorizontal: space.gutter, paddingBottom: space.lg }}>
+                            {entry.footer}
                         </View>
                     ) : null}
                 </Animated.View>
