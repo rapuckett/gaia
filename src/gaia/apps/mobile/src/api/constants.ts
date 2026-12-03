@@ -201,6 +201,8 @@ export const ENDPOINTS = {
     voiceModelsDownload: '/api/voice/models/download',
     voiceSettings: '/api/voice/settings',
     voiceStatus: '/api/voice/status',
+    whatsNew: '/api/whats-new',
+    whatsNewShown: '/api/whats-new/shown',
     document: '/api/documents/{doc_id}',
     documentCancel: '/api/documents/{doc_id}/cancel',
     documentFile: '/api/documents/{doc_id}/file',

@@ -5,14 +5,16 @@ import type { ActiveModel, AgentInfo, LemonadeTarget, LocalModelStatus, ModelNee
 
 import { GaiaApiError } from '@/api/errors';
 import { createFakeClient, type FakeClientData } from '@/api/fake';
-import type { GaiaClient } from '@/api/client.types';
+import type { GaiaClient, WhatsNewHighlights } from '@/api/client.types';
 import type { FlagshipInstallState } from '@/data';
 
 import type { NeedPromptInitial } from './ModelNeededHost';
 
 /** What a model-server scene shows, and the state its component can't be tapped into. */
 export interface ModelScene {
-    view: 'sheet' | 'need' | 'down' | 'resources' | 'agent' | 'error' | 'restore';
+    view: 'sheet' | 'need' | 'down' | 'resources' | 'agent' | 'error' | 'restore' | 'whatsnew';
+    /** The list the What's new sheet shows. */
+    whatsNew?: WhatsNewHighlights;
     data?: FakeClientData;
     sheet?: { confirming?: boolean; logRefused?: boolean };
     need?: ModelNeed;
@@ -67,6 +69,14 @@ const RESOURCES: ResourceUsage = {
 
 const NO_FLAGSHIP: Partial<FakeClientData> = { agents: [] as AgentInfo[] };
 
+const WHATS_NEW: WhatsNewHighlights = {
+    version: '0.26.0',
+    url: 'https://github.com/amd/gaia/releases/tag/v0.26.0',
+    new: ['Add any OpenAI-compatible cloud provider from Settings', 'Read the release highlights once after an update'],
+    fixed: ['Document Q&A no longer truncates long PDFs', 'The model list stays put while a download finishes'],
+    more: 6,
+};
+
 export const MODEL_SCENES: Record<string, ModelScene> = {
     'agent-failed': { view: 'agent', data: NO_FLAGSHIP, agentState: { kind: 'failed', error: new Error('Not enough disk space to install the GAIA agent.') } },
     'agent-installing': { view: 'agent', data: NO_FLAGSHIP, agentState: { kind: 'installing', percent: 40 } },
@@ -95,6 +105,8 @@ export const MODEL_SCENES: Record<string, ModelScene> = {
     'need-low-disk': { view: 'need', need: { ...NEED_CHAT, job: 'vision', model: { ...NEED_CHAT.model!, name: 'Gemma 4 E4B (vision)', size_gb: 9.1 }, disk_free_gb: 4.2 } },
     'need-npu-images-off': { view: 'need', need: { job: 'vision', needed: false, model: null, disk_free_gb: null, off: 'npu' } },
     'need-starting': { view: 'need', need: NEED_CHAT, needInitial: { downloading: true, percent: null } },
+    'whats-new': { view: 'whatsnew', whatsNew: WHATS_NEW },
+    'whats-new-short': { view: 'whatsnew', whatsNew: { ...WHATS_NEW, fixed: [], more: 0 } },
     'restore-failed': { view: 'restore', data: { activeModel: ACTIVE_RESTORE({ status: 'failed', message: 'The saved model Claude Sonnet could not be restored: its API key is missing.' }) } },
     'restore-ok': { view: 'restore', data: { activeModel: ACTIVE_RESTORE({ status: 'restored', message: 'Restored your saved model, Gemma 4 E4B.' }) } },
     'resources-full': { view: 'resources', data: { resources: RESOURCES } },

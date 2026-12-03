@@ -17,6 +17,7 @@ import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
 import { ModelStatusSheet } from '@/features/model/ModelStatusSheet';
 import { MODEL_SCENES, modelSceneClient, type ModelScene } from '@/features/model/devScenes';
+import { WhatsNewSheet } from '@/features/whatsnew';
 import { Screen, ScreenBannerProvider, Stack, Text, UIProvider, useAppearance } from '@/ui';
 
 const noop = () => undefined;
@@ -57,6 +58,8 @@ function Body({ scene }: { scene: ModelScene }) {
                     <ResourceStripSlot />
                 </>
             );
+        case 'whatsnew':
+            return scene.whatsNew ? <WhatsNewSheet list={scene.whatsNew} onClose={noop} /> : null;
         case 'agent':
             return (
                 <Stack padding="lg">
