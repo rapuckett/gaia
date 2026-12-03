@@ -13,7 +13,7 @@ jest.mock('./AttachButton', () => ({ AttachButton: 'AttachButton' }));
 jest.mock('./AttachmentChips', () => ({ AttachmentChips: 'AttachmentChips' }));
 
 jest.mock('@/i18n/useT', () => ({ useLocaleCode: () => 'en', useT: () => Object.assign((key: string) => key, { bare: (key: string) => key, plural: (key: string) => key }) }));
-jest.mock('@/ui/icons', () => ({ ArrowUp: 'ArrowUp', Square: 'Square' }));
+jest.mock('@/ui/icons', () => ({ ArrowUp: 'ArrowUp', AudioLines: 'AudioLines', Square: 'Square' }));
 jest.mock('@/ui', () => {
     const { createElement: mockElement } = jest.requireActual('react');
     const host = (type: string) => (props: Record<string, unknown>) => mockElement(type, props, props.children as ReactNode);
@@ -71,6 +71,17 @@ describe('Composer', () => {
         expect(find(r, 'composer-stop').props.label).toBe('composer.stopping');
         await act(async () => r.render(<Composer onSend={jest.fn()} running={false} />));
         expect(find(r, 'composer-stop')).toBeUndefined();
+    });
+
+    it('offers voice mode in the Send place while the box is empty, and Send once there is text', async () => {
+        const onVoice = jest.fn();
+        const { r } = await mount({ onVoice });
+        expect(find(r, 'composer-send')).toBeUndefined();
+        await act(async () => find(r, 'composer-voice').props.onPress());
+        expect(onVoice).toHaveBeenCalledTimes(1);
+        await type(r, 'hi');
+        expect(find(r, 'composer-voice')).toBeUndefined();
+        expect(find(r, 'composer-send')).toBeDefined();
     });
 
     it('hides the send arrow while a reply runs until the draft has text', async () => {

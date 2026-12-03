@@ -48,13 +48,13 @@ describeNative('Settings > Voice', () => {
 
     it('asks the PC to download a missing model', async () => {
         const client = await mount('voice-models-missing');
-        fireEvent.press(screen.getByTestId('voice-model-kokoro-v1-download'));
+        fireEvent.press(await screen.findByTestId('voice-model-kokoro-v1-download'));
         await waitFor(() => expect((client as unknown as { voiceDownloads: string[] }).voiceDownloads).toEqual(['kokoro-v1']));
     });
 
     it('shows a failed download with the PC reason on its own line, and a refusal as PC-only', async () => {
         await mount('voice-download-failed');
-        fireEvent.press(screen.getByTestId('voice-model-kokoro-v1-download'));
+        fireEvent.press(await screen.findByTestId('voice-model-kokoro-v1-download'));
         expect(await screen.findByTestId('voice-download-error')).toBeTruthy();
         expect(screen.getByText('Lemonade could not pull kokoro-v1')).toBeTruthy();
         expect(screen.queryByTestId('voice-models-pc-only')).toBeNull();
@@ -62,7 +62,7 @@ describeNative('Settings > Voice', () => {
 
     it('a 403 from the PC says to do it on the PC, not that it failed', async () => {
         await mount('voice-download-refused');
-        fireEvent.press(screen.getByTestId('voice-model-kokoro-v1-download'));
+        fireEvent.press(await screen.findByTestId('voice-model-kokoro-v1-download'));
         expect(await screen.findByTestId('voice-models-pc-only')).toBeTruthy();
         expect(screen.queryByTestId('voice-download-error')).toBeNull();
     });

@@ -1,0 +1,68 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { useT } from '@/i18n/useT';
+import { useVoiceStore, type VoiceLogRow } from '@/state/voice';
+import { Icon, Row, Sheet, Stack, Surface, Text } from '@/ui';
+import { Check, Info, Mic, Volume2, Wrench, X } from '@/ui/icons';
+
+import { Markdown } from '../chat/markdown/Markdown';
+
+function LogRow({ row }: { row: VoiceLogRow }) {
+    if (row.kind === 'answer') {
+        return (
+            <Surface tone="card" radius="lg" padding="md">
+                <Markdown text={row.text} />
+            </Surface>
+        );
+    }
+    const icon = row.kind === 'user' ? Mic : row.kind === 'status' ? Volume2 : row.kind === 'tool' ? Wrench : Info;
+    return (
+        <Row gap="md" align="start" testID={`voice-log-${row.kind}`}>
+            <Icon icon={icon} size="sm" tone={row.kind === 'user' ? 'accent' : 'muted'} />
+            {row.kind === 'tool' ? (
+                <Surface tone="card" radius="lg" padding="sm">
+                    <Stack gap="xs">
+                        <Row gap="xs" align="center">
+                            {row.done ? <Icon icon={row.ok === false ? X : Check} size="sm" tone={row.ok === false ? 'danger' : 'success'} /> : null}
+                            <Text role="ui" mono dir="ltr">
+                                {row.tool ?? ''}
+                            </Text>
+                        </Row>
+                        {row.label ? (
+                            <Text role="caption" tone="muted" dir="auto">
+                                {row.label}
+                            </Text>
+                        ) : null}
+                        {row.result ? (
+                            <Text role="caption" tone={row.ok === false ? 'danger' : 'success'} dir="auto">
+                                {row.result}
+                            </Text>
+                        ) : null}
+                    </Stack>
+                </Surface>
+            ) : (
+                <Stack flex={1}>
+                    <Text role="body" dir="auto">
+                        {row.text}
+                    </Text>
+                </Stack>
+            )}
+        </Row>
+    );
+}
+
+/** "What GAIA did": what you said, what she said while working, her tool calls and the full answer. */
+export function VoiceWorkSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+    const t = useT();
+    const log = useVoiceStore((s) => s.log);
+    return (
+        <Sheet open={open} onClose={onClose} title={t('voice.did')} scrollToEnd scrollTestID="voice-work-sheet">
+            <Stack gap="md">
+                {log.map((row) => (
+                    <LogRow key={row.id} row={row} />
+                ))}
+            </Stack>
+        </Sheet>
+    );
+}
