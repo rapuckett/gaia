@@ -4,7 +4,7 @@
 /** The direction of a mixed-language line. Pure, so the phone app can import it. */
 
 const LETTER = /\p{L}/u;
-const RTL_LETTER = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
+const RTL_LETTER = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 
 /** Share of the strong letters one side needs to set the line's direction. */
 const CLEAR_MAJORITY = 0.6;
