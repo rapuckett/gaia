@@ -95,7 +95,7 @@ async function mount(client: ReturnType<typeof pairedPc>['client']) {
         </QueryClientProvider>
     );
     const view = await render(<ConnectorsScreen />, { wrapper: wrap });
-    fireEvent.press(await screen.findByLabelText('Brave Search'));
+    fireEvent.press(await screen.findByLabelText(/^Brave Search(,|$)/));
     await screen.findByTestId(CHECK);
     return { queryClient, view };
 }
