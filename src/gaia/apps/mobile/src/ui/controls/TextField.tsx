@@ -135,8 +135,14 @@ export function TextField({
     // A programmatic value (a restored or prefilled draft) fires no change event, so the box is sized from its own line breaks and, where the platform reports it, the measured text.
     const paddingV = bare ? 8 : 12;
     const [contentHeight, setContentHeight] = useState(0);
+    // Clearing the box fires no content-size event everywhere, so the grown height is dropped when the value empties.
+    const [wasEmpty, setWasEmpty] = useState(!value);
+    if (wasEmpty !== !value) {
+        setWasEmpty(!value);
+        if (!value) setContentHeight(0);
+    }
     const typedLines = multiline ? Math.min(maxLines, (value ?? '').split('\n').length) : 1;
-    const wantHeight = multiline ? Math.min(maxHeight, Math.max(lineHeight * typedLines, contentHeight) + paddingV * 2) : 0;
+    const wantHeight = multiline ? Math.min(maxHeight, Math.max(lineHeight * typedLines, value ? contentHeight : 0) + paddingV * 2) : 0;
     const borderColor = error ? colors.danger : focused ? colors.accent : colors.border;
     return (
         <View style={{ gap: 6 }}>
