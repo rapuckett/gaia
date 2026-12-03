@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Platform, View, type TextInput, type ViewStyle } from 'react-native';
 
 import { bracketParts } from '@webui/i18n/registry';
@@ -68,8 +68,14 @@ export interface ComposerProps {
     micPermission?: MicPermission;
     /** Opens voice mode; its button takes Send's place while the box is empty. */
     onVoice?(): void;
-    /** Presses the mic button once on mount, so a developer-gallery scene shows a recording state without a tap. */
-    startDictating?: boolean;
+    /** Lets a caller press the mic button as a tap would, such as the developer gallery's dictation scenes. */
+    ref?: Ref<ComposerControl>;
+}
+
+/** What a Composer's ref can do. */
+export interface ComposerControl {
+    /** Starts dictation, or stops it while listening, exactly as tapping the mic button does. */
+    toggleDictation(): void;
 }
 
 // About the web box's 240 px cap at the body text size.
@@ -108,7 +114,7 @@ export function Composer({
     rightControls,
     voice,
     micPermission,
-    startDictating = false,
+    ref,
 }: ComposerProps) {
     const t = useT();
     const [own, setOwn] = useState('');
@@ -211,14 +217,7 @@ export function Composer({
         );
     };
 
-    const autoStarted = useRef(false);
-    useEffect(() => {
-        if (!startDictating || autoStarted.current) return;
-        autoStarted.current = true;
-        toggleDictation();
-        // Once, as a tap would.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    useImperativeHandle(ref, () => ({ toggleDictation }));
 
     // Reset during render, so a later reply never starts out as Stopping.
     if (!running && stopping) setStopping(false);
