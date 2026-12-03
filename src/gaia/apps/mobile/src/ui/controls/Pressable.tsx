@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
     Platform,
     Pressable as RNPressable,
@@ -60,6 +60,8 @@ export interface PressableProps {
      * its content's width at the start; otherwise it fills the target's width.
      */
     shape?: { radius: number; hug?: boolean };
+    /** The pressable's native view, to move a screen reader's focus to it. */
+    ref?: Ref<ComponentRef<typeof View>>;
     testID?: string;
 }
 
@@ -87,6 +89,7 @@ export function Pressable({
     hugHeight,
     round,
     shape,
+    ref,
     testID,
 }: PressableProps) {
     const { colors } = useTheme();
@@ -103,6 +106,7 @@ export function Pressable({
     const hitSlop = slop || ringX || ringY || slopY ? { left: slop + ringX, right: slop + ringX, top: ringY + slopY, bottom: ringY + slopY } : undefined;
     const pressable = (
         <RNPressable
+            ref={ref}
             onPress={onPress}
             onLongPress={onLongPress}
             disabled={disabled}
