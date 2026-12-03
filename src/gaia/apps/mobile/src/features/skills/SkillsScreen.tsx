@@ -1,13 +1,14 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, useContext, useState } from 'react';
+import { isolate } from '@webui/i18n/registry';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { View } from 'react-native';
 
-import type { SkillInfo } from '@/api/client.types';
-import { useSkills } from '@/data';
+import type { FeaturedLibrary, SkillInfo } from '@/api/client.types';
+import { useGaiaClient, useSkills } from '@/data';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
-import { describeHttpFailure, useT } from '@/i18n/useT';
+import { describeHttpFailure, technicalDetail, useT } from '@/i18n/useT';
 import {
     Button,
     Disclosure,
@@ -23,6 +24,7 @@ import {
     Stack,
     Surface,
     Text,
+    TextField,
 } from '@/ui';
 
 import { ChipButton } from '../schedules/ChipButton';
@@ -53,6 +55,28 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
     const [howOpen, setHowOpen] = useState(false);
     const seed = useContext(SeedSkillsAdd);
     const [adding, setAdding] = useState(!!seed);
+    const [link, setLink] = useState('');
+    // A fresh key remounts the sheet, so each Read starts it on its own link.
+    const [read, setRead] = useState<{ key: number; link: string } | null>(null);
+    const client = useGaiaClient();
+    const [featured, setFeatured] = useState<FeaturedLibrary[]>([]);
+    const [featuredError, setFeaturedError] = useState<string | null>(null);
+    useEffect(() => {
+        if (!client) return;
+        const controller = new AbortController();
+        client
+            .listFeaturedSkillLibraries({ signal: controller.signal })
+            .then((r) => setFeatured(r.libraries))
+            .catch((err) => {
+                if (!controller.signal.aborted) setFeaturedError(technicalDetail(err));
+            });
+        return () => controller.abort();
+    }, [client]);
+    const readLink = (value: string) => {
+        if (!value.trim()) return;
+        setRead((prev) => ({ key: (prev?.key ?? 0) + 1, link: value }));
+        setAdding(true);
+    };
     const [removing, setRemoving] = useState<string | null>(null);
     const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
@@ -76,7 +100,42 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
                 <Disclosure title={t('settings.model.howItWorks')} open={howOpen} onToggle={() => setHowOpen(!howOpen)}>
                     <Text role="caption" tone="muted">{t('settings.skills.how', SKILLS_HOW_PARAMS)}</Text>
                 </Disclosure>
-                <Button label={t('settings.skills.link.title')} variant="secondary" full onPress={() => setAdding(true)} testID="skills-add" />
+                <Surface tone="secondary" radius="md" border padding="md">
+                    <Stack gap="sm">
+                        <Text role="ui" weight="medium">{t('settings.skills.link.title')}</Text>
+                        {featured.length > 0 ? (
+                            <Row gap="sm" wrap>
+                                {featured.map((f) => (
+                                    <ChipButton
+                                        key={f.id}
+                                        variant="plain"
+                                        label={t('settings.skills.link.get', { name: f.name })}
+                                        onPress={() => {
+                                            setLink(f.url);
+                                            readLink(f.url);
+                                        }}
+                                    />
+                                ))}
+                            </Row>
+                        ) : null}
+                        {featuredError ? <Notice tone="danger" message={t('mobileApp.error.featuredLibrariesFailed')} detail={featuredError} /> : null}
+                        <TextField
+                            value={link}
+                            onChangeText={setLink}
+                            url
+                            placeholder={t.bare('mobileApp.skills.linkPlaceholder', {
+                                github: isolate('GitHub', 'ltr'),
+                                skills: isolate('skills.sh', 'ltr'),
+                                zip: isolate('.zip', 'ltr'),
+                            })}
+                            accessibilityLabel={t('settings.skills.link.aria')}
+                            returnKeyType="go"
+                            onSubmitEditing={() => readLink(link)}
+                            testID="skills-link-field"
+                        />
+                        <Button label={t('settings.skills.link.read')} variant="secondary" full disabled={!link.trim()} onPress={() => readLink(link)} testID="skills-add" />
+                    </Stack>
+                </Surface>
                 {skills.error ? (
                     <ErrorState title={describeHttpFailure(skills.error, t).text} detail={describeHttpFailure(skills.error, t).detail} onRetry={() => void skills.refetch()} />
                 ) : skills.isPending ? (
@@ -136,7 +195,12 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
                 )}
             </Stack>
             <RemoveSkillSheet name={removing} onClose={() => setRemoving(null)} />
-            <AddSkillsSheet open={adding} onClose={() => setAdding(false)} seed={typeof seed === 'object' ? seed : undefined} />
+            <AddSkillsSheet
+                key={read?.key ?? 0}
+                open={adding}
+                onClose={() => setAdding(false)}
+                seed={read ? { read: read.link } : typeof seed === 'object' ? seed : undefined}
+            />
         </>
     );
 }

@@ -743,6 +743,20 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-NAV-05: a pane that throws: the section's error fallback with Try again and Reload.
     'nav-crash': { section: 'general', crash: true, gpuMemory: GPU },
 
+    // SET-SKILL-10: long descriptions are cut with Show more; always-on rows carry the tag.
+    'skills-long': {
+        section: 'skills', gpuMemory: GPU,
+        data: {
+            skills: {
+                skills: [
+                    { ...skill('gh-cli'), always_on: true, description: 'Work with GitHub from the terminal: issues, pull requests, releases and checks, signed in with the gh command already on this PC.' },
+                    { ...skill('web-research'), description: 'Use web-research for a task when a question needs fresh sources, then cite the pages it read in the reply.' },
+                    skill('summarize'),
+                ],
+                invalid: {},
+            },
+        },
+    },
     // SET-SKILL-11: skills the PC could not read, under the list.
     'skills-skipped': {
         section: 'skills', gpuMemory: GPU,
