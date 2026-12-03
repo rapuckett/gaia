@@ -23,6 +23,12 @@ class ScriptedVoice extends FakeVoice {
         super();
     }
 
+    send(id: string, json: string): void {
+        super.send(id, json);
+        // The PC answers a commit with the final for what was being recognized.
+        if ((JSON.parse(json) as { type: string }).type === 'commit') setTimeout(() => this.server(id, { type: 'final', text: 'who can bring the demo?' }), 100);
+    }
+
     async open(options: Parameters<FakeVoice['open']>[0]): Promise<void> {
         await super.open(options);
         const { id } = options;
