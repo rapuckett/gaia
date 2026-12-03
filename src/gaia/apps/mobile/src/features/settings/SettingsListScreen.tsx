@@ -68,7 +68,7 @@ export function SettingsListScreen({ initialSection }: { initialSection?: Sectio
         latest.current = { selected, outlined, open };
     });
 
-    // Only while this list shows and a keyboard is attached; touch use never captures a key.
+    // Only while this list shows and a hardware keyboard is in use; touch use never captures a key.
     useEffect(() => {
         if (!keyboard || !focused) return;
         return onHardwareKey((key) => {

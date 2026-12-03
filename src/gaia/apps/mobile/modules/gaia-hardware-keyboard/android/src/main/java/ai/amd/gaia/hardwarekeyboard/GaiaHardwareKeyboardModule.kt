@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.Menu
@@ -18,14 +19,19 @@ import android.widget.EditText
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.util.concurrent.atomic.AtomicBoolean
 
-/** Whether a physical keyboard is attached, and, only while JS captures, the few navigation keys a list moves by. */
+/**
+ * Whether a hardware keyboard is in use (a physical key was pressed), whether one is attached, and, only while JS captures, the few
+ * navigation keys a list moves by. No key is kept or sent otherwise: a press only sets a flag.
+ */
 class GaiaHardwareKeyboardModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
   private val main = Handler(Looper.getMainLooper())
-  private var capturing = false
+  @Volatile private var capturing = false
+  private val pressed = AtomicBoolean(false)
   private var wrapped: Pair<Window, KeyWindowCallback>? = null
   private var configWatch: ComponentCallbacks? = null
   private var lastAttached: Boolean? = null
@@ -33,17 +39,19 @@ class GaiaHardwareKeyboardModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("GaiaHardwareKeyboard")
 
-    Events("onChange", "onKey")
+    Events("onUse", "onChange", "onKey")
 
-    Function("isAttached") { attached(context.resources.configuration) }
+    Function("keyPressed") { pressed.get() }
+
+    Function("forget") { pressed.set(false) }
 
     Function("setCapturing") { on: Boolean ->
-      main.post {
-        capturing = on
-        val activity = appContext.currentActivity
-        if (on && activity != null) wrap(activity) else unwrap()
-      }
+      main.post { capturing = on }
       Unit
+    }
+
+    OnCreate {
+      main.post { appContext.currentActivity?.let { wrap(it) } }
     }
 
     OnStartObserving("onChange") {
@@ -64,7 +72,7 @@ class GaiaHardwareKeyboardModule : Module() {
     OnActivityEntersForeground {
       appContext.currentActivity?.let { activity ->
         if (configWatch != null) report(attached(activity.resources.configuration))
-        if (capturing) wrap(activity)
+        wrap(activity)
       }
     }
 
@@ -93,9 +101,15 @@ class GaiaHardwareKeyboardModule : Module() {
     if (wrapped?.first === window && window.callback === wrapped?.second) return
     unwrap()
     val original = window.callback ?: return
-    val callback = KeyWindowCallback(original, activity) { key -> sendEvent("onKey", mapOf("key" to key)) }
+    val callback = KeyWindowCallback(original, activity, { capturing }, ::sawKey) { key -> sendEvent("onKey", mapOf("key" to key)) }
     window.callback = callback
     wrapped = window to callback
+  }
+
+  // The first physical key press since launch or the last forget; nothing about the key leaves here.
+  private fun sawKey(event: KeyEvent) {
+    if (event.action != KeyEvent.ACTION_DOWN || pressed.get() || !fromHardwareKeyboard(event)) return
+    if (pressed.compareAndSet(false, true)) sendEvent("onUse", emptyMap<String, Any>())
   }
 
   // Puts the original back; if something wrapped over ours since, ours stays in its chain but passes everything through.
@@ -117,17 +131,29 @@ private val NAV_KEYS = mapOf(
   KeyEvent.KEYCODE_SPACE to "space",
 )
 
-/** Takes the named keys before the view tree sees them, unless a text field has focus; every other event goes to the original callback. */
+// The soft keyboard, the navigation bar and adb input come from virtual devices; volume and power keys aren't alphabetic.
+private fun fromHardwareKeyboard(event: KeyEvent): Boolean {
+  val device = event.device ?: return false
+  return !device.isVirtual && event.isFromSource(InputDevice.SOURCE_KEYBOARD) && device.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+}
+
+/**
+ * Notes that a key was pressed, and while capturing takes the named keys before the view tree sees them, unless a text field has focus;
+ * every event it doesn't take goes to the original callback.
+ */
 private class KeyWindowCallback(
   val original: Window.Callback,
   private val activity: Activity,
+  private val capturing: () -> Boolean,
+  private val sawKey: (KeyEvent) -> Unit,
   private val onKey: (String) -> Unit,
 ) : Window.Callback by original {
   @Volatile var active = true
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    if (active) sawKey(event)
     val key = NAV_KEYS[event.keyCode]
-    if (!active || key == null || !event.hasNoModifiers() || activity.currentFocus is EditText) {
+    if (!active || !capturing() || key == null || !event.hasNoModifiers() || activity.currentFocus is EditText) {
       return original.dispatchKeyEvent(event)
     }
     if (event.action == KeyEvent.ACTION_DOWN) onKey(key)

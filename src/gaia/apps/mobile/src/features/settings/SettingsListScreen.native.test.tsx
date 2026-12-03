@@ -61,18 +61,41 @@ async function show(initialSection: SectionId = first) {
         SECTION_ORDER.forEach((id) => expect(row(id)).not.toBeSelected());
         expect(ringed()).toBeNull();
         expect(keyboard.capturing).toBe(false);
-        expect(keyboard.press('down')).toBe(false);
+    });
+
+    it('SET-NAV-06: a connected keyboard alone (the simulator always has the Mac\'s) shows nothing until a key is pressed', async () => {
+        keyboard = fakeHardwareKeyboard();
+        await show();
+        await act(() => keyboard.attach());
+        expect(row(first)).not.toBeSelected();
+        expect(keyboard.capturing).toBe(false);
+        await act(() => keyboard.type());
+        expect(row(first)).toBeSelected();
+        expect(keyboard.capturing).toBe(true);
+    });
+
+    it('SET-NAV-06: the on-screen keyboard showing turns the fill off until the next key press', async () => {
+        keyboard = fakeHardwareKeyboard({ inUse: true });
+        await show();
+        await act(() => keyboard.showSoftKeyboard());
+        expect(row(first)).not.toBeSelected();
+        expect(keyboard.capturing).toBe(false);
+        await act(() => keyboard.type());
+        expect(row(first)).not.toBeSelected();
+        await act(() => keyboard.hideSoftKeyboard());
+        await act(() => keyboard.type());
+        expect(row(first)).toBeSelected();
     });
 
     it('SET-NAV-06: with a keyboard the current section is filled, and the outline waits for a key', async () => {
-        keyboard = fakeHardwareKeyboard({ attached: true });
+        keyboard = fakeHardwareKeyboard({ inUse: true });
         await show(second);
         expect(row(second)).toBeSelected();
         expect(ringed()).toBeNull();
     });
 
     it('SET-NAV-06: Down, Up, Home and End move the outline, wrapping at the ends, and leave the current section alone', async () => {
-        keyboard = fakeHardwareKeyboard({ attached: true });
+        keyboard = fakeHardwareKeyboard({ inUse: true });
         await show();
         await act(() => keyboard.press('down'));
         expect(ringed()).toBe(second);
@@ -92,7 +115,7 @@ async function show(initialSection: SectionId = first) {
     });
 
     it('SET-NAV-06: Enter or Space opens the outlined section, which becomes current', async () => {
-        keyboard = fakeHardwareKeyboard({ attached: true });
+        keyboard = fakeHardwareKeyboard({ inUse: true });
         await show();
         await act(() => keyboard.press('end'));
         await act(() => keyboard.press('enter'));
@@ -106,7 +129,7 @@ async function show(initialSection: SectionId = first) {
     });
 
     it('SET-NAV-06: a tap opens a section without the outline', async () => {
-        keyboard = fakeHardwareKeyboard({ attached: true });
+        keyboard = fakeHardwareKeyboard({ inUse: true });
         await show();
         await act(() => keyboard.press('down'));
         await fireEvent.press(row(last));
@@ -122,10 +145,16 @@ async function show(initialSection: SectionId = first) {
         expect(ringed()).toBeNull();
     });
 
-    it('SET-NAV-06: a keyboard attached later turns the fill on; detaching it stops the capture', async () => {
+    it('SET-NAV-06: the first key press turns the fill on; the keyboard going stops the capture', async () => {
         keyboard = fakeHardwareKeyboard();
         await show();
-        await act(() => keyboard.attach());
+        let captured = true;
+        await act(() => {
+            captured = keyboard.press('down');
+        });
+        // The first press only shows a keyboard is in use; the list hears the next.
+        expect(captured).toBe(false);
+        expect(ringed()).toBeNull();
         expect(row(first)).toBeSelected();
         expect(keyboard.capturing).toBe(true);
         await act(() => keyboard.detach());
@@ -135,13 +164,13 @@ async function show(initialSection: SectionId = first) {
 
     it('SET-NAV-06: a hidden list captures nothing', async () => {
         mockFocused = false;
-        keyboard = fakeHardwareKeyboard({ attached: true });
+        keyboard = fakeHardwareKeyboard({ inUse: true });
         await show();
         expect(keyboard.capturing).toBe(false);
     });
 
     it('SET-NAV-06: a focused text field keeps its keys; nothing moves or opens', async () => {
-        keyboard = fakeHardwareKeyboard({ attached: true });
+        keyboard = fakeHardwareKeyboard({ inUse: true });
         await show();
         const field = jest.spyOn(TextInput.State, 'currentlyFocusedInput').mockReturnValue({} as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
         try {
@@ -157,7 +186,7 @@ async function show(initialSection: SectionId = first) {
     });
 
     it('SET-NAV-06: the list comes back on the section that was current', async () => {
-        keyboard = fakeHardwareKeyboard({ attached: true });
+        keyboard = fakeHardwareKeyboard({ inUse: true });
         await show();
         await act(() => keyboard.press('end'));
         await screen.unmount();

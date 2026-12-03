@@ -24,7 +24,7 @@ const SCENES: readonly KeyboardScene[] = ['focus', 'current', 'composer'];
 /** Holds the fake keyboard attached while the scene shows (the screens hear it arrive); `keys` are pressed once they listen. */
 function useFakeKeyboard(keys: Parameters<ReturnType<typeof fakeHardwareKeyboard>['press']>[0][]) {
     useEffect(() => {
-        const keyboard = fakeHardwareKeyboard({ attached: true });
+        const keyboard = fakeHardwareKeyboard({ inUse: true });
         const presses = setTimeout(() => keys.forEach((key) => keyboard.press(key)), 100);
         return () => {
             clearTimeout(presses);
