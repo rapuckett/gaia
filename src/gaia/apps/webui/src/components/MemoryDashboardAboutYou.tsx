@@ -23,9 +23,6 @@ import {
 export { dueLabel, FORGOTTEN_QUOTE_CHARS, MEMORY_SOURCE_KEYS, oneLineQuote, sourceKey, type AboutYouItem } from '../utils/memoryFormat.core';
 
 interface Props {
-    /** Whose memory this is; the limits below name it. */
-    agent: memoryApi.MemoryAgent;
-    supports: memoryApi.MemoryStoreSupports;
     memoryEnabled: boolean;
     /** Bumped by the parent whenever another tab changes memory. */
     reloadKey: number;
@@ -34,9 +31,8 @@ interface Props {
     showToast: (text: string, type?: 'success' | 'error' | 'info') => void;
 }
 
-export function MemoryDashboardAboutYou({ agent, supports, memoryEnabled, reloadKey, onChanged, onOpenAdvanced, showToast }: Props) {
+export function MemoryDashboardAboutYou({ memoryEnabled, reloadKey, onChanged, onOpenAdvanced, showToast }: Props) {
     const t = useT();
-    const agentName = ref(agent === 'gaiacpp' ? 'setup.agent.gaiacpp' : 'setup.agent.gaiapy');
     const [items, setItems] = useState<AboutYouItem[] | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -114,7 +110,7 @@ export function MemoryDashboardAboutYou({ agent, supports, memoryEnabled, reload
 
     const saveEdit = useCallback(async (item: AboutYouItem) => {
         const content = draft.trim();
-        const dueChanged = supports.due_dates && item.category === 'reminder' && !!draftDue && draftDue !== dueInputValue(item.due_at);
+        const dueChanged = item.category === 'reminder' && !!draftDue && draftDue !== dueInputValue(item.due_at);
         if (!content || (content === item.content && !dueChanged)) { setEditingId(null); return; }
         setBusyId(item.id);
         try {
@@ -132,7 +128,7 @@ export function MemoryDashboardAboutYou({ agent, supports, memoryEnabled, reload
         } finally {
             setBusyId(null);
         }
-    }, [draft, draftDue, load, onChanged, showToast, supports.due_dates, t]);
+    }, [draft, draftDue, load, onChanged, showToast, t]);
 
     const forget = useCallback(async (item: AboutYouItem) => {
         setBusyId(item.id);
@@ -162,8 +158,7 @@ export function MemoryDashboardAboutYou({ agent, supports, memoryEnabled, reload
                 context: item.context ?? undefined,
                 entity: item.entity ?? undefined,
                 sensitive: item.sensitive,
-                // A store without due dates refuses one, even an empty one.
-                ...(supports.due_dates && item.due_at ? { due_at: item.due_at } : {}),
+                ...(item.due_at ? { due_at: item.due_at } : {}),
             });
             setForgotten(prev => prev.filter(f => f.id !== item.id));
             await load();
@@ -174,7 +169,7 @@ export function MemoryDashboardAboutYou({ agent, supports, memoryEnabled, reload
         } finally {
             setBusyId(null);
         }
-    }, [load, onChanged, showToast, supports.due_dates, t]);
+    }, [load, onChanged, showToast, t]);
 
     const add = useCallback(async () => {
         const content = newText.trim();
@@ -216,13 +211,6 @@ export function MemoryDashboardAboutYou({ agent, supports, memoryEnabled, reload
         <div className="mem-about">
             <h2 className="mem-about-title">{t('mem.about.title')}</h2>
             <p className="mem-about-intro">{t('mem.about.intro')}</p>
-            {(!supports.due_dates || !supports.sources) && (
-                <p className="mem-about-limits" role="note">
-                    {!supports.due_dates && <span>{t('mem.about.limit.dueDates', { name: agentName })}</span>}
-                    {!supports.due_dates && !supports.sources && ' '}
-                    {!supports.sources && <span>{t('mem.about.limit.sources', { name: agentName })}</span>}
-                </p>
-            )}
 
             <form
                 className="mem-about-add"
@@ -243,7 +231,7 @@ export function MemoryDashboardAboutYou({ agent, supports, memoryEnabled, reload
                 >
                     <option value="fact">{t.bare('mem.about.group.about')}</option>
                     <option value="preference">{t.bare('mem.about.kind.preference')}</option>
-                    {supports.due_dates && <option value="reminder">{t.bare('mem.about.kind.reminder')}</option>}
+                    <option value="reminder">{t.bare('mem.about.kind.reminder')}</option>
                     <option value="note">{t.bare('mem.about.kind.note')}</option>
                 </select>
                 {newCategory === 'reminder' && (
@@ -294,8 +282,8 @@ export function MemoryDashboardAboutYou({ agent, supports, memoryEnabled, reload
                         <ul className="mem-about-list">
                             {group.rows.map(item => {
                                 const hidden = item.sensitive && !revealed.has(item.id);
-                                const due = supports.due_dates && item.due_at ? dueLabel(item.due_at, new Date(), t) : null;
-                                const source = supports.sources && item.source ? sourceKey(item.source) : null;
+                                const due = item.due_at ? dueLabel(item.due_at, new Date(), t) : null;
+                                const source = item.source ? sourceKey(item.source) : null;
                                 const when = relativeDay(item.updated_at, t);
                                 const name = hidden ? ref('mem.about.sensitiveMemory') : item.content;
                                 return (
@@ -317,7 +305,7 @@ export function MemoryDashboardAboutYou({ agent, supports, memoryEnabled, reload
                                                         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); saveEdit(item); }
                                                     }}
                                                 />
-                                                {supports.due_dates && item.category === 'reminder' && (
+                                                {item.category === 'reminder' && (
                                                     <input
                                                         type="datetime-local"
                                                         className="mem-input mem-about-when"

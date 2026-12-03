@@ -43,7 +43,7 @@ function mount() {
             goals = goals.map((g) => (g.id === goalAction[1] ? { ...g, status } : g));
             return jsonResponse(goals.find((g) => g.id === goalAction[1]));
         }
-        if (url.pathname === '/api/memory/store') return jsonResponse({ agent: 'gaiapy', other_available: false, supports: { due_dates: true, sources: true, sensitive_toggle: true, recategorize: true, goals: true, profile: true, advanced: true } });
+        if (url.pathname === '/api/memory/store') return jsonResponse({ agent: 'gaiapy', supports: { goals: true } });
         if (url.pathname === '/api/memory/settings') return jsonResponse({ memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false });
         if (url.pathname === '/api/goals') return jsonResponse({ goals, total: goals.length });
         if (call.method === 'POST' && url.pathname === '/api/memory/consolidate') return jsonResponse({ status: 'ok', consolidated: 3, extracted_items: 12 });

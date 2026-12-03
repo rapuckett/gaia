@@ -151,11 +151,6 @@
         "title": "Model"
       },
       "provider": {
-        "enum": [
-          "local",
-          "fireworks",
-          "amd"
-        ],
         "title": "Provider",
         "type": "string"
       },
@@ -254,6 +249,52 @@
       "how"
     ],
     "title": "ActiveSkill",
+    "type": "object"
+  },
+  "AddProviderRequest": {
+    "description": "An OpenAI-compatible provider to add: its name, API address and key.",
+    "properties": {
+      "api_key": {
+        "title": "Api Key",
+        "type": "string"
+      },
+      "auth_header_name": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Auth Header Name"
+      },
+      "auth_header_prefix": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Auth Header Prefix"
+      },
+      "base_url": {
+        "title": "Base Url",
+        "type": "string"
+      },
+      "name": {
+        "title": "Name",
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "base_url",
+      "api_key"
+    ],
+    "title": "AddProviderRequest",
     "type": "object"
   },
   "AdminClearRequest": {
@@ -11707,11 +11748,6 @@
         "title": "Model"
       },
       "provider": {
-        "enum": [
-          "local",
-          "fireworks",
-          "amd"
-        ],
         "title": "Provider",
         "type": "string"
       },
@@ -11781,6 +11817,17 @@
         ],
         "title": "Blocked Reason"
       },
+      "custom": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Custom"
+      },
       "env_var": {
         "anyOf": [
           {
@@ -11804,11 +11851,6 @@
         "title": "Error"
       },
       "id": {
-        "enum": [
-          "local",
-          "fireworks",
-          "amd"
-        ],
         "title": "Id",
         "type": "string"
       },
@@ -12341,11 +12383,6 @@
         "type": "array"
       },
       "provider": {
-        "enum": [
-          "local",
-          "fireworks",
-          "amd"
-        ],
         "title": "Provider",
         "type": "string"
       }
@@ -12778,6 +12815,17 @@
         ],
         "title": "Blocked Reason"
       },
+      "custom": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Custom"
+      },
       "env_var": {
         "anyOf": [
           {
@@ -12801,11 +12849,6 @@
         "title": "Error"
       },
       "id": {
-        "enum": [
-          "local",
-          "fireworks",
-          "amd"
-        ],
         "title": "Id",
         "type": "string"
       },

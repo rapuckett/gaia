@@ -5,7 +5,7 @@ import { createFakeClient, type ProfileScript } from '@/api/fake';
 import type { GaiaClient, Goal, MemoryActivityDay, MemoryConversation, MemoryKnowledgeEntry, MemoryKnowledgeItem, MemoryStats, MemoryStore, MemoryToolStat, MemoryTurn, MemoryUpcomingItem, ProfileStreamEvent } from '@/api/client.types';
 import { GaiaApiError, GaiaError, GaiaNetworkError } from '@/api/errors';
 
-export type MemoryScene = 'on' | 'off' | 'loading' | 'failed' | 'actionFails' | 'statsEmpty' | 'statsNulls' | 'statsManyTools' | 'aboutEmpty' | 'aboutFailed' | 'aboutMany' | 'aboutShowMore' | 'goalsEmpty' | 'goalsRetry' | 'goalsFailed' | 'goalsStoreError' | 'goalsStoreDamaged' | 'knowledgeRich' | 'knowledgeEmpty' | 'knowledgeFailed' | 'knowledgeMany' | 'profileIdle' | 'profileScanning' | 'profileReview' | 'profileScanningFull' | 'profileReviewFull' | 'profileFailedFull' | 'profileSavedFull' | 'profileSaved' | 'profileInferring' | 'profileInferenceReview' | 'profileFailed' | 'profileOff' | 'discoveryOff' | 'profilePaired' | 'profileConsentRest' | 'profileConsentConfirm' | 'profileConsentRace' | 'storeNative' | 'storeOther' | 'storeUnknown' | 'storeFailed';
+export type MemoryScene = 'on' | 'off' | 'loading' | 'failed' | 'actionFails' | 'statsEmpty' | 'statsNulls' | 'statsManyTools' | 'aboutEmpty' | 'aboutFailed' | 'aboutMany' | 'aboutShowMore' | 'goalsEmpty' | 'goalsRetry' | 'goalsFailed' | 'goalsStoreError' | 'goalsStoreDamaged' | 'knowledgeRich' | 'knowledgeEmpty' | 'knowledgeFailed' | 'knowledgeMany' | 'profileIdle' | 'profileScanning' | 'profileReview' | 'profileScanningFull' | 'profileReviewFull' | 'profileFailedFull' | 'profileSavedFull' | 'profileSaved' | 'profileInferring' | 'profileInferenceReview' | 'profileFailed' | 'profileOff' | 'discoveryOff' | 'profilePaired' | 'profileConsentRest' | 'profileConsentConfirm' | 'profileConsentRace' | 'storeNative' | 'storeUnknown' | 'storeFailed';
 
 export const SAMPLE_MEMORY_STATS: MemoryStats = {
     knowledge: {
@@ -257,18 +257,14 @@ export const sceneIsPaired = (scene: MemoryScene): boolean => scene === 'profile
 export const sceneDefaultTab = (scene: MemoryScene): 'advanced' | undefined =>
     scene === 'loading' || scene === 'failed' || scene === 'actionFails' || scene === 'statsEmpty' || scene === 'statsNulls' || scene === 'statsManyTools' || scene === 'discoveryOff' ? 'advanced' : undefined;
 
-/** Fast and light's memory: no due dates, sources, goals, profile setup or Advanced tools. */
-const NATIVE_STORE: MemoryStore = {
-    agent: 'gaiacpp',
-    other_available: true,
-    supports: { due_dates: false, sources: false, sensitive_toggle: false, recategorize: false, goals: false, profile: false, advanced: false },
-};
+/** Fast and light as the agent: the same memory, without goals. */
+const NATIVE_STORE: MemoryStore = { agent: 'gaiacpp', supports: { goals: false } };
 
 /** A fake PC for the dev gallery route, one per state the screen has to show. */
 export function memoryScene(scene: MemoryScene): GaiaClient {
     const empty = scene === 'statsEmpty';
     const client = createFakeClient({
-        memoryStore: scene === 'storeNative' ? NATIVE_STORE : scene === 'storeOther' ? { ...NATIVE_STORE, agent: 'gaiapy', supports: { ...NATIVE_STORE.supports, due_dates: true, sources: true, goals: true, profile: true, advanced: true } } : undefined,
+        memoryStore: scene === 'storeNative' ? NATIVE_STORE : undefined,
         memoryStoreError: scene === 'storeUnknown' ? new GaiaError('mem.store.unknown') : scene === 'storeFailed' ? new GaiaApiError(503, 'The backend is not running') : undefined,
         profileStreams: PROFILE_SCRIPTS[scene] ?? { discovery: DISCOVERY_DONE, inference: INSIGHTS_DONE },
         memorySettings: { memory_enabled: scene !== 'off' && scene !== 'profileOff', mcp_memory_enabled: false, system_discovery_consent: scene !== 'discoveryOff' && scene !== 'profileConsentRest' && scene !== 'profileConsentConfirm' },
