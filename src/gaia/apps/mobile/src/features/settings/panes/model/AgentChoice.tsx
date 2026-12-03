@@ -16,7 +16,7 @@ import { useAgentDownload, useAgentPrograms, useAgentProgramsRefused, useSetFlag
 import { AgentDownloadRow } from '@/features/setup/steps/AgentDownloadRow';
 import { useT } from '@/i18n/useT';
 import type { MessageKey } from '@webui/i18n/registry';
-import { Badge, Button, Card, Disclosure, Ltr, Pressable, Row, Spinner, Stack, Surface, Text } from '@/ui';
+import { Badge, Button, Card, Disclosure, Pressable, Row, Spinner, Stack, Surface, Text } from '@/ui';
 import { Download } from '@/ui/icons';
 
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
@@ -75,7 +75,7 @@ function AgentRow({ option, program, selected, pickable, dimmed, hint, showNotDo
                     disabled={!pickable}
                     dimmed={dimmed}
                     accessibilityRole="radio"
-                    accessibilityLabel={`${programName(option.id)} ${t(option.label)}`}
+                    accessibilityLabel={`${t(option.label)} ${programName(option.id)}`}
                     accessibilityHint={hint}
                     aria-checked={selected}
                     testID={`agent-choice-${option.id}`}
@@ -84,9 +84,9 @@ function AgentRow({ option, program, selected, pickable, dimmed, hint, showNotDo
                         <Text tone={selected ? 'accent' : 'muted'}>{selected ? '\u25CF' : '\u25CB'}</Text>
                         <Stack gap="xs" flex={1}>
                             <Row gap="sm" wrap align="center">
-                                <Text role="ui" weight="semibold" tone={off ? 'muted' : undefined}>{programName(option.id)}</Text>
-                                <Text role="ui" tone={off ? 'muted' : 'secondary'}>{t(option.label)}</Text>
-                                {size != null ? <Ltr>{formatBytes(size)}</Ltr> : null}
+                                <Text role="ui" weight="semibold" tone={off ? 'muted' : undefined}>{t(option.label)}</Text>
+                                <Text role="caption" mono tone="muted">{programName(option.id)}</Text>
+                                {size != null ? <Text role="caption" tone="muted">{isolate(formatBytes(size), 'ltr')}</Text> : null}
                             </Row>
                             <Row gap="sm" wrap>
                                 <Badge tone="accent" label={t.bare(option.tag)} accessibilityLabel={t(option.tag)} />

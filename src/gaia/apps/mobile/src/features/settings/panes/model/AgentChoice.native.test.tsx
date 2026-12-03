@@ -118,4 +118,14 @@ describeNative('AgentChoice in Settings', () => {
         expect(screen.getByTestId('agent-choice-download')).toBeTruthy();
         expect(screen.queryByTestId('agent-download-row')).toBeNull();
     });
+
+    it('a row reads the plain name before the id, in its text and for a screen reader', async () => {
+        await mount({ agentPrograms: listing({ installed: true, can_download: false }) });
+        const row = await screen.findByTestId('agent-choice-gaiapy');
+        const label = (row.props as { accessibilityLabel: string }).accessibilityLabel;
+        expect(label.indexOf('Full-featured')).toBeGreaterThanOrEqual(0);
+        expect(label.indexOf('Full-featured')).toBeLessThan(label.indexOf('gaiapy'));
+        const text = JSON.stringify(row.children ?? row);
+        expect(text.indexOf('Full-featured')).toBeLessThan(text.indexOf('gaiapy'));
+    });
 });
