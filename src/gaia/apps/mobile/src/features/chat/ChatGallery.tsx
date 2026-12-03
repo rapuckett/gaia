@@ -31,15 +31,19 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `agent-native-failed` (CV-69): a reply Fast and light itself failed on, with the way to Full-featured under it (`#tap=native-failed-use-python` switches); `-model` is a model failure, which gets no suggestion.
  * `empty`, `empty-retired` (CV-70): a chat with no messages, and one a retired agent made.
  * `queue-stop` (CMP-15): the same queue; `#tap=composer-stop` ends the turn and the queued texts return to the box.
- * `pinned-notices`, `pinned-notices-keyboard` (DP7 PRM-01): the lighter-mode notice, the resource strip and the live-stats hint all eligible with an approval card waiting; the second shows the keyboard up, which hides the pinned area.
+ * `code-card`, `code-card-keyboard`, `diff-card`, `code-card-short` (DP7 PRM-02/07/10): a 12-line script with a hidden character, the same above the keyboard, a long edit, the script on a screen too short for its details, which move to a sheet (`#tap=perm-show-details`), and `code-card-tiny`, too short even for that, where the buttons go compact. The pinned notices and strip are eligible and hide while the card waits.
+ * `pinned-notices`, `pinned-notices-keyboard` (DP7 PRM-01): the lighter-mode notice, the resource strip and the live-stats hint all eligible with an approval card waiting, which hides them so the card gets the room; the second shows the keyboard up, which hides them too.
  * `?queued=<model id>`: the chip shows a model switch waiting for the turn to end ("name → id").
  * `?model=none`: the PC reports no model, so the chip shows its fallback name. Otherwise it shows Gemma 4 E4B, running on the PC.
  */
-export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard'] as const;
+export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'diff-card'] as const;
 export type ChatGalleryState = (typeof CHAT_STATES)[number];
 
 /** The web has no soft keyboard, so its scene shrinks the screen by a typical iPhone keyboard (844 - 336 pt). */
 const KEYBOARD_VIEWPORT = 508;
+/** Too short for the code card's details beside its answers, as at the largest text sizes or in landscape; tiny is too short even for its Show details row. */
+const SHORT_VIEWPORT = 630;
+const TINY_VIEWPORT = 560;
 
 const SESSION = {
     id: 'dev',
@@ -120,6 +124,33 @@ const ROOM_PERMISSION = {
     args: { command: 'git status --short' },
     timeout_seconds: 600,
 } as StreamEvent;
+const CODE_PERMISSION = {
+    type: 'permission_request',
+    confirm_id: 'p3',
+    tool: 'run_python',
+    args: { code: [...Array.from({ length: 11 }, (_, i) => `print("cleanup step ${String(i + 1).padStart(2, '0')}")`), 'print("pay\u200bpal.com login")'].join('\n') },
+    timeout_seconds: 600,
+} as StreamEvent;
+const DIFF_PERMISSION = {
+    type: 'permission_request',
+    confirm_id: 'p4',
+    tool: 'edit_file',
+    tool_label: 'editing file',
+    args: {
+        file_path: '/Users/Shared/gaia-demo/home/Projects/demo-app/edit-me.txt',
+        old_content: Array.from({ length: 12 }, (_, i) => `alpha ${String(i + 1).padStart(2, '0')}`).join('\n'),
+        new_content: Array.from({ length: 12 }, (_, i) => `beta ${String(i + 1).padStart(2, '0')} edited`).join('\n'),
+    },
+    always_scope: 'edit_file on edit-me.txt',
+    timeout_seconds: 600,
+} as StreamEvent;
+const CARD_PERMISSIONS: Partial<Record<ChatGalleryState, StreamEvent>> = {
+    'code-card': CODE_PERMISSION,
+    'code-card-keyboard': CODE_PERMISSION,
+    'code-card-short': CODE_PERMISSION,
+    'code-card-tiny': CODE_PERMISSION,
+    'diff-card': DIFF_PERMISSION,
+};
 const MANY_MESSAGES = FIXTURES.many.messages;
 const FAST_SETTINGS = {
     custom_model: null, model_status: null, dynamic_tools: false, dynamic_tools_locked: false,
@@ -149,10 +180,10 @@ const STATUS: StreamEvent = { type: 'status', phase: 'reading', message: 'Readin
 
 function seedScene(state: ChatGalleryState) {
     if (state === 'env-offline') return;
-    if (state.startsWith('pinned-')) {
+    if (state.startsWith('pinned-') || CARD_PERMISSIONS[state]) {
         useAppearance.setState({ showResources: true });
         useResourceChoices.setState(sceneChoices(RESOURCE_SCENES.hint!));
-        writeTurn('dev', { ...IDLE_TURN, status: 'streaming', pendingPermission: PERMISSION as typeof IDLE_TURN.pendingPermission });
+        writeTurn('dev', { ...IDLE_TURN, status: 'streaming', pendingPermission: (CARD_PERMISSIONS[state] ?? PERMISSION) as typeof IDLE_TURN.pendingPermission });
     } else if (state.startsWith('permission-')) {
         writeTurn('dev', {
             ...IDLE_TURN,
@@ -182,7 +213,7 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
             localModel: model === 'none' ? undefined : LOCAL_MODEL,
             messages: { dev: state.startsWith('permission-') ? [...MANY_MESSAGES] : state === 'agent-recovery' ? [FIXTURES.short.messages[0]!, FAILED_REPLY] : state === 'agent-native-failed' ? [FIXTURES.short.messages[0]!, NATIVE_FAILED_REPLY] : state === 'agent-native-failed-model' ? [FIXTURES.short.messages[0]!, { ...NATIVE_FAILED_REPLY, failure: 'model_unavailable' }] : state.startsWith('empty') ? [] : [FIXTURES.short.messages[0]!] },
             ...(state.startsWith('agent-') ? { settings: FAST_SETTINGS, agentPrograms: FAST_PROGRAMS, ...(state === 'agent-recovery' ? { start: FAST_START } : { start: { ...FAST_START, agent_problem: undefined } }) } : {}),
-            ...(state.startsWith('pinned-')
+            ...(state.startsWith('pinned-') || CARD_PERMISSIONS[state]
                 ? { harness: harnessIn('balanced', { notice: true }), resources: RESOURCE_SCENES.hint!.usage }
                 : {}),
             environments: state === 'env-offline' ? { dev: { session_id: 'dev', folders: [], removed: [], internet: false, enforced: true, internet_enforced: true } } : undefined,
@@ -250,8 +281,8 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
             <GaiaClientProvider client={client}>
                 <UIProvider>
                     <ScreenBannerProvider banner={null}>
-                      <KeyboardUpOverride.Provider value={state === 'pinned-notices-keyboard' ? true : state === 'pinned-notices' ? false : null}>
-                        <View style={state === 'pinned-notices-keyboard' && Platform.OS === 'web' ? { height: KEYBOARD_VIEWPORT } : { flex: 1 }}>
+                      <KeyboardUpOverride.Provider value={state.endsWith('-keyboard') ? true : state === 'pinned-notices' || CARD_PERMISSIONS[state] ? false : null}>
+                        <View style={state.endsWith('-keyboard') && Platform.OS === 'web' ? { height: KEYBOARD_VIEWPORT } : state === 'code-card-short' && Platform.OS === 'web' ? { height: SHORT_VIEWPORT } : state === 'code-card-tiny' && Platform.OS === 'web' ? { height: TINY_VIEWPORT } : { flex: 1 }}>
                         <ChatScreen sessionId="dev" initialQueuedModel={queued ? { model: queued, name: queued.slice(queued.lastIndexOf('/') + 1), mode: /^(fireworks|amd)\.|^accounts\//.test(queued) ? 'cloud' : 'local' } : undefined} />
                         </View>
                       </KeyboardUpOverride.Provider>

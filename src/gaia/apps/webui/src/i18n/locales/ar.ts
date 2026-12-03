@@ -5588,6 +5588,7 @@ const messages: Messages = {
     'mobileApp.server.confirm.body': 'ستُرسَل المحادثات والمستندات إلى هذا الخادم بدلًا من خادم النماذج الخاص بـ GAIA. ويُدرج الكمبيوتر هذا التبديل ضمن التغييرات من هذا الهاتف.',
     'mobileApp.server.confirm.cancel': 'إلغاء',
     'mobileApp.settings.permissionsWarning': 'يتيح الوصول الكامل لـ GAIA تغيير الملفات أو حذفها وتشغيل الأوامر على الكمبيوتر الذي يشغّله دون سؤالك أولًا، في كل محادثة جديدة، حتى توقفه. قد يُحدث خطأ أو تعليمات ضارة في مستند يقرأه ضررًا حقيقيًا.',
+    'mobileApp.permission.showDetails': 'عرض التفاصيل',
     'mobileApp.permissions.kind.run_shell_command': 'تشغيل الأوامر',
     'mobileApp.permissions.kind.write_file': 'كتابة الملفات',
     'mobileApp.permissions.kind.edit_file': 'تعديل الملفات',

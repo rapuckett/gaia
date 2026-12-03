@@ -5649,6 +5649,7 @@ const messages: Messages = {
     'mobileApp.server.confirm.body': 'Los chats y los documentos irán a este servidor en lugar del servidor de modelos propio de GAIA. La PC muestra el cambio entre los cambios de este celular.',
     'mobileApp.server.confirm.cancel': 'Cancelar',
     'mobileApp.settings.permissionsWarning': 'El acceso total permite que GAIA cambie o elimine archivos y ejecute comandos en tu PC sin preguntarte antes, en cada chat nuevo, hasta que lo desactives. Un error o una instrucción mala en un documento que lee puede causar daños reales.',
+    'mobileApp.permission.showDetails': 'Mostrar detalles',
     'mobileApp.permissions.kind.run_shell_command': 'Ejecutar comandos',
     'mobileApp.permissions.kind.write_file': 'Escribir archivos',
     'mobileApp.permissions.kind.edit_file': 'Editar archivos',

@@ -131,26 +131,31 @@ describeNative('the pinned area above the chat', () => {
         expect(StyleSheet.flatten(row!.props.style)).toMatchObject({ flexDirection: 'row' });
     });
 
-    it('shows a waiting approval card with the strip and both notices present', async () => {
+    it('hides the strip and the notices while an approval card waits, and the card is not held to the first cap', async () => {
         writeTurn('chat-1', { ...IDLE_TURN, status: 'streaming', pendingPermission: PERMISSION as typeof IDLE_TURN.pendingPermission });
         const client = clientWith(true);
         client.attachToRun = () => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise<IteratorResult<StreamEvent>>(() => undefined) }) });
         await render(<ChatScreen sessionId="chat-1" />, { wrapper: wrapperFor(client) });
         expect(await screen.findByTestId('perm-card')).toBeTruthy();
-        expect(await screen.findByTestId('harness-notice')).toBeTruthy();
-        expect(screen.getByTestId('resources-close')).toBeTruthy();
-        // The composer is rendered whole, and what sits above it is capped so it can't push the composer off.
+        expect(StyleSheet.flatten(screen.getByTestId('pinned-area', { includeHiddenElements: true }).props.style)).toMatchObject({ display: 'none' });
+        expect(screen.queryByTestId('harness-notice')).toBeNull();
+        expect(screen.queryByTestId('resources-close')).toBeNull();
+        // The composer is rendered whole.
         expect(screen.getByTestId('composer-input')).toBeTruthy();
         expect(screen.getByTestId('composer-controls')).toBeTruthy();
         const windowHeight = Dimensions.get('window').height;
         const cap = (id: string) => (StyleSheet.flatten(screen.getByTestId(id).props.style) as { maxHeight: number }).maxHeight;
-        // Only the card's body scrolls, inside the cap; the answers sit below it, outside the scroll region.
+        // Before anything is measured the card starts at the first cap; once the transcript is, it may take the transcript's room.
         expect(cap('perm-details-scroll')).toBeLessThanOrEqual(Math.round(windowHeight * APPROVAL_MAX_FRACTION));
+        await fireEvent(screen.getByTestId('chat-transcript-area'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: windowHeight } } });
+        expect(cap('perm-details-scroll')).toBeGreaterThan(Math.round(windowHeight * APPROVAL_MAX_FRACTION));
+        // Only the card's details scroll; the answers sit below them, outside the scroll region.
         let up = screen.getByTestId('perm-allow').parent;
         while (up && up.props.testID !== 'perm-details-scroll') up = up.parent;
         expect(up).toBeNull();
-        expect(screen.getByTestId('perm-details-scroll-scroll')).toBeTruthy();
-        expect(cap('pinned-area')).toBe(Math.round(windowHeight * PINNED_MAX_FRACTION));
+
         await act(async () => writeTurn('chat-1', null));
+        expect(StyleSheet.flatten(screen.getByTestId('pinned-area').props.style)).toMatchObject({ display: 'flex' });
+        expect(await screen.findByTestId('harness-notice')).toBeTruthy();
     });
 });

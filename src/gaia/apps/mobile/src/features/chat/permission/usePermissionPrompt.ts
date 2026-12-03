@@ -24,6 +24,14 @@ export interface PermissionPromptState {
     onExpired(): void;
 }
 
+/** Whether a tool approval card is waiting in this chat: what usePermissionPrompt shows, without its answer wiring. */
+export function useApprovalWaiting(sessionId: string): boolean {
+    return useChatStreamStore((state) => {
+        const event = state.turns[sessionId]?.pendingPermission;
+        return !!event && !(event.confirm_id && state.resolved[sessionId]?.[event.confirm_id]);
+    });
+}
+
 /** The tool approval the chat's turn waits on, or null. Feeds the permission card's props. */
 export function usePermissionPrompt(sessionId: string): PermissionPromptState | null {
     const t = useT();

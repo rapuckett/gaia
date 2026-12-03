@@ -6,6 +6,7 @@ import { useWindowDimensions } from 'react-native';
 import { HarnessNotice, useLighterNoticeShown } from '@/features/banners/HarnessNotice';
 import { Stack, VScrollFade, useTheme } from '@/ui';
 
+import { useApprovalWaiting } from '../permission/usePermissionPrompt';
 import { useResourceChoices } from './resourceChoices';
 import { ResourceStripSlot } from './ResourceStripSlot';
 import { useKeyboardUp } from './useKeyboardUp';
@@ -15,11 +16,13 @@ export const PINNED_MAX_FRACTION = 0.25;
 
 /**
  * What sits above the transcript: the resource strip, then at most one notice. The lighter-mode notice goes first;
- * the live-stats hint waits until it is answered. Everything hides while the keyboard is up.
+ * the live-stats hint waits until it is answered. Everything hides while the keyboard is up, and while an approval card
+ * waits, so the card gets the room.
  */
 export function PinnedArea({ sessionId }: { sessionId: string }) {
     const { space } = useTheme();
     const keyboardUp = useKeyboardUp();
+    const approvalWaiting = useApprovalWaiting(sessionId);
     const { height } = useWindowDimensions();
     const lighter = useLighterNoticeShown();
     // A stat the person just closed answers to its own Undo first.
@@ -28,7 +31,7 @@ export function PinnedArea({ sessionId }: { sessionId: string }) {
         <VScrollFade
             maxHeight={Math.round(height * PINNED_MAX_FRACTION)}
             // Hidden, not unmounted, so an open chooser or tip keeps its state; the gap keeps the first bubble clear.
-            style={{ display: keyboardUp ? 'none' : 'flex', marginBottom: space.sm }}
+            style={{ display: keyboardUp || approvalWaiting ? 'none' : 'flex', marginBottom: space.sm }}
             keyboardShouldPersistTaps="handled"
             testID="pinned-area"
         >

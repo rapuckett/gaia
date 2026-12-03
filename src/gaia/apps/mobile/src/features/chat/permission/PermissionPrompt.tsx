@@ -49,8 +49,8 @@ import { CHANGE_PREVIEW_LINES, fileChange, fileText, fileUnseen } from '@webui/u
 import { automationArgsPhrase } from '@webui/utils/automationSchedule.core';
 import { useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
-import { Button, Disclosure, HScroll, Icon, Notice, Pressable, Row, ScrollBox, Stack, Surface, Text, useTheme, VScrollFade } from '@/ui';
-import { ShieldQuestion } from '@/ui/icons';
+import { Button, Disclosure, HScroll, Icon, Notice, Pressable, Row, ScrollBox, Sheet, Stack, Surface, Text, useTheme, VScrollFade, type ButtonProps } from '@/ui';
+import { ChevronRight, ShieldQuestion } from '@/ui/icons';
 
 import { useKeyboardUp } from '../header/useKeyboardUp';
 import { useApprovalArm } from './useApprovalArm';
@@ -70,8 +70,10 @@ export interface PermissionPromptProps {
     onExpired?(): void;
     /** Set to the card's restart of its arm wait, for a parent whose layout can move the card (the chat's footer). */
     rearmRef?: { current: (() => void) | null };
-    /** The card's tallest size, for the chat footer: the heading and answers stay fixed and the body scrolls inside. Unset, the card sizes itself. */
+    /** The card's tallest size, for the chat footer: the heading and answers stay fixed and only the details scroll. Unset, the card sizes itself. */
     maxHeight?: number;
+    /** Points of maxHeight the card leaves free when its details still get MIN_BODY_HEIGHT without them (the transcript's waiting row). */
+    keepClear?: number;
 }
 
 // TalkBack's double tap arrives as this action (ACTION_CLICK), not as a press, so it is never held back by the arm wait.
@@ -82,7 +84,10 @@ const SIDE_BY_SIDE_MIN_WIDTH = 600;
 
 // The body scrolls inside this share of the window, so Allow, Deny and the composer stay on screen.
 const BODY_HEIGHT_SHARE = 0.35;
-const MIN_BODY_HEIGHT = 96;
+/** About three lines of code: with less room the details move to a sheet. */
+export const MIN_BODY_HEIGHT = 96;
+
+const ANSWER_IDS: Record<PermissionChoice, string> = { once: 'perm-allow', always: 'perm-always', deny: 'perm-deny' };
 
 const mark = (text: string): string => isolate(text, 'ltr');
 // Code first, then isolate: the isolate's own marks would otherwise show as codes.
@@ -133,13 +138,13 @@ function Collapsible({ text, limit = PROMPT_CODE_PREVIEW_LINES, whole, testID }:
     );
 }
 
-/** The lines an edit changes, or the text a write saves, as they will land. */
-function ChangePreview({ args }: { args: Record<string, unknown> }) {
+/** The lines an edit changes, or the text a write saves, as they will land; `whole` shows every line. */
+function ChangePreview({ args, whole }: { args: Record<string, unknown>; whole?: boolean }) {
     const t = useT();
     const [expanded, setExpanded] = useState(false);
     const change = fileChange(args);
     if (!change) return null;
-    const long = change.kind === 'edit' && change.lines.length > CHANGE_PREVIEW_LINES;
+    const long = !whole && change.kind === 'edit' && change.lines.length > CHANGE_PREVIEW_LINES;
     const lines = change.kind === 'edit' ? (long && !expanded ? change.lines.slice(0, CHANGE_PREVIEW_LINES) : change.lines) : [];
     const more = t('prompt.showAllLines', { n: change.kind === 'edit' ? change.lines.length : 0 });
     return (
@@ -161,7 +166,7 @@ function ChangePreview({ args }: { args: Record<string, unknown> }) {
                     ) : null}
                 </Stack>
             ) : change.text ? (
-                <Collapsible text={fileText(change.text, true)} limit={CHANGE_PREVIEW_LINES} />
+                <Collapsible text={fileText(change.text, true)} limit={CHANGE_PREVIEW_LINES} whole={whole} />
             ) : (
                 <Text role="caption" tone="secondary">
                     {t('prompt.emptyFile')}
@@ -386,8 +391,8 @@ function CallWarnings({ warnings }: { warnings: CallWarning[] }) {
     );
 }
 
-/** What the call does, in the order the web card shows it. */
-function CallDetails({ facts, question }: { facts: CallFacts; question: string }) {
+/** What the call does, in the order the web card shows it; `whole` shows every line of code and change, for the details sheet. */
+function CallDetails({ facts, question, whole }: { facts: CallFacts; question: string; whole?: boolean }) {
     const t = useT();
     const { tool, args, detail, riskNote, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, shownDetail, command, decoded, reading, mail, summary } = facts;
     const [showArgs, setShowArgs] = useState(false);
@@ -408,7 +413,7 @@ function CallDetails({ facts, question }: { facts: CallFacts; question: string }
                 </View>
             ) : null}
             {folder ? inFolder(folder) : null}
-            {code ? <Collapsible text={visibleText(code, true)} /> : null}
+            {code ? <Collapsible text={visibleText(code, true)} whole={whole} /> : null}
             {script?.text != null && !script.text.trim() ? (
                 <Text role="caption" tone="secondary" testID="perm-script-empty">
                     {t('prompt.scriptEmpty')}
@@ -449,7 +454,7 @@ function CallDetails({ facts, question }: { facts: CallFacts; question: string }
                     {question}
                 </Text>
             ) : null}
-            <ChangePreview args={args} />
+            <ChangePreview args={args} whole={whole} />
             {hasArgs && !exactText ? (
                 <Disclosure
                     title={t(fileChange(args) ? 'prompt.technicalDetails' : 'prompt.details')}
@@ -481,13 +486,18 @@ export function PermissionPrompt({
     onExpired,
     rearmRef,
     maxHeight,
+    keepClear = 0,
 }: PermissionPromptProps) {
     const t = useT();
     const { width, height } = useWindowDimensions();
     const { space, colors } = useTheme();
-    const [fixedH, setFixedH] = useState({ head: 0, answers: 0 });
+    // `answers` is the full-size answers' height, kept while they're compact.
+    const [fixedH, setFixedH] = useState({ head: 0, answers: 0, error: 0, row: 0 });
+    const [answersWidth, setAnswersWidth] = useState(0);
+    const [natural, setNatural] = useState<Partial<Record<PermissionChoice, number>>>({});
     // While the person types a queued message, only the heading and its answers fit above the keyboard.
     const typing = useKeyboardUp();
+    const [sheetOpen, setSheetOpen] = useState(false);
     const reduced = useReducedMotion();
     const left = useCountdown(prompt.expiresAt, prompt.timeoutSeconds);
     const arm = useApprovalArm({ keyboard: true });
@@ -562,36 +572,67 @@ export function PermissionPrompt({
         };
     };
 
-    const buttons = (
-        <>
-            <Button
-                label={allowLabel}
-                variant="primary"
-                full={!wide}
-                wrap
-                {...answerBy('once')}
-                testID="perm-allow"
-            />
-            {scope ? (
-                <Button
-                    label={t.compose((say) => say('prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : shortScope(scopeIn(say)) }))}
-                    // A lasting grant stays outlined even when suggested, as on the desktop: only the hint suggests it.
-                    variant="secondary"
-                    full={!wide}
-                    wrap
-                    {...answerBy('always')}
-                    testID="perm-always"
-                />
-            ) : null}
-            <Button label={t('prompt.deny')} variant="secondary" full={!wide} wrap {...answerBy('deny')} testID="perm-deny" />
-        </>
+    // Allow once, Always allow, Deny: the desktop's order.
+    const choices: PermissionChoice[] = scope ? ['once', 'always', 'deny'] : ['once', 'deny'];
+    const labels: Record<PermissionChoice, string> = {
+        once: allowLabel,
+        always: scope ? t.compose((say) => say('prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : shortScope(scopeIn(say)) })) : '',
+        deny: t('prompt.deny'),
+    };
+    const answerButton = (choice: PermissionChoice, look: Pick<ButtonProps, 'size' | 'full' | 'wrap' | 'shrink'>) => (
+        <Button
+            key={choice}
+            label={labels[choice]}
+            // A lasting grant stays outlined even when suggested, as on the desktop: only the hint suggests it.
+            variant={choice === 'once' ? 'primary' : 'secondary'}
+            {...look}
+            {...answerBy(choice)}
+            testID={ANSWER_IDS[choice]}
+        />
     );
 
-    const details = (
-        <View testID="perm-details-body">
+    // In the footer only the details scroll, between the fixed heading and answers. They get what's left of maxHeight,
+    // less keepClear when that still leaves MIN_BODY_HEIGHT; with less than that they move to a sheet. Sized by the
+    // full-size answers, so the compact ones below can't flip the choice back.
+    const errorRoom = error ? fixedH.error + space.md : 0;
+    const room = maxHeight === undefined ? Infinity : maxHeight - 2 * space.lg - 2 - 2 * space.md - fixedH.head - fixedH.answers - errorRoom;
+    const inSheet = room < MIN_BODY_HEIGHT;
+    const detailsMax = Math.max(MIN_BODY_HEIGHT, room - keepClear);
+    // Too short even for the Show details row: the buttons go compact too, so none is pushed off the screen.
+    const squeezed = !typing && inSheet && room < fixedH.row;
+    const compact = typing || squeezed;
+
+    // Above the keyboard the buttons share one row when their own widths fit the card, measured, never guessed from the labels.
+    const needed = choices.every((c) => natural[c] !== undefined)
+        ? choices.reduce((sum, c) => sum + (natural[c] ?? 0), 0) + space.sm * (choices.length - 1)
+        : null;
+    const oneRow = needed === null || answersWidth === 0 || needed <= answersWidth;
+    const compactButtons = oneRow ? (
+        <View style={{ flexDirection: 'row', gap: space.sm, overflow: 'hidden' }} testID="perm-answers-row">
+            {choices.map((choice) => (
+                <View
+                    key={choice}
+                    testID={`perm-fit-${choice}`}
+                    onLayout={(e) => {
+                        const w = Math.ceil(e.nativeEvent.layout.width);
+                        setNatural((n) => (n[choice] === w ? n : { ...n, [choice]: w }));
+                    }}
+                >
+                    {answerButton(choice, { size: 'sm', shrink: false })}
+                </View>
+            ))}
+        </View>
+    ) : (
+        <View style={{ gap: space.xs }} testID="perm-answers-stack">
+            {choices.map((choice) => answerButton(choice, { size: 'sm', full: true, wrap: true }))}
+        </View>
+    );
+
+    const details = (whole?: boolean) => (
+        <View testID={whole ? 'perm-details-sheet' : 'perm-details-body'}>
             <Stack gap="md">
-                {fullAccessPending ? <Notice tone="info" message={t('perm.fullPendingNote')} testID="perm-full-pending" /> : null}
-                <CallDetails facts={facts} question={question} />
+                {fullAccessPending ? <Notice tone="info" message={t('perm.fullPendingNote')} testID={whole ? undefined : 'perm-full-pending'} /> : null}
+                <CallDetails facts={facts} question={question} whole={whole} />
                 {suggestAlways && !expired ? (
                     <Text role="caption" tone="secondary">
                         {t.compose(
@@ -602,6 +643,7 @@ export function PermissionPrompt({
             </Stack>
         </View>
     );
+    // The warnings, then the buttons, then the timer: always at the card's foot, never inside what scrolls.
     const answers = expired ? (
         <Text role="label" tone="secondary" testID="perm-expired">
             {t('prompt.expired')}
@@ -609,12 +651,14 @@ export function PermissionPrompt({
     ) : (
         <Stack gap="sm">
             <CallWarnings warnings={facts.warnings} />
-            {wide ? (
+            {compact ? (
+                compactButtons
+            ) : wide ? (
                 <Row gap="sm" wrap>
-                    {buttons}
+                    {choices.map((choice) => answerButton(choice, { wrap: true }))}
                 </Row>
             ) : (
-                <Stack gap="sm">{buttons}</Stack>
+                <Stack gap="sm">{choices.map((choice) => answerButton(choice, { full: true, wrap: true }))}</Stack>
             )}
             {left !== null && !typing ? (
                 <Text role="caption" tone="muted" testID="perm-timer">
@@ -623,17 +667,12 @@ export function PermissionPrompt({
             ) : null}
         </Stack>
     );
-    // In the footer the card's own chrome stays put. The body scrolls above the answers when it gets at least
-    // MIN_BODY_HEIGHT; when it would get less, the answers scroll with it so none is ever cut.
-    const room = maxHeight === undefined ? Infinity : maxHeight - 2 * space.lg - 2 - 2 * space.md - fixedH.head - fixedH.answers;
-    const bodyFixed = maxHeight !== undefined && !typing && room >= MIN_BODY_HEIGHT;
-    const together = maxHeight !== undefined && !typing && !bodyFixed;
-    const togetherMax = (maxHeight ?? 0) - 2 * space.lg - 2 - space.md - fixedH.head;
-    const measuredAnswers = (
-        <View onLayout={(e) => setFixedH((f) => ({ ...f, answers: Math.round(e.nativeEvent.layout.height) }))} testID="perm-answers">
-            {answers}
-        </View>
-    );
+
+    // Buttons that move inside a card of the same size are a relayout too: their taps wait again.
+    const rearm = arm.rearm;
+    useEffect(() => {
+        rearm();
+    }, [rearm, typing, oneRow, inSheet, squeezed]);
 
     // Fade only, so the buttons sit where they land from the first frame. No entering under reduced motion: its single
     // frame can be dropped on Android (Reanimated 4.7.1), leaving the view at opacity 0. The footer is pinned to the
@@ -642,7 +681,7 @@ export function PermissionPrompt({
         <Animated.View entering={reduced ? undefined : FadeIn} exiting={FadeOut} onLayout={arm.rearm}>
             <Surface tone="card" radius="lg" padding="lg" border="accent" role="alertdialog" accessibilityLabel={heading} testID="perm-card">
                 <Stack gap="md">
-                    <View onLayout={(e) => setFixedH((f) => ({ ...f, head: Math.round(e.nativeEvent.layout.height) }))}>
+                    <View onLayout={(e) => setFixedH((f) => ({ ...f, head: Math.round(e.nativeEvent.layout.height) }))} testID="perm-head">
                         <Row gap="sm" align="start">
                             <Icon icon={ShieldQuestion} size="md" tone="accent" />
                             <Stack flex={1} gap="xs">
@@ -654,26 +693,58 @@ export function PermissionPrompt({
                     </View>
                     {typing ? null : maxHeight === undefined ? (
                         <ScrollBox maxHeight={bodyMax} hint testID="perm-details-scroll">
-                            {details}
+                            {details()}
                         </ScrollBox>
-                    ) : bodyFixed ? (
-                        <VScrollFade maxHeight={room} background={colors.bgCard} testID="perm-details-scroll">
-                            {details}
-                        </VScrollFade>
-                    ) : null}
-                    {together ? (
-                        <VScrollFade maxHeight={Math.max(togetherMax, MIN_BODY_HEIGHT)} background={colors.bgCard} testID="perm-details-scroll">
-                            <Stack gap="md">
-                                {details}
-                                {measuredAnswers}
-                            </Stack>
-                        </VScrollFade>
+                    ) : inSheet ? (
+                        <View onLayout={(e) => setFixedH((f) => ({ ...f, row: Math.round(e.nativeEvent.layout.height) }))}>
+                            <Pressable
+                                onPress={() => setSheetOpen(true)}
+                                accessibilityRole="button"
+                                accessibilityLabel={t('mobileApp.permission.showDetails')}
+                                aria-haspopup="dialog"
+                                testID="perm-show-details"
+                            >
+                                <Row gap="xs">
+                                    <Text role="label" tone="accent" weight="medium">
+                                        {t('mobileApp.permission.showDetails')}
+                                    </Text>
+                                    <Icon icon={ChevronRight} size="sm" tone="accent" />
+                                </Row>
+                            </Pressable>
+                        </View>
                     ) : (
-                        measuredAnswers
+                        <VScrollFade maxHeight={detailsMax} background={colors.bgCard} testID="perm-details-scroll">
+                            {details()}
+                        </VScrollFade>
                     )}
-                    {error ? <Notice tone="danger" message={error} detail={errorDetail ?? undefined} /> : null}
+                    <View
+                        onLayout={(e) => {
+                            const { width: w, height: h } = e.nativeEvent.layout;
+                            if (!compact) setFixedH((f) => (f.answers === Math.round(h) ? f : { ...f, answers: Math.round(h) }));
+                            setAnswersWidth(Math.floor(w));
+                        }}
+                        testID="perm-answers"
+                    >
+                        {answers}
+                    </View>
+                    {error ? (
+                        <View onLayout={(e) => setFixedH((f) => ({ ...f, error: Math.round(e.nativeEvent.layout.height) }))}>
+                            <Notice tone="danger" message={error} detail={errorDetail ?? undefined} />
+                        </View>
+                    ) : null}
                 </Stack>
             </Surface>
+            {inSheet && !typing ? (
+                <Sheet
+                    open={sheetOpen}
+                    onClose={() => setSheetOpen(false)}
+                    title={heading}
+                    scrollTestID="perm-details-sheet-scroll"
+                    footer={<Button label={t('sp.closeShort')} onPress={() => setSheetOpen(false)} testID="perm-details-sheet-close" />}
+                >
+                    {details(true)}
+                </Sheet>
+            ) : null}
         </Animated.View>
     );
 }
