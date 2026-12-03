@@ -5,7 +5,9 @@ import { enqueue } from '@webui/utils/messageQueue';
 
 import { GaiaNetworkError } from '@/api/errors';
 
-import { flushHeld, useComposerQueueStore } from './composerQueue';
+import type { GaiaClient } from '@/api/client.types';
+
+import { flushHeld, isReturning, restoreStopped, setReturning, useComposerQueueStore } from './composerQueue';
 
 const NEW_CHAT = '';
 const queue = (chat: string) => useComposerQueueStore.getState().byChat[chat] ?? [];
@@ -47,5 +49,55 @@ describe('flushHeld', () => {
         expect(failed.error).not.toMatch(/mobileApp\.|\{/);
         expect(failed.failure).toMatchObject({ messageKey: 'mobileApp.error.network', params: { url: 'http://pc:4200', reason: 'refused' } });
         expect(JSON.parse(JSON.stringify(failed)).failure.messageKey).toBe('mobileApp.error.network');
+    });
+});
+
+describe('restoreStopped', () => {
+    beforeEach(() => useComposerQueueStore.setState({ byChat: {}, drafts: {}, returning: [] }));
+
+    it('does not send a stopped chat\'s queue', async () => {
+        hold('chat-1', 'first');
+        setReturning('chat-1', true);
+        const send = jest.fn();
+        await flushHeld('chat-1', send);
+        expect(send).not.toHaveBeenCalled();
+        expect(queue('chat-1').map((m) => m.text)).toEqual(['first']);
+    });
+
+    it('returns the queued text to the end of the draft and ends the stop', async () => {
+        useComposerQueueStore.setState({ drafts: { 'chat-1': 'typed ' } });
+        hold('chat-1', 'first');
+        hold('chat-1', 'second');
+        setReturning('chat-1', true);
+        expect(await restoreStopped(null, 'chat-1')).toBe('done');
+        expect(useComposerQueueStore.getState().drafts['chat-1']).toBe('typed\n\nfirst\n\nsecond');
+        expect(queue('chat-1')).toEqual([]);
+        expect(isReturning('chat-1')).toBe(false);
+    });
+
+    it('keeps a message GAIA cannot confirm as Not sent and restores the rest', async () => {
+        hold('chat-1', 'read?');
+        hold('chat-1', 'later');
+        const [offered] = queue('chat-1');
+        useComposerQueueStore.setState((s) => ({ byChat: { 'chat-1': s.byChat['chat-1'].map((m) => (m.id === offered.id ? { ...m, state: 'delivered' as const } : m)) } }));
+        setReturning('chat-1', true);
+        const client = { getFollowUpOutcome: jest.fn().mockResolvedValue({ returned: [], taken: [] }) } as unknown as GaiaClient;
+        expect(await restoreStopped(client, 'chat-1')).toBe('done');
+        expect(useComposerQueueStore.getState().drafts['chat-1']).toBe('later');
+        expect(queue('chat-1').map((m) => [m.text, m.state, m.error])).toEqual([['read?', 'failed', { key: 'queue.errorUnconfirmed' }]]);
+    });
+
+    it('reports a draft that cannot be saved and keeps the queue unsent', async () => {
+        hold('chat-1', 'first');
+        setReturning('chat-1', true);
+        const real = useComposerQueueStore.setState;
+        const spy = jest.spyOn(useComposerQueueStore, 'setState').mockImplementation(() => {
+            throw new Error('full');
+        });
+        expect(await restoreStopped(null, 'chat-1')).toBe('failed');
+        spy.mockRestore();
+        expect(useComposerQueueStore.setState).toBe(real);
+        expect(queue('chat-1').map((m) => m.text)).toEqual(['first']);
+        expect(isReturning('chat-1')).toBe(true);
     });
 });

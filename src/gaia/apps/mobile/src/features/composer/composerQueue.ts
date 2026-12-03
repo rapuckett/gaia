@@ -57,9 +57,26 @@ interface QueueState {
     byChat: Readonly<Record<string, HeldMessage[]>>;
     /** What is typed in a chat's box; Stop appends the queued texts to it. */
     drafts: Readonly<Record<string, string>>;
+    /** Chats whose Stop is returning their queue to the box instead of sending it. */
+    returning?: readonly string[];
 }
 
-export const useComposerQueueStore = create<QueueState>(() => ({ byChat: {}, drafts: {} }));
+export const useComposerQueueStore = create<QueueState>(() => ({ byChat: {}, drafts: {}, returning: [] }));
+
+export const isReturning = (chat: string) => (useComposerQueueStore.getState().returning ?? []).includes(chat);
+
+/** Records that Stop is returning the chat's queue to the box; false when that could not be saved. */
+export function setReturning(chat: string, on: boolean): boolean {
+    try {
+        useComposerQueueStore.setState((state) => {
+            const rest = (state.returning ?? []).filter((id) => id !== chat);
+            return { returning: on ? [...rest, chat] : rest };
+        });
+        return true;
+    } catch {
+        return false;
+    }
+}
 
 function change(chat: string, edit: (items: HeldMessage[]) => HeldMessage[]): void {
     useComposerQueueStore.setState((state) => ({ byChat: { ...state.byChat, [chat]: edit(state.byChat[chat] ?? NONE) } }));
@@ -81,7 +98,7 @@ export async function flushHeld(sessionId: string, send: SendHeld): Promise<void
         change(NEW_CHAT, () => []);
         change(sessionId, (items) => [...items, ...early]);
     }
-    for (let next = nextToSend(itemsOf(sessionId)); next; next = nextToSend(itemsOf(sessionId))) {
+    for (let next = nextToSend(itemsOf(sessionId)); next && !isReturning(sessionId); next = nextToSend(itemsOf(sessionId))) {
         const { id, text } = next;
         change(sessionId, (items) => promote(items, id, 'queued', 'starting'));
         try {
@@ -118,6 +135,42 @@ export async function settleOffered(client: GaiaClient, sessionId: string): Prom
     }
 }
 
+const restoring = new Set<string>();
+
+/**
+ * After Stop, hands the chat's unsent messages back to its box once the reply is over.
+ * Waits while a send or an unsettled message is open; `failed` keeps the queue and sends nothing.
+ */
+export async function restoreStopped(client: GaiaClient | null, sessionId: string): Promise<'waiting' | 'done' | 'failed'> {
+    if (restoring.has(sessionId)) return 'waiting';
+    restoring.add(sessionId);
+    try {
+        if (itemsOf(sessionId).some((m) => m.state === 'sending' || m.state === 'starting')) return 'waiting';
+        if (needsOutcome(itemsOf(sessionId))) {
+            if (client) await settleOffered(client, sessionId);
+            if (needsOutcome(itemsOf(sessionId))) return 'waiting';
+        }
+        const texts = itemsOf(sessionId).filter((m) => m.state === 'queued').map((m) => m.text);
+        try {
+            if (texts.length) {
+                useComposerQueueStore.setState((state) => {
+                    const draft = [(state.drafts[sessionId] ?? '').trim(), ...texts].filter(Boolean).join('\n\n');
+                    return {
+                        drafts: { ...state.drafts, [sessionId]: draft },
+                        byChat: { ...state.byChat, [sessionId]: (state.byChat[sessionId] ?? NONE).filter((m) => m.state !== 'queued') },
+                    };
+                });
+            }
+        } catch {
+            return 'failed';
+        }
+        setReturning(sessionId, false);
+        return 'done';
+    } finally {
+        restoring.delete(sessionId);
+    }
+}
+
 /** Folds what the running reply says about messages offered to it into the chat's queue. */
 export function applyFollowUpEvent(sessionId: string, event: StreamEvent): void {
     if (event.type === 'followup_taken' && event.text) {
@@ -143,8 +196,12 @@ export interface ComposerQueue {
     /** The chat's box text. */
     draft: string;
     setDraft(next: string | ((prev: string) => string)): void;
-    /** Empties the chat's queue into the end of its box, joined by blank lines. */
-    giveBack(): void;
+    /** Stop is returning this chat's queue to its box, so nothing in it sends. */
+    returning: boolean;
+    /** Marks the Stop; false when that could not be saved. */
+    markStopped(): boolean;
+    /** Returns the unsent messages to the box once the reply is over. */
+    restore(): Promise<'waiting' | 'done' | 'failed'>;
     /** Removes and returns the items held before their chat existed. */
     takeHeld(): HeldMessage[];
     /** Puts in items that already failed to send. */
@@ -161,6 +218,7 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
     const key = sessionId ?? NEW_CHAT;
     const held = useComposerQueueStore((state) => state.byChat[key] ?? NONE);
     const draft = useComposerQueueStore((state) => state.drafts[key] ?? '');
+    const returning = useComposerQueueStore((state) => (state.returning ?? []).includes(key));
 
     const hold = useCallback((text: string) => change(key, (items) => enqueue(items, text, 'queued')), [key]);
 
@@ -208,12 +266,8 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
         [key],
     );
 
-    const giveBack = useCallback(() => {
-        const texts = itemsOf(key).map((m) => m.text);
-        if (texts.length === 0) return;
-        change(key, () => []);
-        setDraft((prev) => [prev.trim(), ...texts].filter(Boolean).join('\n\n'));
-    }, [key, setDraft]);
+    const markStopped = useCallback(() => setReturning(key, true), [key]);
+    const restore = useCallback(() => restoreStopped(client ?? null, key), [client, key]);
 
     const takeHeld = useCallback(() => {
         const items = itemsOf(NEW_CHAT);
@@ -221,7 +275,7 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
         return items;
     }, []);
 
-    return { held, hold, remove: dropItem, retry, steer, draft, setDraft, giveBack, takeHeld, queueHeld, deliver, flush };
+    return { held, hold, remove: dropItem, retry, steer, draft, setDraft, returning, markStopped, restore, takeHeld, queueHeld, deliver, flush };
 }
 
 /** Keeps the chat's queue in step with the running reply's follow-up events. */

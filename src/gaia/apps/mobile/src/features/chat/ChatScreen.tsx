@@ -63,7 +63,6 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
     const promptRearm = useRef<(() => void) | null>(null);
     const answer = useAnswerQuestion();
     const followUps = useFollowUpEvents(sessionId, stream.events);
-    const stopped = useRef(false);
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(null);
     const [panelOpen, setPanelOpen] = useState(false);
     const [voiceOpen, setVoiceOpen] = useState(false);
@@ -117,20 +116,21 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
     const steerable = stream.status === 'streaming' && !followUps.unavailable;
 
     // Messages typed while a reply runs go out one by one once it ends; after Stop they return to the box.
-    const sendable = nextToSend(queue.held) !== undefined || needsOutcome(queue.held);
-    const { flush, giveBack } = queue;
+    const sendable = !queue.returning && (nextToSend(queue.held) !== undefined || needsOutcome(queue.held));
+    const { flush, restore, returning } = queue;
     useEffect(() => {
         if (hold) return;
-        if (stopped.current) {
-            stopped.current = false;
-            giveBack();
+        if (returning) {
+            void restore().then((result) => {
+                if (result === 'failed') setActionError({ text: t('queue.restoreDraftFailed') });
+            });
             return;
         }
         if (sendable) void flush(sessionId);
-    }, [hold, sendable, flush, giveBack, sessionId]);
+    }, [hold, sendable, returning, queue.held, flush, restore, sessionId, t]);
 
     const stop = () => {
-        stopped.current = true;
+        if (!queue.markStopped()) setActionError({ text: t('queue.stopNotSaved') });
         stream.stop();
     };
 
@@ -234,7 +234,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                         replying={busy}
                         onRemove={queue.remove}
                         onRetry={queue.retry}
-                        onSteer={steerable ? queue.steer : undefined}
+                        onSteer={steerable && !queue.returning ? queue.steer : undefined}
                     />
                     <OfflineNotice sessionId={sessionId} live={busy} />
                     <ContextWarning usage={context.usage} />
