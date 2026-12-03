@@ -1,9 +1,10 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { Image, ScrollView, View, type ImageSourcePropType } from 'react-native';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { APP_NAME } from '@webui/utils/constants';
 import { hiddenAutomatedCount } from '@webui/utils/sessionGrouping';
@@ -49,12 +50,14 @@ import { useNow } from './useNow';
 import {
     buildChatSections,
     chatListState,
+    copyRowText,
     rowFailure,
     rowText,
     searchedSessions,
     statusTone,
     type ChatRow,
     type ChatSection,
+    type CopyNotice,
     type LiveRuns,
     type QueuedMessage,
     type RowErrorKind,
@@ -134,6 +137,17 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
 
     const [failure, setFailure] = useState<ChatListError | null>(null);
     const [picked, setPicked] = useState<RowSheet | null>(null);
+    const [copied, setCopied] = useState<CopyNotice | null>(null);
+    const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); }, []);
+    const copyRow = (kind: 'copyId' | 'copyTitle', row: ChatRow) => {
+        void copyRowText(kind, row, t, Clipboard.setStringAsync).then((notice) => {
+            setFailure(null);
+            setCopied(notice);
+            if (copiedTimer.current) clearTimeout(copiedTimer.current);
+            copiedTimer.current = setTimeout(() => setCopied(null), 2000);
+        });
+    };
     const [devSheet, setDevSheet] = useState(dev?.sheet);
     const devRow = devSheet ? sections.flatMap((s) => s.data).find((r) => r.id === devSheet.rowId) : undefined;
     const target = picked ?? (devSheet && devRow ? { row: devRow, mode: devSheet.mode } : null);
@@ -187,6 +201,11 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
             {alert ? (
                 <Stack paddingX="gutter" paddingY="xs">
                     <Notice tone="danger" {...rowFailure(alert.kind, alert.error, t)} />
+                </Stack>
+            ) : null}
+            {copied ? (
+                <Stack paddingX="gutter" paddingY="xs">
+                    <Notice tone={copied.tone} role={copied.tone === 'success' ? 'status' : undefined} message={copied.message} />
                 </Stack>
             ) : null}
             {state === 'loading' ? <ListSkeleton rows={8} /> : null}
@@ -275,6 +294,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                 onRename={(id, title) => rename.mutate({ sessionId: id, title }, outcome('rename'))}
                 onSetPinned={(id, pinned) => setPinned.mutate({ id, pinned }, outcome(pinned ? 'pin' : 'unpin'))}
                 onDelete={(id) => remove.mutate(id, outcome('delete'))}
+                onCopy={copyRow}
             />
         </Screen>
     );

@@ -7,7 +7,7 @@ import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import type { Session } from '@/api/client.types';
 
-import { buildChatSections, chatListState, deleteConfirmLabel, msUntilNextMidnight, NO_LIVE_RUNS, rowFailure, rowText, searchedSessions, type ChatRow } from './chatList';
+import { buildChatSections, chatListState, copyRowText, deleteConfirmLabel, msUntilNextMidnight, NO_LIVE_RUNS, rowFailure, rowText, searchedSessions, type ChatRow } from './chatList';
 
 const t = translator('en');
 
@@ -91,6 +91,21 @@ describe('deleteConfirmLabel', () => {
         expect(label.match(/\(/g)).toHaveLength(1);
         expect(label).toContain('(Delete? Tap again)');
         expect(bare(deleteConfirmLabel({ unsent: 2 }, translator('en')))).toBe('Delete 2 unsent? Tap again');
+    });
+});
+
+describe('copyRowText', () => {
+    const row = { id: 'abc-123', title: 'Trip plan' };
+
+    it('copies the id or the title and says it worked; a failed copy says why', async () => {
+        const write = jest.fn(() => Promise.resolve());
+        expect(await copyRowText('copyId', row, t, write)).toEqual({ tone: 'success', message: 'Session ID copied' });
+        expect(write).toHaveBeenLastCalledWith('abc-123');
+        expect(await copyRowText('copyTitle', row, t, write)).toEqual({ tone: 'success', message: 'Title copied' });
+        expect(write).toHaveBeenLastCalledWith('Trip plan');
+        jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        const failed = await copyRowText('copyId', row, t, () => Promise.reject(new Error('denied')));
+        expect(failed).toEqual({ tone: 'danger', message: "Couldn't copy: denied" });
     });
 });
 

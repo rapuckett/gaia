@@ -31,6 +31,14 @@ const run = (state: SetupRunStatus['state'], models: SetupModelProgress[], over:
 });
 
 describe('downloadView', () => {
+    it('holds at 99% and names the part still coming once the models are down', () => {
+        const overall = { bytes_done: 6 * GB, bytes_total: 6 * GB, speed_bps: 0, eta_s: null, percent: 100, failed: 0 };
+        const coming = { components: { agent: 'active' } } as Partial<SetupRunStatus>;
+        const waiting = downloadView(run('running', [model('q', 'ready')], { overall, ...coming }), undefined);
+        expect(waiting).toMatchObject({ percent: 99, waitingOn: 'agent' });
+        expect(downloadView(run('running', [model('q', 'ready')], { overall }), undefined)).toMatchObject({ percent: 100, waitingOn: null });
+    });
+
     it('orders what is moving first, then failures, and hides skipped rows', () => {
         const view = downloadView(run('running', [model('q', 'queued'), model('f', 'failed'), model('d', 'downloading'), model('s', 'skipped')]), undefined);
         expect(view?.rows.map((m) => m.id)).toEqual(['d', 'f', 'q']);

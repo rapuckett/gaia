@@ -3,7 +3,7 @@
 
 import type { AgentStep } from '@webui/types';
 import {
-    FILTER_MIN_TOOL_ROWS, consolidateSteps, finalGlyphSpot, foldThoughts, isKept, isTurnError, isWarning, matchesStepFilter, shownWhenDone, stepsSummary, thoughtDurations,
+    FILTER_MIN_TOOL_ROWS, allCallsFailed, consolidateSteps, finalGlyphSpot, foldThoughts, isKept, isTurnError, isWarning, matchesStepFilter, shownWhenDone, stepsSummary, thoughtDurations,
     thoughtLabel, toTimeline, type ActivityRow, type StepStatusFilter,
 } from '@webui/utils/agentActivity.core';
 import type { EyesGlyph } from '@webui/utils/gaiaEyes';
@@ -152,6 +152,8 @@ export function ActivityTimeline({ steps, running = false, awaitingUser = false,
                 const summary = stepsSummary(visible, t);
                 const settled = i === lastIndex && spot.summary && finalGlyph !== 'brain' ? finalGlyph : null;
                 const leading = visible.some(isTurnError) ? (
+                    <Icon icon={CircleAlert} size="sm" tone="danger" />
+                ) : allCallsFailed(visible) ? (
                     <Icon icon={CircleAlert} size="sm" tone="danger" />
                 ) : visible.some((r) => r.type === 'tool' && (r.declined || r.refused || r.autoDeclined || r.skipped)) ? (
                     <Icon icon={Ban} size="sm" tone="muted" />

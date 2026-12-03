@@ -497,6 +497,12 @@ export function timelineShowsFinalGlyph(steps: AgentStep[], answer = ''): boolea
     return spot.rowId !== undefined || !!spot.summary;
 }
 
+/** Every call in the group failed, so its summary must not wear a done check. */
+export function allCallsFailed(rows: ActivityRow[]): boolean {
+    const calls = rows.filter((r) => r.type === 'tool');
+    return calls.length > 0 && calls.every((r) => r.type === 'tool' && r.success === false);
+}
+
 /** A failed call the agent recovered from stays folded; a turn-level error never hides behind a click. */
 export function isTurnError(row: ActivityRow): boolean {
     return row.type === 'error' || row.type === 'policy_alert';
