@@ -21,6 +21,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/amd/gaia/tui/internal/netguard"
 )
@@ -81,7 +82,14 @@ func isolateHome() {
 			os.Setenv("GOENV", filepath.Join(d, "go", "env"))
 		}
 	}
-	tmp, err := os.MkdirTemp("", "gaia-tui-test-home-")
+	parent := HomesDir()
+	if err := os.MkdirAll(parent, 0o700); err != nil {
+		panic("testguard: cannot make the temp homes dir for the tests: " + err.Error())
+	}
+	cutoff := time.Now().Add(-staleHomeAge)
+	pruneOld(parent, func(n string) bool { return strings.HasPrefix(n, homePrefix) }, cutoff)
+	pruneOld(os.TempDir(), func(n string) bool { return strings.HasPrefix(n, legacyHomePrefix) }, cutoff)
+	tmp, err := os.MkdirTemp(parent, homePrefix)
 	if err != nil {
 		panic("testguard: cannot make a temp home for the tests: " + err.Error())
 	}
@@ -93,6 +101,33 @@ func isolateHome() {
 	// Unset GAIA_HOME follows HOME, which tests that set their own HOME rely on.
 	if gaiaHome != "" && filepath.Clean(os.ExpandEnv(gaiaHome)) == filepath.Join(realHome, ".gaia") {
 		os.Setenv("GAIA_HOME", filepath.Join(tmp, ".gaia"))
+	}
+}
+
+// HomesDir is the one parent of every test process's temp home.
+func HomesDir() string { return filepath.Join(os.TempDir(), "gaia-tui-test-homes") }
+
+const (
+	homePrefix       = "home-"
+	legacyHomePrefix = "gaia-tui-test-home-"
+	// A live test binary never runs this long, so no running package's home is removed.
+	staleHomeAge = 6 * time.Hour
+)
+
+// pruneOld removes entries of dir that match and were last modified before cutoff.
+// Housekeeping only: errors are ignored so they never fail a test run.
+func pruneOld(dir string, match func(name string) bool, cutoff time.Time) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !e.IsDir() || !match(e.Name()) {
+			continue
+		}
+		if info, err := e.Info(); err == nil && info.ModTime().Before(cutoff) {
+			_ = os.RemoveAll(filepath.Join(dir, e.Name()))
+		}
 	}
 }
 
