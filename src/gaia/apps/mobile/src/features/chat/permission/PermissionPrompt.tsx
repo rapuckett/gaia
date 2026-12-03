@@ -371,16 +371,16 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>) {
 type CallFacts = ReturnType<typeof describeCall>;
 
 /** The warnings, pinned just above the buttons so a long card can't scroll them out of view. */
-function CallWarnings({ warnings }: { warnings: CallWarning[] }) {
+function CallWarnings({ warnings, sheet }: { warnings: CallWarning[]; sheet?: boolean }) {
     if (!warnings.length) return null;
     return (
-        <Stack gap="xs" testID="perm-warnings">
+        <Stack gap="xs" testID={sheet ? 'perm-sheet-warnings' : 'perm-warnings'}>
             {warnings.map(({ key, testID, text, pc }) => (
                 <Text
                     key={key}
                     role="caption"
                     tone="warning"
-                    testID={testID}
+                    testID={testID && sheet ? `${testID}-sheet` : testID}
                     accessibilityRole={key === 'risk' ? 'text' : undefined}
                     {...(pc ? { dir: 'ltr' as const, align: 'ltr' as const } : null)}
                 >
@@ -618,13 +618,13 @@ export function PermissionPrompt({
                         setNatural((n) => (n[choice] === w ? n : { ...n, [choice]: w }));
                     }}
                 >
-                    {answerButton(choice, { size: 'sm', shrink: false })}
+                    {answerButton(choice, { shrink: false })}
                 </View>
             ))}
         </View>
     ) : (
         <View style={{ gap: space.xs }} testID="perm-answers-stack">
-            {choices.map((choice) => answerButton(choice, { size: 'sm', full: true, wrap: true }))}
+            {choices.map((choice) => answerButton(choice, { full: true, wrap: true }))}
         </View>
     );
 
@@ -632,6 +632,7 @@ export function PermissionPrompt({
         <View testID={whole ? 'perm-details-sheet' : 'perm-details-body'}>
             <Stack gap="md">
                 {fullAccessPending ? <Notice tone="info" message={t('perm.fullPendingNote')} testID={whole ? undefined : 'perm-full-pending'} /> : null}
+                {whole ? <CallWarnings warnings={facts.warnings} sheet /> : null}
                 <CallDetails facts={facts} question={question} whole={whole} />
                 {suggestAlways && !expired ? (
                     <Text role="caption" tone="secondary">
@@ -697,20 +698,13 @@ export function PermissionPrompt({
                         </ScrollBox>
                     ) : inSheet ? (
                         <View onLayout={(e) => setFixedH((f) => ({ ...f, row: Math.round(e.nativeEvent.layout.height) }))}>
-                            <Pressable
+                            <Button
+                                label={t('mobileApp.permission.showDetails')}
+                                iconEnd={ChevronRight}
+                                full
                                 onPress={() => setSheetOpen(true)}
-                                accessibilityRole="button"
-                                accessibilityLabel={t('mobileApp.permission.showDetails')}
-                                aria-haspopup="dialog"
                                 testID="perm-show-details"
-                            >
-                                <Row gap="xs">
-                                    <Text role="label" tone="accent" weight="medium">
-                                        {t('mobileApp.permission.showDetails')}
-                                    </Text>
-                                    <Icon icon={ChevronRight} size="sm" tone="accent" />
-                                </Row>
-                            </Pressable>
+                            />
                         </View>
                     ) : (
                         <VScrollFade maxHeight={detailsMax} background={colors.bgCard} testID="perm-details-scroll">
@@ -740,7 +734,7 @@ export function PermissionPrompt({
                     onClose={() => setSheetOpen(false)}
                     title={heading}
                     scrollTestID="perm-details-sheet-scroll"
-                    footer={<Button label={t('sp.closeShort')} onPress={() => setSheetOpen(false)} testID="perm-details-sheet-close" />}
+                    footer={<Button label={t('sp.closeShort')} full onPress={() => setSheetOpen(false)} testID="perm-details-sheet-close" />}
                 >
                     {details(true)}
                 </Sheet>
