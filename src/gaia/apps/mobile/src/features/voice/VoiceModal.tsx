@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 import { router } from 'expo-router';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Modal, Platform } from 'react-native';
 
+import { setAppActivity } from '@/state/appActivity';
 import { SheetScope } from '@/ui';
 
 import { voiceEngine } from './engine';
@@ -24,6 +25,11 @@ export interface VoiceModalProps {
 export function VoiceModal({ chatId, open, onClose, composer, engine = voiceEngine }: VoiceModalProps) {
     const backStepRef = useRef<(() => boolean) | null>(null);
     const closing = useRef(false);
+    const showing = open && !!engine;
+    useEffect(() => {
+        setAppActivity({ voiceOpen: showing });
+    }, [showing]);
+    useEffect(() => () => setAppActivity({ voiceOpen: false }), []);
     if (!engine) return null;
 
     const focusComposer = () => {
