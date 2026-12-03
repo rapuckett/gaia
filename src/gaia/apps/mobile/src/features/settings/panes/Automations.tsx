@@ -8,7 +8,7 @@ import { isolateUnit, type MessageKey } from '@webui/i18n/registry';
 import type { Automation } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { useAutomationAction, useAutomations, useDeleteAutomation, useQueryFailure } from '@/data';
-import { composeDateLocale } from '@/features/schedules/composeDateLocale';
+import { dateLocale, translator } from '@webui/i18n/translator';
 import { technicalDetail, useT, type Translate } from '@/i18n/useT';
 import { Badge, Button, Card, ErrorState, Icon, Notice, Row, Spinner, Stack, Text } from '@/ui';
 import { Bell } from '@/ui/icons';
@@ -33,7 +33,7 @@ function kindKey(item: Automation): MessageKey {
 }
 
 function WhenLine({ item, t }: { item: Automation; t: Translate }) {
-    const at = (key: MessageKey) => t.compose((say, code) => `${say(key)} ${formatWhen(item.next_at, composeDateLocale(code, t))}`);
+    const at = (key: MessageKey) => t.compose((say, code) => `${say(key)} ${formatWhen(item.next_at, dateLocale(translator(code)))}`);
     const parts: string[] = [];
     const withDays = item.every_seconds > 0 && item.days ? automationRepeatPhrase(item, t) : null;
     if (item.every_seconds > 0) {

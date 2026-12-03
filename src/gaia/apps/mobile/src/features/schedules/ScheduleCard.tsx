@@ -13,7 +13,7 @@ import { describeHttpFailure, useT } from '@/i18n/useT';
 import { ActionSheet, Button, Disclosure, Icon, IconButton, Notice, Pressable, Row, Stack, Surface, Text, useTheme, type SheetAction } from '@/ui';
 import { Clock, Ellipsis, Pause, Pencil, Play, Trash2, Zap } from '@/ui/icons';
 
-import { composeDateLocale } from './composeDateLocale';
+import { dateLocale, translator } from '@webui/i18n/translator';
 import { describeSchedule, formatNextClock, formatTime } from '@webui/utils/scheduleText.core';
 
 const STATUS: Record<Schedule['status'], { label: MessageKey; tone: 'success' | 'warning' | 'muted' }> = {
@@ -78,9 +78,9 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
     const running = schedule.running === true || runPending;
     const status = STATUS[schedule.status];
     const when = (fmt: (say: Say, locale: string | undefined) => string) =>
-        t.compose((say, code) => fmt(say, composeDateLocale(code, t)));
+        t.compose((say, code) => fmt(say, dateLocale(translator(code))));
 
-    const nextClock = schedule.status === 'paused' ? null : formatNextClock(schedule.next_run_at, now, composeDateLocale(t.locale, t));
+    const nextClock = schedule.status === 'paused' ? null : formatNextClock(schedule.next_run_at, now, dateLocale(t));
 
     const menuActions: SheetAction[] = [
         { label: t('schedules.card.edit'), icon: Pencil, disabled: running, onPress: onEdit, testID: `schedule-edit-${schedule.name}` },

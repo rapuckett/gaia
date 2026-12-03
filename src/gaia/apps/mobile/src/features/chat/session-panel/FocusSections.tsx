@@ -13,7 +13,7 @@ import { commandsSummary, planProgress } from '@webui/utils/sessionPanelSummary.
 import type { Message, Schedule } from '@webui/types';
 
 import { useRunSchedule, useUpdateScheduleStatus } from '@/data';
-import { composeDateLocale } from '@/features/schedules/composeDateLocale';
+import { dateLocale, translator } from '@webui/i18n/translator';
 import { describeSchedule, formatNextClock, formatTime } from '@webui/utils/scheduleText.core';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Chip, Icon, IconButton, Notice, Pressable, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
@@ -127,10 +127,10 @@ export function ScheduleSection({ schedules, close }: { schedules: Schedule[]; c
                         const when = describeSchedule(schedule.description_parts, t) ?? schedule.description;
                         const next = t.compose((say, code) =>
                             say('schedules.card.next', {
-                                when: paused ? say('schedules.status.paused') : formatTime(schedule.next_run_at, say, now, composeDateLocale(code, t)),
+                                when: paused ? say('schedules.status.paused') : formatTime(schedule.next_run_at, say, now, dateLocale(translator(code))),
                             }),
                         );
-                        const clock = paused ? null : formatNextClock(schedule.next_run_at, now, composeDateLocale(t.locale, t));
+                        const clock = paused ? null : formatNextClock(schedule.next_run_at, now, dateLocale(t));
                         return (
                             <Stack key={schedule.id} gap="xs" testID={`panel-schedule-${schedule.name}`}>
                                 <Row gap="md">

@@ -13,7 +13,7 @@ import { WHEN_PRESETS, scheduleInputText } from '@webui/utils/scheduleForm.core'
 
 import { Button, Chip, Notice, Row, Sheet, Stack, Text, TextField, useSheetDraft, type SheetCloseReason } from '@/ui';
 
-import { composeDateLocale } from './composeDateLocale';
+import { dateLocale, translator } from '@webui/i18n/translator';
 import { describeSchedule, formatNextClock, formatTime } from '@webui/utils/scheduleText.core';
 
 const PARSE_DEBOUNCE_MS = 400;
@@ -67,7 +67,7 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
     const preview = usePreview(when);
     const parsed = preview.status === 'done' ? preview.parsed : null;
     const rejected = parsed !== null && !parsed.valid;
-    const nextClock = parsed?.valid ? formatNextClock(parsed.next_run_at, new Date(), composeDateLocale(t.locale, t)) : null;
+    const nextClock = parsed?.valid ? formatNextClock(parsed.next_run_at, new Date(), dateLocale(t)) : null;
     const nameTaken = !editing && create.error instanceof GaiaApiError && create.error.status === 409;
     const formError = create.isError && !nameTaken ? describeHttpFailure(create.error, t) : null;
     useAnnounce(formError ? (editing ? t('schedules.editFailed') : formError.text) : null);
@@ -148,7 +148,7 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
                                 <Text role="caption" tone="muted">
                                     {t.compose((say, code) =>
                                         say('schedules.nextRun', {
-                                            when: formatTime(parsed.next_run_at, say, new Date(), composeDateLocale(code, t)),
+                                            when: formatTime(parsed.next_run_at, say, new Date(), dateLocale(translator(code))),
                                         }),
                                     )}
                                 </Text>
