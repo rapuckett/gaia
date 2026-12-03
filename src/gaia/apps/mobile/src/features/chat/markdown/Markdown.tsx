@@ -10,8 +10,9 @@ import { isolate } from '@webui/i18n/registry';
 import { useDirection, useT } from '@/i18n/useT';
 import { openPcFile } from '@/features/files/openPcFile';
 import { useFileScope } from '@/features/files/scopeContext';
-import { contentDir, Divider, HScroll, Icon, Notice, NumberMarker, Row, Stack, Surface, Text, useTheme } from '@/ui';
+import { contentDir, Divider, Icon, Notice, NumberMarker, Row, ScrollFade, Stack, Surface, Text, useTheme } from '@/ui';
 import { Check, Square } from '@/ui/icons';
+import { dirProp } from '@/platform/dirProp';
 import { ForcedDirection } from '@/ui/text/ForcedDirection';
 import { lineHeightOf } from '@/ui/text/Text';
 
@@ -44,6 +45,8 @@ interface RenderContext extends InlineContext {
     streaming: boolean;
     /** The person's text size, as a multiple of the default. */
     fontScale: number;
+    /** The card surface a table sits on, for its edge fades. */
+    cardColor: string;
 }
 
 type Dir = 'ltr' | 'rtl';
@@ -60,27 +63,39 @@ function renderTable(node: Extract<RootContent, { type: 'table' }>, ctx: RenderC
     // Column by column, so each column is as wide as its widest cell and cells never wrap.
     return (
         <Surface tone="card" radius="md" border key={key}>
-            <HScroll dir={dir}>
-                <Row dir={dir} align="stretch">
-                    {Array.from({ length: columns }, (_, c) => (
-                        <Stack key={c}>
-                            {node.children.map((row, r) => {
-                                const cell = row.children[c];
-                                return (
-                                    <Stack key={r}>
-                                        {r > 0 && <Divider />}
-                                        <Stack paddingX="md" paddingY="sm">
-                                            <Text role="ui" weight={r === 0 ? 'semibold' : undefined} dir={dir} align={dir}>
-                                                {cell ? inline(cell, ctx, `${key}.${r}.${c}`) : ' '}
-                                            </Text>
-                                        </Stack>
-                                    </Stack>
-                                );
-                            })}
-                        </Stack>
-                    ))}
-                </Row>
-            </HScroll>
+            <View style={{ direction: dir }} {...dirProp(dir)}>
+                <ScrollFade
+                    dir={dir}
+                    background={ctx.cardColor}
+                    showsHorizontalScrollIndicator={false}
+                    nestedScrollEnabled
+                    style={{ direction: dir }}
+                    contentContainerStyle={{ direction: dir }}
+                    testID={`${key}-table`}
+                >
+                    <ForcedDirection.Provider value={dir === 'ltr' ? 'ltr' : null}>
+                        <Row dir={dir} align="stretch">
+                            {Array.from({ length: columns }, (_, c) => (
+                                <Stack key={c}>
+                                    {node.children.map((row, r) => {
+                                        const cell = row.children[c];
+                                        return (
+                                            <Stack key={r}>
+                                                {r > 0 && <Divider />}
+                                                <Stack paddingX="md" paddingY="sm">
+                                                    <Text role="ui" weight={r === 0 ? 'semibold' : undefined} dir={dir} align={dir}>
+                                                        {cell ? inline(cell, ctx, `${key}.${r}.${c}`) : ' '}
+                                                    </Text>
+                                                </Stack>
+                                            </Stack>
+                                        );
+                                    })}
+                                </Stack>
+                            ))}
+                        </Row>
+                    </ForcedDirection.Provider>
+                </ScrollFade>
+            </View>
         </Surface>
     );
 }
@@ -254,7 +269,7 @@ export function Markdown({ text, variant = 'answer', streaming: streamingProp = 
     const [columnWidth, setColumnWidth] = useState(0);
     const line = { fontSize: type.prose * fontScale, height: lineHeightOf(type.prose, 'prose', uiDir === 'rtl') * fontScale };
     const math: MathContext = { renderer, size: type.prose * fontScale * MATH_SCALE, color: colors.textPrimary, columnWidth, line };
-    const ctx: RenderContext = { index, t, onOpenCitation: formatting ? undefined : (onOpenCitation ?? (sessionId ? openCitation : undefined)), sessionId: formatting ? null : sessionId, uiDir, streaming, math, fontScale };
+    const ctx: RenderContext = { index, t, onOpenCitation: formatting ? undefined : (onOpenCitation ?? (sessionId ? openCitation : undefined)), sessionId: formatting ? null : sessionId, uiDir, streaming, math, fontScale, cardColor: colors.bgCard };
     const caretInline = streaming && endsInline(tree);
 
     const answer = (
