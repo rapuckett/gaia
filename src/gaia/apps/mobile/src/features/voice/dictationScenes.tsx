@@ -1,9 +1,9 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { Composer } from '@/features/composer/Composer';
+import { Composer, type ComposerControl } from '@/features/composer/Composer';
 import { ConnectionOverride } from '@/features/pairing/routes';
 import { FakeVoice } from '@/test-support/fakeVoice';
 import { Screen, Stack, Text, UIProvider } from '@/ui';
@@ -51,6 +51,14 @@ class ScriptedVoice extends FakeVoice {
 export function DictationSceneView({ scene }: { scene: DictationScene }) {
     const voice = useMemo(() => new ScriptedVoice(scene), [scene]);
     const [text, setText] = useState(scene === 'idle' ? '' : 'Note for the team:');
+    const composer = useRef<ComposerControl>(null);
+    const pressed = useRef(false);
+    // Press the mic once, as a tap would, so the scene shows its recording state without one; a dev double mount mustn't press twice.
+    useEffect(() => {
+        if (scene === 'idle' || pressed.current) return;
+        pressed.current = true;
+        composer.current?.toggleDictation();
+    }, [scene]);
     return (
         <UIProvider>
             <ConnectionOverride.Provider value={scene === 'needs-pc' ? null : PAIRED}>
@@ -59,7 +67,7 @@ export function DictationSceneView({ scene }: { scene: DictationScene }) {
                         <Text role="caption" tone="muted">
                             {`dictation: ${scene}`}
                         </Text>
-                        <Composer value={text} onChange={setText} onSend={() => undefined} voice={voice} micPermission={permission} startDictating={scene !== 'idle'} />
+                        <Composer value={text} onChange={setText} onSend={() => undefined} voice={voice} micPermission={permission} ref={composer} />
                     </Stack>
                 </Screen>
             </ConnectionOverride.Provider>
