@@ -384,3 +384,35 @@ def test_a_question_about_no_file_is_answered_directly(agent, workspace):
 
     assert len(sent) == 1
     assert "391" in result["result"]
+
+
+def _noted(workspace, text):
+    from gaia.ui.session_environment import with_folder_note
+
+    granted = workspace / "notes"
+    granted.mkdir(exist_ok=True)
+    return with_folder_note(text, [str(workspace), str(granted)])
+
+
+def test_the_granted_folder_note_is_not_a_named_path(workspace):
+    request_text = _noted(workspace, "What do my notes say?")
+
+    assert named_workspace_paths(request_text, str(workspace)) == []
+
+
+def test_a_path_typed_after_the_folder_note_still_counts(workspace):
+    report = workspace / "notes" / "report.txt"
+    report.parent.mkdir(exist_ok=True)
+    report.write_text("hi\n", encoding="utf-8")
+    request_text = _noted(workspace, f"what's in {report}")
+
+    assert named_workspace_paths(request_text, str(workspace)) == [str(report)]
+
+
+def test_a_noted_greeting_is_not_sent_back_to_look(agent, workspace):
+    sent = _script(agent, _answer("Hello!"))
+
+    result = agent.process_query(_noted(workspace, "hi"), max_steps=10)
+
+    assert len(sent) == 1
+    assert "Hello!" in result["result"]
