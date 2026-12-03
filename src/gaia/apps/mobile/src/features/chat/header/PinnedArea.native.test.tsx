@@ -14,7 +14,7 @@ import { IDLE_TURN, useChatStreamStore, writeTurn } from '@/state/chatStreams';
 import { ThemeProvider, useAppearance } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
-import { ChatScreen } from '../ChatScreen';
+import { APPROVAL_MAX_FRACTION, ChatScreen } from '../ChatScreen';
 import { PINNED_MAX_FRACTION, PinnedArea } from './PinnedArea';
 import { useResourceChoices } from './resourceChoices';
 import { RESOURCE_SCENES, sceneChoices } from './resourceScenes';
@@ -128,9 +128,15 @@ describeNative('the pinned area above the chat', () => {
         client.attachToRun = () => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise<IteratorResult<StreamEvent>>(() => undefined) }) });
         await render(<ChatScreen sessionId="chat-1" />, { wrapper: wrapperFor(client) });
         expect(await screen.findByTestId('perm-card')).toBeTruthy();
-        expect(screen.getByTestId('harness-notice')).toBeTruthy();
+        expect(await screen.findByTestId('harness-notice')).toBeTruthy();
         expect(screen.getByTestId('resources-close')).toBeTruthy();
+        // The composer is rendered whole, and what sits above it is capped so it can't push the composer off.
         expect(screen.getByTestId('composer-input')).toBeTruthy();
+        expect(screen.getByTestId('composer-controls')).toBeTruthy();
+        const windowHeight = Dimensions.get('window').height;
+        const cap = (id: string) => (StyleSheet.flatten(screen.getByTestId(id).props.style) as { maxHeight: number }).maxHeight;
+        expect(cap('approval-scroll')).toBe(Math.round(windowHeight * APPROVAL_MAX_FRACTION));
+        expect(cap('pinned-area')).toBe(Math.round(windowHeight * PINNED_MAX_FRACTION));
         await act(async () => writeTurn('chat-1', null));
     });
 });

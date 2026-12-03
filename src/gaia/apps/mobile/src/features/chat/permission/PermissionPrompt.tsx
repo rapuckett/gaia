@@ -3,7 +3,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Keyboard, Platform, useWindowDimensions, View, type AccessibilityActionEvent } from 'react-native';
-import { useKeyboardState } from 'react-native-keyboard-controller';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 
 import { riskNoteText } from '@webui/components/riskNote';
@@ -53,6 +52,7 @@ import { dirProp } from '@/platform/dirProp';
 import { Button, Disclosure, HScroll, Icon, Notice, Pressable, Row, ScrollBox, Stack, Surface, Text, useTheme } from '@/ui';
 import { ShieldQuestion } from '@/ui/icons';
 
+import { useKeyboardUp } from '../header/useKeyboardUp';
 import { useApprovalArm } from './useApprovalArm';
 import { useCountdown } from './useCountdown';
 
@@ -482,7 +482,7 @@ export function PermissionPrompt({
     const t = useT();
     const { width, height } = useWindowDimensions();
     // While the person types a queued message, only the heading and its answers fit above the keyboard.
-    const typing = useKeyboardState((k) => k.isVisible);
+    const typing = useKeyboardUp();
     const reduced = useReducedMotion();
     const left = useCountdown(prompt.expiresAt, prompt.timeoutSeconds);
     const arm = useApprovalArm({ keyboard: true });

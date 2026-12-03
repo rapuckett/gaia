@@ -14,7 +14,7 @@ import { useKeyboardUp } from './useKeyboardUp';
 export const PINNED_MAX_FRACTION = 0.25;
 
 /**
- * What sits above the transcript: the resource strip and at most one notice. The lighter-mode notice goes first;
+ * What sits above the transcript: the resource strip, then at most one notice. The lighter-mode notice goes first;
  * the live-stats hint waits until it is answered. Everything hides while the keyboard is up.
  */
 export function PinnedArea({ sessionId }: { sessionId: string }) {
@@ -30,12 +30,12 @@ export function PinnedArea({ sessionId }: { sessionId: string }) {
             keyboardShouldPersistTaps="handled"
             testID="pinned-area"
         >
+            <ResourceStripSlot sessionId={sessionId} holdHint={lighter} />
             {lighter && !undoShown ? (
                 <Stack paddingX="lg" paddingY="xs">
                     <HarnessNotice />
                 </Stack>
             ) : null}
-            <ResourceStripSlot sessionId={sessionId} holdHint={lighter} />
         </ScrollView>
     );
 }

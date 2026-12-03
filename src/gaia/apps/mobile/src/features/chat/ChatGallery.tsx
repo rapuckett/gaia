@@ -3,7 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import type { ActiveModel, Message, AgentPrograms, LocalModelStatus, Session, Settings, StartScreen, StreamEvent } from '@/api/client.types';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
@@ -37,6 +37,9 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  */
 export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard'] as const;
 export type ChatGalleryState = (typeof CHAT_STATES)[number];
+
+/** The web has no soft keyboard, so its scene shrinks the screen by a typical iPhone keyboard (844 - 336 pt). */
+const KEYBOARD_VIEWPORT = 508;
 
 const SESSION = {
     id: 'dev',
@@ -248,7 +251,9 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
                 <UIProvider>
                     <ScreenBannerProvider banner={null}>
                       <KeyboardUpOverride.Provider value={state === 'pinned-notices-keyboard' ? true : state === 'pinned-notices' ? false : null}>
+                        <View style={state === 'pinned-notices-keyboard' && Platform.OS === 'web' ? { height: KEYBOARD_VIEWPORT } : { flex: 1 }}>
                         <ChatScreen sessionId="dev" initialQueuedModel={queued ? { model: queued, name: queued.slice(queued.lastIndexOf('/') + 1), mode: /^(fireworks|amd)\.|^accounts\//.test(queued) ? 'cloud' : 'local' } : undefined} />
+                        </View>
                       </KeyboardUpOverride.Provider>
                     </ScreenBannerProvider>
                 </UIProvider>
