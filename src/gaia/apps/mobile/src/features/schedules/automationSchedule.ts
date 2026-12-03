@@ -3,9 +3,10 @@
 
 // The rules of webui's utils/automationSchedule.ts, which can't be imported: it pulls in the web's chat store.
 
+import { DEFAULT_LOCALE } from '@webui/i18n/registry';
 import type { ScheduleDescription } from '@webui/types';
 
-import type { Translate } from '@/i18n/useT';
+import { dateLocale, type Translate } from '@/i18n/useT';
 
 import { describeSchedule } from './scheduleText';
 
@@ -48,6 +49,30 @@ function parseEvery(text: string): number | null {
     return Number(m[1]) * { m: 60, h: 3600, d: 86400, w: 604800 }[unit]!;
 }
 
+const DELAY_UNIT = '(m|mins?|minutes?|h|hrs?|hours?|d|days?|w|wks?|weeks?)';
+const DELAY_RE = new RegExp(`^(?:in\\s+|\\+)?((?:\\s*\\d+\\s*${DELAY_UNIT}\\s*(?:and\\s*)?)+)$`, 'i');
+const DELAY_PART_RE = new RegExp(`(\\d+)\\s*${DELAY_UNIT}`, 'gi');
+const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+    ['week', 604800],
+    ['day', 86400],
+    ['hour', 3600],
+    ['minute', 60],
+];
+
+/** A one-time "10m" or "in 2 hours" as "in 2 hours" in the UI language; null for a clock time or a date. */
+function delayPhrase(at: string, t: Translate): string | null {
+    const m = DELAY_RE.exec(at.trim());
+    if (!m) return null;
+    let seconds = 0;
+    for (const [, n, unit] of m[1].matchAll(DELAY_PART_RE)) {
+        seconds += Number(n) * { m: 60, h: 3600, d: 86400, w: 604800 }[unit[0].toLowerCase() as 'm' | 'h' | 'd' | 'w'];
+    }
+    if (seconds <= 0) return null;
+    const [unit, size] = RELATIVE_UNITS.find(([, s]) => seconds % s === 0)!;
+    const locale = t.locale === DEFAULT_LOCALE ? DEFAULT_LOCALE : dateLocale(t);
+    return new Intl.RelativeTimeFormat(locale, { numeric: 'always' }).format(seconds / size, unit);
+}
+
 /** "8am", "8:30 pm", "17:30" as "HH:MM"; null for anything else (a date, "tomorrow 9am"). */
 function parseClock(text: string): string | null {
     const m = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i.exec(text.trim());
@@ -72,6 +97,7 @@ function repeatParts(seconds: number, days: number[] | null, time: string | null
 
 /** The create_automation arguments as one phrase in the UI language; null when any part isn't one this reads, so the card shows them as sent. */
 export function automationArgsPhrase(args: { every: string; at: string; days: string }, t: Translate): string | null {
+    if (!args.every && !args.days && args.at) return delayPhrase(args.at, t);
     const seconds = args.every ? parseEvery(args.every) : null;
     const days = args.days ? parseDays(args.days) : null;
     const time = args.at ? parseClock(args.at) : null;
