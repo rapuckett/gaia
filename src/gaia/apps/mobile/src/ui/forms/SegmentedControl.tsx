@@ -110,6 +110,7 @@ export function SegmentedControl({ options, value, onChange, accessibilityLabel,
                                     accessibilityLabel={o.accessibilityLabel ?? o.label}
                                     aria-checked={on}
                                     minSize={HEIGHT - PAD * 2}
+                                    testID={testID ? `${testID}-${o.value}` : undefined}
                                 >
                                     <View style={{ alignItems: 'center', justifyContent: 'center', height: HEIGHT - PAD * 2 }}>
                                         <Text role="ui" weight={on ? 'semibold' : 'medium'} tone={on ? 'primary' : 'secondary'} numberOfLines={1} compact>

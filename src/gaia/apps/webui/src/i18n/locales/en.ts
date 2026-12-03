@@ -5406,6 +5406,8 @@ export const enMessages = {
     'mobileApp.localNetwork.deniedTitle': "GAIA can't reach your PC",
     'mobileApp.localNetwork.deniedBody': 'Local network access is off for GAIA. Turn it on in Settings › GAIA › Local Network, then come back.',
     'mobileApp.localNetwork.openSettings': 'Open Settings',
+    'mobileApp.dictation.hint': "Speaks into the message box. Nothing is sent until you tap Send.",
+    'mobileApp.dictation.stopped': "Dictation stopped",
     'mobileApp.mic.title': 'Talk to GAIA',
     'mobileApp.mic.body': "To hear you, GAIA needs your OK to use this phone's microphone.",
     'mobileApp.mic.privacy': 'Your voice goes to your PC, like your messages. Nothing is processed on this phone or by a cloud speech service.',

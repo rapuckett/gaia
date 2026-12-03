@@ -5402,6 +5402,8 @@ const messages: Messages = {
     'mobileApp.localNetwork.deniedTitle': 'لا يستطيع GAIA الوصول إلى الكمبيوتر لديك',
     'mobileApp.localNetwork.deniedBody': 'الوصول إلى الشبكة المحلية مُغلق لـ GAIA. شغّله من الإعدادات › GAIA › الشبكة المحلية، ثم ارجع.',
     'mobileApp.localNetwork.openSettings': 'فتح الإعدادات',
+    'mobileApp.dictation.hint': "تكتب كلامك في مربع الرسالة. لا يُرسل شيء حتى تضغط على إرسال.",
+    'mobileApp.dictation.stopped': "توقف الإملاء",
     'mobileApp.mic.title': 'تحدّث إلى GAIA',
     'mobileApp.mic.body': 'ليسمعك GAIA، يحتاج إلى موافقتك على استخدام ميكروفون هذا الهاتف.',
     'mobileApp.mic.privacy': 'يصل صوتك إلى الكمبيوتر لديك، مثل رسائلك. لا تتم معالجة أي شيء على هذا الهاتف أو في خدمة كلام سحابية.',
