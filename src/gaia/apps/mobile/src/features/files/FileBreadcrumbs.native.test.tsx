@@ -121,6 +121,11 @@ jest.mock('expo-image', () => ({ Image: () => null }));
         expect(screen.queryByLabelText('Not indexable')).toBeNull();
     });
 
+    it('the unindexable row label includes the reason', async () => {
+        await at(390);
+        expect(screen.getByLabelText("Select holiday.mov, This file type can't be added")).toBeTruthy();
+    });
+
     it('at 390 pt it stays a badge beside the name', async () => {
         await at(390);
         expect(screen.getByText("This file type can't be added")).toBeTruthy();

@@ -323,15 +323,16 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
                         const unsupported = !isFolder && ext !== '' && !isExtensionSupported(ext);
                         const picked = selected.has(item.path);
                         const when = item.modified ? formatTimestamp(item.modified, t) : '';
+                        const reason = narrow ? `${t.bare('fileBrowser.notIndexable')} · ${t('fileBrowser.notIndexableTitle')}` : t('fileBrowser.notIndexableTitle');
                         const subtitle = [isFolder ? '' : isolate(formatSize(item.size), 'ltr'), when].filter(Boolean).join(' · ');
                         return (
                             <ListRow
                                 title={item.name}
-                                subtitle={unsupported ? (narrow ? `${t.bare('fileBrowser.notIndexable')} · ${t('fileBrowser.notIndexableTitle')}` : t('fileBrowser.notIndexableTitle')) : subtitle}
+                                subtitle={unsupported ? reason : subtitle}
                                 subtitleLines={unsupported ? 3 : 1}
                                 subtitleTone={unsupported && narrow ? 'warning' : undefined}
                                 selected={picked}
-                                accessibilityLabel={isFolder ? item.name : t('fileBrowser.selectAria', { name: item.name })}
+                                accessibilityLabel={isFolder ? item.name : unsupported ? [t('fileBrowser.selectAria', { name: item.name }), reason].join(', ') : t('fileBrowser.selectAria', { name: item.name })}
                                 onPress={isFolder ? () => open(item.path) : unsupported ? undefined : () => toggle(item.path)}
                                 leading={
                                     isFolder ? (
