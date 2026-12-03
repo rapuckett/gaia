@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo } from 'react';
 
 import type { StartScreen, SystemStatus } from '@webui/types';
-import type { AgentPrograms, Settings } from '@/api/client.types';
+import type { ActiveModel, AgentPrograms, Settings } from '@/api/client.types';
 import { PC_ONLY_REFUSAL } from '@/api/constants';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import { createFakeClient, harnessIn } from '@/api/fake';
@@ -44,6 +44,9 @@ const READY = {
     lemonade_running: true, context_size_sufficient: true, model_context_size: 65536, download_progress: null,
     init_state: 'ready', model_loaded: 'Gemma-4-E4B-it-GGUF',
 } as unknown as SystemStatus;
+
+// The chip reads Local only when the PC reports a model in use; without one it says Mode, as the desktop does.
+const LOCAL_MODEL: ActiveModel = { provider: 'local', model: 'Gemma-4-E4B-it-GGUF', display_name: 'Gemma 4 E4B', label: null, remote: false, is_default: true, downloaded: true };
 
 const START: StartScreen = { cards: [], working_folder: { path: '/Users/avery/Documents', name: 'Documents', gaia_folder: false, choosable: false } };
 
@@ -108,7 +111,7 @@ const AGENT_LISTINGS: Partial<Record<NewChatScene, AgentPrograms | Error>> = {
 };
 
 function clientFor(state: NewChatScene) {
-    const base = { start: START, status: READY };
+    const base = { start: START, status: READY, activeModel: LOCAL_MODEL };
     const agentStart = AGENT_PROBLEMS[state];
     if (agentStart) {
         return createFakeClient({ ...base, start: agentStart, agentPrograms: AGENT_LISTINGS[state] ?? AGENT_LISTING, ...(state === 'new-chat-agent-downloading' ? { agentDownloads: [AGENT_DOWNLOADING] } : {}) });

@@ -11,7 +11,7 @@ import { useState } from 'react';
 
 import { useT } from '@/i18n/useT';
 import { useEnsureModel } from '@/data';
-import { Disclosure, Icon, Notice, Row, ScrollBox, Stack, Text } from '@/ui';
+import { Disclosure, Icon, Notice, Row, ScrollBox, Stack, Surface, Text } from '@/ui';
 import { Ban, CircleAlert } from '@/ui/icons';
 
 import { LiveEyes } from '../eyes/Eyes';
@@ -19,14 +19,29 @@ import { CodeBlock } from '../markdown/CodeBlock';
 import { ChunksView, FileListView } from './SourceLists';
 import { TerminalOutput } from './TerminalOutput';
 
+/** The desktop's small-caps section label (mono, uppercase). */
+function SectionLabel({ label }: { label: string }) {
+    return (
+        <Text role="caption" tone="muted" weight="medium" mono>
+            {label.toLocaleUpperCase()}
+        </Text>
+    );
+}
+
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
     return (
         <Stack gap="xs">
-            <Text role="caption" tone="muted" weight="medium">
-                {label}
-            </Text>
+            <SectionLabel label={label} />
             {children}
         </Stack>
+    );
+}
+
+function Box({ label, children, testID }: { label: string; children: React.ReactNode; testID?: string }) {
+    return (
+        <Surface tone="secondary" radius="sm" padding="sm" border testID={testID}>
+            <Section label={label}>{children}</Section>
+        </Surface>
     );
 }
 
@@ -49,13 +64,13 @@ function Output({ step, t }: { step: AgentStep; t: ReturnType<typeof useT> }) {
     }
     if (!step.result || step.needsModel === 'vision') return null;
     return (
-        <Section label={step.success === false ? t('activity.detail.error') : t('activity.detail.result')}>
+        <Box label={step.success === false ? t('activity.detail.error') : t('activity.detail.result')} testID="step-result-box">
             <ScrollBox maxHeight={OUTPUT_MAX_HEIGHT}>
-                <Text role="label" dir="auto" tone={step.success === false ? 'danger' : 'secondary'} selectable testID="step-result">
+                <Text role="label" mono dir="auto" tone={step.success === false ? 'danger' : 'primary'} selectable testID="step-result">
                     {step.result}
                 </Text>
             </ScrollBox>
-        </Section>
+        </Box>
     );
 }
 
@@ -129,28 +144,27 @@ export function ToolStepRow({ step, awaitingUser = false, now, testID, thoughtTe
                             </Text>
                         </Section>
                     ) : null}
-                    <Section label={t('activity.detail.tool')}>
-                        <Row gap="sm" wrap>
-                            <Text role="label" mono code>
-                                {step.tool || t('activity.policy.unknownTool')}
+                    <Row gap="sm" wrap>
+                        <SectionLabel label={t('activity.detail.tool')} />
+                        <Text role="label" mono code>
+                            {step.tool || t('activity.policy.unknownTool')}
+                        </Text>
+                        {step.mcpServer ? (
+                            <Text role="caption" dir="auto" tone="muted">
+                                {t('activity.detail.via', { server: step.mcpServer })}
                             </Text>
-                            {step.mcpServer ? (
-                                <Text role="caption" dir="auto" tone="muted">
-                                    {t('activity.detail.via', { server: step.mcpServer })}
-                                </Text>
-                            ) : null}
-                        </Row>
-                    </Section>
+                        ) : null}
+                    </Row>
                     {step.detail && !step.commandOutput ? (
-                        <Section label={t('activity.detail.arguments')}>
+                        <Box label={t('activity.detail.arguments')} testID="step-arguments-box">
                             <Stack gap="xs">
                                 {argRows(step.detail).map((row, i) => (
-                                    <Text key={i} role="label" dir="auto" tone="secondary" selectable>
+                                    <Text key={i} role="label" mono dir="auto" selectable>
                                         {row.key !== undefined ? `${row.key}: ${row.value}` : row.value}
                                     </Text>
                                 ))}
                             </Stack>
-                        </Section>
+                        </Box>
                     ) : null}
                     {failure ? <Text role="caption" dir="auto" tone="danger">{failure}</Text> : null}
                     <Output step={step} t={t} />
