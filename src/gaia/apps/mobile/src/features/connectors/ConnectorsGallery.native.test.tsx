@@ -49,6 +49,15 @@ describeNative('/dev/connectors scenes', () => {
         expect(await screen.findByText('filesystem')).toBeTruthy();
     });
 
+    it('oauthConnected shows the account address on the connected OAuth tile', async () => {
+        await mount('oauthConnected');
+        const account = await screen.findByLabelText('someone.with.a.long.address@example.com');
+        expect(account).toBeTruthy();
+        expect(account.props.ellipsizeMode).toBe('middle');
+        expect(screen.getByText('Google')).not.toBe(account);
+        expect(screen.queryByText(/\(someone/)).toBeNull();
+    });
+
     it('personalize shows the after-connect offer', async () => {
         await mount('personalize');
         expect(await screen.findByText(/^Want GAIA to read your recent activity in Gmail/)).toBeTruthy();

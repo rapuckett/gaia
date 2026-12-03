@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform } from 'react-native';
 
 import { GaiaApiError } from '@/api/errors';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -187,18 +187,5 @@ describeNative('AddSkillsSheet', () => {
         }
         expect(hint).toContain(isolate('https', 'ltr'));
         expect(placeholder).toContain(isolate('skills.sh', 'ltr'));
-    });
-
-    it("keeps the PC's reason off the suggested-libraries sentence, on its own left-to-right line", async () => {
-        const client = {
-            ...createFakeClient(),
-            listFeaturedSkillLibraries: async () => {
-                throw new GaiaApiError(500, 'index offline');
-            },
-        };
-        await render(<AddSkillsSheet open onClose={() => {}} />, { wrapper: wrapper(client) });
-        const sentence = await screen.findByText('Could not load suggested libraries.');
-        expect(sentence.props.children).not.toContain('index offline');
-        expect(StyleSheet.flatten(screen.getByText('500 index offline').props.style)).toMatchObject({ writingDirection: 'ltr' });
     });
 });

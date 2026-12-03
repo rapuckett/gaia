@@ -321,7 +321,7 @@ function Tile({ header, open, children, overlays }: { header: ReactNode; open?: 
 }
 
 /** `plain`: a header that stands in for a pressable one, read as one piece of text and kept at the pressable's height. */
-function TileHeader({ name, trailing, onPress, open, menu, plain }: { name: string; trailing?: ReactNode; onPress?: () => void; open?: boolean; menu?: ReactNode; plain?: boolean }) {
+function TileHeader({ name, account, trailing, onPress, open, menu, plain }: { name: string; account?: string | null; trailing?: ReactNode; onPress?: () => void; open?: boolean; menu?: ReactNode; plain?: boolean }) {
     const { space } = useTheme();
     const body = (
         <View
@@ -329,10 +329,17 @@ function TileHeader({ name, trailing, onPress, open, menu, plain }: { name: stri
             style={[{ paddingHorizontal: space.lg, paddingVertical: space.md }, plain ? { minHeight: PRESSABLE_MIN_SIZE, justifyContent: 'center' } : null]}
         >
             <Row gap="sm" justify="between" align="start">
-                <Row gap="sm" wrap flex={1}>
-                    <Text role="ui" weight="semibold" dir="auto">{name}</Text>
-                    {trailing}
-                </Row>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                    <Row gap="sm" wrap>
+                        <Text role="ui" weight="semibold" dir="auto">{name}</Text>
+                        {trailing}
+                    </Row>
+                    {account ? (
+                        <Text role="caption" tone="muted" numberOfLines={1} largeLines={1} ellipsize="middle" accessibilityLabel={account}>
+                            <Ltr>{middleCut(account, 40)}</Ltr>
+                        </Text>
+                    ) : null}
+                </View>
                 {onPress ? <Chevron open={!!open} /> : null}
             </Row>
         </View>
@@ -435,18 +442,11 @@ function StatusText({ connector, check, t }: { connector: ConnectorRow; check?: 
     switch (status.kind) {
         case 'connected':
             return (
-                // Shrinks inside the header, so a long address is cut instead of running into the gutter.
                 <View style={{ flexShrink: 1, minWidth: 0, maxWidth: '100%' }}>
                     <Row gap="xs">
                         <Icon icon={CircleCheck} size="sm" tone="success" />
                         <View style={{ flexShrink: 1, minWidth: 0 }}>
-                            {status.accountId ? (
-                                <Text role="label" tone="success" numberOfLines={1} largeLines={1} ellipsize="middle" accessibilityLabel={status.accountId}>
-                                    <Ltr>{middleCut(status.accountId, 40)}</Ltr>
-                                </Text>
-                            ) : (
-                                <Text role="label" tone="success" numberOfLines={1}>{t('settings.connectors.connected')}</Text>
-                            )}
+                            <Text role="label" tone="success" numberOfLines={1}>{t('settings.connectors.connected')}</Text>
                         </View>
                     </Row>
                 </View>
@@ -593,12 +593,16 @@ function ConnectorTile({
     );
     const clientRow = form === 'oauthClient' ? <OAuthClientRow connector={connector} onChange={onSetup} /> : null;
 
+    const tileStatusNow = tileStatus(connector);
+    const tileAccount = tileStatusNow.kind === 'connected' ? tileStatusNow.accountId : null;
+
     return (
         <Tile
             open={expanded && !unread}
             header={
                 <TileHeader
                     name={connector.display_name}
+                    account={tileAccount}
                     onPress={unread ? undefined : onToggle}
                     plain={unread}
                     open={expanded}

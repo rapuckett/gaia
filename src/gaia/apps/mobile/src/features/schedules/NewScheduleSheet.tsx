@@ -11,7 +11,7 @@ import { useAnnounce } from '@/platform/useAnnounce';
 import { isolateUnit } from '@webui/i18n/registry';
 import { WHEN_PRESETS, scheduleInputText } from '@webui/utils/scheduleForm.core';
 
-import { Button, Chip, Notice, Row, Sheet, Stack, Text, TextField } from '@/ui';
+import { Button, Chip, Notice, Row, Sheet, Stack, Text, TextField, useSheetDraft, type SheetCloseReason } from '@/ui';
 
 import { composeDateLocale } from './composeDateLocale';
 import { describeSchedule, formatNextClock, formatTime } from '@webui/utils/scheduleText.core';
@@ -60,9 +60,10 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
     const createMutation = useCreateSchedule();
     const editMutation = useEditSchedule();
     const create = editing ? editMutation : createMutation;
-    const [when, setWhen] = useState(editing ? scheduleInputText(editing) : (initial?.when ?? ''));
-    const [name, setName] = useState(editing?.name ?? initial?.name ?? '');
-    const [prompt, setPrompt] = useState(editing?.prompt ?? initial?.prompt ?? '');
+    const draftKey = `schedule:${editing ? `edit:${editing.name}` : 'new'}`;
+    const [when, setWhen, clearWhen] = useSheetDraft(`${draftKey}:when`, editing ? scheduleInputText(editing) : (initial?.when ?? ''));
+    const [name, setName, clearName] = useSheetDraft(`${draftKey}:name`, editing?.name ?? initial?.name ?? '');
+    const [prompt, setPrompt, clearPrompt] = useSheetDraft(`${draftKey}:prompt`, editing?.prompt ?? initial?.prompt ?? '');
     const preview = usePreview(when);
     const parsed = preview.status === 'done' ? preview.parsed : null;
     const rejected = parsed !== null && !parsed.valid;
@@ -73,7 +74,13 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
     // The backend validates on create, so only a parse that says no blocks it.
     const canCreate = when.trim() !== '' && name.trim() !== '' && prompt.trim() !== '' && !rejected && !create.isPending;
 
-    const close = () => {
+    // A blur-close keeps the draft; the user's own close drops it.
+    const close = (reason?: SheetCloseReason) => {
+        if (reason !== 'blur') {
+            clearWhen();
+            clearName();
+            clearPrompt();
+        }
         create.reset();
         onClose();
     };
@@ -82,11 +89,6 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
         if (!canCreate) return;
         const done = {
             onSuccess: () => {
-                if (!editing) {
-                    setWhen('');
-                    setName('');
-                    setPrompt('');
-                }
                 close();
             },
         };
@@ -104,7 +106,7 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
             title={editing ? t('schedules.editingTitle', { name: isolateUnit(editing.name) }) : t('schedules.new')}
             footer={
                 <Row gap="sm" justify="end" stack>
-                    <Button label={t('schedules.cancel')} variant="ghost" onPress={close} />
+                    <Button label={t('schedules.cancel')} variant="ghost" onPress={() => close()} />
                     <Button
                         label={t(editing ? (create.isPending ? 'schedules.saving' : 'schedules.save') : create.isPending ? 'schedules.creating' : 'schedules.create')}
                         variant="primary"

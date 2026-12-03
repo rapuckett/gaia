@@ -11,6 +11,7 @@ import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
+import { sheetDrafts } from '@/ui/overlays/sheetDrafts';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
 import { ScheduleCard } from './ScheduleCard';
@@ -39,7 +40,10 @@ const daily = {
     last_error: null,
 } as unknown as Schedule;
 
-afterEach(() => act(() => sheetStore.reset()));
+afterEach(() => {
+    sheetDrafts.reset();
+    return act(() => sheetStore.reset());
+});
 
 async function mount(data: FakeClientData, ui: (schedule: Schedule) => React.ReactNode) {
     const client = createFakeClient({ schedules: [{ ...daily }], ...data });

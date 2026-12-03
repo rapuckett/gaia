@@ -23,7 +23,7 @@ import { ConnectorsScreen } from './ConnectorsScreen';
  * CON-01: `loading`, `error`, `none`. CON-03: `groups` (`#expand` opens the folded groups). CON-17: `groups#tap=connectors-group-agentServers` opens Custom agent servers.
  * CON-06: `menu` (`#tap=connector-actions-linear` opens the actions sheet). CON-08: `code`
  * (`#tap=device-sign-in-microsoft` shows the code), `codeFailed` (the same tap, then the failure).
- * CON-02: `many` (8 connectors, so the search field shows). CON-11: `disconnected` and `revoked` open Microsoft Personal;
+ * CON-02: `many` (8 connectors, so the search field shows). CON-05: `oauthConnected` (a connected OAuth tile with a long account address under its name). CON-11: `disconnected` and `revoked` open Microsoft Personal;
  * `#tap=connector-disconnect-microsoft,connector-disconnect-confirm`: `disconnected` answers that the provider has no revoke API, `revoked`
  * that the provider did not confirm removing access (reason on the notice); `nothingStored` (the same tap) that the PC held no sign-in to remove, `accountsOne` and `accountsMany` (one expired) open Google with its accounts; `unreadable` that it could not read the stored sign-in and removed the local copy unrevoked. CON-09: `oauthSetup` opens Google's first-time setup sheet. CON-10: `oauthClient`
  * opens a connected account's OAuth client sheet. CON-12: `mcpConfigure` opens Slack's key sheet. CON-13: `checkRunning`, `checkOk`, `checkSlow`,
@@ -35,7 +35,7 @@ import { ConnectorsScreen } from './ConnectorsScreen';
  * CON-19: the PC's key store held back an account: `keyStoreLocked` (the locked notice with Try again), `keyStoreWaiting` (its prompt still open), and
  * `keyStoreHeldBack` (a held-back account alone, as plain text with its line).
  */
-export const CONNECTOR_SCENES = ['serverOn', 'serverOff', 'grants', 'loading', 'error', 'none', 'groups', 'menu', 'code', 'codeFailed', 'many', 'disconnected', 'revoked', 'nothingStored', 'unreadable', 'accountsOne', 'accountsMany', 'personalize', 'personalizeTile', 'personalizeFailed', 'personalizeMcp', 'oauthSetup', 'oauthClient', 'mcpConfigure', 'checkRunning', 'checkOk', 'checkSlow', 'checkFailed', 'checkLocked', 'googleReady', 'googleBrowser', 'googleFinishing', 'googleDone', 'googleDenied', 'googleTimeout', 'googleExpired', 'googleStateMismatch', 'googleRefused', 'googleFailed', 'googleSuperseded', 'googleCancelled', 'keyStoreLocked', 'keyStoreWaiting', 'keyStoreHeldBack', 'customServer', 'customServerOff'] as const;
+export const CONNECTOR_SCENES = ['serverOn', 'serverOff', 'grants', 'loading', 'error', 'none', 'groups', 'menu', 'code', 'codeFailed', 'many', 'oauthConnected', 'disconnected', 'revoked', 'nothingStored', 'unreadable', 'accountsOne', 'accountsMany', 'personalize', 'personalizeTile', 'personalizeFailed', 'personalizeMcp', 'oauthSetup', 'oauthClient', 'mcpConfigure', 'checkRunning', 'checkOk', 'checkSlow', 'checkFailed', 'checkLocked', 'googleReady', 'googleBrowser', 'googleFinishing', 'googleDone', 'googleDenied', 'googleTimeout', 'googleExpired', 'googleStateMismatch', 'googleRefused', 'googleFailed', 'googleSuperseded', 'googleCancelled', 'keyStoreLocked', 'keyStoreWaiting', 'keyStoreHeldBack', 'customServer', 'customServerOff'] as const;
 export type ConnectorScene = (typeof CONNECTOR_SCENES)[number];
 
 const server = (over: Partial<ConnectorRow> = {}) =>
@@ -62,6 +62,7 @@ const googleWith = (accounts: ConnectorAccount[]) =>
         oauth_setup_fields: CLIENT_FIELDS, oauth_client: { source: 'keyring', client_id: 'example-client.apps.googleusercontent.com', has_secret: true },
     } as Partial<ConnectorRow>);
 
+const GMAIL_LONG = server({ id: 'google', display_name: 'Google', type: 'oauth_pkce', account_id: 'someone.with.a.long.address@example.com' });
 const GMAIL = server({ id: 'gmail', display_name: 'Gmail', type: 'oauth_pkce', account_id: 'avery@example.com' });
 
 // The catalog's own field specs; no scene carries a key or secret value.
@@ -164,6 +165,7 @@ const LIST_SCENES: Partial<Record<ConnectorScene, { data: FakeClientData; expand
         expanded: 'microsoft',
     },
     nothingStored: { data: { connectors: [signedIn()], disconnectOutcome: { revoke_supported: true, revoked_remotely: false, revoke_error: null, nothing_stored: true } }, expanded: 'microsoft' },
+    oauthConnected: { data: { connectors: [GMAIL_LONG, server({ id: 'git', display_name: 'Git' })] } },
     accountsOne: { data: { connectors: [googleWith([acct('avery@example.com', { is_default: true })])] }, expanded: 'google' },
     accountsMany: {
         data: {

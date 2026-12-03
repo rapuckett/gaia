@@ -48,6 +48,8 @@ export interface TextProps {
     dir?: 'ltr' | 'rtl' | 'auto';
     /** Keeps a long English gloss inline in brackets instead of a block under the text: for labels inside a control. */
     glossInline?: boolean;
+    /** Reports how the text broke into lines (to fold a long text by its measured lines). */
+    onTextLayout?: (e: TextLayoutEvent) => void;
     onPress?: () => void;
     accessibilityLabel?: string;
     accessibilityHint?: string;
@@ -179,6 +181,7 @@ export function Text({
     glossInline,
     onPress,
     accessibilityLabel,
+    onTextLayout: onTextLayoutProp,
     accessibilityHint,
     accessibilityRole,
     testID,
@@ -245,10 +248,17 @@ export function Text({
     const glossLimit = Math.round((LONG_GLOSS_LENGTH * type.body) / baseSize);
     const inline: string[] = [];
     const body = withGlosses(children, baseSize, toneColor(colors, 'muted'), blocks, cut ? 0 : glossLimit, inline, cut, lines !== undefined);
-    const onTextLayout =
+    const glossLayout =
         glossText !== null && !cut && inline.length > 0
             ? (e: TextLayoutEvent) => {
                   if (glossCut(e.nativeEvent.lines.map((l) => l.text), inline)) setCutFor(glossText);
+              }
+            : undefined;
+    const onTextLayout =
+        glossLayout || onTextLayoutProp
+            ? (e: TextLayoutEvent) => {
+                  glossLayout?.(e);
+                  onTextLayoutProp?.(e);
               }
             : undefined;
     const glossSize = Math.max(baseSize * 0.8, GLOSS_MIN_SIZE);

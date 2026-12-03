@@ -254,9 +254,12 @@ describeNative('/dev/settings', () => {
         expect((await screen.findAllByText(/scheduler.json is locked/, { includeHiddenElements: true })).length).toBeGreaterThan(0);
     });
 
-    it('general-custom-colors opens Colors with the custom accent, tint and Reset', async () => {
+    it('general-custom-colors keeps Colors folded until opened, then shows the custom accent, tint and Reset', async () => {
         mockState = 'general-custom-colors';
         await mount();
+        await screen.findByText('Colors');
+        expect(screen.queryByText('Accent')).toBeNull();
+        await fireEvent.press(screen.getByLabelText('Colors'));
         for (const label of ['Accent', 'Background tint', 'Reset']) expect((await screen.findAllByText(label, { includeHiddenElements: true })).length).toBeGreaterThan(0);
     });
 
@@ -265,7 +268,7 @@ describeNative('/dev/settings', () => {
         try {
             mockState = 'general-custom-colors';
             await mount();
-            await screen.findAllByText('Accent', { includeHiddenElements: true });
+            await screen.findByText('Colors');
             expect(useAppearance.getState().palette).toBe('custom');
             const messages = spy.mock.calls.map((c) => String(c[0]));
             expect(messages.filter((m) => m.includes('Cannot update a component'))).toEqual([]);
@@ -342,5 +345,14 @@ describeNative('/dev/settings', () => {
         mockState = 'model-hf-added';
         await mount();
         expect(await screen.findByText(/Added .*Demo Chat.*Choose Download/, undefined, { timeout: 3000 })).toBeTruthy();
+    });
+
+    it('skills-long shows Show more once a description measures past two lines', async () => {
+        mockState = 'skills-long';
+        await mount();
+        const copies = await screen.findAllByText(/^Work with GitHub from the terminal/, { includeHiddenElements: true });
+        const measure = copies.find((el) => el.props.onTextLayout)!;
+        await fireEvent(measure, 'textLayout', { nativeEvent: { lines: [{}, {}, {}] } });
+        expect((await screen.findAllByText('Show more', { includeHiddenElements: true })).length).toBeGreaterThan(0);
     });
 });

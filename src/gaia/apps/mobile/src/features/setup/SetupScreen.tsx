@@ -155,7 +155,7 @@ export function SetupScreen({ onReady, onClose, renderStep, initialViewing }: Se
                         ) : null}
                     </Row>
 
-                    <LanguagePicker />
+                    {shown === 'check' ? <LanguagePicker /> : null}
 
                     <Reveal open={offersResume(plan.data, run) && phase !== 'download'}>
                         <Notice tone="info" message={t('setup.resume.banner')} role="note" />
