@@ -28,6 +28,12 @@ jest.mock('react-native/Libraries/Modal/Modal', () => ({
     },
 }));
 
+const mockNodeHandle = jest.fn();
+jest.mock('react-native/Libraries/ReactNative/RendererProxy', () => ({
+    ...jest.requireActual('react-native/Libraries/ReactNative/RendererProxy'),
+    findNodeHandle: (node: unknown) => mockNodeHandle(node),
+}));
+
 const ANSWERS = ['perm-allow', 'perm-always', 'perm-deny'];
 const WARNINGS = ['perm-code-risk', 'perm-hidden-note', 'perm-risk-note'];
 
@@ -345,6 +351,21 @@ describeNative('an approval at the largest text size', () => {
         });
         expect(screen.getByTestId('perm-modal')).toBeTruthy();
         expect(onAnswer).not.toHaveBeenCalled();
+    });
+
+    it('starts on its heading, not a button', async () => {
+        const focus = jest.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation(() => undefined);
+        focus.mockClear();
+        mockNodeHandle.mockReset().mockReturnValue(77);
+        await openFullScreen();
+        await act(async () => {
+            modalWindow().onShow?.();
+        });
+        const heading = screen.getByTestId('perm-page-heading');
+        expect(heading.props.accessibilityRole).toBe('header');
+        expect(focus).toHaveBeenCalledTimes(1);
+        expect(mockNodeHandle.mock.calls[0][0].props.testID).toBe('perm-page-heading');
+        expect(focus).toHaveBeenCalledWith(77);
     });
 
     it('back closes an open details sheet first, and the page stays', async () => {
