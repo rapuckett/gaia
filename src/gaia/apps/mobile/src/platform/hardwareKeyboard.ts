@@ -15,6 +15,13 @@ let keys: EventSubscription | null = null;
 const watchers = new Set<() => void>();
 const keyListeners = new Set<(key: HardwareKey) => void>();
 
+function textFieldFocused(): boolean {
+    // react-native-web names it currentlyFocusedField.
+    const state = TextInput.State as { currentlyFocusedInput?: () => unknown; currentlyFocusedField?: () => unknown };
+    if (state.currentlyFocusedInput) return state.currentlyFocusedInput() != null;
+    return state.currentlyFocusedField?.() != null;
+}
+
 function watch() {
     if (changes || !source) return;
     attached = source.isAttached();
@@ -53,7 +60,7 @@ export function onHardwareKey(listener: (key: HardwareKey) => void): () => void 
     keyListeners.add(listener);
     if (!keys) {
         keys = from.addListener('onKey', (e) => {
-            if (TextInput.State.currentlyFocusedInput()) return;
+            if (textFieldFocused()) return;
             [...keyListeners].forEach((l) => l(e.key));
         });
         from.setCapturing(true);

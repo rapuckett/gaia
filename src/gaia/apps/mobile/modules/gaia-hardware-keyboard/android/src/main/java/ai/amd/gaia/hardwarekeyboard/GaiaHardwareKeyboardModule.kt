@@ -114,6 +114,7 @@ private val NAV_KEYS = mapOf(
   KeyEvent.KEYCODE_MOVE_END to "end",
   KeyEvent.KEYCODE_ENTER to "enter",
   KeyEvent.KEYCODE_NUMPAD_ENTER to "enter",
+  KeyEvent.KEYCODE_SPACE to "space",
 )
 
 /** Takes the named keys before the view tree sees them, unless a text field has focus; every other event goes to the original callback. */

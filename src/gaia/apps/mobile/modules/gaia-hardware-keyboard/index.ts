@@ -5,7 +5,7 @@ import { requireOptionalNativeModule, type EventSubscription } from 'expo';
 import { Platform } from 'react-native';
 
 /** A navigation key from a hardware keyboard. iOS also sends Command-Up and Command-Down as home and end. */
-export type HardwareKey = 'up' | 'down' | 'home' | 'end' | 'enter';
+export type HardwareKey = 'up' | 'down' | 'home' | 'end' | 'enter' | 'space';
 
 export interface HardwareKeyboardNative {
     /** A physical keyboard is attached now. */

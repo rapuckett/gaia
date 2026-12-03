@@ -87,6 +87,21 @@ describe('CMP-28 the box keeps focus after a reply', () => {
             expect(mockFocus).toHaveBeenCalledTimes(1);
         });
 
+        it('CMP-28: the refocus only focuses: the box draws no ring and keeps every other prop', async () => {
+            const r = await mount();
+            const look = () => {
+                const { value: _value, ...rest } = find(r, 'composer-input').props as Record<string, unknown>;
+                return Object.fromEntries(Object.entries(rest).filter(([, v]) => typeof v !== 'function'));
+            };
+            await act(async () => find(r, 'composer-input').props.onChangeText('hello'));
+            const before = look();
+            mockFocus.mockClear();
+            await act(async () => find(r, 'composer-send').props.onPress());
+            expect(mockFocus).toHaveBeenCalledTimes(1);
+            expect(look()).toEqual(before);
+            expect(r.container.queryAll((i) => i.props.testID === 'list-row-focus-ring' || 'keyboardFocus' in i.props)).toHaveLength(0);
+        });
+
         it('CMP-28: focuses the box once a sheet has closed, not while it shows', async () => {
             await mount();
             mockFocus.mockClear();

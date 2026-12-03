@@ -77,6 +77,7 @@ public class GaiaHardwareKeyboardModule: Module {
     case .home: return "home"
     case .end: return "end"
     case .returnOrEnter, .keypadEnter: return command ? nil : "enter"
+    case .spacebar: return command ? nil : "space"
     default: return nil
     }
   }
