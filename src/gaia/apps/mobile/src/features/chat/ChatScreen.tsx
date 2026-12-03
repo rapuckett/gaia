@@ -16,7 +16,6 @@ import { useChatReadAloud } from '@/features/audio/useChatReadAloud';
 import { modelMenuKeys, useAnswerQuestion, useChatStream, useContextUsage, usePermissionMode, useMessages, useRefreshTurnChanges, useSession } from '@/data';
 import type { QueuedPick } from '@/features/composer/RunModeMenu';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
-import { HarnessNotice } from '@/features/banners/HarnessNotice';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { AgentChip, Composer, ContextMeter, ContextWarning, PermissionChip, RunModeChip, SessionFolderChip, ResearchChip, SpendMeter, useAttachments, useComposerQueue, useFollowUpEvents, useResearch } from '@/features/composer';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
@@ -203,9 +202,6 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                 <View testID="chat-footer" onLayout={() => promptRearm.current?.()}>
                     <FlagshipAgentBanner />
                     <ModelRestoreNotice />
-                    <Stack paddingX="lg">
-                        <HarnessNotice />
-                    </Stack>
                     {actionError ? (
                         <Stack paddingX="lg">
                             <Notice

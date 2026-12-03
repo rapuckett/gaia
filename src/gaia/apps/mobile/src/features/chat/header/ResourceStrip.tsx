@@ -29,7 +29,7 @@ import { warningsFirst } from './resourceOrder';
 import { useLiveSpeed } from './useLiveSpeed';
 
 /** This PC's stats, then the model's, in one row that scrolls sideways; a tap on a tile shows its tip and hides it. */
-export function ResourceStrip({ sessionId = '', onClose, initial }: { sessionId?: string; onClose: () => void; initial?: { chooser?: boolean; tip?: TileKind } }) {
+export function ResourceStrip({ sessionId = '', onClose, initial, holdHint = false }: { sessionId?: string; onClose: () => void; initial?: { chooser?: boolean; tip?: TileKind }; holdHint?: boolean }) {
     const t = useT();
     const { colors } = useTheme();
     const { data: usage, error } = useResourceUsage(true);
@@ -83,7 +83,7 @@ export function ResourceStrip({ sessionId = '', onClose, initial }: { sessionId?
                         </Row>
                     </Notice>
                 </Stack>
-            ) : choices.hint === 'showing' ? (
+            ) : choices.hint === 'showing' && !holdHint ? (
                 <Stack paddingX="lg" paddingY="xs">
                     <Notice
                         tone="info"

@@ -12,6 +12,13 @@ import { openSettings } from '@/features/settings/openSettings';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
 import { Notice, Row, SmallButton, Stack, Text } from '@/ui';
 
+/** Whether the lighter-mode notice (or its failed read) is showing, so a pinned stack can queue its other notices behind it. */
+export function useLighterNoticeShown(): boolean {
+    const harness = useHarness();
+    if (harness.data) return harness.data.notice;
+    return !!harness.error && !(harness.error instanceof GaiaNetworkError);
+}
+
 /** The parts the agent in use would run under Full but doesn't now. */
 function offText(view: HarnessView, t: Translate): string | null {
     const off = view.part_ids.filter((part) => part !== 'full_model_server' && !view.parts[part] && (view.applies_to[part]?.includes(view.harness) ?? false));
@@ -28,7 +35,7 @@ export function HarnessNotice() {
     const view = harness.data;
     const saving = useAll.isPending || keep.isPending;
     const toSettings = (
-        <SmallButton variant="plain" label={t('settings.title')} accessibilityLabel={`${t('settings.title')}: ${t('settings.section.features')}`} onPress={() => openSettings('features')} testID="harness-notice-settings" />
+        <SmallButton label={t('settings.title')} accessibilityLabel={`${t('settings.title')}: ${t('settings.section.features')}`} onPress={() => openSettings('features')} testID="harness-notice-settings" />
     );
 
     if (!view) {
@@ -71,7 +78,6 @@ export function HarnessNotice() {
                 ) : null}
                 <Row gap="xs" wrap>
                     <SmallButton
-                        variant="plain"
                         label={t('harnessNotice.useAll')}
                         disabled={saving}
                         onPress={() => {
@@ -81,7 +87,6 @@ export function HarnessNotice() {
                         testID="harness-notice-use-all"
                     />
                     <SmallButton
-                        variant="plain"
                         label={t('harnessNotice.keep', { mode })}
                         disabled={saving}
                         onPress={() => {
