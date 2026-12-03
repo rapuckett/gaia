@@ -10,6 +10,7 @@ import { shortModelName } from '@webui/utils/modelList.core';
 import { useModelActions, useQueryFailure, useSystemStatus } from '@/data';
 import { technicalDetail, useT } from '@/i18n/useT';
 import { Button, Card, Disclosure, Divider, LabelValueRow, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Surface, Text } from '@/ui';
+import { useAccessibilityText } from '@/ui/theme/a11y';
 
 import { LogsCard } from '@/features/logs';
 
@@ -37,6 +38,8 @@ export default function Advanced() {
 
 /** A label and its value: the value ends the label's line, or wraps to its own full-width line when it doesn't fit; the hint sits under it. */
 function StatusRow({ label, value, ok, hint }: { label: string; value: ReactNode; ok: boolean; hint?: string }) {
+    // The hint follows the value: under it at the end of the line, or leading-aligned once the row stacks.
+    const stacked = useAccessibilityText();
     return (
         <Surface tone="secondary" border radius="md" padding="md">
             <Stack gap="xs">
@@ -46,7 +49,7 @@ function StatusRow({ label, value, ok, hint }: { label: string; value: ReactNode
                     label={<Text role="label">{label}</Text>}
                     value={<Text role="label" weight="semibold" mono tone={ok ? 'success' : 'warning'}>{value}</Text>}
                 />
-                {hint ? <Text role="caption" tone="muted" align="end">{hint}</Text> : null}
+                {hint ? <Text role="caption" tone="muted" align={stacked ? 'start' : 'end'}>{hint}</Text> : null}
             </Stack>
         </Surface>
     );
