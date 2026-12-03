@@ -3442,8 +3442,10 @@ export interface ProviderModelsResponse {
 export interface ProviderSummary {
   blocked: boolean;
   configured: boolean;
+  custom?: boolean | null;
   env_var?: string | null;
   error?: string | null;
+  host?: string | null;
   id: string;
   key_from_gaia_env?: boolean | null;
   key_hint?: string | null;

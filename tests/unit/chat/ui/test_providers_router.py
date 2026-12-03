@@ -1416,6 +1416,8 @@ def test_provider_summaries_read_only_and_carry_no_secret(client, lemonade, keys
                 "error": None,
                 "env_var": None,
                 "key_from_gaia_env": None,
+                "custom": None,
+                "host": None,
             },
             {
                 "id": "fireworks",
@@ -1433,6 +1435,8 @@ def test_provider_summaries_read_only_and_carry_no_secret(client, lemonade, keys
                 "error": None,
                 "env_var": None,
                 "key_from_gaia_env": False,
+                "custom": None,
+                "host": None,
             },
             {
                 "id": "amd",
@@ -1452,6 +1456,8 @@ def test_provider_summaries_read_only_and_carry_no_secret(client, lemonade, keys
                 "error": None,
                 "env_var": None,
                 "key_from_gaia_env": False,
+                "custom": None,
+                "host": None,
             },
         ],
         "lemonade_error": None,
@@ -4708,6 +4714,19 @@ def test_a_custom_header_sends_its_prefix_as_typed(client, lemonade, keys):
     install = lemonade.call("POST", "install")["json"]
     assert install["auth_header_name"] == "x-api-key"
     assert install["auth_header_prefix"] == ""
+
+
+def test_provider_summaries_list_an_added_provider_by_host_only(client, lemonade, keys):
+    client.post("/api/providers", json=ADD_BODY)
+    resp = client.get("/api/providers/list")
+    assert resp.status_code == 200, resp.text
+    by_id = {p["id"]: p for p in resp.json()["providers"]}
+    assert list(by_id) == ["local", "fireworks", "amd", "venice"]
+    venice = by_id["venice"]
+    assert venice["custom"] is True and venice["host"] == "api.venice.ai"
+    assert "api.venice.ai" in venice["privacy_notice"]
+    assert by_id["fireworks"].get("custom") is None
+    assert "/api/v1" not in resp.text and KEY not in resp.text
 
 
 def test_no_models_from_an_added_provider_names_its_address(client, lemonade, keys):

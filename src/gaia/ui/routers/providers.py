@@ -1827,6 +1827,10 @@ class ProviderSummary(BaseModel):
     env_var: Optional[str] = None
     #: The environment key is GAIA's own rather than Lemonade's, as on the PC.
     key_from_gaia_env: Optional[bool] = None
+    #: A provider the user added on the PC; a device may use it, never add or remove one.
+    custom: Optional[bool] = None
+    #: Only the host of an added provider's address, never the full address.
+    host: Optional[str] = None
 
 
 class ProviderSummaryList(BaseModel):
@@ -1851,7 +1855,7 @@ def list_provider_summaries(request: Request) -> Dict[str, Any]:
     entries: Dict[str, Optional[Dict[str, Any]]] = {}
     lemonade_error = None
     try:
-        for provider in (FIREWORKS, AMD):
+        for provider in _cloud_ids():
             entries[provider] = _cloud_entry(provider)
     except ProviderError as e:
         lemonade_error = str(e)
@@ -1860,14 +1864,14 @@ def list_provider_summaries(request: Request) -> Dict[str, Any]:
     # Mobile access can't enter or remove a key, so it gets no hint either.
     hide_hint = not on_pc and allowed_device(request) is None
     summaries = []
-    for provider in PROVIDER_IDS:
+    for provider in _provider_ids():
         entry = entries.get(provider)
         summaries.append(
             {
                 "id": provider,
                 "name": _name(provider),
                 "remote": provider != LOCAL,
-                "privacy_notice": _PRIVACY[provider],
+                "privacy_notice": _privacy(provider),
                 "configured": provider == LOCAL
                 or bool(entry and entry.get("models_discovered")),
                 "blocked": provider != LOCAL and blocked,
@@ -1892,9 +1896,20 @@ def list_provider_summaries(request: Request) -> Dict[str, Any]:
                     if provider != LOCAL
                     else {}
                 ),
+                **(_added_summary(provider) if provider not in PROVIDER_IDS else {}),
             }
         )
     return {"providers": summaries, "lemonade_error": lemonade_error}
+
+
+def _added_summary(provider: str) -> Dict[str, Any]:
+    from gaia.llm.cloud_providers import find
+
+    entry = find(provider)
+    return {
+        "custom": True,
+        "host": urlparse(entry["base_url"]).hostname if entry else None,
+    }
 
 
 def _summary_key_fields(
