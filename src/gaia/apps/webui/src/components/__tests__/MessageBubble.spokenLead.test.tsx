@@ -34,6 +34,16 @@ describe('a voice reply in the chat history', () => {
         expect(container).not.toHaveTextContent('<spoken>');
     });
 
+    it('lays a mostly English lead that opens with an Arabic word out left to right', () => {
+        const { container } = render(<MessageBubble message={answer('<spoken>مرحبا, which is hello in Arabic.</spoken>\n\nDetail.')} />);
+        expect(container.querySelector('.msg-spoken-lead')).toHaveAttribute('dir', 'ltr');
+    });
+
+    it('lays an Arabic lead that opens with a product name out right to left', () => {
+        const { container } = render(<MessageBubble message={answer('<spoken>GAIA يعمل على جهازك بدون إنترنت.</spoken>\n\nDetail.')} />);
+        expect(container.querySelector('.msg-spoken-lead')).toHaveAttribute('dir', 'rtl');
+    });
+
     it('a reply without a spoken block renders as before', () => {
         const { container } = render(<MessageBubble message={answer('Just **text**.')} />);
         expect(container.querySelector('.msg-spoken-lead')).toBeNull();

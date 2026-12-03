@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Info, Keyboard, List, Mic, MicOff, Pause, Square, Volume2, Wrench, X } from 'lucide-react';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { useT } from '../../i18n/useT';
+import { dominantDirection } from '../../i18n/textDirection.core';
 import { VoiceQuickSettings } from './VoiceQuickSettings';
 import { useVoiceStore, type VoiceLogRow, type VoicePhase } from '../../stores/voiceStore';
 import {
@@ -48,8 +49,8 @@ function Captions() {
     const words = caption ? caption.text.split(' ') : [];
     return (
         <div className="vs-caps" data-off={on ? undefined : ''} aria-hidden={!on}>
-            <div className={`vs-you${partial ? ' is-partial' : ''}`} dir="auto">{heard}</div>
-            <div className="vs-said" dir="auto" aria-label={caption ? t('voice.lead') : undefined}>
+            <div className={`vs-you${partial ? ' is-partial' : ''}`} dir={dominantDirection(heard)}>{heard}</div>
+            <div className="vs-said" dir={dominantDirection(caption?.text ?? '')} aria-label={caption ? t('voice.lead') : undefined}>
                 {words.map((w, i) => (
                     <span key={i} className={`vs-w${i < (caption?.lit ?? 0) ? ' is-on' : ''}`}>{w}{i < words.length - 1 ? ' ' : ''}</span>
                 ))}
