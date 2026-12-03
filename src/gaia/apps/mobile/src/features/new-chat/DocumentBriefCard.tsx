@@ -14,15 +14,16 @@ interface DocumentBriefCardProps {
 // The server's "Ask about your documents" start card: a tap attaches the whole library and asks.
 export function DocumentBriefCard({ count, onPress }: DocumentBriefCardProps) {
     const t = useT();
+    const note = t.plural('card.document-brief.note', count);
     return (
-        <Card padding="md" onPress={onPress} accessibilityLabel={t('card.document-brief.title')} testID="document-brief-card">
+        <Card padding="md" onPress={onPress} accessibilityLabel={[t('card.document-brief.title'), note].join(', ')} testID="document-brief-card">
             <Stack gap="xs">
                 <Row gap="xs">
                     <Text role="label">{t('card.document-brief.title')}</Text>
                     <Icon icon={ArrowRight} size="sm" tone="secondary" />
                 </Row>
                 <Text role="caption" tone="secondary">
-                    {t.plural('card.document-brief.note', count)}
+                    {note}
                 </Text>
             </Stack>
         </Card>

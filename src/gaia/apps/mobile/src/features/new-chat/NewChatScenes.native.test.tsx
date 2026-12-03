@@ -66,6 +66,7 @@ describeNative('/dev/composer new-chat scenes', () => {
         await mount('new-chat-doc-brief');
         expect(await screen.findByTestId('document-brief-card')).toBeTruthy();
         expect(screen.queryByTestId('try-task-document-brief')).toBeNull();
+        expect(screen.getByTestId('document-brief-card')).toHaveProp('accessibilityLabel', 'Ask about your documents, 3 indexed documents');
         expect(screen.getByText('Recipe')).toBeTruthy();
     });
 
