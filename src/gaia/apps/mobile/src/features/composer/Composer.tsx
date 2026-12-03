@@ -17,6 +17,7 @@ import { useMicAccess } from '@/features/voice/useMicAccess';
 import { useActiveConnection } from '@/features/pairing/routes';
 import { plainFailure, useLocaleCode, useT } from '@/i18n/useT';
 import { notifyNetworkFailure } from '@/platform/pinnedFetch';
+import { setAppActivity } from '@/state/appActivity';
 import { IconButton, Notice, Row, Stack, TextField } from '@/ui';
 import { ArrowUp, AudioLines, Square } from '@/ui/icons';
 import { INPUT_MAX_FONT_SCALE } from '@/ui/theme/a11y';
@@ -126,6 +127,11 @@ export function Composer({
         [inputRef],
     );
     const refocus = useKeyboardRefocus(field, running);
+    const hasText = text.trim().length > 0;
+    useEffect(() => {
+        setAppActivity({ composerHasText: hasText });
+    }, [hasText]);
+    useEffect(() => () => setAppActivity({ composerHasText: false, composerFocused: false }), []);
     const report = useCallback(
         (id: RoomId, width: number) => setFullWidths((prev) => (prev[id] === width ? prev : { ...prev, [id]: width })),
         [],
@@ -173,6 +179,11 @@ export function Composer({
     });
     const mic = useMicAccess({ permission: micPermission });
     const dictating = dictation.state.phase !== 'idle';
+    const micPrompt = mic.element != null;
+    useEffect(() => {
+        setAppActivity({ dictating, micPrompt });
+    }, [dictating, micPrompt]);
+    useEffect(() => () => setAppActivity({ dictating: false, micPrompt: false }), []);
     useDictationAnnouncements(dictation.state.phase);
     // The input remounts after dictation; autofocus puts the cursor after the heard words.
     const [dictated, setDictated] = useState(false);
@@ -303,6 +314,8 @@ export function Composer({
                             disabled={!!disabledReason}
                             bare
                             inputRef={fieldRef}
+                            onFocus={() => setAppActivity({ composerFocused: true })}
+                            onBlur={() => setAppActivity({ composerFocused: false })}
                             autoFocus={dictated}
                             maxFontSizeMultiplier={INPUT_MAX_FONT_SCALE}
                             testID="composer-input"

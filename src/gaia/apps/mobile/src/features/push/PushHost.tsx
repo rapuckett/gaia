@@ -9,6 +9,7 @@ import { AppState, Platform } from 'react-native';
 import { useActiveRuns, useSessions } from '@/data';
 import { alertsBetween } from '@/features/banners/chatAlerts';
 import { activeChatId } from '@/features/nav/navigation';
+import { setAppActivity } from '@/state/appActivity';
 import { useAlertSettings } from '@/state/alertSettings';
 import { useChatStreamStore } from '@/state/chatStreams';
 import { useConnectionStore } from '@/state/connection';
@@ -56,6 +57,7 @@ function useTapRouting() {
         const id = `${response.notification.request.identifier}:${response.actionIdentifier}`;
         if (handled.current === id) return;
         handled.current = id;
+        setAppActivity({ openedFromOutside: true });
         router.push(notificationRoute(response.notification.request.content.data) as never);
         Notifications.clearLastNotificationResponseAsync().catch((error: unknown) => console.error('Could not clear the opened notification', error));
     }, [response, router]);

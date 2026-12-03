@@ -1,13 +1,14 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Image, Modal, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isolate } from '@webui/i18n/registry';
 import { middleTruncate } from '@webui/utils/format';
 import { useDirection, useT } from '@/i18n/useT';
+import { setAppActivity } from '@/state/appActivity';
 import { Icon, IconButton, Spinner, Text, useTheme } from '@/ui';
 import { ChevronLeft, ChevronRight, ImageOff, X } from '@/ui/icons';
 
@@ -40,6 +41,10 @@ function Stage({ image, width, height }: { image: SentAttachment; width: number;
 
 /** One image fitted to the screen over the chat; swipe or use the arrows to step through the message's other images. Android back closes it. */
 export function ImageViewer(props: ImageViewerProps) {
+    useEffect(() => {
+        setAppActivity({ viewerOpen: true });
+        return () => setAppActivity({ viewerOpen: false });
+    }, []);
     return (
         <Modal visible transparent animationType="fade" onRequestClose={props.onClose} supportedOrientations={['portrait', 'landscape']}>
             <SafeAreaProvider>
