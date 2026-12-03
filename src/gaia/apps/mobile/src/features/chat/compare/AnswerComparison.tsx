@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 import { isolate } from '@webui/i18n/registry';
-import { shortModelName } from '@webui/utils/modelList.core';
 
 import type { Message } from '@/api/client.types';
-import { useLibraryDocs } from '@/data';
+import { useLibraryDocs, useModelDisplayName } from '@/data';
 import { useT, type Translate } from '@/i18n/useT';
 import { retryModel, type Comparison } from '@/state/answerComparison';
 import { Button, Card, IconButton, Notice, Row, Spinner, Stack, Text } from '@/ui';
@@ -35,16 +34,18 @@ function Meta({ parts }: { parts: (string | null | undefined)[] }) {
 export function AnswerComparison({ original, originalModel, originalLatencyMs, comparison, onKeep, onClose }: AnswerComparisonProps) {
     const t = useT();
     const documents = useLibraryDocs();
+    const nameOf = useModelDisplayName();
     const { state, keeping } = comparison;
     const model = retryModel(state);
-    const originalName = originalModel ? shortModelName(originalModel) : t('compare.original');
+    const retryName = nameOf(model);
+    const originalName = originalModel ? nameOf(originalModel) : t('compare.original');
     return (
         <Stack paddingX="lg" paddingY="xs" gap="sm">
             <Row justify="between">
                 <Text role="ui" weight="semibold" accessibilityRole="header">{t('compare.title')}</Text>
                 <IconButton icon={X} label={t('compare.close')} size="sm" onPress={onClose} disabled={!!keeping} />
             </Row>
-            <Card accessibilityLabel={t('compare.answerFrom', { model: originalModel ?? t.bare('compare.originalModel') })}>
+            <Card accessibilityLabel={t('compare.answerFrom', { model: originalModel ? originalName : t.bare('compare.originalModel') })}>
                 <Stack gap="sm">
                     <Text role="ui" weight="semibold">{originalName}</Text>
                     <Meta parts={[originalLatencyMs != null && originalLatencyMs > 0 ? seconds(t, originalLatencyMs / 1000) : null, rate(t, original.stats?.tokens_per_second)]} />
@@ -58,13 +59,13 @@ export function AnswerComparison({ original, originalModel, originalLatencyMs, c
                     />
                 </Stack>
             </Card>
-            <Card accessibilityLabel={t('compare.answerFrom', { model: shortModelName(model) })}>
+            <Card accessibilityLabel={t('compare.answerFrom', { model: retryName })}>
                 <Stack gap="sm">
-                    <Text role="ui" weight="semibold">{shortModelName(model)}</Text>
+                    <Text role="ui" weight="semibold">{retryName}</Text>
                     {state.status === 'running' ? (
                         <Row gap="sm">
                             <Spinner size="sm" />
-                            <Text role="body" tone="muted">{t('compare.loading', { model: shortModelName(model) })}</Text>
+                            <Text role="body" tone="muted">{t('compare.loading', { model: retryName })}</Text>
                         </Row>
                     ) : null}
                     {state.status === 'failed' ? <Notice tone="danger" message={state.error} detail={state.detail} /> : null}

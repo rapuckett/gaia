@@ -7,7 +7,7 @@ import { useMemo } from 'react';
 import type { ActiveModel, Message, ProviderModel, RetryResult } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
-import { GaiaClientProvider } from '@/data';
+import { GaiaClientProvider, modelMenuKeys } from '@/data';
 import type { Comparison } from '@/state/answerComparison';
 import { useT } from '@/i18n/useT';
 import { Screen, UIProvider } from '@/ui';
@@ -43,7 +43,7 @@ const RESULT: RetryResult = {
 const comparison = (state: Comparison['state']): Comparison => ({ messageId: 7, state, keeping: null });
 
 function client(state: CompareState) {
-    const active = { provider: 'fireworks', provider_name: 'Fireworks AI', model: CLOUD_ID, display_name: 'Qwen3.6', label: null, remote: true, is_default: true, downloaded: true } as ActiveModel;
+    const active = { provider: 'fireworks', provider_name: 'Fireworks AI', model: CLOUD_ID, display_name: 'Qwen3.6 35B A3B (Multimodal)', label: null, remote: true, is_default: true, downloaded: true } as ActiveModel;
     const base = createFakeClient({
         activeModel: active,
         providers: {
@@ -55,8 +55,8 @@ function client(state: CompareState) {
             ...(state === 'retry-error' ? { lemonade_error: 'The model server did not answer.' } : {}),
         },
         providerModels: {
-            local: { provider: 'local', models: [model('Gemma-4-E4B-it-GGUF', { display_name: 'Gemma 4 E4B', size_gb: 5.1 }), model('Qwen3-4B-Instruct-GGUF', { display_name: 'Qwen3 4B Instruct', size_gb: 2.5 })] },
-            fireworks: { provider: 'fireworks', models: [model(CLOUD_ID, { display_name: 'Qwen3.6', size_gb: null, rank: 1 }), model('accounts/fireworks/models/glm-5', { display_name: 'GLM 5', size_gb: null, rank: 2 }), model('accounts/fireworks/models/kimi-k2', { display_name: 'Kimi K2', size_gb: null })] },
+            local: { provider: 'local', models: [model('Gemma-4-E4B-it-GGUF', { display_name: 'Gemma 4 E4B (Multimodal)', size_gb: 5.1 }), model('Qwen3-4B-Instruct-GGUF', { display_name: 'Qwen3 4B Instruct', size_gb: 2.5 })] },
+            fireworks: { provider: 'fireworks', models: [model(CLOUD_ID, { display_name: 'Qwen3.6 35B A3B (Multimodal)', size_gb: null, rank: 1 }), model('accounts/fireworks/models/glm-5', { display_name: 'GLM 5', size_gb: null, rank: 2 }), model('accounts/fireworks/models/kimi-k2', { display_name: 'Kimi K2', size_gb: null })] },
             amd: { provider: 'amd', models: [model('amd.Qwen3-Coder', { display_name: 'Qwen3 Coder', size_gb: null, rank: 1 })] },
         },
     });
@@ -67,7 +67,13 @@ function client(state: CompareState) {
 export function CompareGallery({ state }: { state: CompareState }) {
     const t = useT();
     const fake = useMemo(() => client(state), [state]);
-    const queryClient = useMemo(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }), []);
+    const queryClient = useMemo(() => {
+        const q = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        // The chat has these cached already; the comparison names models from the cache.
+        void fake.getActiveModel().then((m) => q.setQueryData(modelMenuKeys.active, m));
+        void fake.listProviderModels('local').then((m) => q.setQueryData(modelMenuKeys.models('local'), m));
+        return q;
+    }, [fake]);
     const noop = () => undefined;
     return (
         <QueryClientProvider client={queryClient}>
