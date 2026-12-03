@@ -13,6 +13,7 @@ import { AppErrorBoundary } from '@/features/errors/AppErrorBoundary';
 import { ChatAlertFeed } from '@/features/banners/ChatAlertFeed';
 import { AppBanner } from '@/features/banners/AppBanner';
 import { ModelNeededHost } from '@/features/model';
+import { WhatsNewHost } from '@/features/whatsnew';
 import { AppPolls } from '@/features/notifications/AppPolls';
 import { NotificationFeed } from '@/features/notifications';
 import { AppNavigator } from '@/features/nav/AppNavigator';
@@ -106,6 +107,7 @@ export default function RootLayout() {
                             <PushHost />
                             <AppNavigator />
                             <ModelNeededHost />
+                            <WhatsNewHost />
                         </RootSetupGate>
                         </PairingGate>
                         <LanguageSwitchHost />

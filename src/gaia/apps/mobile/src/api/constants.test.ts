@@ -288,6 +288,8 @@ describe('endpoints', () => {
         voiceModelsDownload: ['POST'],
         voiceSettings: ['GET', 'PUT'],
         voiceStatus: ['GET'],
+        whatsNew: ['GET'],
+        whatsNewShown: ['POST'],
         document: ['DELETE'],
         documentCancel: ['POST'],
         documentFile: ['GET'],

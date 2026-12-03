@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { AgentInstallStatus } from '@webui/services/api';
+import type { WhatsNewStatus } from '@webui/services/whatsNewApi';
 import type { IndexProgress } from '@webui/utils/documentLibrary.core';
 import type { FollowUpOutcome } from '@webui/utils/messageQueue';
 import type {
@@ -178,6 +179,7 @@ export type {
     HarnessUpdate,
     HarnessView,
 } from '@webui/types';
+export type { WhatsNewHighlights, WhatsNewStatus } from '@webui/services/whatsNewApi';
 export type { FileDiff, TurnChanges, UndoResult, UndoSettings } from '@webui/types/changes';
 export type { DocumentContent, DocumentEvent, DocumentItem, DocumentList } from '@webui/types/artifact';
 export type { ActiveSkill, AgentCapabilities, AgentTool, ChatFileChange, GitRepo, OutputItem, OutputKind, ScopeEntry, SessionChanges, SessionEnvironment, SessionGit, SessionOutputs, SkillOrigin, UndoAllResult } from '@webui/types/sessionPanel';
@@ -598,6 +600,10 @@ export interface GaiaClient {
     updateUndoSettings(retentionDays: number, maxMb: number, options?: RequestOptions): Promise<UndoSettings>;
     /** The model new chats run on and where it runs. */
     getActiveModel(options?: RequestOptions): Promise<ActiveModel>;
+    /** Whether this start follows an update to a final release, with the list to show once. */
+    getWhatsNew(options?: RequestOptions): Promise<WhatsNewStatus>;
+    /** Records the list as shown, before it is shown. A 409 means another app already showed it. */
+    markWhatsNewShown(options?: RequestOptions): Promise<{ shown: boolean }>;
     getContextChoice(model: string, options?: RequestOptions): Promise<ContextChoice>;
     /** Remembers a context size for a local model; null returns it to Automatic. */
     setContextChoice(model: string, ctxSize: number | null, options?: RequestOptions): Promise<ContextChoice>;

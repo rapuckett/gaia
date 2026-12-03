@@ -130,6 +130,7 @@ import type {
     UserInputRequest,
     HarnessView,
     RunModesView,
+    WhatsNewStatus,
 } from './client.types';
 import { foldText, splitMatch } from '@webui/utils/chatSearch';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
@@ -203,6 +204,10 @@ export interface FakeClientData {
     activeModel?: ActiveModel;
     /** What listProviderModels answers, by provider. */
     providerModels?: Record<string, ProviderModelsResponse>;
+    /** What getWhatsNew answers; markWhatsNewShown turns it off. */
+    whatsNew?: WhatsNewStatus;
+    /** Makes markWhatsNewShown fail with this, as a 409 does once another app showed the list. */
+    whatsNewShownError?: GaiaApiError;
     /** What getContextChoice answers, by model; setContextChoice updates it. */
     contexts?: Record<string, ContextChoice>;
     /** Makes downloadModel fail with this, as the PC's 403 does for a phone. */
@@ -502,6 +507,8 @@ export interface FakeGaiaClient extends GaiaClient {
     readonly customRemoved: string[];
     readonly skillsRemoved: string[];
     readonly contextSets: { model: string; ctxSize: number | null }[];
+    /** How often markWhatsNewShown succeeded. */
+    readonly whatsNewMarks: { count: number };
     /** How often memory was wiped (clears) and wiped then re-collected (reinitializes). */
     readonly memoryWipes: { clears: number; reinitializes: number };
     /** The monthly limits saved (null removes it), and how often the month was allowed. */
@@ -643,6 +650,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const customRemoved: string[] = [];
     const skillsRemoved: string[] = [];
     const contextSets: FakeGaiaClient['contextSets'] = [];
+    const whatsNewMarks = { count: 0 };
     const memoryWipes = { clears: 0, reinitializes: 0 };
     const spendingLimitSets: FakeGaiaClient['spendingLimitSets'] = [];
     const spendingAllows = { count: 0 };
@@ -843,6 +851,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         customRemoved,
         skillsRemoved,
         contextSets,
+        whatsNewMarks,
         memoryWipes,
         spendingLimitSets,
         spendingAllows,
@@ -997,6 +1006,15 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             reportProgress(file.size, options?.onUploadProgress);
             uploads.push({ name, size: file.size });
             return { filename: name, original_name: name, url: `/api/files/uploads/${name}`, size: file.size, content_type: file.type, is_image: file.type.startsWith('image/') };
+        },
+        async getWhatsNew() {
+            return data.whatsNew ?? { due: false, version: '', highlights: null };
+        },
+        async markWhatsNewShown() {
+            if (data.whatsNewShownError) throw data.whatsNewShownError;
+            whatsNewMarks.count += 1;
+            data.whatsNew = { due: false, version: data.whatsNew?.version ?? '', highlights: null };
+            return { shown: true };
         },
         async getContextChoice(model) {
             const choice = data.contexts?.[model];

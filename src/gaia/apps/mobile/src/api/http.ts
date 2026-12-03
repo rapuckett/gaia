@@ -155,6 +155,7 @@ import type {
     UndoSettings,
     UploadedFile,
     UserInputResult,
+    WhatsNewStatus,
 } from './client.types';
 import {
     agentInstallStatusPath,
@@ -698,6 +699,14 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         updateUndoSettings(retentionDays, maxMb, options) {
             return putJson<UndoSettings>(ENDPOINTS.settingsUndo, { retention_days: retentionDays, max_mb: maxMb }, options?.signal);
+        },
+
+        getWhatsNew(options) {
+            return getJson<WhatsNewStatus>(ENDPOINTS.whatsNew, options?.signal);
+        },
+
+        markWhatsNewShown(options) {
+            return postJson<{ shown: boolean }>(ENDPOINTS.whatsNewShown, undefined, options?.signal);
         },
 
         getContextChoice(model, options) {
