@@ -9,7 +9,7 @@ import { useDeviceRefused } from '@/api/routeAccess';
 import { useMemoryMaintenance, useMemorySettings, useMemoryStore, useRefreshMemory, type MemoryMaintenanceAction } from '@/data';
 import { plainFailure, useT } from '@/i18n/useT';
 import { GaiaError } from '@/api/errors';
-import { ActionSheet, Badge, Button, ErrorState, IconButton, LoadingState, Notice, Row, Screen, Stack, Text, UpButton, type SheetAction } from '@/ui';
+import { ActionSheet, Badge, ErrorState, IconButton, LoadingState, Notice, Row, Screen, Stack, Text, UpButton, type SheetAction } from '@/ui';
 import { Ellipsis, RefreshCw } from '@/ui/icons';
 
 import { failureNotice, MAINTENANCE_ACTIONS, MAINTENANCE_LABELS, outcomeNotice } from './maintenance';
@@ -22,13 +22,11 @@ export interface MemoryScreenProps {
     onBack: () => void;
     /** Opens a chat from the conversation history. */
     onOpenChat?: (sessionId: string) => void;
-    /** Opens Settings where the agent is chosen; absent where the screen can't navigate (tests), which hides the button. */
-    onChangeAgent?: () => void;
     /** The tab to open on; the dev gallery uses it. */
     initialTab?: MemoryTabKey;
 }
 
-export function MemoryScreen({ onBack, onOpenChat, onChangeAgent, initialTab = 'about' }: MemoryScreenProps) {
+export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: MemoryScreenProps) {
     const t = useT();
     const [tab, setTab] = useState<MemoryTabKey>(initialTab);
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -71,8 +69,8 @@ export function MemoryScreen({ onBack, onOpenChat, onChangeAgent, initialTab = '
         })),
     ];
     const Pane = MEMORY_TABS.find((entry) => entry.key === tab)!.Pane;
-    // A tab this store can't serve says so instead of asking the PC for what it would refuse.
-    const onlyNote = supports && tab !== 'about' && !supports[tab] ? (`mem.store.pythonOnly.${tab}` as const) : null;
+    // Only Full-featured runs goals, so Fast and light's Goals tab says so instead of asking the PC.
+    const onlyNote = supports && tab === 'goals' && !supports.goals ? 'mem.store.pythonOnly.goals' : null;
     const storeUnknown = store.error instanceof GaiaError && store.error.messageKey === 'mem.store.unknown';
     const storeFailure = store.error ? plainFailure(t, 'mem.store.loadFailed', {}, store.error) : null;
 
@@ -92,22 +90,12 @@ export function MemoryScreen({ onBack, onOpenChat, onChangeAgent, initialTab = '
                         </Row>
                     </Stack>
                     <IconButton icon={RefreshCw} label={t('mem.refreshAria')} busy={refreshing} onPress={() => void pullToRefresh()} testID="memory-refresh" />
-                    {tab === 'advanced' && supports?.advanced ? (
+                    {tab === 'advanced' && store.data ? (
                         <IconButton icon={Ellipsis} label={t('mem.maint.label')} busy={!!running} onPress={() => setMenuOpen(true)} testID="memory-maintenance" />
                     ) : null}
                 </Row>
             </Stack>
             <MemoryTabs value={tab} onChange={setTab} />
-            {store.data && (store.data.agent === 'gaiacpp' || store.data.other_available) ? (
-                <Stack gap="xs" paddingX="lg" align="start" testID="memory-store-banner">
-                    <Text role="caption" tone="secondary">
-                        {t(store.data.agent === 'gaiacpp' ? 'mem.store.native' : 'mem.store.python')}
-                    </Text>
-                    {onChangeAgent ? (
-                        <Button label={t('mobileApp.settings.changeAgent')} variant="secondary" size="sm" onPress={onChangeAgent} testID="memory-store-change" />
-                    ) : null}
-                </Stack>
-            ) : null}
             {notice ? (
                 <Stack paddingX="lg">
                     <Notice tone={notice.tone} message={notice.text} detail={notice.detail} action={notice.action} onDismiss={dismiss} testID="memory-notice" />
