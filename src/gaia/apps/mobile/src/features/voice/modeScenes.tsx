@@ -110,7 +110,7 @@ export const VOICE_SCENES: Record<string, VoiceScene> = {
     'ptt-held': { status: { turn_taking: 'push_to_talk' }, play: (stage) => stage.hold() },
     'captions-off': { play: (stage, c) => (speaking(stage), c.setCaptions(false)) },
     muted: { play: (_stage, c) => c.toggleMute() },
-    'work-sheet': { sheet: 'work', play: (stage) => (aTurn(stage), stage.feed(event({ type: 'done' }))) },
+    'work-sheet': { play: (stage) => (aTurn(stage), stage.feed(event({ type: 'done' }))) },
     'quick-settings': { sheet: 'settings' },
     approval: {
         prompt: true,
@@ -136,7 +136,7 @@ export const VOICE_SCENES: Record<string, VoiceScene> = {
     'error-mic_busy': { play: ({ engine }) => engine.pause('interruption', 'mic_busy') },
     'error-remote_lemonade': { status: { ready: false, error_code: 'remote_lemonade' } as Partial<VoiceStatus> },
     'error-cloud_model': { status: { ready: false, error_code: 'cloud_model' } as Partial<VoiceStatus> },
-    'error-tts_failed': fails('tts_failed'),
+    'error-tts_failed': { play: (stage) => (aTurn(stage), stage.engine.server({ type: 'error', code: 'tts_failed', message: 'the PC reported tts_failed' }), stage.feed(event({ type: 'done' }))) },
     'error-asr_failed': fails('asr_failed'),
     'error-session_lost': { openError: 'network' },
     'error-settings_invalid': { readStatusFails: new VoiceReplyInvalidError('status', ['volume', 'chime', 'wake_word']) },
