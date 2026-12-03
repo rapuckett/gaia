@@ -52,6 +52,15 @@ describeNative('AssistantBubble screen-reader grouping', () => {
         expect(node?.props.accessible).toBe(true);
         expect(node?.props.accessibilityActions?.length).toBeGreaterThan(0);
     });
+
+    it('keeps the Copy button of a failed formula its own element, outside any merged group', async () => {
+        const view = await show('This one is cut off:\n\n$$\\frac{1}{$$\n\nand more.');
+        const copy = await view.findByLabelText(translator('en')('code.copyAria'));
+        for (let node = copy.parent; node; node = node.parent) expect(node.props.accessible).not.toBe(true);
+        const scroller = view.getByTestId('code-block-scroll');
+        expect(scroller.props.showsHorizontalScrollIndicator).toBe(false);
+        expect(scroller.props.showsVerticalScrollIndicator).toBe(false);
+    });
 });
 
 describeNative('AssistantBubble read aloud button', () => {
