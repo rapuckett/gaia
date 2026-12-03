@@ -1,25 +1,22 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-// The rules of webui's utils/automationSchedule.ts, which can't be imported: it pulls in the web's chat store.
+/** An automation's repeat, days and time of day as one plain phrase ("Weekdays at 8:00 AM"). */
 
-import { DEFAULT_LOCALE } from '@webui/i18n/registry';
-import type { ScheduleDescription } from '@webui/types';
-
-import { dateLocale, type Translate } from '@/i18n/useT';
-
-import { describeSchedule } from './scheduleText';
+import type { ScheduleDescription } from '../types';
+import { dateLocale, type Translate } from '../i18n/translator';
+import { DEFAULT_LOCALE } from '../i18n/registry';
+import { describeSchedule } from './scheduleText.core';
 
 const DAY_CODES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
-const UNIT_SECONDS: [NonNullable<ScheduleDescription['unit']>, number][] = [
-    ['week', 604800],
-    ['day', 86400],
-    ['hour', 3600],
-    ['minute', 60],
+const UNIT_SECONDS: Array<[NonNullable<ScheduleDescription['unit']>, number]> = [
+    ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60],
 ];
 
-const dayIndex = (word: string): number => DAY_CODES.indexOf(word.trim().toLowerCase().slice(0, 3));
+function dayIndex(word: string): number {
+    return DAY_CODES.indexOf(word.trim().toLowerCase().slice(0, 3));
+}
 
 /** "mon-fri", "weekdays", "mon,wed,fri" as day numbers (0 = Monday); null for anything else. */
 export function parseDays(text: string): number[] | null {
@@ -52,11 +49,8 @@ function parseEvery(text: string): number | null {
 const DELAY_UNIT = '(m|mins?|minutes?|h|hrs?|hours?|d|days?|w|wks?|weeks?)';
 const DELAY_RE = new RegExp(`^(?:in\\s+|\\+)?((?:\\s*\\d+\\s*${DELAY_UNIT}\\s*(?:and\\s*)?)+)$`, 'i');
 const DELAY_PART_RE = new RegExp(`(\\d+)\\s*${DELAY_UNIT}`, 'gi');
-const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
-    ['week', 604800],
-    ['day', 86400],
-    ['hour', 3600],
-    ['minute', 60],
+const RELATIVE_UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
+    ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60],
 ];
 
 /** A one-time "10m" or "in 2 hours" as "in 2 hours" in the UI language; null for a clock time or a date. */
@@ -86,7 +80,8 @@ function parseClock(text: string): string | null {
     return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
-function repeatParts(seconds: number, days: number[] | null, time: string | null): ScheduleDescription | null {
+/** The parts of a repeating schedule; null when it has no single plain wording ("every 2 days at 8am"). */
+export function repeatParts(seconds: number, days: number[] | null, time: string | null): ScheduleDescription | null {
     if (seconds <= 0) return null;
     if (seconds === 86400 && time) return { kind: 'days', count: null, unit: null, days: days ?? ALL_DAYS, time, start_hour: null, end_hour: null };
     if (time) return null;
@@ -95,7 +90,10 @@ function repeatParts(seconds: number, days: number[] | null, time: string | null
     return { kind: 'every', count: seconds / unit[1], unit: unit[0], days, time: null, start_hour: null, end_hour: null };
 }
 
-/** The create_automation arguments as one phrase in the UI language; null when any part isn't one this reads, so the card shows them as sent. */
+/**
+ * The create_automation arguments as one phrase in the UI language; null when
+ * any part is not one this reads, so the card shows the arguments as sent.
+ */
 export function automationArgsPhrase(args: { every: string; at: string; days: string }, t: Translate): string | null {
     if (!args.every && !args.days && args.at) return delayPhrase(args.at, t);
     const seconds = args.every ? parseEvery(args.every) : null;
@@ -103,4 +101,18 @@ export function automationArgsPhrase(args: { every: string; at: string; days: st
     const time = args.at ? parseClock(args.at) : null;
     if (seconds === null || (args.days && !days) || (args.at && !time)) return null;
     return describeSchedule(repeatParts(seconds, days, time), t);
+}
+
+/** A saved automation's repeat as one phrase; its time of day is the one of its next run. */
+export function automationRepeatPhrase(
+    item: { every_seconds: number; days: string; next_at: number },
+    t: Translate,
+): string | null {
+    const days = parseDays(item.days);
+    if (!days) return null;
+    const next = new Date(item.next_at * 1000);
+    const time = item.every_seconds === 86400
+        ? `${String(next.getHours()).padStart(2, '0')}:${String(next.getMinutes()).padStart(2, '0')}`
+        : null;
+    return describeSchedule(repeatParts(item.every_seconds, days, time), t);
 }

@@ -8,7 +8,7 @@ import { isolateUnit, type MessageKey } from '@webui/i18n/registry';
 import type { Automation } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { useAutomationAction, useAutomations, useDeleteAutomation, useQueryFailure } from '@/data';
-import { composeDateLocale } from '@/features/schedules/scheduleText';
+import { composeDateLocale } from '@/features/schedules/composeDateLocale';
 import { technicalDetail, useT, type Translate } from '@/i18n/useT';
 import { Badge, Button, Card, ErrorState, Icon, Notice, Row, Spinner, Stack, Text } from '@/ui';
 import { Bell } from '@/ui/icons';
@@ -17,7 +17,7 @@ import { ConfirmSheet } from '../../setup/sheets/ConfirmSheet';
 import { openSettings } from '../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
-import { automationRepeatPhrase } from '@webui/utils/automationSchedule';
+import { automationRepeatPhrase } from '@webui/utils/automationSchedule.core';
 import { daysPhrase, everyPhrase, formatWhen } from './automationText';
 
 /** Dev gallery only: opens the pane already asking to remove this automation (by id). */

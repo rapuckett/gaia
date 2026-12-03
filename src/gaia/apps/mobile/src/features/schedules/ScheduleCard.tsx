@@ -13,7 +13,8 @@ import { describeHttpFailure, useT } from '@/i18n/useT';
 import { ActionSheet, Button, Disclosure, Icon, IconButton, Notice, Pressable, Row, Stack, Surface, Text, useTheme, type SheetAction } from '@/ui';
 import { Clock, Ellipsis, Pause, Pencil, Play, Trash2, Zap } from '@/ui/icons';
 
-import { composeDateLocale, describeSchedule, formatNextClock, formatTime } from './scheduleText';
+import { composeDateLocale } from './composeDateLocale';
+import { describeSchedule, formatNextClock, formatTime } from '@webui/utils/scheduleText.core';
 
 const STATUS: Record<Schedule['status'], { label: MessageKey; tone: 'success' | 'warning' | 'muted' }> = {
     active: { label: 'schedules.status.active', tone: 'success' },

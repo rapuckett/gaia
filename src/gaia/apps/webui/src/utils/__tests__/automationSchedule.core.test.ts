@@ -1,9 +1,10 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { translator } from '@webui/i18n/translator';
+import { describe, expect, it } from 'vitest';
+import { translator } from '../../i18n/translator';
 
-import { automationArgsPhrase } from './automationSchedule';
+import { automationArgsPhrase } from '../automationSchedule.core';
 
 const phrase = (at: string, locale: 'en' | 'pt-BR' = 'en') => automationArgsPhrase({ every: '', at, days: '' }, translator(locale));
 
