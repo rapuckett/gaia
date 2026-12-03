@@ -267,8 +267,6 @@ interface HeaderLimit {
 }
 
 /** The address without trailing slashes; GaiaConfigError when it isn't an http(s) URL. */
-const MEMORY_SUPPORT_FLAGS = ['due_dates', 'sources', 'sensitive_toggle', 'recategorize', 'goals', 'profile', 'advanced'] as const;
-
 export function normalizeBaseUrl(baseUrl: string): string {
     let url: URL;
     try {
@@ -1348,9 +1346,8 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             const known =
                 store &&
                 (store.agent === 'gaiapy' || store.agent === 'gaiacpp') &&
-                typeof store.other_available === 'boolean' &&
                 store.supports &&
-                MEMORY_SUPPORT_FLAGS.every((flag) => typeof store.supports[flag] === 'boolean');
+                typeof store.supports.goals === 'boolean';
             if (!known) throw new GaiaError('mem.store.unknown');
             return store;
         },

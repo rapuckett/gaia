@@ -24,9 +24,6 @@ function sayAs(say: Say, code: string): Translate {
 
 interface MemoryRowProps extends Pick<MemoryPaneProps, 'notify'> {
     item: AboutYouItem;
-    /** What the PC's memory store keeps; a store without due dates or sources shows neither. */
-    dueDates?: boolean;
-    sources?: boolean;
     forgetting: boolean;
     onForget: (item: AboutYouItem) => void;
 }
@@ -50,7 +47,7 @@ export function memoryMeta(item: AboutYouItem, t: Translate, showSource = true):
 }
 
 /** One memory: its text (hidden when sensitive until tapped), what it came from and when, and Edit and Forget. */
-export function MemoryRow({ item, forgetting, onForget, notify, dueDates = true, sources = true }: MemoryRowProps) {
+export function MemoryRow({ item, forgetting, onForget, notify }: MemoryRowProps) {
     const t = useT();
     const edit = useEditMemory();
     const [revealed, setRevealed] = useState(false);
@@ -59,10 +56,10 @@ export function MemoryRow({ item, forgetting, onForget, notify, dueDates = true,
     const [draft, setDraft] = useState('');
     const [draftWhen, setDraftWhen] = useState('');
     const hidden = item.sensitive && !revealed;
-    const reminder = item.category === 'reminder' && dueDates;
-    const due = dueDates && item.due_at ? dueLabel(item.due_at, new Date(), t) : null;
-    const dueText = dueDates && item.due_at ? t.compose((say, code) => dueLabel(item.due_at as string, new Date(), sayAs(say, code))?.text ?? '') : null;
-    const meta = memoryMeta(item, t, sources && !!item.source);
+    const reminder = item.category === 'reminder';
+    const due = item.due_at ? dueLabel(item.due_at, new Date(), t) : null;
+    const dueText = item.due_at ? t.compose((say, code) => dueLabel(item.due_at as string, new Date(), sayAs(say, code))?.text ?? '') : null;
+    const meta = memoryMeta(item, t, !!item.source);
     const name = hidden ? t.bare('mem.about.sensitiveMemory') : item.content;
 
     const open = () => {

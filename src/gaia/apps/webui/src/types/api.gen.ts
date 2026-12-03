@@ -13,6 +13,7 @@ export interface ApiSchemas {
   ActiveModelResponse: ActiveModelResponse;
   ActiveRunsResponse: ActiveRunsResponse;
   ActiveSkill: ActiveSkill;
+  AddProviderRequest: AddProviderRequest;
   AdminClearRequest: AdminClearRequest;
   AdminSeedItem: AdminSeedItem;
   AdminSeedRequest: AdminSeedRequest;
@@ -467,7 +468,7 @@ export interface ActiveModelResponse {
   is_default: boolean;
   label: string | null;
   model: string | null;
-  provider: "local" | "fireworks" | "amd";
+  provider: string;
   provider_name: string | null;
   remote: boolean;
   restore: ProviderRestoreNotice;
@@ -500,6 +501,16 @@ export interface ActiveSkill {
   how: "model" | "auto" | "always";
   name: string;
   [k: string]: unknown | undefined;
+}
+/**
+ * An OpenAI-compatible provider to add: its name, API address and key.
+ */
+export interface AddProviderRequest {
+  api_key: string;
+  auth_header_name?: string | null;
+  auth_header_prefix?: string | null;
+  base_url: string;
+  name: string;
 }
 /**
  * Request body for the eval-only :func:`admin_clear` endpoint.
@@ -3278,7 +3289,7 @@ export interface ProviderActiveView {
   is_default: boolean;
   label: string | null;
   model: string | null;
-  provider: "local" | "fireworks" | "amd";
+  provider: string;
   provider_name: string | null;
   remote: boolean;
   [k: string]: unknown | undefined;
@@ -3290,9 +3301,10 @@ export interface ProviderConnectResponse {
   base_url?: string | null;
   blocked?: boolean | null;
   blocked_reason?: string | null;
+  custom?: boolean | null;
   env_var?: string | null;
   error?: string | null;
-  id: "local" | "fireworks" | "amd";
+  id: string;
   key_from_gaia_env?: boolean | null;
   key_hint?: string | null;
   key_message?: string | null;
@@ -3348,9 +3360,10 @@ export interface ProviderView {
   base_url?: string | null;
   blocked?: boolean | null;
   blocked_reason?: string | null;
+  custom?: boolean | null;
   env_var?: string | null;
   error?: string | null;
-  id: "local" | "fireworks" | "amd";
+  id: string;
   key_from_gaia_env?: boolean | null;
   key_hint?: string | null;
   key_message?: string | null;
@@ -3416,7 +3429,7 @@ export interface ProviderModelsResponse {
   memory_gb?: number | null;
   memory_source?: string | null;
   models: ProviderModelEntry[];
-  provider: "local" | "fireworks" | "amd";
+  provider: string;
   [k: string]: unknown | undefined;
 }
 /**

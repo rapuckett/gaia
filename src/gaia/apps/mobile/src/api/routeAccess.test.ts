@@ -12,7 +12,8 @@ describe('isDeviceRefused', () => {
         expect(isDeviceRefused('POST', '/api/messaging/discord/start')).toBe(false);
         expect(isDeviceRefused('POST', '/api/providers/key-store/retry')).toBe(false);
         expect(isDeviceRefused('GET', '/api/settings')).toBe(false);
-        expect(isDeviceRefused('POST', '/api/providers')).toBe(false);
+        expect(isDeviceRefused('PUT', '/api/providers')).toBe(false);
+        expect(isDeviceRefused('POST', '/api/providers')).toBe(true);
     });
 
     it('matches {param} segments, one segment each', () => {
@@ -20,6 +21,7 @@ describe('isDeviceRefused', () => {
         expect(isDeviceRefused('POST', '/api/devices/a/b/allow')).toBe(false);
         expect(isDeviceRefused('DELETE', '/api/devices/abc123')).toBe(false);
         expect(isDeviceRefused('DELETE', '/api/providers/fireworks/key')).toBe(false);
+        expect(isDeviceRefused('DELETE', '/api/providers/venice')).toBe(true);
         expect(isDeviceRefused('POST', '/api/providers/fireworks/connect')).toBe(false);
     });
 

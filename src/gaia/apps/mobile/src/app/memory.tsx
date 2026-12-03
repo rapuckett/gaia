@@ -7,7 +7,6 @@ import { MemoryScreen } from '@/features/memory';
 import { openChat } from '@/features/nav/navigation';
 import { MEMORY_FOCUS_KEYS } from '@/features/nav/focusKeys';
 import { useRefetchOnFocus } from '@/features/nav/useRefetchOnFocus';
-import { settingsHref } from '@/features/settings/settingsHref';
 
 export default function Memory() {
     const router = useRouter();
@@ -16,7 +15,6 @@ export default function Memory() {
         <MemoryScreen
             onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))}
             onOpenChat={(id) => openChat(router, id)}
-            onChangeAgent={() => router.push(settingsHref('model'))}
         />
     );
 }

@@ -1,36 +1,123 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { View, type ScrollView } from 'react-native';
 
 import { useT } from '@/i18n/useT';
+import { onHardwareKey, useHardwareKeyboard, type HardwareKey } from '@/platform/hardwareKeyboard';
 import { Icon, IconButton, ListRow, Screen } from '@/ui';
 import { ChevronRight, X } from '@/ui/icons';
 
 import { openSettings } from './openSettings';
-import { SECTION_ORDER, SETTINGS_SECTIONS } from './sections';
+import { SECTION_ORDER, SETTINGS_SECTIONS, type SectionId } from './sections';
 import { SettingsHeader } from './SettingsHeader';
 
-export function SettingsListScreen() {
+// The current section outlives the screen, so the list comes back on it as the PC's dialog does.
+let current: SectionId | null = null;
+
+/** Where a key moves the selection in the section list, as on the PC: Up and Down wrap, Home and End go to the ends. */
+export function moveInSections(at: number, key: Extract<HardwareKey, 'up' | 'down' | 'home' | 'end'>, count: number): number {
+    if (key === 'down') return (at + 1) % count;
+    if (key === 'up') return (at - 1 + count) % count;
+    return key === 'home' ? 0 : count - 1;
+}
+
+type RowView = ComponentRef<typeof View>;
+type Scroller = ComponentRef<typeof ScrollView>;
+
+/** Scrolls just enough to show the row whole inside the scroller, which already stops above the home indicator. */
+function reveal(scroller: Scroller | null, row: RowView | undefined) {
+    // Test renderers and old web builds lack the inner view; there is nothing to scroll there.
+    const inner = scroller?.getInnerViewRef?.();
+    if (!scroller || !inner || !row) return;
+    row.measureLayout(inner, (_x, top, _w, height) => {
+        scroller.measureInWindow((_vx, viewTop, _vw, viewHeight) => {
+            inner.measureInWindow((_ix, innerTop) => {
+                const offset = viewTop - innerTop;
+                const margin = 8;
+                const next = top - margin < offset ? top - margin : top + height + margin > offset + viewHeight ? top + height + margin - viewHeight : offset;
+                if (next !== offset) scroller.scrollTo({ y: Math.max(0, next), animated: true });
+            });
+        });
+    });
+}
+
+/**
+ * The settings sections. With a hardware keyboard the current section (opened last) is filled, and the arrows, Home and End move
+ * a focus outline over the rows; Enter or Space opens the outlined one, which becomes current. Touch-only use shows neither.
+ */
+export function SettingsListScreen({ initialSection }: { initialSection?: SectionId } = {}) {
     const t = useT();
     const router = useRouter();
     const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
+    const keyboard = useHardwareKeyboard();
+    const focused = useIsFocused();
+    const [selected, setSelected] = useState<SectionId>(() => initialSection ?? current ?? SECTION_ORDER[0]);
+    const [outlined, setOutlined] = useState<SectionId | null>(null);
+    const scrollRef = useRef<Scroller>(null);
+    const rows = useRef<Partial<Record<SectionId, RowView>>>({});
+    const open = (id: SectionId) => {
+        current = id;
+        setSelected(id);
+        openSettings(id);
+    };
+    const latest = useRef({ selected, outlined, open });
+    useEffect(() => {
+        latest.current = { selected, outlined, open };
+    });
+
+    // Only while this list shows and a keyboard is attached; touch use never captures a key.
+    useEffect(() => {
+        if (!keyboard || !focused) return;
+        return onHardwareKey((key) => {
+            const at = SECTION_ORDER.indexOf(latest.current.outlined ?? latest.current.selected);
+            if (key === 'enter' || key === 'space') {
+                const id = SECTION_ORDER[at];
+                latest.current.outlined = id;
+                setOutlined(id);
+                latest.current.open(id);
+                return;
+            }
+            const to = SECTION_ORDER[moveInSections(at, key, SECTION_ORDER.length)];
+            // Ahead of the render, so a held key's repeats each move one row.
+            latest.current.outlined = to;
+            setOutlined(to);
+            reveal(scrollRef.current, rows.current[to]);
+        });
+    }, [keyboard, focused]);
+
     return (
         <Screen
             scroll
+            scrollRef={scrollRef}
             header={<SettingsHeader title={t('settings.title')} end={<IconButton icon={X} label={t('settings.close')} onPress={close} />} />}
         >
             {SECTION_ORDER.map((id) => {
                 const { titleKey, icon } = SETTINGS_SECTIONS[id];
                 return (
-                    <ListRow
+                    <View
                         key={id}
-                        testID={`settings-section-${id}`}
-                        title={t(titleKey)}
-                        leading={<Icon icon={icon} tone="secondary" />}
-                        trailing={<Icon icon={ChevronRight} size="sm" tone="muted" />}
-                        onPress={() => openSettings(id)}
-                    />
+                        collapsable={false}
+                        ref={(node) => {
+                            if (node) rows.current[id] = node;
+                            else delete rows.current[id];
+                        }}
+                    >
+                        <ListRow
+                            testID={`settings-section-${id}`}
+                            title={t(titleKey)}
+                            leading={<Icon icon={icon} tone="secondary" />}
+                            trailing={<Icon icon={ChevronRight} size="sm" tone="muted" />}
+                            selected={keyboard && selected === id}
+                            keyboardFocus={keyboard && outlined === id}
+                            onPress={() => {
+                                setOutlined(null);
+                                open(id);
+                            }}
+                        />
+                    </View>
                 );
             })}
         </Screen>

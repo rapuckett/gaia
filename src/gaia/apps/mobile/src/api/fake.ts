@@ -148,11 +148,7 @@ function reportProgress(total: number, onUploadProgress?: (sent: number, total: 
     onUploadProgress(total, total);
 }
 
-const FULL_FEATURED_STORE: MemoryStore = {
-    agent: 'gaiapy',
-    other_available: false,
-    supports: { due_dates: true, sources: true, sensitive_toggle: true, recategorize: true, goals: true, profile: true, advanced: true },
-};
+const FULL_FEATURED_STORE: MemoryStore = { agent: 'gaiapy', supports: { goals: true } };
 const ZERO_TOKENS = { answers: 0, tokens_in: 0, tokens_cached: 0, tokens_reuse_unknown: 0, tokens_out: 0, uncounted: 0 };
 
 const EMPTY_PERFORMANCE: ChatPerformance = {
