@@ -18,6 +18,7 @@ jest.mock('@/platform/hardwareKeyboard', () => ({ hardwareKeyboardInUse: () => f
 jest.mock('@/i18n/useT', () => ({ useLocaleCode: () => 'en', useT: () => jest.requireActual('@webui/i18n/translator').translator(mockLocale) }));
 jest.mock('react-native', () => ({ View: 'View', Platform: { OS: 'ios' } }));
 jest.mock('@/ui/icons', () => ({ ArrowUp: 'ArrowUp', Square: 'Square', ChevronDown: 'ChevronDown', Eye: 'Eye', EyeOff: 'EyeOff', Check: 'Check' }));
+jest.mock('./MicModal', () => ({ MicModal: 'MicModal' }));
 jest.mock('./AttachButton', () => ({ AttachButton: 'AttachButton' }));
 jest.mock('./pickFiles', () => ({ pickedFromPaste: jest.fn() }));
 jest.mock('./AttachmentChips', () => ({ AttachmentChips: 'AttachmentChips' }));

@@ -56,16 +56,18 @@ export function MicExplainer({ onContinue, onNotNow, busy, os = osOf() }: { onCo
 export function MicDeniedCard({ onOpenSettings, onNotNow, os = osOf() }: { onOpenSettings: () => void; onNotNow: () => void; os?: Os }) {
     const t = useT();
     return (
-        <Stack gap="lg" padding="xl" align="center" width="100%" testID="mic-denied">
-            <Icon icon={CircleAlert} size="lg" tone="accent" />
-            <Text role="title" weight="semibold" align="center">
-                {t('voice.error.mic_denied')}
-            </Text>
-            <Text role="body" tone="secondary" align="center">
-                {t(os === 'android' ? 'mobileApp.mic.deniedAndroid' : 'mobileApp.mic.deniedIos')}
-            </Text>
-            <Button variant="primary" label={t('mobileApp.localNetwork.openSettings')} onPress={onOpenSettings} full testID="mic-settings" />
-            <Button variant="secondary" label={t('setup.again.notNow')} onPress={onNotNow} full testID="mic-denied-not-now" />
-        </Stack>
+        <Screen width="flow" banner={null} scroll>
+            <Stack flex={1} gap="lg" padding="xl" align="center" justify="center" width="100%" testID="mic-denied">
+                <Icon icon={CircleAlert} size="lg" tone="accent" />
+                <Text role="title" weight="semibold" align="center">
+                    {t('voice.error.mic_denied')}
+                </Text>
+                <Text role="body" tone="secondary" align="center">
+                    {t(os === 'android' ? 'mobileApp.mic.deniedAndroid' : 'mobileApp.mic.deniedIos')}
+                </Text>
+                <Button variant="primary" label={t('mobileApp.localNetwork.openSettings')} onPress={onOpenSettings} full testID="mic-settings" />
+                <Button variant="secondary" label={t('setup.again.notNow')} onPress={onNotNow} full testID="mic-denied-not-now" />
+            </Stack>
+        </Screen>
     );
 }

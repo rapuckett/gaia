@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { Modal, Platform, View, type TextInput, type ViewStyle } from 'react-native';
+import { Platform, View, type TextInput, type ViewStyle } from 'react-native';
 
 import { bracketParts } from '@webui/i18n/registry';
 import { MAX_MESSAGE_CHARS } from '@webui/utils/messageLimits';
@@ -23,6 +23,7 @@ import { ArrowUp, AudioLines, Square } from '@/ui/icons';
 import { INPUT_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { GaiaVoice, voiceAvailable, type GaiaVoiceNative } from '../../../modules/gaia-transport/voice';
 
+import { MicModal } from './MicModal';
 import { AttachButton } from './AttachButton';
 import { AttachmentChips } from './AttachmentChips';
 import { ChipFitContext } from './ChipFitContext';
@@ -369,9 +370,7 @@ export function Composer({
                 </Stack>
             </DictationSurface>
             {mic.element ? (
-                <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => undefined}>
-                    {mic.element}
-                </Modal>
+                <MicModal onClose={mic.dismiss}>{mic.element}</MicModal>
             ) : null}
         </Stack>
     );

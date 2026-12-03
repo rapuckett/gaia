@@ -44,7 +44,7 @@ const MODES: RunModesView = {
 /** The mic gate as the test plays it: each ask() waits until the test answers it. */
 function gate() {
     const asks: ((o: MicOutcome) => void)[] = [];
-    const useMic = (): MicAccess => ({ ask: () => new Promise<MicOutcome>((resolve) => asks.push(resolve)), element: null });
+    const useMic = (): MicAccess => ({ ask: () => new Promise<MicOutcome>((resolve) => asks.push(resolve)), element: null, dismiss: () => undefined });
     return { asks, useMic };
 }
 
