@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { CODE_COLLAPSE_LINES, CODE_PREVIEW_LINES, countLines } from '@webui/utils/longContent';
 import { useT } from '@/i18n/useT';
-import { HScroll, Icon, Pressable, Row, Stack, Surface, Text } from '@/ui';
+import { Icon, Pressable, Row, ScrollFade, Stack, Surface, Text, useTheme } from '@/ui';
 import { Check, ChevronDown, ChevronUp, Copy } from '@/ui/icons';
 
 import { expandLabel } from './expandLabel';
@@ -16,6 +16,7 @@ const COPIED_MS = 2000;
 /** A fenced code block: always left to right, scrolls sideways, and a long one opens collapsed to a preview. */
 export function CodeBlock({ lang, code, streaming }: { lang: string; code: string; streaming: boolean }) {
     const t = useT();
+    const { colors } = useTheme();
     const [copied, setCopied] = useState(false);
     const [copyFailed, setCopyFailed] = useState(false);
     const [expanded, setExpanded] = useState(false);
@@ -73,13 +74,21 @@ export function CodeBlock({ lang, code, streaming }: { lang: string; code: strin
                         </Stack>
                     </Pressable>
                 </Row>
-                <HScroll dir="ltr">
+                <ScrollFade
+                    dir="ltr"
+                    background={colors.bgRecessed}
+                    testID="code-block-scroll"
+                    // VoiceOver reads a scroll bar out as part of the answer.
+                    showsHorizontalScrollIndicator={false}
+                    showsVerticalScrollIndicator={false}
+                    nestedScrollEnabled
+                >
                     <Stack paddingX="md" paddingY="sm">
                         <Text role="label" mono selectable dir="ltr" align="ltr">
                             {shown}
                         </Text>
                     </Stack>
-                </HScroll>
+                </ScrollFade>
                 {collapsible && (
                     <Pressable
                         onPress={() => setExpanded((v) => !v)}

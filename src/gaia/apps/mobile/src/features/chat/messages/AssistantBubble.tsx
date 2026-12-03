@@ -55,7 +55,8 @@ export interface AssistantBubbleProps {
 }
 
 // A reply with links stays walkable by element; plain prose reads as one block with its actions.
-const hasLinks = (text: string) => /\]\(|https?:|`|\[/.test(text);
+// A display formula that fails to draw becomes a code block with a Copy button, which must stay its own element.
+const hasLinks = (text: string) => /\]\(|https?:|`|\[|\$\$/.test(text);
 
 export function AssistantBubble({ message, streaming = false, latencyMs, context, sessionId, newest = false, fixShownBelow = false }: AssistantBubbleProps) {
     const t = useT();

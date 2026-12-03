@@ -15,6 +15,17 @@ export interface DayTotal {
     cloud: number;
 }
 
+/** The gridline fractions of a token axis whose labels all differ: a small top has too few whole numbers for three. */
+export function tokenTickFractions(top: number): number[] {
+    const seen = new Set<string>();
+    return [1, 0.5, 0].filter((f) => {
+        const label = formatTokens(top * f);
+        if (seen.has(label)) return false;
+        seen.add(label);
+        return true;
+    });
+}
+
 export const dayTotals = (report: UsageReport): DayTotal[] =>
     report.by_day.map((d) => ({
         date: d.date,
