@@ -3019,13 +3019,24 @@ def _connect_on_users_server(provider: str) -> Dict[str, Any]:
     response_model_exclude_unset=True,
 )
 def forget_provider_key(provider: str, request: Request) -> Dict[str, Any]:
-    """Clear the key from Lemonade and from the OS credential store."""
+    """Clear the key from Lemonade and from the OS credential store.
+
+    From a paired device, an added provider keeps its registration: removing
+    one is the PC's ``DELETE /api/providers/{provider}``.
+    """
+    from gaia.config import GaiaConfigError
     from gaia.connectors.errors import ConnectorsError
     from gaia.llm.cloud_keys import forget_key
+    from gaia.llm.cloud_providers import is_added
 
     _known(provider)
     if provider == LOCAL:
         raise HTTPException(status_code=422, detail="Local models have no key.")
+    on_pc = is_local_pc(request)
+    try:
+        keep_registration = not on_pc and is_added(provider)
+    except GaiaConfigError as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
     try:
         # The user's own server keeps its keys; only GAIA's copy is removed.
         leftover = False
@@ -3033,7 +3044,9 @@ def forget_provider_key(provider: str, request: Request) -> Dict[str, Any]:
             if _known_models_active(provider):
                 _leave_known_models()
             entry = _cloud_entry(provider)
-            leftover = entry is not None and not _holds_key(entry)
+            leftover = (
+                entry is not None and not _holds_key(entry) and not keep_registration
+            )
             status, body = _lemonade("DELETE", f"cloud/auth/{provider}")
             if status >= 400 and status != 404:
                 raise _cloud_error(provider, status, body)
@@ -3048,7 +3061,7 @@ def forget_provider_key(provider: str, request: Request) -> Dict[str, Any]:
         raise HTTPException(
             status_code=503, detail=_caller_detail(e, str(e), request)
         ) from e
-    if not is_local_pc(request):
+    if not on_pc:
         audit_approval(request, f"{_name(provider)} API key removed")
         record_device_change(
             request,
