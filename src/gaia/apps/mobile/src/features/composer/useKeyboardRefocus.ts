@@ -5,7 +5,7 @@ import { NavigationContext } from 'expo-router/build/react-navigation/core/Navig
 import { useCallback, useContext, useEffect, useRef, type ComponentRef, type RefObject } from 'react';
 import type { TextInput } from 'react-native';
 
-import { hardwareKeyboardAttached } from '@/platform/hardwareKeyboard';
+import { hardwareKeyboardInUse } from '@/platform/hardwareKeyboard';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
 function sheetUp(): boolean {
@@ -15,14 +15,14 @@ function sheetUp(): boolean {
 
 /**
  * Puts the cursor back in the message box as the PC does: when it shows, after a send, once a reply ends and once a sheet closes.
- * Only with a hardware keyboard attached: on a touch-only phone a focus would raise the on-screen keyboard.
+ * Only while a hardware keyboard is in use (a physical key was pressed): on a touch-only phone a focus would raise the on-screen keyboard.
  * Returns the refocus, for the send.
  */
 export function useKeyboardRefocus(field: RefObject<ComponentRef<typeof TextInput> | null>, running: boolean): () => void {
     // Outside a navigator (gallery, tests) the box is always the screen on show.
     const navigation = useContext(NavigationContext);
     const refocus = useCallback(() => {
-        if (!hardwareKeyboardAttached() || sheetUp() || (navigation && !navigation.isFocused())) return;
+        if (!hardwareKeyboardInUse() || sheetUp() || (navigation && !navigation.isFocused())) return;
         field.current?.focus();
     }, [field, navigation]);
 

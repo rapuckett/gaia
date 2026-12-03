@@ -65,7 +65,7 @@ describe('CMP-28 the box keeps focus after a reply', () => {
 
     describe('with a hardware keyboard attached', () => {
         beforeEach(() => {
-            keyboard = fakeHardwareKeyboard({ attached: true });
+            keyboard = fakeHardwareKeyboard({ inUse: true });
         });
 
         it('CMP-28: focuses the box when it shows', async () => {
@@ -107,6 +107,44 @@ describe('CMP-28 the box keeps focus after a reply', () => {
             mockFocus.mockClear();
             await openAndCloseSheet();
             expect(mockFocus).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('with a keyboard connected but no key pressed (the simulator always has the Mac\'s)', () => {
+        beforeEach(() => {
+            keyboard = fakeHardwareKeyboard();
+            act(() => keyboard.attach());
+        });
+
+        it('CMP-28: never focuses the box: not when it shows, after a send, when a reply ends or when a sheet closes', async () => {
+            const r = await mount(true);
+            await act(async () => r.render(<Composer onSend={jest.fn()} running={false} />));
+            await send(r);
+            await openAndCloseSheet();
+            expect(mockFocus).not.toHaveBeenCalled();
+        });
+
+        it('CMP-28: focuses the box after a send once a key has been pressed', async () => {
+            const r = await mount();
+            act(() => keyboard.type());
+            await send(r);
+            expect(mockFocus).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('once the on-screen keyboard has shown', () => {
+        beforeEach(() => {
+            keyboard = fakeHardwareKeyboard({ inUse: true });
+        });
+
+        it('CMP-28: stops focusing the box: not after a send, when a reply ends or when a sheet closes', async () => {
+            const r = await mount(true);
+            act(() => keyboard.showSoftKeyboard());
+            mockFocus.mockClear();
+            await act(async () => r.render(<Composer onSend={jest.fn()} running={false} />));
+            await send(r);
+            await openAndCloseSheet();
+            expect(mockFocus).not.toHaveBeenCalled();
         });
     });
 

@@ -4,7 +4,7 @@
 Pod::Spec.new do |s|
   s.name           = 'GaiaHardwareKeyboard'
   s.version        = '0.1.0'
-  s.summary        = 'Whether a hardware keyboard is attached, and the navigation keys a list moves by.'
+  s.summary        = 'Whether a hardware keyboard is in use, and the navigation keys a list moves by.'
   s.description    = s.summary
   s.license        = 'MIT'
   s.author         = 'Advanced Micro Devices, Inc.'
