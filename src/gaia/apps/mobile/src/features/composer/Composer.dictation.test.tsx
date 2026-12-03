@@ -26,7 +26,7 @@ jest.mock('@/features/voice/DictationUi', () => {
         DictationSurface: host('DictationSurface'),
         DictationTimer: host('DictationTimer'),
         LevelMeter: host('LevelMeter'),
-        LiveBox: host('LiveBox'),
+        LiveText: host('LiveText'),
         useDictationAnnouncements: () => undefined,
     };
 });
@@ -76,6 +76,23 @@ describe('Composer dictation', () => {
         await act(async () => voice.server(voice.opened[0]!.id, { type: 'final', text: 'buy milk' }));
         await tapMic(r);
         expect(input(r).props.value).toBe('Note: buy milk');
+    });
+
+    it('while listening the box shows the typed text, the finals and the partial in one LiveText, and the input returns joined', async () => {
+        mockAsk.mockResolvedValue('granted');
+        const voice = new FakeVoice();
+        const r = await mount(voice, PAIRED);
+        await act(async () => input(r).props.onChangeText('Note:'));
+        await tapMic(r);
+        const id = voice.opened[0]!.id;
+        await act(async () => voice.server(id, { type: 'final', text: 'The demo moved.' }));
+        await act(async () => voice.server(id, { type: 'partial', text: 'who can' }));
+        expect(find(r, 'LiveText')!.props).toMatchObject({ text: 'Note:', committed: 'The demo moved.', partial: 'who can' });
+        expect(r.container.queryAll((i) => i.props.testID === 'composer-input')).toHaveLength(0);
+        await tapMic(r);
+        await act(async () => voice.server(id, { type: 'final', text: 'who can bring it' }));
+        expect(find(r, 'LiveText')).toBeUndefined();
+        expect(input(r).props.value).toBe('Note: The demo moved. who can bring it');
     });
 
     it('a refused microphone never opens a session', async () => {
