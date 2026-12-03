@@ -15,6 +15,7 @@ const DIRECTIONAL = new Set([
     'ChevronLeft',
     'ArrowRight',
     'ArrowLeft',
+    'CornerDownRight',
     'PanelLeftClose',
     'PanelLeftOpen',
 ]);
