@@ -136,7 +136,12 @@ def client(mock_home, monkeypatch):
         "load_highlights",
         lambda version, path=None: {"version": version, "new": ["A"], "fixed": []},
     )
-    return TestClient(create_app(db_path=":memory:"), headers={"X-Gaia-UI": "1"})
+    # The routes are for the PC or a paired device, so the client is the PC.
+    return TestClient(
+        create_app(db_path=":memory:"),
+        headers={"X-Gaia-UI": "1"},
+        client=("127.0.0.1", 50000),
+    )
 
 
 def test_routes_show_once_then_409(client, mock_home):
