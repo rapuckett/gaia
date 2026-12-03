@@ -383,6 +383,7 @@
             "group": "Help",
             "pages": [
               "glossary",
+              "reference/compare",
               "reference/faq",
               "reference/install-troubleshooting",
               "reference/troubleshooting"
@@ -396,6 +397,7 @@
           {
             "group": "Integrations",
             "pages": [
+              "integrations/claude-code",
               "integrations/vscode",
               "integrations/mcp",
               "integrations/n8n",

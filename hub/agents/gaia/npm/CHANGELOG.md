@@ -26,6 +26,15 @@ Requires the `gaia` Python CLI 0.27.2+ on `PATH`, released with GAIA 0.27.2.
   from speech recognition so it asks again instead of guessing at a
   misheard request, and never has it tell the user to type a command.
 
+### Fixed
+
+- **The published contract names `final.skipped_tools` and the `speed`
+  event.** `final.skipped_tools`, which lists the gated tools denied on a
+  `surface: "cli"` run that still reached an answer, is now documented in
+  `SPEC.md`, `SKILL.md` and `README.md`. The `/query` stream description in
+  `openapi.gaia.json` now lists the 2.33 `speed` event and
+  `final.skipped_tools`, so generated clients see both.
+
 ## [0.3.8]
 
 Released with GAIA 0.27.1, and requires the `gaia` Python CLI 0.27.1+ on `PATH`.
