@@ -136,7 +136,9 @@ export function ToolStepRow({ step, awaitingUser = false, now, testID, thoughtTe
 
     return (
         <Stack>
-            <Disclosure title={line} open={open} onToggle={() => setOpen((v) => !v)} leading={leading} trailing={trailing} headerTestID={testID}>
+            <Disclosure title={line} open={open} onToggle={() => setOpen((v) => !v)} leading={leading} trailing={trailing} headerTestID={testID}
+                hint={failure || null} hintDanger accessibilityLabel={failure ? `${line}. ${failure}` : undefined}
+            >
                 <Stack gap="sm">
                     {step.thought?.detail ? (
                         <Section label={thoughtLabel(false, undefined, t)}>
@@ -167,7 +169,6 @@ export function ToolStepRow({ step, awaitingUser = false, now, testID, thoughtTe
                             </Stack>
                         </Box>
                     ) : null}
-                    {failure ? <Text role="caption" dir="auto" tone="danger">{failure}</Text> : null}
                     <Output step={step} t={t} />
                     {step.retrievalChunks && step.retrievalChunks.length > 0 ? <ChunksView chunks={step.retrievalChunks} /> : null}
                     {step.fileList && step.fileList.files.length > 0 ? <FileListView fileList={step.fileList} /> : null}
