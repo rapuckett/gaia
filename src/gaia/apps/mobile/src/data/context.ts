@@ -29,15 +29,17 @@ export interface ContextReading {
 export function useContextUsage(sessionId: string, events: readonly StreamEvent[], running: boolean): ContextReading {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
-    const key = contextKeys.usage(sessionId);
+    const wasRunning = useRef(running);
+    // Only the end of a turn re-reads: an invalidation per render cancels the read still in flight.
+    useEffect(() => {
+        if (wasRunning.current && !running) void queryClient.invalidateQueries({ queryKey: contextKeys.usage(sessionId) });
+        wasRunning.current = running;
+    }, [running, queryClient, sessionId]);
     const { data } = useQuery({
-        queryKey: key,
+        queryKey: contextKeys.usage(sessionId),
         enabled: client !== null,
         queryFn: ({ signal }) => requireClient(client).getContextUsage(sessionId, { signal }),
     });
-    useEffect(() => {
-        if (!running) void queryClient.invalidateQueries({ queryKey: key });
-    }, [running, queryClient, key]);
 
     let streamed: StreamEvent | undefined;
     if (running) for (let i = events.length - 1; i >= 0 && !streamed; i--) if (events[i]!.type === 'context_usage') streamed = events[i];
