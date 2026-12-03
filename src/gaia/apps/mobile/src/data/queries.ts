@@ -248,7 +248,6 @@ export function useConnectorWatch(enabled: boolean, done: (list: ConnectorList |
     });
 }
 
-/** The library's documents, to offer for a new chat. */
 const LIBRARY_DOCS_STALE_MS = 60_000;
 
 /** The library as chat answers cite it; shares the documents query's cache and doesn't refetch per bubble. */
@@ -263,6 +262,7 @@ export function useLibraryDocs(): LibraryDoc[] {
     return useMemo(() => (data?.documents ?? []).map((d) => ({ id: d.id, filename: d.filename, filepath: d.filepath })), [data]);
 }
 
+/** The library's documents, to offer for a new chat. */
 export function useDocuments() {
     const client = useGaiaClient();
     return useQuery<DocumentListResponse>({

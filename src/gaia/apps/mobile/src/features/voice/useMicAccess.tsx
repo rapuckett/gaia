@@ -17,6 +17,8 @@ export interface MicAccess {
     ask(): Promise<MicOutcome>;
     /** The explainer or the denied card to render in place of the screen, or null. */
     element: ReactNode;
+    /** Android back on the card: the same as Not now. */
+    dismiss(): void;
 }
 
 /**
@@ -124,5 +126,5 @@ export function useMicAccess({ onGranted, permission = defaultPermission, os }: 
             <MicDeniedCard os={os} onOpenSettings={openSettings} onNotNow={closeCard} />
         ) : null;
 
-    return { ask, element };
+    return { ask, element, dismiss: shown === 'blocked' ? closeCard : onNotNow };
 }

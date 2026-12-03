@@ -41,8 +41,8 @@ export function MicSceneView({ scene }: { scene: MicScene }) {
         <UIProvider>
             {scene === 'explainer-ios' ? <MicExplainer os="ios" onContinue={none} onNotNow={none} /> : null}
             {scene === 'explainer-android' ? <MicExplainer os="android" onContinue={none} onNotNow={none} /> : null}
-            {scene === 'denied-ios' ? <Card><MicDeniedCard os="ios" onOpenSettings={none} onNotNow={none} /></Card> : null}
-            {scene === 'denied-android' ? <Card><MicDeniedCard os="android" onOpenSettings={none} onNotNow={none} /></Card> : null}
+            {scene === 'denied-ios' ? <MicDeniedCard os="ios" onOpenSettings={none} onNotNow={none} /> : null}
+            {scene === 'denied-android' ? <MicDeniedCard os="android" onOpenSettings={none} onNotNow={none} /> : null}
             {scene === 'can-ask-again-android' ? <Live status="denied" os="android" /> : null}
             {scene === 'blocked-live' ? <Live status="blocked" os="ios" /> : null}
         </UIProvider>
