@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert, Linking } from 'react-native';
 
 import { CODE_COLLAPSE_LINES } from '@webui/utils/longContent';
@@ -53,6 +53,23 @@ describe('Markdown', () => {
         const paths = screen.getAllByText(/C:\\Users\\me\\\.gaia\\app\.log/);
         expect(paths.length).toBeGreaterThan(0);
         expect(paths.every((el) => el.props.onPress === undefined)).toBe(true);
+    });
+
+    it('shows an edge fade on a table wider than the answer and none on one that fits', async () => {
+        const wide = '| A | B |\n| --- | --- |\n| 1 | 2 |';
+        await render(
+            <ThemeProvider>
+                <Markdown text={wide} />
+            </ThemeProvider>,
+        );
+        const scroller = screen.getByTestId(/-table$/);
+        expect(screen.queryByTestId(/-table-fade$/)).toBeNull();
+        await act(async () => fireEvent(scroller, 'layout', { nativeEvent: { layout: { width: 300, height: 80 } } }));
+        await act(async () => fireEvent(scroller, 'contentSizeChange', 300, 80));
+        expect(screen.queryByTestId(/-table-fade$/)).toBeNull();
+        await act(async () => fireEvent(scroller, 'contentSizeChange', 640, 80));
+        expect(screen.getByTestId(/-table-fade$/)).toBeTruthy();
+        expect(screen.queryByTestId(/-table-fade-start$/)).toBeNull();
     });
 
     it('opens a cited library file in the in-app preview at its page, never in the browser, and shows library notices as notes', async () => {

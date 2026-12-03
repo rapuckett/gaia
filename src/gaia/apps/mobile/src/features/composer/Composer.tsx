@@ -9,7 +9,7 @@ import { MAX_MESSAGE_CHARS } from '@webui/utils/messageLimits';
 import { pickSkillCommand } from '@webui/utils/skillCommands.core';
 
 import { useGaiaClient } from '@/data/GaiaClientProvider';
-import { DictateButton, DictationNotice, DictationSurface, DictationTimer, LevelMeter, LiveBox, useDictationAnnouncements } from '@/features/voice/DictationUi';
+import { DictateButton, DictationNotice, DictationSurface, DictationTimer, LevelMeter, LiveText, useDictationAnnouncements } from '@/features/voice/DictationUi';
 import { openPairing } from '@/features/voice/pairRoute';
 import { useDictation } from '@/features/voice/useDictation';
 import type { MicPermission } from '@/features/voice/micPermission';
@@ -159,6 +159,9 @@ export function Composer({
     const mic = useMicAccess({ permission: micPermission });
     const dictating = dictation.state.phase !== 'idle';
     useDictationAnnouncements(dictation.state.phase);
+    // The input remounts after dictation; autofocus puts the cursor after the heard words.
+    const [dictated, setDictated] = useState(false);
+    if (dictating && !dictated) setDictated(true);
     const toggleDictation = () => {
         if (dictation.state.phase === 'listening') {
             dictation.stop();
@@ -269,22 +272,26 @@ export function Composer({
             <DictationSurface recording={dictating}>
                 <Stack gap="xs">
                     {attachments ? <AttachmentChips attachments={attachments} /> : null}
-                    <TextField
-                        value={text}
-                        onChangeText={setText}
-                        placeholder={placeholder}
-                        accessibilityHint={spoken}
-                        hint={disabledReason}
-                        accessibilityLabel={t('composer.message')}
-                        multiline
-                        maxLines={MAX_LINES}
-                        disabled={!!disabledReason}
-                        bare
-                        inputRef={inputRef}
-                        maxFontSizeMultiplier={INPUT_MAX_FONT_SCALE}
-                        testID="composer-input"
-                    />
-                    {dictating && (dictation.state.committed || dictation.state.partial) ? <LiveBox committed={dictation.state.committed} partial={dictation.state.partial} /> : null}
+                    {dictating ? (
+                        <LiveText text={text} committed={dictation.state.committed} partial={dictation.state.partial} />
+                    ) : (
+                        <TextField
+                            value={text}
+                            onChangeText={setText}
+                            placeholder={placeholder}
+                            accessibilityHint={spoken}
+                            hint={disabledReason}
+                            accessibilityLabel={t('composer.message')}
+                            multiline
+                            maxLines={MAX_LINES}
+                            disabled={!!disabledReason}
+                            bare
+                            inputRef={inputRef}
+                            autoFocus={dictated}
+                            maxFontSizeMultiplier={INPUT_MAX_FONT_SCALE}
+                            testID="composer-input"
+                        />
+                    )}
                     <Row gap="sm" align="center">
                         <View style={FIXED}>{attachments ? <AttachButton onPick={attachments.add} onError={attachments.addFailed} disabled={!!disabledReason} initialOpen={attachMenu?.open} showPaste={attachMenu?.paste} /> : null}</View>
                         {dictationOn ? (

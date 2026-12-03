@@ -2,17 +2,20 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Platform, View } from 'react-native';
+import { AccessibilityInfo, Platform, Text as RNText, View } from 'react-native';
 
 import { VOICE_ERROR_TEXT } from '@webui/voice/errors';
 import type { VoiceFailure } from '@webui/voice/protocol';
 import type { MessageKey } from '@webui/i18n/registry';
 
 import { useDownloadVoiceModel } from '@/data/voice';
-import { useT } from '@/i18n/useT';
+import { useDirection, useT } from '@/i18n/useT';
 import { Icon, Notice, Pressable, Row, Spinner, Stack, Surface, Text, useTheme } from '@/ui';
 import { useSurfaceStyle } from '@/ui/layout/Surface';
 import { Mic, Square } from '@/ui/icons';
+import { fontFamily } from '@/ui/theme/fonts';
+import { contentDir, inputAlign } from '@/ui/text/direction';
+import { metrics } from '@/ui/tokens/generated';
 
 import type { DictationControl } from './useDictation';
 import type { DictationState } from './dictation';
@@ -39,8 +42,8 @@ export function DictateButton({ phase, onPress, disabled }: { phase: DictationSt
         >
             <View
                 style={{
-                    width: 36,
-                    height: 36,
+                    width: 44,
+                    height: 44,
                     alignSelf: 'center',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -119,17 +122,35 @@ export function DictationTimer({ startedAt }: { startedAt: number | null }) {
     );
 }
 
-/** What has been heard so far, above the box: finished words, then the one being recognized in italic. */
-export function LiveBox({ committed, partial }: { committed: string; partial: string }) {
-    const t = useT();
+/** The box while dictating: the typed text, then the finished words, then the one being recognized in italic, as one paragraph in the input's own metrics. */
+export function LiveText({ text, committed, partial, testID = 'dictation-live' }: { text: string; committed: string; partial: string; testID?: string }) {
+    const { colors, type } = useTheme();
+    const uiRtl = useDirection() === 'rtl';
+    const rtl = contentDir(`${text}${committed}${partial}`, uiRtl ? 'rtl' : 'ltr') === 'rtl';
+    const size = Math.max(type.body, metrics.inputFontSize);
+    const heard = [text, committed].filter(Boolean).join(text && !/\s$/.test(text) ? ' ' : '');
+    const gap = heard && partial && !/\s$/.test(heard) ? ' ' : '';
     return (
-        <View accessibilityLabel={t('dictation.live')} testID="dictation-live" style={{ paddingHorizontal: 4, paddingVertical: 4 }}>
-            <Text role="body" dir="auto">
-                {committed ? `${committed} ` : ''}
-                <Text role="body" italic tone="muted" dir="auto">
+        <View style={{ paddingStart: 4 }}>
+            <RNText
+                testID={testID}
+                style={{
+                    minHeight: 40,
+                    paddingVertical: 8,
+                    color: colors.textPrimary,
+                    fontFamily: fontFamily({ weight: 'regular', mono: false, display: false }),
+                    fontSize: size,
+                    lineHeight: Math.round(size * (rtl ? metrics.lineHeightAr : 1.4)),
+                    textAlign: inputAlign(rtl),
+                    writingDirection: rtl ? 'rtl' : 'ltr',
+                }}
+            >
+                {heard}
+                {gap}
+                <RNText testID="dictation-partial" style={{ fontStyle: 'italic', color: colors.textMuted }}>
                     {partial}
-                </Text>
-            </Text>
+                </RNText>
+            </RNText>
         </View>
     );
 }
