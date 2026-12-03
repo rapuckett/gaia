@@ -10,7 +10,7 @@ import { useAddDocument, useAddPcPath, useSetupPreflight } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { describeError, describeHttpFailure, plainOr, useT } from '@/i18n/useT';
 import { pickDocuments, pickPhotos, type PickedFile } from '@/platform/pickers';
-import { ActionSheet, Button, Notice, ProgressLine, Row, Sheet, Stack, Text, TextField } from '@/ui';
+import { ActionSheet, Button, Notice, ProgressLine, Row, Sheet, Stack, Text, TextField, useSheetDraft, type SheetCloseReason } from '@/ui';
 import { FileText, FolderOpen, Image as ImageIcon, Pencil, Plus } from '@/ui/icons';
 import { isolateUnit, type MessageKey, type Params } from '@webui/i18n/registry';
 import type { Translate } from '@webui/i18n/translator';
@@ -128,7 +128,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
     const queryClient = useQueryClient();
     const holdForNextChat = useNextChatDocs((s) => s.add);
     const [line, setLine] = useState<AddLine | null>(() => (initialLine ? resolveStart(t, initialLine) : null));
-    const [path, setPath] = useState(initialPath ?? '');
+    const [path, setPath, clearPath] = useSheetDraft('documents-add:path', initialPath ?? '');
     const [pathOpen, setPathOpen] = useState(false);
     const busy = line?.kind === 'busy';
     const pcOs = preflight.data?.os;
@@ -202,7 +202,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
         }
         setLine(next);
         // A failed add keeps the typed path, so trying again is one tap.
-        if (added) setPath('');
+        if (added) clearPath();
     }
 
     async function run(pick: () => Promise<PickedFile[]>) {
@@ -235,7 +235,15 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
         <Stack gap="sm">
             {showButton ? <AddButton onPress={() => onMenuOpenChange(true)} /> : null}
             <ActionSheet open={menuOpen} onClose={() => onMenuOpenChange(false)} title={t('mobileApp.docs.add')} actions={sheetActions} />
-            <Sheet open={pathOpen} onClose={() => setPathOpen(false)} title={t('mobileApp.docs.add.path')}>
+            <Sheet
+                open={pathOpen}
+                onClose={(reason?: SheetCloseReason) => {
+                    // A blur-close keeps the typed path; the user's own close drops it.
+                    if (reason !== 'blur') clearPath();
+                    setPathOpen(false);
+                }}
+                title={t('mobileApp.docs.add.path')}
+            >
                 <Stack gap="sm">
                     <Row gap="sm" align="center">
                         <Stack flex={1}>

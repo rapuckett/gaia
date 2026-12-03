@@ -1,14 +1,12 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState } from 'react';
-
 import { ref } from '@webui/i18n/registry';
 
 import type { GoalPriority } from '@/api/client.types';
 import { useCreateGoal } from '@/data';
 import { plainFailure, useT } from '@/i18n/useT';
-import { Button, Notice, Row, SegmentedControl, Sheet, Stack, TextField } from '@/ui';
+import { Button, Notice, Row, SegmentedControl, Sheet, Stack, TextField, useSheetDraft, type SheetCloseReason } from '@/ui';
 
 import { PRIORITY_CHOICES } from './goalText';
 
@@ -22,12 +20,20 @@ export function NewGoalSheet({ open, onClose }: NewGoalSheetProps) {
     const t = useT();
     const create = useCreateGoal();
     const createFailure = create.isError ? plainFailure(t, 'mem.goals.failed', { what: ref('mem.goals.createFailed') }, create.error) : null;
-    const [title, setTitle] = useState('');
-    const [description, setDescription] = useState('');
-    const [priority, setPriority] = useState<GoalPriority>('medium');
+    const [title, setTitle, clearTitle] = useSheetDraft('goal-new:title', '');
+    const [description, setDescription, clearDescription] = useSheetDraft('goal-new:description', '');
+    const [priority, setPriority, clearPriority] = useSheetDraft<GoalPriority>('goal-new:priority', 'medium');
     const canCreate = title.trim() !== '' && !create.isPending;
 
-    const close = () => {
+    const clearDraft = () => {
+        clearTitle();
+        clearDescription();
+        clearPriority();
+    };
+
+    // A blur-close keeps the draft; the user's own close drops it.
+    const close = (reason?: SheetCloseReason) => {
+        if (reason !== 'blur') clearDraft();
         create.reset();
         onClose();
     };
@@ -38,9 +44,6 @@ export function NewGoalSheet({ open, onClose }: NewGoalSheetProps) {
             { title: title.trim(), description: description.trim(), priority },
             {
                 onSuccess: () => {
-                    setTitle('');
-                    setDescription('');
-                    setPriority('medium');
                     close();
                 },
             },
@@ -54,7 +57,7 @@ export function NewGoalSheet({ open, onClose }: NewGoalSheetProps) {
             title={t('mem.goals.new')}
             footer={
                 <Row gap="sm" justify="end" stack>
-                    <Button label={t.bare('mem.cancel')} accessibilityLabel={t('mem.cancel')} variant="ghost" onPress={close} />
+                    <Button label={t.bare('mem.cancel')} accessibilityLabel={t('mem.cancel')} variant="ghost" onPress={() => close()} />
                     <Button
                         label={t.bare('mem.goals.create')}
                         accessibilityLabel={t('mem.goals.create')}

@@ -14,7 +14,7 @@ import { GaiaApiError } from '@/api/errors';
 import { useGaiaClient } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
-import { Badge, Button, Disclosure, Divider, Ltr, Notice, Row, Sheet, Stack, Switch, TextField, Text } from '@/ui';
+import { Badge, Button, Disclosure, Divider, Ltr, Notice, Row, Sheet, Stack, Switch, TextField, Text, useSheetDraft, type SheetCloseReason } from '@/ui';
 
 import { SkillDescription } from './SkillDescription';
 import { useConfirmSheet } from '../setup/sheets/ConfirmSheet';
@@ -67,7 +67,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
     const [failedOpen, setFailedOpen] = useState(false);
     const queryClient = useQueryClient();
     const [result, setResult] = useState<LinkAddResult | null>(null);
-    const [url, setUrl] = useState(seed?.read ?? '');
+    const [url, setUrl, clearUrl] = useSheetDraft('skills-link:url', seed?.read ?? '');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<{ text: string; detail?: string } | null>(null);
     const [preview, setPreview] = useState<LinkPreview | null>(null);
@@ -100,7 +100,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
             const r = await client.addSkillsFromLink({ url: from.link, names, pin: from.pin, allowCode: withCode });
             setResult(r);
             setPreview(null);
-            setUrl('');
+            clearUrl();
             if (r.added.length) await queryClient.invalidateQueries({ queryKey: queryKeys.skills });
         } catch (err) {
             if (err instanceof GaiaApiError && err.status === 403) setDenied(true);
@@ -139,7 +139,9 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, client, seed]);
 
-    const close = () => {
+    // A blur-close keeps the typed link; the user's own close drops it.
+    const close = (reason?: SheetCloseReason) => {
+        if (reason !== 'blur') clearUrl();
         setPreview(null);
         setResult(null);
         setError(null);
@@ -183,7 +185,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
                         testID="skills-link-add"
                     />
                 ) : !refused && result ? (
-                    <Button label={t('cards.done')} variant="secondary" full onPress={close} />
+                    <Button label={t('cards.done')} variant="secondary" full onPress={() => close()} />
                 ) : refused && preview && shareable ? (
                     <Button
                         label={t('mobileApp.skills.shareLink')}
@@ -191,7 +193,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
                         onPress={() => void Share.share({ message: preview.link })}
                     />
                 ) : (
-                    <Button label={t('settings.skills.link.cancel')} variant="secondary" full onPress={close} />
+                    <Button label={t('settings.skills.link.cancel')} variant="secondary" full onPress={() => close()} />
                 )
             }
         >
