@@ -708,6 +708,8 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'read-aloud-unavailable': { section: 'voice', gpuMemory: GPU, data: { ...voiceData(), speechSettings: { ...SPEECH, voices: [], available: false, unavailable_reason: 'No verified voice on this PC' } } },
     // VOX-11: Settings > Voice, loaded; with the voice model missing (`#tap=voice-model-kokoro-v1-download` downloads it: hanging, failing, or refused to this phone in the scenes below).
     'voice-settings': { section: 'voice', gpuMemory: GPU, data: voiceData() },
+    // The whole pane in its loaded state, under the short name the other panes' scenes use.
+    voice: { section: 'voice', gpuMemory: GPU, data: voiceData() },
     'voice-push-to-talk': { section: 'voice', gpuMemory: GPU, data: { ...voiceData(), voiceSettings: { ...VOICE_SETTINGS, turn_taking: 'push_to_talk' } } },
     'voice-models-missing': { section: 'voice', gpuMemory: GPU, data: voiceData(false) },
     'voice-downloading': { section: 'voice', gpuMemory: GPU, data: voiceData(false), override: { downloadVoiceModel: never } },

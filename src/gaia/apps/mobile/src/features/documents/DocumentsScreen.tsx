@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, useState } from 'react';
+import { View } from 'react-native';
 
 import { isolate, isolateUnit } from '@webui/i18n/registry';
 import { FILTER_AFTER, filterNeedle, matchesName } from '@webui/utils/documentLibrary.core';
@@ -156,6 +157,11 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
                         />
                     ) : null}
                     <TargetChooser chatTitle={chat?.title ?? null} target={target} onChange={setTarget} />
+                    {chat ? null : (
+                        <Text role="caption" tone="muted" testID="docs-intro">
+                            {`${t('docs.nextChatOnly')} ${t('docs.hint')}`}
+                        </Text>
+                    )}
                     {docsOff ? null : adder}
                 </Stack>
             ) : null}
@@ -181,7 +187,8 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
                 accessibilityLabel={t('docs.title')}
                 contentContainerStyle={{ paddingBottom: space.xl, flexGrow: empty ? 1 : undefined }}
                 ListEmptyComponent={
-                    <>
+                    // The list clones this element with onLayout, which a Fragment rejects.
+                    <View style={{ flexGrow: 1 }}>
                         {query.isPending ? <ListSkeleton rows={4} /> : null}
                         {loadFailed ? <ErrorState title={loadFailed.text} detail={loadFailed.detail} action={retry} /> : null}
                         {query.data && empty ? (
@@ -200,7 +207,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
                                 )}
                             </Stack>
                         ) : null}
-                    </>
+                    </View>
                 }
                 ListHeaderComponent={
                     <>
