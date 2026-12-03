@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react-native';
 import { Platform, StyleSheet } from 'react-native';
 
+import { translator } from '@/i18n/useT';
 import type { SystemStatus } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
@@ -38,6 +39,13 @@ async function show(status?: SystemStatus) {
         await show(STATUS);
         expect(alignOf('privacy-delete-all')).toBe('flex-start');
         expect(alignOf('privacy-report-pc-only')).toBe('flex-start');
+    });
+
+    it('titles the Where your data is and Delete chats cards with the PC\'s own text', async () => {
+        await show(STATUS);
+        for (const key of ['settings.privacy.whereTitle', 'settings.privacy.deleteTitle']) {
+            expect(screen.getByRole('header', { name: translator('en')(key as never) })).toBeTruthy();
+        }
     });
 
     it('shows the Data folder row with the path when the PC reports data_dir', async () => {

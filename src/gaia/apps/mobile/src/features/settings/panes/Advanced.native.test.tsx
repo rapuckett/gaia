@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { GaiaApiError } from '@/api/errors';
@@ -68,5 +68,30 @@ describeNative('Advanced pane', () => {
         expect(screen.getByText('Load model')).toBeTruthy();
         expect(client.modelLoads).toEqual([]);
         queryClient.clear();
+    });
+
+    it('lets a value wrap onto its own line, by layout and not by length', async () => {
+        const mountWith = async (status: SystemStatus) => {
+            const client = createFakeClient({ status });
+            const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+            await render(
+                <QueryClientProvider client={queryClient}>
+                    <GaiaClientProvider client={client}>
+                        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                            <ThemeProvider>
+                                <SheetHost>
+                                    <Advanced />
+                                </SheetHost>
+                            </ThemeProvider>
+                        </SafeAreaProvider>
+                    </GaiaClientProvider>
+                </QueryClientProvider>,
+            );
+        };
+        await mountWith({ ...WRONG_MODEL, model_loaded: 'Gemma-4-E4B-it-GGUF', expected_model_loaded: true } as SystemStatus);
+        const row = (await screen.findAllByTestId('advanced-status-row'))[1]!;
+        expect(StyleSheet.flatten(row.props.style)?.flexWrap).toBe('wrap');
+        const value = StyleSheet.flatten(screen.getAllByTestId('advanced-status-value')[1]!.props.style);
+        expect(value).toMatchObject({ flexShrink: 0, maxWidth: '100%', marginStart: 'auto' });
     });
 });

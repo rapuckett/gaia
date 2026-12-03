@@ -40,6 +40,8 @@ export interface PairingScene {
     changesAll?: boolean;
     /** Shows the pairing flow's local network explainer, or its denied card, instead. */
     localNetwork?: 'explainer' | 'denied';
+    /** A pasted code the phone refuses: not a GAIA code at all, or one whose time ran out. */
+    pasteCode?: 'wrong' | 'expired';
     /** "Pair again" asking the PC, finding it unreachable, a different device answering, or the PC no longer knowing this phone (How to pair). */
     pairAgain?: 'checking' | 'unreachable' | 'otherDevice' | 'forgotten';
 }
@@ -95,6 +97,8 @@ export const PAIRING_SCENES: Record<string, PairingScene> = {
     },
     'local-network-explainer': { name: 'Studio PC', chosen: HOME, localNetwork: 'explainer' },
     'local-network-denied': { name: 'Studio PC', chosen: HOME, localNetwork: 'denied' },
+    'code-wrong': { name: 'Studio PC', chosen: HOME, pasteCode: 'wrong' },
+    'code-expired': { name: 'Studio PC', chosen: HOME, pasteCode: 'expired' },
     'pair-again-checking': { name: 'Studio PC', chosen: HOME, pairAgain: 'checking' },
     'pair-again-unreachable': { name: 'Studio PC', chosen: HOME, pairAgain: 'unreachable' },
     'pair-again-forgotten': { name: 'Studio PC', chosen: HOME, pairAgain: 'forgotten' },
@@ -121,6 +125,7 @@ export function PairingSceneView({ scene }: { scene: PairingScene }) {
             </UIProvider>
         );
     }
+    if (scene.pasteCode) return <PasteCodeSceneView scene={scene} />;
     if (scene.pairAgain === 'forgotten') return <ForgottenSceneView scene={scene} />;
     if (scene.pairAgain) {
         return (
@@ -136,6 +141,29 @@ export function PairingSceneView({ scene }: { scene: PairingScene }) {
         );
     }
     return <PairedPcSceneView scene={scene} />;
+}
+
+const EXPIRED_CODE = JSON.stringify({
+    v: 1,
+    name: 'Studio PC',
+    pc_id: 'a1'.repeat(16),
+    origins: [HOME.origin],
+    pin: 'ab'.repeat(32),
+    invite: 'scene-invite',
+    exp: 1_700_000_000,
+});
+
+/** The paste step after a refused code, through the flow's own check of it. */
+function PasteCodeSceneView({ scene }: { scene: PairingScene }) {
+    useState(() => {
+        setPairingService(createFakePairingService({}));
+        return null;
+    });
+    return (
+        <UIProvider>
+            <PairingFlow initialStep="manual" initialText={scene.pasteCode === 'expired' ? EXPIRED_CODE : 'hello there'} />
+        </UIProvider>
+    );
 }
 
 /** How to pair after "Pair again" found the PC no longer knows this phone, with another PC still paired here. */

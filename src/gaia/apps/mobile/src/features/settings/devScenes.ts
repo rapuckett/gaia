@@ -621,6 +621,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
 
     // SET-ADV-13, 14, 15, 16, 17: the model server section (opens on load): GAIA's own server with the chat, embedding and each other kind of loaded model (`#tap=advanced-reload` shows the reloading notice).
     'adv-server-loaded': server({}),
+    'adv-server-long-id': server({ chat_model: { ...SERVER.chat_model!, name: 'user.Qwen3-Coder-30B-A3B-Instruct-1M-GGUF' } }),
     'adv-server-checking': server({}, {}, { override: { getModelServer: never } }),
     'adv-server-error': server({}, {}, { override: { getModelServer: () => Promise.reject(new GaiaApiError(500, 'Connection refused')) } }),
     'adv-server-pc-only': server({}, {}, { override: { getModelServer: refused } }),
@@ -679,6 +680,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'adv-wrong-model': running({ model_loaded: 'Llama-3.2-3B-Instruct-GGUF', expected_model_loaded: false }),
     'adv-small-context': running({ context_size_sufficient: false, model_context_size: 4096 }),
     // SET-ADV-08: More details is closed until opened (`#expand`); the second warns on a CPU device and a small window.
+    'advanced-top': { ...running({}), data: { modelServer: SERVER, lemonadeTarget: TARGET } },
     'adv-details': running({}),
     'adv-details-warn': running({ model_device: 'cpu', context_size_sufficient: false, model_context_size: 4096 }),
     // SET-ADV-10: the PC doesn't answer the status read.

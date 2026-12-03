@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useState, type ReactNode } from 'react';
+import { View } from 'react-native';
 
 import { isolate } from '@webui/i18n/registry';
 import type { SystemStatus } from '@webui/types';
@@ -35,16 +36,23 @@ export default function Advanced() {
     );
 }
 
+export const STATUS_VALUE_STYLE = { flexShrink: 0, maxWidth: '100%', marginStart: 'auto' } as const;
+
+/** A label and its value: the value ends the label's line, or wraps to its own full-width line when it doesn't fit; the hint sits under it. */
 function StatusRow({ label, value, ok, hint }: { label: string; value: ReactNode; ok: boolean; hint?: string }) {
     return (
         <Surface tone="secondary" border radius="md" padding="md">
-            <Row gap="md" align={hint ? 'start' : 'center'}>
-                <Text role="label">{label}</Text>
-                <Stack flex={1} align="end" gap="xs">
-                    <Text role="label" weight="semibold" mono tone={ok ? 'success' : 'warning'} align="end">{value}</Text>
-                    {hint ? <Text role="caption" tone="muted" align="end">{hint}</Text> : null}
-                </Stack>
-            </Row>
+            <Stack gap="xs">
+                <Row gap="sm" align="start" wrap testID="advanced-status-row">
+                    <View style={{ flexShrink: 0 }}>
+                        <Text role="label">{label}</Text>
+                    </View>
+                    <View style={STATUS_VALUE_STYLE} testID="advanced-status-value">
+                        <Text role="label" weight="semibold" mono tone={ok ? 'success' : 'warning'}>{value}</Text>
+                    </View>
+                </Row>
+                {hint ? <Text role="caption" tone="muted" align="end">{hint}</Text> : null}
+            </Stack>
         </Surface>
     );
 }
