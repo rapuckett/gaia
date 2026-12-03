@@ -8,7 +8,7 @@ import { dueInputValue, KNOWLEDGE_CATEGORIES, type KnowledgeEntry } from '@webui
 
 import type { KnowledgeCreateBody, KnowledgeSaveResult, KnowledgeUpdateBody } from '@/api/client.types';
 import { useLocaleCode, useT } from '@/i18n/useT';
-import { Button, Chip, Notice, Row, Stack, Switch, Text, TextField } from '@/ui';
+import { Button, Chip, Notice, Row, Stack, Switch, Text, TextField, sheetDrafts, useSheetDraft } from '@/ui';
 
 import { parseWhen, whenText } from '../../about/whenInput';
 import type { MemoryPaneProps } from '../../tabs';
@@ -36,6 +36,11 @@ function startValues(item?: KnowledgeEntry): FormValues {
     };
 }
 
+/** Where an add or an edit's typed text waits while its sheet is closed by leaving the screen. */
+export const knowledgeDraftKey = (item?: KnowledgeEntry) => `knowledge-form:${item?.id ?? 'new'}`;
+
+export const dropKnowledgeDraft = (item?: KnowledgeEntry) => sheetDrafts.delete(knowledgeDraftKey(item));
+
 interface KnowledgeFormProps extends Pick<MemoryPaneProps, 'notify'> {
     add: UseMutationResult<KnowledgeSaveResult, Error, KnowledgeCreateBody>;
     edit: UseMutationResult<KnowledgeSaveResult, Error, { id: string; body: KnowledgeUpdateBody }>;
@@ -50,7 +55,7 @@ interface KnowledgeFormProps extends Pick<MemoryPaneProps, 'notify'> {
 export function KnowledgeForm({ item, add, edit, notify, onSaved, onCancel }: KnowledgeFormProps) {
     const t = useT();
     const code = useLocaleCode();
-    const [values, setValues] = useState(() => startValues(item));
+    const [values, setValues, clearValues] = useSheetDraft(knowledgeDraftKey(item), startValues(item));
     const [feedback, setFeedback] = useState<KnowledgeFeedback>(null);
     const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => setValues((prev) => ({ ...prev, [key]: value }));
 
@@ -72,6 +77,7 @@ export function KnowledgeForm({ item, add, edit, notify, onSaved, onCancel }: Kn
 
     const done = (result: KnowledgeSaveResult | undefined) => {
         notify(savedNotice(code, result, Boolean(item)));
+        clearValues();
         onSaved();
     };
 
@@ -136,7 +142,10 @@ export function KnowledgeForm({ item, add, edit, notify, onSaved, onCancel }: Kn
                     onPress={save}
                     testID="memory-knowledge-form-save"
                 />
-                <Button label={t.bare('mem.cancel')} accessibilityLabel={t('mem.cancel')} variant="secondary" disabled={saving} onPress={onCancel} />
+                <Button label={t.bare('mem.cancel')} accessibilityLabel={t('mem.cancel')} variant="secondary" disabled={saving} onPress={() => {
+                    clearValues();
+                    onCancel();
+                }} />
             </Row>
         </Stack>
     );

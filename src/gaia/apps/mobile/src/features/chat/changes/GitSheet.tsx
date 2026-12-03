@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import type { GitRepo } from "@/api/client.types";
 import { useT } from "@/i18n/useT";
-import { Button, Notice, Row, Sheet, Stack, Text, TextField } from "@/ui";
+import { Button, Notice, Row, Sheet, Stack, Text, TextField, useSheetDraft, type SheetCloseReason } from "@/ui";
 import { isolate } from "@webui/i18n/registry";
 
 import { failureNoticeProps } from "../header/failureText";
@@ -35,19 +35,32 @@ export function GitSheet({
   onDone,
 }: GitSheetProps) {
   const t = useT();
-  const [title, setTitle] = useState(repo.draft.title);
-  const [body, setBody] = useState(repo.draft.body);
+  const draftKey = `git:${kind}:${repo.root}`;
+  const [title, setTitle, clearTitle] = useSheetDraft(`${draftKey}:title`, repo.draft.title);
+  const [body, setBody, clearBody] = useSheetDraft(`${draftKey}:body`, repo.draft.body);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<{ message: string; detail?: string } | null>(null);
   const commit = kind === "commit";
   const where = commit ? repo.root : repo.remote;
   const files = commit ? repo.uncommitted : repo.files;
 
+  const clearDraft = () => {
+    clearTitle();
+    clearBody();
+  };
+  // A blur-close keeps the message; the user's own close drops it.
+  const close = (reason?: SheetCloseReason) => {
+    if (reason !== "blur") clearDraft();
+    onClose();
+  };
+
   const run = async () => {
     setRunning(true);
     setError(null);
     try {
-      onDone(await onRun({ title, body }));
+      const line = await onRun({ title, body });
+      clearDraft();
+      onDone(line);
     } catch (err) {
       setError(failureNoticeProps(err, t, { withReason: 'mobileApp.chg.gitFailed', noReason: 'mobileApp.chg.gitFailedShort' }));
       setRunning(false);
@@ -57,7 +70,7 @@ export function GitSheet({
   return (
     <Sheet
       open
-      onClose={onClose}
+      onClose={close}
       dismissible={!running}
       title={t(
         commit
@@ -71,7 +84,7 @@ export function GitSheet({
               label={t("mobileApp.changes.cancel")}
               variant="secondary"
               disabled={running}
-              onPress={onClose}
+              onPress={() => close()}
               testID="git-sheet-cancel"
             />
             <Button

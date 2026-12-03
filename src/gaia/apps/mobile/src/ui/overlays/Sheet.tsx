@@ -6,9 +6,12 @@ import { NavigationContext } from 'expo-router/build/react-navigation/native/ind
 import { useParentSheet, useSheetScope } from './SheetHost';
 import { sheetStore } from './sheetStore';
 
+/** 'blur' when the sheet's screen lost focus; unset when the user closed it (handle, scrim, back, a button). */
+export type SheetCloseReason = 'blur';
+
 export interface SheetProps {
     open: boolean;
-    onClose: () => void;
+    onClose: (reason?: SheetCloseReason) => void;
     title?: string;
     children?: ReactNode;
     footer?: ReactNode;
@@ -35,6 +38,6 @@ export function Sheet({ open, onClose, title, children, footer, dismissible = tr
         latest.current = { open, onClose };
     });
     // A sheet belongs to its screen: leaving the screen dismisses it, even a non-dismissible one, so it never covers another screen.
-    useEffect(() => navigation?.addListener('blur', () => latest.current.open && latest.current.onClose()), [navigation]);
+    useEffect(() => navigation?.addListener('blur', () => latest.current.open && latest.current.onClose('blur')), [navigation]);
     return null;
 }
