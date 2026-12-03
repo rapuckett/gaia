@@ -65,9 +65,9 @@ describeNative('/dev/connectors scenes', () => {
     });
 
     it('a tile without an account reads without one', async () => {
-        await mount('disconnected');
-        expect(screen.queryByLabelText(/@example\.com/)).toBeNull();
-        expect(await screen.findByLabelText(/^Microsoft Personal(,|$)/)).toBeTruthy();
+        await mount('code');
+        const tile = await screen.findByLabelText(/^Microsoft Personal(,|$)/);
+        expect(tile.props.accessibilityLabel).not.toMatch(/@/);
     });
 
     it('personalize shows the after-connect offer', async () => {
