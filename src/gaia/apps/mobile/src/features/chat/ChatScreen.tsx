@@ -6,7 +6,7 @@ import { connectCardAccounts } from '@webui/utils/connectCards';
 import { isAuthRequiredMessage } from '@webui/utils/connectorRetry.core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import { TextInput, useWindowDimensions, View } from 'react-native';
 
 import { needsOutcome, nextToSend } from '@webui/utils/messageQueue';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
@@ -22,7 +22,7 @@ import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { FileScope } from '@/features/files';
 import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
-import { ErrorState, Notice, Screen, Stack } from '@/ui';
+import { ErrorState, Notice, Screen, Stack, VScrollFade } from '@/ui';
 import { VoiceModal, voiceModeAvailable } from '@/features/voice/VoiceModal';
 
 import { useAnswerComparison } from './compare/useAnswerComparison';
@@ -219,7 +219,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                     {connectorError ? <ConnectorRetry content={connectorError.content} providers={connectProviders} accounts={connectAccounts} onRetry={() => tryAgain(connectorError.id)} /> : null}
                     {permission ? (
                         // Capped so the composer below always fits; a taller card scrolls inside this box.
-                        <ScrollView style={{ flexGrow: 0, flexShrink: 0, maxHeight: Math.round(windowHeight * APPROVAL_MAX_FRACTION) }} keyboardShouldPersistTaps="handled" testID="approval-scroll">
+                        <VScrollFade maxHeight={Math.round(windowHeight * APPROVAL_MAX_FRACTION)} keyboardShouldPersistTaps="handled" testID="approval-scroll">
                             <Stack paddingX="gutter">
                                 <PermissionPrompt
                                     key={permission.prompt.id}
@@ -228,7 +228,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                                     rearmRef={promptRearm}
                                 />
                             </Stack>
-                        </ScrollView>
+                        </VScrollFade>
                     ) : null}
                     <QueuedMessages
                         items={queue.held}

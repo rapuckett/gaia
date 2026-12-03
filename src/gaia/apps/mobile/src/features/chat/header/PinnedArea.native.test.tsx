@@ -105,6 +105,14 @@ describeNative('the pinned area above the chat', () => {
         const style = StyleSheet.flatten(box.props.style) as { maxHeight: number };
         expect(style.maxHeight).toBe(Math.round(Dimensions.get('window').height * PINNED_MAX_FRACTION));
         expect(PINNED_MAX_FRACTION).toBe(0.25);
+        // Over the cap the outer box keeps its whole border and fades toward what scrolls.
+        const scroller = screen.getByTestId('pinned-area-scroll');
+        const content = Math.round(Dimensions.get('window').height * PINNED_MAX_FRACTION) + 200;
+        expect(screen.queryByTestId('pinned-area-fade')).toBeNull();
+        await fireEvent(scroller, 'layout', { nativeEvent: { layout: { width: 300, height: content - 200, x: 0, y: 0 } } });
+        await fireEvent(scroller, 'contentSizeChange', 300, content);
+        expect(StyleSheet.flatten(box.props.style)).toMatchObject({ borderWidth: 1 });
+        expect(screen.getByTestId('pinned-area-fade')).toBeOnTheScreen();
     });
 
     it('keeps the lighter-mode notice actions in one row of small buttons', async () => {
