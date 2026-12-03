@@ -64,7 +64,7 @@ async function mount(client: ReturnType<typeof createFakeClient>) {
             </GaiaClientProvider>
         </QueryClientProvider>
     );
-    await render(<ChatScreen sessionId={CHAT} />, { wrapper: wrap });
+    return render(<ChatScreen sessionId={CHAT} />, { wrapper: wrap });
 }
 
 async function sendText(text: string) {
@@ -75,7 +75,7 @@ async function sendText(text: string) {
 describe('ChatScreen', () => {
     beforeEach(() => {
         useChatStreamStore.setState({ turns: {}, resolved: {} });
-        useComposerQueueStore.setState({ byChat: {}, drafts: {} });
+        useComposerQueueStore.setState({ byChat: {}, drafts: {}, returning: [] });
         useResearchStore.setState({ research: {} });
     });
 
@@ -214,6 +214,52 @@ describe('ChatScreen', () => {
         await waitFor(() => expect(screen.getByTestId('composer-input').props.value).toBe('second\n\nthird'));
         expect(client.sent.map((s) => s.message)).toEqual(['first']);
         expect(useComposerQueueStore.getState().byChat[CHAT]).toEqual([]);
+    });
+
+    it('Stop then switching chats sends nothing in the background and restores the queue as the draft on return', async () => {
+        const finish = gate();
+        const client = createFakeClient({
+            sessions: [SESSION],
+            messages: { [CHAT]: [message(1, 'user', 'first')] },
+            replies: async function* (): AsyncGenerator<StreamEvent> {
+                yield { type: 'chunk', content: 'Working' };
+                await finish.opened;
+                yield { type: 'done', cancelled: true, message_id: 2, content: 'Working' };
+            },
+        });
+        const view = await mount(client);
+        await sendText('first');
+        await screen.findByText(/Working/);
+        await sendText('second');
+        await fireEvent.press(screen.getByTestId('composer-stop'));
+        await view.unmount();
+        await act(async () => finish.open());
+        expect(client.sent.map((s) => s.message)).toEqual(['first']);
+        expect(useComposerQueueStore.getState().byChat[CHAT]?.map((m) => m.text)).toEqual(['second']);
+
+        await mount(client);
+        await waitFor(() => expect(screen.getByTestId('composer-input').props.value).toBe('second'));
+        expect(client.sent.map((s) => s.message)).toEqual(['first']);
+        expect(useComposerQueueStore.getState().byChat[CHAT]).toEqual([]);
+    });
+
+    it('shows queue.restoreDraftFailed when the draft cannot be saved, and sends nothing', async () => {
+        useComposerQueueStore.setState({ byChat: { [CHAT]: [item('second', 'queued')] }, returning: [CHAT] });
+        const store = useComposerQueueStore;
+        const real = store.setState.bind(store);
+        const spy = jest.spyOn(store, 'setState').mockImplementation(((arg: unknown) => {
+            if (typeof arg === 'function') {
+                const probe = (arg as (s: ReturnType<typeof store.getState>) => Record<string, unknown>)(store.getState());
+                if (probe.drafts && probe.byChat) throw new Error('full');
+            }
+            return real(arg as never);
+        }) as never);
+        const client = createFakeClient({ sessions: [SESSION], messages: { [CHAT]: [] }, replies: [{ type: 'done', message_id: 2, content: 'ok' }] });
+        await mount(client);
+        expect(await screen.findByText(t('queue.restoreDraftFailed'))).toBeTruthy();
+        spy.mockRestore();
+        expect(client.sent).toEqual([]);
+        expect(useComposerQueueStore.getState().byChat[CHAT]?.map((m) => m.text)).toEqual(['second']);
     });
 
     it('holds the messages behind a failed one until Send again', async () => {
