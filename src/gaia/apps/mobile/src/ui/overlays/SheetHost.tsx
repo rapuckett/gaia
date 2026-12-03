@@ -228,7 +228,7 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
                             alignSelf: 'center',
                             ...(wide
                                 ? { width: sheetMaxWidth, maxWidth: '100%', borderRadius: radius.xl }
-                                : { borderTopStartRadius: radius.xl, borderTopEndRadius: radius.xl, paddingBottom: insets.bottom }),
+                                : { borderTopStartRadius: radius.xl, borderTopEndRadius: radius.xl, paddingBottom: keyboardHeight > 0 ? 0 : insets.bottom }),
                             boxShadow: shadows.lg,
                         },
                         panelStyle,
