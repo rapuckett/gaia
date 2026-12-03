@@ -71,6 +71,27 @@ interface Run {
     /** Events the tap has seen across this turn's runs, and how many of this run's first events it already saw. */
     tapSeen: number;
     readonly tapSkip: number;
+    /** A queued send waiting to learn whether GAIA took it. */
+    queued?: QueuedSend;
+}
+
+/** Whether GAIA took a queued message as its own turn; one it never took was not sent. */
+export type QueuedOutcome = { taken: true } | { taken: false; error: GaiaError };
+
+interface QueuedSend {
+    /** The chat's turn before this send, shown again if GAIA never takes it. */
+    readonly before: ChatTurn;
+    /** The sent message shown in the transcript until GAIA's copy arrives. */
+    shownId?: number;
+    settle?: (outcome: QueuedOutcome) => void;
+}
+
+function settleQueued(run: Run, outcome: QueuedOutcome): void {
+    const { queued } = run;
+    const settle = queued?.settle;
+    if (!queued || !settle) return;
+    queued.settle = undefined;
+    settle(outcome);
 }
 
 const runs = new Map<string, Run>();
@@ -92,9 +113,12 @@ function update(sessionId: string, run: Run, change: (turn: ChatTurn) => ChatTur
 
 /** The run is over: nothing of it is left running on this phone. */
 function finishRun(sessionId: string): void {
-    clearTimeout(runs.get(sessionId)?.graceTimer);
-    clearTimeout(runs.get(sessionId)?.retryTimer);
+    const run = runs.get(sessionId);
+    clearTimeout(run?.graceTimer);
+    clearTimeout(run?.retryTimer);
     runs.delete(sessionId);
+    // A queued send that ends before GAIA said whether it took it may not have gone out.
+    if (run) settleQueued(run, { taken: false, error: new GaiaStreamError('queue.errorInterrupted') });
 }
 
 function newRun(kind: Run['kind'], reconnects = 0, resumed = false, tapFrom?: Run): Run {
@@ -197,18 +221,19 @@ function awaitReply(queryClient: QueryClient, sessionId: string, holds: (list: M
     reread(0);
 }
 
-/** The sent message, shown in the transcript until the re-read brings GAIA's own copy. */
-async function showSentMessage(queryClient: QueryClient, sessionId: string, content: string): Promise<void> {
+/** The sent message, shown in the transcript until the re-read brings GAIA's own copy; its temporary id, if shown. */
+async function showSentMessage(queryClient: QueryClient, sessionId: string, content: string): Promise<number | undefined> {
     const key = queryKeys.messages(sessionId);
-    if (!queryClient.getQueryData<MessageList>(key)) return;
+    if (!queryClient.getQueryData<MessageList>(key)) return undefined;
     // A read already in flight would land on top of it.
     await queryClient.cancelQueries({ queryKey: key });
+    const id = -Date.now();
     queryClient.setQueryData<MessageList>(key, (list) =>
         list && {
             messages: [
                 ...list.messages,
                 {
-                    id: -Date.now(),
+                    id,
                     session_id: sessionId,
                     role: 'user',
                     content,
@@ -219,6 +244,18 @@ async function showSentMessage(queryClient: QueryClient, sessionId: string, cont
             total: list.total + 1,
         },
     );
+    return id;
+}
+
+/** GAIA never took a queued message: it leaves the transcript and the chat shows its last turn again. */
+function unsendQueued(deps: ChatStreamDeps, sessionId: string, queued: QueuedSend): void {
+    const { shownId } = queued;
+    if (shownId !== undefined) {
+        deps.queryClient.setQueryData<MessageList>(queryKeys.messages(sessionId), (list) =>
+            list && { messages: list.messages.filter((m) => m.id !== shownId), total: list.total - 1 },
+        );
+    }
+    writeTurn(sessionId, queued.before);
 }
 
 function requestStop(deps: ChatStreamDeps, sessionId: string, run: Run): void {
@@ -251,6 +288,7 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
             if (!isCurrent(sessionId, run)) return;
             if (!run.sawEvent) {
                 run.sawEvent = true;
+                settleQueued(run, { taken: true });
                 stopAwaitingReply(sessionId);
                 update(sessionId, run, openTurn);
                 if (run.stopRequested) requestStop(deps, sessionId, run);
@@ -270,6 +308,8 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
             err instanceof GaiaStreamStalledError ||
             ((run.reconnects > 0 || run.resumed) && err instanceof GaiaNetworkError);
         if (lostView && !run.stopRequested && run.reconnects < MAX_STREAM_RECONNECTS) {
+            // As on the PC, a send cut off mid-stream may have reached GAIA, so it counts as taken.
+            settleQueued(run, { taken: true });
             reconnect(deps, sessionId, run);
             return;
         }
@@ -280,6 +320,12 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
                     : new GaiaStreamError('chatError.liveViewLost', { n: MAX_STREAM_RECONNECTS + 1 }, { cause: err })
                 : asGaiaError(err);
         if (err instanceof GaiaStreamTimeoutError && err.endpoint === 'send') markBackendStalled(deps.queryClient);
+        if (run.queued?.settle) {
+            unsendQueued(deps, sessionId, run.queued);
+            settleQueued(run, { taken: false, error });
+            finishRun(sessionId);
+            return;
+        }
         expirePendingPrompts(sessionId);
         update(sessionId, run, (turn) => ({
             ...turn,
@@ -294,6 +340,7 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
         return;
     }
     if (!isCurrent(sessionId, run)) return;
+    settleQueued(run, { taken: true });
     // A re-attach that finds no turn means it ended while the phone was away; the transcript has its answer.
     if (!run.sawEvent && run.reconnects === 0 && !run.resumed) {
         finishRun(sessionId);
@@ -339,6 +386,8 @@ export interface SendTurnOptions {
     replyStyle?: 'voice';
     /** Sees every event of this turn, once each, after the chat's own state has applied it. */
     tap?: (event: StreamEvent) => void;
+    /** For a queued message: told once whether GAIA took it. One it never took leaves the chat as it was. */
+    onQueuedOutcome?: (outcome: QueuedOutcome) => void;
 }
 
 /** Starts a turn; false when the text is empty or a turn is already running in this chat. */
@@ -349,12 +398,17 @@ export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string, 
     // A reattach that hasn't found a running turn gives way to a new one; a resumed turn is running until the PC says it ended.
     if (existing && (existing.kind !== 'attach' || existing.sawEvent || existing.resumed)) return false;
     existing?.view.abort();
-    const run: Run = { ...newRun('send'), tap: options.tap };
+    const run: Run = {
+        ...newRun('send'),
+        tap: options.tap,
+        queued: options.onQueuedOutcome ? { before: readTurn(sessionId), settle: options.onQueuedOutcome } : undefined,
+    };
     runs.set(sessionId, run);
     stopAwaitingReply(sessionId);
     writeTurn(sessionId, beginTurn());
     void (async () => {
-        await showSentMessage(deps.queryClient, sessionId, message);
+        const shownId = await showSentMessage(deps.queryClient, sessionId, message);
+        if (run.queued) run.queued.shownId = shownId;
         if (!isCurrent(sessionId, run)) return;
         await follow(deps, sessionId, run, deps.client.sendMessage(sessionId, message, { signal: run.view.signal, replyStyle: options.replyStyle }));
     })();
@@ -378,6 +432,7 @@ function closeUnconfirmed(sessionId: string, run: Run): void {
     if (!isCurrent(sessionId, run)) return;
     expirePendingPrompts(sessionId);
     run.view.abort();
+    settleQueued(run, { taken: false, error: new GaiaStreamError('queue.errorStopped') });
     finishRun(sessionId);
     writeTurn(sessionId, {
         ...readTurn(sessionId),
@@ -452,7 +507,7 @@ function resumeTurn(deps: ChatStreamDeps, sessionId: string): void {
     old.view.abort();
     clearTimeout(old.retryTimer);
     clearTimeout(old.graceTimer);
-    const run = newRun('attach', 0, true, old);
+    const run: Run = { ...newRun('attach', 0, true, old), queued: old.queued };
     runs.set(sessionId, run);
     // A stop already asked for goes out again with the replay; GAIA ignores a repeat.
     if (old.stopRequested) {
