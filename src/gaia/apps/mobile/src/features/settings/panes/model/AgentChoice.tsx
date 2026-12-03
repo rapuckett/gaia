@@ -24,7 +24,6 @@ import { agentName, blockedLine, busyChats, downloadNote, failureLine, programNa
 
 /** What changes for the person on Fast and light, each checked against the agent. */
 const DIFFERENCES: MessageKey[] = [
-    'setup.agent.diff.memory',
     'setup.agent.diff.undo',
     'setup.agent.diff.search',
     'setup.agent.diff.media',
