@@ -73,6 +73,22 @@ describe('DocumentsScreen', () => {
         expect(screen.getByText(/Adds to your next new chat/)).toBeTruthy();
     });
 
+    it('explains the library under the title, with the same words as the PC', async () => {
+        await mount(createFakeClient());
+        expect(await screen.findByText(/Documents you add here go to your next new chat\. A chat searches only the documents added to it\./)).toBeTruthy();
+    });
+
+    it('renders the empty library without a React.Fragment onLayout warning', async () => {
+        const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        try {
+            await mount(createFakeClient());
+            expect(await screen.findByText('No documents yet')).toBeTruthy();
+            expect(error.mock.calls.filter((c) => String(c[0]).includes('onLayout'))).toEqual([]);
+        } finally {
+            error.mockRestore();
+        }
+    });
+
     it('puts the chooser and adder inside the list so the whole screen scrolls', async () => {
         await mount(createFakeClient({ documents: { documents: [doc('a', 'notes.txt', 'complete', 2048)], total: 1, total_chunks: 3, total_size_bytes: 2048 } as DocumentListResponse }));
         // The list exists while loading too; the top block appears only once the library has loaded.

@@ -163,6 +163,8 @@ describeNative('/dev/settings', () => {
         ['perm-chats', 'Chat b'],
         ['voice-preview', 'Preview'],
         ['voice-settings', 'Pause before GAIA answers'],
+        ['voice', 'Pause before GAIA answers'],
+        ['voice', 'Speech models'],
         ['voice-models-missing', 'Speech models'],
         ['model-local-only-blocked', /Blocked by Local only/],
         ['model-providers-offline', 'Check again'],

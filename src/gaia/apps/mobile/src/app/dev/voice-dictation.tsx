@@ -6,7 +6,7 @@ import { Redirect, useLocalSearchParams } from 'expo-router';
 import { devGalleryEnabled } from '@/features/dev/devGallery';
 import { DICTATION_SCENES, DictationSceneView, type DictationScene } from '@/features/voice/dictationScenes';
 
-/** The composer's mic button against a scripted engine; `idle|listening|interrupted|needs-pc|error|limit`. Tap `composer-dictate` to start. */
+/** The composer's mic button against a scripted engine; `idle|listening|interrupted|needs-pc|error|limit`. Every state but `idle` presses the mic itself. */
 export default function VoiceDictationGalleryRoute() {
     const { state = 'idle' } = useLocalSearchParams<{ state?: string }>();
     if (!devGalleryEnabled()) return <Redirect href="/" />;
