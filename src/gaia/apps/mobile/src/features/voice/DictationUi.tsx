@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
 
 import { VOICE_ERROR_TEXT } from '@webui/voice/errors';
@@ -10,8 +10,9 @@ import type { MessageKey } from '@webui/i18n/registry';
 
 import { useDownloadVoiceModel } from '@/data/voice';
 import { useT } from '@/i18n/useT';
-import { Icon, Notice, Pressable, Row, Stack, Text, useTheme } from '@/ui';
-import { Loader, Mic, Square } from '@/ui/icons';
+import { Icon, Notice, Pressable, Row, Spinner, Stack, Surface, Text, useTheme } from '@/ui';
+import { useSurfaceStyle } from '@/ui/layout/Surface';
+import { Mic, Square } from '@/ui/icons';
 
 import type { DictationControl } from './useDictation';
 import type { DictationState } from './dictation';
@@ -47,7 +48,7 @@ export function DictateButton({ phase, onPress, disabled }: { phase: DictationSt
                     backgroundColor: recording || phase === 'finishing' ? colors.dangerDim : 'transparent',
                 }}
             >
-                <Icon icon={busy ? Loader : recording ? Square : Mic} tone={recording || phase === 'finishing' ? 'danger' : 'secondary'} />
+                {busy ? <Spinner size="sm" tone={phase === 'finishing' ? 'danger' : 'secondary'} /> : <Icon icon={recording ? Square : Mic} tone={recording ? 'danger' : 'secondary'} />}
             </View>
         </Pressable>
     );
@@ -67,18 +68,32 @@ function useReduceMotion(): boolean {
     return on;
 }
 
+function RecordingSurface({ children }: { children: ReactNode }) {
+    const { colors } = useTheme();
+    const style = useSurfaceStyle({ tone: 'card', border: true, radius: 'xl', padding: 'sm' });
+    return <View style={{ ...style, borderColor: colors.danger }}>{children}</View>;
+}
+
+/** The message box's card; its border turns the danger color while dictating. */
+export function DictationSurface({ recording, children }: { recording: boolean; children: ReactNode }) {
+    return recording ? (
+        <RecordingSurface>{children}</RecordingSurface>
+    ) : (
+        <Surface tone="card" border radius="xl" padding="sm">
+            {children}
+        </Surface>
+    );
+}
+
 const BARS = 9;
 
 /** The live mic level as a row of bars that scroll with the sound; Reduce Motion holds a still shape. */
 export function LevelMeter({ level }: { level: DictationControl['level'] }) {
     const { colors } = useTheme();
     const still = useReduceMotion();
-    const value = useSyncExternalStore(level.subscribe, level.get, level.get);
-    const history = useRef<number[]>(Array(BARS).fill(0));
-    if (!still) {
-        history.current = [...history.current.slice(1), value];
-    }
-    const bars = still ? Array(BARS).fill(0.35) : history.current;
+    const [history, setHistory] = useState<number[]>(() => Array(BARS).fill(0));
+    useEffect(() => level.subscribe(() => setHistory((h) => [...h.slice(1), level.get()])), [level]);
+    const bars = still ? Array(BARS).fill(0.35) : history;
     return (
         <View accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ flexDirection: 'row', alignItems: 'center', gap: 2, height: 20 }} testID="dictation-level">
             {bars.map((v, i) => (
@@ -176,9 +191,22 @@ function DownloadModel({ model, onDone }: { model: string; onDone(): void }) {
 }
 
 /** Why dictation stopped or can't start, above the box; the box keeps its text. */
-export function DictationNotice({ control, onPair }: { control: DictationControl; onPair(): void }) {
+export function DictationNotice({ control, onPair, micFailure, onDismissMicFailure }: { control: DictationControl; onPair(): void; micFailure?: unknown; onDismissMicFailure?(): void }) {
     const t = useT();
     const { error, limited, block } = control.state;
+    if (micFailure) {
+        return (
+            <Notice
+                tone="danger"
+                title={t('voice.error.bad_request')}
+                message={t('voice.error.bad_request.body')}
+                detail={micFailure instanceof Error ? micFailure.message : String(micFailure)}
+                onDismiss={onDismissMicFailure}
+                dismissLabel={t('dictation.dismiss')}
+                testID="dictation-mic-failure"
+            />
+        );
+    }
     if (block === 'needs_paired_pc') {
         return (
             <Notice

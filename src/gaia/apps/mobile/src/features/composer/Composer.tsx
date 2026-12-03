@@ -2,16 +2,25 @@
 // SPDX-License-Identifier: MIT
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { Platform, View, type TextInput, type ViewStyle } from 'react-native';
+import { Modal, Platform, View, type TextInput, type ViewStyle } from 'react-native';
 
 import { bracketParts } from '@webui/i18n/registry';
 import { MAX_MESSAGE_CHARS } from '@webui/utils/messageLimits';
 import { pickSkillCommand } from '@webui/utils/skillCommands.core';
 
-import { plainFailure, useT } from '@/i18n/useT';
-import { IconButton, Notice, Row, Stack, Surface, TextField } from '@/ui';
+import { useGaiaClient } from '@/data/GaiaClientProvider';
+import { DictateButton, DictationNotice, DictationSurface, DictationTimer, LevelMeter, LiveBox, useDictationAnnouncements } from '@/features/voice/DictationUi';
+import { openPairing } from '@/features/voice/pairRoute';
+import { useDictation } from '@/features/voice/useDictation';
+import type { MicPermission } from '@/features/voice/micPermission';
+import { useMicAccess } from '@/features/voice/useMicAccess';
+import { useActiveConnection } from '@/features/pairing/routes';
+import { plainFailure, useLocaleCode, useT } from '@/i18n/useT';
+import { notifyNetworkFailure } from '@/platform/pinnedFetch';
+import { IconButton, Notice, Row, Stack, TextField } from '@/ui';
 import { ArrowUp, Square } from '@/ui/icons';
 import { INPUT_MAX_FONT_SCALE } from '@/ui/theme/a11y';
+import { GaiaVoice, voiceAvailable, type GaiaVoiceNative } from '../../../modules/gaia-transport/voice';
 
 import { AttachButton } from './AttachButton';
 import { AttachmentChips } from './AttachmentChips';
@@ -50,6 +59,10 @@ export interface ComposerProps {
     prepare?(text: string): Promise<void> | null;
     leftControls?: ReactNode;
     rightControls?: ReactNode;
+    /** The voice engine for the mic button; the real one when left out, and no mic button where the build has none (a test or the developer gallery passes a fake). */
+    voice?: GaiaVoiceNative;
+    /** The microphone permission the mic button asks through; the phone's own when left out (the developer gallery passes a fake). */
+    micPermission?: MicPermission;
 }
 
 // About the web box's 240 px cap at the body text size.
@@ -80,6 +93,8 @@ export function Composer({
     prepare,
     leftControls,
     rightControls,
+    voice,
+    micPermission,
 }: ComposerProps) {
     const t = useT();
     const [own, setOwn] = useState('');
@@ -118,6 +133,48 @@ export function Composer({
         return () => document.removeEventListener('paste', onPaste);
     }, [addPicked, disabledReason]);
 
+    const [micFailure, setMicFailure] = useState<unknown>(null);
+    const dictationOn = voice !== undefined || voiceAvailable;
+    const connection = useActiveConnection();
+    const client = useGaiaClient();
+    const language = useLocaleCode();
+    const target = connection?.pinned && connection.pcId ? { pcId: connection.pcId, url: `${connection.baseUrl.replace(/^http/i, 'ws')}/api/voice/session` } : null;
+    const dictation = useDictation({
+        voice: voice ?? GaiaVoice,
+        target,
+        language,
+        onText: (heard) => {
+            if (!heard) return;
+            // Words heard go at the end of what is in the box, unsent.
+            const joined = latest.current && !/\s$/.test(latest.current) ? `${latest.current} ${heard}` : `${latest.current}${heard}`;
+            latest.current = joined;
+            setText(joined);
+        },
+        probeStatus: () => (client ? client.getVoiceStatus(language) : Promise.reject(new Error('No PC is connected.'))),
+        onNetworkFailure: notifyNetworkFailure,
+    });
+    const mic = useMicAccess({ permission: micPermission });
+    const dictating = dictation.state.phase !== 'idle';
+    useDictationAnnouncements(dictation.state.phase);
+    const toggleDictation = () => {
+        if (dictation.state.phase === 'listening') {
+            dictation.stop();
+            return;
+        }
+        setMicFailure(null);
+        dictation.dismissNotice();
+        if (!target) {
+            dictation.start();
+            return;
+        }
+        mic.ask().then(
+            (outcome) => {
+                if (outcome === 'granted') dictation.start();
+            },
+            (e: unknown) => setMicFailure(e),
+        );
+    };
+
     // Reset during render, so a later reply never starts out as Stopping.
     if (!running && stopping) setStopping(false);
 
@@ -149,6 +206,11 @@ export function Composer({
     };
 
     const send = () => {
+        // Dictation never sends: Send while listening ends it and leaves the words in the box.
+        if (dictating) {
+            dictation.stop();
+            return;
+        }
         if (!canSend || preparing.current) return;
         const wait = answering ? null : prepare?.(message);
         if (!wait) {
@@ -198,8 +260,9 @@ export function Composer({
                 <Notice tone="danger" message={t.plural('composer.removeRefused', refused.length, { names: refusedNames })} testID="composer-refused" />
             ) : null}
             {prepareError ? <PrepareNotice error={prepareError} /> : null}
+            {dictationOn ? <DictationNotice control={dictation} micFailure={micFailure} onDismissMicFailure={() => setMicFailure(null)} onPair={() => void openPairing()} /> : null}
             {disabledReason ? null : <SkillMenu value={text} onPick={(name) => setText(pickSkillCommand(text, name))} />}
-            <Surface tone="card" border radius="xl" padding="sm">
+            <DictationSurface recording={dictating}>
                 <Stack gap="xs">
                     {attachments ? <AttachmentChips attachments={attachments} /> : null}
                     <TextField
@@ -217,8 +280,20 @@ export function Composer({
                         maxFontSizeMultiplier={INPUT_MAX_FONT_SCALE}
                         testID="composer-input"
                     />
+                    {dictating && (dictation.state.committed || dictation.state.partial) ? <LiveBox committed={dictation.state.committed} partial={dictation.state.partial} /> : null}
                     <Row gap="sm" align="center">
                         <View style={FIXED}>{attachments ? <AttachButton onPick={attachments.add} onError={attachments.addFailed} disabled={!!disabledReason} initialOpen={attachMenu?.open} showPaste={attachMenu?.paste} /> : null}</View>
+                        {dictationOn ? (
+                            <View style={FIXED}>
+                                <DictateButton phase={dictation.state.phase} onPress={toggleDictation} disabled={!!disabledReason} />
+                                {dictation.state.phase === 'listening' ? (
+                                    <>
+                                        <LevelMeter level={dictation.level} />
+                                        <DictationTimer startedAt={dictation.state.startedAt} />
+                                    </>
+                                ) : null}
+                            </View>
+                        ) : null}
                         <View style={CHIPS} testID="composer-controls" onLayout={(e) => setChipsWidth(e.nativeEvent.layout.width)}>
                             <ChipFitContext.Provider value={chipFit}>
                                 <View style={LEFT}>{leftControls}</View>
@@ -243,14 +318,19 @@ export function Composer({
                                     label={sendLabel}
                                     onPress={send}
                                     busy={starting}
-                                    disabled={!canSend}
+                                    disabled={!canSend && !dictating}
                                     testID="composer-send"
                                 />
                             ) : null}
                         </View>
                     </Row>
                 </Stack>
-            </Surface>
+            </DictationSurface>
+            {mic.element ? (
+                <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => undefined}>
+                    {mic.element}
+                </Modal>
+            ) : null}
         </Stack>
     );
 }

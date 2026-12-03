@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { Dictation, type DictationDeps, type DictationState } from './dictation';
 
@@ -15,10 +15,8 @@ export interface DictationControl {
 
 /** One Dictation per composer; it ends when the composer goes away. */
 export function useDictation(deps: DictationDeps): DictationControl {
-    const ref = useRef<Dictation | null>(null);
-    ref.current ??= new Dictation(deps);
-    const d = ref.current;
-    d.setDeps(deps);
+    const [d] = useState(() => new Dictation(deps));
+    useEffect(() => d.setDeps(deps));
     useEffect(() => () => d.dispose(), [d]);
     const state = useSyncExternalStore(d.subscribe, d.getState, d.getState);
     return {
