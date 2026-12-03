@@ -505,6 +505,9 @@ class GaiaConfig:
     voice_wake_word: bool = True
     voice_volume: int = 100
     voice_chime: bool = True
+    #: The mode the last launch ran, automatic or chosen. ``None`` until the
+    #: first launch: nothing earlier ran, so there is no drop to tell about.
+    harness_last_mode: Optional[str] = None
 
     #: Field values as last read from or written to the file (not a field).
     _loaded: ClassVar[Optional[dict]] = None

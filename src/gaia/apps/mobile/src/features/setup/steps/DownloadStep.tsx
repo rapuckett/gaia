@@ -211,11 +211,13 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
                       ? say('setup.progress.of', { done: formatBytes(overall.bytes_done), total: formatBytes(overall.bytes_total) })
                       : null,
                   view.active && overallEstimate?.speed ? ltrIn(t.locale, formatSpeed(overallEstimate.speed)) : null,
-                  view.active
-                      ? overallEstimate?.eta != null
-                          ? say('setup.progress.left', { eta: formatEta(overallEstimate.eta, say) })
-                          : say('setup.progress.estimating')
-                      : null,
+                  view.waitingOn
+                      ? say('setup.progress.waitingFor', { name: say(`setup.component.${view.waitingOn}`) })
+                      : view.active
+                        ? overallEstimate?.eta != null
+                            ? say('setup.progress.left', { eta: formatEta(overallEstimate.eta, say) })
+                            : say('setup.progress.estimating')
+                        : null,
                   view.failedCount > 0 ? say('setup.progress.failedCount', { n: String(view.failedCount) }) : null,
               ]
                   .filter(Boolean)

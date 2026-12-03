@@ -179,11 +179,32 @@ export function searchedSessions(
     return sessions.filter((s) => foldText(s.title).includes(needle) || hits.has(s.id));
 }
 
-export type RowAction = 'rename' | 'pin' | 'unpin' | 'delete';
+export type RowAction = 'rename' | 'pin' | 'unpin' | 'copyId' | 'copyTitle' | 'delete';
 
 /** The "⋯" menu's items, in the web menu's order; a pinned chat offers Unpin. */
 export function rowActions(row: Pick<ChatRow, 'pinned'>): RowAction[] {
-    return ['rename', row.pinned ? 'unpin' : 'pin', 'delete'];
+    return ['rename', row.pinned ? 'unpin' : 'pin', 'copyId', 'copyTitle', 'delete'];
+}
+
+export interface CopyNotice {
+    tone: 'success' | 'danger';
+    message: string;
+}
+
+/** Copies a chat's id or title and says how it went; a failed copy names why, never silently succeeds. */
+export async function copyRowText(
+    kind: 'copyId' | 'copyTitle',
+    row: Pick<ChatRow, 'id' | 'title'>,
+    t: Translate,
+    write: (text: string) => Promise<unknown>,
+): Promise<CopyNotice> {
+    try {
+        await write(kind === 'copyId' ? row.id : row.title);
+        return { tone: 'success', message: t(kind === 'copyId' ? 'row.sessionIdCopied' : 'row.titleCopied') };
+    } catch (e) {
+        console.error('Copying the chat to the clipboard failed', e);
+        return { tone: 'danger', message: t('row.copyFailed', { error: e instanceof Error ? e.message : String(e) }) };
+    }
 }
 
 /** What a rename saves: the trimmed, capped title, or null when there is nothing to change. */
