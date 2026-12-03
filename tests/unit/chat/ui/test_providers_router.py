@@ -4704,6 +4704,43 @@ def test_a_built_in_provider_cannot_be_removed(client, lemonade, keys):
     assert lemonade.calls == []
 
 
+def test_a_device_forgetting_an_added_providers_key_never_removes_it(
+    client, device_client, db, lemonade, keys
+):
+    assert client.post("/api/providers", json=ADD_BODY).status_code == 200
+    lemonade.cloud["venice"] = {"name": "venice", "models_discovered": False}
+    resp = device_client.delete("/api/providers/venice/key")
+    assert resp.status_code == 200, resp.text
+    assert ("POST", "uninstall") not in _mutations(lemonade)
+    assert "venice" in lemonade.cloud
+    assert [e["id"] for e in _saved_config()["cloud_providers"]] == ["venice"]
+    assert _registered(client, "venice") is True
+    changes, _ = db.device_changes("phone-1", 20)
+    assert changes[0]["kind"] == "providerKeyRemoved"
+    assert changes[0]["params"]["provider_id"] == "venice"
+
+
+def test_the_pc_still_clears_an_added_providers_key_less_leftover(
+    client, lemonade, keys
+):
+    assert client.post("/api/providers", json=ADD_BODY).status_code == 200
+    lemonade.cloud["venice"] = {"name": "venice", "models_discovered": False}
+    lemonade.answers[("POST", "uninstall")] = (200, {"status": "success"})
+    resp = client.delete("/api/providers/venice/key")
+    assert resp.json() == {"removed": True}
+    assert lemonade.call("POST", "uninstall")["json"]["provider"] == "venice"
+    assert [e["id"] for e in _saved_config()["cloud_providers"]] == ["venice"]
+
+
+def test_a_device_still_clears_a_built_in_providers_key_less_leftover(
+    device_client, lemonade, keys
+):
+    lemonade.cloud["fireworks"] = {"name": "fireworks", "models_discovered": False}
+    resp = device_client.delete("/api/providers/fireworks/key")
+    assert resp.json() == {"removed": True}
+    assert lemonade.call("POST", "uninstall")["json"] == UNINSTALL
+
+
 def test_a_custom_header_sends_its_prefix_as_typed(client, lemonade, keys):
     """An API that takes the bare key must not get "Bearer " put back."""
     resp = client.post(

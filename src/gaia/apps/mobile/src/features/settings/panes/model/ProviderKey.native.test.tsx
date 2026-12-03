@@ -286,6 +286,16 @@ describeNative('Provider key', () => {
         queryClient.clear();
     });
 
+    it('a provider added on the PC takes a key here, but its key is removed only on the PC', async () => {
+        const added: ProviderRow = { ...stored, id: 'venice', name: 'Venice', custom: true, host: 'api.venice.ai' };
+        const { queryClient, wrap } = setup(added);
+        await render(<ProviderKey provider={added} connected />, { wrapper: wrap });
+
+        expect(screen.getByTestId('provider-key-replace')).toBeTruthy();
+        expect(screen.queryByTestId('provider-key-remove')).toBeNull();
+        queryClient.clear();
+    });
+
     it('the PC\'s provider error goes on its own detail line, and nothing shows without one', async () => {
         const bad: ProviderRow = { ...stored, configured: false, error: 'HTTP 401: invalid api key' };
         const { queryClient, wrap } = setup(bad);
