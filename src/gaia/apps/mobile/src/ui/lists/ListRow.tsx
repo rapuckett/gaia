@@ -26,6 +26,8 @@ export interface ListRowProps {
     onPress?: () => void;
     onLongPress?: () => void;
     selected?: boolean;
+    /** Draws the accent focus ring; only for focus that came from a hardware keyboard, never a touch. */
+    keyboardFocus?: boolean;
     /** A choice row: `false` keeps the check's column empty so labels line up, `true` draws the check. Leave unset for any other row. */
     checked?: boolean;
     titleLines?: number;
@@ -63,6 +65,7 @@ export function ListRow({
     onPress,
     onLongPress,
     selected,
+    keyboardFocus,
     checked,
     titleLines = 1,
     titleLargeLines,
@@ -125,6 +128,14 @@ export function ListRow({
         justifyContent: 'center',
     } as const;
     const body = <View style={surface}>{content}</View>;
+    // Inset, since rows run edge to edge: a ring outside them would fall off the screen.
+    const ring = keyboardFocus ? (
+        <View
+            pointerEvents="none"
+            testID="list-row-focus-ring"
+            style={{ position: 'absolute', top: 2, bottom: 2, start: 2, end: 2, borderWidth: 2, borderColor: colors.accent }}
+        />
+    ) : null;
     if (split) {
         // On iOS an accessible element hides its children, so the trailing control sits beside the pressable, not in it.
         return (
@@ -160,10 +171,11 @@ export function ListRow({
                 >
                     {trailing}
                 </View>
+                {ring}
             </View>
         );
     }
-    if (!onPress && !onLongPress) return <View testID={testID}>{body}</View>;
+    if (!onPress && !onLongPress) return <View testID={testID}>{body}{ring}</View>;
     return (
         <Pressable
             onPress={onPress}
@@ -174,6 +186,7 @@ export function ListRow({
             testID={testID}
         >
             {body}
+            {ring}
         </Pressable>
     );
 }
