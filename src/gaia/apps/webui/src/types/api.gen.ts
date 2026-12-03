@@ -13,6 +13,7 @@ export interface ApiSchemas {
   ActiveModelResponse: ActiveModelResponse;
   ActiveRunsResponse: ActiveRunsResponse;
   ActiveSkill: ActiveSkill;
+  AddProviderRequest: AddProviderRequest;
   AdminClearRequest: AdminClearRequest;
   AdminSeedItem: AdminSeedItem;
   AdminSeedRequest: AdminSeedRequest;
@@ -500,6 +501,16 @@ export interface ActiveSkill {
   how: "model" | "auto" | "always";
   name: string;
   [k: string]: unknown | undefined;
+}
+/**
+ * An OpenAI-compatible provider to add: its name, API address and key.
+ */
+export interface AddProviderRequest {
+  api_key: string;
+  auth_header_name?: string | null;
+  auth_header_prefix?: string | null;
+  base_url: string;
+  name: string;
 }
 /**
  * Request body for the eval-only :func:`admin_clear` endpoint.
