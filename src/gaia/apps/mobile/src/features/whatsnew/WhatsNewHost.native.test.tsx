@@ -61,7 +61,7 @@ describeNative('WhatsNewHost', () => {
         sheetStore.reset();
         mockPath = '/chat/abc';
         (launchedFromOutside as jest.Mock).mockResolvedValue(false);
-        setAppActivity({ composerFocused: false, composerHasText: false, drawerOpen: false, openedFromOutside: false });
+        setAppActivity({ composerFocused: false, composerHasText: false, drawerOpen: false, voiceOpen: false, dictating: false, micPrompt: false, viewerOpen: false, openedFromOutside: false });
     });
     afterEach(() => {
         jest.restoreAllMocks();

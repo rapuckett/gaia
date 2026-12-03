@@ -15,6 +15,10 @@ export interface QuietInputs {
     /** A sheet is on screen or waiting; menus are sheets too. */
     sheetUp: boolean;
     turns: Readonly<Record<string, ChatTurn>>;
+    voiceOpen: boolean;
+    dictating: boolean;
+    micPrompt: boolean;
+    viewerOpen: boolean;
     openedFromOutside: boolean;
 }
 
@@ -35,6 +39,10 @@ export function isQuietNow(i: QuietInputs): boolean {
         !i.composerHasText &&
         !i.keyboardUp &&
         !i.drawerOpen &&
+        !i.voiceOpen &&
+        !i.dictating &&
+        !i.micPrompt &&
+        !i.viewerOpen &&
         !i.sheetUp &&
         !i.openedFromOutside &&
         !Object.values(i.turns).some(busyTurn)

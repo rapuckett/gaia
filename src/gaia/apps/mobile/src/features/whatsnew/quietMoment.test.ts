@@ -13,6 +13,10 @@ const QUIET: QuietInputs = {
     drawerOpen: false,
     sheetUp: false,
     turns: { abc: IDLE_TURN },
+    voiceOpen: false,
+    dictating: false,
+    micPrompt: false,
+    viewerOpen: false,
     openedFromOutside: false,
 };
 
@@ -24,6 +28,10 @@ describe('isQuietNow', () => {
         ['unsent text', { composerHasText: true }],
         ['keyboard up', { keyboardUp: true }],
         ['drawer open', { drawerOpen: true }],
+        ['voice mode open', { voiceOpen: true }],
+        ['dictation running', { dictating: true }],
+        ['the mic prompt showing', { micPrompt: true }],
+        ['the image viewer open', { viewerOpen: true }],
         ['a sheet up', { sheetUp: true }],
         ['a reply streaming', { turns: { abc: { ...IDLE_TURN, status: 'streaming' } } }],
         ['a waiting approval', { turns: { abc: { ...IDLE_TURN, pendingPermission: {} as never } } }],

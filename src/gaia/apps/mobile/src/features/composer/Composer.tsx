@@ -17,6 +17,7 @@ import { useMicAccess } from '@/features/voice/useMicAccess';
 import { useActiveConnection } from '@/features/pairing/routes';
 import { plainFailure, useLocaleCode, useT } from '@/i18n/useT';
 import { notifyNetworkFailure } from '@/platform/pinnedFetch';
+import { setAppActivity } from '@/state/appActivity';
 import { IconButton, Notice, Row, Stack, TextField } from '@/ui';
 import { ArrowUp, AudioLines, Square } from '@/ui/icons';
 import { INPUT_MAX_FONT_SCALE } from '@/ui/theme/a11y';
@@ -28,8 +29,6 @@ import { ChipFitContext } from './ChipFitContext';
 import { CHIP_GAP, collapsedChips, type RoomId } from './chipRoom';
 import { pickedFromPaste } from './pickFiles';
 import { SkillMenu } from './SkillMenu';
-import { setAppActivity } from '@/state/appActivity';
-
 import { useKeyboardRefocus } from './useKeyboardRefocus';
 import type { Attachments } from './useAttachments';
 
@@ -180,6 +179,11 @@ export function Composer({
     });
     const mic = useMicAccess({ permission: micPermission });
     const dictating = dictation.state.phase !== 'idle';
+    const micPrompt = mic.element != null;
+    useEffect(() => {
+        setAppActivity({ dictating, micPrompt });
+    }, [dictating, micPrompt]);
+    useEffect(() => () => setAppActivity({ dictating: false, micPrompt: false }), []);
     useDictationAnnouncements(dictation.state.phase);
     // The input remounts after dictation; autofocus puts the cursor after the heard words.
     const [dictated, setDictated] = useState(false);
