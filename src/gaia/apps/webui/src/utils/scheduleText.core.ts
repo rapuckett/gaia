@@ -31,12 +31,20 @@ export function formatTime(iso: string | null, say: Say, now: Date = new Date(),
     return d.toLocaleDateString(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-/** The local clock time of a future run, in its own text so the "Next:" line carries one gloss and no bracket inside it; null when the run is due. */
+/** The local clock time of a future run; null when the run is due. */
 export function formatNextClock(iso: string | null, now: Date = new Date(), locale?: string): string | null {
     if (!iso) return null;
     const d = new Date(iso);
     if (d.getTime() <= now.getTime()) return null;
     return d.toLocaleString(locale, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+}
+
+/** Next run as the user's local clock time, then how far away it is: "Thu 2:44 PM (in 5h)". */
+export function formatNextRun(iso: string | null, now: Date | undefined, say: Say, locale?: string): string {
+    if (!iso) return say('schedules.time.never');
+    const relative = formatTime(iso, say, now, locale);
+    const clock = formatNextClock(iso, now, locale);
+    return clock === null ? relative : say('schedules.time.clockIn', { clock, relative });
 }
 
 /** True while the next run is under a minute away, when the card counts down by the second. */

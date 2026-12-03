@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { tEn, translator } from '../../i18n/translator';
 
-import { describeSchedule, formatNextClock, formatTime, isCountdownRange } from '../scheduleText.core';
+import { describeSchedule, formatNextClock, formatNextRun, formatTime, isCountdownRange } from '../scheduleText.core';
 
 const NOW = new Date('2026-11-14T12:00:00Z');
 const at = (seconds: number) => new Date(NOW.getTime() + seconds * 1000).toISOString();
@@ -34,6 +34,18 @@ describe('formatNextClock', () => {
         expect(formatNextClock(at(600), NOW, 'en')).toMatch(/\d/);
         expect(formatNextClock(at(-600), NOW, 'en')).toBeNull();
         expect(formatNextClock(null, NOW, 'en')).toBeNull();
+    });
+});
+
+describe('formatNextRun', () => {
+    it('puts the clock first and the countdown after it in brackets', () => {
+        const clock = formatNextClock(at(5 * 3600), NOW, 'en');
+        expect(formatNextRun(at(5 * 3600), NOW, tEn.bare, 'en')).toBe(`${clock} (in 5h)`);
+    });
+
+    it('says only the countdown once a run is due, and never without a time', () => {
+        expect(formatNextRun(at(-10), NOW, tEn.bare, 'en')).toBe('just now');
+        expect(formatNextRun(null, NOW, tEn.bare, 'en')).toBe('never');
     });
 });
 

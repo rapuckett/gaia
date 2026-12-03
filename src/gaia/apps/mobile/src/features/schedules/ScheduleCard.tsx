@@ -14,7 +14,7 @@ import { ActionSheet, Button, Disclosure, Icon, IconButton, Notice, Pressable, R
 import { Clock, Ellipsis, Pause, Pencil, Play, Trash2, Zap } from '@/ui/icons';
 
 import { dateLocale, translator } from '@webui/i18n/translator';
-import { describeSchedule, formatNextClock, formatTime } from '@webui/utils/scheduleText.core';
+import { describeSchedule, formatNextRun, formatTime } from '@webui/utils/scheduleText.core';
 
 const STATUS: Record<Schedule['status'], { label: MessageKey; tone: 'success' | 'warning' | 'muted' }> = {
     active: { label: 'schedules.status.active', tone: 'success' },
@@ -80,8 +80,6 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
     const when = (fmt: (say: Say, locale: string | undefined) => string) =>
         t.compose((say, code) => fmt(say, dateLocale(translator(code))));
 
-    const nextClock = schedule.status === 'paused' ? null : formatNextClock(schedule.next_run_at, now, dateLocale(t));
-
     const menuActions: SheetAction[] = [
         { label: t('schedules.card.edit'), icon: Pencil, disabled: running, onPress: onEdit, testID: `schedule-edit-${schedule.name}` },
         { label: t('schedules.card.delete'), icon: Trash2, destructive: true, onPress: () => setConfirmDelete(true), testID: `schedule-delete-${schedule.name}` },
@@ -133,15 +131,10 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                             <Text role="label" tone="muted">
                                 {when((say, locale) =>
                                     say('schedules.card.next', {
-                                        when: schedule.status === 'paused' ? say('schedules.status.paused') : formatTime(schedule.next_run_at, say, now, locale),
+                                        when: schedule.status === 'paused' ? say('schedules.status.paused') : formatNextRun(schedule.next_run_at, now, say, locale),
                                     }),
                                 )}
                             </Text>
-                            {nextClock ? (
-                                <Text role="label" tone="muted">
-                                    {nextClock}
-                                </Text>
-                            ) : null}
                         </Row>
                         {schedule.last_error && !historyShowsFailure ? (
                             <ErrorStrip>

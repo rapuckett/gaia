@@ -339,7 +339,8 @@ describe('DocumentsScreen', () => {
 
         it('shows the row action only for a document not yet in the chat', async () => {
             await mount(createFakeClient({ documents: lib([withUsers('h1', 'here.txt', 1), withUsers('o1', 'elsewhere.txt', 2)]), sessions: [chat] }), 'c1');
-            expect(await screen.findByLabelText(/Add elsewhere\.txt to/)).toBeTruthy();
+            // Wait for the chat itself: until it loads, every document is offered to an untitled chat.
+            expect(await screen.findByLabelText(/Add elsewhere\.txt to “A chat”/)).toBeTruthy();
             expect(screen.queryByLabelText(/Add here\.txt to/)).toBeNull();
             expect(screen.queryByText('Add to this chat')).toBeNull();
         });
