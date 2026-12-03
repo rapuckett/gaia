@@ -8,6 +8,7 @@ import {
 import { isolate } from '@webui/i18n/registry';
 import { eyesPhase } from '@webui/utils/gaiaEyes';
 import { useState } from 'react';
+import { ScrollView } from 'react-native';
 
 import { useT } from '@/i18n/useT';
 import { useEnsureModel } from '@/data';
@@ -65,11 +66,11 @@ function Output({ step, t }: { step: AgentStep; t: ReturnType<typeof useT> }) {
     if (!step.result || step.needsModel === 'vision') return null;
     return (
         <Box label={step.success === false ? t('activity.detail.error') : t('activity.detail.result')} testID="step-result-box">
-            <ScrollBox maxHeight={OUTPUT_MAX_HEIGHT}>
+            <ScrollView style={{ maxHeight: OUTPUT_MAX_HEIGHT }} nestedScrollEnabled testID="step-result-scroll">
                 <Text role="label" mono dir="auto" tone={step.success === false ? 'danger' : 'primary'} selectable testID="step-result">
                     {step.result}
                 </Text>
-            </ScrollBox>
+            </ScrollView>
         </Box>
     );
 }
