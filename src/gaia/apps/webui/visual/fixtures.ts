@@ -364,6 +364,7 @@ export const VOICE_SETTINGS = {
 export const VOICE_STATUS = {
     ready: true, error: null, error_code: null, language: 'en', asr_model: 'Moonshine-Tiny-Streaming', tts_model: 'kokoro-v1',
     speaks: true, turn_taking: 'hands_free', silence_ms: 500, status_updates: true, captions: true,
+    wake_word: true, volume: 100, chime: true,
     models: [
         { id: 'Moonshine-Tiny-Streaming', purpose: 'transcription', downloaded: true, size_gb: 0.1 },
         { id: 'kokoro-v1', purpose: 'tts', downloaded: true, size_gb: 0.34 },
