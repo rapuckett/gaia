@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useId, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useRef, type ReactNode } from 'react';
+import { NavigationContext } from 'expo-router/build/react-navigation/native/index';
 import { useParentSheet, useSheetScope } from './SheetHost';
 import { sheetStore } from './sheetStore';
 
@@ -27,5 +28,13 @@ export function Sheet({ open, onClose, title, children, footer, dismissible = tr
         else sheetStore.release(id);
     });
     useEffect(() => () => sheetStore.release(id), [id]);
+    // Outside a navigator (gallery, tests) there is no context and nothing to follow.
+    const navigation = useContext(NavigationContext);
+    const latest = useRef({ open, onClose });
+    useEffect(() => {
+        latest.current = { open, onClose };
+    });
+    // A sheet belongs to its screen: leaving the screen dismisses it, even a non-dismissible one, so it never covers another screen.
+    useEffect(() => navigation?.addListener('blur', () => latest.current.open && latest.current.onClose()), [navigation]);
     return null;
 }
