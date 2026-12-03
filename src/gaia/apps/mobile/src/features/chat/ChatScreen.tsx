@@ -13,10 +13,11 @@ import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
 import { MAX_STREAM_RECONNECTS } from '@webui/utils/streamErrors.core';
 
 import { useChatReadAloud } from '@/features/audio/useChatReadAloud';
-import { modelMenuKeys, useAnswerQuestion, useChatStream, useContextUsage, usePermissionMode, useMessages, useRefreshTurnChanges, useSession } from '@/data';
+import { modelMenuKeys, useAnswerQuestion, useChatStream, useContextUsage, useSystemStatus, usePermissionMode, useMessages, useRefreshTurnChanges, useSession } from '@/data';
 import type { QueuedPick } from '@/features/composer/RunModeMenu';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
+import { RESTORE_SETTLE_MS } from '@/features/composer/composerQueue';
 import { AgentChip, Composer, ContextMeter, ContextWarning, PermissionChip, RunModeChip, SessionFolderChip, ResearchChip, SpendMeter, useAttachments, useComposerQueue, useFollowUpEvents, useResearch } from '@/features/composer';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { FileScope } from '@/features/files';
@@ -63,7 +64,6 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
     const promptRearm = useRef<(() => void) | null>(null);
     const answer = useAnswerQuestion();
     const followUps = useFollowUpEvents(sessionId, stream.events);
-    const stopped = useRef(false);
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(null);
     const [panelOpen, setPanelOpen] = useState(false);
     const [voiceOpen, setVoiceOpen] = useState(false);
@@ -117,20 +117,26 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
     const steerable = stream.status === 'streaming' && !followUps.unavailable;
 
     // Messages typed while a reply runs go out one by one once it ends; after Stop they return to the box.
-    const sendable = nextToSend(queue.held) !== undefined || needsOutcome(queue.held);
-    const { flush, giveBack } = queue;
+    const sendable = !queue.returning && (nextToSend(queue.held) !== undefined || needsOutcome(queue.held));
+    const { flush, restore, returning } = queue;
+    // A fresh status read means the PC answers again, so a restore that was waiting on it retries.
+    const { dataUpdatedAt: pcAnsweredAt } = useSystemStatus();
+    const [restoreTick, setRestoreTick] = useState(0);
     useEffect(() => {
         if (hold) return;
-        if (stopped.current) {
-            stopped.current = false;
-            giveBack();
-            return;
+        if (returning) {
+            let retry: ReturnType<typeof setTimeout> | undefined;
+            void restore().then((result) => {
+                if (result === 'failed') setActionError({ text: t('queue.restoreDraftFailed') });
+                if (result === 'waiting') retry = setTimeout(() => setRestoreTick((n) => n + 1), RESTORE_SETTLE_MS / 3);
+            });
+            return () => clearTimeout(retry);
         }
         if (sendable) void flush(sessionId);
-    }, [hold, sendable, flush, giveBack, sessionId]);
+    }, [hold, sendable, returning, queue.held, flush, restore, sessionId, t, pcAnsweredAt, restoreTick]);
 
     const stop = () => {
-        stopped.current = true;
+        if (!queue.markStopped()) setActionError({ text: t('queue.stopNotSaved') });
         stream.stop();
     };
 
@@ -234,7 +240,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                         replying={busy}
                         onRemove={queue.remove}
                         onRetry={queue.retry}
-                        onSteer={steerable ? queue.steer : undefined}
+                        onSteer={steerable && !queue.returning ? queue.steer : undefined}
                     />
                     <OfflineNotice sessionId={sessionId} live={busy} />
                     <ContextWarning usage={context.usage} />
