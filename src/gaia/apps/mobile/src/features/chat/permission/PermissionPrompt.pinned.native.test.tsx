@@ -152,6 +152,26 @@ describeNative('an approval card in the chat footer', () => {
         expect(screen.queryByText(/Show all/)).toBeNull();
         expectAnswersPinned(['perm-code-risk', 'perm-hidden-note']);
         expect(screen.getByTestId('perm-details-sheet-close')).toBeTruthy();
+        // The sheet repeats the card's warnings above the code, the hidden-character note among them.
+        const sheetWarnings = screen.getByTestId('perm-sheet-warnings', { includeHiddenElements: true });
+        for (const id of ['perm-code-risk', 'perm-hidden-note']) {
+            const inSheet = screen.getByTestId(`${id}-sheet`, { includeHiddenElements: true });
+            const inCard = screen.getByTestId(id, { includeHiddenElements: true });
+            expect(within(inSheet, 'perm-details-sheet')).toBe(true);
+            expect(JSON.stringify(inSheet.props.children)).toEqual(JSON.stringify(inCard.props.children));
+        }
+        expect(sheetWarnings).toBeTruthy();
+        // Close is the sheet's lone bottom action, full width.
+        const close = screen.getByTestId('perm-details-sheet-close');
+        expect(JSON.stringify(close.parent?.props.style)).toContain('"alignSelf":"stretch"');
+    });
+
+    it('shows Show details as a bordered button with a chevron', async () => {
+        await mount(LONGER_SCRIPT, { maxHeight: 58 + 24 + 260 + MIN_BODY_HEIGHT - 1 });
+        await measureFixed();
+        const show = screen.getByTestId('perm-show-details');
+        expect(show.props.accessibilityRole).toBe('button');
+        expect(show.props.accessibilityLabel).toBe('Show details');
     });
 
     it('makes the buttons compact when even the Show details row would not fit, keeping every answer and warning', async () => {
@@ -181,6 +201,8 @@ describeNative('an approval card above the keyboard', () => {
         await mount(LONG_SCRIPT, { maxHeight: 560, keyboard: true });
         await fit(100);
         for (const id of ANSWERS) expect(within(screen.getByTestId(id), 'perm-answers-row')).toBe(true);
+        // Regular buttons, not the small caption ones.
+        expect(JSON.stringify(screen.toJSON())).not.toContain('"minHeight":28');
         const tree = JSON.stringify(screen.toJSON());
         const at = (id: string) => tree.indexOf(`"testID":"${id}"`);
         expect(at('perm-allow')).toBeLessThan(at('perm-always'));
