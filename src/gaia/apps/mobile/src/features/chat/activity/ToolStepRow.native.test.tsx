@@ -51,3 +51,20 @@ describe('ToolStepRow detail', () => {
         expect(flat(scroll.props.style).borderWidth).toBeUndefined();
     });
 });
+
+describe('ToolStepRow failure reason', () => {
+    const failed = { ...step, success: false, result: 'Permission denied' };
+
+    it('shows the reason on the collapsed row, and once more in the ERROR box when open', async () => {
+        await render(<ToolStepRow step={failed} now={0} testID="row" />, { wrapper: ThemeProvider });
+        expect(screen.getAllByText('Permission denied')).toHaveLength(1);
+        expect(screen.getByTestId('row').props.accessibilityLabel).toContain('Permission denied');
+        await fireEvent.press(screen.getByTestId('row'));
+        expect(screen.getAllByText('Permission denied')).toHaveLength(2);
+    });
+
+    it('shows no failure line on a declined or not-run step', async () => {
+        await render(<ToolStepRow step={{ ...failed, declined: true }} now={0} testID="row" />, { wrapper: ThemeProvider });
+        expect(screen.queryByText('Permission denied')).toBeNull();
+    });
+});

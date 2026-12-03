@@ -22,6 +22,10 @@ export interface DisclosureProps {
     trailing?: ReactNode;
     /** A line under the title, as the desktop's settings groups show. */
     hint?: string | null;
+    /** A failure reason under the title: danger-toned, at most two lines. */
+    hintDanger?: boolean;
+    /** Replaces the title as the header's spoken label. */
+    accessibilityLabel?: string;
     /** A count pill at the end of the header. */
     count?: number;
     /** The desktop's settings group: a bordered box on the primary surface. */
@@ -31,11 +35,11 @@ export interface DisclosureProps {
     headerTestID?: string;
 }
 
-export function Disclosure({ title, open, onToggle, children, leading, trailing, hint, count, boxed, testID, headerTestID }: DisclosureProps) {
+export function Disclosure({ title, open, onToggle, children, leading, trailing, hint, hintDanger, accessibilityLabel, count, boxed, testID, headerTestID }: DisclosureProps) {
     const { colors, radius, space } = useTheme();
     const largeText = useLargeText();
     const header = (
-        <Pressable onPress={onToggle} accessibilityLabel={title} aria-expanded={open} testID={headerTestID}>
+        <Pressable onPress={onToggle} accessibilityLabel={accessibilityLabel ?? title} aria-expanded={open} testID={headerTestID}>
             <View style={boxed ? { paddingHorizontal: space.md, paddingVertical: space.sm } : undefined}>
                 <Row gap="sm" align={hint || largeText ? 'start' : 'center'}>
                     <FirstLine role="ui">
@@ -47,7 +51,7 @@ export function Disclosure({ title, open, onToggle, children, leading, trailing,
                             {title}
                         </Text>
                         {hint ? (
-                            <Text role="label" tone="secondary">
+                            <Text role={hintDanger ? 'caption' : 'label'} tone={hintDanger ? 'danger' : 'secondary'} dir={hintDanger ? 'auto' : undefined} numberOfLines={hintDanger ? 2 : undefined}>
                                 {hint}
                             </Text>
                         ) : null}
