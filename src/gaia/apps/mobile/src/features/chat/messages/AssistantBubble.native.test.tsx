@@ -7,9 +7,10 @@ import { Platform, StyleSheet } from 'react-native';
 
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
+import { FileScopeContext } from '@/features/files/scopeContext';
 import { translator } from '@/i18n/useT';
 
-import type { Message } from '@/api/client.types';
+import type { DocumentResponse, Message } from '@/api/client.types';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
@@ -28,13 +29,15 @@ const reply = (content: string): Message => ({
     rag_sources: null,
 });
 
-const show = (content: string, available?: boolean) =>
+const show = (content: string, available?: boolean, documents: DocumentResponse[] = []) =>
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-            <GaiaClientProvider client={createFakeClient(available === undefined ? {} : { speechSettings: { voice: 'af_heart', speed: 100, auto: false, min_speed: 50, max_speed: 200, voices: [], available } }) as never}>
+            <GaiaClientProvider client={createFakeClient(available === undefined ? { documents: { documents, total: documents.length, total_chunks: 0, total_size_bytes: 0 } } : { documents: { documents, total: documents.length, total_chunks: 0, total_size_bytes: 0 }, speechSettings: { voice: 'af_heart', speed: 100, auto: false, min_speed: 50, max_speed: 200, voices: [], available } }) as never}>
                 <ThemeProvider>
                     <SheetHost>
-                        <AssistantBubble message={reply(content)} />
+                        <FileScopeContext.Provider value="s">
+                            <AssistantBubble message={reply(content)} />
+                        </FileScopeContext.Provider>
                     </SheetHost>
                 </ThemeProvider>
             </GaiaClientProvider>
@@ -42,6 +45,22 @@ const show = (content: string, available?: boolean) =>
     );
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+
+const BUDGET: DocumentResponse = { id: 'doc-1', filename: 'Q4-budget-review.txt', filepath: '/docs/Q4-budget-review.txt', file_size: 10, chunk_count: 1, indexed_at: '2026-11-13T14:00:00Z' };
+const CITING = 'According to Q4-budget-review.txt, travel is over budget by 2,200.';
+
+describeNative('AssistantBubble library citations', () => {
+    it('links a library document the answer names', async () => {
+        const view = await show(CITING, undefined, [BUDGET]);
+        expect(await view.findByTestId('citation-link')).toBeTruthy();
+    });
+
+    it('shows no link when the library is empty', async () => {
+        const view = await show(CITING);
+        await view.findByText(/travel is over budget/);
+        expect(view.queryByTestId('citation-link')).toBeNull();
+    });
+});
 
 describeNative('AssistantBubble screen-reader grouping', () => {
     it('reads plain prose as one element with an actions entry, and leaves a reply with links walkable', async () => {

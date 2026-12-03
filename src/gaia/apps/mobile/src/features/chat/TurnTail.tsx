@@ -7,6 +7,7 @@ import { View } from 'react-native';
 import { cardsFromEvents } from '@webui/utils/renderCards.core';
 
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
+import { useLibraryDocs } from '@/data';
 import { useT } from '@/i18n/useT';
 import { useAnnounce } from '@/platform/useAnnounce';
 import { Button, Notice, Row, Stack, Text } from '@/ui';
@@ -46,6 +47,7 @@ export interface TurnTailProps {
 /** The running or just-ended turn, under the saved messages. */
 export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onContinue, endedAt, sessionId }: TurnTailProps) {
     const t = useT();
+    const documents = useLibraryDocs();
     const [stoppedAt, setStoppedAt] = useState<number | null>(null);
     // Set once when the turn is first seen ended, so a cut-off step's time stays put.
     if (tail.live && stoppedAt !== null) setStoppedAt(null);
@@ -69,7 +71,7 @@ export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onConti
             {tail.live ? <RecordingProgress events={tail.events} /> : null}
             <AnswerCards cards={cards} />
             {sessionId ? <LiveDocumentCards sessionId={sessionId} events={tail.events} live={tail.live} /> : null}
-            {tail.text ? <Markdown text={tail.text} streaming={tail.live} /> : null}
+            {tail.text ? <Markdown text={tail.text} streaming={tail.live} documents={documents} /> : null}
             {showLine ? (
                 <View accessibilityRole="progressbar" accessibilityLiveRegion="polite">
                     <Row gap="sm">

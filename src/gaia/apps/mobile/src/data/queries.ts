@@ -1,11 +1,12 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { useQuery, useQueryClient, type Query, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
 
 import type { StartScreen } from '@webui/types';
+import type { LibraryDoc } from '@webui/utils/citations';
 
 import type {
     ConnectorList,
@@ -248,6 +249,20 @@ export function useConnectorWatch(enabled: boolean, done: (list: ConnectorList |
 }
 
 /** The library's documents, to offer for a new chat. */
+const LIBRARY_DOCS_STALE_MS = 60_000;
+
+/** The library as chat answers cite it; shares the documents query's cache and doesn't refetch per bubble. */
+export function useLibraryDocs(): LibraryDoc[] {
+    const client = useGaiaClient();
+    const { data } = useQuery<DocumentListResponse>({
+        queryKey: queryKeys.documents,
+        enabled: client !== null,
+        staleTime: LIBRARY_DOCS_STALE_MS,
+        queryFn: ({ signal }) => requireClient(client).listDocuments({ signal }),
+    });
+    return useMemo(() => (data?.documents ?? []).map((d) => ({ id: d.id, filename: d.filename, filepath: d.filepath })), [data]);
+}
+
 export function useDocuments() {
     const client = useGaiaClient();
     return useQuery<DocumentListResponse>({

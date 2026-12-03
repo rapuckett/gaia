@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Platform, StyleSheet } from 'react-native';
@@ -22,10 +23,14 @@ import { AnswerComparison } from './compare/AnswerComparison';
 const t = translator('en');
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+
 const wrap = ({ children }: { children: ReactNode }) => (
-    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-        <ThemeProvider>{children}</ThemeProvider>
-    </SafeAreaProvider>
+    <QueryClientProvider client={queryClient}>
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+            <ThemeProvider>{children}</ThemeProvider>
+        </SafeAreaProvider>
+    </QueryClientProvider>
 );
 
 const SERVER_TEXT = 'llama-server exited with code 3';

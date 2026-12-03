@@ -6,11 +6,12 @@ import { useState } from 'react';
 
 import type { AgentStep } from '@webui/types';
 
-import type { Session, StreamEvent } from '@/api/client.types';
+import type { Message, Session, StreamEvent } from '@/api/client.types';
 import { GaiaApiError, GaiaNetworkError, GaiaStreamDroppedError, GaiaTurnError, type GaiaError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { ReadAloudButton, ReadAloudErrorNotice } from '@/features/audio/ReadAloud';
+import { FileScope } from '@/features/files';
 import { useReadAloudStore } from '@/features/audio/readAloudStore';
 import { stampArrival } from '@/state/eventArrival';
 import { Copy, Ellipsis, RotateCcw } from '@/ui/icons';
@@ -40,6 +41,7 @@ import { TurnTail } from '../TurnTail';
  * `failed-local`: a failed reply on a local model, with Try again, Open Settings and Model server log in the desktop's order.
  * `step-error`: a running Waiting step cut off by a closed connection, then the same step cut off by Stop; both show the interrupted icon and a frozen 13s.
  * `latest-answer` (regenerate): a short exchange; only the latest answer has Try again (`regenerate`), and its retry does nothing.
+ * `cited-answer` (CV-27): an answer naming a library document; the name is a link (`citation-link`).
  * `read-aloud-error` (CV-23): the server-down read-aloud notice, Details closed (`#tap=read-aloud-details-toggle` opens it). `read-aloud-loading`: the action row while speech is being made.
  * `activity-timeout` (PRM-05): an unanswered tool approval, Details closed (`#tap=step-warning-details-toggle` opens it).
  * `eyes-live` (CV-72): GAIA's eyes in the thinking line (thinking, then waiting on you) and in running rows (a live thought, reading, a tool, waiting). `eyes-settled`: a folded summary for each final glyph, brain (check) through every reaction icon; `eyes-mood`: a no-steps reply playing GAIA's mood, then still moods. `eyes-warnings`: failed and declined summaries keeping their icons. `eyes-reduced`: the still frames Reduce Motion holds. `eyes-thought`: a finished thought row settled on the brain.
@@ -66,15 +68,22 @@ export const LIVE_SCENES = [
     'failed-local',
     'step-error',
     'latest-answer',
+    'cited-answer',
     'read-aloud-error',
     'read-aloud-loading',
 ] as const;
 export type LiveScene = (typeof LIVE_SCENES)[number];
 
-const LISTS: readonly LiveScene[] = ['many-scrolled-up', 'reply-server-down', 'latest-answer', 'failed-local'];
+const LISTS: readonly LiveScene[] = ['many-scrolled-up', 'reply-server-down', 'latest-answer', 'failed-local', 'cited-answer'];
 const noop = () => undefined;
 const LATEST_ANSWER_ACTIONS = { send: () => false, retry: () => Promise.resolve(true), busy: false };
 const step = (id: number, extra: Partial<AgentStep>): AgentStep => ({ id, type: 'tool', label: 'Using tool', active: false, success: true, timestamp: id, ...extra });
+
+const CITED_ANSWER: Message[] = [
+    { id: 1, session_id: 'dev', role: 'user', content: 'How is travel against budget?', created_at: '2026-11-14T10:00:00Z', rag_sources: null },
+    { id: 2, session_id: 'dev', role: 'assistant', content: 'According to Q4-budget-review.txt, travel is over budget by 2,200.', created_at: '2026-11-14T10:00:05Z', rag_sources: null },
+];
+const LIBRARY_DOCS = [{ id: 'doc-1', filename: 'Q4-budget-review.txt', filepath: '/Users/dev/Documents/Q4-budget-review.txt', file_size: 2048, chunk_count: 4, indexed_at: '2026-11-14T09:00:00Z', indexing_status: 'complete' }];
 
 const TAIL: Tail = { live: false, text: '', events: [], replyId: 1, canTryAgain: false, canContinue: false };
 
@@ -329,6 +338,13 @@ function Body({ state }: { state: LiveScene }) {
             </MessageActionsContext.Provider>
         );
     }
+    if (state === 'cited-answer') {
+        return (
+            <FileScope sessionId="dev">
+                <MessageListView messages={CITED_ANSWER} loading={false} />
+            </FileScope>
+        );
+    }
     if (state === 'many-scrolled-up') {
         return (
             <Stack flex={1}>
@@ -352,7 +368,7 @@ function Body({ state }: { state: LiveScene }) {
 
 export function LiveScenes({ state }: { state: LiveScene }) {
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
-    const [client] = useState(() => createFakeClient({ sessions: [{ id: 'dev', title: 'Quarterly reports', created_at: '2026-11-14T10:00:00Z', updated_at: '2026-11-14T10:00:00Z', message_count: 2, document_ids: [], agent_type: 'gaia', inference_remote: false, model: 'Gemma-4-E4B-it-GGUF', system_prompt: null } as Session] }));
+    const [client] = useState(() => createFakeClient({ documents: { documents: LIBRARY_DOCS, total: 1, total_chunks: 4, total_size_bytes: 2048 }, sessions: [{ id: 'dev', title: 'Quarterly reports', created_at: '2026-11-14T10:00:00Z', updated_at: '2026-11-14T10:00:00Z', message_count: 2, document_ids: [], agent_type: 'gaia', inference_remote: false, model: 'Gemma-4-E4B-it-GGUF', system_prompt: null } as Session] }));
     return (
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>
