@@ -51,7 +51,7 @@ import { CHANGE_PREVIEW_LINES, fileChange, fileText, fileUnseen } from '@webui/u
 import { automationArgsPhrase } from '@webui/utils/automationSchedule.core';
 import { useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
-import { Button, Disclosure, HScroll, Icon, Notice, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Text, useTheme, VScrollFade, type ButtonProps } from '@/ui';
+import { Button, Disclosure, FirstLine, HScroll, Icon, Notice, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Text, useTheme, VScrollFade, type ButtonProps } from '@/ui';
 import { ChevronRight, ShieldQuestion } from '@/ui/icons';
 
 import { useKeyboardUp } from '../header/useKeyboardUp';
@@ -506,8 +506,9 @@ function ApprovalPage({ children, bar, onRelayout, onEscape }: { children: React
             testID="perm-modal"
         >
             <ScrollView
-                style={{ flex: 1 }}
-                contentContainerStyle={{ paddingTop: insets.top + space.lg, paddingBottom: space.lg, paddingHorizontal: sides }}
+                // Inset the scroll itself, so text scrolls behind the page's background, not under the clock.
+                style={{ flex: 1, marginTop: insets.top }}
+                contentContainerStyle={{ paddingTop: space.lg, paddingBottom: space.lg, paddingHorizontal: sides }}
                 testID="perm-modal-scroll"
             >
                 <View onLayout={onRelayout}>{children}</View>
@@ -802,7 +803,9 @@ export function PermissionPrompt({
     );
     const headingRow = (lines?: number, inPage?: boolean) => (
         <Row gap="sm" align="start">
-            <Icon icon={ShieldQuestion} size="md" tone="accent" />
+            <FirstLine role="ui" maxScale={CARD_MAX_SCALE}>
+                <Icon icon={ShieldQuestion} size="md" tone="accent" />
+            </FirstLine>
             <Stack flex={1} gap="xs">
                 <Text role="ui" weight="semibold" accessibilityRole={inPage ? undefined : 'header'} maxScale={CARD_MAX_SCALE} numberOfLines={lines} largeLines={lines}>
                     {heading}
