@@ -10530,6 +10530,8 @@ for (const locale of ['en', 'ar']) {
                 await expect(screenEl).toHaveCount(0);
                 // Back in the chat: the turn is an ordinary message, its spoken block a lead line.
                 await expect(page.locator('.msg-spoken-lead').last()).toBeVisible();
+                // The lead takes the direction of its majority script: left to right in English, right to left in Arabic.
+                await expect(page.locator('.msg-spoken-lead').last()).toHaveCSS('direction', locale === 'ar' ? 'rtl' : 'ltr');
                 await expect(page.locator('.chat-view, .task-view').first()).not.toContainText('<spoken>');
                 await shot(page, `${tag}-5-chat`);
                 // At phone width the Arabic chat row is crowded with or without voice; check what voice adds.

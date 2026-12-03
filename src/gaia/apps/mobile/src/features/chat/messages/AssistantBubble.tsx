@@ -38,6 +38,7 @@ import { AnswerComparison } from '../compare/AnswerComparison';
 import { useAnswerComparison } from '../compare/useAnswerComparison';
 import { splitSpokenLead, withoutSpokenTags } from './spokenLead';
 import { useMessageActions, type MessageContext } from './useMessageActions';
+import { dominantDirection } from '@webui/i18n/textDirection.core';
 
 export interface AssistantBubbleProps {
     message: Message;
@@ -68,6 +69,7 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
     const { lead, body } = useMemo(() => splitSpokenLead(cutOff ? cutOff.body : cancelled ? '' : message.content), [cutOff, cancelled, message.content]);
     const summaryFiles = turnSummaryOf(message)?.files;
     const writtenFiles = useMemo(() => summaryFiles?.map((f) => f.path), [summaryFiles]);
+    const leadDir = useMemo(() => dominantDirection(lead), [lead]);
     const spoken = useMemo(() => cleanToolCallContent(text, false), [text]);
     const speakId = readAloudId(message);
     const readAloud = useReadAloud(speakId, spoken);
@@ -99,7 +101,7 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
                 <>
                     {lead ? (
                         <View style={{ marginBottom: 6 }}>
-                            <Text role="prose" weight="semibold" dir="auto" testID="spoken-lead">
+                            <Text role="prose" weight="semibold" dir={leadDir} align={leadDir === 'auto' ? undefined : leadDir} testID="spoken-lead">
                                 {lead}
                             </Text>
                         </View>
