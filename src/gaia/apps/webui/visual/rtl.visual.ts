@@ -3275,7 +3275,7 @@ for (const locale of ['en', 'ar']) {
         await page.locator('input[placeholder*="manual.pdf"]').fill('C:\\Users\\you\\Downloads\\photos.zip');
         await page.locator('input[placeholder*="manual.pdf"]').press('Enter');
         const toast = page.locator('.upload-error-toast');
-        await expect(toast).toContainText(locale === 'ar' ? 'الملفات المضغوطة غير مدعومة' : 'Archive files not supported');
+        await expect(toast).toContainText(locale === 'ar' ? 'ملفات الأرشيف غير مدعومة' : 'Archive files not supported');
         if (locale === 'ar') expect(await untranslated(page, '.upload-error-toast', 'bdi')).toEqual([]);
         await shot(page, `documents-${locale}-archive-toast`);
         expect(await audit(page)).toEqual([]);
@@ -9021,7 +9021,7 @@ for (const locale of ['en', 'ar']) {
         await page.locator('.path-input').fill('/home/me/downloads');
         await page.locator('.path-input-form button[type="submit"]').click();
 
-        const notice = page.locator('.doc-folder-notice[role="status"]');
+        const notice = page.locator('.doc-folder-notice:not([role="alert"])'); // the fork announces it through useAnnounce, not role=status
         await expect(notice).toBeVisible();
         const text = stripIsolates(await notice.innerText());
         const reasonLabels = locale === 'en'
@@ -10395,6 +10395,8 @@ for (const locale of ['en', 'ar']) {
         })));
         const phone = page.getByRole('switch', { name: locale === 'ar' ? 'الوصول من الهاتف' : 'Phone access' });
         await phone.click();
+        // The fork's toggle only opens the dialog; its Start button starts the tunnel.
+        await page.locator('.mobile-modal .btn-primary').click();
         await expect(page.locator('.mobile-modal .tunnel-error')).toBeVisible();
         await shot(page, `phone-access-failed-dialog-${locale}`);
         await page.locator('.mobile-modal .btn-icon').click();
