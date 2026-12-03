@@ -28,6 +28,7 @@ import { ChipFitContext } from './ChipFitContext';
 import { CHIP_GAP, collapsedChips, type RoomId } from './chipRoom';
 import { pickedFromPaste } from './pickFiles';
 import { SkillMenu } from './SkillMenu';
+import { useKeyboardRefocus } from './useKeyboardRefocus';
 import type { Attachments } from './useAttachments';
 
 export interface ComposerProps {
@@ -78,6 +79,11 @@ const GROUP: ViewStyle = { flexDirection: 'row', alignItems: 'center', flexShrin
 // The other chips collapse to icons in chipRoom; none draw over another.
 const LEFT: ViewStyle = { ...GROUP, flexShrink: 0 };
 
+function assignRef<T>(ref: Ref<T> | undefined, node: T | null) {
+    if (typeof ref === 'function') ref(node);
+    else if (ref) (ref as { current: T | null }).current = node;
+}
+
 export function Composer({
     value,
     onChange,
@@ -111,6 +117,15 @@ export function Composer({
     useEffect(() => {
         latest.current = text;
     });
+    const field = useRef<ComponentRef<typeof TextInput> | null>(null);
+    const fieldRef = useCallback(
+        (node: ComponentRef<typeof TextInput> | null) => {
+            field.current = node;
+            assignRef(inputRef, node);
+        },
+        [inputRef],
+    );
+    const refocus = useKeyboardRefocus(field, running);
     const report = useCallback(
         (id: RoomId, width: number) => setFullWidths((prev) => (prev[id] === width ? prev : { ...prev, [id]: width })),
         [],
@@ -208,6 +223,7 @@ export function Composer({
         if (onSend(attachments ? attachments.compose(out) : out) !== false) {
             setText('');
             attachments?.clear();
+            refocus();
         }
     };
 
@@ -286,7 +302,7 @@ export function Composer({
                             maxLines={MAX_LINES}
                             disabled={!!disabledReason}
                             bare
-                            inputRef={inputRef}
+                            inputRef={fieldRef}
                             autoFocus={dictated}
                             maxFontSizeMultiplier={INPUT_MAX_FONT_SCALE}
                             testID="composer-input"
