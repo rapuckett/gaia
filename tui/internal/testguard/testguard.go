@@ -4,6 +4,8 @@
 // Package testguard stops TUI tests from reaching the developer's real GAIA
 // daemon or real Lemonade. Every package with tests blank-imports it from a
 // guard_test.go; TestEveryTestPackageImportsGuard keeps new packages honest.
+// It also gives the test process and every child it spawns a temp home, so a
+// real gaia CLI run by a test never opens the developer's ~/.gaia.
 // It imports nothing from this module so in-package tests can use it freely.
 // It guards TCP loopback only: the TUI reaches the daemon and Lemonade over TCP, never a unix socket.
 package testguard
@@ -46,6 +48,48 @@ func init() {
 		}
 	}
 	install()
+	if os.Getenv(OptInEnv) != "1" {
+		isolateHome()
+	}
+}
+
+// isolateHome points HOME and GAIA_HOME at a temp dir: a test that starts the
+// chat model runs the installed gaia CLI, which would write the real ~/.gaia.
+func isolateHome() {
+	realHome, err := os.UserHomeDir()
+	if err != nil {
+		panic("testguard: cannot find the real home to pin Go's caches: " + err.Error())
+	}
+	// Pin Go's own locations while HOME is still real, so `go build` in a test keeps them.
+	if os.Getenv("GOCACHE") == "" {
+		if d, err := os.UserCacheDir(); err == nil {
+			os.Setenv("GOCACHE", filepath.Join(d, "go-build"))
+		}
+	}
+	if os.Getenv("GOPATH") == "" {
+		os.Setenv("GOPATH", filepath.Join(realHome, "go"))
+	}
+	if os.Getenv("GOMODCACHE") == "" {
+		os.Setenv("GOMODCACHE", filepath.Join(filepath.SplitList(os.Getenv("GOPATH"))[0], "pkg", "mod"))
+	}
+	if os.Getenv("GOENV") == "" {
+		if d, err := os.UserConfigDir(); err == nil {
+			os.Setenv("GOENV", filepath.Join(d, "go", "env"))
+		}
+	}
+	tmp, err := os.MkdirTemp("", "gaia-tui-test-home-")
+	if err != nil {
+		panic("testguard: cannot make a temp home for the tests: " + err.Error())
+	}
+	gaiaHome := os.Getenv("GAIA_HOME")
+	os.Setenv("HOME", tmp)
+	if runtime.GOOS == "windows" {
+		os.Setenv("USERPROFILE", tmp)
+	}
+	// Unset GAIA_HOME follows HOME, which tests that set their own HOME rely on.
+	if gaiaHome != "" && filepath.Clean(os.ExpandEnv(gaiaHome)) == filepath.Join(realHome, ".gaia") {
+		os.Setenv("GAIA_HOME", filepath.Join(tmp, ".gaia"))
+	}
 }
 
 func addPort(path, what string) {

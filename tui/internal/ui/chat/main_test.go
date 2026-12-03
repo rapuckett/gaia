@@ -18,6 +18,11 @@ import (
 	"github.com/amd/gaia/tui/internal/client"
 	"github.com/amd/gaia/tui/internal/control"
 	"github.com/amd/gaia/tui/internal/daemon"
+	"github.com/amd/gaia/tui/internal/gaiaautomation"
+	"github.com/amd/gaia/tui/internal/gaiaconnectors"
+	"github.com/amd/gaia/tui/internal/gaiadiscord"
+	"github.com/amd/gaia/tui/internal/gaiainit"
+	"github.com/amd/gaia/tui/internal/gaiaslack"
 	"github.com/amd/gaia/tui/internal/lemonade"
 	"github.com/amd/gaia/tui/internal/setupapi"
 	"github.com/amd/gaia/tui/internal/setupapi/setupapitest"
@@ -73,6 +78,15 @@ func TestMain(m *testing.M) {
 		}
 		return errors.New("test: no Lemonade")
 	})
+	// Tests never run the real gaia CLI; a test that needs one swaps in its own stub.
+	noRealGaia := func() (string, error) {
+		return "", errors.New("tests never run the real gaia CLI; stub the package's Binary in the test")
+	}
+	gaiadiscord.Binary = noRealGaia
+	gaiaslack.Binary = noRealGaia
+	gaiaconnectors.Binary = noRealGaia
+	gaiainit.Binary = noRealGaia
+	gaiaautomation.Binary = noRealGaia
 	code := m.Run()
 	control.CloseLog()
 	os.RemoveAll(home)
