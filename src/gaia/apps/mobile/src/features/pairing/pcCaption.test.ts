@@ -54,4 +54,17 @@ describe('pcCaption', () => {
         expect(text).toContain('(Paired Nov 10, 2020)');
         expect(text).toMatch(/نوفمبر/);
     });
+
+    it('writes the English half in the device region on an English device, as the PC does', () => {
+        const RealFormat = Intl.DateTimeFormat;
+        jest.spyOn(Intl, 'DateTimeFormat').mockImplementation(((...args: unknown[]) =>
+            args.length === 0
+                ? { resolvedOptions: () => ({ locale: 'en-GB' }) }
+                : new (RealFormat as unknown as new (...a: unknown[]) => object)(...args)) as unknown as typeof Intl.DateTimeFormat);
+        const dates = jest.spyOn(Date.prototype, 'toLocaleDateString');
+        const a = pc('a', 4243, '2020-11-10T09:00:00');
+        pcCaption(a, [a], translator('ar'));
+        expect(dates.mock.calls.map(([locale]) => locale)).toEqual(['ar-u-nu-latn', undefined]);
+        jest.restoreAllMocks();
+    });
 });
