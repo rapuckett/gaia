@@ -5,10 +5,10 @@ import { Platform } from 'react-native';
 
 import { isolate } from '@webui/i18n/registry';
 
-import { useT } from '@/i18n/useT';
+import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useVoiceStore } from '@/state/voice';
-import { Button, Row, Stack, Surface, Text } from '@/ui';
-import { Download, RotateCw, Settings } from '@/ui/icons';
+import { Button, Notice, Row, Stack, Surface, Text } from '@/ui';
+import { Cpu, Download, RotateCw, Settings } from '@/ui/icons';
 
 import { voiceErrorText } from './voiceErrors';
 
@@ -19,10 +19,17 @@ export interface VoiceErrorActions {
     openSettings(): void;
     /** How to pair. */
     pair(): void;
+    /** Run chat on the PC's local model: no consent step, since nothing leaves the PC. Then try again. */
+    useLocal(): void;
+}
+
+export interface LocalSwitch {
+    busy: boolean;
+    error: Error | null;
 }
 
 /** Why voice can't go on, in plain words, with the one action that fixes it. */
-export function VoiceErrorCard({ actions }: { actions: VoiceErrorActions }) {
+export function VoiceErrorCard({ actions, localSwitch }: { actions: VoiceErrorActions; localSwitch?: LocalSwitch }) {
     const t = useT();
     const error = useVoiceStore((s) => s.error);
     const status = useVoiceStore((s) => s.status);
@@ -30,6 +37,7 @@ export function VoiceErrorCard({ actions }: { actions: VoiceErrorActions }) {
     const downloadError = useVoiceStore((s) => s.downloadError);
     if (!error) return null;
     const text = voiceErrorText(error.code, Platform.OS);
+    const localFailure = text.action === 'local' && localSwitch?.error ? describeHttpFailure(localSwitch.error, t) : null;
     const missing = error.code === 'model_missing' ? (status?.models ?? []).filter((m) => !m.downloaded) : [];
     return (
         <Surface tone="card" border radius="lg" padding="md" testID={`voice-error-${error.code}`}>
@@ -83,6 +91,10 @@ export function VoiceErrorCard({ actions }: { actions: VoiceErrorActions }) {
                 {text.action === 'settings' ? (
                     <Button variant="primary" icon={Settings} label={t('mobileApp.localNetwork.openSettings')} onPress={actions.openSettings} full testID="voice-open-settings" />
                 ) : null}
+                {text.action === 'local' ? (
+                    <Button variant="primary" icon={Cpu} label={t('runMode.settings.use.local')} busy={localSwitch?.busy} onPress={actions.useLocal} full testID="voice-use-local" />
+                ) : null}
+                {localFailure ? <Notice tone="danger" message={localFailure.text} detail={localFailure.detail} testID="voice-use-local-error" /> : null}
                 {text.action === 'pair' ? <Button variant="primary" label={t('mobileApp.voice.pairPc')} onPress={actions.pair} full testID="voice-pair" /> : null}
             </Stack>
         </Surface>

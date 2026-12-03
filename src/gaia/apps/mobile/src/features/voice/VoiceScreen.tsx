@@ -13,7 +13,7 @@ import { useVoiceStore, type VoicePhase } from '@/state/voice';
 import { Icon, IconButton, Pressable, Row, Stack, StatusDot, Text, useTheme } from '@/ui';
 import { Keyboard, List, Mic, MicOff, Pause, SlidersHorizontal, Square, X } from '@/ui/icons';
 
-import { VoiceErrorCard, type VoiceErrorActions } from './VoiceErrorCard';
+import { VoiceErrorCard, type LocalSwitch, type VoiceErrorActions } from './VoiceErrorCard';
 import { VoiceQuickSettings, type VoiceQuickActions } from './VoiceQuickSettings';
 import { VoiceShape, type ShapeState } from './VoiceShape';
 import { VoiceWorkSheet } from './VoiceWorkSheet';
@@ -36,6 +36,10 @@ export interface VoiceScreenProps {
     onClose(): void;
     /** A sheet open from the start (the gallery). */
     initialSheet?: 'work' | 'settings';
+    /** Switching chat to Local, from the cloud_model card. */
+    localSwitch?: LocalSwitch;
+    /** Set to this screen's back step: true when it closed an open sheet. */
+    backStepRef?: { current: (() => boolean) | null };
 }
 
 export const BIG_BUTTON = 64;
@@ -83,7 +87,7 @@ function BigIcon({ shown }: { shown: VoicePhase }) {
 }
 
 /** Voice mode: the shape and its state word, captions, and "What GAIA did" in a sheet. Kept minimal on purpose. */
-export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialSheet }: VoiceScreenProps) {
+export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialSheet, localSwitch, backStepRef }: VoiceScreenProps) {
     const t = useT();
     const { colors, space } = useTheme();
     const insets = useSafeAreaInsets();
@@ -100,6 +104,18 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
     const pausedBy = useVoiceStore((s) => s.pausedBy);
     const [sheet, setSheet] = useState<'work' | 'settings' | null>(initialSheet ?? null);
     const level = useSharedValue(0);
+
+    useEffect(() => {
+        if (!backStepRef) return;
+        backStepRef.current = () => {
+            if (!sheet) return false;
+            setSheet(null);
+            return true;
+        };
+        return () => {
+            backStepRef.current = null;
+        };
+    }, [backStepRef, sheet]);
 
     useEffect(
         () =>
@@ -168,7 +184,7 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
                         {t('voice.englishOnly')}
                     </Text>
                 ) : null}
-                {failed ? <VoiceErrorCard actions={actions} /> : prompt ? prompt : <Captions />}
+                {failed ? <VoiceErrorCard actions={actions} localSwitch={localSwitch} /> : prompt ? prompt : <Captions />}
                 {hasLog ? (
                     <Row justify="center">
                         <Pressable onPress={() => setSheet('work')} aria-expanded={sheet === 'work'} aria-haspopup="dialog" shape={{ radius: 999 }} testID="voice-work-open">

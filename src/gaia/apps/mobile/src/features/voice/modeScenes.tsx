@@ -215,7 +215,7 @@ function VoiceSceneView({ name, scene }: { name: string; scene: VoiceScene }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const actions = useMemo(() => ({ ...loop, openSettings: () => undefined, pair: () => undefined }), [loop]);
+    const actions = useMemo(() => ({ ...loop, openSettings: () => undefined, pair: () => undefined, useLocal: () => undefined }), [loop]);
     const prompt = scene.prompt ? <PermissionPrompt prompt={PROMPT} onAnswer={() => undefined} /> : null;
     return (
         <QueryClientProvider client={queryClient}>

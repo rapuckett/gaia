@@ -5,8 +5,8 @@ import { connectCardProviders, hasConnectCard } from '@webui/utils/connectAccoun
 import { connectCardAccounts } from '@webui/utils/connectCards';
 import { isAuthRequiredMessage } from '@webui/utils/connectorRetry.core';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { TextInput, View } from 'react-native';
 
 import { needsOutcome, nextToSend } from '@webui/utils/messageQueue';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
@@ -65,6 +65,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(null);
     const [panelOpen, setPanelOpen] = useState(false);
     const [voiceOpen, setVoiceOpen] = useState(false);
+    const composerInput = useRef<ComponentRef<typeof TextInput>>(null);
     const showEnvironment = () => setPanelOpen(true);
     const busy = stream.status !== 'idle';
     // A comparison waiting on its model holds new messages like a running reply does.
@@ -261,6 +262,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                         answering={!!question}
                         placeholder={placeholder}
                         disabledReason={disabledReason}
+                        inputRef={composerInput}
                         onVoice={voiceModeAvailable && !retiredAgent ? () => setVoiceOpen(true) : undefined}
                         rightControls={
                             <>
@@ -303,7 +305,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
             )}
             <SessionPanel sessionId={sessionId} open={panelOpen} onClose={() => setPanelOpen(false)} />
             <DocumentViewHost sessionId={sessionId} />
-            <VoiceModal chatId={sessionId} open={voiceOpen} onClose={() => setVoiceOpen(false)} />
+            <VoiceModal chatId={sessionId} open={voiceOpen} onClose={() => setVoiceOpen(false)} composer={composerInput} />
         </Screen>
         </FileScope>
     );

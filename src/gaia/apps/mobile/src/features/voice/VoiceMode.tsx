@@ -4,11 +4,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Linking } from 'react-native';
+import { AccessibilityInfo } from 'react-native';
 
 import { agentEventToStep } from '@webui/utils/streamSteps.core';
 
-import { fetchVoiceSettings, fetchVoiceStatus, queryKeys, saveVoiceSettings, useGaiaClient } from '@/data';
+import { fetchVoiceSettings, fetchVoiceStatus, queryKeys, saveVoiceSettings, useChangeRunMode, useGaiaClient } from '@/data';
 import { sendTurn, stopTurn } from '@/data/chatStream';
 import { useLocaleCode, useT } from '@/i18n/useT';
 import { notifyNetworkFailure } from '@/platform/pinnedFetch';
@@ -57,10 +57,12 @@ export interface VoiceModeProps {
     onBackToChat(): void;
     /** How to pair. */
     onPair(): void;
+    /** Set to the screen's own back step: it closes an open sheet and says so. */
+    backStepRef?: { current: (() => boolean) | null };
 }
 
 /** Voice mode over its chat: the mic gate first, then the loop on the native engine, drawn by VoiceScreen. */
-export function VoiceMode({ chatId, engine, useMic = useMicAccess, onClose, onBackToChat, onPair }: VoiceModeProps) {
+export function VoiceMode({ chatId, engine, useMic = useMicAccess, onClose, onBackToChat, onPair, backStepRef }: VoiceModeProps) {
     const t = useT();
     const lang = useLocaleCode();
     const client = useGaiaClient();
@@ -75,7 +77,7 @@ export function VoiceMode({ chatId, engine, useMic = useMicAccess, onClose, onBa
     const mic = useMic();
     const askRef = useRef(mic.ask);
     askRef.current = mic.ask;
-    const settingsTrip = useRef(false);
+    const runMode = useChangeRunMode();
 
     const loop = useMemo(() => {
         const host: VoiceHost = {
@@ -171,30 +173,23 @@ export function VoiceMode({ chatId, engine, useMic = useMicAccess, onClose, onBa
         if (chatStatus === 'idle') loop.chatIdle();
     }, [chatStatus, loop]);
 
-    // Back from this app's Settings page: look once, and go on only if the mic is on now.
-    useEffect(() => {
-        const sub = AppState.addEventListener('change', (state) => {
-            if (state !== 'active' || !settingsTrip.current) return;
-            settingsTrip.current = false;
-            askRef.current().then(
-                (outcome) => {
-                    if (outcome === 'granted') loop.retry();
-                },
-                (err: unknown) => console.warn("[voice] couldn't check the microphone permission", err),
-            );
-        });
-        return () => sub.remove();
-    }, [loop]);
-
     const actions = useMemo(
         () => ({
             ...loop,
+            // The mic gate shows its own denied card, which re-checks on return from Settings.
             openSettings: () => {
-                settingsTrip.current = true;
-                Linking.openSettings().catch((err: unknown) => console.warn("[voice] couldn't open this app's Settings page", err));
+                askRef.current().then(
+                    (outcome) => {
+                        if (outcome === 'granted') loop.retry();
+                    },
+                    (err: unknown) => console.warn("[voice] couldn't ask for the microphone", err),
+                );
             },
             pair: onPair,
+            useLocal: () => runMode.mutate({ mode: 'local', kind: 'select' }, { onSuccess: () => loop.retry() }),
         }),
+        // runMode.mutate is stable.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
         [loop, onPair],
     );
 
@@ -206,5 +201,14 @@ export function VoiceMode({ chatId, engine, useMic = useMicAccess, onClose, onBa
         <ChatPrompts sessionId={chatId} question={question} />
     ) : null;
 
-    return <VoiceScreen actions={actions} prompt={prompt} onBackToChat={onBackToChat} onClose={onClose} />;
+    return (
+        <VoiceScreen
+            actions={actions}
+            prompt={prompt}
+            localSwitch={{ busy: runMode.isPending, error: runMode.error }}
+            onBackToChat={onBackToChat}
+            onClose={onClose}
+            backStepRef={backStepRef}
+        />
+    );
 }
