@@ -105,11 +105,19 @@ const EMPTY: UsageReport = {
     models: [],
 };
 
+// An answer that counted no tokens: the chart has data days but every bar is zero.
+const NO_TOKENS: UsageReport = {
+    ...EMPTY,
+    by_day: EMPTY.by_day.map((d, i) => (i === DAYS - 1 ? { ...d, local: { ...ZERO, answers: 1 } } : d)),
+    totals: { ...EMPTY.totals, local: { ...ZERO, answers: 1 } },
+};
+
 export const USAGE_SCENES: Record<string, UsageScene> = {
     data: { usage: report({ local: 1, cloud: 0 }) },
     empty: { usage: EMPTY },
     error: { usage: new GaiaApiError(503, 'Usage is unavailable (example reason from the PC).') },
     loading: { usage: 'pending' },
+    'no-tokens': { usage: NO_TOKENS },
     mix: { usage: report({ local: 1, cloud: 0.4 }) },
     'reuse-unknown': { usage: report({ local: 1, cloud: 0.4, unknownReuse: true, uncounted: 3 }) },
 };

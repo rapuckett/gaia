@@ -5,7 +5,7 @@ import { MAX_SESSION_TITLE_CHARS } from '@webui/utils/constants';
 
 import { useT } from '@/i18n/useT';
 import { ActionSheet, Button, Row, Sheet, Stack, TextField, useSheetDraft, type SheetAction, type SheetCloseReason } from '@/ui';
-import { Pencil, Pin, PinOff, Trash2 } from '@/ui/icons';
+import { Copy, Hash, Pencil, Pin, PinOff, Trash2 } from '@/ui/icons';
 
 import { deleteConfirmLabel, renamedTitle, rowActions, type ChatRow, type RowAction } from './chatList';
 
@@ -17,12 +17,13 @@ export interface ChatRowSheetsProps {
     onRename: (id: string, title: string) => void;
     onSetPinned: (id: string, pinned: boolean) => void;
     onDelete: (id: string) => void;
+    onCopy: (kind: 'copyId' | 'copyTitle', row: ChatRow) => void;
 }
 
-const ICONS = { rename: Pencil, pin: Pin, unpin: PinOff, delete: Trash2 } as const;
+const ICONS = { rename: Pencil, pin: Pin, unpin: PinOff, copyId: Hash, copyTitle: Copy, delete: Trash2 } as const;
 
 /** The "⋯" menu and the two steps it opens: the rename field and the delete confirm. */
-export function ChatRowSheets({ target, onTarget, onRename, onSetPinned, onDelete }: ChatRowSheetsProps) {
+export function ChatRowSheets({ target, onTarget, onRename, onSetPinned, onDelete, onCopy }: ChatRowSheetsProps) {
     const t = useT();
     const close = () => onTarget(null);
     const row = target?.row;
@@ -31,12 +32,16 @@ export function ChatRowSheets({ target, onTarget, onRename, onSetPinned, onDelet
         rename: t('row.rename'),
         pin: t('row.pin'),
         unpin: t('row.unpin'),
+        copyId: t('row.copySessionId'),
+        copyTitle: t('row.copyTitle'),
         delete: t('row.delete'),
     };
     const run: Record<RowAction, () => void> = {
         rename: () => onTarget({ row, mode: 'rename' }),
         pin: () => onSetPinned(row.id, true),
         unpin: () => onSetPinned(row.id, false),
+        copyId: () => onCopy('copyId', row),
+        copyTitle: () => onCopy('copyTitle', row),
         delete: () => onTarget({ row, mode: 'delete' }),
     };
     const actions: SheetAction[] = rowActions(row).map((a) => ({

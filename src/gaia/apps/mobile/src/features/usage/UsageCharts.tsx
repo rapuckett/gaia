@@ -14,7 +14,7 @@ import { useT } from '@/i18n/useT';
 import { Row, Stack, Text, useTheme } from '@/ui';
 import { a11yVisibility } from '@/ui/theme/a11y';
 
-import { dayLabel, dayTotals, indexAt, TIME_PARTS, timeTotal, tokensSummary } from './usageView';
+import { dayLabel, dayTotals, indexAt, TIME_PARTS, timeTotal, tokenTickFractions, tokensSummary } from './usageView';
 
 const LEFT = 48;
 const RIGHT = 6;
@@ -76,7 +76,7 @@ function YTicks({ top, height, bottom }: { top: number; height: number; bottom: 
     const y = (v: number) => height - bottom - (v / top) * (height - bottom - TOP);
     return (
         <>
-            {[0, 0.5, 1].map((f) => (
+            {tokenTickFractions(top).map((f) => (
                 <View key={f} pointerEvents="none" style={{ position: 'absolute', left: 0, width: LEFT - 6, top: y(top * f) - 8 }}>
                     <Text role="caption" tone="muted" align="end" numberOfLines={1}>{formatTokens(top * f)}</Text>
                 </View>
@@ -112,7 +112,7 @@ export function TokensChart({ report, picked, onPick }: { report: UsageReport; p
                     return (
                         <>
                             <Svg width={width} height={CHART_HEIGHT}>
-                                {[0, 0.5, 1].map((f) => (
+                                {tokenTickFractions(top).map((f) => (
                                     <Line key={f} x1={LEFT} x2={width - RIGHT} y1={y(top * f)} y2={y(top * f)} stroke={colors.borderLight} strokeWidth={1} />
                                 ))}
                                 {days.map((d, i) => {

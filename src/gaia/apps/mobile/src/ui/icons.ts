@@ -49,6 +49,7 @@ export {
   FolderPlus,
   Globe,
   HardDrive,
+  Hash,
   House,
   Image,
   ImageOff,

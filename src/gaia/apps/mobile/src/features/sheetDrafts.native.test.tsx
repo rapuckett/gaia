@@ -144,7 +144,7 @@ describeNative('a sheet closed by leaving its screen keeps what was typed', () =
                     <Pressable testID="reopen" onPress={() => setTarget({ row, mode: 'rename' })}>
                         <Text>reopen</Text>
                     </Pressable>
-                    <ChatRowSheets target={target} onTarget={setTarget} onRename={() => {}} onSetPinned={() => {}} onDelete={() => {}} />
+                    <ChatRowSheets target={target} onTarget={setTarget} onRename={() => {}} onSetPinned={() => {}} onDelete={() => {}} onCopy={() => {}} />
                 </>
             );
         }
