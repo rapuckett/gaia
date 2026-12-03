@@ -3,6 +3,7 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { View } from 'react-native';
 
 import { isolate } from '@webui/i18n/registry';
 import { backendLabel, loadedModelDetail, modelKindLabel, OWNER_LABELS, runsOn } from '@webui/utils/modelServer.core';
@@ -16,26 +17,18 @@ import { openSettings } from '../../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { ActionError, LoadAnywaySheet, RawDetails } from './errors';
 
-/** Longer than this and a value moves under its label: beside it, half the row wraps a model ID at its hyphens. */
-export const STACK_VALUE_AT = 18;
+/** A label and its value: the value sits at the end of the label's line, or wraps to its own full-width line when it doesn't fit. */
+export const VALUE_STYLE = { flexShrink: 0, maxWidth: '100%', marginStart: 'auto' } as const;
 
-function InfoRow({ label, children, plain }: { label: string; children: ReactNode; plain?: string }) {
-    if (plain && plain.length > STACK_VALUE_AT) {
-        return (
-            <Stack gap="xs" testID="advanced-info-stacked">
-                <Text role="label" tone="secondary">{label}</Text>
-                <Text role="label" weight="medium">{children}</Text>
-            </Stack>
-        );
-    }
+function InfoRow({ label, children }: { label: string; children: ReactNode }) {
     return (
-        <Row gap="md" align="start">
-            <Stack flex={1}>
+        <Row gap="sm" align="start" wrap testID="advanced-info-row">
+            <View style={{ flexShrink: 0 }}>
                 <Text role="label" tone="secondary">{label}</Text>
-            </Stack>
-            <Stack flex={1} align="end">
-                <Text role="label" weight="medium" align="end">{children}</Text>
-            </Stack>
+            </View>
+            <View style={VALUE_STYLE} testID="advanced-info-value">
+                <Text role="label" weight="medium">{children}</Text>
+            </View>
         </Row>
     );
 }
@@ -103,20 +96,18 @@ export function ModelServerPanel() {
     const reloading = actions.pending === 'load';
     const extra = (info.loaded_models ?? []).filter((m) => !(m.name && m.name === chat?.name) && !(m.name && m.name === info.embedding_model?.name));
 
-    const embeddingText = info.embedding_model?.name ? `${modelLabel({ id: info.embedding_model.name })} · ${runsOn(info.embedding_model, t)}` : undefined;
-
     return (
         <Stack gap="md">
             <Stack gap="md">
-                <InfoRow label={t('settings.server.server')} plain={`${owner}${info.version ? ` v${info.version}` : ''}`}>
+                <InfoRow label={t('settings.server.server')}>
                     {owner}
                     {info.version ? <> <Ltr>{`v${info.version}`}</Ltr></> : null}
                 </InfoRow>
-                <InfoRow label={t('settings.server.addressShort')} plain={info.base_url}><Ltr>{info.base_url}</Ltr></InfoRow>
-                <InfoRow label={t('settings.server.chatModel')} plain={chat?.name ? modelLabel({ id: chat.name }) : undefined}>
+                <InfoRow label={t('settings.server.addressShort')}><Ltr>{info.base_url}</Ltr></InfoRow>
+                <InfoRow label={t('settings.server.chatModel')}>
                     {chat?.name ? <Ltr>{modelLabel({ id: chat.name })}</Ltr> : t.bare('settings.advanced.noneLoaded')}
                 </InfoRow>
-                {chat ? <InfoRow label={t('settings.server.runsOn')} plain={runsOn(chat, t)}><Ltr>{runsOn(chat, t)}</Ltr></InfoRow> : null}
+                {chat ? <InfoRow label={t('settings.server.runsOn')}><Ltr>{runsOn(chat, t)}</Ltr></InfoRow> : null}
                 {chat && chat.backend !== 'remote' ? (
                     <InfoRow label={t('settings.advanced.context')}>
                         {chat.ctx_size
@@ -124,11 +115,11 @@ export function ModelServerPanel() {
                             : t.bare('settings.advanced.unknown')}
                     </InfoRow>
                 ) : null}
-                <InfoRow label={t('settings.advanced.embedding')} plain={embeddingText}>
-                    {embeddingText ? <Ltr>{embeddingText}</Ltr> : t.bare('settings.advanced.noneLoaded')}
+                <InfoRow label={t('settings.advanced.embedding')}>
+                    {info.embedding_model?.name ? <Ltr>{`${modelLabel({ id: info.embedding_model.name })} · ${runsOn(info.embedding_model, t)}`}</Ltr> : t.bare('settings.advanced.noneLoaded')}
                 </InfoRow>
                 {extra.map((model, index) => (
-                    <InfoRow key={`${model.name ?? 'unknown'}-${index}`} label={modelKindLabel(model, t)} plain={loadedModelDetail(model, t, (id) => modelLabel({ id }))}>
+                    <InfoRow key={`${model.name ?? 'unknown'}-${index}`} label={modelKindLabel(model, t)}>
                         <Ltr>{loadedModelDetail(model, t, (id) => modelLabel({ id }))}</Ltr>
                     </InfoRow>
                 ))}

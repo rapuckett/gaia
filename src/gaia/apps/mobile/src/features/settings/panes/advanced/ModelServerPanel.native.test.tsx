@@ -3,7 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createFakeClient } from '@/api/fake';
@@ -31,7 +31,7 @@ const SERVER = {
 } as never;
 
 describeNative('Model server panel rows', () => {
-    it('stacks a long value under its label, one row each for the server and the chat model', async () => {
+    it('lays each label and value out in a wrapping row, the value at the end of the line', async () => {
         await render(
             <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
                 <GaiaClientProvider client={createFakeClient({ modelServer: SERVER })}>
@@ -46,7 +46,11 @@ describeNative('Model server panel rows', () => {
             </QueryClientProvider>,
         );
         await screen.findByTestId('advanced-change-model');
-        // "GAIA's own Lemonade v10.8.1" and the Gemma ID are long; the address and "Vulkan" rows fit or stay short.
-        expect(screen.getAllByTestId('advanced-info-stacked').length).toBeGreaterThanOrEqual(2);
+        const rows = screen.getAllByTestId('advanced-info-row');
+        expect(rows.length).toBeGreaterThanOrEqual(3);
+        for (const row of rows) expect(StyleSheet.flatten(row.props.style)?.flexWrap).toBe('wrap');
+        for (const value of screen.getAllByTestId('advanced-info-value')) {
+            expect(StyleSheet.flatten(value.props.style)).toMatchObject({ flexShrink: 0, maxWidth: '100%', marginStart: 'auto' });
+        }
     });
 });

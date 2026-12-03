@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useState, type ReactNode } from 'react';
+import { View } from 'react-native';
 
 import { isolate } from '@webui/i18n/registry';
 import type { SystemStatus } from '@webui/types';
@@ -35,30 +36,23 @@ export default function Advanced() {
     );
 }
 
-/** Longer than this and a value moves under its label instead of wrapping at a hyphen beside it. */
-export const STATUS_STACK_AT = 14;
+export const STATUS_VALUE_STYLE = { flexShrink: 0, maxWidth: '100%', marginStart: 'auto' } as const;
 
-function StatusRow({ label, value, ok, hint, plain }: { label: string; value: ReactNode; ok: boolean; hint?: string; plain?: string }) {
-    if (plain && plain.length > STATUS_STACK_AT) {
-        return (
-            <Surface tone="secondary" border radius="md" padding="md">
-                <Stack gap="xs" testID="advanced-status-stacked">
-                    <Text role="label">{label}</Text>
-                    <Text role="label" weight="semibold" mono tone={ok ? 'success' : 'warning'}>{value}</Text>
-                    {hint ? <Text role="caption" tone="muted">{hint}</Text> : null}
-                </Stack>
-            </Surface>
-        );
-    }
+/** A label and its value: the value ends the label's line, or wraps to its own full-width line when it doesn't fit; the hint sits under it. */
+function StatusRow({ label, value, ok, hint }: { label: string; value: ReactNode; ok: boolean; hint?: string }) {
     return (
         <Surface tone="secondary" border radius="md" padding="md">
-            <Row gap="md" align={hint ? 'start' : 'center'}>
-                <Text role="label">{label}</Text>
-                <Stack flex={1} align="end" gap="xs">
-                    <Text role="label" weight="semibold" mono tone={ok ? 'success' : 'warning'} align="end">{value}</Text>
-                    {hint ? <Text role="caption" tone="muted" align="end">{hint}</Text> : null}
-                </Stack>
-            </Row>
+            <Stack gap="xs">
+                <Row gap="sm" align="start" wrap testID="advanced-status-row">
+                    <View style={{ flexShrink: 0 }}>
+                        <Text role="label">{label}</Text>
+                    </View>
+                    <View style={STATUS_VALUE_STYLE} testID="advanced-status-value">
+                        <Text role="label" weight="semibold" mono tone={ok ? 'success' : 'warning'}>{value}</Text>
+                    </View>
+                </Row>
+                {hint ? <Text role="caption" tone="muted" align="end">{hint}</Text> : null}
+            </Stack>
         </Surface>
     );
 }
@@ -152,7 +146,6 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
                 {setupNeeded ? <SetUpLocalButton /> : null}
                 <StatusRow
                     label={t('settings.section.model')}
-                    plain={cloud && modelName ? shortModelName(modelName) : status.model_loaded ?? undefined}
                     value={cloud && modelName ? <Ltr>{shortModelName(modelName)}</Ltr> : status.model_loaded ? <Ltr>{status.model_loaded}</Ltr> : t.bare('settings.advanced.noneLoaded')}
                     ok={cloud ? !!modelName : !!status.model_loaded && status.expected_model_loaded !== false}
                     hint={

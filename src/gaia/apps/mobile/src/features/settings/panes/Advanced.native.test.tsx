@@ -70,7 +70,7 @@ describeNative('Advanced pane', () => {
         queryClient.clear();
     });
 
-    it('moves a long model ID under its label and keeps a short value beside it', async () => {
+    it('lets a value wrap onto its own line, by layout and not by length', async () => {
         const mountWith = async (status: SystemStatus) => {
             const client = createFakeClient({ status });
             const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -89,9 +89,9 @@ describeNative('Advanced pane', () => {
             );
         };
         await mountWith({ ...WRONG_MODEL, model_loaded: 'Gemma-4-E4B-it-GGUF', expected_model_loaded: true } as SystemStatus);
-        const stacked = await screen.findByTestId('advanced-status-stacked');
-        expect(screen.getByText(/Gemma-4-E4B-it-GGUF/)).toBeTruthy();
-        expect(StyleSheet.flatten(stacked.props.style)?.flexDirection).not.toBe('row');
-        expect(screen.getAllByTestId('advanced-status-stacked')).toHaveLength(1);
+        const row = (await screen.findAllByTestId('advanced-status-row'))[1]!;
+        expect(StyleSheet.flatten(row.props.style)?.flexWrap).toBe('wrap');
+        const value = StyleSheet.flatten(screen.getAllByTestId('advanced-status-value')[1]!.props.style);
+        expect(value).toMatchObject({ flexShrink: 0, maxWidth: '100%', marginStart: 'auto' });
     });
 });
