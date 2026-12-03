@@ -73,7 +73,8 @@ export function setReturning(chat: string, on: boolean): boolean {
             return { returning: on ? [...rest, chat] : rest };
         });
         return true;
-    } catch {
+    } catch (e) {
+        console.error('Could not record that Stop is returning the queue to the draft', e);
         return false;
     }
 }
@@ -136,6 +137,10 @@ export async function settleOffered(client: GaiaClient, sessionId: string): Prom
 }
 
 const restoring = new Set<string>();
+const unsettledSince = new Map<string, number>();
+
+/** How long a stopped chat waits to learn what its reply did with an offered message before showing it as Not sent. */
+export const RESTORE_SETTLE_MS = 15_000;
 
 /**
  * After Stop, hands the chat's unsent messages back to its box once the reply is over.
@@ -148,8 +153,14 @@ export async function restoreStopped(client: GaiaClient | null, sessionId: strin
         if (itemsOf(sessionId).some((m) => m.state === 'sending' || m.state === 'starting')) return 'waiting';
         if (needsOutcome(itemsOf(sessionId))) {
             if (client) await settleOffered(client, sessionId);
-            if (needsOutcome(itemsOf(sessionId))) return 'waiting';
+            if (needsOutcome(itemsOf(sessionId))) {
+                const since = unsettledSince.get(sessionId) ?? Date.now();
+                unsettledSince.set(sessionId, since);
+                if (Date.now() - since < RESTORE_SETTLE_MS) return 'waiting';
+                change(sessionId, (items) => reconcile(items, { returned: [], taken: [] }));
+            }
         }
+        unsettledSince.delete(sessionId);
         const texts = itemsOf(sessionId).filter((m) => m.state === 'queued').map((m) => m.text);
         try {
             if (texts.length) {
@@ -161,7 +172,8 @@ export async function restoreStopped(client: GaiaClient | null, sessionId: strin
                     };
                 });
             }
-        } catch {
+        } catch (e) {
+            console.error('Could not return the stopped queue to the draft', e);
             return 'failed';
         }
         setReturning(sessionId, false);

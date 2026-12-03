@@ -7,7 +7,7 @@ import { GaiaNetworkError } from '@/api/errors';
 
 import type { GaiaClient } from '@/api/client.types';
 
-import { flushHeld, isReturning, restoreStopped, setReturning, useComposerQueueStore } from './composerQueue';
+import { RESTORE_SETTLE_MS, flushHeld, isReturning, restoreStopped, setReturning, useComposerQueueStore } from './composerQueue';
 
 const NEW_CHAT = '';
 const queue = (chat: string) => useComposerQueueStore.getState().byChat[chat] ?? [];
@@ -87,6 +87,37 @@ describe('restoreStopped', () => {
         expect(queue('chat-1').map((m) => [m.text, m.state, m.error])).toEqual([['read?', 'failed', { key: 'queue.errorUnconfirmed' }]]);
     });
 
+    function unsettled() {
+        hold('chat-1', 'read?');
+        hold('chat-1', 'later');
+        const [offered] = queue('chat-1');
+        useComposerQueueStore.setState((st) => ({ byChat: { 'chat-1': st.byChat['chat-1'].map((m) => (m.id === offered.id ? { ...m, state: 'delivered' as const } : m)) } }));
+        setReturning('chat-1', true);
+    }
+
+    it('waits while offline, then restores the texts once the PC answers again', async () => {
+        unsettled();
+        expect(await restoreStopped(null, 'chat-1')).toBe('waiting');
+        expect(isReturning('chat-1')).toBe(true);
+        const client = { getFollowUpOutcome: jest.fn().mockResolvedValue({ returned: ['read?'], taken: [] }) } as unknown as GaiaClient;
+        expect(await restoreStopped(client, 'chat-1')).toBe('done');
+        expect(useComposerQueueStore.getState().drafts['chat-1']).toBe('read?\n\nlater');
+        expect(queue('chat-1')).toEqual([]);
+    });
+
+    it('after the bound shows an unconfirmable message as Not sent and restores the rest', async () => {
+        unsettled();
+        const now = jest.spyOn(Date, 'now');
+        now.mockReturnValue(1_000);
+        expect(await restoreStopped(null, 'chat-1')).toBe('waiting');
+        now.mockReturnValue(1_000 + RESTORE_SETTLE_MS);
+        expect(await restoreStopped(null, 'chat-1')).toBe('done');
+        now.mockRestore();
+        expect(useComposerQueueStore.getState().drafts['chat-1']).toBe('later');
+        expect(queue('chat-1').map((m) => [m.text, m.state, m.error])).toEqual([['read?', 'failed', { key: 'queue.errorUnconfirmed' }]]);
+        expect(isReturning('chat-1')).toBe(false);
+    });
+
     it('reports a draft that cannot be saved and keeps the queue unsent', async () => {
         hold('chat-1', 'first');
         setReturning('chat-1', true);
@@ -94,7 +125,10 @@ describe('restoreStopped', () => {
         const spy = jest.spyOn(useComposerQueueStore, 'setState').mockImplementation(() => {
             throw new Error('full');
         });
+        const logged = jest.spyOn(console, 'error').mockImplementation(() => undefined);
         expect(await restoreStopped(null, 'chat-1')).toBe('failed');
+        expect(logged).toHaveBeenCalled();
+        logged.mockRestore();
         spy.mockRestore();
         expect(useComposerQueueStore.setState).toBe(real);
         expect(queue('chat-1').map((m) => m.text)).toEqual(['first']);
