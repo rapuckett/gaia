@@ -218,7 +218,7 @@ export interface ComposerQueue {
     takeHeld(): HeldMessage[];
     /** Puts in items that already failed to send. */
     queueHeld(sessionId: string, items: HeldMessage[]): void;
-    /** Sends now as the chat's next turn; false when a turn is already running. */
+    /** Sends as the chat's next turn: true once GAIA took it, false when a turn is already running; rejects when GAIA never took it. */
     deliver(sessionId: string, text: string): Promise<boolean | void>;
     /** Sends the held items in order once the chat exists. */
     flush(sessionId: string): Promise<void>;
@@ -239,7 +239,13 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
     const deliver = useCallback(
         async (chat: string, text: string) => {
             if (!client) throw new GaiaConfigError('mobileApp.error.noConnection');
-            return sendTurn({ client, queryClient }, chat, text);
+            // Only once GAIA took it does it leave the queue; one it never took shows as Not sent.
+            return new Promise<boolean>((resolve, reject) => {
+                const started = sendTurn({ client, queryClient }, chat, text, {
+                    onQueuedOutcome: (outcome) => (outcome.taken ? resolve(true) : reject(outcome.error)),
+                });
+                if (!started) resolve(false);
+            });
         },
         [client, queryClient],
     );
