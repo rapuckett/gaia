@@ -32,11 +32,12 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `empty`, `empty-retired` (CV-70): a chat with no messages, and one a retired agent made.
  * `queue-stop` (CMP-15): the same queue; `#tap=composer-stop` ends the turn and the queued texts return to the box.
  * `code-card`, `code-card-keyboard`, `diff-card`, `code-card-short` (DP7 PRM-02/07/10): a 12-line script with a hidden character, the same above the keyboard, a long edit, the script on a screen too short for its details, which move to a sheet (`#tap=perm-show-details`), and `code-card-tiny`, too short even for that, where the buttons go compact. The pinned notices and strip are eligible and hide while the card waits.
+ * `code-card-ax`: the script, with Always allow, where its heading, warnings and answers can't fit above the composer, as at the largest accessibility text sizes: it opens full screen, Deny and the timer fixed at the bottom (`#scroll=perm-modal-scroll:<px>`, `#tap=perm-show-details`). The web has no text size, so its scene is short instead.
  * `pinned-notices`, `pinned-notices-keyboard` (DP7 PRM-01): the lighter-mode notice, the resource strip and the live-stats hint all eligible with an approval card waiting, which hides them so the card gets the room; the second shows the keyboard up, which hides them too.
  * `?queued=<model id>`: the chip shows a model switch waiting for the turn to end ("name → id").
  * `?model=none`: the PC reports no model, so the chip shows its fallback name. Otherwise it shows Gemma 4 E4B, running on the PC.
  */
-export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'diff-card'] as const;
+export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card'] as const;
 export type ChatGalleryState = (typeof CHAT_STATES)[number];
 
 /** The web has no soft keyboard, so its scene shrinks the screen by a typical iPhone keyboard (844 - 336 pt). */
@@ -44,6 +45,8 @@ const KEYBOARD_VIEWPORT = 508;
 /** Too short for the code card's details beside its answers, as at the largest text sizes or in landscape; tiny is too short even for its Show details row. */
 const SHORT_VIEWPORT = 630;
 const TINY_VIEWPORT = 560;
+/** Too short for the code card's heading, warnings and answers: the room AX5 text leaves them on a 390 × 844 phone. */
+const AX_VIEWPORT = 400;
 
 const SESSION = {
     id: 'dev',
@@ -144,11 +147,13 @@ const DIFF_PERMISSION = {
     always_scope: 'edit_file on edit-me.txt',
     timeout_seconds: 600,
 } as StreamEvent;
+const AX_PERMISSION = { ...CODE_PERMISSION, confirm_id: 'p5', always_scope: 'run_python' } as StreamEvent;
 const CARD_PERMISSIONS: Partial<Record<ChatGalleryState, StreamEvent>> = {
     'code-card': CODE_PERMISSION,
     'code-card-keyboard': CODE_PERMISSION,
     'code-card-short': CODE_PERMISSION,
     'code-card-tiny': CODE_PERMISSION,
+    'code-card-ax': AX_PERMISSION,
     'diff-card': DIFF_PERMISSION,
 };
 const MANY_MESSAGES = FIXTURES.many.messages;
@@ -282,7 +287,7 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
                 <UIProvider>
                     <ScreenBannerProvider banner={null}>
                       <KeyboardUpOverride.Provider value={state.endsWith('-keyboard') ? true : state === 'pinned-notices' || CARD_PERMISSIONS[state] ? false : null}>
-                        <View style={state.endsWith('-keyboard') && Platform.OS === 'web' ? { height: KEYBOARD_VIEWPORT } : state === 'code-card-short' && Platform.OS === 'web' ? { height: SHORT_VIEWPORT } : state === 'code-card-tiny' && Platform.OS === 'web' ? { height: TINY_VIEWPORT } : { flex: 1 }}>
+                        <View style={state.endsWith('-keyboard') && Platform.OS === 'web' ? { height: KEYBOARD_VIEWPORT } : state === 'code-card-short' && Platform.OS === 'web' ? { height: SHORT_VIEWPORT } : state === 'code-card-tiny' && Platform.OS === 'web' ? { height: TINY_VIEWPORT } : state === 'code-card-ax' && Platform.OS === 'web' ? { height: AX_VIEWPORT } : { flex: 1 }}>
                         <ChatScreen sessionId="dev" initialQueuedModel={queued ? { model: queued, name: queued.slice(queued.lastIndexOf('/') + 1), mode: /^(fireworks|amd)\.|^accounts\//.test(queued) ? 'cloud' : 'local' } : undefined} />
                         </View>
                       </KeyboardUpOverride.Provider>
