@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 export interface SheetEntry {
     id: string;
     open: boolean;
-    onClose: () => void;
+    onClose: (reason?: 'blur') => void;
     title?: string;
     children?: ReactNode;
     footer?: ReactNode;

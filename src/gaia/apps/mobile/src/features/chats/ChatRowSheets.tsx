@@ -1,12 +1,10 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState } from 'react';
-
 import { MAX_SESSION_TITLE_CHARS } from '@webui/utils/constants';
 
 import { useT } from '@/i18n/useT';
-import { ActionSheet, Button, Row, Sheet, Stack, TextField, type SheetAction } from '@/ui';
+import { ActionSheet, Button, Row, Sheet, Stack, TextField, useSheetDraft, type SheetAction, type SheetCloseReason } from '@/ui';
 import { Pencil, Pin, PinOff, Trash2 } from '@/ui/icons';
 
 import { deleteConfirmLabel, renamedTitle, rowActions, type ChatRow, type RowAction } from './chatList';
@@ -74,14 +72,18 @@ export function ChatRowSheets({ target, onTarget, onRename, onSetPinned, onDelet
 
 function RenameSheet({ row, onClose, onSave }: { row: ChatRow; onClose: () => void; onSave: (title: string) => void }) {
     const t = useT();
-    const [draft, setDraft] = useState(row.title);
+    const [draft, setDraft, clearDraft] = useSheetDraft(`chat-rename:${row.id}`, row.title);
+    const finish = (reason?: SheetCloseReason) => {
+        if (reason !== 'blur') clearDraft();
+        onClose();
+    };
     const save = () => {
         const title = renamedTitle(draft, row.title);
-        onClose();
+        finish();
         if (title) onSave(title);
     };
     return (
-        <Sheet open onClose={onClose} title={t('row.rename')}>
+        <Sheet open onClose={finish} title={t('row.rename')}>
             <Stack gap="md">
                 <TextField
                     value={draft}
@@ -92,7 +94,7 @@ function RenameSheet({ row, onClose, onSave }: { row: ChatRow; onClose: () => vo
                     autoFocus
                 />
                 <Row gap="sm" stack>
-                    <Button label={t('row.cancelRename')} variant="secondary" onPress={onClose} />
+                    <Button label={t('row.cancelRename')} variant="secondary" onPress={() => finish()} />
                     <Button label={t('row.saveName')} onPress={save} />
                 </Row>
             </Stack>

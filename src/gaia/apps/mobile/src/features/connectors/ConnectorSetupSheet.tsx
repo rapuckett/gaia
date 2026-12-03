@@ -10,7 +10,7 @@ import { describeHttpFailure, useT } from '@/i18n/useT';
 import { isolate } from '@webui/i18n/registry';
 import { hasConnectorGuide, showsFieldHint } from '@webui/utils/connectorGuide.core';
 import { openLinkFromPress } from '@/platform/openLink';
-import { Button, Notice, Sheet, Stack, Text, TextField } from '@/ui';
+import { Button, Notice, Sheet, Stack, Text, TextField, sheetDrafts, type SheetCloseReason } from '@/ui';
 import { Check, ExternalLink } from '@/ui/icons';
 
 import { canSaveSetup, connectorDescription, fieldHelp, fieldLabel, setupFields, setupPayload, setupProblem, type SetupField, type SetupForm } from './connectorList';
@@ -21,10 +21,18 @@ const SAVED_MS = 2200;
 /** Stands in for a secret the PC already holds; the secret itself never comes back. */
 const SAVED_SECRET = '••••••••';
 
+/** Only an OAuth client's non-secret fields (its client ID) may wait in memory while the sheet is closed by leaving the screen. */
+function plainFieldKeys(connector: ConnectorRow, form: SetupForm): string[] {
+    return form === 'mcp' ? [] : setupFields(connector, form).filter((f) => f.kind !== 'secret').map((f) => f.key);
+}
+const draftKey = (connector: ConnectorRow, form: SetupForm, key: string) => `connector-setup:${connector.id}:${form}:${key}`;
+const dropPlainDrafts = (connector: ConnectorRow, form: SetupForm) => plainFieldKeys(connector, form).forEach((k) => sheetDrafts.delete(draftKey(connector, form, k)));
+
 /**
  * A connector's setup on the phone: the OAuth client it needs, or an MCP server's keys, sent to the PC.
  * The typed values live only in the form's own state, never in the sheet's props, and are dropped on
- * success and on close.
+ * success and on close. A secret is dropped on every close, a blur-close included; only a non-secret
+ * field (the OAuth client ID) is kept in memory through a blur-close, and dropped on save or the user's close.
  */
 export function ConnectorSetupSheet({
     connector,
@@ -48,8 +56,9 @@ export function ConnectorSetupSheet({
     return (
         <Sheet
             open
-            onClose={() => {
+            onClose={(reason?: SheetCloseReason) => {
                 clear.current?.();
+                if (reason !== 'blur') dropPlainDrafts(connector, form);
                 onClose();
             }}
             title={title}
@@ -72,7 +81,9 @@ function SetupBody({
 }) {
     const t = useT();
     const configure = useConfigureConnector();
-    const [values, setValues] = useState<Record<string, string>>({});
+    const [values, setValues] = useState<Record<string, string>>(() =>
+        Object.fromEntries(plainFieldKeys(connector, form).flatMap((k) => (sheetDrafts.has(draftKey(connector, form, k)) ? [[k, sheetDrafts.get<string>(draftKey(connector, form, k))!]] : []))),
+    );
     const [busy, setBusy] = useState(false);
     const [saved, setSaved] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
@@ -110,6 +121,7 @@ function SetupBody({
             setBusy(false);
         }
         setValues({});
+        dropPlainDrafts(connector, form);
         setSaved(true);
         onSaved();
     }
@@ -168,6 +180,7 @@ function SetupBody({
                     disabled={busy}
                     onChangeText={(text) => {
                         setSaved(false);
+                        if (plainFieldKeys(connector, form).includes(field.key)) sheetDrafts.set(draftKey(connector, form, field.key), text);
                         setValues((prev) => ({ ...prev, [field.key]: text }));
                     }}
                     testID={`connector-setup-${field.key}`}

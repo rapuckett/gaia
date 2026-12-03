@@ -16,7 +16,7 @@ import { SectionEmpty, SectionTitle } from '../SectionTitle';
 import { SectionFailed } from '../SectionFailed';
 import { KnowledgeCard } from './KnowledgeCard';
 import { KnowledgeDetail } from './KnowledgeDetail';
-import { KnowledgeForm } from './KnowledgeForm';
+import { dropKnowledgeDraft, KnowledgeForm } from './KnowledgeForm';
 import { categoryLabel } from './knowledgeUi';
 
 /** The web's search delay. */
@@ -181,7 +181,16 @@ export function KnowledgeBrowser({ contexts, notify }: KnowledgeBrowserProps) {
                     />
                 ) : null}
             </Sheet>
-            <Sheet open={form !== null} onClose={() => setForm(null)} title={t(form?.item ? 'mem.row.edit' : 'mem.knowledge.addTitle')} dismissible>
+            <Sheet
+                open={form !== null}
+                onClose={(reason) => {
+                    // A blur-close keeps the typed text; the user's own close drops it.
+                    if (reason !== 'blur') dropKnowledgeDraft(form?.item);
+                    setForm(null);
+                }}
+                title={t(form?.item ? 'mem.row.edit' : 'mem.knowledge.addTitle')}
+                dismissible
+            >
                 {form ? <KnowledgeForm key={form.key} item={form.item} add={add} edit={edit} notify={notify} onSaved={() => setForm(null)} onCancel={() => setForm(null)} /> : null}
             </Sheet>
         </Stack>
