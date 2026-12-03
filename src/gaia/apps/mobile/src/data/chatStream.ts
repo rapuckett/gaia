@@ -113,9 +113,12 @@ function update(sessionId: string, run: Run, change: (turn: ChatTurn) => ChatTur
 
 /** The run is over: nothing of it is left running on this phone. */
 function finishRun(sessionId: string): void {
-    clearTimeout(runs.get(sessionId)?.graceTimer);
-    clearTimeout(runs.get(sessionId)?.retryTimer);
+    const run = runs.get(sessionId);
+    clearTimeout(run?.graceTimer);
+    clearTimeout(run?.retryTimer);
     runs.delete(sessionId);
+    // A queued send that ends before GAIA said whether it took it may not have gone out.
+    if (run) settleQueued(run, { taken: false, error: new GaiaStreamError('queue.errorInterrupted') });
 }
 
 function newRun(kind: Run['kind'], reconnects = 0, resumed = false, tapFrom?: Run): Run {
@@ -318,9 +321,9 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
                 : asGaiaError(err);
         if (err instanceof GaiaStreamTimeoutError && err.endpoint === 'send') markBackendStalled(deps.queryClient);
         if (run.queued?.settle) {
-            finishRun(sessionId);
             unsendQueued(deps, sessionId, run.queued);
             settleQueued(run, { taken: false, error });
+            finishRun(sessionId);
             return;
         }
         expirePendingPrompts(sessionId);
@@ -429,8 +432,8 @@ function closeUnconfirmed(sessionId: string, run: Run): void {
     if (!isCurrent(sessionId, run)) return;
     expirePendingPrompts(sessionId);
     run.view.abort();
-    finishRun(sessionId);
     settleQueued(run, { taken: false, error: new GaiaStreamError('queue.errorStopped') });
+    finishRun(sessionId);
     writeTurn(sessionId, {
         ...readTurn(sessionId),
         status: 'idle',
@@ -481,7 +484,6 @@ export function detachTurn(sessionId: string): void {
     if (run?.ending) return;
     run?.view.abort();
     finishRun(sessionId);
-    if (run) settleQueued(run, { taken: false, error: new GaiaStreamError('queue.errorInterrupted') });
     // An ended turn keeps its answer until the transcript holds the saved copy.
     if (awaitingReply.has(sessionId)) return;
     const { pendingConfirmation } = readTurn(sessionId);
