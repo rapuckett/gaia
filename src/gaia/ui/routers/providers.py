@@ -1318,7 +1318,8 @@ def reset_restore_state() -> None:
 # ── Response shapes ────────────────────────────────────────────────────────
 
 _Number = Union[int, float]
-_ProviderId = Literal[LOCAL, FIREWORKS, AMD]
+#: local, fireworks, amd, or the id of a provider the user added.
+_ProviderId = str
 
 
 class ProviderNetwork(WireModel):
@@ -1335,6 +1336,8 @@ class ProviderView(WireModel):
     name: str
     remote: bool
     privacy_notice: str
+    #: A provider the user added, which can be removed; built-in ones can't.
+    custom: Optional[bool] = None
     registered: Optional[bool] = None
     blocked: Optional[bool] = None
     blocked_reason: Optional[str] = None

@@ -151,11 +151,6 @@
         "title": "Model"
       },
       "provider": {
-        "enum": [
-          "local",
-          "fireworks",
-          "amd"
-        ],
         "title": "Provider",
         "type": "string"
       },
@@ -11753,11 +11748,6 @@
         "title": "Model"
       },
       "provider": {
-        "enum": [
-          "local",
-          "fireworks",
-          "amd"
-        ],
         "title": "Provider",
         "type": "string"
       },
@@ -11827,6 +11817,17 @@
         ],
         "title": "Blocked Reason"
       },
+      "custom": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Custom"
+      },
       "env_var": {
         "anyOf": [
           {
@@ -11850,11 +11851,6 @@
         "title": "Error"
       },
       "id": {
-        "enum": [
-          "local",
-          "fireworks",
-          "amd"
-        ],
         "title": "Id",
         "type": "string"
       },
@@ -12387,11 +12383,6 @@
         "type": "array"
       },
       "provider": {
-        "enum": [
-          "local",
-          "fireworks",
-          "amd"
-        ],
         "title": "Provider",
         "type": "string"
       }
@@ -12824,6 +12815,17 @@
         ],
         "title": "Blocked Reason"
       },
+      "custom": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Custom"
+      },
       "env_var": {
         "anyOf": [
           {
@@ -12847,11 +12849,6 @@
         "title": "Error"
       },
       "id": {
-        "enum": [
-          "local",
-          "fireworks",
-          "amd"
-        ],
         "title": "Id",
         "type": "string"
       },

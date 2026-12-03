@@ -468,7 +468,7 @@ export interface ActiveModelResponse {
   is_default: boolean;
   label: string | null;
   model: string | null;
-  provider: "local" | "fireworks" | "amd";
+  provider: string;
   provider_name: string | null;
   remote: boolean;
   restore: ProviderRestoreNotice;
@@ -3289,7 +3289,7 @@ export interface ProviderActiveView {
   is_default: boolean;
   label: string | null;
   model: string | null;
-  provider: "local" | "fireworks" | "amd";
+  provider: string;
   provider_name: string | null;
   remote: boolean;
   [k: string]: unknown | undefined;
@@ -3301,9 +3301,10 @@ export interface ProviderConnectResponse {
   base_url?: string | null;
   blocked?: boolean | null;
   blocked_reason?: string | null;
+  custom?: boolean | null;
   env_var?: string | null;
   error?: string | null;
-  id: "local" | "fireworks" | "amd";
+  id: string;
   key_from_gaia_env?: boolean | null;
   key_hint?: string | null;
   key_message?: string | null;
@@ -3359,9 +3360,10 @@ export interface ProviderView {
   base_url?: string | null;
   blocked?: boolean | null;
   blocked_reason?: string | null;
+  custom?: boolean | null;
   env_var?: string | null;
   error?: string | null;
-  id: "local" | "fireworks" | "amd";
+  id: string;
   key_from_gaia_env?: boolean | null;
   key_hint?: string | null;
   key_message?: string | null;
@@ -3427,7 +3429,7 @@ export interface ProviderModelsResponse {
   memory_gb?: number | null;
   memory_source?: string | null;
   models: ProviderModelEntry[];
-  provider: "local" | "fireworks" | "amd";
+  provider: string;
   [k: string]: unknown | undefined;
 }
 /**
