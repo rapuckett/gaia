@@ -1,20 +1,15 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-// The wording rules of webui's ScheduleManager.tsx, which is a component and can't be imported.
+/** How a schedule reads: when it runs and when it runs next. Pure, so the PC and the phone word it alike. */
 
-import { pluralCategory } from '@/i18n/plural';
-import type { ScheduleDescription } from '@webui/types';
-import { DEFAULT_LOCALE, isMessageKey, type MessageKey, type Say } from '@webui/i18n/registry';
-import { dateLocale, translator, type Translate } from '@webui/i18n/translator';
-
-/** The locale for dates in one half of a composed line; the English half of a bracketed line is English, not the phone's region. */
-export function composeDateLocale(code: string, ui: Translate): string | undefined {
-    return code === DEFAULT_LOCALE && ui.locale !== DEFAULT_LOCALE ? DEFAULT_LOCALE : dateLocale(translator(code));
-}
+import type { ScheduleDescription } from '../types';
+import { isMessageKey, type MessageKey, type Say } from '../i18n/registry';
+import { dateLocale, translator, type Translate } from '../i18n/translator';
+import { pluralCategory } from './plural.core';
 
 /** When a past or future time is, as the card's "Last:" line says it. */
-export function formatTime(iso: string | null, say: Say, now: Date, locale?: string): string {
+export function formatTime(iso: string | null, say: Say, now: Date = new Date(), locale?: string): string {
     if (!iso) return say('schedules.time.never');
     const d = new Date(iso);
     const diffSecs = Math.floor((now.getTime() - d.getTime()) / 1000);
@@ -37,7 +32,7 @@ export function formatTime(iso: string | null, say: Say, now: Date, locale?: str
 }
 
 /** The local clock time of a future run, in its own text so the "Next:" line carries one gloss and no bracket inside it; null when the run is due. */
-export function formatNextClock(iso: string | null, now: Date, locale?: string): string | null {
+export function formatNextClock(iso: string | null, now: Date = new Date(), locale?: string): string | null {
     if (!iso) return null;
     const d = new Date(iso);
     if (d.getTime() <= now.getTime()) return null;
@@ -45,19 +40,19 @@ export function formatNextClock(iso: string | null, now: Date, locale?: string):
 }
 
 /** True while the next run is under a minute away, when the card counts down by the second. */
-export function isCountdownRange(iso: string | null, now: Date): boolean {
+export function isCountdownRange(iso: string | null, now: Date = new Date()): boolean {
     if (!iso) return false;
     const diffMs = new Date(iso).getTime() - now.getTime();
     return diffMs > 0 && diffMs < 60_000;
 }
 
 /** A clock time as the UI language writes it, 12h or 24h. */
-function formatClock(locale: string | undefined, hour: number, minute = 0): string {
+export function formatClock(locale: string | undefined, hour: number, minute = 0): string {
     const at = new Date(2000, 0, 1, hour, minute);
     return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(at);
 }
 
-function formatTimeOfDay(time: string, locale: string | undefined): string {
+export function formatTimeOfDay(time: string, locale: string | undefined): string {
     const [h, m] = time.split(':').map(Number);
     return formatClock(locale, h!, m);
 }
@@ -83,7 +78,7 @@ function dayPhrase(days: number[], t: Translate, say: Say): string | null {
 
 // `t` picks the plural form (the UI language's), `clock` writes the times.
 function schedulePhrase(parts: ScheduleDescription, t: Translate, say: Say, clock: Translate): string | null {
-    const clockLocale = composeDateLocale(clock.locale, t);
+    const clockLocale = dateLocale(clock);
     const { kind, count, unit, days, time, start_hour, end_hour } = parts;
     const at = (when: string) => (time ? say('schedules.desc.at', { when, time: formatTimeOfDay(time, clockLocale) }) : when);
     if (kind === 'every' || kind === 'window') {

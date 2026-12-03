@@ -13,7 +13,7 @@ import { Clock, Plus, X } from '@/ui/icons';
 import { ChipButton } from './ChipButton';
 import { NewScheduleSheet } from './NewScheduleSheet';
 import { ScheduleCard } from './ScheduleCard';
-import { isCountdownRange } from './scheduleText';
+import { isCountdownRange } from '@webui/utils/scheduleText.core';
 
 /** The desktop's `.schedule-section h4`: a bold muted label above the list. */
 function ListHeading({ title }: { title: string }) {

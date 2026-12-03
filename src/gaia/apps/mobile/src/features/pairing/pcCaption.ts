@@ -5,7 +5,7 @@ import { isolate, keepTogether } from '@webui/i18n/registry';
 import type { Translate } from '@webui/i18n/translator';
 import { formatDate } from '@webui/utils/memoryFormat.core';
 
-import { composeDateLocale } from '@/features/schedules/scheduleText';
+import { composeDateLocale } from '@/features/schedules/composeDateLocale';
 
 import type { PairedPc } from './service';
 
