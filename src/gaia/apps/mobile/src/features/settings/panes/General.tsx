@@ -129,7 +129,7 @@ export default function General() {
     const { scheme } = useTheme();
     const locale = useLocaleCode();
     const { scheme: preference, palette, custom, showResources, setScheme, setPalette, setCustom, setShowResources } = useAppearance();
-    const [colorsOpen, setColorsOpen] = useState(palette === 'custom');
+    const [colorsOpen, setColorsOpen] = useState(false);
 
     return (
         <Stack gap="lg" padding="lg">
@@ -163,7 +163,7 @@ export default function General() {
 
             <Switch label={t('resources.settings')} description={t('mobileApp.resources.settingsHint')} value={showResources} onValueChange={setShowResources} />
 
-            <Disclosure title={t('settings.colors')} open={colorsOpen} onToggle={() => setColorsOpen((o) => !o)}>
+            <Disclosure boxed title={t('settings.colors')} open={colorsOpen} onToggle={() => setColorsOpen((o) => !o)}>
                 <Stack gap="md">
                     <View accessibilityRole="radiogroup" accessibilityLabel={t('settings.colors')} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                         {[...PALETTES.map((p) => p.id), 'custom' as const].map((id) => (

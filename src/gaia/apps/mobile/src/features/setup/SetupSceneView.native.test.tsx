@@ -43,6 +43,7 @@ const NEW_SCENES: Record<string, string> = {
     'plan/tight': 'Leaves your other apps little memory',
     'gate/again': 'Back to GAIA',
     'gate/check': 'Step 1 of 5',
+    'gate/check-running': 'Step 1 of 5',
     'gate/download': 'Step 3 of 5',
     'gate/interrupted': 'Setup stopped when GAIA restarted',
     'gate/locked': 'Setup is running. To change this, cancel it or wait until it finishes.',
@@ -67,6 +68,18 @@ describeNative('setup gallery scenes', () => {
         expect(found).toBeDefined();
         await render(<SetupSceneView found={found!} />, { wrapper: wrap });
         expect((await screen.findAllByText(new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), undefined, { timeout: 4000 })).length).toBeGreaterThan(0);
+    });
+
+    it('offers the language on the first step', async () => {
+        await render(<SetupSceneView found={SETUP_SCENES['gate/check']!} />, { wrapper: wrap });
+        await screen.findByText(/Step 1 of 5/);
+        expect(screen.getByText('Language')).toBeTruthy();
+    });
+
+    it('leaves the language to Settings after the first step', async () => {
+        await render(<SetupSceneView found={SETUP_SCENES['gate/download']!} />, { wrapper: wrap });
+        await screen.findAllByText(/Step 3 of 5/);
+        expect(screen.queryByText('Language')).toBeNull();
     });
 
     it('lays a step out in the flow column', async () => {
