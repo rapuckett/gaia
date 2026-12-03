@@ -383,6 +383,7 @@ function NavRow({ entry, active, onOpen }: { entry: NavEntry; active: boolean; o
                 selected={active}
                 leading={<Icon icon={entry.icon} size="sm" tone="secondary" />}
                 onPress={() => onOpen(entry.route)}
+                testID={`drawer-nav-${entry.key}`}
             />
         </View>
     );
