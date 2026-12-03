@@ -139,6 +139,8 @@ export function Pressable({
                 minHeight: clip || (inline && hugHeight) ? undefined : minSize,
                 maxWidth: hugHeight ? '100%' : undefined,
                 justifyContent: 'center',
+                // The browser's own focus ring is blue; the phone draws none.
+                ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
                 opacity: dimmed ? 0.45 : pressed && !RIPPLE ? 0.72 : 1,
             })}
         >

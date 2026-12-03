@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View, type AccessibilityActionEvent } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View, type AccessibilityActionEvent } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -549,6 +549,7 @@ export function PermissionPrompt({
     // Once open, the full-screen page stays until the prompt is answered or times out, so it can't flicker back.
     const [fullScreen, setFullScreen] = useState(false);
     const denyRef = useRef<ComponentRef<typeof View>>(null);
+    const headingRef = useRef<ComponentRef<typeof View>>(null);
     const reduced = useReducedMotion();
     const left = useCountdown(prompt.expiresAt, prompt.timeoutSeconds);
     const arm = useApprovalArm({ keyboard: true });
@@ -671,10 +672,24 @@ export function PermissionPrompt({
     }, [settled, page, overflows, heading]);
     const onPageShow = () => {
         arm.rearm();
+        if (Platform.OS !== 'web') startOnHeading();
         if (announced.current) return;
         announced.current = true;
         if (Platform.OS === 'android') AccessibilityInfo.announceForAccessibility(heading);
     };
+    // The page starts on its heading: VoiceOver and TalkBack once the modal shows, the browser's focus on the web.
+    const startOnHeading = () => {
+        const node = headingRef.current;
+        if (!node) return;
+        if (Platform.OS === 'web') (node as unknown as HTMLElement).focus?.();
+        else {
+            const tag = findNodeHandle(node);
+            if (tag != null) AccessibilityInfo.setAccessibilityFocus(tag);
+        }
+    };
+    useEffect(() => {
+        if (page && Platform.OS === 'web') startOnHeading();
+    }, [page]);
     const focusDeny = () => {
         if (denyRef.current) AccessibilityInfo.sendAccessibilityEvent(denyRef.current, 'focus');
     };
@@ -773,11 +788,11 @@ export function PermissionPrompt({
             {details(true)}
         </Sheet>
     );
-    const headingRow = (lines?: number) => (
+    const headingRow = (lines?: number, inPage?: boolean) => (
         <Row gap="sm" align="start">
             <Icon icon={ShieldQuestion} size="md" tone="accent" />
             <Stack flex={1} gap="xs">
-                <Text role="ui" weight="semibold" accessibilityRole="header" maxScale={CARD_MAX_SCALE} numberOfLines={lines} largeLines={lines}>
+                <Text role="ui" weight="semibold" accessibilityRole={inPage ? undefined : 'header'} maxScale={CARD_MAX_SCALE} numberOfLines={lines} largeLines={lines}>
                     {heading}
                 </Text>
             </Stack>
@@ -813,7 +828,9 @@ export function PermissionPrompt({
                                 }
                             >
                                 <Stack gap="md">
-                                    {headingRow()}
+                                    <View ref={headingRef} accessible accessibilityRole="header" tabIndex={-1} style={Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : undefined} testID="perm-page-heading">
+                                        {headingRow(undefined, true)}
+                                    </View>
                                     <CallWarnings warnings={facts.warnings} />
                                     {showDetails(guarded(() => setSheetOpen(true)))}
                                     <Stack gap="sm">{choices.filter((c) => c !== 'deny').map((choice) => answerButton(choice, { full: true, wrap: true }))}</Stack>
