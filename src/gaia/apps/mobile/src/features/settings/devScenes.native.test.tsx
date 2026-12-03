@@ -156,7 +156,6 @@ describeNative('/dev/settings', () => {
         ['adv-small-context', 'Context window too small.'],
         ['adv-unreachable', /Could not reach GAIA.s assistant/],
         ['skills-add', 'Add skills'],
-        ['skills-long', 'Show more'],
         ['skills-skipped', /bare couldn.t be loaded: it has no description/],
         ['privacy-delete-none', 'No chats to delete yet.'],
         ['perm-default', 'Start new chats in full access'],
@@ -346,5 +345,14 @@ describeNative('/dev/settings', () => {
         mockState = 'model-hf-added';
         await mount();
         expect(await screen.findByText(/Added .*Demo Chat.*Choose Download/, undefined, { timeout: 3000 })).toBeTruthy();
+    });
+
+    it('skills-long shows Show more once a description measures past two lines', async () => {
+        mockState = 'skills-long';
+        await mount();
+        const copies = await screen.findAllByText(/^Work with GitHub from the terminal/, { includeHiddenElements: true });
+        const measure = copies.find((el) => el.props.onTextLayout)!;
+        await fireEvent(measure, 'textLayout', { nativeEvent: { lines: [{}, {}, {}] } });
+        expect((await screen.findAllByText('Show more', { includeHiddenElements: true })).length).toBeGreaterThan(0);
     });
 });

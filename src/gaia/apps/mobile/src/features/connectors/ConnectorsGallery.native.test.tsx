@@ -51,7 +51,11 @@ describeNative('/dev/connectors scenes', () => {
 
     it('oauthConnected shows the account address on the connected OAuth tile', async () => {
         await mount('oauthConnected');
-        expect(await screen.findByLabelText('someone.with.a.long.address@example.com')).toBeTruthy();
+        const account = await screen.findByLabelText('someone.with.a.long.address@example.com');
+        expect(account).toBeTruthy();
+        expect(account.props.ellipsizeMode).toBe('middle');
+        expect(screen.getByText('Google')).not.toBe(account);
+        expect(screen.queryByText(/\(someone/)).toBeNull();
     });
 
     it('personalize shows the after-connect offer', async () => {
