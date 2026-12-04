@@ -440,6 +440,20 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
             providerModels: { venice: { provider: 'venice', models: [model('venice.llama-3.3-70b', { display_name: 'Llama 3.3 70B', downloaded: true })] }, local: { provider: 'local', models: [HAVE] } },
         },
     },
+    // SET-MODEL-42: a provider added on the PC, no key saved yet: the Connect field shows.
+    'model-custom-provider-no-key': {
+        section: 'model', gpuMemory: GPU, provider: 'venice',
+        data: {
+            providers: {
+                providers: [
+                    ...providers(false).providers,
+                    { id: 'venice', name: 'Venice', remote: true, custom: true, host: 'api.venice.ai', privacy_notice: 'Chat history is sent to Venice (api.venice.ai). Usage may incur charges.', configured: false, blocked: false },
+                ],
+                lemonade_error: null,
+            },
+            providerModels: { venice: { provider: 'venice', models: [model('venice.llama-3.3-70b', { display_name: 'Llama 3.3 70B', downloaded: true })] }, local: { provider: 'local', models: [HAVE] } },
+        },
+    },
     'model-top': { section: 'model', gpuMemory: GPU, data: { providers: providers(false), ...local([HAVE]) } },
     'gpu-adjustable': { section: 'model', target: 'gpu-memory', gpuMemory: GPU },
     'gpu-adjustable-setup': { section: 'setup', gpuMemory: GPU },

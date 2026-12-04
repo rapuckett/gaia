@@ -64,6 +64,7 @@ function useFixtures(): Fixture[] {
             { id: 'shell', label: 'Shell command', props: { prompt: SHELL } },
             { id: 'write', label: 'File write, offers Always', props: { prompt: WRITE } },
             { id: 'path', label: 'Path access', props: { prompt: PATH } },
+            { id: 'path-removed', label: 'Path access, file removed from the chat', props: { prompt: prompt('pr', { tool: PATH_ACCESS_TOOL, toolArgs: { path: '/Users/Shared/Documents/budget.xlsx', kind: 'file', removed: true } }) } },
             { id: 'path-follow', label: 'Path access, follow-up', props: { prompt: { ...PATH, id: 'pf', pathFollowUp: true } } },
             {
                 id: 'trust',

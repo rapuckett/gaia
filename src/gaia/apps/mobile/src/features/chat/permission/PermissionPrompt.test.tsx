@@ -353,6 +353,13 @@ describe('PermissionPrompt shows what will really run', () => {
         expect(p.alwaysScope).toBe('gi\u200dt status');
     });
 
+    it('asks again for a file the user removed, by its base name', async () => {
+        const { shown } = await mount(prompt({ tool: 'allow_path_access', toolArgs: { path: '/x/docs/budget.xlsx', kind: 'file', removed: true } }));
+        expect(shown()).toContain('You removed');
+        expect(shown()).toContain('budget.xlsx');
+        expect(shown()).toContain('from this chat. GAIA wants to use it again. Allow it for this chat?');
+    });
+
     it('codes the path in the question before isolating it', async () => {
         const { shown } = await mount(prompt({ tool: 'allow_path_access', toolArgs: { path: '/x/inv\u200doice.txt', kind: 'file' } }));
         expect(shown()).toContain('/x/inv[U+200D]oice.txt');
