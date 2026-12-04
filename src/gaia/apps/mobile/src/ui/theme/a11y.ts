@@ -31,3 +31,10 @@ export const INPUT_MAX_FONT_SCALE = 2;
 export function useLargeText(): boolean {
     return useWindowDimensions().fontScale >= LARGE_TEXT_SCALE;
 }
+
+/** iOS's first accessibility size (AX1) reports about 1.65; Android's two largest steps (1.8, 2.0) also pass, its 1.3 and 1.5 do not. */
+export const ACCESSIBILITY_TEXT_SCALE = 1.6;
+
+export function useAccessibilityText(): boolean {
+    return useWindowDimensions().fontScale >= ACCESSIBILITY_TEXT_SCALE;
+}
