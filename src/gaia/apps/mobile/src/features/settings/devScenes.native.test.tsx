@@ -94,6 +94,7 @@ describeNative('/dev/settings', () => {
         ['model-setup-downloads', /Downloads/],
         ['model-switching', /My tuned model/],
         ['model-custom', 'Remove'],
+        ['model-custom-provider-no-key', 'Connect'],
         ['model-npu-not-ready', /NPU/],
         ['spend-total', 'Cloud spending this month'],
         ['spend-near-limit', /Close to your limit/],
