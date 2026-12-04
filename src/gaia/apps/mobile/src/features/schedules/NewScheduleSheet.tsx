@@ -136,6 +136,7 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
                         multiline
                         maxLines={3}
                         autoFocus={!editing}
+                        testID="schedule-form-when"
                     />
                 </Stack>
                 {preview.status === 'parsing' ? <Text role="caption" tone="muted">{t('schedules.parsing')}</Text> : null}
@@ -171,6 +172,7 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
                     accessibilityLabel={t('schedules.namePlaceholder')}
                     error={nameTaken ? t('schedules.nameTaken') : undefined}
                     disabled={editing !== undefined}
+                    testID="schedule-form-name"
                 />
                 <TextField
                     label={t('schedules.prompt')}
@@ -179,6 +181,7 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
                     placeholder={t.bare('schedules.promptPlaceholder')}
                     accessibilityLabel={t('schedules.promptPlaceholder')}
                     multiline
+                    testID="schedule-form-prompt"
                 />
                 {formError ? <Notice tone="danger" message={editing ? t('schedules.editFailed') : formError.text} detail={editing ? (formError.detail ?? formError.text) : formError.detail} /> : null}
             </Stack>
