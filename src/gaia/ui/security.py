@@ -36,8 +36,9 @@ import ipaddress
 import json
 import logging
 import os
+import re
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
@@ -392,16 +393,50 @@ def hide_pc_folders(text: str) -> str:
 
     For error text sent to a paired device, which has no use for the PC's paths.
     """
+    return pc_folder_hider()(text)
+
+
+#: A folder separator as text writes it: ``/``, ``\``, or ``\\`` (JSON-escaped).
+_SEP = r"(?:\\\\|[\\/])"
+#: Any user's home folder (``/Users/x``, ``/home/x``, ``C:\Users\x``), not in a URL.
+_ANY_HOME = re.compile(
+    r"(?<![\w.~/\\-])(?:[a-z]:)?[\\/]+(?:users|home)" + _SEP + r"+"
+    r"[^\\/\s\"'<>|:*?,;()\[\]{}]+",
+    re.IGNORECASE,
+)
+
+
+def _folder_pattern(folder: str) -> "re.Pattern[str]":
+    """*folder* in any separator style and case, ending where its last name ends."""
+    parts = [re.escape(p) for p in re.split(r"[\\/]+", folder) if p]
+    lead = _SEP + "+" if folder[:1] in "/\\" else ""
+    return re.compile(lead + (_SEP + "+").join(parts) + r"(?![\w.-])", re.IGNORECASE)
+
+
+def pc_folder_hider() -> Callable[[str], str]:
+    """A function hiding GAIA's folder, the home folder and any user's home in text.
+
+    Built once per read, so a log of thousands of lines resolves the folders once.
+    """
     from pathlib import Path
 
     from gaia.home import gaia_home
 
-    for folder, said in (
-        (gaia_home(), "GAIA's folder"),
-        (Path.home(), "your home folder"),
-    ):
-        text = text.replace(str(folder), said)
-    return text
+    folders = [
+        (_folder_pattern(str(folder)), said)
+        for folder, said in (
+            (gaia_home(), "GAIA's folder"),
+            (Path.home(), "your home folder"),
+        )
+        if str(folder).strip("/\\")
+    ]
+
+    def hide(text: str) -> str:
+        for pattern, said in folders:
+            text = pattern.sub(said, text)
+        return _ANY_HOME.sub("a home folder", text)
+
+    return hide
 
 
 def device_display_path(path: str) -> str:

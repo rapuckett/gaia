@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional
 from urllib.parse import urlparse
 
 from gaia.log_reader import (
@@ -99,7 +99,11 @@ async def read_log_stream(
                     )
 
 
-def _stream_lines(entries: List[Dict[str, Any]], secrets: Iterable[str]) -> List[tuple]:
+def _stream_lines(
+    entries: List[Dict[str, Any]],
+    secrets: Iterable[str],
+    hide: Optional[Callable[[str], str]] = None,
+) -> List[tuple]:
     out = []
     for entry in entries:
         if not isinstance(entry, dict):
@@ -110,7 +114,7 @@ def _stream_lines(entries: List[Dict[str, Any]], secrets: Iterable[str]) -> List
             raw = " ".join(
                 str(entry.get(k) or "") for k in ("timestamp", "severity", "tag")
             )
-        line = parse_line(raw, secrets)
+        line = parse_line(raw, secrets, hide)
         sev = entry.get("severity")
         if isinstance(sev, str):
             line.severity = severity_of(sev) or line.severity
@@ -171,9 +175,14 @@ def known_secrets() -> tuple:
 
 
 async def read_lemonade_log(
-    *, after: Optional[str] = None, limit: int = DEFAULT_LINES
+    *,
+    after: Optional[str] = None,
+    limit: int = DEFAULT_LINES,
+    hide: Optional[Callable[[str], str]] = None,
 ) -> LogRead:
     """The log of the Lemonade GAIA uses now, or why it can't be read.
+
+    *hide*, when given, runs over every line's text (see :func:`parse_line`).
 
     Raises:
         LemonadeChoiceError, GaiaConfigError: GAIA's Lemonade choice could not
@@ -213,6 +222,7 @@ async def read_lemonade_log(
             after=offset,
             limit=limit,
             secrets=secrets,
+            hide=hide,
         )
         result.owner, result.base_url = "gaia", base_url
         if after is None:
@@ -250,7 +260,7 @@ async def read_lemonade_log(
         )
         log.info("Lemonade log stream unreadable: %s", result.detail)
         return result
-    pairs = _stream_lines(entries, secrets)
+    pairs = _stream_lines(entries, secrets, hide)
     lines = [line for _, line in pairs]
     result.lines, result.dropped = keep_last(lines, limit)
     seqs = [seq for seq, _ in pairs if seq is not None]

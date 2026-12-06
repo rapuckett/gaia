@@ -319,6 +319,54 @@ class TestReadLogFile:
         assert SECRET not in r.lines[0].text
 
 
+class TestHidePcFolders:
+    """What a paired device sees of a line: no PC path, no user name."""
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "INFO | opened /Users/alice/Documents/tax-2025.pdf",
+            "opened C:\\Users\\alice\\Documents\\tax-2025.pdf",
+            '{"path": "C:\\\\Users\\\\alice\\\\Documents\\\\tax-2025.pdf"}',
+            "opened c:/users/ALICE/x.txt",
+            "opened file:///home/alice/x.txt",
+        ],
+    )
+    def test_any_home_folder_is_hidden(self, line):
+        from gaia.ui.security import pc_folder_hider
+
+        out = pc_folder_hider()(line)
+        assert "alice" not in out.lower() and "a home folder" in out
+
+    def test_this_pcs_home_is_named_whatever_its_case_or_separators(self):
+        from pathlib import Path
+
+        from gaia.ui.security import pc_folder_hider
+
+        home = str(Path.home())
+        hide = pc_folder_hider()
+        for shown in (home, home.upper(), home.replace("/", "\\")):
+            out = hide(f"saved {shown}/notes.txt")
+            assert out == "saved your home folder/notes.txt", out
+
+    def test_a_url_path_is_left_alone(self):
+        from gaia.ui.security import pc_folder_hider
+
+        line = "GET https://example.com/users/alice/profile 200"
+        assert pc_folder_hider()(line) == line
+
+    def test_a_path_is_hidden_before_a_long_line_is_cut(self, tmp_path):
+        from gaia.ui.security import pc_folder_hider
+
+        path = tmp_path / "gaia.log"
+        pad = "x" * (reader.MAX_LINE_CHARS - 8)
+        path.write_text(f"{pad} /Users/alice/Documents/a.pdf\n", encoding="utf-8")
+        hidden = reader.read_log_file(path, hide=pc_folder_hider()).lines[0].text
+        assert "/Users/" not in hidden and "/Use" not in hidden
+        shown = reader.read_log_file(path).lines[0].text
+        assert "/Use" in shown
+
+
 class TestEmbedded:
     def test_reads_the_file_even_when_lemonade_is_down(self, tmp_path, monkeypatch):
         _lemond_log(tmp_path, f"2026-11-04 10:00:00.000 [Error] (FLM) died {SECRET}\n")
@@ -561,6 +609,21 @@ class TestRouter:
             }
         ]
         assert body["cursor"]
+
+    def test_a_device_sees_no_pc_paths_in_the_model_servers_lines(
+        self, client, tmp_path, monkeypatch
+    ):
+        from gaia.ui.routers import logs as router_mod
+
+        line = "2026-11-04 10:00:00.000 [Info] (main) loaded /Users/alice/m.gguf"
+        _lemond_log(tmp_path, line + "\n")
+        _health(monkeypatch, answer={"status": "ok"})
+        pc = client.get("/api/logs/model_server", headers=self.H).json()
+        assert pc["lines"][0]["text"] == line
+        monkeypatch.setattr(router_mod, "allowed_device", lambda request: object())
+        device = client.get("/api/logs/model_server", headers=self.H).json()
+        assert "alice" not in device["lines"][0]["text"]
+        assert device["lines"][0]["text"].endswith("a home folder/m.gguf")
 
     def test_lists_every_source_with_its_files(self, client, gaia_logs):
         body = client.get("/api/logs", headers=self.H).json()

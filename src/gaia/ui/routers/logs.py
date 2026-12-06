@@ -21,6 +21,7 @@ from ..models import LogReadResponse, LogSourcesResponse
 from ..security import (
     allowed_device,
     hide_pc_folders,
+    pc_folder_hider,
     require_pc_or_allowed_device,
     require_ui_header,
 )
@@ -107,9 +108,10 @@ async def _read(
     from gaia.log_reader import LogRead, read_log_file
     from gaia.log_sources import UnknownLogError, find_file
 
+    hide = pc_folder_hider() if device else None
     try:
         if source == "model_server":
-            result = await read_lemonade_log(after=after, limit=limit)
+            result = await read_lemonade_log(after=after, limit=limit, hide=hide)
             return result.to_dict()
         found = find_file(source, file, symlinks=not device)
     except UnknownLogError as e:
@@ -121,7 +123,12 @@ async def _read(
     secrets, note = await asyncio.to_thread(known_secrets)
     offset = int(after) if after and after.isdigit() else None
     result = await asyncio.to_thread(
-        read_log_file, found.path, after=offset, limit=limit, secrets=secrets
+        read_log_file,
+        found.path,
+        after=offset,
+        limit=limit,
+        secrets=secrets,
+        hide=hide,
     )
     if note and result.detail is None:
         result.detail = note

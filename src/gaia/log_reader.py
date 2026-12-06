@@ -15,7 +15,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 #: Most lines one read returns; older ones are dropped and counted.
 MAX_LINES = 5000
@@ -392,12 +392,19 @@ def severity_of(word: str) -> Optional[str]:
     return _SEVERITIES.get(word.lower())
 
 
-def parse_line(raw: str, secrets: Iterable[str] = ()) -> LogLine:
+def parse_line(
+    raw: str,
+    secrets: Iterable[str] = (),
+    hide: Optional[Callable[[str], str]] = None,
+) -> LogLine:
     """One line, redacted, with its level and Lemonade tag when it names them.
 
-    A line naming no level (a traceback, a wrapped message) has none.
+    A line naming no level (a traceback, a wrapped message) has none. *hide*,
+    when given, also runs over the whole line, before it is cut to length.
     """
     text = redact(_ANSI_RE.sub("", raw.rstrip("\r\n")), secrets)
+    if hide is not None:
+        text = hide(text)
     if len(text) > MAX_LINE_CHARS:
         text = (
             text[:MAX_LINE_CHARS] + f" … [{len(text) - MAX_LINE_CHARS} more characters]"
@@ -432,6 +439,7 @@ def read_log_file(
     after: Optional[int] = None,
     limit: int = DEFAULT_LINES,
     secrets: Iterable[str] = (),
+    hide: Optional[Callable[[str], str]] = None,
 ) -> LogRead:
     """The lines of *path* after byte offset *after*, or its last *limit* lines.
 
@@ -470,7 +478,7 @@ def read_log_file(
     raw_lines, result.dropped = keep_last(
         [raw for raw in text.splitlines() if raw.strip()], limit
     )
-    result.lines = [parse_line(raw, secrets) for raw in raw_lines]
+    result.lines = [parse_line(raw, secrets, hide) for raw in raw_lines]
     result.cursor = str(start + end)
     result.available = True
     return result
