@@ -418,6 +418,10 @@ class LogRead:
     reset: bool = False
     #: Lines skipped because the read was over its limit.
     dropped: int = 0
+    #: Byte offset of the first line returned; pass back as ``before`` for earlier lines.
+    start_cursor: Optional[str] = None
+    #: Whether the file has lines before ``start_cursor``.
+    more_before: bool = False
     log_path: Optional[str] = None
     #: Whether the model server answered ``/health`` just now; None when not checked.
     server_answering: Optional[bool] = None
@@ -434,6 +438,8 @@ class LogRead:
             "cursor": self.cursor,
             "reset": self.reset,
             "dropped": self.dropped,
+            "start_cursor": self.start_cursor,
+            "more_before": self.more_before,
             "log_path": self.log_path,
             "server_answering": self.server_answering,
             "reason": self.reason,
@@ -490,30 +496,40 @@ def read_log_file(
     path: Path,
     *,
     after: Optional[int] = None,
+    before: Optional[int] = None,
     limit: int = DEFAULT_LINES,
     secrets: Iterable[str] = (),
     hide: Optional[Callable[[str], str]] = None,
 ) -> LogRead:
     """The lines of *path* after byte offset *after*, or its last *limit* lines.
 
-    The cursor is the byte offset just past the last whole line read, so a
-    line still being written is read whole next time.
+    With *before* (a ``start_cursor`` it returned) it reads back instead: the
+    last *limit* lines of the window ending there. The ``after`` cursor is the
+    byte offset just past the last whole line read, so a line still being
+    written is read whole next time.
     """
+    if after is not None and before is not None:
+        raise ValueError("read_log_file takes after or before, not both")
     result = LogRead(source="file", log_path=str(path))
     try:
         with open(path, "rb") as handle:
             size = handle.seek(0, os.SEEK_END)
-            start = after if after is not None else max(0, size - MAX_READ_BYTES)
-            if after is not None and after > size:
-                # Shorter than where we stopped: the file was replaced.
-                start, result.reset = max(0, size - MAX_READ_BYTES), True
-            elif after and not _at_line_start(handle, after):
-                # Mid-line would split a secret past redaction: read the tail instead.
-                start, result.reset = max(0, size - MAX_READ_BYTES), True
-            if size - start > MAX_READ_BYTES:
-                start, result.reset = size - MAX_READ_BYTES, after is not None
+            if before is not None:
+                stop = min(before, size)
+                start = max(0, stop - MAX_READ_BYTES)
+            else:
+                stop = size
+                start = after if after is not None else max(0, size - MAX_READ_BYTES)
+                if after is not None and after > size:
+                    # Shorter than where we stopped: the file was replaced.
+                    start, result.reset = max(0, size - MAX_READ_BYTES), True
+                elif after and not _at_line_start(handle, after):
+                    # Mid-line would split a secret past redaction: read the tail instead.
+                    start, result.reset = max(0, size - MAX_READ_BYTES), True
+                if size - start > MAX_READ_BYTES:
+                    start, result.reset = size - MAX_READ_BYTES, after is not None
             handle.seek(start)
-            data = handle.read(size - start)
+            data = handle.read(stop - start)
     except FileNotFoundError:
         result.reason = "no_file"
         return result
@@ -523,15 +539,24 @@ def read_log_file(
 
     end = data.rfind(b"\n") + 1
     complete = data[:end]
-    if start > 0 and (after is None or result.reset):
+    base = start
+    if start > 0 and (before is not None or after is None or result.reset):
         # Started mid-line: the first piece is half a line.
         first = complete.find(b"\n") + 1
-        complete = complete[first:]
-    text = complete.decode("utf-8", errors="replace")
-    raw_lines, result.dropped = keep_last(
-        [raw for raw in text.splitlines() if raw.strip()], limit
-    )
-    result.lines = [parse_line(raw, secrets, hide) for raw in raw_lines]
-    result.cursor = str(start + end)
+        complete, base = complete[first:], start + first
+    entries: List[Tuple[int, str]] = []
+    offset = base
+    for piece in complete.split(b"\n")[:-1]:
+        raw = piece.decode("utf-8", errors="replace")
+        if raw.strip():
+            entries.append((offset, raw))
+        offset += len(piece) + 1
+    kept, result.dropped = keep_last(entries, limit)
+    result.lines = [parse_line(raw, secrets, hide) for _, raw in kept]
+    # With nothing readable, step to the window start so a back-read still advances.
+    first_offset = kept[0][0] if kept else (start if before is not None else base)
+    result.start_cursor = str(first_offset)
+    result.more_before = first_offset > 0
+    result.cursor = None if before is not None else str(start + end)
     result.available = True
     return result

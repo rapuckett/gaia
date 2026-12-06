@@ -23,10 +23,12 @@ export interface ScrollBoxProps {
     stickToEnd?: boolean;
     /** Each new value scrolls to the end once, even when scrolled up; with `stickToEnd` it follows from there (a run that just ended). */
     settleKey?: string | number;
+    /** Raise it each time content is added above the first block and the line being read stays put; each rise also pauses `stickToEnd` until the end is reached again. Keep the content in separate blocks so the first one stays the same view. */
+    anchorKey?: number;
 }
 
 /** A bounded region that scrolls vertically (a tool step's output); never sideways, so long lines wrap unless the child is an `HScroll`. */
-export function ScrollBox({ maxHeight, children, testID, hint = false, stickToEnd = false, settleKey }: ScrollBoxProps) {
+export function ScrollBox({ maxHeight, children, testID, hint = false, stickToEnd = false, settleKey, anchorKey }: ScrollBoxProps) {
     const { colors, radius, space } = useTheme();
     const [box, setBox] = useState({ view: 0, content: 0 });
     const [offset, setOffset] = useState(0);
@@ -45,6 +47,12 @@ export function ScrollBox({ maxHeight, children, testID, hint = false, stickToEn
         atEnd.current = true;
         scroller.current?.scrollToEnd({ animated: false });
     }, [settleKey]);
+    const anchored = useRef(anchorKey);
+    useEffect(() => {
+        const grew = anchorKey !== undefined && anchored.current !== undefined && anchorKey > anchored.current;
+        anchored.current = anchorKey;
+        if (grew) atEnd.current = false;
+    }, [anchorKey]);
     // Past maxHeight (less the 1 pt border each side) the box reserves a hint strip, so the chevron never covers text.
     const overflows = hint && box.content > maxHeight - 2;
     const more = overflows && box.content > box.view + 1 && offset < box.content - box.view - 1;
@@ -61,6 +69,7 @@ export function ScrollBox({ maxHeight, children, testID, hint = false, stickToEn
             <ScrollView
                 ref={scroller}
                 nestedScrollEnabled
+                maintainVisibleContentPosition={anchorKey === undefined ? undefined : { minIndexForVisible: 0 }}
                 showsVerticalScrollIndicator
                 style={{ maxHeight: maxHeight - 2 - (overflows ? HINT_STRIP : 0) }}
                 contentContainerStyle={{ padding: space.md }}

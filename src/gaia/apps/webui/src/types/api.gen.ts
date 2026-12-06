@@ -2527,11 +2527,13 @@ export interface LogReadResponse {
   dropped?: number;
   lines?: LogLineInfo[];
   log_path?: string | null;
+  more_before?: boolean;
   owner?: string | null;
   reason?: string | null;
   reset?: boolean;
   server_answering?: boolean | null;
   source?: string | null;
+  start_cursor?: string | null;
 }
 /**
  * A group of logs: model_server | gaia | service | agent | desktop | other.
