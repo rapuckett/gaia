@@ -339,6 +339,43 @@ class TestStoredSecrets:
         assert saved_secrets["oauth client secret"] not in secrets
 
 
+class TestKnownSecretsCache:
+    def test_saved_secrets_are_read_once_per_30_seconds(self, monkeypatch):
+        reads, clock = [], [1000.0]
+        monkeypatch.setattr(logs, "_clock", lambda: clock[0])
+
+        def stored():
+            reads.append(clock[0])
+            return [f"saved-key-{len(reads):04d}-abcdef"], []
+
+        monkeypatch.setattr(logs, "stored_secrets", stored)
+        first, _ = logs.known_secrets()
+        clock[0] += 29
+        assert logs.known_secrets()[0] == first
+        assert "saved-key-0001-abcdef" in logs._known_secrets("k" * 8)
+        assert len(reads) == 1
+        clock[0] += 2
+        again, _ = logs.known_secrets()
+        assert len(reads) == 2 and "saved-key-0002-abcdef" in again
+
+    def test_an_unreadable_store_is_read_again_next_time(self, monkeypatch):
+        reads = []
+
+        def stored():
+            reads.append(1)
+            return [], ["cloud provider keys (OSError)"]
+
+        monkeypatch.setattr(logs, "stored_secrets", stored)
+        assert logs.known_secrets()[1] and logs.known_secrets()[1]
+        assert len(reads) == 2
+
+    def test_the_lemonade_key_a_read_passes_is_always_kept(self, monkeypatch):
+        monkeypatch.setattr(logs, "stored_secrets", lambda: ([], []))
+        assert "first-key-123" in logs._known_secrets("first-key-123")
+        second = logs._known_secrets("second-key-456")
+        assert "second-key-456" in second and "first-key-123" not in second
+
+
 class TestAgentUiToken:
     def test_the_agent_ui_token_is_a_known_secret(self, tmp_path, monkeypatch):
         from gaia.ui import api_token
