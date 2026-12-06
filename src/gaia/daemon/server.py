@@ -334,6 +334,7 @@ def run(host: str = HOST) -> None:
             other.port,
             host_dir(),
         )
+        home_lock.release()
         return
 
     # One-time versioned state migration (§0.10 step 0). Runs before the port is
