@@ -100,7 +100,10 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
     );
     return (
         <Stack gap="md">
-            <Text role="caption" tone="muted">{t(SOURCE_HINTS[source])}</Text>
+            <Stack gap="xs">
+                <Text role="caption" tone="muted">{t(SOURCE_HINTS[source])}</Text>
+                <Text role="caption" tone="muted">{t('logs.privacy')}</Text>
+            </Stack>
             {showPath ? <Text role="caption" tone="secondary">{t('logs.fromFile')}</Text> : null}
             {showPath ? <Text role="caption" mono dir="ltr" align="ltr" selectable>{read?.log_path}</Text> : null}
             {read?.source === 'stream' ? <Text role="caption" tone="secondary">{t('logs.fromStream')}</Text> : null}
