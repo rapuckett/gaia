@@ -408,7 +408,7 @@ class TestSlashInName:
 
 
 class TestOnlyThisPcStartsSchedules:
-    """A schedule runs unattended, so only the PC running GAIA may start one."""
+    """A schedule runs unattended, so mobile access may not start one."""
 
     FORWARDED = [
         {"X-Forwarded-For": "203.0.113.7"},
@@ -468,16 +468,18 @@ class TestOnlyThisPcStartsSchedules:
         assert task["status"] == "paused"
 
     @pytest.mark.parametrize("forwarded", FORWARDED)
-    def test_pause_cancel_and_delete_over_mobile_access_still_work(
+    def test_pause_cancel_and_delete_over_mobile_access_are_refused(
         self, client, app_with_scheduler, forwarded
     ):
+        # Every schedule route is the PC's or an allowed paired device's; never the tunnel's.
         client.post(
             "/api/schedules",
             json={"name": "stoppable", "interval": "every 1h", "prompt": "P"},
         )
         remote = self._remote(app_with_scheduler, forwarded)
         paused = remote.put("/api/schedules/stoppable", json={"status": "paused"})
-        assert paused.status_code == 200
+        assert paused.status_code == 403
         cancelled = remote.put("/api/schedules/stoppable", json={"status": "cancelled"})
-        assert cancelled.status_code == 200
-        assert remote.delete("/api/schedules/stoppable").status_code == 200
+        assert cancelled.status_code == 403
+        assert remote.delete("/api/schedules/stoppable").status_code == 403
+        assert client.get("/api/schedules/stoppable").json()["status"] == "active"

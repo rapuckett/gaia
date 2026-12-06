@@ -78,6 +78,7 @@ PC_ONLY = {
     "POST /api/memory/admin/clear",
     "POST /api/memory/admin/seed",
     "POST /api/providers",
+    "POST /api/system/window-visibility",
     "POST /api/tunnel/start",
     "POST /api/tunnel/stop",
     "POST /v1/connections/{provider}",

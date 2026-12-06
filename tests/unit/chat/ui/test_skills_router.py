@@ -556,18 +556,13 @@ def test_a_truthy_code_opt_in_from_another_computer_is_refused(monkeypatch, allo
     assert r.status_code == 403
 
 
-def test_adding_instruction_only_skills_over_mobile_access_still_works(monkeypatch):
-    from gaia.skills import link
-
-    monkeypatch.setattr(
-        link,
-        "add_from_link",
-        lambda *a, **k: link.LinkAddResult(added=[{"name": "x"}], failed={}),
-    )
+def test_adding_instruction_only_skills_over_mobile_access_is_refused(monkeypatch):
+    # The route is the PC's or an allowed paired device's (test_route_access); never the tunnel's.
+    _no_install(monkeypatch)
     r = TestClient(
         _app(), client=LOCAL_PEER, headers={"X-Forwarded-For": "203.0.113.7"}
     ).post("/api/skills/link/add", json={"url": "acme/skills", "pin": _PIN})
-    assert r.status_code == 200
+    assert r.status_code == 403
 
 
 @pytest.mark.parametrize("forwarded", _FORWARDED)
