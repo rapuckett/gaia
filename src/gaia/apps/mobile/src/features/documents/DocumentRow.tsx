@@ -15,7 +15,7 @@ import {
     progressPercent,
     splitFailureReason,
 } from '@webui/utils/documentLibrary.core';
-import { serverFailureText, waitsForServerReturn } from '@webui/utils/documentFailure';
+import { isStandInFailure, serverFailureText, waitsForServerReturn } from '@webui/utils/documentFailure';
 import { formatSize, middleTruncate } from '@webui/utils/format';
 
 import type { DocumentListResponse, IndexProgress } from '@/api/client.types';
@@ -57,7 +57,10 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
     const hint = failureHint(t, doc.error_kind);
     const serverReason = serverFailureText(doc.error_kind, t);
     const waiting = waitsForServerReturn(doc.error_kind);
-    const reason = doc.last_error ? splitFailureReason(doc.last_error) : null;
+    const standIn = isStandInFailure(doc.last_error);
+    const reason = doc.last_error && !standIn && !hint && !serverReason ? splitFailureReason(doc.last_error) : null;
+    // The one line the failed block shows under the badge; the badge reads the same words aloud.
+    const shownLine = hint ?? serverReason ?? reason?.summary ?? (standIn ? t('mobileApp.docs.failedSeePc') : null);
     const pct = progress ? progressPercent(progress) : null;
     const indexingText = startedAt ? t.hint(t('docs.indexingLabel'), elapsed(startedAt, now)) : t('docs.indexing');
 
@@ -68,7 +71,9 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
             <Badge
                 tone={waiting ? 'warning' : 'danger'}
                 label={hint ? t('docs.cantRead') : waiting ? t('docs.waiting') : t('docs.failed')}
-                accessibilityLabel={doc.last_error ? t(waiting ? 'docs.waitingAria' : 'docs.failedAria', { error: doc.last_error }) : t('docs.indexingFailed')}
+                accessibilityLabel={
+                    hint ? `${t('docs.cantRead')}: ${hint}` : shownLine ? t(waiting ? 'docs.waitingAria' : 'docs.failedAria', { error: shownLine }) : t('docs.indexingFailed')
+                }
             />
         ) : status === 'cancelled' ? (
             <Badge tone="neutral" label={t('docs.cancelled')} />
@@ -156,6 +161,8 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
                         </Disclosure>
                     ) : reason ? (
                         <Text role="caption" tone="muted" dir="ltr" align="ltr">{reason.summary}</Text>
+                    ) : standIn && !hint && !serverReason ? (
+                        <Text role="caption" tone="secondary">{t('mobileApp.docs.failedSeePc')}</Text>
                     ) : !hint && !serverReason ? (
                         <Text role="caption" tone="secondary">{t('docs.noReason')}</Text>
                     ) : null}

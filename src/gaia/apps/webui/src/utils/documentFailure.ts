@@ -29,3 +29,12 @@ export function serverNotAddedText(kind: string | null | undefined, name: string
     if (kind === 'model_server_busy') return t('docs.notAddedServerBusy', { name });
     return null;
 }
+
+/** What the PC sends a paired device in place of a document's real error (INDEX_FAILURE_AWAY in src/gaia/ui/utils.py). */
+export const INDEX_FAILURE_AWAY = "could not be indexed; see the PC's server logs";
+
+/** True for the PC's stand-in sentence, bare or after a folder file's "<name>: ". */
+export function isStandInFailure(text: string | null | undefined): boolean {
+    const line = text?.trim();
+    return !!line && (line === INDEX_FAILURE_AWAY || line.endsWith(`: ${INDEX_FAILURE_AWAY}`));
+}

@@ -11,6 +11,8 @@ import { AX_FONT_SCALE, atFontScale } from '@/test-support/fontScale';
 import { translator } from '@/i18n/useT';
 import { Text, ThemeProvider } from '@/ui';
 
+import { INDEX_FAILURE_AWAY } from '@webui/utils/documentFailure';
+
 import { DocumentRow } from './DocumentRow';
 
 type Doc = DocumentListResponse['documents'][number];
@@ -123,9 +125,42 @@ describeNative('DocumentRow model-server failures', () => {
         expect(screen.getByText(t('docs.failed'))).toBeTruthy();
         expect(screen.getByText(t('docs.serverBusy'))).toBeTruthy();
         expect(screen.getByText(t('docs.retry'))).toBeTruthy();
-        busy.unmount();
+        await busy.unmount();
         await render(row('model_server_down'), { wrapper: wrap });
         expect(screen.getByText(t('docs.waiting'))).toBeTruthy();
         expect(screen.getByText(t('docs.serverDown'))).toBeTruthy();
+    });
+});
+
+describeNative('DocumentRow with the PC stand-in failure', () => {
+    const row = (document: Doc) =>
+        render(<DocumentRow document={document} now={Date.now()} retrying={false} onCancel={jest.fn()} onRetry={jest.fn()} onRemove={jest.fn()} />, { wrapper: wrap });
+    const SEE_PC = "GAIA couldn't add this file. Retry, or see why in GAIA on your PC.";
+
+    it('hides the sentence and says to see the PC, on a row with no kind', async () => {
+        await row(failed(INDEX_FAILURE_AWAY));
+        expect(screen.queryByText(/server logs/)).toBeNull();
+        expect(screen.getByText(SEE_PC)).toBeTruthy();
+        expect(screen.getByLabelText(`Failed: ${SEE_PC}`, { includeHiddenElements: false })).toBeTruthy();
+    });
+
+    it('still shows a real error and reads it aloud', async () => {
+        await row(failed('RAG indexing failed for bad.pdf: the file is damaged'));
+        expect(screen.getByText('the file is damaged')).toBeTruthy();
+        expect(screen.queryByText(SEE_PC)).toBeNull();
+        expect(screen.getByLabelText('Failed: the file is damaged', { includeHiddenElements: false })).toBeTruthy();
+    });
+
+    it('shows only the hint on a damaged row', async () => {
+        const hint = translator('en')('docs.failureHint.corrupted');
+        await row({ ...failed(INDEX_FAILURE_AWAY), error_kind: 'corrupted' } as unknown as Doc);
+        expect(screen.getAllByText(hint)).toHaveLength(1);
+        expect(screen.queryByText(SEE_PC)).toBeNull();
+        expect(screen.queryByText(/server logs/)).toBeNull();
+    });
+
+    it('shows no reason line under a hint even when the error is real', async () => {
+        await row({ ...failed('RAG indexing failed for bad.pdf: the file is damaged'), error_kind: 'corrupted' } as unknown as Doc);
+        expect(screen.queryByText('the file is damaged')).toBeNull();
     });
 });
