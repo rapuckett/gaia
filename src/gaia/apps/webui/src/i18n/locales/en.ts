@@ -5445,6 +5445,7 @@ export const enMessages = {
     'mobileApp.files.askMany': "Please analyze these documents for me:\n{list}",
     'mobileApp.files.askNoChat': "Couldn't reach the chat to send your question. Open the chat and try again.",
     'mobileApp.files.askOne': "Please analyze this document for me: {name}",
+    'mobileApp.files.noPreviewShare': "{name} can't be shown here. Use Share to open it in another app.",
     'mobileApp.files.refused.credentialsWithheld': "GAIA doesn't show this to a paired phone: it holds credentials or keys.",
     'mobileApp.files.refused.documentNotInChat': "A paired phone can open files only from the folders its chat was given. This document isn't in this chat.",
     'mobileApp.files.refused.noChatFolders': "A paired phone can open files only from the folders its chat was given. This chat has no folders yet: add one on your PC.",

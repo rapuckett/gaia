@@ -3273,8 +3273,9 @@ for (const locale of ['en', 'ar']) {
                 route.fulfill({ status: 400, json: { detail: 'Unsupported file type: .zip' } }));
         });
         await page.locator('.sb').getByRole('button', { name: /Documents/ }).click();
-        await page.locator('input[placeholder*="manual.pdf"]').fill('C:\\Users\\you\\Downloads\\photos.zip');
-        await page.locator('input[placeholder*="manual.pdf"]').press('Enter');
+        const pathBox = page.locator('.path-input-form .path-input');
+        await pathBox.fill('C:\\Users\\you\\Downloads\\photos.zip');
+        await pathBox.press('Enter');
         const toast = page.locator('.upload-error-toast');
         await expect(toast).toContainText(locale === 'ar' ? 'ملفات الأرشيف غير مدعومة' : 'Archive files not supported');
         if (locale === 'ar') expect(await untranslated(page, '.upload-error-toast', 'bdi')).toEqual([]);

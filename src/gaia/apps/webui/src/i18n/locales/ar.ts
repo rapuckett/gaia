@@ -5441,6 +5441,7 @@ const messages: Messages = {
     'mobileApp.files.askMany': "يرجى تحليل هذه المستندات لي:\n{list}",
     'mobileApp.files.askNoChat': "تعذّر الوصول إلى المحادثة لإرسال سؤالك. افتح المحادثة وحاول مرة أخرى.",
     'mobileApp.files.askOne': "يرجى تحليل هذا المستند لي: {name}",
+    'mobileApp.files.noPreviewShare': "لا يمكن عرض {name} هنا. استخدم مشاركة لفتحه في تطبيق آخر.",
     'mobileApp.files.refused.credentialsWithheld': "لا يعرض GAIA هذا على هاتف مقترن لأنه يحتوي على بيانات اعتماد أو مفاتيح.",
     'mobileApp.files.refused.documentNotInChat': "يستطيع الهاتف المقترن فتح الملفات من المجلدات التي مُنحت لمحادثته فقط. هذا المستند ليس في هذه المحادثة.",
     'mobileApp.files.refused.noChatFolders': "يستطيع الهاتف المقترن فتح الملفات من المجلدات التي مُنحت لمحادثته فقط. ليس لهذه المحادثة أي مجلدات بعد: أضف مجلدًا من الكمبيوتر.",
