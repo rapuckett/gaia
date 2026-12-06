@@ -558,6 +558,8 @@ export const MESSAGE_PAGE_SIZE = 100;
 
 /** The backend sends a keepalive every 5 s, so this much silence means the connection is gone. */
 export const STREAM_IDLE_MS = 30_000;
+/** How long the PC waits on a permission ask: sse_handler.py `TOOL_CONFIRM_TIMEOUT_SECONDS`. */
+export const TOOL_CONFIRM_TIMEOUT_MS = 10 * 60_000;
 /** A turn waiting for the model hears nothing until its place in line changes. */
 export const QUEUED_IDLE_MS = 10 * 60_000;
 /** The backend may hold a send for 60 s while another chat has the model, then answers 429. */
