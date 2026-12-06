@@ -11,7 +11,7 @@ import { useCreateSession, useDocuments, useGaiaClient, useMemorySettings, useSt
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { HarnessNotice } from '@/features/banners/HarnessNotice';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
-import { AgentChip, Composer, FolderChip, PermissionChip, PrivateChip, ResearchChip, RunModeChip, useAttachments, useComposerQueue, useNextChatFolder, useResearch } from '@/features/composer';
+import { AgentChip, Composer, FolderChip, InternetChip, PermissionChip, PrivateChip, ResearchChip, RunModeChip, useAttachments, useComposerQueue, useNextChatFolder, useResearch } from '@/features/composer';
 import { useNextChatDocs } from '@/features/documents';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
@@ -51,9 +51,11 @@ export interface NewChatScreenProps {
     initialHeld?: string;
     /** Starts with the folder picker open (developer gallery). */
     initialPicking?: boolean;
+    /** Starts with the Internet chip off (developer gallery). */
+    initialInternetOff?: boolean;
 }
 
-export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', prompt, initialHeld, initialPicking }: NewChatScreenProps) {
+export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', prompt, initialHeld, initialPicking, initialInternetOff }: NewChatScreenProps) {
     const t = useT();
     const status = useSystemStatus().data;
     const createSession = useCreateSession();
@@ -81,6 +83,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const [isPrivate, setPrivate] = useState(false);
     const memory = useMemorySettings();
     const [mode, setMode] = useState<PermissionMode>('ask');
+    const [internet, setInternet] = useState(!initialInternetOff);
     const documents = useDocuments().data?.documents;
     const attachedIds = useNextChatDocs((s) => s.ids);
     const holdDocuments = useNextChatDocs((s) => s.add);
@@ -94,6 +97,8 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 useNextChatDocs.getState().clear();
                 useNextChatFolder.getState().set(null);
                 if (mode !== 'ask') await client?.setPermissionMode(session.id, mode);
+                // Off before the first turn, so not even that one goes online.
+                if (!internet) await client?.setInternet(session.id, false);
                 return session;
             },
             deliver: (sessionId, text) => {
@@ -180,6 +185,12 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     useEffect(() => {
         if (state.open) onOpen(state.open);
     }, [state.open, onOpen]);
+    // The next new chat starts with the internet on again.
+    const [openedChat, setOpenedChat] = useState<string | null>(null);
+    if (state.open && state.open !== openedChat) {
+        setOpenedChat(state.open);
+        setInternet(true);
+    }
 
     const promptId = prompt?.id;
     const promptText = prompt?.text;
@@ -298,6 +309,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                                     memoryUnreadable={memory.isError}
                                 />
                                 <ResearchChip sessionId={null} />
+                                <InternetChip on={internet} onChange={setInternet} />
                             </>
                         }
                         rightControls={<RunModeChip />}
