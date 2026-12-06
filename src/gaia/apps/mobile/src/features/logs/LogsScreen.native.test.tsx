@@ -43,6 +43,23 @@ describeNative('LogsScreen', () => {
         expect(screen.getByText(/permission denied/)).toBeTruthy();
     });
 
+    it('shows the privacy line once, above the chips and the Share button', async () => {
+        await render(<LogsScreen onBack={() => {}} initialSource="gaia" initialFollow={false} />, { wrapper: wrapFor('errors') });
+        const share = await screen.findByTestId('log-share');
+        const privacy = screen.getByText(/Lines can quote your chats/);
+        expect(screen.getAllByText(/Lines can quote your chats/)).toHaveLength(1);
+        const order = (n: unknown): number[] => {
+            const path: number[] = [];
+            let cur = n as { parent: { children: unknown[] } | null } | null;
+            while (cur?.parent) { path.unshift(cur.parent.children.indexOf(cur)); cur = cur.parent as never; }
+            return path;
+        };
+        const [p, c, sh] = [order(privacy), order(screen.getByTestId('log-follow')), order(share)];
+        const before = (a: number[], b: number[]) => { const i = a.findIndex((x, k) => x !== b[k]); return i >= 0 && a[i]! < b[i]!; };
+        expect(before(p, c)).toBe(true);
+        expect(before(p, sh)).toBe(true);
+    });
+
     it('shows the PC\'s reason when the log is unavailable, and the failure, never an empty log, when the read fails', async () => {
         const down = await render(<LogsScreen onBack={() => {}} initialSource="model_server" initialFollow={false} />, { wrapper: wrapFor('unavailable') });
         expect(await screen.findByText(/Connection refused/)).toBeTruthy();
