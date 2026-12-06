@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { Icon } from '../controls/Icon';
 import { Pressable } from '../controls/Pressable';
 import { Check } from '../icons';
+import { Spinner } from '../controls/Spinner';
 import { Row } from '../layout/layout';
 import { FirstLine } from '../text/FirstLine';
 import { useLargeText } from '../theme/a11y';
@@ -19,6 +20,8 @@ export interface ChoiceOption {
     disabled?: boolean;
     /** Why it is disabled; takes the place of `description` as the muted second line. */
     reason?: string;
+    /** Its choice is being applied: a spinner after the label, and the row is announced busy. */
+    busy?: boolean;
 }
 
 type Single = { multiple?: false; value?: string; onChange: (value: string) => void };
@@ -52,6 +55,7 @@ export function ChoiceList(props: ChoiceListProps) {
                         disabled={off}
                         dimmed={false}
                         aria-checked={on}
+                        aria-busy={o.busy}
                     >
                         <Row gap="md" align="start">
                             <FirstLine role="ui" inset={space.sm}>
@@ -74,9 +78,18 @@ export function ChoiceList(props: ChoiceListProps) {
                                 </View>
                             </FirstLine>
                             <View style={{ flex: 1, minWidth: 0, paddingVertical: space.sm }}>
-                                <Text role="ui" tone={off ? 'muted' : undefined} weight={on ? 'semibold' : 'regular'}>
-                                    {o.label}
-                                </Text>
+                                {o.busy ? (
+                                    <Row gap="sm">
+                                        <Text role="ui" tone={off ? 'muted' : undefined} weight={on ? 'semibold' : 'regular'}>
+                                            {o.label}
+                                        </Text>
+                                        <Spinner size="sm" />
+                                    </Row>
+                                ) : (
+                                    <Text role="ui" tone={off ? 'muted' : undefined} weight={on ? 'semibold' : 'regular'}>
+                                        {o.label}
+                                    </Text>
+                                )}
                                 {second ? (
                                     <Text role="caption" tone="muted">
                                         {second}
