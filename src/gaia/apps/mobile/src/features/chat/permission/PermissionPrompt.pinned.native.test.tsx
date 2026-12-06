@@ -65,7 +65,7 @@ const SHORT_SCRIPT = prompt({ tool: 'run_python', alwaysScope: 'run_python', too
 const LONGER_SCRIPT = prompt({ tool: 'run_python', alwaysScope: 'run_python', toolArgs: { code: script(30) } });
 const LONG_DIFF = prompt({ tool: 'edit_file', toolLabel: 'editing file', alwaysScope: 'edit_file on edit-me.txt', toolArgs: DIFF });
 
-function mount(p: GaiaNotification, { maxHeight, keyboard = false, onAnswer = jest.fn() }: { maxHeight?: number; keyboard?: boolean; onAnswer?: jest.Mock } = {}) {
+function mount(p: GaiaNotification, { maxHeight, keyboard = false, repeats, onAnswer = jest.fn() }: { maxHeight?: number; keyboard?: boolean; repeats?: number; onAnswer?: jest.Mock } = {}) {
     const wrapper = ({ children }: { children: ReactNode }) => (
         <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
             <ThemeProvider>
@@ -75,7 +75,7 @@ function mount(p: GaiaNotification, { maxHeight, keyboard = false, onAnswer = je
             </ThemeProvider>
         </SafeAreaProvider>
     );
-    return render(<PermissionPrompt prompt={p} maxHeight={maxHeight} keepClear={56} onAnswer={onAnswer} />, { wrapper });
+    return render(<PermissionPrompt prompt={p} maxHeight={maxHeight} keepClear={56} repeats={repeats} onAnswer={onAnswer} />, { wrapper });
 }
 
 const layout = (id: string, width: number, height: number) =>
@@ -129,6 +129,19 @@ describeNative('an approval card in the chat footer', () => {
             expect(within(node, 'perm-card')).toBe(true);
         }
         expect(within(screen.getByTestId('perm-details-body'), 'perm-details-scroll')).toBe(true);
+    });
+
+    it.each([
+        ['a 3,000-character one-line command', 'x'.repeat(3000)],
+        ['a 200-line command', Array.from({ length: 200 }, (_, i) => `echo "step ${i + 1}"`).join('\n')],
+    ])('keeps Allow and Deny in the card, and the command in a bounded scroll, for %s', async (_, command) => {
+        await mount(prompt({ tool: 'run_shell_command', alwaysScope: `bash_execute:exact:${command}`, toolArgs: { command } }), { maxHeight: 560, repeats: 2 });
+        await measureFixed();
+        expectAnswersPinned([]);
+        const scroll = screen.getByTestId('perm-details-scroll');
+        expect(scroll).toBeTruthy();
+        expect(within(screen.getByTestId('perm-details-body'), 'perm-details-scroll')).toBe(true);
+        expect(JSON.stringify(scroll.props.style)).toMatch(/"maxHeight":\d+/);
     });
 
     it.each([
