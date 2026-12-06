@@ -240,7 +240,7 @@ describe('DocumentsScreen', () => {
             expect(screen.getByText(/1 file couldn't be added\. Subfolders aren't included\.$/)).toBeTruthy();
         });
 
-        it("drops the PC's stand-in sentence from a folder's failure line, keeping the kind's hint", async () => {
+        it("drops the PC's stand-in sentence from a folder's failure line when the notice already names the cause", async () => {
             const pcFolders = {
                 '/Users/me/Contracts': {
                     indexed: 0, failed: 1, skipped: 0, skipped_images: 0, documents: [] as IndexFolderResponse['documents'],
@@ -251,10 +251,10 @@ describe('DocumentsScreen', () => {
             await typePath('/Users/me/Contracts');
             expect(await screen.findByText(/1 file couldn't be added/)).toBeTruthy();
             expect(screen.queryByText(/server logs/)).toBeNull();
-            expect(screen.getByText(failureHint(translator('en'), 'corrupted')!)).toBeTruthy();
+            expect(screen.queryByText(failureHint(translator('en'), 'corrupted')!)).toBeNull();
         });
 
-        it("leaves a folder's failure detail empty for the stand-in sentence with no kind", async () => {
+        it("leaves a folder's failure detail empty for the stand-in sentence with an unmapped or no kind", async () => {
             const pcFolders = {
                 '/Users/me/Contracts': {
                     indexed: 0, failed: 1, skipped: 0, skipped_images: 0, documents: [] as IndexFolderResponse['documents'],

@@ -60,7 +60,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
     const standIn = isStandInFailure(doc.last_error);
     const reason = doc.last_error && !standIn && !hint && !serverReason ? splitFailureReason(doc.last_error) : null;
     // The one line the failed block shows under the badge; the badge reads the same words aloud.
-    const shownLine = hint ?? serverReason ?? reason?.summary ?? (standIn ? t('mobileApp.docs.failedSeePc') : null);
+    const shownLine = hint ?? serverReason ?? reason?.summary ?? t('mobileApp.docs.failedSeePc');
     const pct = progress ? progressPercent(progress) : null;
     const indexingText = startedAt ? t.hint(t('docs.indexingLabel'), elapsed(startedAt, now)) : t('docs.indexing');
 
@@ -72,7 +72,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
                 tone={waiting ? 'warning' : 'danger'}
                 label={hint ? t('docs.cantRead') : waiting ? t('docs.waiting') : t('docs.failed')}
                 accessibilityLabel={
-                    hint ? `${t('docs.cantRead')}: ${hint}` : shownLine ? t(waiting ? 'docs.waitingAria' : 'docs.failedAria', { error: shownLine }) : t('docs.indexingFailed')
+                    hint ? `${t('docs.cantRead')}: ${hint}` : t(waiting ? 'docs.waitingAria' : 'docs.failedAria', { error: shownLine })
                 }
             />
         ) : status === 'cancelled' ? (
@@ -161,10 +161,8 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
                         </Disclosure>
                     ) : reason ? (
                         <Text role="caption" tone="muted" dir="ltr" align="ltr">{reason.summary}</Text>
-                    ) : standIn && !hint && !serverReason ? (
-                        <Text role="caption" tone="secondary">{t('mobileApp.docs.failedSeePc')}</Text>
                     ) : !hint && !serverReason ? (
-                        <Text role="caption" tone="secondary">{t('docs.noReason')}</Text>
+                        <Text role="caption" tone="secondary">{t('mobileApp.docs.failedSeePc')}</Text>
                     ) : null}
                 </Stack>
             ) : null}

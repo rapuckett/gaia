@@ -144,6 +144,13 @@ describeNative('DocumentRow with the PC stand-in failure', () => {
         expect(screen.getByLabelText(`Failed: ${SEE_PC}`, { includeHiddenElements: false })).toBeTruthy();
     });
 
+    it('says to see the PC on a row with no recorded error, and reads it aloud', async () => {
+        await row({ ...failed(''), last_error: null } as unknown as Doc);
+        expect(screen.getByText(SEE_PC)).toBeTruthy();
+        expect(screen.queryByText(/didn't record why/)).toBeNull();
+        expect(screen.getByLabelText(`Failed: ${SEE_PC}`, { includeHiddenElements: false })).toBeTruthy();
+    });
+
     it('still shows a real error and reads it aloud', async () => {
         await row(failed('RAG indexing failed for bad.pdf: the file is damaged'));
         expect(screen.getByText('the file is damaged')).toBeTruthy();
