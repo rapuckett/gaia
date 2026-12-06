@@ -593,7 +593,7 @@ export interface GaiaClient {
     /** The PC's log groups and the file names each has now. */
     getLogSources(options?: RequestOptions): Promise<LogSourcesResponse>;
     /** A log's newest lines, or only those after `after` (a cursor an earlier read returned). The PC redacts them first. */
-    readLog(source: string, params?: { file?: string | null; after?: string | null }, options?: RequestOptions): Promise<LogReadResponse>;
+    readLog(source: string, params?: { file?: string | null; after?: string | null; before?: string | null; limit?: number }, options?: RequestOptions): Promise<LogReadResponse>;
     /** How long and how much undo history is kept, and how much is in use. */
     getUndoSettings(options?: RequestOptions): Promise<UndoSettings>;
     /** Saves the undo limits; the PC trims history to fit them at once. */
