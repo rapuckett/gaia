@@ -490,7 +490,7 @@ class TestReadLogFile:
             before=path.stat().st_size,
             limit=10,
             secrets=[SECRET],
-            hide=pc_folder_hider(bracket=True),
+            hide=pc_folder_hider(),
         )
         first = back.lines[0].text
         assert SECRET not in first and "alice" not in first
