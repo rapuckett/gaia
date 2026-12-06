@@ -63,6 +63,7 @@ import { StartupFailed, StartupWaiting } from './components/StartupScreen';
 import { getT, useT } from './i18n/useT';
 import { LiveAnnouncer, useAnnounce } from './components/LiveAnnouncer';
 import { MOBILE_MAX_PX } from './utils/constants';
+import { startAgentTerminal } from './terminal/terminalActions';
 import type { SetupCheck, StartCard } from './types';
 
 // Heavy, occasional screens load on first use.
@@ -179,6 +180,11 @@ function App() {
     const initialized = useChatStore((s) => s.systemStatus?.initialized === true);
     const mainUiShownRef = useRef(false);
     const setShowNotificationPanel = useNotificationStore((s) => s.setShowPanel);
+
+    // Tells the desktop app whether GAIA may run its commands in the terminal (once per window).
+    useEffect(() => {
+        startAgentTerminal();
+    }, []);
 
     // A successful restore is news for a moment; a failed one waits for the user to pick a model.
     useEffect(() => {
@@ -650,14 +656,20 @@ function App() {
         }
         store.clearDraftDocuments();
         store.setDraftPrivate(false);
+        const offline = !store.draftInternet;
+        store.setDraftInternet(true);
         // Not a chat opened from elsewhere (the file browser, a connector).
         store.adoptDraftResearch(session.id, text);
         store.setDraftFolder(null);
         // Always sent, so the chat runs in exactly the mode its chip showed.
         // Set before the chat opens, so a refused message can wait in its box.
         let modeError: unknown = null;
+        let internetUnset = false;
         try {
             await api.setPermissionMode(session.id, store.draftPermissionMode);
+            // Off before the first turn, so not even that one goes online.
+            internetUnset = true;
+            if (offline) await api.setInternet(session.id, false);
         } catch (err) {
             modeError = err;
         }
@@ -671,7 +683,10 @@ function App() {
         setMessages([]);
         setDraftText('');
         if (modeError) {
-            setCreateError(getT()(session.private ? 'newChat.modeFailed' : 'newChat.modeFailedKept', { error: requestErrorParam(modeError) }));
+            const failedKey = internetUnset
+                ? (session.private ? 'newChat.internetFailed' : 'newChat.internetFailedKept')
+                : (session.private ? 'newChat.modeFailed' : 'newChat.modeFailedKept');
+            setCreateError(getT()(failedKey, { error: requestErrorParam(modeError) }));
             return false;
         }
         store.resetDraftPermissionMode();

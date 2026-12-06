@@ -24,6 +24,7 @@ import {
 import { cmdReading, decodedPowerShell } from './shownText';
 import {
     APPROVAL_ARM_MS,
+    argsText,
     CODE_TOOLS,
     COMMAND_SUMMARY_TOOLS,
     EXACT_SUMMARY_TOOLS,
@@ -35,7 +36,6 @@ import {
     shortCommand,
     shortPath,
     shortScope,
-    shownArgs,
     shownField,
     shownScript,
     splitCommandSummary,
@@ -221,7 +221,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const detail = field.text;
     // A call GAIA's own checks don't cover is approved on its exact text, once:
     // show that text unwrapped, the folder it runs in, and its risk note.
-    const riskNote = typeof args._risk_note === 'string' ? riskNoteText(args._risk_note, t) : '';
+    // Hidden characters are marked in the agent's text, before the translation adds its own bidi isolates.
+    const riskNote = typeof args._risk_note === 'string' ? riskNoteText(visibleText(args._risk_note, true), t) : '';
     const folder = riskNote && typeof args.working_directory === 'string' ? args.working_directory : '';
     // Code is approved as written, so all of it is one click away, never only a summary.
     // A file is approved on its content too: the path alone does not say what runs.
@@ -348,7 +349,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {detail && riskNote && <pre dir="ltr" className="perm-card-pre perm-card-exact">{shownDetail}</pre>}
                     {detail && !riskNote && <p className="perm-card-detail"><code dir="ltr" className="perm-card-command">{shownDetail}</code></p>}
                     {folder && <p className="perm-card-detail">{t.bare('prompt.in')} <code dir="ltr">{visibleStrict(folder)}</code></p>}
-                    {riskNote && <p className="perm-card-risk" role="note"><bdi>{visibleText(riskNote, true)}</bdi></p>}
+                    {riskNote && <p className="perm-card-risk" role="note"><bdi>{riskNote}</bdi></p>}
                     {code && <CodeBlock code={visibleText(code, true)} />}
                     {script?.text != null && !script.text.trim() && (
                         <p className="perm-card-detail" data-testid="perm-script-empty">{t('prompt.scriptEmpty')}</p>
@@ -398,7 +399,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         <ChevronRight size={13} className={showArgs ? 'is-open' : ''} aria-hidden="true" />
                         {t(fileChange(args) ? 'prompt.technicalDetails' : 'prompt.details')}
                     </button>
-                    {showArgs && <pre dir="ltr" className="perm-card-pre">{visibleText(JSON.stringify(shownArgs(detailArgs), null, 2), true)}</pre>}
+                    {showArgs && <pre dir="ltr" className="perm-card-pre">{visibleText(argsText(detailArgs), true)}</pre>}
                 </div>
             )}
             {suggestAlways && !expired && (
