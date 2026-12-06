@@ -89,6 +89,51 @@ class TestRedact:
         assert reader.REDACTED in out
         assert leaked.encode() not in reader.redact_lines(line.encode())
 
+    @pytest.mark.parametrize(
+        "line, leaked",
+        [
+            ("using AIzaSyDUMMYDUMMYDUMMYDUMMYDUMMYDUMMY0", "AIzaSyDUMMY"),
+            (
+                "GET https://www.googleapis.com/x?key=AIzaSyDUMMYDUMMYDUMMYDUMMYDUMMYDUMMY0",
+                "AIzaSyDUMMY",
+            ),
+            ("aws AKIADUMMYDUMMYDUMMY1 used", "AKIADUMMYDUMMYDUMMY1"),
+            ("pat github_pat_DUMMYDUMMYDUMMYDUMMYDUMMY", "github_pat_DUMMY"),
+            ("pat glpat-DUMMYDUMMYDUMMYDUMMYDUMMY", "glpat-DUMMY"),
+            ("search tvly-DUMMYDUMMYDUMMYDUMMYDUMMY", "tvly-DUMMY"),
+            ("connecting to https://user:hunter2pass@db.example.com/x", "hunter2pass"),
+            ("https://bucket.example.com/f?sig=abcdefabcdef", "abcdefabcdef"),
+            ("https://bucket.example.com/f?signature=abcdefabcdef", "abcdefabcdef"),
+            ("https://example.com/f?a=1&auth=abcdefabcdef", "abcdefabcdef"),
+        ],
+    )
+    def test_gaias_own_credential_shapes_are_removed(self, line, leaked):
+        out = reader.redact(line)
+        assert leaked not in out and reader.REDACTED in out, out
+        assert leaked.encode() not in reader.redact_lines(line.encode())
+        assert reader.REDACTED == "[redacted]"
+
+    @pytest.mark.parametrize(
+        "line, leaked",
+        [
+            ('{"Authorization": "Basic dXNlcjpwYXNzd29yZA=="}', "dXNlcjpwYXNzd29yZA"),
+            ("{'Authorization': 'Basic dXNlcjpwYXNzd29yZA=='}", "dXNlcjpwYXNzd29yZA"),
+            ('{"Authorization": "Bearer abcdef123456"}', "abcdef123456"),
+            ("Authorization: Token abcdef123456", "abcdef123456"),
+            (
+                'Authorization: Digest username="bob", response="6629fae49393a053"',
+                "6629fae49393a053",
+            ),
+            ("Cookie: gaia_ui_token=Q2xhdWRlUmVkYWN0aW9uUHJvYmUxMjM0", "Q2xhdWRl"),
+            ("Set-Cookie: session=Q2xhdWRlUmVkYWN0aW9uUHJvYmUxMjM0; Path=/", "Q2xh"),
+            ("gaia_ui_token=Q2xhdWRlUmVkYWN0aW9uUHJvYmUxMjM0", "Q2xhdWRl"),
+        ],
+    )
+    def test_header_and_cookie_values_are_removed(self, line, leaked):
+        out = reader.redact(line)
+        assert leaked not in out and reader.REDACTED in out, out
+        assert leaked.encode() not in reader.redact_lines(line.encode())
+
     def test_known_secrets_are_removed_wherever_they_appear(self):
         out = reader.redact(f"loaded with {SECRET} inline", [SECRET])
         assert SECRET not in out and reader.REDACTED in out
@@ -238,6 +283,19 @@ class TestStoredSecrets:
         assert saved_secrets["oauth client secret"] not in secrets
 
 
+class TestAgentUiToken:
+    def test_the_agent_ui_token_is_a_known_secret(self, tmp_path, monkeypatch):
+        from gaia.ui import api_token
+
+        token = "uitok-" + "Q2xhdWRl" * 4
+        path = tmp_path / "ui-token"
+        path.write_text(token, encoding="utf-8")
+        monkeypatch.setenv(api_token.ENV_TOKEN_FILE, str(path))
+        secrets, note = logs.known_secrets()
+        assert token in secrets and note is None
+        assert token not in reader.redact(f"sent {token}", secrets)
+
+
 class TestParseLine:
     def test_severity_and_tag(self):
         line = reader.parse_line(
@@ -317,6 +375,54 @@ class TestReadLogFile:
         path.write_text(f"2026-11-04 10:00:00.000 [Info] (main) key {SECRET}\n")
         r = reader.read_log_file(path, secrets=[SECRET])
         assert SECRET not in r.lines[0].text
+
+
+class TestHidePcFolders:
+    """What a paired device sees of a line: no PC path, no user name."""
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "INFO | opened /Users/alice/Documents/tax-2025.pdf",
+            "opened C:\\Users\\alice\\Documents\\tax-2025.pdf",
+            '{"path": "C:\\\\Users\\\\alice\\\\Documents\\\\tax-2025.pdf"}',
+            "opened c:/users/ALICE/x.txt",
+            "opened file:///home/alice/x.txt",
+        ],
+    )
+    def test_any_home_folder_is_hidden(self, line):
+        from gaia.ui.security import pc_folder_hider
+
+        out = pc_folder_hider()(line)
+        assert "alice" not in out.lower() and "a home folder" in out
+
+    def test_this_pcs_home_is_named_whatever_its_case_or_separators(self):
+        from pathlib import Path
+
+        from gaia.ui.security import pc_folder_hider
+
+        home = str(Path.home())
+        hide = pc_folder_hider()
+        for shown in (home, home.upper(), home.replace("/", "\\")):
+            out = hide(f"saved {shown}/notes.txt")
+            assert out == "saved your home folder/notes.txt", out
+
+    def test_a_url_path_is_left_alone(self):
+        from gaia.ui.security import pc_folder_hider
+
+        line = "GET https://example.com/users/alice/profile 200"
+        assert pc_folder_hider()(line) == line
+
+    def test_a_path_is_hidden_before_a_long_line_is_cut(self, tmp_path):
+        from gaia.ui.security import pc_folder_hider
+
+        path = tmp_path / "gaia.log"
+        pad = "x" * (reader.MAX_LINE_CHARS - 8)
+        path.write_text(f"{pad} /Users/alice/Documents/a.pdf\n", encoding="utf-8")
+        hidden = reader.read_log_file(path, hide=pc_folder_hider()).lines[0].text
+        assert "/Users/" not in hidden and "/Use" not in hidden
+        shown = reader.read_log_file(path).lines[0].text
+        assert "/Use" in shown
 
 
 class TestEmbedded:
@@ -478,6 +584,18 @@ class TestUsersLemonade:
         assert [line.severity for line in r.lines] == ["info", "warning"]
         assert "user-key-abcdef" not in r.lines[0].text
 
+    def test_the_url_loses_its_password_and_tags_are_redacted(self, monkeypatch):
+        monkeypatch.setenv(
+            "LEMONADE_BASE_URL", "http://bob:hunter2pass@localhost:13305"
+        )
+        _health(monkeypatch, answer={"status": "ok", "version": "10.0.0"})
+        r = asyncio.run(logs.read_lemonade_log())
+        assert r.base_url.startswith("http://localhost:13305")
+        assert "hunter2pass" not in (r.detail or "") + r.base_url
+        entry = _entry(1, "Info", "user-key-abcdef", "hi")
+        [(_, line)] = logs._stream_lines([entry], ["user-key-abcdef"])
+        assert line.tag == reader.REDACTED
+
     def test_not_answering(self, monkeypatch):
         _health(monkeypatch, error="connection refused")
         r = asyncio.run(logs.read_lemonade_log())
@@ -561,6 +679,49 @@ class TestRouter:
             }
         ]
         assert body["cursor"]
+
+    def test_a_device_sees_no_pc_paths_in_the_model_servers_lines(
+        self, client, tmp_path, monkeypatch
+    ):
+        from gaia.ui.routers import logs as router_mod
+
+        line = "2026-11-04 10:00:00.000 [Info] (main) loaded /Users/alice/m.gguf"
+        _lemond_log(tmp_path, line + "\n")
+        _health(monkeypatch, answer={"status": "ok"})
+        pc = client.get("/api/logs/model_server", headers=self.H).json()
+        assert pc["lines"][0]["text"] == line
+        monkeypatch.setattr(router_mod, "allowed_device", lambda request: object())
+        device = client.get("/api/logs/model_server", headers=self.H).json()
+        assert "alice" not in device["lines"][0]["text"]
+        assert device["lines"][0]["text"].endswith("a home folder/m.gguf")
+
+    def test_a_device_never_follows_a_linked_lemond_log(
+        self, client, tmp_path, monkeypatch
+    ):
+        from gaia.ui.routers import logs as router_mod
+
+        outside = tmp_path / "outside.txt"
+        outside.write_text("2026-11-04 10:00:00.000 [Info] (main) not a log\n")
+        link = tmp_path / "gaia-home" / "lemonade" / "lemond.log"
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(outside)
+        _health(monkeypatch, answer={"status": "ok"})
+        assert "not a log" in client.get("/api/logs/model_server", headers=self.H).text
+        monkeypatch.setattr(router_mod, "allowed_device", lambda request: object())
+        body = client.get("/api/logs/model_server", headers=self.H).json()
+        assert body["reason"] == "no_file" and body["lines"] == []
+
+    def test_a_linked_folder_never_takes_a_device_outside_gaias_logs(
+        self, gaia_logs, tmp_path
+    ):
+        outside = tmp_path / "elsewhere"
+        (outside / "logs").mkdir(parents=True)
+        (outside / "logs" / "run.log").write_text("private\n")
+        (gaia_logs / "agents" / "linked").symlink_to(outside)
+        names = [f.name for f in log_sources.log_files("agent", symlinks=False)]
+        assert "linked/run.log" not in names and "gaia/sidecar-2.log" in names
+        names = [f.name for f in log_sources.log_files("agent")]
+        assert "linked/run.log" in names
 
     def test_lists_every_source_with_its_files(self, client, gaia_logs):
         body = client.get("/api/logs", headers=self.H).json()

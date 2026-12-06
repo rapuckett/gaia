@@ -16,7 +16,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 #: In the order the viewer shows them.
 SOURCES = ("model_server", "gaia", "service", "agent", "desktop", "other")
@@ -76,10 +76,20 @@ def gaia_log_path() -> Path:
     return Path(override) if override else gaia_home() / "gaia.log"
 
 
+def stays_inside(path: Path, folder: Path) -> bool:
+    """Whether *path*, with every link followed, is still inside *folder*."""
+    try:
+        path.resolve().relative_to(folder.resolve())
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return True
+
+
 def log_files(source: str, *, symlinks: bool = True) -> List[LogFile]:
     """The files of *source* that exist, the one to show first at the front.
 
-    With *symlinks* False, a log that is a symlink is left out: it could point
+    With *symlinks* False, a log that is a symlink, or that a linked folder
+    takes outside the folder GAIA keeps it in, is left out: it could point
     anywhere on the PC.
 
     Raises:
@@ -93,23 +103,28 @@ def log_files(source: str, *, symlinks: bool = True) -> List[LogFile]:
         raise UnknownLogError(
             f"No log source named {source!r}; GAIA has {', '.join(SOURCES)}."
         )
-    files: List[LogFile] = []
+    # Each file with the folder it must stay inside.
+    files: List[Tuple[LogFile, Path]] = []
     if source == "gaia":
-        files.append(LogFile("gaia.log", gaia_log_path()))
+        path = gaia_log_path()
+        files.append((LogFile("gaia.log", path), path.parent))
     elif source == "service":
-        files.append(LogFile("daemon.log", daemon_paths.log_path()))
+        path = daemon_paths.log_path()
+        files.append((LogFile("daemon.log", path), path.parent))
     elif source == "agent":
-        files.append(LogFile("gaia-agent.log", gaia_home() / "logs" / "gaia-agent.log"))
-        for agent_dir in sorted(p for p in gaia_agents_dir().glob("*") if p.is_dir()):
+        logs = gaia_home() / "logs"
+        files.append((LogFile("gaia-agent.log", logs / "gaia-agent.log"), logs))
+        agents = gaia_agents_dir()
+        for agent_dir in sorted(p for p in agents.glob("*") if p.is_dir()):
             sidecars = _newest_first((agent_dir / "logs").glob("*.log"))
             files += [
-                LogFile(f"{agent_dir.name}/{p.name}", p)
+                (LogFile(f"{agent_dir.name}/{p.name}", p), agents)
                 for p in sidecars[:_SIDECAR_LOGS_PER_AGENT]
             ]
     elif source == "desktop":
         base = _user_gaia_dir()
         files += [
-            LogFile(name, base / name)
+            (LogFile(name, base / name), base)
             for name in (
                 "electron-main.log",
                 "electron-install.log",
@@ -117,13 +132,17 @@ def log_files(source: str, *, symlinks: bool = True) -> List[LogFile]:
             )
         ]
     elif source == "other":
+        logs = gaia_home() / "logs"
         files += [
-            LogFile(p.name, p)
-            for p in sorted((gaia_home() / "logs").glob("*.log"))
+            (LogFile(p.name, p), logs)
+            for p in sorted(logs.glob("*.log"))
             if p.name != "gaia-agent.log"
         ]
     return [
-        f for f in files if f.path.is_file() and (symlinks or not f.path.is_symlink())
+        f
+        for f, folder in files
+        if f.path.is_file()
+        and (symlinks or (not f.path.is_symlink() and stays_inside(f.path, folder)))
     ]
 
 
