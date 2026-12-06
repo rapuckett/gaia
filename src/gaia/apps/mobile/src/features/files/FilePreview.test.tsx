@@ -88,4 +88,37 @@ describe('FilePreview', () => {
         expect(await screen.findByText(t('mobileApp.error.shareFailed'))).toBeTruthy();
         expect(screen.getByText('500 disk full').props.style).toMatchObject({ writingDirection: 'ltr' });
     });
+
+    describe('a cited document', () => {
+        const open = async (docId: string, name: string, content: string | Uint8Array) => {
+            const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
+            const client = createFakeClient({ fileBytes: { [docId]: bytes } });
+            await render(
+                <ThemeProvider>
+                    <GaiaClientProvider client={client}>
+                        <SheetHost>
+                            <FilePreview target={{ kind: 'document', docId, name, sessionId: 's1' }} onClose={() => {}} />
+                        </SheetHost>
+                    </GaiaClientProvider>
+                </ThemeProvider>,
+            );
+        };
+
+        it('shows a .txt document\'s text', async () => {
+            await open('d1', 'Q4-budget-review.txt', 'Q4 budget: 1.2M\nHeadcount flat');
+            expect(await screen.findByText(/Q4 budget: 1\.2M/)).toBeTruthy();
+            expect(screen.queryByText(t('fileBrowser.binary'))).toBeNull();
+        });
+
+        it('shows a .md document\'s text', async () => {
+            await open('d2', 'notes.md', 'Plain sentence in notes');
+            expect(await screen.findByText(/Plain sentence in notes/)).toBeTruthy();
+        });
+
+        it('points a .pdf document to Share instead of calling it binary', async () => {
+            await open('d3', 'report.pdf', new Uint8Array([37, 80, 68, 70]));
+            expect(await screen.findByText(/can't be shown here/)).toBeTruthy();
+            expect(screen.queryByText(t('fileBrowser.binary'))).toBeNull();
+        });
+    });
 });
