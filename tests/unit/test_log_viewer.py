@@ -27,6 +27,8 @@ FAKE_DEVICE = "gaiad_FAKEfake0123456789FAKEfake0123456789abc"
 FAKE_DISCORD = "MTAwMDAwMDAwMDAwMDAwMDAw.GFAKE1.fakefakefakefakefakefakefakefake"
 # Joined at run time so secret scanners never see a token-shaped literal.
 FAKE_TELEGRAM = "123456789" + ":" + "AAFAKEfakeFAKEfakeFAKEfakeFAKEfake0"
+FAKE_AWS_SECRET = "F4ke/" * 8
+GIT_SHA = "0123456789abcdef" * 2 + "01234567"
 
 
 @pytest.fixture(autouse=True)
@@ -230,6 +232,35 @@ class TestRedact:
         assert reader.redact(line) == line
         schema = '"password":{"type":"string"}'
         assert reader.redact(schema) == schema
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            f"aws_secret_access_key = {FAKE_AWS_SECRET}",
+            f"export AWS_SECRET_ACCESS_KEY={FAKE_AWS_SECRET}",
+            f'{{"SecretAccessKey": "{FAKE_AWS_SECRET}", "AccessKeyId": "x"}}',
+            f"secret_access_key: '{FAKE_AWS_SECRET}'",
+        ],
+    )
+    def test_an_aws_secret_key_after_its_name_is_removed(self, line):
+        from gaia.credential_shapes import redact_credentials
+
+        out = reader.redact(line)
+        assert FAKE_AWS_SECRET not in out and reader.REDACTED in out, out
+        assert FAKE_AWS_SECRET.encode() not in reader.redact_lines(line.encode())
+        assert FAKE_AWS_SECRET not in redact_credentials(line)
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            f"merged {GIT_SHA} into main",
+            f"secret rotation landed in {GIT_SHA}",
+            f"blob {FAKE_AWS_SECRET} unchanged",
+        ],
+    )
+    def test_a_40_character_run_outside_an_aws_key_stays(self, line):
+        assert reader.redact(line) == line
+        assert reader.redact_lines(line.encode()) == line.encode()
 
     @pytest.mark.parametrize(
         "line",

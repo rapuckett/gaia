@@ -7,6 +7,7 @@ Every line is redacted before it is sent (:mod:`gaia.log_reader`). Lines can
 still quote a conversation, so the routes need the UI header and answer the PC
 running GAIA or a paired device it allowed, never mobile access. A device picks
 a log by the names GAIA lists and sees file names, never where they are on the PC.
+Lines a device reads also lose email addresses.
 Each log a device reads goes in the audit log, at most once per few minutes.
 """
 
@@ -16,7 +17,7 @@ import asyncio
 import threading
 import time
 from pathlib import PurePath
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
@@ -84,8 +85,18 @@ def _for_device(read: Dict[str, Any]) -> Dict[str, Any]:
         if read.get("detail"):
             read["detail"] = read["detail"].replace(full, read["log_path"])
     if read.get("detail"):
-        read["detail"] = hide_pc_folders(read["detail"])
+        from gaia.log_reader import redact_emails
+
+        read["detail"] = redact_emails(hide_pc_folders(read["detail"]))
     return read
+
+
+def _device_hider() -> Callable[[str], str]:
+    """What a device's lines also lose: PC folders and email addresses."""
+    from gaia.log_reader import redact_emails
+
+    folders = pc_folder_hider(bracket=True)
+    return lambda text: redact_emails(folders(text))
 
 
 def _sources_for_device(sources: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -156,7 +167,7 @@ async def _read(
     from gaia.log_reader import LogRead, read_log_file
     from gaia.log_sources import UnknownLogError, find_file
 
-    hide = pc_folder_hider(bracket=True) if device else None
+    hide = _device_hider() if device else None
     try:
         if source == "model_server":
             result = await read_lemonade_log(

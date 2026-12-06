@@ -3286,6 +3286,29 @@ def test_a_device_never_sees_pc_paths_inside_log_lines(setup, tmp_path, monkeypa
     ]
 
 
+def test_a_device_never_sees_an_email_address_in_a_log_line(
+    setup, tmp_path, monkeypatch
+):
+    from gaia.llm import lemonade_logs
+
+    app, clients, _ = setup
+    line = (
+        "[2026-11-18 10:00:00,000] | INFO | gaia | a.py:1 | "
+        "signed in as a.b+c@mail.example.co.uk"
+    )
+    log = tmp_path / "gaia.log"
+    log.write_text(line + "\n", encoding="utf-8")
+    monkeypatch.setenv("GAIA_LOG_FILE", str(log))
+    monkeypatch.setattr(lemonade_logs, "known_secrets", lambda: ((), None))
+
+    device = clients["device"].get("/api/logs/gaia", headers=UI)
+    assert device.status_code == 200, device.text
+    assert device.json()["lines"][0]["text"].endswith("signed in as [redacted]")
+    assert "example" not in device.text
+    pc = clients["pc"].get("/api/logs/gaia", headers=UI).json()
+    assert pc["lines"][0]["text"] == line
+
+
 def _log_for_audit(tmp_path, monkeypatch):
     from gaia.llm import lemonade_logs
     from gaia.ui.routers import logs as log_routes
