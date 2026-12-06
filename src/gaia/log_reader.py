@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
+from gaia.credential_shapes import redact_credentials
+
 #: Most lines one read returns; older ones are dropped and counted.
 MAX_LINES = 5000
 DEFAULT_LINES = 1000
@@ -125,6 +127,15 @@ _TRIGGERS = (
     "?state",
     "&state",
     "--token",
+    # redact_credentials: URL userinfo, secret query values and provider tokens.
+    "@",
+    "sig",
+    "auth=",
+    "aiza",
+    "akia",
+    "github_pat_",
+    "glpat-",
+    "tvly-",
     *(
         f"{kind}{sep}token"
         for kind in ("access", "auth", "refresh", "id", "api", "hf")
@@ -145,7 +156,7 @@ def redact(text: str, secrets: Iterable[str] = ()) -> str:
         return text
     for pattern, repl in _REDACTIONS:
         text = pattern.sub(repl, text)
-    return text
+    return redact_credentials(text)
 
 
 def redact_lines(data: bytes, secrets: Iterable[str] = ()) -> bytes:

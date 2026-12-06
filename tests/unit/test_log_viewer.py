@@ -89,6 +89,30 @@ class TestRedact:
         assert reader.REDACTED in out
         assert leaked.encode() not in reader.redact_lines(line.encode())
 
+    @pytest.mark.parametrize(
+        "line, leaked",
+        [
+            ("using AIzaSyDUMMYDUMMYDUMMYDUMMYDUMMYDUMMY0", "AIzaSyDUMMY"),
+            (
+                "GET https://www.googleapis.com/x?key=AIzaSyDUMMYDUMMYDUMMYDUMMYDUMMYDUMMY0",
+                "AIzaSyDUMMY",
+            ),
+            ("aws AKIADUMMYDUMMYDUMMY1 used", "AKIADUMMYDUMMYDUMMY1"),
+            ("pat github_pat_DUMMYDUMMYDUMMYDUMMYDUMMY", "github_pat_DUMMY"),
+            ("pat glpat-DUMMYDUMMYDUMMYDUMMYDUMMY", "glpat-DUMMY"),
+            ("search tvly-DUMMYDUMMYDUMMYDUMMYDUMMY", "tvly-DUMMY"),
+            ("connecting to https://user:hunter2pass@db.example.com/x", "hunter2pass"),
+            ("https://bucket.example.com/f?sig=abcdefabcdef", "abcdefabcdef"),
+            ("https://bucket.example.com/f?signature=abcdefabcdef", "abcdefabcdef"),
+            ("https://example.com/f?a=1&auth=abcdefabcdef", "abcdefabcdef"),
+        ],
+    )
+    def test_gaias_own_credential_shapes_are_removed(self, line, leaked):
+        out = reader.redact(line)
+        assert leaked not in out and reader.REDACTED in out, out
+        assert leaked.encode() not in reader.redact_lines(line.encode())
+        assert reader.REDACTED == "[redacted]"
+
     def test_known_secrets_are_removed_wherever_they_appear(self):
         out = reader.redact(f"loaded with {SECRET} inline", [SECRET])
         assert SECRET not in out and reader.REDACTED in out

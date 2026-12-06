@@ -25,6 +25,7 @@ TOKEN_SHAPES: Tuple[str, ...] = (
     r"(?<![\w-])AIza[0-9A-Za-z_-]{20,}",  # Google API key
     r"(?<![\w-])xox[baprs]-[a-zA-Z0-9-]{10,}",  # Slack token
     r"(?<![\w-])glpat-[a-zA-Z0-9_-]{20,}",  # GitLab PAT
+    r"(?<![\w-])tvly-[a-zA-Z0-9_-]{20,}",  # Tavily API key
 )
 
 #: The userinfo of a URL (``https://user:token@host``): between ``://`` and
