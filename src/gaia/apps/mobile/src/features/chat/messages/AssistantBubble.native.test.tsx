@@ -9,6 +9,7 @@ import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { FileScopeContext } from '@/features/files/scopeContext';
 import { translator } from '@/i18n/useT';
+import * as Clipboard from 'expo-clipboard';
 
 import type { DocumentResponse, Message } from '@/api/client.types';
 import { ThemeProvider } from '@/ui';
@@ -155,5 +156,43 @@ describeNative('AssistantBubble spoken lead', () => {
     it('shows no lead for an answer with no spoken block', async () => {
         await show('Plain answer.');
         expect(screen.queryByTestId('spoken-lead')).toBeNull();
+    });
+});
+
+describeNative('AssistantBubble Copy on a stopped turn', () => {
+    const step = (id: number, type: 'commentary' | 'thinking', detail: string) => ({ id, type, label: type, detail, active: false, timestamp: id });
+    const shown = (message: Message) =>
+        render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={createFakeClient({}) as never}>
+                    <ThemeProvider>
+                        <SheetHost>
+                            <AssistantBubble message={message} />
+                        </SheetHost>
+                    </ThemeProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+    const copyLabel = () => translator('en')('msg.copy');
+
+    beforeEach(() => (Clipboard.setStringAsync as jest.Mock).mockClear());
+
+    it('copies the notes the turn wrote, not "Cancelled."', async () => {
+        const agentSteps = [step(1, 'commentary', 'I will check the folder.'), step(2, 'thinking', 'private'), step(3, 'commentary', 'Found two files.')];
+        const view = await shown({ ...reply('Cancelled.'), stopState: 'stopped', agentSteps });
+        fireEvent.press(await view.findByLabelText(copyLabel()));
+        await waitFor(() => expect(Clipboard.setStringAsync).toHaveBeenCalledWith('I will check the folder.\n\nFound two files.'));
+    });
+
+    it('offers no Copy when the stopped turn wrote nothing', async () => {
+        const view = await shown({ ...reply('Cancelled.'), stopState: 'stopped', agentSteps: [step(1, 'thinking', 'private')] });
+        await view.findByTestId('stopped-note');
+        expect(view.queryByLabelText(copyLabel())).toBeNull();
+    });
+
+    it('copies the partial answer of a stopped turn that has one', async () => {
+        const view = await shown({ ...reply('Half an answ'), stopState: 'stopped' });
+        fireEvent.press(await view.findByLabelText(copyLabel()));
+        await waitFor(() => expect(Clipboard.setStringAsync).toHaveBeenCalledWith('Half an answ'));
     });
 });
