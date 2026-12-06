@@ -7,9 +7,10 @@ import { Share, useWindowDimensions } from 'react-native';
 
 import type { MessageKey } from '@webui/i18n/registry';
 
-import { isProblem, useLogRead, type LogSource } from '@/data';
+import { isProblem, useLogRead, type LogSource, type LogState } from '@/data';
+import type { LogLineInfo } from '@/api/client.types';
 import { serverText, useT } from '@/i18n/useT';
-import { Chip, ErrorState, IconButton, LoadingState, Notice, Row, ScrollBox, Stack, Text } from '@/ui';
+import { Button, Chip, ErrorState, IconButton, LoadingState, Notice, Row, ScrollBox, Stack, Text } from '@/ui';
 import { Check, Copy, RotateCw, Share2 } from '@/ui/icons';
 
 const REASONS: Record<string, MessageKey> = {
@@ -41,6 +42,19 @@ export const SOURCE_HINTS: Record<LogSource, MessageKey> = {
 
 const LOG_BOX_HEIGHT = 420;
 
+/** The lines in blocks, one per page read back and one for the rest, so the view can hold the line being read while a page goes in above it. */
+function logBlocks(state: LogState, keep: (line: LogLineInfo) => boolean): { key: string; lines: LogLineInfo[] }[] {
+    const blocks: { key: string; lines: LogLineInfo[] }[] = [];
+    let at = 0;
+    state.pages.forEach((size, i) => {
+        const end = Math.min(at + size, state.lines.length);
+        blocks.push({ key: `page${state.pages.length - i}`, lines: state.lines.slice(at, end).filter(keep) });
+        at = end;
+    });
+    blocks.push({ key: 'rest', lines: state.lines.slice(at).filter(keep) });
+    return blocks.filter((block) => block.lines.length > 0);
+}
+
 /** One log, newest line at the bottom, followed live. The PC redacts the lines; they are shown as sent, in an LTR mono block, never translated. */
 export function LogView({ source, file, active, initialFollow = true, initialProblemsOnly = false }: {
     source: LogSource;
@@ -58,7 +72,9 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
     const log = useLogRead(source, file, { follow, active });
     const state = log.data;
     const read = state?.read;
-    const shown = problemsOnly ? (state?.lines ?? []).filter(isProblem) : (state?.lines ?? []);
+    const keep = (line: LogLineInfo) => !problemsOnly || isProblem(line);
+    const blocks = state ? logBlocks(state, keep) : [];
+    const shown = blocks.flatMap((block) => block.lines);
     const text = shown.map((line) => line.text).join('\n');
 
     const copy = () => {
@@ -87,7 +103,17 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
         : undefined;
     const chips = (
         <>
-            <Chip label={t('logs.follow')} role="checkbox" selected={follow} onPress={() => setFollow(!follow)} testID="log-follow" />
+            <Chip
+                label={t('logs.follow')}
+                role="checkbox"
+                selected={follow}
+                onPress={() => {
+                    setFollow(!follow);
+                    // Back on, it follows from the newest line, not from a page read back.
+                    if (!follow) void log.refresh();
+                }}
+                testID="log-follow"
+            />
             <Chip label={t('logs.problemsOnly')} role="checkbox" selected={problemsOnly} onPress={() => setProblemsOnly(!problemsOnly)} testID="log-problems-only" />
         </>
     );
@@ -129,20 +155,39 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
                 <Notice tone={notice.ok ? 'success' : 'danger'} message={notice.text} detail={notice.detail} testID="log-notice" />
             ) : null}
 
+            {log.earlierError ? (
+                <Notice tone="danger" message={t('mobileApp.logs.earlierFailed')} detail={serverText(log.earlierError)} testID="log-earlier-failed" />
+            ) : null}
+            {read?.available && state.moreBefore ? (
+                <Button
+                    label={t('mobileApp.logs.showEarlier')}
+                    variant="ghost"
+                    full
+                    busy={log.loadingEarlier}
+                    onPress={() => {
+                        setFollow(false);
+                        void log.loadEarlier();
+                    }}
+                    testID="log-show-earlier"
+                />
+            ) : null}
+
             {read?.available && shown.length === 0 ? (
                 <Text role="ui" tone="secondary" testID="log-empty">
                     {problemsOnly && (state.lines.length > 0) ? t('logs.noProblems') : t('logs.empty')}
                 </Text>
             ) : shown.length > 0 ? (
-                <ScrollBox maxHeight={LOG_BOX_HEIGHT} stickToEnd testID="log-lines">
-                    <Text role="caption" mono dir="ltr" align="ltr" selectable accessibilityLabel={t(SOURCE_LABELS[source])}>
-                        {shown.map((line, i) => (
-                            <Text key={i} mono tone={line.severity === 'error' ? 'danger' : line.severity === 'warning' ? 'warning' : undefined}>
-                                {line.text}
-                                {'\n'}
-                            </Text>
-                        ))}
-                    </Text>
+                <ScrollBox maxHeight={LOG_BOX_HEIGHT} stickToEnd anchorKey={state.pages.length} testID="log-lines">
+                    {blocks.map((block) => (
+                        <Text key={block.key} role="caption" mono dir="ltr" align="ltr" selectable accessibilityLabel={t(SOURCE_LABELS[source])}>
+                            {block.lines.map((line, i) => (
+                                <Text key={i} mono tone={line.severity === 'error' ? 'danger' : line.severity === 'warning' ? 'warning' : undefined}>
+                                    {line.text}
+                                    {'\n'}
+                                </Text>
+                            ))}
+                        </Text>
+                    ))}
                 </ScrollBox>
             ) : null}
             {(read?.dropped ?? 0) > 0 ? <Text role="caption" tone="muted">{t('logs.older')}</Text> : null}
