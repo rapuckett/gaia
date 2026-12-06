@@ -57,8 +57,17 @@ _SEVERITIES = {
 REDACTED = "[redacted]"
 
 _REDACTIONS = (
+    # A Digest header's fields run to the end of it; first, so its scheme is still there.
+    (re.compile(r"(?i)\b(digest\s+)(?=\w+=)[^\r\n]+"), r"\1" + REDACTED),
     (
-        re.compile(r"(?i)(authorization\s*[:=]\s*)(?:(?:bearer|basic)\s+)?[^\s,;\"']+"),
+        re.compile(
+            r"(?i)(authorization[\"']?\s*[:=]\s*[\"']?)"
+            r"(?:(?:bearer|basic|token|digest)\s+)?[^\s,;\"']+"
+        ),
+        r"\1" + REDACTED,
+    ),
+    (
+        re.compile(r"(?i)(\b(?:set-)?cookie[\"']?\s*[:=]\s*[\"']?)[^\r\n\"']+"),
         r"\1" + REDACTED,
     ),
     (re.compile(r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{6,}"), r"\1" + REDACTED),
@@ -74,8 +83,11 @@ _REDACTIONS = (
         ),
         r"\1" + REDACTED,
     ),
-    # A bare "token" only as key=value: llama.cpp prints "token: 1 '<eos>'" about vocabulary.
-    (re.compile(r"(?i)\b(token=)[^\s\"',}&]+"), r"\1" + REDACTED),
+    # "token" or "<name>_token" only as key=value: llama.cpp prints "token: 1 '<eos>'".
+    (
+        re.compile(r"(?i)((?<![\w-])(?:[a-z0-9]+_)*token=)[^\s\"',}&]+"),
+        r"\1" + REDACTED,
+    ),
     # An OAuth redirect's query, e.g. an access-log line for the sign-in callback.
     (
         re.compile(r"(?i)([?&](?:code|state|code_verifier|session_state)=)[^\s&\"'#]+"),
@@ -111,6 +123,8 @@ _SECRET_ENV_RE = re.compile(r"key|token|secret|pass(word|wd)?|credential", re.I)
 _TRIGGERS = (
     "authorization",
     "bearer",
+    "digest",
+    "cookie",
     "key",
     "secret",
     "passw",

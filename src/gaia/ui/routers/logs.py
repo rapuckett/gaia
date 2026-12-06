@@ -111,7 +111,9 @@ async def _read(
     hide = pc_folder_hider() if device else None
     try:
         if source == "model_server":
-            result = await read_lemonade_log(after=after, limit=limit, hide=hide)
+            result = await read_lemonade_log(
+                after=after, limit=limit, hide=hide, symlinks=not device
+            )
             return result.to_dict()
         found = find_file(source, file, symlinks=not device)
     except UnknownLogError as e:

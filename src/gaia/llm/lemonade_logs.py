@@ -37,6 +37,7 @@ from gaia.log_reader import (
     severity_of,
     stored_secrets,
 )
+from gaia.log_sources import stays_inside
 from gaia.logger import get_logger
 
 log = get_logger(__name__)
@@ -118,10 +119,19 @@ def _stream_lines(
         sev = entry.get("severity")
         if isinstance(sev, str):
             line.severity = severity_of(sev) or line.severity
-        if isinstance(entry.get("tag"), str):
-            line.tag = entry["tag"] or line.tag
+        if isinstance(entry.get("tag"), str) and entry["tag"]:
+            tag = redact(entry["tag"], secrets)
+            line.tag = hide(tag) if hide is not None else tag
         out.append((seq if isinstance(seq, int) else None, line))
     return out
+
+
+def _without_userinfo(url: str) -> str:
+    """*url* without a ``user:password@`` before its host."""
+    parsed = urlparse(url)
+    if "@" not in parsed.netloc:
+        return url
+    return parsed._replace(netloc=parsed.netloc.rsplit("@", 1)[1]).geturl()
 
 
 def _known_secrets(
@@ -135,6 +145,7 @@ def _known_secrets(
         secrets.append(state["api_key"])
     stored, failed = stored_secrets()
     secrets.extend(stored)
+    failed.extend(_ui_token(secrets))
     if failed:
         log.warning(
             "Log redaction: saved credentials unreadable: %s", ", ".join(failed)
@@ -142,6 +153,19 @@ def _known_secrets(
         if unreadable is not None:
             unreadable.extend(failed)
     return [s.strip() for s in secrets if s and s.strip()]
+
+
+def _ui_token(secrets: List[str]) -> List[str]:
+    """Add the Agent UI's token to *secrets*; name it when it can't be read."""
+    from gaia.ui import api_token
+
+    if not api_token.token_path().is_file():
+        return []
+    try:
+        secrets.append(api_token.read_token())
+    except api_token.UITokenError as e:
+        return [f"the Agent UI token ({type(e).__name__})"]
+    return []
 
 
 def known_secrets() -> tuple:
@@ -179,10 +203,13 @@ async def read_lemonade_log(
     after: Optional[str] = None,
     limit: int = DEFAULT_LINES,
     hide: Optional[Callable[[str], str]] = None,
+    symlinks: bool = True,
 ) -> LogRead:
     """The log of the Lemonade GAIA uses now, or why it can't be read.
 
     *hide*, when given, runs over every line's text (see :func:`parse_line`).
+    With *symlinks* False, a ``lemond.log`` that links out of its folder is
+    left unread, as :func:`gaia.log_sources.log_files` leaves such logs out.
 
     Raises:
         LemonadeChoiceError, GaiaConfigError: GAIA's Lemonade choice could not
@@ -203,6 +230,7 @@ async def read_lemonade_log(
     base_url = resolve_lemonade_base_url(info.get("base_url"))
     api_key = resolve_lemonade_api_key(None, base_url=base_url)
     secrets = _known_secrets(api_key)
+    shown_url = _without_userinfo(base_url)
 
     def answering() -> tuple:
         try:
@@ -215,23 +243,28 @@ async def read_lemonade_log(
 
     if info["mode"] == choice.MODE_GAIA:
         embedded = EmbeddedLemonade()
+        path = embedded.log_path
+        if not symlinks and (
+            path.is_symlink() or not stays_inside(path, embedded.root)
+        ):
+            return LogRead(owner="gaia", base_url=shown_url, reason="no_file")
         offset = int(after) if after and after.isdigit() else None
         result = await asyncio.to_thread(
             read_log_file,
-            embedded.log_path,
+            path,
             after=offset,
             limit=limit,
             secrets=secrets,
             hide=hide,
         )
-        result.owner, result.base_url = "gaia", base_url
+        result.owner, result.base_url = "gaia", shown_url
         if after is None:
             # Only on a fresh read: a live tail must not poll the server each time.
             result.server_answering = (await asyncio.to_thread(answering))[0]
         return result
 
     owner = server_owner(base_url, None)
-    result = LogRead(owner=owner, base_url=base_url)
+    result = LogRead(owner=owner, base_url=shown_url)
     ok, health, error = await asyncio.to_thread(answering)
     result.server_answering = ok
     if not ok:
@@ -242,7 +275,7 @@ async def read_lemonade_log(
     if not isinstance(ws_port, int) or isinstance(ws_port, bool) or ws_port <= 0:
         result.reason = "no_stream"
         result.detail = (
-            f"Lemonade {health.get('version') or ''} at {base_url} reports no "
+            f"Lemonade {health.get('version') or ''} at {shown_url} reports no "
             "log stream (websocket_port)."
         ).replace("  ", " ")
         return result
