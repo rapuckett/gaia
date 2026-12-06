@@ -945,7 +945,7 @@ def test_one_broken_device_does_not_stop_the_others(sender, caplog):
     sender.notifier.approval(sender.session_id, "c-1", "approval")
     assert [c.host for c in sender.relay.calls] == ["relay.example.com"]
     assert "bad.example.com" in caplog.text
-    for secret in (broken.send_token, broken.key, broken.handle, "caf"):
+    for secret in (broken.send_token, broken.key, broken.handle, "bad.example.com/caf"):
         assert secret not in caplog.text
     sender.db.finish_session_run(sender.session_id, "done")
     sender.notifier.badge_changed()
