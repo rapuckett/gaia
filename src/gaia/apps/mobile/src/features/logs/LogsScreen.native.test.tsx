@@ -88,4 +88,14 @@ describeNative('LogsScreen', () => {
         expect(selected()).toEqual(['service']);
     });
 
+    it('lets a screen reader read the lines: no label replaces them', async () => {
+        await render(<LogsScreen onBack={() => {}} initialSource="gaia" initialFollow={false} />, { wrapper: wrapFor('errors') });
+        const line = await screen.findByText(/free memory is low/);
+        type Host = { props: { accessibilityLabel?: string }; parent: Host | null };
+        let node: Host | null = line as unknown as Host;
+        while (node) {
+            expect(node.props.accessibilityLabel).toBeUndefined();
+            node = node.parent;
+        }
+    });
 });

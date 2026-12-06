@@ -179,7 +179,7 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
             ) : shown.length > 0 ? (
                 <ScrollBox maxHeight={LOG_BOX_HEIGHT} stickToEnd anchorKey={state.pages.length} testID="log-lines">
                     {blocks.map((block) => (
-                        <Text key={block.key} role="caption" mono dir="ltr" align="ltr" selectable accessibilityLabel={t(SOURCE_LABELS[source])}>
+                        <Text key={block.key} role="caption" mono dir="ltr" align="ltr" selectable>
                             {block.lines.map((line, i) => (
                                 <Text key={i} mono tone={line.severity === 'error' ? 'danger' : line.severity === 'warning' ? 'warning' : undefined}>
                                     {line.text}
