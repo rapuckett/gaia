@@ -25,6 +25,12 @@ TOKEN_SHAPES: Tuple[str, ...] = (
     r"(?<![\w-])AIza[0-9A-Za-z_-]{20,}",  # Google API key
     r"(?<![\w-])xox[baprs]-[a-zA-Z0-9-]{10,}",  # Slack token
     r"(?<![\w-])glpat-[a-zA-Z0-9_-]{20,}",  # GitLab PAT
+    r"(?<![\w-])tvly-[a-zA-Z0-9_-]{20,}",  # Tavily API key
+    r"(?<![\w-])gsk_[a-zA-Z0-9]{20,}",  # Groq API key
+    r"(?<![\w-])ya29\.[a-zA-Z0-9_-]{20,}",  # Google OAuth access token
+    r"(?<![\w/.-])1//[a-zA-Z0-9_-]{30,}",  # Google OAuth refresh token
+    r"(?<![\w-])GOCSPX-[a-zA-Z0-9_-]{10,}",  # Google OAuth client secret
+    r"(?<![\w.-])eyJ[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9_-]*",  # JWT
 )
 
 #: The userinfo of a URL (``https://user:token@host``): between ``://`` and
@@ -35,18 +41,26 @@ URL_USERINFO = r"(?<=://)[^/\s@?#]+(?=@)"
 #: A query parameter whose value is a credential: ``?access_token=…``.
 _SECRET_QUERY_NAME = (
     r"([?&](?:access_token|private_token|token|api_key|apikey|key|secret"
-    r"|password|passwd|auth|sig|signature)=)"
+    r"|password|passwd|auth|sig|signature|x-amz-signature|x-amz-security-token"
+    r"|x-goog-signature)=)"
 )
 _URL_SECRET_QUERY = re.compile(_SECRET_QUERY_NAME + r"[^&\s#\"'<>]+", re.IGNORECASE)
 
 _TOKENS = tuple(re.compile(p, re.IGNORECASE) for p in TOKEN_SHAPES)
 _USERINFO = re.compile(URL_USERINFO)
 
+#: A PEM private key: the whole block, or from its header to the end of the line.
+_PEM_PRIVATE_KEY = re.compile(
+    r"-----BEGIN[A-Z ]*PRIVATE KEY-----"
+    r"(?:[\s\S]*?-----END[A-Z ]*PRIVATE KEY-----|[^\r\n]*)"
+)
+
 
 def redact_credentials(text: str) -> str:
-    """*text* with URL userinfo, secret query values and known tokens masked."""
+    """*text* with URL credentials, known tokens and private keys masked."""
     if not text:
         return text
+    text = _PEM_PRIVATE_KEY.sub(REDACTED, text)
     text = _USERINFO.sub(REDACTED, text)
     text = _URL_SECRET_QUERY.sub(lambda m: m.group(1) + REDACTED, text)
     for pattern in _TOKENS:

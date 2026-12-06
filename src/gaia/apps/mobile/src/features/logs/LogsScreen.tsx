@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { useLogSources, type LogSource } from '@/data';
 import { formatSize } from '@webui/utils/format';
 import { serverText, useT } from '@/i18n/useT';
-import { Divider, Notice, Screen, Select, Stack, Text } from '@/ui';
+import { Divider, Notice, Screen, Select, Stack } from '@/ui';
 import { Archive, FileText } from '@/ui/icons';
 
 import { SettingsHeader } from '../settings/SettingsHeader';
@@ -53,7 +53,6 @@ export function LogsScreen({ onBack, active = true, initialSource = 'model_serve
                     initialFollow={initialFollow}
                     initialProblemsOnly={initialProblemsOnly}
                 />
-                <Text role="caption" tone="muted">{t('logs.privacy')}</Text>
                 <Divider />
                 <PcOnlyAction
                     label={t('logs.saveAll')}

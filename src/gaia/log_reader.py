@@ -15,7 +15,9 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+
+from gaia.credential_shapes import redact_credentials
 
 #: Most lines one read returns; older ones are dropped and counted.
 MAX_LINES = 5000
@@ -55,8 +57,17 @@ _SEVERITIES = {
 REDACTED = "[redacted]"
 
 _REDACTIONS = (
+    # A Digest header's fields run to the end of it; first, so its scheme is still there.
+    (re.compile(r"(?i)\b(digest\s+)(?=\w+=)[^\r\n]+"), r"\1" + REDACTED),
     (
-        re.compile(r"(?i)(authorization\s*[:=]\s*)(?:(?:bearer|basic)\s+)?[^\s,;\"']+"),
+        re.compile(
+            r"(?i)(authorization[\"']?\s*[:=]\s*[\"']?)"
+            r"(?:(?:bearer|basic|token|digest)\s+)?[^\s,;\"']+"
+        ),
+        r"\1" + REDACTED,
+    ),
+    (
+        re.compile(r"(?i)(\b(?:set-)?cookie[\"']?\s*[:=]\s*[\"']?)[^\r\n\"']+"),
         r"\1" + REDACTED,
     ),
     (re.compile(r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{6,}"), r"\1" + REDACTED),
@@ -72,8 +83,11 @@ _REDACTIONS = (
         ),
         r"\1" + REDACTED,
     ),
-    # A bare "token" only as key=value: llama.cpp prints "token: 1 '<eos>'" about vocabulary.
-    (re.compile(r"(?i)\b(token=)[^\s\"',}&]+"), r"\1" + REDACTED),
+    # "token" or "<name>_token" only as key=value: llama.cpp prints "token: 1 '<eos>'".
+    (
+        re.compile(r"(?i)((?<![\w-])(?:[a-z0-9]+_)*token=)[^\s\"',}&]+"),
+        r"\1" + REDACTED,
+    ),
     # An OAuth redirect's query, e.g. an access-log line for the sign-in callback.
     (
         re.compile(r"(?i)([?&](?:code|state|code_verifier|session_state)=)[^\s&\"'#]+"),
@@ -87,6 +101,20 @@ _REDACTIONS = (
     (re.compile(r"\bfw_[A-Za-z0-9]{16,}\b"), REDACTED),
     # A paired device's token (gaia.ui.devices.DEVICE_TOKEN_PREFIX).
     (re.compile(r"\bgaiad_[A-Za-z0-9_-]{20,}"), REDACTED),
+    # X-Gaia-Token and any other X-...-Token header.
+    (
+        re.compile(r"(?i)(\bx-(?:[a-z0-9]+-)*token[\"']?\s*[:=]\s*[\"']?)[^\s,;\"']+"),
+        r"\1" + REDACTED,
+    ),
+    # The Agent UI's one-time sign-in link (gaia.ui.api_token).
+    (re.compile(r"(?i)([?&]launch=)[^\s&\"'#]+"), r"\1" + REDACTED),
+    # A pairing link, and the invitation and PIN of a pairing offer.
+    (re.compile(r"(?i)(://pair[/?]|\bgaiapair://)[^\s\"'<>]+"), r"\1" + REDACTED),
+    (
+        re.compile(r"(?i)([\"']?\binvite(?:ation)?[\"']?\s*[:=]\s*[\"']?)[\w-]{16,}"),
+        r"\1" + REDACTED,
+    ),
+    (re.compile(r"(?i)([\"']pin[\"']\s*:\s*[\"']?)\d{4,8}"), r"\1" + REDACTED),
 )
 
 #: Tokens with no fixed prefix to look for first, so every line is checked.
@@ -109,6 +137,8 @@ _SECRET_ENV_RE = re.compile(r"key|token|secret|pass(word|wd)?|credential", re.I)
 _TRIGGERS = (
     "authorization",
     "bearer",
+    "digest",
+    "cookie",
     "key",
     "secret",
     "passw",
@@ -125,6 +155,29 @@ _TRIGGERS = (
     "?state",
     "&state",
     "--token",
+    # redact_credentials: URL userinfo, secret query values and provider tokens.
+    "@",
+    "sig",
+    "auth=",
+    "aiza",
+    "akia",
+    "github_pat_",
+    "glpat-",
+    "tvly-",
+    "gsk_",
+    "ya29.",
+    "1//",
+    "gocspx-",
+    "eyj",
+    "private key",
+    # Log-only shapes above: X-...-Token headers, sign-in and pairing links.
+    "-token",
+    "launch=",
+    "://pair",
+    "gaiapair",
+    "invit",
+    'pin"',
+    "pin'",
     *(
         f"{kind}{sep}token"
         for kind in ("access", "auth", "refresh", "id", "api", "hf")
@@ -145,7 +198,7 @@ def redact(text: str, secrets: Iterable[str] = ()) -> str:
         return text
     for pattern, repl in _REDACTIONS:
         text = pattern.sub(repl, text)
-    return text
+    return redact_credentials(text)
 
 
 def redact_lines(data: bytes, secrets: Iterable[str] = ()) -> bytes:
@@ -392,12 +445,19 @@ def severity_of(word: str) -> Optional[str]:
     return _SEVERITIES.get(word.lower())
 
 
-def parse_line(raw: str, secrets: Iterable[str] = ()) -> LogLine:
+def parse_line(
+    raw: str,
+    secrets: Iterable[str] = (),
+    hide: Optional[Callable[[str], str]] = None,
+) -> LogLine:
     """One line, redacted, with its level and Lemonade tag when it names them.
 
-    A line naming no level (a traceback, a wrapped message) has none.
+    A line naming no level (a traceback, a wrapped message) has none. *hide*,
+    when given, also runs over the whole line, before it is cut to length.
     """
     text = redact(_ANSI_RE.sub("", raw.rstrip("\r\n")), secrets)
+    if hide is not None:
+        text = hide(text)
     if len(text) > MAX_LINE_CHARS:
         text = (
             text[:MAX_LINE_CHARS] + f" … [{len(text) - MAX_LINE_CHARS} more characters]"
@@ -432,6 +492,7 @@ def read_log_file(
     after: Optional[int] = None,
     limit: int = DEFAULT_LINES,
     secrets: Iterable[str] = (),
+    hide: Optional[Callable[[str], str]] = None,
 ) -> LogRead:
     """The lines of *path* after byte offset *after*, or its last *limit* lines.
 
@@ -470,7 +531,7 @@ def read_log_file(
     raw_lines, result.dropped = keep_last(
         [raw for raw in text.splitlines() if raw.strip()], limit
     )
-    result.lines = [parse_line(raw, secrets) for raw in raw_lines]
+    result.lines = [parse_line(raw, secrets, hide) for raw in raw_lines]
     result.cursor = str(start + end)
     result.available = True
     return result

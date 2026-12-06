@@ -3215,3 +3215,53 @@ def test_a_device_removing_a_skill_is_recorded_and_mobile_access_is_refused(
     assert resp.status_code == 200 and resp.json() == {"removed": "notes"}
     assert removed == ["notes", "notes"]
     assert _newest_changes(app, device, 1) == [("skillRemoved", {"name": "notes"})]
+
+
+def test_a_device_never_sees_pc_paths_inside_log_lines(setup, tmp_path, monkeypatch):
+    """Paths and the user name in a line's text are hidden from a device, not the PC."""
+    from pathlib import Path
+
+    from gaia.llm import lemonade_logs
+
+    app, clients, _ = setup
+    head = "[2026-11-18 10:00:00,000] | ERROR | gaia | a.py:1 | "
+    paths = [
+        "/Users/alice/Documents/tax-2025.pdf",
+        "C:\\Users\\alice\\Documents\\tax-2025.pdf",
+        "c:\\\\users\\\\alice\\\\AppData\\\\gaia.json",
+        "/home/alice/.gaia/config.json",
+        f"{Path.home()}/notes.txt",
+    ]
+    log = tmp_path / "gaia.log"
+    log.write_text("".join(f"{head}opened {p}\n" for p in paths), encoding="utf-8")
+    monkeypatch.setenv("GAIA_LOG_FILE", str(log))
+    monkeypatch.setattr(lemonade_logs, "known_secrets", lambda: ((), None))
+
+    device = clients["device"].get("/api/logs/gaia", headers=UI)
+    assert device.status_code == 200, device.text
+    texts = [line["text"] for line in device.json()["lines"]]
+    assert len(texts) == len(paths)
+    for text in texts:
+        assert "alice" not in text and str(Path.home()) not in text, text
+        names = ("tax-2025.pdf", "gaia.json", "config.json", "notes.txt")
+        assert any(name in text for name in names), text
+    pc = clients["pc"].get("/api/logs/gaia", headers=UI).json()
+    assert [line["text"] for line in pc["lines"]] == [
+        f"{head}opened {p}" for p in paths
+    ]
+
+
+def test_a_revoked_device_cannot_read_logs(setup):
+    app, clients, _ = setup
+    access = app.state.devices
+    invite, _ = access.pairing.open()
+    phone = access.redeem(invite, "Old phone", "ios", "192.168.1.22")
+    access.allow(phone["device_id"])
+    listener = ListenerScopeMiddleware(DeviceGate(app, access, allow_loopback=True))
+    client = TestClient(
+        listener, client=PC, headers={"Authorization": f"Bearer {phone['token']}"}
+    )
+    assert client.get("/api/logs/gaia", headers=UI).status_code == 200
+    access.revoke(phone["device_id"])
+    for path in ("/api/logs", "/api/logs/gaia"):
+        assert client.get(path, headers=UI).status_code == 401, path
