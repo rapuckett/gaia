@@ -1,13 +1,14 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-export type ChipId = 'spend' | 'research' | 'folder' | 'private' | 'internet' | 'permission' | 'model' | 'meter' | 'agent';
+export type ChipId = 'spend' | 'research' | 'folder' | 'private' | 'internet' | 'internetOff' | 'permission' | 'model' | 'meter' | 'agent';
 /** What the row can take back for room: a chip's label, or the place after the model's name ("Gemma 4 E4B · Local"). */
 /** `spendToday` is the spend chip without its "· today" part; `spendChat` measures it that way. */
-export type RoomId = ChipId | 'place' | 'meterWord' | 'spendToday' | 'spendChat';
+export type RoomId = ChipId | 'place' | 'meterWord' | 'spendToday' | 'spendChat' | 'internetOffShort';
 
+/** `internetOff` (the Internet chip while off) never loses its words: every other chip gives way first, and only then does it shorten "Internet: Off" to "Off" (`internetOffShort`, last). */
 /** Chips give up their label in the desktop's order: Research's label first (its icon and tooltip still say what it is), then the meter's bar (and the spend with it), then the folder's name, then the agent's, then Private and Permission, then the model's place, which the desktop's chip cuts first from its text, then the meter's "Context" word (all its text, when there is no reading yet). The model's name never goes: it is cut only when everything else already has. */
-export const COLLAPSE_ORDER: readonly RoomId[] = ['spendToday', 'spend', 'research', 'internet', 'meter', 'folder', 'agent', 'private', 'permission', 'place', 'meterWord'];
+export const COLLAPSE_ORDER: readonly RoomId[] = ['spendToday', 'spend', 'research', 'internet', 'meter', 'folder', 'agent', 'private', 'permission', 'place', 'meterWord', 'internetOffShort'];
 
 export const CHIP_GAP = 8;
 /** A collapsed chip is its icon in a box this wide; its touch target reaches 44 through hit slop, so two of them `CHIP_GAP` apart don't overlap. */
@@ -24,12 +25,13 @@ export function collapsedChips(full: Partial<Record<RoomId, number>>, available:
         const w = full[id];
         return w === undefined || w <= 0 ? undefined : w;
     };
-    const present = (['spend', 'research', 'internet', 'folder', 'agent', 'private', 'permission', 'model', 'meter'] as const).filter((id) => width(id) !== undefined);
+    const present = (['spend', 'research', 'internet', 'internetOff', 'folder', 'agent', 'private', 'permission', 'model', 'meter'] as const).filter((id) => width(id) !== undefined);
     const collapsed: RoomId[] = [];
     const placed = () => width('place') !== undefined && !collapsed.includes('place');
     const total = () =>
         present.reduce((sum, id) => {
             if (id === 'spend') return collapsed.includes('spend') ? sum : sum + ((collapsed.includes('spendToday') ? width('spendChat') : undefined) ?? width('spend') ?? 0);
+            if (id === 'internetOff') return sum + ((collapsed.includes('internetOffShort') ? width('internetOffShort') : undefined) ?? width(id) ?? 0);
             if (id === 'model') return sum + ((placed() ? width('place') : width('model')) ?? 0);
             if (!collapsed.includes(id)) return sum + (width(id) ?? 0);
             if (id === 'meter') return sum + (collapsed.includes('meterWord') ? (width('meterWord') ?? 0) : Math.max(0, (width(id) ?? 0) - METER_BAR_WIDTH));
@@ -38,7 +40,7 @@ export function collapsedChips(full: Partial<Record<RoomId, number>>, available:
         CHIP_GAP * Math.max(0, present.length - 1 - (collapsed.includes('spend') ? 1 : 0));
     for (const id of COLLAPSE_ORDER) {
         if (total() <= available) break;
-        const applies = id === 'place' ? placed() : id === 'meterWord' ? present.includes('meter') : id === 'spendToday' ? present.includes('spend') && width('spendChat') !== undefined : (present as readonly RoomId[]).includes(id);
+        const applies = id === 'place' ? placed() : id === 'meterWord' ? present.includes('meter') : id === 'internetOffShort' ? present.includes('internetOff') && width('internetOffShort') !== undefined : id === 'spendToday' ? present.includes('spend') && width('spendChat') !== undefined : (present as readonly RoomId[]).includes(id);
         if (applies) collapsed.push(id);
     }
     // The cost is first to give way, but takes back whatever room the later steps freed.

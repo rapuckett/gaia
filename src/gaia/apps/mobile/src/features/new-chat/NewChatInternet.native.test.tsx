@@ -65,6 +65,7 @@ describeNative('new chat internet chip', () => {
         expect(chip.props.accessibilityLabel).toBe('Internet for this chat: On');
         await fireEvent.press(chip);
         expect(screen.getByTestId('internet-chip').props.accessibilityLabel).toBe('Internet for this chat: Off');
+        expect(screen.getAllByText(/Internet: Off/).length).toBeGreaterThan(0);
     });
 
     it('turned off, switches the chat offline before the first message is sent', async () => {

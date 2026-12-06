@@ -6,7 +6,7 @@ import { Globe } from '@/ui/icons';
 
 import { ControlChip } from './ControlChip';
 
-/** New-chat internet switch, so a task can stay offline from its first turn. It always names its state; off is the highlighted one. */
+/** New-chat internet switch, so a task can stay offline from its first turn. On is a plain globe that collapses with the row; off keeps its "Internet: Off" label and fill. */
 export function InternetChip({ on, onChange, disabled }: { on: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
     const t = useT();
     const state = t.compose((say) => `${say('env.internet')}: ${say(on ? 'env.on' : 'env.off')}`);
@@ -14,7 +14,8 @@ export function InternetChip({ on, onChange, disabled }: { on: boolean; onChange
         <ControlChip
             label={state}
             icon={Globe}
-            chip="internet"
+            shortLabel={on ? undefined : t.bare('env.off')}
+            chip={on ? 'internet' : 'internetOff'}
             active={!on}
             disabled={disabled}
             onPress={() => onChange(!on)}
