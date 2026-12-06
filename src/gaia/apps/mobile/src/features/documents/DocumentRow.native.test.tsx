@@ -164,3 +164,20 @@ describeNative('DocumentRow with the PC stand-in failure', () => {
         expect(screen.queryByText('the file is damaged')).toBeNull();
     });
 });
+
+describeNative('DocumentRow badge accessibility', () => {
+    const row = (document: Doc) =>
+        render(<DocumentRow document={document} now={Date.now()} retrying={false} onCancel={jest.fn()} onRetry={jest.fn()} onRemove={jest.fn()} />, { wrapper: wrap });
+
+    it("exposes a damaged file's Can't be read badge to a screen reader, saying the hint", async () => {
+        const hint = translator('en')('docs.failureHint.corrupted');
+        await row({ ...failed(INDEX_FAILURE_AWAY), error_kind: 'corrupted' } as unknown as Doc);
+        const badge = screen.getByLabelText(`Can't be read: ${hint}`, { includeHiddenElements: false });
+        expect(badge.props.accessible).toBe(true);
+    });
+
+    it("exposes a plain failed row's badge", async () => {
+        await row(failed(INDEX_FAILURE_AWAY));
+        expect(screen.getByLabelText(/^Failed: /, { includeHiddenElements: false }).props.accessible).toBe(true);
+    });
+});
