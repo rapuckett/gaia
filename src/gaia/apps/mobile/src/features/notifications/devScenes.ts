@@ -57,7 +57,7 @@ const finishedNote = (t: Translate): GaiaNotification => note({ id: 'n-finished'
 /** AppPolls builds this title with `t('schedules.failed')`; see finishedNote. */
 const failedNote = (t: Translate): GaiaNotification => note({ id: 'n-failed', type: 'error', title: t('schedules.failed', { name: 'Weekly backup' }), message: 'The backup folder D:\\Backups is not reachable.', sessionId: 's-backup', priority: 'high', timestamp: ago(52 * MIN) });
 const ASK = note({
-    id: 'confirm-1', type: 'permission_request', title: 'Run a command?', message: 'GAIA needs your OK to run a command.', tool: 'run_shell_command', toolLabel: 'run a command',
+    id: 'confirm-1', type: 'permission_request', title: 'Run a command?', message: 'GAIA needs your OK to run a command.', tool: 'run_shell_command', toolLabel: 'running command',
     toolArgs: { command: 'git status' }, sessionId: 's-chat', confirmId: 'confirm-1', priority: 'high', timestamp: ago(MIN),
 });
 const POLICY = note({
