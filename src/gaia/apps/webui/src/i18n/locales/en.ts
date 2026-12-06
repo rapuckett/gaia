@@ -5463,6 +5463,8 @@ export const enMessages = {
     'mobileApp.logs.copyFailed': "Couldn't copy the log.",
     'mobileApp.logs.share': "Share",
     'mobileApp.logs.shareFailed': "Couldn't open the share sheet.",
+    'mobileApp.logs.showEarlier': "Show earlier lines",
+    'mobileApp.logs.earlierFailed': "Couldn't load earlier lines. The lines shown are unchanged.",
     'mobileApp.logs.readFailed': "Couldn't read the log.",
     'mobileApp.logs.updateFailed': "Couldn't read the newest lines, so these are the ones read before.",
     'mobileApp.logs.filesFailed': "Couldn't list this log's files.",

@@ -405,8 +405,8 @@ export interface FakeClientData {
     undoConflict?: GaiaApiError;
     /** What getLogSources answers; an Error is thrown. */
     logSources?: LogSourcesResponse | Error;
-    /** What readLog answers, by source: a read, an Error to throw, or a function of the read's `after` and `file`. */
-    logReads?: Record<string, LogReadResponse | Error | ((params: { file?: string | null; after?: string | null }) => LogReadResponse)>;
+    /** What readLog answers, by source: a read, an Error to throw, or a function of the read's `after`, `before`, `limit` and `file`. */
+    logReads?: Record<string, LogReadResponse | Error | ((params: { file?: string | null; after?: string | null; before?: string | null; limit?: number }) => LogReadResponse)>;
     /** What getUndoSettings answers; updateUndoSettings changes it. */
     undoSettings?: UndoSettings;
     /** What listAutomations answers; an Error is thrown. Pause, resume and remove change it. */

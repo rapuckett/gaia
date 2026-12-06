@@ -426,6 +426,76 @@ class TestReadLogFile:
         )
         assert r.reset and SECRET[1:] not in r.lines[0].text
 
+    def test_paging_back_walks_the_whole_file_across_window_edges(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(reader, "MAX_READ_BYTES", 500)
+        path = tmp_path / "lemond.log"
+        path.write_text(_lines(60), encoding="utf-8")
+        page = reader.read_log_file(path, limit=5)
+        assert page.more_before and page.cursor
+        seen = [line.text for line in page.lines]
+        steps = 0
+        while page.more_before:
+            page = reader.read_log_file(path, before=int(page.start_cursor), limit=5)
+            seen = [line.text for line in page.lines] + seen
+            steps += 1
+            assert steps < 60
+        assert [t.split()[-1] for t in seen] == [str(i) for i in range(60)]
+        assert page.start_cursor == "0"
+
+    def test_a_back_page_starts_at_the_first_line_it_returns(self, tmp_path):
+        path = tmp_path / "lemond.log"
+        path.write_text(_lines(10), encoding="utf-8")
+        tail = reader.read_log_file(path, limit=4)
+        assert tail.more_before and tail.dropped == 6
+        data = path.read_bytes()
+        assert data[int(tail.start_cursor) :].decode().startswith(tail.lines[0].text)
+        back = reader.read_log_file(path, before=int(tail.start_cursor), limit=3)
+        assert [l.text.split()[-1] for l in back.lines] == ["3", "4", "5"]
+        assert back.more_before and back.cursor is None
+
+    def test_the_start_of_the_file_has_nothing_before_it(self, tmp_path):
+        path = tmp_path / "lemond.log"
+        path.write_text(_lines(3), encoding="utf-8")
+        whole = reader.read_log_file(path)
+        assert whole.start_cursor == "0" and not whole.more_before
+        back = reader.read_log_file(path, before=int(whole.start_cursor))
+        assert back.available and back.lines == [] and not back.more_before
+
+    def test_a_back_window_drops_its_partial_first_line(self, tmp_path, monkeypatch):
+        path = tmp_path / "lemond.log"
+        path.write_text(_lines(20), encoding="utf-8")
+        size = path.stat().st_size
+        monkeypatch.setattr(reader, "MAX_READ_BYTES", 130)
+        back = reader.read_log_file(path, before=size)
+        assert back.more_before
+        for line in back.lines:
+            assert line.text.startswith("2026-11-04 10:00:")
+            assert line.text.split()[-2] == "line"
+        first = int(back.start_cursor)
+        assert path.read_bytes()[first - 1 : first] == b"\n"
+
+    def test_a_back_page_redacts_and_hides(self, tmp_path):
+        path = tmp_path / "gaia.log"
+        path.write_text(
+            f"2026-11-04 10:00:00.000 [Info] (main) key {SECRET} in /Users/alice/a.txt\n"
+            + _lines(3),
+            encoding="utf-8",
+        )
+        from gaia.ui.security import pc_folder_hider
+
+        back = reader.read_log_file(
+            path,
+            before=path.stat().st_size,
+            limit=10,
+            secrets=[SECRET],
+            hide=pc_folder_hider(bracket=True),
+        )
+        first = back.lines[0].text
+        assert SECRET not in first and "alice" not in first
+        assert "[a home folder]" in first
+
     def test_redacts_known_secrets(self, tmp_path):
         path = tmp_path / "lemond.log"
         path.write_text(f"2026-11-04 10:00:00.000 [Info] (main) key {SECRET}\n")
@@ -674,6 +744,11 @@ class TestUsersLemonade:
         [(_, line)] = logs._stream_lines([entry], ["user-key-abcdef"])
         assert line.tag == reader.REDACTED
 
+    def test_the_stream_cannot_page_back(self, monkeypatch):
+        _health(monkeypatch, answer={"status": "ok", "websocket_port": _free_port()})
+        r = asyncio.run(logs.read_lemonade_log(before="5"))
+        assert r.available and r.lines == [] and not r.more_before
+
     def test_not_answering(self, monkeypatch):
         _health(monkeypatch, error="connection refused")
         r = asyncio.run(logs.read_lemonade_log())
@@ -757,6 +832,27 @@ class TestRouter:
             }
         ]
         assert body["cursor"]
+
+    def test_before_and_after_together_are_refused(self, client, tmp_path):
+        _lemond_log(tmp_path, _lines(2))
+        r = client.get("/api/logs/model_server?after=1&before=1", headers=self.H)
+        assert r.status_code == 422
+
+    def test_paging_back_through_the_model_servers_file(
+        self, client, tmp_path, monkeypatch
+    ):
+        _lemond_log(tmp_path, _lines(10))
+        _health(monkeypatch, answer={"status": "ok"})
+        first = client.get(
+            "/api/logs/model_server", params={"limit": 4}, headers=self.H
+        ).json()
+        assert first["more_before"] and first["start_cursor"]
+        back = client.get(
+            "/api/logs/model_server",
+            params={"before": first["start_cursor"], "limit": 4},
+            headers=self.H,
+        ).json()
+        assert [x["text"].split()[-1] for x in back["lines"]] == ["2", "3", "4", "5"]
 
     def test_a_device_sees_no_pc_paths_in_the_model_servers_lines(
         self, client, tmp_path, monkeypatch
