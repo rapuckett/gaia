@@ -6,12 +6,14 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type { ReactNode } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { REMOVE_UNDO_MS } from '@webui/utils/documentLibrary.core';
+import { INDEX_FAILURE_AWAY } from '@webui/utils/documentFailure';
+import { failureHint, REMOVE_UNDO_MS } from '@webui/utils/documentLibrary.core';
 
 import type { DocumentListResponse, IndexFolderResponse } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaApiError, GaiaError, GaiaNetworkError } from '@/api/errors';
 import { GaiaClientProvider } from '@/data';
+import { translator } from '@/i18n/useT';
 import { pickDocuments, pickPhotos } from '@/platform/pickers';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
@@ -236,6 +238,33 @@ describe('DocumentsScreen', () => {
             await typePath('/Users/me/Contracts');
             expect(await screen.findByText('scan.pdf: the file is damaged')).toBeTruthy();
             expect(screen.getByText(/1 file couldn't be added\. Subfolders aren't included\.$/)).toBeTruthy();
+        });
+
+        it("drops the PC's stand-in sentence from a folder's failure line when the notice already names the cause", async () => {
+            const pcFolders = {
+                '/Users/me/Contracts': {
+                    indexed: 0, failed: 1, skipped: 0, skipped_images: 0, documents: [] as IndexFolderResponse['documents'],
+                    errors: [`scan.pdf: ${INDEX_FAILURE_AWAY}`], failures: [{ file: 'scan.pdf', kind: 'corrupted' }],
+                },
+            };
+            await mount(createFakeClient({ sessions: [chat], pcFolders }), 'c1');
+            await typePath('/Users/me/Contracts');
+            expect(await screen.findByText(/1 file couldn't be added/)).toBeTruthy();
+            expect(screen.queryByText(/server logs/)).toBeNull();
+            expect(screen.queryByText(failureHint(translator('en'), 'corrupted')!)).toBeNull();
+        });
+
+        it("leaves a folder's failure detail empty for the stand-in sentence with an unmapped or no kind", async () => {
+            const pcFolders = {
+                '/Users/me/Contracts': {
+                    indexed: 0, failed: 1, skipped: 0, skipped_images: 0, documents: [] as IndexFolderResponse['documents'],
+                    errors: [`scan.pdf: ${INDEX_FAILURE_AWAY}`],
+                },
+            };
+            await mount(createFakeClient({ sessions: [chat], pcFolders }), 'c1');
+            await typePath('/Users/me/Contracts');
+            expect(await screen.findByText(/1 file couldn't be added/)).toBeTruthy();
+            expect(screen.queryByText(/server logs/)).toBeNull();
         });
 
         it('has no path box without an open chat, whose folders the PC would read from', async () => {

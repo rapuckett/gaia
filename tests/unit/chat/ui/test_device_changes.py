@@ -339,7 +339,7 @@ def test_undo_limits_from_a_device_are_audited_listed_and_hide_the_folder(
     assert clients["pc"].get("/api/settings/undo").json()["path"] == folder
     for resp in (phone_put, clients["phone"].get("/api/settings/undo")):
         assert resp.status_code == 200
-        assert resp.json()["path"] == "GAIA's folder/snapshots".replace("/", os.sep)
+        assert resp.json()["path"] == "[GAIA's folder]/snapshots".replace("/", os.sep)
     assert lines == [
         f"APPROVAL | undo history limits set to 1 days and 10 MB | by device:{phone}"
     ]
