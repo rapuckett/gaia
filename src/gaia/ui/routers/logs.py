@@ -78,15 +78,19 @@ async def read_log(
     source: str,
     file: Optional[str] = Query(None, max_length=200),
     after: Optional[str] = Query(None, max_length=32),
+    before: Optional[str] = Query(None, max_length=32),
     limit: int = Query(1000, ge=1, le=5000),
 ) -> Dict[str, Any]:
-    """A log's last lines, or only those after *after* (a cursor it returned).
+    """A log's last lines, those after *after*, or the page before *before*.
 
+    Both cursors are ones a read returned; sending both is a **422**.
     *source* and *file* are names GAIA lists; a path is a **404**.
     """
+    if after and before:
+        raise HTTPException(status_code=422, detail="Send after or before, not both.")
     device = allowed_device(request) is not None
     try:
-        result = await _read(source, file, after, limit, device=device)
+        result = await _read(source, file, after, before, limit, device=device)
     except HTTPException as e:
         if device and e.status_code == 409:
             e.detail = hide_pc_folders(str(e.detail))
@@ -98,6 +102,7 @@ async def _read(
     source: str,
     file: Optional[str],
     after: Optional[str],
+    before: Optional[str],
     limit: int,
     *,
     device: bool,
@@ -108,11 +113,11 @@ async def _read(
     from gaia.log_reader import LogRead, read_log_file
     from gaia.log_sources import UnknownLogError, find_file
 
-    hide = pc_folder_hider(bracket=True) if device else None
+    hide = pc_folder_hider() if device else None
     try:
         if source == "model_server":
             result = await read_lemonade_log(
-                after=after, limit=limit, hide=hide, symlinks=not device
+                after=after, before=before, limit=limit, hide=hide, symlinks=not device
             )
             return result.to_dict()
         found = find_file(source, file, symlinks=not device)
@@ -124,10 +129,12 @@ async def _read(
         return LogRead(reason="no_file").to_dict()
     secrets, note = await asyncio.to_thread(known_secrets)
     offset = int(after) if after and after.isdigit() else None
+    back = int(before) if before and before.isdigit() else None
     result = await asyncio.to_thread(
         read_log_file,
         found.path,
         after=offset,
+        before=back,
         limit=limit,
         secrets=secrets,
         hide=hide,

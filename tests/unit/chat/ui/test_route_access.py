@@ -1142,6 +1142,42 @@ def test_an_allowed_device_reads_a_log_redacted_by_file_name(
     )
 
 
+def test_an_allowed_device_paging_back_still_gets_redacted_hidden_lines(
+    setup, tmp_path, monkeypatch
+):
+    from gaia.llm import lemonade_logs
+
+    app, clients, _ = setup
+    saved = "saved-" + "q" * 24
+    log = tmp_path / "gaia.log"
+    old = (
+        f"[2026-11-18 09:00:00,000] | INFO | gaia | a.py:1 | used {saved} "
+        "in /Users/alice/Documents/q4.txt\n"
+    )
+    new = "".join(
+        f"[2026-11-18 10:00:{i:02d},000] | INFO | gaia | a.py:1 | line {i}\n"
+        for i in range(3)
+    )
+    log.write_text(old + new, encoding="utf-8")
+    monkeypatch.setenv("GAIA_LOG_FILE", str(log))
+    monkeypatch.setattr(lemonade_logs, "known_secrets", lambda: ((saved,), None))
+
+    tail = clients["device"].get("/api/logs/gaia", params={"limit": 3}, headers=UI)
+    assert tail.status_code == 200 and tail.json()["more_before"] is True
+    back = (
+        clients["device"]
+        .get(
+            "/api/logs/gaia", params={"before": tail.json()["start_cursor"]}, headers=UI
+        )
+        .json()
+    )
+    text = " ".join(line["text"] for line in back["lines"])
+    assert "[redacted]" in text and saved not in text
+    assert "alice" not in text and "[a home folder]" in text
+    assert str(tmp_path) not in text + back["log_path"]
+    assert back["more_before"] is False
+
+
 @pytest.mark.parametrize(
     "path",
     [

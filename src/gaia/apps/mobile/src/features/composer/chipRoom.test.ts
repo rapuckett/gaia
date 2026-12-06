@@ -53,6 +53,19 @@ describe('collapsedChips', () => {
         expect(collapsedChips(FULL, 0)).toEqual([]);
     });
 
+    it('keeps the Internet chip spelled out while off, and drops its label like Research while on', () => {
+        const row = { research: 70, internet: 110, permission: 70, private: 100, model: 132 };
+        expect(collapsedChips(row, 400)).toEqual(['research', 'internet', 'private']);
+        const off = { research: 70, internetOff: 110, permission: 70, private: 100, model: 132 };
+        expect(collapsedChips(off, 400)).not.toContain('internetOff');
+    });
+
+    it('shortens the off Internet chip to "Off" only after every other chip has given way', () => {
+        const off = { research: 70, internetOff: 110, internetOffShort: 50, permission: 70, private: 100, model: 132 };
+        expect(collapsedChips(off, 400)).toEqual(['research', 'private', 'permission']);
+        expect(collapsedChips(off, 370)).toEqual(['research', 'private', 'permission', 'internetOffShort']);
+    });
+
     it('gives up the agent chip right after the folder', () => {
         const all = { ...FULL, meter: 80, agent: 120 };
         expect(collapsedChips(all, 660)).toEqual(['meter']);

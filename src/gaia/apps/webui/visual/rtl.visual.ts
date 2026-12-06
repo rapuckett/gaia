@@ -802,7 +802,9 @@ for (const locale of ['en', 'ar']) {
         const word = page.locator('.new-chat .composer-mirror .skill-word');
         await expect(word).toHaveText('/pdf');
         expect(await mirrorDrift(page)).toEqual([]);
-        expect(await box.evaluate((el) => getComputedStyle(el).color)).toBe('rgba(0, 0, 0, 0)');
+        // Polled: under a loaded run the box can still be a render behind the copy.
+        await expect(box).toHaveClass(/\bhas-skill-word\b/);
+        await expect(box).toHaveCSS('color', 'rgba(0, 0, 0, 0)');
         const [wordColor, textColor] = await word.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el.parentElement!).color]);
         expect(wordColor, 'the skill word looks like the rest of the text').not.toBe(textColor);
         const [wordBox, fieldBox] = [(await word.boundingBox())!, (await page.locator('.new-chat .composer-field').boundingBox())!];
