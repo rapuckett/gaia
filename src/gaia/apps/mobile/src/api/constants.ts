@@ -223,10 +223,12 @@ export const ENDPOINTS = {
     onboardingStart: '/api/onboarding/start',
 } as const;
 
-export function logReadPath(source: string, params: { file?: string | null; after?: string | null } = {}): string {
+export function logReadPath(source: string, params: { file?: string | null; after?: string | null; before?: string | null; limit?: number } = {}): string {
     const query = new URLSearchParams();
     if (params.file) query.set('file', params.file);
     if (params.after) query.set('after', params.after);
+    if (params.before) query.set('before', params.before);
+    if (params.limit) query.set('limit', String(params.limit));
     const qs = query.toString();
     return ENDPOINTS.logRead.replace('{source}', encodeURIComponent(source)) + (qs ? `?${qs}` : '');
 }
@@ -677,6 +679,8 @@ export function documentIndexFolderPath(sessionId: string): string {
 
 /** How often the log viewer asks the PC for new lines while Follow is on. */
 export const LOG_FOLLOW_MS = 2_000;
+/** Lines one fresh read or one "Show earlier lines" press asks the PC for. */
+export const LOG_PAGE_LINES = 500;
 /** Lines the log viewer keeps; older ones scroll off. */
 export const LOG_KEEP_LINES = 5_000;
 /** How long a log's text stays in memory after its screen closes. */

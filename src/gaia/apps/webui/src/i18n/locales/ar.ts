@@ -5460,6 +5460,8 @@ const messages: Messages = {
     'mobileApp.logs.copyFailed': "تعذّر نسخ السجل.",
     'mobileApp.logs.share': "مشاركة",
     'mobileApp.logs.shareFailed': "تعذّر فتح قائمة المشاركة.",
+    'mobileApp.logs.showEarlier': "عرض الأسطر الأقدم",
+    'mobileApp.logs.earlierFailed': "تعذّر تحميل الأسطر الأقدم. الأسطر المعروضة لم تتغيّر.",
     'mobileApp.logs.readFailed': "تعذّرت قراءة السجل.",
     'mobileApp.logs.updateFailed': "تعذّرت قراءة أحدث الأسطر، فهذه الأسطر مما قُرئ سابقًا.",
     'mobileApp.logs.filesFailed': "تعذّر عرض ملفات هذا السجل.",

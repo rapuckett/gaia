@@ -201,6 +201,7 @@ def known_secrets() -> tuple:
 async def read_lemonade_log(
     *,
     after: Optional[str] = None,
+    before: Optional[str] = None,
     limit: int = DEFAULT_LINES,
     hide: Optional[Callable[[str], str]] = None,
     symlinks: bool = True,
@@ -208,6 +209,9 @@ async def read_lemonade_log(
     """The log of the Lemonade GAIA uses now, or why it can't be read.
 
     *hide*, when given, runs over every line's text (see :func:`parse_line`).
+    *before* pages back through GAIA's own log file; a user's server streams its
+    log live and cannot page back, so there it returns no lines and
+    ``more_before`` False.
     With *symlinks* False, a ``lemond.log`` that links out of its folder is
     left unread, as :func:`gaia.log_sources.log_files` leaves such logs out.
 
@@ -249,16 +253,18 @@ async def read_lemonade_log(
         ):
             return LogRead(owner="gaia", base_url=shown_url, reason="no_file")
         offset = int(after) if after and after.isdigit() else None
+        back = int(before) if before and before.isdigit() else None
         result = await asyncio.to_thread(
             read_log_file,
             path,
             after=offset,
+            before=back,
             limit=limit,
             secrets=secrets,
             hide=hide,
         )
         result.owner, result.base_url = "gaia", shown_url
-        if after is None:
+        if after is None and back is None:
             # Only on a fresh read: a live tail must not poll the server each time.
             result.server_answering = (await asyncio.to_thread(answering))[0]
         return result
@@ -278,6 +284,10 @@ async def read_lemonade_log(
             f"Lemonade {health.get('version') or ''} at {shown_url} reports no "
             "log stream (websocket_port)."
         ).replace("  ", " ")
+        return result
+    if before:
+        # The stream is a live feed with no way to read further back.
+        result.source, result.available = "stream", True
         return result
     seq_after = int(after) if after and after.isdigit() else None
     import aiohttp
