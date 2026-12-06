@@ -31,13 +31,14 @@ import { NewChatScreen } from './NewChatScreen';
  * `new-chat-folder-picker` (the picker open, folders only), `new-chat-folder-picked` (the picked folder, its path and a clear),
  * `new-chat-folder-refused` (the PC refused a credentials folder as the chat was made, coded `device_folder_withheld`),
  * `new-chat-folder-outside-home` (the same for a folder outside the PC's home folder, `device_folder_outside_home`).
+ * `new-chat-internet-off`: the Internet chip turned off, as it is before a message that must stay offline.
  * NC-16, the starter row: `new-chat-starters` (two of this PC's tasks, then one example) and `new-chat-starters-none` (three examples).
  * NC-15, the chosen gaiacpp can't start, in place of NC-13: `new-chat-agent-missing` (Download gaiacpp again and Use the
  * Python agent; `#tap=composer-send` keeps the text and says so), `new-chat-agent-invalid` (it failed its check),
  * `new-chat-agent-cant-download` (this release has none to download: the reason, no Download), `new-chat-agent-downloading`
  * (a download the PC started, followed), `new-chat-agent-pc-only` (the PC keeps both ways out to itself: Check again).
  */
-export const NEW_CHAT_SCENES = ['new-chat-setup-failed', 'new-chat-library', 'new-chat-warmup', 'new-chat-send-error', 'new-chat-assistant', 'new-chat-doc-brief', 'create-failed', 'skill-prompt', 'new-chat-folder-own-fixed', 'new-chat-folder-own-add', 'new-chat-folder-project-fixed', 'new-chat-folder-project-add', 'new-chat-folder-picker', 'new-chat-folder-picked', 'new-chat-folder-refused', 'new-chat-folder-outside-home', 'new-chat-agent-missing', 'new-chat-agent-invalid', 'new-chat-agent-cant-download', 'new-chat-agent-downloading', 'new-chat-agent-pc-only', 'new-chat-agent-fast', 'new-chat-starters', 'new-chat-starters-none', 'new-chat-research-off', 'new-chat-research-on', 'new-chat-harness-notice', 'new-chat-harness-refused', 'new-chat-harness-read-failed'] as const;
+export const NEW_CHAT_SCENES = ['new-chat-setup-failed', 'new-chat-library', 'new-chat-warmup', 'new-chat-send-error', 'new-chat-assistant', 'new-chat-doc-brief', 'create-failed', 'skill-prompt', 'new-chat-folder-own-fixed', 'new-chat-folder-own-add', 'new-chat-folder-project-fixed', 'new-chat-folder-project-add', 'new-chat-folder-picker', 'new-chat-folder-picked', 'new-chat-folder-refused', 'new-chat-folder-outside-home', 'new-chat-agent-missing', 'new-chat-agent-invalid', 'new-chat-agent-cant-download', 'new-chat-agent-downloading', 'new-chat-agent-pc-only', 'new-chat-agent-fast', 'new-chat-starters', 'new-chat-starters-none', 'new-chat-research-off', 'new-chat-research-on', 'new-chat-internet-off', 'new-chat-harness-notice', 'new-chat-harness-refused', 'new-chat-harness-read-failed'] as const;
 export type NewChatScene = (typeof NEW_CHAT_SCENES)[number];
 
 const READY = {
@@ -198,6 +199,7 @@ export function NewChatScenes({ state }: { state: NewChatScene }) {
                             onChooseDocuments={noop}
                             initialHeld={state === 'new-chat-send-error' ? 'Summarize the board notes for me' : REFUSALS[state] ? 'Review the site copy for typos' : undefined}
                             initialPicking={state === 'new-chat-folder-picker'}
+                            initialInternetOff={state === 'new-chat-internet-off'}
                             initialText={state === 'create-failed' ? 'Draft a status update for the team' : state === 'skill-prompt' ? 'Compare these two quotes' : undefined}
                             prompt={state === 'skill-prompt' ? { id: 'skill:summarize', text: t('settings.skills.tryPrompt', { name: 'summarize' }) } : undefined}
                         />

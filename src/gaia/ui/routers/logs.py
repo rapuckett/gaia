@@ -95,7 +95,7 @@ def _device_hider() -> Callable[[str], str]:
     """What a device's lines also lose: PC folders and email addresses."""
     from gaia.log_reader import redact_emails
 
-    folders = pc_folder_hider(bracket=True)
+    folders = pc_folder_hider()
     return lambda text: redact_emails(folders(text))
 
 

@@ -558,7 +558,7 @@ class TestReadLogFile:
             before=path.stat().st_size,
             limit=10,
             secrets=[SECRET],
-            hide=pc_folder_hider(bracket=True),
+            hide=pc_folder_hider(),
         )
         first = back.lines[0].text
         assert SECRET not in first and "alice" not in first
@@ -588,7 +588,7 @@ class TestHidePcFolders:
         from gaia.ui.security import pc_folder_hider
 
         out = pc_folder_hider()(line)
-        assert "alice" not in out.lower() and "a home folder" in out
+        assert "alice" not in out.lower() and "[a home folder]" in out
 
     def test_this_pcs_home_is_named_whatever_its_case_or_separators(self):
         from pathlib import Path
@@ -599,18 +599,29 @@ class TestHidePcFolders:
         hide = pc_folder_hider()
         for shown in (home, home.upper(), home.replace("/", "\\")):
             out = hide(f"saved {shown}/notes.txt")
-            assert out == "saved your home folder/notes.txt", out
+            assert out == "saved [your home folder]/notes.txt", out
 
-    def test_log_lines_get_bracketed_stand_ins(self):
+    def test_stand_ins_are_bracketed(self):
         from pathlib import Path
 
         from gaia.ui.security import pc_folder_hider
 
-        hide = pc_folder_hider(bracket=True)
+        hide = pc_folder_hider()
         out = hide(f"could not read {Path.home()}/Documents/q4.txt")
         assert out == "could not read [your home folder]/Documents/q4.txt", out
         out = hide("opened /Users/alice/x.txt")
         assert out == "opened [a home folder]/x.txt", out
+
+    def test_hide_pc_folders_brackets_both_folders(self):
+        from pathlib import Path
+
+        from gaia.home import gaia_home
+        from gaia.ui.security import hide_pc_folders
+
+        out = hide_pc_folders(f"could not read {Path.home()}/Documents/q4.txt")
+        assert out == "could not read [your home folder]/Documents/q4.txt", out
+        out = hide_pc_folders(f"wrote {gaia_home()}/logs/a.log")
+        assert out == "wrote [GAIA's folder]/logs/a.log", out
 
     def test_a_url_path_is_left_alone(self):
         from gaia.ui.security import pc_folder_hider
