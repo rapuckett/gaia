@@ -391,7 +391,8 @@ def refuse_on_device_listener(request: Request) -> None:
 def hide_pc_folders(text: str) -> str:
     """*text* with GAIA's folder and the user's home folder named, not spelled out.
 
-    For error text sent to a paired device, which has no use for the PC's paths.
+    For text sent to a paired device, which has no use for the PC's paths. Each
+    stand-in is bracketed, like ``[redacted]``, so it can't pass for a real folder.
     """
     return pc_folder_hider()(text)
 
@@ -413,28 +414,25 @@ def _folder_pattern(folder: str) -> "re.Pattern[str]":
     return re.compile(lead + (_SEP + "+").join(parts) + r"(?![\w.-])", re.IGNORECASE)
 
 
-def pc_folder_hider(bracket: bool = False) -> Callable[[str], str]:
+def pc_folder_hider() -> Callable[[str], str]:
     """A function hiding GAIA's folder, the home folder and any user's home in text.
 
     Built once per read, so a log of thousands of lines resolves the folders once.
-    *bracket* writes each stand-in as ``[your home folder]``, like ``[redacted]``.
+    Each stand-in is bracketed (``[your home folder]``), like ``[redacted]``.
     """
     from pathlib import Path
 
     from gaia.home import gaia_home
 
-    def said(name: str) -> str:
-        return f"[{name}]" if bracket else name
-
     folders = [
-        (_folder_pattern(str(folder)), said(name))
+        (_folder_pattern(str(folder)), f"[{name}]")
         for folder, name in (
             (gaia_home(), "GAIA's folder"),
             (Path.home(), "your home folder"),
         )
         if str(folder).strip("/\\")
     ]
-    any_home = said("a home folder")
+    any_home = "[a home folder]"
 
     def hide(text: str) -> str:
         for pattern, stand_in in folders:
