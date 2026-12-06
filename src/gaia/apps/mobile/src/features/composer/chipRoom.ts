@@ -1,13 +1,13 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-export type ChipId = 'spend' | 'research' | 'folder' | 'private' | 'permission' | 'model' | 'meter' | 'agent';
+export type ChipId = 'spend' | 'research' | 'folder' | 'private' | 'internet' | 'permission' | 'model' | 'meter' | 'agent';
 /** What the row can take back for room: a chip's label, or the place after the model's name ("Gemma 4 E4B · Local"). */
 /** `spendToday` is the spend chip without its "· today" part; `spendChat` measures it that way. */
 export type RoomId = ChipId | 'place' | 'meterWord' | 'spendToday' | 'spendChat';
 
 /** Chips give up their label in the desktop's order: Research's label first (its icon and tooltip still say what it is), then the meter's bar (and the spend with it), then the folder's name, then the agent's, then Private and Permission, then the model's place, which the desktop's chip cuts first from its text, then the meter's "Context" word (all its text, when there is no reading yet). The model's name never goes: it is cut only when everything else already has. */
-export const COLLAPSE_ORDER: readonly RoomId[] = ['spendToday', 'spend', 'research', 'meter', 'folder', 'agent', 'private', 'permission', 'place', 'meterWord'];
+export const COLLAPSE_ORDER: readonly RoomId[] = ['spendToday', 'spend', 'research', 'internet', 'meter', 'folder', 'agent', 'private', 'permission', 'place', 'meterWord'];
 
 export const CHIP_GAP = 8;
 /** A collapsed chip is its icon in a box this wide; its touch target reaches 44 through hit slop, so two of them `CHIP_GAP` apart don't overlap. */
@@ -24,7 +24,7 @@ export function collapsedChips(full: Partial<Record<RoomId, number>>, available:
         const w = full[id];
         return w === undefined || w <= 0 ? undefined : w;
     };
-    const present = (['spend', 'research', 'folder', 'agent', 'private', 'permission', 'model', 'meter'] as const).filter((id) => width(id) !== undefined);
+    const present = (['spend', 'research', 'internet', 'folder', 'agent', 'private', 'permission', 'model', 'meter'] as const).filter((id) => width(id) !== undefined);
     const collapsed: RoomId[] = [];
     const placed = () => width('place') !== undefined && !collapsed.includes('place');
     const total = () =>
