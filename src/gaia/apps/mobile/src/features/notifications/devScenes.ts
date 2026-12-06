@@ -125,7 +125,9 @@ export const NOTIFICATION_SCENES: Record<string, NotificationScene> = {
     'errors-filter': { view: 'center', items: mixed, filter: 'error' },
     mixed: { view: 'center', items: mixed },
     'permission-answered': { view: 'center', items: [{ ...ASK, response: 'allow', read: true }, { ...ASK, id: 'n-ask-2', confirmId: 'confirm-2', response: 'deny', read: true, timestamp: ago(40 * MIN) }] },
-    'permission-expired': { view: 'center', items: [ASK] },
+    'permission-expired': { view: 'center', items: [{ ...ASK, timestamp: ago(11 * MIN) }] },
+    // Two asks from two chats while this phone streams neither: both are still waiting on the PC.
+    'permission-two-live': { view: 'center', items: (t) => [ASK, { ...ASK, id: 'confirm-2', confirmId: 'confirm-2', sessionId: 's-chat-2', title: 'Delete a file?', message: 'GAIA needs your OK to delete a file.', tool: 'delete_file', toolLabel: 'delete a file', toolArgs: { path: 'notes.txt' }, timestamp: ago(4 * MIN) }, finishedNote(t)] },
     'permission-pending': { view: 'center', items: (t) => [ASK, finishedNote(t)], waiting: ['confirm-1'] },
     'policy-alert': { view: 'center', items: [POLICY, { ...POLICY, id: 'n-policy-2', receiptId: undefined, ruleIds: undefined, policyVersion: undefined, timestamp: ago(30 * 3_600_000) }] },
     'schedule-failed': { view: 'center', items: (t) => [failedNote(t)], filter: null },

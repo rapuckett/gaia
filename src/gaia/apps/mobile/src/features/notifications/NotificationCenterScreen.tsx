@@ -11,7 +11,9 @@ import type { GaiaNotification, NotificationType } from '@webui/types/agent';
 import { useConfirmTool } from '@/data';
 import { useApprovalArm } from '@/features/chat/permission/useApprovalArm';
 import { describeHttpFailure, useDirection, useLocaleCode, useT } from '@/i18n/useT';
-import { useChatStreamStore } from '@/state/chatStreams';
+import { GaiaApiError } from '@/api/errors';
+import { TOOL_CONFIRM_TIMEOUT_MS } from '@/api/constants';
+import { useChatStreamStore, useResolvedPrompt } from '@/state/chatStreams';
 import {
     clearNotifications,
     dismissNotification,
@@ -157,7 +159,7 @@ interface ItemProps {
     n: GaiaNotification;
     now: number;
     locale: string;
-    /** The chat's turn is still blocked on this approval. */
+    /** This phone is streaming the turn that is blocked on this approval. */
     waiting: boolean;
     answered: GaiaNotification['response'];
     onOpenChat: (sessionId: string) => void;
@@ -168,6 +170,7 @@ function NotificationItem({ n, now, locale, waiting, answered, onOpenChat, onLai
     const t = useT();
     const confirm = useConfirmTool();
     const arm = useApprovalArm();
+    const resolved = useResolvedPrompt(n.sessionId ?? '', n.confirmId ?? n.id);
     const { icon, tone } = ICONS[n.type];
     const { title, message } = useMemo(() => notificationText(n, t), [n, t]);
     const approval = n.type === 'permission_request';
@@ -194,8 +197,11 @@ function NotificationItem({ n, now, locale, waiting, answered, onOpenChat, onLai
         if (n.sessionId && !approval) onOpenChat(n.sessionId);
     };
 
+    // The PC waits on an ask for its full timeout whichever phone or screen is streaming; it is gone once the PC says so (404/409 on the answer, an expired event) or the timeout has passed.
+    const refused = confirm.error instanceof GaiaApiError && (confirm.error.status === 404 || confirm.error.status === 409);
+    const gone = !waiting && (refused || resolved?.state === 'expired' || now - n.timestamp > TOOL_CONFIRM_TIMEOUT_MS);
     // iOS reads the row as one element and hides the buttons inside it, so each is also an action on the row.
-    const canAnswer = approval && !answered && waiting;
+    const canAnswer = approval && !answered && !gone;
     const actions = [
         { name: 'dismiss', label: t('notifications.dismiss') },
         ...(canAnswer ? [{ name: 'approve', label: t('notifications.approve') }, { name: 'deny', label: t('notifications.deny') }] : []),
@@ -261,8 +267,8 @@ function NotificationItem({ n, now, locale, waiting, answered, onOpenChat, onLai
                 {approval && answered ? (
                     <Badge label={answered === 'allow' ? t('notifications.approved') : t('notifications.denied')} tone={answered === 'allow' ? 'success' : 'danger'} />
                 ) : null}
-                {approval && !answered && !waiting ? <Text role="caption" tone="muted">{t('prompt.expired')}</Text> : null}
-                {failed ? <Notice tone="danger" message={failed.text} detail={failed.detail} /> : null}
+                {approval && !answered && gone ? <Text role="caption" tone="muted">{t('prompt.expired')}</Text> : null}
+                {failed && !refused ? <Notice tone="danger" message={failed.text} detail={failed.detail} /> : null}
             </Stack>
         </View>
     );

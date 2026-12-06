@@ -8718,6 +8718,11 @@
         ],
         "title": "Log Path"
       },
+      "more_before": {
+        "default": false,
+        "title": "More Before",
+        "type": "boolean"
+      },
       "owner": {
         "anyOf": [
           {
@@ -8766,6 +8771,17 @@
           }
         ],
         "title": "Source"
+      },
+      "start_cursor": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Start Cursor"
       }
     },
     "title": "LogReadResponse",
