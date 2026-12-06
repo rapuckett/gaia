@@ -20,12 +20,18 @@ import { usePreviewStore, type PreviewTarget } from './previewStore';
 
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp']);
 const MARKDOWN_EXTENSIONS = new Set(['.md', '.markdown', '.mdx']);
+// Mirrors the PC's TEXT_EXTENSIONS for the types a cited document usually is.
+const DOCUMENT_TEXT_EXTENSIONS = new Set(['.txt', '.md', '.mdx', '.markdown', '.rst', '.log', '.csv', '.tsv', '.json', '.xml', '.yaml', '.yml']);
 const BODY_MAX_HEIGHT = 420;
+// The path preview's own caps: 200 lines of at most 500 characters.
+const DOCUMENT_MAX_LINES = 200;
+const DOCUMENT_MAX_LINE_CHARS = 500;
 
 type Loaded =
     | { kind: 'text'; preview: FilePreviewResponse }
     | { kind: 'image'; uri: string }
-    | { kind: 'file' };
+    | { kind: 'file' }
+    | { kind: 'documentFile' };
 
 export type State = { status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; loaded: Loaded; cached: CachedFile | null };
 
@@ -51,7 +57,13 @@ export function useLoadedFile(target: PreviewTarget): State {
             if (target.kind === 'document') {
                 const bytes = await client.getDocumentBytes(target.docId, target.sessionId);
                 cached = await cachePcFile(`document:${target.docId}`, name, bytes);
-                return { loaded: (IMAGE_EXTENSIONS.has(ext) ? { kind: 'image', uri: cached.uri } : { kind: 'file' }) as Loaded, cached };
+                if (IMAGE_EXTENSIONS.has(ext)) return { loaded: { kind: 'image', uri: cached.uri } as Loaded, cached };
+                if (!DOCUMENT_TEXT_EXTENSIONS.has(ext)) return { loaded: { kind: 'documentFile' } as Loaded, cached };
+                const all = new TextDecoder('utf-8').decode(bytes).split(/\r?\n/);
+                if (all.length > 1 && all[all.length - 1] === '') all.pop();
+                const lines = all.slice(0, DOCUMENT_MAX_LINES).map((line) => line.slice(0, DOCUMENT_MAX_LINE_CHARS));
+                const preview = { is_text: true, preview_lines: lines, total_lines: all.length } as FilePreviewResponse;
+                return { loaded: { kind: 'text', preview } as Loaded, cached };
             }
             if (IMAGE_EXTENSIONS.has(ext)) {
                 const bytes = await client.getImageBytes(target.path, target.sessionId);
@@ -138,6 +150,7 @@ export function Body({ target, state }: { target: PreviewTarget; state: State })
     const { loaded } = state;
     if (loaded.kind === 'text') return <TextBody preview={loaded.preview} name={name} />;
     if (loaded.kind === 'image') return <Image source={{ uri: loaded.uri }} style={{ width: '100%', height: BODY_MAX_HEIGHT }} contentFit="contain" accessibilityLabel={name} />;
+    if (loaded.kind === 'documentFile') return <Text tone="secondary">{t('mobileApp.files.noPreviewShare', { name: isolate(name, 'ltr') })}</Text>;
     return <Text tone="secondary">{t('fileBrowser.binary')}</Text>;
 }
 
