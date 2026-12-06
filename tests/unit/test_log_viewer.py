@@ -134,6 +134,62 @@ class TestRedact:
         assert leaked not in out and reader.REDACTED in out, out
         assert leaked.encode() not in reader.redact_lines(line.encode())
 
+    @pytest.mark.parametrize(
+        "line, leaked",
+        [
+            ("access ya29.a0DUMMYDUMMYDUMMYDUMMYDUMMYDUMMY", "ya29.a0DUMMY"),
+            ("rt 1//0gDUMMYDUMMYDUMMYDUMMYDUMMYDUMMY", "1//0gDUMMY"),
+            ('{"refresh_token":"1//0gDUMMYDUMMYDUMMYDUMMYDUMMY"}', "1//0gDUMMY"),
+            ("token:1//0gDUMMYDUMMYDUMMYDUMMYDUMMYDUMMY", "1//0gDUMMY"),
+            (
+                "got eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.DUMMYsigDUMMYsig",
+                "eyJzdWIiOiIxMjM0NTY3ODkwIn0",
+            ),
+            ("groq gsk_DUMMYDUMMYDUMMYDUMMYDUMMYDUMMY", "gsk_DUMMY"),
+            ("secret is GOCSPX-DUMMYDUMMYDUMMYDUMMY", "GOCSPX-DUMMY"),
+            ("-----BEGIN PRIVATE KEY-----", "BEGIN PRIVATE KEY"),
+            (
+                "key=-----BEGIN RSA PRIVATE KEY-----\\nMIIEDUMMYbody==\\n"
+                "-----END RSA PRIVATE KEY----- loaded",
+                "MIIEDUMMYbody",
+            ),
+            ("X-Gaia-Token: Q2xhdWRlUmVkYWN0aW9uUHJvYmUxMjM0", "Q2xhdWRl"),
+            ('{"X-Relay-Token": "Q2xhdWRlUmVkYWN0aW9uUHJvYmUxMjM0"}', "Q2xhdWRl"),
+            (
+                "https://b.s3.amazonaws.com/f?X-Amz-Signature=deadbeefdeadbeef01",
+                "deadbeefdeadbeef01",
+            ),
+            (
+                "open http://127.0.0.1:4200/?launch=Q2xhdWRlUmVkYWN0aW9uUHJvYmUxMjM0",
+                "Q2xhdWRl",
+            ),
+            (
+                "pair ai.amd.gaia.mobile://pair?offer=eyJ2IjoxLCJwaW4iOiIxMjM0In0",
+                "eyJ2",
+            ),
+            ("pair gaiapair://v1?i=DUMMYDUMMYDUMMYDUMMYDUMMY", "DUMMYDUMMY"),
+            ('{"pin": "482913", "invite": "QWxhZGRpbjpvcGVuIHNlc2FtZQ"}', "QWxhZGRp"),
+        ],
+    )
+    def test_more_token_shapes_are_removed(self, line, leaked):
+        out = reader.redact(line)
+        assert leaked not in out and reader.REDACTED in out, out
+        assert leaked.encode() not in reader.redact_lines(line.encode())
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "GET https://example.com/a//b?x=1 200",
+            "the token expired, asking for a new one",
+            "decoded aGVsbG8gd29ybGQgdGhpcyBpcyBiYXNlNjQ= ok",
+            "ratio 1//2 of the batch",
+            "INFO | launching the model server",
+        ],
+    )
+    def test_ordinary_text_near_the_new_shapes_stays(self, line):
+        assert reader.redact(line) == line
+        assert reader.redact_lines(line.encode()) == line.encode()
+
     def test_known_secrets_are_removed_wherever_they_appear(self):
         out = reader.redact(f"loaded with {SECRET} inline", [SECRET])
         assert SECRET not in out and reader.REDACTED in out
@@ -406,6 +462,17 @@ class TestHidePcFolders:
         for shown in (home, home.upper(), home.replace("/", "\\")):
             out = hide(f"saved {shown}/notes.txt")
             assert out == "saved your home folder/notes.txt", out
+
+    def test_log_lines_get_bracketed_stand_ins(self):
+        from pathlib import Path
+
+        from gaia.ui.security import pc_folder_hider
+
+        hide = pc_folder_hider(bracket=True)
+        out = hide(f"could not read {Path.home()}/Documents/q4.txt")
+        assert out == "could not read [your home folder]/Documents/q4.txt", out
+        out = hide("opened /Users/alice/x.txt")
+        assert out == "opened [a home folder]/x.txt", out
 
     def test_a_url_path_is_left_alone(self):
         from gaia.ui.security import pc_folder_hider
@@ -693,7 +760,7 @@ class TestRouter:
         monkeypatch.setattr(router_mod, "allowed_device", lambda request: object())
         device = client.get("/api/logs/model_server", headers=self.H).json()
         assert "alice" not in device["lines"][0]["text"]
-        assert device["lines"][0]["text"].endswith("a home folder/m.gguf")
+        assert device["lines"][0]["text"].endswith("[a home folder]/m.gguf")
 
     def test_a_device_never_follows_a_linked_lemond_log(
         self, client, tmp_path, monkeypatch

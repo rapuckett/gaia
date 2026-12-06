@@ -101,6 +101,20 @@ _REDACTIONS = (
     (re.compile(r"\bfw_[A-Za-z0-9]{16,}\b"), REDACTED),
     # A paired device's token (gaia.ui.devices.DEVICE_TOKEN_PREFIX).
     (re.compile(r"\bgaiad_[A-Za-z0-9_-]{20,}"), REDACTED),
+    # X-Gaia-Token and any other X-...-Token header.
+    (
+        re.compile(r"(?i)(\bx-(?:[a-z0-9]+-)*token[\"']?\s*[:=]\s*[\"']?)[^\s,;\"']+"),
+        r"\1" + REDACTED,
+    ),
+    # The Agent UI's one-time sign-in link (gaia.ui.api_token).
+    (re.compile(r"(?i)([?&]launch=)[^\s&\"'#]+"), r"\1" + REDACTED),
+    # A pairing link, and the invitation and PIN of a pairing offer.
+    (re.compile(r"(?i)(://pair[/?]|\bgaiapair://)[^\s\"'<>]+"), r"\1" + REDACTED),
+    (
+        re.compile(r"(?i)([\"']?\binvite(?:ation)?[\"']?\s*[:=]\s*[\"']?)[\w-]{16,}"),
+        r"\1" + REDACTED,
+    ),
+    (re.compile(r"(?i)([\"']pin[\"']\s*:\s*[\"']?)\d{4,8}"), r"\1" + REDACTED),
 )
 
 #: Tokens with no fixed prefix to look for first, so every line is checked.
@@ -150,6 +164,20 @@ _TRIGGERS = (
     "github_pat_",
     "glpat-",
     "tvly-",
+    "gsk_",
+    "ya29.",
+    "1//",
+    "gocspx-",
+    "eyj",
+    "private key",
+    # Log-only shapes above: X-...-Token headers, sign-in and pairing links.
+    "-token",
+    "launch=",
+    "://pair",
+    "gaiapair",
+    "invit",
+    'pin"',
+    "pin'",
     *(
         f"{kind}{sep}token"
         for kind in ("access", "auth", "refresh", "id", "api", "hf")
