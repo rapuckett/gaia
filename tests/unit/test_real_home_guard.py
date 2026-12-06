@@ -288,11 +288,9 @@ def test_is_within_refuses_a_relative_path_inside_the_protected_home(monkeypatch
 def test_is_within_refuses_when_the_root_is_a_symlink_alias(monkeypatch, tmp_path):
     """#9021: when realpath() fails, a root that is a symlink alias to the
     protected home must not slip through the lexical fallback."""
-    home = account_home()
-    assert home is not None
-    protected = home / ".gaia"
-    if not protected.is_dir():
-        pytest.skip("the real GAIA home is not present on this machine")
+    # A stand-in home: a link to the real ~/.gaia is itself refused as a write.
+    protected = tmp_path / "home" / ".gaia"
+    protected.mkdir(parents=True)
     alias = tmp_path / "gaia-alias"
     try:
         alias.symlink_to(protected, target_is_directory=True)
