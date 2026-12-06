@@ -64,4 +64,21 @@ describeNative('Settings › Features', () => {
         expect(await screen.findByText(t('features.error.chatBusy'))).toBeTruthy();
         expect(screen.queryByText(/GAIA is answering in a chat/)).toBeNull();
     });
+
+    it('selects the pressed mode with a spinner before the PC answers, and goes back when the change fails', async () => {
+        let answer!: (r: ReturnType<typeof jsonResponse>) => void;
+        const held = new Promise<ReturnType<typeof jsonResponse>>((resolve) => (answer = resolve));
+        await mount(harnessIn('light'), () => held as never);
+        const full = () => screen.getByTestId('features-modes-option-full');
+        expect(full()).not.toBeChecked();
+        fireEvent.press(full());
+        await waitFor(() => expect(full()).toBeChecked());
+        expect(full()).toBeBusy();
+        expect(screen.getByTestId('features-modes-option-auto')).not.toBeChecked();
+        answer(jsonResponse({ detail: { status: 'features_chat_busy', message: 'busy' } }, 409));
+        expect(await screen.findByText(t('features.error.chatBusy'))).toBeTruthy();
+        await waitFor(() => expect(screen.getByTestId('features-modes-option-auto')).toBeChecked());
+        expect(full()).not.toBeChecked();
+        expect(full()).not.toBeBusy();
+    });
 });

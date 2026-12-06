@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useState } from 'react';
+import { View } from 'react-native';
 
 import { isolate, ref, type MessageKey } from '@webui/i18n/registry';
 
@@ -9,7 +10,7 @@ import type { HarnessModeId, HarnessPartId, HarnessParts, HarnessUpdate, Harness
 import { GaiaNetworkError } from '@/api/errors';
 import { harnessRefusal, useHarness, useUpdateHarness } from '@/data';
 import { describeHttpFailure, serverText, useT, type Translate } from '@/i18n/useT';
-import { Card, ChoiceList, Disclosure, Notice, Row, SmallButton, Spinner, Stack, Switch, Text } from '@/ui';
+import { Card, Disclosure, FirstLine, Notice, Pressable, Row, SmallButton, Spinner, Stack, Switch, Text, useTheme } from '@/ui';
 import { RotateCcw } from '@/ui/icons';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
@@ -64,6 +65,61 @@ function recommendedText(view: HarnessView, t: Translate): string {
     return t('features.tag.recommended');
 }
 
+/** A change on its way to the PC: shown at once, since applying it reloads models. */
+type Pending = { mode: HarnessUpdate['mode'] } | { part: HarnessPartId; on: boolean };
+
+interface ModeOption {
+    value: string;
+    label: string;
+    description: string;
+    disabled: boolean;
+}
+
+/** The mode radio list: `ChoiceList`'s look, with a spinner on the row that is being applied. */
+function ModeChoices({ options, value, busy, onChange, accessibilityLabel, testID }: { options: ModeOption[]; value: string; busy: string | null; onChange: (value: string) => void; accessibilityLabel: string; testID: string }) {
+    const { colors, space } = useTheme();
+    return (
+        <View testID={testID} accessibilityLabel={accessibilityLabel} accessibilityRole="radiogroup" style={{ gap: space.xs }}>
+            {options.map((o) => {
+                const on = value === o.value;
+                const applying = busy === o.value;
+                return (
+                    <Pressable
+                        key={o.value}
+                        testID={`${testID}-option-${o.value}`}
+                        onPress={() => !o.disabled && onChange(o.value)}
+                        accessibilityRole="radio"
+                        accessibilityLabel={`${o.label}. ${o.description}`}
+                        disabled={o.disabled}
+                        dimmed={false}
+                        aria-checked={on}
+                        aria-busy={applying}
+                    >
+                        <Row gap="md" align="start">
+                            <FirstLine role="ui" inset={space.sm}>
+                                <View style={{ width: 22, height: 22, marginTop: 2, borderWidth: 2, borderRadius: 11, borderColor: on ? colors.accentSolid : colors.border, opacity: o.disabled && !on ? 0.4 : 1, alignItems: 'center', justifyContent: 'center' }}>
+                                    {on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.accentSolid }} /> : null}
+                                </View>
+                            </FirstLine>
+                            <View style={{ flex: 1, minWidth: 0, paddingVertical: space.sm }}>
+                                <Row gap="sm">
+                                    <Text role="ui" tone={o.disabled && !on ? 'muted' : undefined} weight={on ? 'semibold' : 'regular'}>
+                                        {o.label}
+                                    </Text>
+                                    {applying ? <Spinner size="sm" /> : null}
+                                </Row>
+                                <Text role="caption" tone="muted">
+                                    {o.description}
+                                </Text>
+                            </View>
+                        </Row>
+                    </Pressable>
+                );
+            })}
+        </View>
+    );
+}
+
 /** The parts that differ from `mode`, which is what the PC keeps as overrides. */
 function overridesFor(view: HarnessView, mode: HarnessModeId, parts: HarnessParts): Partial<HarnessParts> {
     const shipped = view.modes[mode];
@@ -78,6 +134,7 @@ export default function Features() {
     const [saveError, setSaveError] = useState<{ at: 'modes' | 'parts'; error: Error } | null>(null);
     // Opens by itself when parts are customized, until the person toggles it.
     const [customizeOpen, setCustomizeOpen] = useState<boolean | null>(null);
+    const [pending, setPending] = useState<Pending | null>(null);
     const view = harness.data;
 
     if (harness.error && !view) {
@@ -108,11 +165,13 @@ export default function Features() {
         );
     }
 
-    const save = (at: 'modes' | 'parts', body: HarnessUpdate) => {
+    const save = (at: 'modes' | 'parts', body: HarnessUpdate, change: Pending) => {
         if (update.isPending) return;
         setSaveError(null);
-        update.mutate(body, { onError: (error) => setSaveError({ at, error }) });
+        setPending(change);
+        update.mutate(body, { onError: (error) => setSaveError({ at, error }), onSettled: () => setPending(null) });
     };
+    const pendingMode = pending && 'mode' in pending ? pending.mode : null;
 
     const locked = view.busy || update.isPending;
     const customized = Object.keys(view.overrides).length > 0;
@@ -163,16 +222,17 @@ export default function Features() {
             </Text>
             {view.busy ? <Notice tone="info" role="status" message={t('features.busy')} testID="features-busy" /> : null}
             <Card>
-                <ChoiceList
+                <ModeChoices
                     accessibilityLabel={t('features.modesLabel')}
-                    value={view.auto ? 'auto' : view.mode}
+                    value={pendingMode ?? (view.auto ? 'auto' : view.mode)}
+                    busy={pendingMode}
                     options={[
                         { value: 'auto', label: t('features.mode.auto.name'), description: autoText(view, t), disabled: locked },
                         ...MODES.map((mode) => ({ value: mode, label: t(`features.mode.${mode}.name`), description: modeLine(mode), disabled: locked })),
                     ]}
                     onChange={(value) => {
                         const picked = value === 'auto' ? view.auto : !view.auto && view.mode === value;
-                        if (!picked || customized) save('modes', { mode: value as HarnessUpdate['mode'], overrides: {} });
+                        if (!picked || customized) save('modes', { mode: value as HarnessUpdate['mode'], overrides: {} }, { mode: value as HarnessUpdate['mode'] });
                     }}
                     testID="features-modes"
                 />
@@ -184,7 +244,7 @@ export default function Features() {
                         {t('features.customizedFrom', { mode: modeName })}
                     </Text>
                     <Row>
-                        <SmallButton variant="plain" icon={RotateCcw} label={t('features.resetTo', { mode: modeName })} disabled={locked} onPress={() => save('modes', { mode: target, overrides: {} })} testID="features-reset" />
+                        <SmallButton variant="plain" icon={RotateCcw} label={t('features.resetTo', { mode: modeName })} disabled={locked} onPress={() => save('modes', { mode: target, overrides: {} }, { mode: target })} testID="features-reset" />
                     </Row>
                 </Stack>
             ) : null}
@@ -196,9 +256,9 @@ export default function Features() {
                             label={t(`features.part.${part}.name`)}
                             description={partNote(part)}
                             descriptionBelow
-                            value={view.parts[part]}
+                            value={pending && 'part' in pending && pending.part === part ? pending.on : view.parts[part]}
                             disabled={locked}
-                            onValueChange={(on) => save('parts', { mode: target, overrides: overridesFor(view, view.mode, { ...view.parts, [part]: on }) })}
+                            onValueChange={(on) => save('parts', { mode: target, overrides: overridesFor(view, view.mode, { ...view.parts, [part]: on }) }, { part, on })}
                             testID={`features-part-${part}`}
                         />
                     ))}
