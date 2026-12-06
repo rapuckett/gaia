@@ -108,7 +108,7 @@ async def _read(
     from gaia.log_reader import LogRead, read_log_file
     from gaia.log_sources import UnknownLogError, find_file
 
-    hide = pc_folder_hider() if device else None
+    hide = pc_folder_hider(bracket=True) if device else None
     try:
         if source == "model_server":
             result = await read_lemonade_log(

@@ -463,6 +463,17 @@ class TestHidePcFolders:
             out = hide(f"saved {shown}/notes.txt")
             assert out == "saved your home folder/notes.txt", out
 
+    def test_log_lines_get_bracketed_stand_ins(self):
+        from pathlib import Path
+
+        from gaia.ui.security import pc_folder_hider
+
+        hide = pc_folder_hider(bracket=True)
+        out = hide(f"could not read {Path.home()}/Documents/q4.txt")
+        assert out == "could not read [your home folder]/Documents/q4.txt", out
+        out = hide("opened /Users/alice/x.txt")
+        assert out == "opened [a home folder]/x.txt", out
+
     def test_a_url_path_is_left_alone(self):
         from gaia.ui.security import pc_folder_hider
 
@@ -749,7 +760,7 @@ class TestRouter:
         monkeypatch.setattr(router_mod, "allowed_device", lambda request: object())
         device = client.get("/api/logs/model_server", headers=self.H).json()
         assert "alice" not in device["lines"][0]["text"]
-        assert device["lines"][0]["text"].endswith("a home folder/m.gguf")
+        assert device["lines"][0]["text"].endswith("[a home folder]/m.gguf")
 
     def test_a_device_never_follows_a_linked_lemond_log(
         self, client, tmp_path, monkeypatch

@@ -413,28 +413,33 @@ def _folder_pattern(folder: str) -> "re.Pattern[str]":
     return re.compile(lead + (_SEP + "+").join(parts) + r"(?![\w.-])", re.IGNORECASE)
 
 
-def pc_folder_hider() -> Callable[[str], str]:
+def pc_folder_hider(bracket: bool = False) -> Callable[[str], str]:
     """A function hiding GAIA's folder, the home folder and any user's home in text.
 
     Built once per read, so a log of thousands of lines resolves the folders once.
+    *bracket* writes each stand-in as ``[your home folder]``, like ``[redacted]``.
     """
     from pathlib import Path
 
     from gaia.home import gaia_home
 
+    def said(name: str) -> str:
+        return f"[{name}]" if bracket else name
+
     folders = [
-        (_folder_pattern(str(folder)), said)
-        for folder, said in (
+        (_folder_pattern(str(folder)), said(name))
+        for folder, name in (
             (gaia_home(), "GAIA's folder"),
             (Path.home(), "your home folder"),
         )
         if str(folder).strip("/\\")
     ]
+    any_home = said("a home folder")
 
     def hide(text: str) -> str:
-        for pattern, said in folders:
-            text = pattern.sub(said, text)
-        return _ANY_HOME.sub("a home folder", text)
+        for pattern, stand_in in folders:
+            text = pattern.sub(stand_in, text)
+        return _ANY_HOME.sub(any_home, text)
 
     return hide
 
