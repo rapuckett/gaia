@@ -23,6 +23,7 @@ import { LiveDocumentCards } from './documents/DocumentCards';
 import { chatErrorInfo, isModelServerDown } from './chatErrors';
 import { StoppedNote } from './EndingNotes';
 import { liveStatusLine } from './liveStatus';
+import { IndexFailureNotices, indexFailuresFromEvents } from './IndexFailures';
 import { LibraryNotices, libraryNoticesFromEvents } from './LibraryNotices';
 import { Markdown } from './markdown/Markdown';
 import { RecordingProgress } from './recording/RecordingProgress';
@@ -59,6 +60,7 @@ export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onConti
     }, [tail.events, t, ended]);
     const cards = useMemo(() => cardsFromEvents(tail.events), [tail.events]);
     const libraryNotices = useMemo(() => libraryNoticesFromEvents(tail.events), [tail.events]);
+    const indexFailures = useMemo(() => indexFailuresFromEvents(tail.events), [tail.events]);
     // A running step row already says what is happening.
     const rowRuns = steps.some((s) => s.active && s.type !== 'status');
     const showLine = tail.live && !rowRuns && (line !== null || !tail.text);
@@ -72,6 +74,7 @@ export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onConti
             <AnswerCards cards={cards} />
             {sessionId ? <LiveDocumentCards sessionId={sessionId} events={tail.events} live={tail.live} /> : null}
             {tail.text ? <Markdown text={tail.text} streaming={tail.live} documents={documents} /> : null}
+            {!tail.live ? <IndexFailureNotices failures={indexFailures} /> : null}
             {showLine ? (
                 <View accessibilityRole="progressbar" accessibilityLiveRegion="polite">
                     <Row gap="sm">

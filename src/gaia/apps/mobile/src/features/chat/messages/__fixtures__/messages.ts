@@ -187,6 +187,7 @@ export type MessagesFixture =
     | 'badCards'
     | 'cards'
     | 'guide'
+    | 'index-failures'
     | 'library-notices'
     | 'loading'
     | 'long'
@@ -293,6 +294,18 @@ const failedAfter = (reply: string): Message[] => [
     { ...msg('assistant', reply, 1), failed: true } as Message,
 ];
 
+// A saved answer whose turn couldn't index two attached files: one with a named kind, one without.
+const INDEX_FAILURES = [
+    msg('user', 'What do these say about the Q3 budget?', 0),
+    {
+        ...msg('assistant', 'The budget notes put Q3 spending at $48,200, about 6% over plan.', 1),
+        index_failures: [
+            { doc: 'scan-0042.pdf', error_kind: 'empty' },
+            { doc: 'receipt.jpeg', error_kind: null },
+        ],
+    } as Message,
+];
+
 const LIBRARY_NOTICES = [
     msg('user', 'Add these to my documents: notes.md, run.exe and budget.xlsx.', 0),
     {
@@ -326,6 +339,7 @@ export const FIXTURES: Record<MessagesFixture, { messages: Message[]; live?: Mes
     'failed-unknown': { messages: failedAfter('Failed to start the query run: Error: upstream connection reset by peer') },
     guide: { messages: GUIDE },
     loading: { messages: [] },
+    'index-failures': { messages: INDEX_FAILURES },
     'library-notices': { messages: LIBRARY_NOTICES },
     long: { messages: [...SHORT.slice(0, 2), msg('user', LONG_USER, 4), msg('assistant', ANSWER, 5)] },
     'spoken-lead': {

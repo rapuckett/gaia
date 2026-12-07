@@ -27,6 +27,7 @@ import { AnswerCards } from '../cards/RenderCard';
 import { SavedDocumentCards } from '../documents/DocumentCards';
 import { turnSummaryOf } from '../session-panel/turnSummary';
 import { EmailConnect } from '../EmailConnect';
+import { IndexFailureNotices, indexFailuresOf } from '../IndexFailures';
 import { LibraryNotices, libraryNoticesOf } from '../LibraryNotices';
 import { GrantNote, isAgentNotGranted } from '../GrantNote';
 import { CutOffNote, StoppedNote } from '../EndingNotes';
@@ -133,6 +134,7 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
             <AnswerCards cards={cards} />
             {sessionId && !streaming && !cancelled ? <SavedDocumentCards sessionId={sessionId} files={writtenFiles} /> : null}
             {textBelowNotice ? null : answerText}
+            {!streaming && !cancelled ? <IndexFailureNotices failures={indexFailuresOf(message)} /> : null}
             {!streaming && !cancelled ? <AnswerFooter latencyMs={latencyMs} stats={message.stats} ended={activity.ended} /> : null}
             {sessionId && !streaming && !cancelled && message.id > 0 ? (
                 <TurnChanges sessionId={sessionId} messageId={message.id} reportError={newest} ranChangingTool={ranChangingTool(message.agentSteps)} agentProgram={message.agentProgram} />
