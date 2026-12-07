@@ -547,6 +547,38 @@ def test_saved_index_failures_keep_the_raw_error_on_the_pc_only(paired):
     assert on_phone[1]["index_failures"] is None
 
 
+def test_saved_indexing_warnings_show_a_device_the_stand_in_label(paired):
+    app, _, clients, _, _ = paired
+    db = app.state.db
+    session_id = db.create_session(title="Docs")["id"]
+    failed = "Failed to index a.pdf: boom at /Users/someone/a.pdf"
+    errored = "Error indexing b.xlsx: cannot open /Users/someone/b.xlsx"
+    # Saved before steps named their document: left as it was.
+    old = "Failed to index c.md: old error at /Users/someone/c.md"
+    step = {"type": "status", "active": False, "success": False, "timestamp": 0}
+    db.add_message(
+        session_id,
+        "assistant",
+        "ok",
+        agent_steps=[
+            {**step, "id": 1, "label": failed, "failedDoc": "a.pdf"},
+            {**step, "id": 2, "label": errored, "failedDoc": "b.xlsx"},
+            {**step, "id": 3, "label": old},
+        ],
+    )
+    url = f"/api/sessions/{session_id}/messages"
+
+    on_pc = clients["pc"].get(url).json()["messages"][0]["agent_steps"]
+    assert [s["label"] for s in on_pc] == [failed, errored, old]
+
+    on_phone = clients["phone"].get(url).json()["messages"][0]["agent_steps"]
+    assert [s["label"] for s in on_phone] == [
+        f"Failed to index a.pdf: {INDEX_FAILURE_AWAY}",
+        f"Failed to index b.xlsx: {INDEX_FAILURE_AWAY}",
+        old,
+    ]
+
+
 def test_library_listing_hides_a_failed_row_reason_from_a_device(paired):
     app, _, clients, _, _ = paired
     raw = "cannot read /Users/someone/Documents/taxes.pdf: boom"

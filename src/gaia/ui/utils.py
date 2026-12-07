@@ -251,6 +251,8 @@ def message_to_response(msg: dict, *, away: bool = False) -> MessageResponse:
             for step in agent_steps:
                 if step.render in MEDIA_CARD_KINDS:
                     step.data = device_media_data(step.data)
+                if step.failedDoc:
+                    step.label = index_failure_away_label(step.failedDoc)
 
     # Map inference_stats column to stats response field
     stats = None
@@ -316,6 +318,11 @@ def message_to_response(msg: dict, *, away: bool = False) -> MessageResponse:
 
 
 INDEX_FAILURE_AWAY = "could not be indexed; see the PC's server logs"
+
+
+def index_failure_away_label(doc: str) -> str:
+    """An indexing warning as a caller away from the PC sees it, live or saved."""
+    return f"Failed to index {doc}: {INDEX_FAILURE_AWAY}"
 
 
 def index_failures_for_caller(

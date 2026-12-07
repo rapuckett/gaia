@@ -102,9 +102,9 @@ from .session_environment import with_folder_note, withheld_refusal
 from .sse_handler import _clean_answer_json, clean_reply_text
 from .turn_summary import upload_display_names
 from .utils import (
-    INDEX_FAILURE_AWAY,
     UPLOAD_LINK_RE,
     attached_upload_paths,
+    index_failure_away_label,
     index_failures_for_caller,
     managed_documents_dir,
     resolve_upload_links,
@@ -6253,16 +6253,18 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
                 ):
                     # A warning is part of the turn's record, not only its live line.
                     step_id += 1
-                    captured_steps.append(
-                        {
-                            "id": step_id,
-                            "type": "status",
-                            "label": event["message"],
-                            "active": False,
-                            "success": False,
-                            "timestamp": int(asyncio.get_running_loop().time() * 1000),
-                        }
-                    )
+                    warning_step = {
+                        "id": step_id,
+                        "type": "status",
+                        "label": event["message"],
+                        "active": False,
+                        "success": False,
+                        "timestamp": int(asyncio.get_running_loop().time() * 1000),
+                    }
+                    if event.get("failed_doc"):
+                        # Lets a reload from a device show the stand-in, not the raw error.
+                        warning_step["failedDoc"] = event["failed_doc"]
+                    captured_steps.append(warning_step)
                 elif (
                     event_type == "status"
                     and event.get("phase") in _RECORDED_PHASES
@@ -7086,9 +7088,7 @@ def _hide_pc_paths(frame: str) -> str:
                 doc["filepath"] = device_display_path(doc.get("filepath") or "")
             changed = True
         if isinstance(event, dict) and event.get("failed_doc"):
-            event["message"] = (
-                f"Failed to index {event['failed_doc']}: {INDEX_FAILURE_AWAY}"
-            )
+            event["message"] = index_failure_away_label(event["failed_doc"])
             changed = True
         if isinstance(event, dict) and event.get("index_failures"):
             event["index_failures"] = [

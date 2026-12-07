@@ -83,3 +83,25 @@ async def test_a_warning_is_saved_with_the_turns_steps(runtime):  # noqa: F811
         ("tool", "Using search_file", True),
     ]
     assert not any(s["active"] for s in steps)
+
+
+@pytest.mark.asyncio
+async def test_an_indexing_warning_is_saved_with_the_document_it_names(
+    runtime,  # noqa: F811
+):
+    """A reload from a device needs the name to show the stand-in, not the error."""
+    warning = {
+        "type": "status",
+        "status": "warning",
+        "message": "Failed to index a.pdf: boom at /Users/someone/a.pdf",
+        "failed_doc": "a.pdf",
+    }
+
+    tool = {"type": "tool_start", "tool": "search_file", "detail": "notes"}
+    result = {"type": "tool_result", "title": "Found 2 files", "success": True}
+
+    sid, _events = await _run(runtime, [warning, tool, result])
+
+    step = runtime.get_messages(sid)[-1]["agent_steps"][0]
+    assert step["label"] == warning["message"]
+    assert step["failedDoc"] == "a.pdf"

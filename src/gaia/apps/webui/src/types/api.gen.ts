@@ -631,6 +631,7 @@ export interface AgentStepResponse {
   decision?: string | null;
   declined?: boolean | null;
   detail?: string | null;
+  failedDoc?: string | null;
   fileList?: FileListResponse | null;
   id: number;
   kept?: boolean | null;

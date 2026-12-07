@@ -808,6 +808,8 @@ class AgentStepResponse(BaseModel):
     mcpTool: Optional[str] = None
     mcpOutput: Optional[McpOutputResponse] = None
     latencyMs: Optional[float] = None
+    # The document an indexing warning is about; away from the PC its label is the stand-in.
+    failedDoc: Optional[str] = None
     # Render-map card persistence (#2109): populated ONLY when the source
     # tool_result event carried a ``render`` kind (e.g. "table") —
     # render-less tool results keep today's summary-only persistence, a

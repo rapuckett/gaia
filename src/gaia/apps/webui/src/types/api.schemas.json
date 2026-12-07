@@ -731,6 +731,17 @@
         ],
         "title": "Detail"
       },
+      "failedDoc": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Faileddoc"
+      },
       "fileList": {
         "anyOf": [
           {
