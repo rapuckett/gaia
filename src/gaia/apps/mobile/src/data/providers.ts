@@ -6,7 +6,7 @@ import { useState } from 'react';
 
 import { isKeyStoreWait } from '@webui/utils/keyStore';
 
-import type { CloudPriceList, ContextChoice, GatewayFields, ProviderConnected, ProviderId, ProviderSummary, ProviderSummaryList } from '@/api/client.types';
+import type { CloudPriceList, ContextChoice, GatewayFields, ProviderConnected, ProviderId, ProviderSummary, ProviderSummaryList, ThinkingChoice } from '@/api/client.types';
 import { CONNECT_RETRY_MS } from '@/api/constants';
 import { GaiaApiError, GaiaError } from '@/api/errors';
 
@@ -19,6 +19,7 @@ export const providerKeys = {
     // Shared with setup's useCloudProviders, so a Local-only change refreshes both.
     all: ['cloudProviders'] as const,
     context: (model: string) => ['contextChoice', model] as const,
+    thinking: (model: string) => ['thinkingChoice', model] as const,
     prices: (provider: string) => ['cloudPrices', provider] as const,
 };
 
@@ -69,6 +70,25 @@ export function useSetContextChoice() {
             queryClient.setQueryData(providerKeys.context(model), choice);
             void queryClient.invalidateQueries({ queryKey: modelKeys.local });
         },
+    });
+}
+
+export function useThinkingChoice(model: string, enabled: boolean) {
+    const client = useGaiaClient();
+    return useQuery<ThinkingChoice>({
+        queryKey: providerKeys.thinking(model),
+        enabled: client !== null && enabled,
+        queryFn: ({ signal }) => requireClient(client).getThinkingChoice(model, { signal }),
+    });
+}
+
+/** `mutate({ model, level })`; a null level returns the model to Automatic. */
+export function useSetThinkingChoice() {
+    const client = useGaiaClient();
+    const queryClient = useQueryClient();
+    return useMutation<ThinkingChoice, Error, { model: string; level: string | null }>({
+        mutationFn: ({ model, level }) => requireClient(client).setThinkingChoice(model, level),
+        onSuccess: (choice, { model }) => queryClient.setQueryData(providerKeys.thinking(model), choice),
     });
 }
 
