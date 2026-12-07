@@ -145,7 +145,7 @@ describe('DocumentsScreen', () => {
             const documentUploadError = new GaiaApiError(500, 'Failed to index document: RAG indexing failed for handbook.pdf: disk is read-only.');
             await mount(createFakeClient({ documentUploadError }));
             await addVia('docs-add-file');
-            expect(await screen.findByText(/handbook\.pdf.* couldn't be added\. Retry, or see why in GAIA on your PC\./)).toBeTruthy();
+            expect(await screen.findByText(/handbook\.pdf.* couldn't be added\. Try again, or see why in GAIA on your PC\./)).toBeTruthy();
             expect(screen.queryByText(/disk is read-only|RAG indexing|Failed to index/)).toBeNull();
             expect(screen.queryByText('An unexpected error occurred during indexing.')).toBeNull();
             expect(screen.queryByText(/500/)).toBeNull();
