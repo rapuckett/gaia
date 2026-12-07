@@ -49,6 +49,8 @@ const WRITE = prompt('write', {
 const PATH = prompt('path', { tool: PATH_ACCESS_TOOL, toolArgs: { path: '/Users/Shared/Documents/Team Docs', kind: 'folder' } });
 const CALENDAR = (id: string, tool: string, toolArgs: Record<string, unknown>) =>
     prompt(id, { tool: `calendar/${tool}`, toolLabel: 'changing your calendar', toolArgs, alwaysScope: `calendar/${tool}` });
+const ONE_LINE_COMMAND = `python3 -c "print('${'x'.repeat(2950)}')"`;
+const MANY_LINES_COMMAND = Array.from({ length: 200 }, (_, i) => `echo "step ${i + 1}" && sleep 1`).join('\n');
 const LONG_ARGS = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`option_${i + 1}`, `value ${i + 1} for a long call`]));
 
 interface Fixture {
@@ -239,6 +241,21 @@ function useFixtures(): Fixture[] {
                 label: 'Full access pending, long arguments',
                 props: { prompt: prompt('full-long', { tool: 'run_python', toolArgs: { ...LONG_ARGS }, alwaysScope: 'run_python' }), fullAccessPending: true },
             },
+            ...[
+                ['long-command', 'A 3,000-character one-line command', ONE_LINE_COMMAND],
+                ['long-command-lines', 'A 200-line command', MANY_LINES_COMMAND],
+            ].map(([id, label, command]) => ({
+                id,
+                label,
+                props: {
+                    prompt: prompt(id, {
+                        tool: 'run_shell_command',
+                        toolArgs: { command, working_directory: '/Users/Shared/projects/gaia' },
+                        alwaysScope: `bash_execute:exact:${command}`,
+                    }),
+                    repeats: 2,
+                },
+            })),
             {
                 id: 'long',
                 label: 'Long arguments',

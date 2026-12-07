@@ -31,7 +31,7 @@ function seed(scene: NotificationScene, t: Translate) {
     const turns = Object.fromEntries(
         (scene.waiting ?? []).map((confirmId, i) => [
             `dev-chat-${i}`,
-            { ...IDLE_TURN, status: 'streaming' as const, pendingPermission: { type: 'permission_request', confirm_id: confirmId, tool: 'run_shell_command', tool_label: 'run a command', args: { command: 'git status' } } as never },
+            { ...IDLE_TURN, status: 'streaming' as const, pendingPermission: { type: 'permission_request', confirm_id: confirmId, tool: 'run_shell_command', tool_label: 'running command', args: { command: 'git status' } } as never },
         ]),
     );
     useChatStreamStore.setState({ turns });
