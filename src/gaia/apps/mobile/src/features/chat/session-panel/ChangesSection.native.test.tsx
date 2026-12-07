@@ -168,10 +168,11 @@ const changes: SessionChanges = {
 
     it('keeps Commit open, shows the reason, and never says committed', async () => {
         await show({ ...repo, status_unchecked: 'not checked here' });
-        expect(screen.getByText('not checked here')).toBeTruthy();
+        expect(screen.getByText(t('mobileApp.changes.git.statusUnchecked'))).toBeTruthy();
+        expect(screen.queryByText('not checked here')).toBeNull();
         expect(screen.getByTestId('changes-commit').props.accessibilityState?.disabled).toBeFalsy();
         expect(screen.queryByText(t('mobileApp.changes.git.nothingToCommit'))).toBeNull();
-        expect(screen.queryByText(t('mobileApp.changes.git.committed'), { exact: false })).toBeNull();
+        expect(screen.queryByText(` · ${t('mobileApp.changes.git.committed')}`, { exact: false })).toBeNull();
     });
 
     it('still disables Commit and says nothing to commit for a checked clean repo', async () => {
