@@ -12,7 +12,7 @@ import { GaiaClientProvider } from '@/data';
 import { createRecordingFetch, jsonResponse, type Responder } from '@/test-support/fakeFetch';
 import { ThemeProvider } from '@/ui';
 
-import { LogView } from './LogView';
+import { LINES_PER_BLOCK, LogView } from './LogView';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
 
@@ -87,6 +87,29 @@ describeNative('LogView controls over HTTP', () => {
         await fireEvent.press(screen.getByTestId('log-share'));
         expect(share).toHaveBeenCalledWith({ message: 'ERROR broken line' });
         share.mockRestore();
+    });
+
+    it('a screen reader gets the lines a block at a time: each block is a text element holding its lines', async () => {
+        const lines = Array.from({ length: LINES_PER_BLOCK * 2 + 5 }, (_, i) => ({ text: `INFO line ${i}`, severity: i === 3 ? 'error' : 'info' }));
+        await mountView(false, () => jsonResponse({ ...READ, lines }));
+        await screen.findByText(new RegExp(`line ${lines.length - 1}$`));
+        type Props = { accessible?: boolean; accessibilityLabel?: string; accessibilityElementsHidden?: boolean; importantForAccessibility?: string };
+        type Node = { children: (Node | string)[]; props: Props; parent: Node | null };
+        const textOf = (node: Node | string): string => (typeof node === 'string' ? node : node.children.map(textOf).join(''));
+        const blocks = screen.getAllByTestId('log-block') as unknown as Node[];
+        const slices = [lines.slice(0, LINES_PER_BLOCK), lines.slice(LINES_PER_BLOCK, LINES_PER_BLOCK * 2), lines.slice(LINES_PER_BLOCK * 2)];
+        expect(blocks.map(textOf)).toEqual(slices.map((slice) => slice.map((line) => line.text).join('\n')));
+        for (const block of blocks) {
+            // With no label of its own, a paragraph's text is what the screen reader reads.
+            expect(block.props.accessible).not.toBe(false);
+            expect(block.props.accessibilityLabel).toBeUndefined();
+            // No container above folds the blocks into one element or hides them.
+            for (let node = block.parent; node; node = node.parent) {
+                expect(node.props.accessible).not.toBe(true);
+                expect(node.props.accessibilityElementsHidden).not.toBe(true);
+                expect(node.props.importantForAccessibility).not.toBe('no-hide-descendants');
+            }
+        }
     });
 
     it('the log text is caption-size mono', async () => {

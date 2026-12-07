@@ -1,7 +1,8 @@
 # Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 """
-Per-agent grants ledger at ``~/.gaia/connectors/grants.json``.
+Per-agent grants ledger at ``<gaia_home>/connectors/grants.json``
+(``~/.gaia/connectors/grants.json`` unless ``GAIA_HOME`` moves it).
 
 Schema::
 
@@ -60,7 +61,7 @@ _write_lock = threading.Lock()
 
 
 def _grants_path() -> Path:
-    """Resolve the grants path on each call so a late ``GAIA_HOME`` applies."""
+    """Resolve on each call, so a later ``GAIA_HOME`` or a patched ``Path.home`` applies."""
     return gaia_home() / "connectors" / "grants.json"
 
 
