@@ -256,6 +256,14 @@ describeNative('/dev/settings', () => {
         await waitFor(() => expect(screen.getByTestId('automation-remove-a1b2c3d4', { includeHiddenElements: true })).toBeDisabled());
     });
 
+    it('features-applying keeps the Balanced row busy while the PC never answers', async () => {
+        mockState = 'features-applying';
+        await mount();
+        await fireEvent.press(await screen.findByTestId('features-modes-option-balanced', { includeHiddenElements: true }));
+        await waitFor(() => expect(screen.getByTestId('features-modes-option-balanced', { includeHiddenElements: true })).toBeBusy());
+        expect(JSON.stringify(screen.getByTestId('features-modes-option-balanced', { includeHiddenElements: true }).toJSON?.() ?? null)).toContain('ActivityIndicator');
+    });
+
     it('automations-action-error shows the failure sentence and the PC text', async () => {
         mockState = 'automations-action-error';
         await mount();
