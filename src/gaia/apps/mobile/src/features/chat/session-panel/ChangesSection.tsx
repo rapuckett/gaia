@@ -191,7 +191,7 @@ function GitActions({ sessionId, live }: { sessionId: string; live: boolean }) {
                         {`${isolate(repoName(repo.root), 'ltr')} · ${isolate(repo.branch, 'ltr')}`}
                         {nothingToCommit(repo) && repo.files.length > 0 ? ` · ${t('mobileApp.changes.git.committed')}` : ''}
                     </Text>
-                    {repo.status_unchecked ? <Text role="caption" tone="muted" dir="auto" testID="changes-status-unchecked">{repo.status_unchecked}</Text> : null}
+                    {repo.status_unchecked ? <Text role="caption" tone="muted" testID="changes-status-unchecked">{t('mobileApp.changes.git.statusUnchecked')}</Text> : null}
                     <Row gap="sm" wrap stack>
                         <Button
                             size="sm"

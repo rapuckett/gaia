@@ -333,7 +333,7 @@ function GitActions({ sessionId, busy, onCommitted }: { sessionId: string; busy:
                         </button>
                     </span>
                     {repo.pr_blocked && <span className="sp-meta">{repo.pr_blocked}</span>}
-                    {repo.status_unchecked && <span className="sp-meta">{repo.status_unchecked}</span>}
+                    {repo.status_unchecked && <span className="sp-meta">{t('mobileApp.changes.git.statusUnchecked')}</span>}
                 </div>
             ))}
             {done && <p className="sp-ok">{done}</p>}
