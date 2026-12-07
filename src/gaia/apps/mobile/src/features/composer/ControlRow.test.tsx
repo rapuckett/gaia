@@ -75,7 +75,8 @@ describe('composer control row in Arabic', () => {
         await act(async () => {
             r.container.queryAll((n) => typeof n.props.onLayout === 'function').forEach((n) => (n.props.onLayout as (e: unknown) => void)({ nativeEvent: { layout: { width: 60, height: 20 } } }));
         });
-        expect(r.container.queryAll((n) => n.type === 'Text').map((n) => n.props.children)).toContain('Local');
+        const [chip] = r.container.queryAll((n) => n.type === 'Pressable');
+        expect(chip.queryAll((n) => n.type === 'Text').map((n) => n.props.children)).toContain('Local');
     });
 
     // react-native-web renders View as a DOM node the style assertions can't read.
