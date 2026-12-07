@@ -131,7 +131,7 @@ for the version you have.
 ## 5. Prerequisites — the `gaia` CLI and a local Lemonade server
 
 The terminal UI starts the GAIA daemon from the **Python `gaia` CLI**, which this
-package does not install. It must be on `PATH` and be **0.27.2 or newer**: without
+package does not install. It must be on `PATH` and be **0.28.0 or newer**: without
 it the daemon never comes up, and an older one starts but cannot run this agent
 (see [Gotchas](#gotchas--read-before-debugging)). Install it with
 `curl -fsSL https://amd-gaia.ai/install.sh | sh` (Windows:
@@ -146,8 +146,9 @@ does not install. Required before any query succeeds:
    own Lemonade when it starts it; a Lemonade you run yourself is refused below
    that version, and the `hint` says so.
 2. The machine's default chat model downloaded — run `gaia init`. It picks
-   `Qwen3.6-35B-A3B-GGUF` where a GPU holds it (~27 GB for models,
-   weights plus context cache — a 64 GB+ Strix Halo or a 32 GB GPU) and
+   `Qwen4-35B-A3B-GGUF` where a GPU holds it (~42 GB for models,
+   weights plus context cache — a 64 GB+ Strix Halo or a 48 GB GPU; needs
+   Lemonade 2026.50.3+) and
    `Gemma-4-E4B-it-GGUF` on 24 GB+ PCs and 10–24 GB GPUs, `Qwen3.5-4B-GGUF` on an
    8 GB GPU, and `Qwen3.5-2B-GGUF` on PCs with 16 GB of RAM or less (CPU-only
    included), and records the pick as
@@ -281,6 +282,7 @@ Request body (`extra: "forbid"` — an unknown field is a **422**, not ignored):
 | `reply_style` | no | Contract ≥ 2.34. `"voice"` for a turn you will speak: the agent writes a short status line before each tool call and opens its answer with `<spoken>…</spoken>` (at most 40 words, plain words only), then the detail. Strip the tags before showing the answer. Applies to that turn only; omit it for `"text"`. |
 | `surface` | no | Contract ≥ 2.20. `"agent_ui"`, `"tui"` or `"cli"` — the front-end the turn comes from. With `"agent_ui"` the agent points recurring requests at the Agent UI's **Scheduled tasks** page. It also picks where a model-provider error tells the user to fix it; omitted (a headless caller), that is the model server the GAIA host uses (`LEMONADE_BASE_URL`). Read when a session is built. |
 | `turns` | no | Contract ≥ 2.25. Earlier turns as the model saw them, oldest first: each is that turn's `final.model_messages`, or a `{user, assistant}` text pair for a turn without one. Send it instead of `context` (then `[]`, or the request is a **422**) so the agent sees its own earlier tool calls and their results; send `[]` on the first turn. It keeps the newest whole turns that fit its window. Sent, even as `[]`, it makes `final` carry `model_messages`; `[]` also clears a retained session's history. |
+| `turns_complete` | no | Contract ≥ 2.34. `true` says `turns` is the whole chat, first turn first. With chat summaries on (the default, except in Light mode; `history_compaction` in `~/.gaia/config.json`, overridden by `GAIA_HISTORY_COMPACTION`) and a `session_id`, the agent folds older turns that no longer fit into a stored summary instead of dropping them. Needs `turns` and `session_id`, else **422**. |
 | `reasoning` | no | Contract ≥ 2.22. `true` streams the model's reasoning as `reasoning` events (`{ delta }`), apart from `status` lines and the answer's `token`s. Join the deltas as they come: each keeps its own spacing. A model whose template opens the reasoning block streams it as `token`s first; drop them when the `reasoning` event carries `retracts_answer: true`. Omit it and reasoning folds into `status` lines as before. |
 | `can_answer_questions` | no | Set `false` for one-shot / batch runs so the agent resolves ambiguity itself instead of parking on a question nobody can see. |
 | `model` | no | Overrides the model id. On a retained `session_id` a different model is **switched in place** (contract ≥ 2.14), keeping the conversation and any loaded skills; a switch that fails is a **409** and leaves the session on its previous model. |
@@ -434,7 +436,7 @@ land is additionally **code-inert**: its instructions load, but any
 `gaia skill promote <name>` in a terminal. Everything else — reading,
 indexing, querying, web fetching, the other memory tools, and the read-only `check_cli_setup`
 — runs without asking. A write or edit inside the agent's own scratch
-folder (`gaia-scratch-…` under the system temp folder) runs without asking too,
+folder (`.gaia-scratch` in the chat's own folder when the chat may already use it, else `gaia-scratch-…` under the system temp folder) runs without asking too,
 so running a script from it asks every time and carries no `always_scope`. So does a shell command run there or naming a path there, and a script handed a scratch path as an argument.
 
 The eight live-browser tools are gated by a **hook**, not a set, so a name
@@ -601,9 +603,13 @@ integration around reading a credential file or editing a shell rc — perform
 those from your own code.
 
 The agent also gets its own scratch directory for throwaway scripts and
-intermediate files, so they stay out of the user's project. It is created per
-agent under the system temp dir, deleted when the agent closes or its process
-exits, and is the only part of the temp dir the agent may use. Scratch
+intermediate files. A chat working in a folder it may already use gets
+`.gaia-scratch` inside that folder, ignored by git, so running what it wrote
+there asks nothing about a path outside the chat; an existing `.gaia-scratch`
+GAIA didn't make is left alone. Any other agent gets one under the system temp
+dir, the only part of the temp dir it may use. Either is deleted when the
+agent closes or its process exits; one left behind by a killed process in a
+chat's folder stays until removed by hand. Scratch
 directories no run has written to for a day are removed when the next agent
 starts.
 
@@ -807,7 +813,7 @@ There is no silent null.
   temp dir) is dropped, and a **shared** bin directory is moved to the end
   instead of removed, so the `python3` / `lemonade-server` / real `gaia` beside
   it stay reachable. If the Python CLI isn't installed anywhere, the daemon never
-  comes up. It must also be **0.27.2+**: an older core's daemon starts fine but
+  comes up. It must also be **0.28.0+**: an older core's daemon starts fine but
   cannot run this agent, which reads as a UI with a dead agent rather than as
   a version problem.
 - **The TUI is installed as `gaia-cli`, never `gaia`** — the terminal-hub artifact

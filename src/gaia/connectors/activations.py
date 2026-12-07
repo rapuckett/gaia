@@ -1,7 +1,8 @@
 # Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 """
-Per-agent activations ledger at ``~/.gaia/connectors/activations.json``.
+Per-agent activations ledger at ``<gaia_home>/connectors/activations.json``
+(``~/.gaia/connectors/activations.json`` unless ``GAIA_HOME`` moves it).
 
 Activations are the second axis of the connectors authorization model, and
 they apply to **MCP-server connectors only**. The first axis is
@@ -98,7 +99,7 @@ def activations_path() -> Path:
 
 
 def _activations_path() -> Path:
-    """Resolve the activations path on each call so a late ``GAIA_HOME`` applies."""
+    """Resolve on each call, so a later ``GAIA_HOME`` or a patched ``Path.home`` applies."""
     return gaia_home() / "connectors" / "activations.json"
 
 
@@ -140,6 +141,12 @@ def _load_activations_raw() -> Dict[str, object]:
             "You will need to re-activate connectors from Settings → "
             "Connectors → Active for, or via "
             "`gaia connectors activations activate ...`.",
+            path,
+        ) from e
+    except UnicodeDecodeError as e:
+        raise ActivationsLedgerCorrupt(
+            f"Activations ledger at {path} is not valid UTF-8 ({e.reason}). "
+            f"Delete it with `rm {path}` to reset every per-agent activation.",
             path,
         ) from e
     except OSError as e:
