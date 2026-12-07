@@ -5449,6 +5449,7 @@ export const enMessages = {
     'mobileApp.docs.add.path': "Enter a path on your PC",
     'mobileApp.docs.targetChange': "Change",
     'mobileApp.docs.targetChangeAria': "Change where documents are added",
+    'mobileApp.docs.notAddedNoKind': "{name} couldn't be added. Retry, or see why in GAIA on your PC.",
     'mobileApp.docs.failedSeePc': "GAIA couldn't add this file. Retry, or see why in GAIA on your PC.",
     'mobileApp.docs.previewShare': "Preview or share {name}",
     'mobileApp.files.askMany': "Please analyze these documents for me:\n{list}",

@@ -175,8 +175,10 @@ export const DOCUMENTS_SCENES: Record<string, DocumentsScene> = {
             },
         },
     }),
-    // DOC-07: a photo the PC couldn't index, with the stand-in sentence as the only reason it sent.
-    'add-photo-failed': scene({ docs: MIXED, start: { add: { kind: 'failed', upload: { filename: 'IMG_4021.heic', status: 500, error: INDEX_FAILURE_AWAY } } } }),
+    // DOC-07: a photo the PC couldn't index and sent no kind for: the no-kind notice, no detail line.
+    'add-photo-failed': scene({ docs: MIXED, start: { add: { kind: 'failed', upload: { filename: 'receipt.jpeg', status: 500, error: INDEX_FAILURE_AWAY } } } }),
+    // DOC-07: the same photo with an error kind: the notice names the cause and points to its row.
+    'add-photo-unreadable': scene({ docs: FAILED, start: { add: { kind: 'unreadable', message: { key: 'docs.notAdded', params: { name: 'receipt.jpeg' } } } } }),
     'folder-none': scene({ docs: MIXED, start: { add: { kind: 'folder', name: 'Photos', result: folderResult([], { skipped: 4, skipped_images: 12 }) } } }),
     // The PC answers with an error and its own text: a toast with our words only, and an add failure with the PC's text on its own line.
     'remove-failed-pc': scene({ docs: MIXED, start: { error: { key: 'docs.deleteFailed', params: { name: 'budget-2026.xlsx' }, cause: new GaiaApiError(500, 'disk is read-only') } } }),

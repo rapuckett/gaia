@@ -140,14 +140,14 @@ describe('DocumentsScreen', () => {
             expect(screen.getByText(/up to 20 MB/)).toBeTruthy();
         });
 
-        it("puts the PC's sentence for a failed add on its own detail line, under our title", async () => {
+        it("never shows the PC's raw indexing error, and gives a failed add with no kind no detail line", async () => {
             (pickDocuments as jest.Mock).mockResolvedValue([file('handbook.pdf')]);
-            const documentUploadError = new GaiaApiError(500, 'The index could not be written: disk is read-only.');
+            const documentUploadError = new GaiaApiError(500, 'Failed to index document: RAG indexing failed for handbook.pdf: disk is read-only.');
             await mount(createFakeClient({ documentUploadError }));
             await addVia('docs-add-file');
-            expect(await screen.findByText('Failed to index "handbook.pdf"')).toBeTruthy();
-            expect(screen.getByText('An unexpected error occurred during indexing.')).toBeTruthy();
-            expect(screen.getByText('The index could not be written: disk is read-only.')).toBeTruthy();
+            expect(await screen.findByText(/handbook\.pdf.* couldn't be added\. Retry, or see why in GAIA on your PC\./)).toBeTruthy();
+            expect(screen.queryByText(/disk is read-only|RAG indexing|Failed to index/)).toBeNull();
+            expect(screen.queryByText('An unexpected error occurred during indexing.')).toBeNull();
             expect(screen.queryByText(/500/)).toBeNull();
         });
 
