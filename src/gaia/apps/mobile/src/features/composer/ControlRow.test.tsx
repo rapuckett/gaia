@@ -32,7 +32,7 @@ jest.mock('@/ui', () => {
         TextField: host('TextField'),
         Row: host('Row'),
         Stack: host('Stack'),
-        Surface: host('Surface'),
+        Surface: host('Surface'), ScrollFade: host('ScrollFade'),
         Icon: host('Icon'),
         ListRow: host('ListRow'),
         Ltr: host('Ltr'),
