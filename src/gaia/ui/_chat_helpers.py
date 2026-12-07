@@ -105,6 +105,7 @@ from .utils import (
     INDEX_FAILURE_AWAY,
     UPLOAD_LINK_RE,
     attached_upload_paths,
+    index_failures_for_caller,
     managed_documents_dir,
     resolve_upload_links,
 )
@@ -2011,11 +2012,15 @@ def _index_rag_with_progress(
                 logger.warning("RAG error for %s: %s", fpath, error)
                 unreadable.add(fpath)
                 doc_stats.append((fpath, f"  {doc_name} — ERROR: {error}"))
+                sse_handler.index_failures.append(
+                    _index_failure(doc_name, index_failure_kind(result), error)
+                )
                 sse_handler._emit(
                     {
                         "type": "status",
                         "status": "warning",
                         "message": f"Error indexing {doc_name}: {error}",
+                        "failed_doc": doc_name,
                     }
                 )
             else:
@@ -2045,6 +2050,9 @@ def _index_rag_with_progress(
             logger.warning("Failed to index %s: %s", fpath, idx_err)
             unreadable.add(fpath)
             doc_stats.append((fpath, f"  {doc_name} — FAILED: {idx_err}"))
+            sse_handler.index_failures.append(
+                _index_failure(doc_name, getattr(idx_err, "kind", None), idx_err)
+            )
             sse_handler._emit(
                 {
                     "type": "status",
@@ -2119,12 +2127,23 @@ def evict_all_session_agents() -> int:
 # ── Chat Helpers ─────────────────────────────────────────────────────────────
 
 
-def _append_index_failures(answer: str, failures: list[str]) -> str:
-    """Tell the user when an attached document could not be indexed."""
-    if not failures:
-        return answer
-    notice = "\n".join(failures)
-    return f"{answer.rstrip()}\n\n{notice}" if answer else notice
+def _index_failure(doc: str, error_kind: Optional[str], error: object) -> dict:
+    """An attached document the turn could not index, as saved on its reply."""
+    return {"doc": doc, "error_kind": error_kind, "error": str(error)}
+
+
+def _index_failures_from_agent(lines: list[str], paths: list[str]) -> list[dict]:
+    """Structure the agent's "Failed to index <name>: <error>" lines."""
+    names = sorted({Path(p).name for p in paths}, key=len, reverse=True)
+    failures = []
+    for line in lines:
+        rest = line.removeprefix("Failed to index ")
+        # A known name first: a file name can itself hold ": ".
+        doc = next((n for n in names if rest.startswith(f"{n}: ")), None)
+        if doc is None:
+            doc, _, _ = rest.partition(": ")
+        failures.append(_index_failure(doc, None, rest[len(doc) + 2 :]))
+    return failures
 
 
 def _build_history_pairs(messages: list) -> list:
@@ -4498,6 +4517,7 @@ def _done_event(
     failure: Optional[str] = None,
     documents_added: Optional[list] = None,
     library_notices: Optional[list[str]] = None,
+    index_failures: Optional[list[dict]] = None,
     agent_program: Optional[str] = None,
 ) -> dict:
     """Build the closing ``done`` SSE payload for a persisted turn.
@@ -4509,6 +4529,7 @@ def _done_event(
     and ``failure`` names a cause the UI offers a fix for. ``agent_program``
     is ``gaiacpp`` when a failed turn ran on it.
     ``documents_added`` are the library documents the turn attached to the chat.
+    ``index_failures`` are the attached documents it could not index.
     """
     event: dict = {"type": "done", "message_id": msg_id, "content": content}
     if turn_cancelled:
@@ -4527,6 +4548,8 @@ def _done_event(
         event["documents_added"] = documents_added
     if library_notices:
         event["library_notices"] = library_notices
+    if index_failures:
+        event["index_failures"] = index_failures
     return event
 
 
@@ -5056,7 +5079,11 @@ async def _get_chat_response(
         working_directory = _session_working_directory(
             load_environment(db, session_id)["folders"]
         )
+        # English lines for the model; structured ones for the saved reply.
         index_failures = []
+        failed_docs: list = []
+        if turn_box is not None:
+            turn_box["index_failures"] = failed_docs
 
         if cached_agent is not None:
             from gaia.agents.base.console import SilentConsole
@@ -5096,9 +5123,19 @@ async def _get_chat_response(
                             index_failures.append(
                                 f"Failed to index {doc_name}: {error}"
                             )
+                            failed_docs.append(
+                                _index_failure(
+                                    doc_name, index_failure_kind(result_idx), error
+                                )
+                            )
                     except Exception as _idx_err:
                         logger.warning("Failed to index %s: %s", fpath, _idx_err)
                         index_failures.append(f"Failed to index {doc_name}: {_idx_err}")
+                        failed_docs.append(
+                            _index_failure(
+                                doc_name, getattr(_idx_err, "kind", None), _idx_err
+                            )
+                        )
 
             logger.info(
                 "chat: Agent cache hit for session %s (agent_type=%s)",
@@ -5166,7 +5203,11 @@ async def _get_chat_response(
                         mail_provider=_session_mail_provider(session),
                     )
                 if rag_file_paths and hasattr(agent, "_index_documents") and agent.rag:
-                    index_failures.extend(agent._index_documents(rag_file_paths) or [])
+                    agent_failures = agent._index_documents(rag_file_paths) or []
+                    index_failures.extend(agent_failures)
+                    failed_docs.extend(
+                        _index_failures_from_agent(agent_failures, rag_file_paths)
+                    )
                 logger.info(
                     "chat: Invoking agent %s for session %s, model=%s",
                     agent_type,
@@ -5252,7 +5293,7 @@ async def _get_chat_response(
             # Strip JSON envelope (e.g. {"answer": "..."}) emitted by agents
             # whose system prompt requires JSON output format.
             answer = _clean_answer_json(result_str)
-        return _append_index_failures(answer, index_failures)
+        return answer
 
     try:
         idle = _TurnIdleClock(_turn_clock())
@@ -6623,6 +6664,7 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
                 model_messages=model_messages,
                 turn_summary=turn_summary,
                 library_notices=library_notices,
+                index_failures=sse_handler.index_failures,
                 ends_turn=True,
                 stopped=turn_cancelled,
                 # As on `done`: a Stop wins over the failure it cut short.
@@ -6665,6 +6707,7 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
                 failure=failure_kind,
                 documents_added=documents_added,
                 library_notices=library_notices,
+                index_failures=sse_handler.index_failures,
                 agent_program=(
                     _failed_turn_program(agent_type, failure_kind)
                     if turn_failed
@@ -6755,6 +6798,7 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
                     model_messages=result_holder.get("model_messages"),
                     turn_summary=turn_summary,
                     library_notices=library_notices,
+                    index_failures=sse_handler.index_failures,
                     ends_turn=True,
                     stopped=turn_cancelled,
                     failed=failed,
@@ -6770,6 +6814,7 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
                     failure=refusal_failure if failed else None,
                     documents_added=documents_added,
                     library_notices=library_notices,
+                    index_failures=sse_handler.index_failures,
                     agent_program=(
                         _failed_turn_program(agent_type, refusal_failure)
                         if failed
@@ -7017,6 +7062,7 @@ def _hide_pc_paths(frame: str) -> str:
         '"documents_added"' not in frame
         and '"render"' not in frame
         and '"failed_doc"' not in frame
+        and '"index_failures"' not in frame
     ):
         return frame
     from .run_manager import _padded
@@ -7043,6 +7089,14 @@ def _hide_pc_paths(frame: str) -> str:
             event["message"] = (
                 f"Failed to index {event['failed_doc']}: {INDEX_FAILURE_AWAY}"
             )
+            changed = True
+        if isinstance(event, dict) and event.get("index_failures"):
+            event["index_failures"] = [
+                failure.model_dump(mode="json", exclude_none=True)
+                for failure in index_failures_for_caller(
+                    event["index_failures"], away=True
+                )
+            ]
             changed = True
         if isinstance(event, dict) and event.get("render") in MEDIA_CARD_KINDS:
             event["data"] = device_media_data(event.get("data"))
@@ -7192,6 +7246,26 @@ def _settled_quietly(future) -> None:
 PERMANENT_INDEX_FAILURES = frozenset(
     {"corrupted", "encrypted", "empty", "empty_file", "unsupported_workbook"}
 )
+
+
+def index_failure_kind(result: dict) -> Optional[str]:
+    """The document ``error_kind`` of a failed ``index_document`` result, if named."""
+    kind = (
+        "empty_file"
+        if result.get("empty_file")
+        else result.get("pdf_status")
+        or result.get("xlsx_status")
+        or result.get("pptx_status")
+        or result.get("docx_status")
+    )
+    if kind in PERMANENT_INDEX_FAILURES:
+        return kind
+    if result.get("error_type") == "embedding_unavailable":
+        if result.get("lemonade_unreachable"):
+            return "model_server_down"
+        if result.get("embedder_busy"):
+            return "model_server_busy"
+    return None
 
 
 class UnreadableDocumentError(RuntimeError):
@@ -7389,21 +7463,11 @@ async def _index_document(
         error = result.get("error")
         if error:
             message = f"RAG indexing failed for {name}: {error}"
-            kind = (
-                "empty_file"
-                if result.get("empty_file")
-                else result.get("pdf_status")
-                or result.get("xlsx_status")
-                or result.get("pptx_status")
-                or result.get("docx_status")
-            )
+            kind = index_failure_kind(result)
             if kind in PERMANENT_INDEX_FAILURES:
                 raise UnreadableDocumentError(message, kind)
-            if result.get("error_type") == "embedding_unavailable":
-                if result.get("lemonade_unreachable"):
-                    raise ModelServerIndexError(message, "model_server_down")
-                if result.get("embedder_busy"):
-                    raise ModelServerIndexError(message, "model_server_busy")
+            if kind is not None:
+                raise ModelServerIndexError(message, kind)
             raise RuntimeError(message)
 
         if not result.get("success"):

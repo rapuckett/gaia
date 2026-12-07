@@ -1,6 +1,6 @@
 # Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
-"""Stop ends the loading of a chat's documents between two of them."""
+"""Stop ends the loading of a chat's documents between two of them; failures are kept."""
 
 import threading
 
@@ -11,6 +11,7 @@ class _Handler:
     def __init__(self):
         self.cancelled = threading.Event()
         self.events = []
+        self.index_failures = []
 
     def _emit(self, event):
         self.events.append(event)
@@ -90,3 +91,27 @@ def test_a_stop_during_the_last_document_reports_all_loaded():
     assert agent.rag.loaded == paths
     assert handler.events[-1]["success"] is True
     assert "Stopped" not in handler.events[-1]["summary"]
+
+
+class _FailingRag:
+    def index_document(self, path):
+        if path.endswith("locked.pdf"):
+            return {"error": "PDF is encrypted", "pdf_status": "encrypted"}
+        raise RuntimeError(f"cannot open {path}")
+
+    def is_full(self):
+        return False
+
+
+def test_failed_documents_are_kept_as_data_with_their_kind():
+    handler = _Handler()
+    agent = _Agent(_FailingRag())
+
+    _index_rag_with_progress(agent, ["/docs/locked.pdf", "/docs/notes.md"], handler)
+
+    assert handler.index_failures == [
+        {"doc": "locked.pdf", "error_kind": "encrypted", "error": "PDF is encrypted"},
+        {"doc": "notes.md", "error_kind": None, "error": "cannot open /docs/notes.md"},
+    ]
+    warnings = [e for e in handler.events if e.get("status") == "warning"]
+    assert [e["failed_doc"] for e in warnings] == ["locked.pdf", "notes.md"]

@@ -60,7 +60,7 @@ from ..sse_handler import (
     short_id,
 )
 from ..turn_queue import TurnCancelled, turn_queue
-from ..utils import resolve_upload_links
+from ..utils import index_failures_for_caller, resolve_upload_links
 
 logger = logging.getLogger(__name__)
 
@@ -301,6 +301,7 @@ async def send_message(
                         "assistant",
                         response_text,
                         model_messages=model_messages or None,
+                        index_failures=turn_box.get("index_failures") or None,
                         ends_turn=True,
                         failed=bool(turn_box.get("failed")),
                     )
@@ -339,6 +340,10 @@ async def send_message(
                     message_id=msg_id,
                     content=response_text,
                     sources=[],
+                    index_failures=index_failures_for_caller(
+                        turn_box.get("index_failures"),
+                        away=not is_local_pc(http_request),
+                    ),
                 )
             finally:
                 _record_run_outcome(db, request.session_id, run_status)

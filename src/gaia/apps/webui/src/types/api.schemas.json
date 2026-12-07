@@ -1852,6 +1852,20 @@
         "title": "Content",
         "type": "string"
       },
+      "index_failures": {
+        "anyOf": [
+          {
+            "items": {
+              "$ref": "#/components/schemas/IndexFailure"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Index Failures"
+      },
       "message_id": {
         "title": "Message Id",
         "type": "integer"
@@ -6976,6 +6990,42 @@
     "title": "ImageSettingsUpdate",
     "type": "object"
   },
+  "IndexFailure": {
+    "description": "An attached document the turn could not index.",
+    "properties": {
+      "doc": {
+        "title": "Doc",
+        "type": "string"
+      },
+      "error": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Error"
+      },
+      "error_kind": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Error Kind"
+      }
+    },
+    "required": [
+      "doc"
+    ],
+    "title": "IndexFailure",
+    "type": "object"
+  },
   "IndexFolderRequest": {
     "description": "Request to index all supported documents in a folder.",
     "properties": {
@@ -10340,6 +10390,20 @@
       "id": {
         "title": "Id",
         "type": "integer"
+      },
+      "index_failures": {
+        "anyOf": [
+          {
+            "items": {
+              "$ref": "#/components/schemas/IndexFailure"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Index Failures"
       },
       "library_notices": {
         "anyOf": [

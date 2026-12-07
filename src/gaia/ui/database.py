@@ -430,6 +430,7 @@ _CHAT_SCHEMA_COLUMNS = {
         "agent_steps",
         "failed",
         "failure",
+        "index_failures",
         "inference_stats",
         "library_notices",
         "model_messages",
@@ -663,6 +664,8 @@ class ChatDatabase:
         # JSON list of the elements the user picked in the browser pane.
         self._add_column("messages", "page_elements", "TEXT")
         self._add_column("messages", "library_notices", "TEXT")
+        # JSON list of the attached documents the turn could not index.
+        self._add_column("messages", "index_failures", "TEXT")
         # 1 when the user's Stop ended this reply, so a reload still says so.
         self._add_column("messages", "stopped", "INTEGER NOT NULL DEFAULT 0")
         self._add_column("messages", "agent_program", "TEXT")
@@ -1261,6 +1264,7 @@ class ChatDatabase:
         model_messages: List[Dict] | None = None,
         turn_summary: Dict | None = None,
         library_notices: List[str] | None = None,
+        index_failures: List[Dict] | None = None,
         ends_turn: bool = False,
         stopped: bool = False,
         failed: bool = False,
@@ -1278,14 +1282,16 @@ class ChatDatabase:
         model_json = json.dumps(model_messages) if model_messages is not None else None
         summary_json = json.dumps(turn_summary) if turn_summary else None
         notices_json = json.dumps(library_notices) if library_notices else None
+        failures_json = json.dumps(index_failures) if index_failures else None
 
         with self._transaction():
             cursor = self._conn.execute(
                 """INSERT INTO messages
                    (session_id, role, content, created_at, rag_sources,
                     agent_steps, tokens_prompt, tokens_completion, inference_stats, model_messages,
-                    turn_summary, library_notices, stopped, failed, agent_program, failure)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    turn_summary, library_notices, index_failures, stopped, failed,
+                    agent_program, failure)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     session_id,
                     role,
@@ -1299,6 +1305,7 @@ class ChatDatabase:
                     model_json,
                     summary_json,
                     notices_json,
+                    failures_json,
                     int(stopped),
                     int(failed),
                     agent_program,
@@ -1332,6 +1339,7 @@ class ChatDatabase:
         model_messages: List[Dict] | None = None,
         turn_summary: Dict | None = None,
         library_notices: List[str] | None = None,
+        index_failures: List[Dict] | None = None,
         ends_turn: bool = False,
         stopped: bool = False,
         failed: bool = False,
@@ -1355,6 +1363,7 @@ class ChatDatabase:
         model_json = json.dumps(model_messages) if model_messages is not None else None
         summary_json = json.dumps(turn_summary) if turn_summary else None
         notices_json = json.dumps(library_notices) if library_notices else None
+        failures_json = json.dumps(index_failures) if index_failures else None
 
         with self._transaction():
             if msg_id is not None:
@@ -1367,8 +1376,9 @@ class ChatDatabase:
                 """INSERT INTO messages
                    (session_id, role, content, created_at, rag_sources,
                     agent_steps, tokens_prompt, tokens_completion, inference_stats, model_messages,
-                    turn_summary, library_notices, stopped, failed, agent_program, failure)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    turn_summary, library_notices, index_failures, stopped, failed,
+                    agent_program, failure)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     session_id,
                     role,
@@ -1382,6 +1392,7 @@ class ChatDatabase:
                     model_json,
                     summary_json,
                     notices_json,
+                    failures_json,
                     int(stopped),
                     int(failed),
                     agent_program,
@@ -1456,6 +1467,16 @@ class ChatDatabase:
                     msg["library_notices"] = json.loads(msg["library_notices"])
                 except (json.JSONDecodeError, TypeError):
                     msg["library_notices"] = None
+            if msg.get("index_failures"):
+                try:
+                    msg["index_failures"] = json.loads(msg["index_failures"])
+                except (json.JSONDecodeError, TypeError) as exc:
+                    logger.warning(
+                        "Message %s has unreadable index failures: %s",
+                        msg.get("id"),
+                        exc,
+                    )
+                    msg["index_failures"] = None
             if msg.get("turn_summary"):
                 try:
                     msg["turn_summary"] = json.loads(msg["turn_summary"])
