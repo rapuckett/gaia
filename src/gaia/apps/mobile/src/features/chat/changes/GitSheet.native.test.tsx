@@ -85,4 +85,21 @@ const t = translator("en");
       "src/a.ts, docs/b.md",
     );
   });
+
+  it("lists every changed file, not the unchecked uncommitted list, when status was not checked", async () => {
+    await render(
+      <ThemeProvider>
+        <SheetHost>
+          <GitSheet
+            kind="commit"
+            repo={{ ...repo, uncommitted: [], status_unchecked: "not checked" }}
+            onClose={() => {}}
+            onRun={async () => ""}
+            onDone={() => {}}
+          />
+        </SheetHost>
+      </ThemeProvider>,
+    );
+    expect((await screen.findByTestId("git-sheet-files")).props.children).toBe("src/a.ts");
+  });
 });
