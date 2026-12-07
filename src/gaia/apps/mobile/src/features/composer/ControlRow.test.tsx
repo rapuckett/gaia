@@ -69,6 +69,16 @@ describe('composer control row in Arabic', () => {
         expect(dirs).toEqual(['ltr', undefined]);
     });
 
+    it('keeps a short model chip label whatever width the row measures', async () => {
+        const r = createRoot();
+        await act(async () => r.render(<ControlChip label="Local" chip="model" icon={'Cpu' as never} menu testID="c" />));
+        await act(async () => {
+            r.container.queryAll((n) => typeof n.props.onLayout === 'function').forEach((n) => (n.props.onLayout as (e: unknown) => void)({ nativeEvent: { layout: { width: 60, height: 20 } } }));
+        });
+        const [chip] = r.container.queryAll((n) => n.type === 'Pressable');
+        expect(chip.queryAll((n) => n.type === 'Text').map((n) => n.props.children)).toContain('Local');
+    });
+
     // react-native-web renders View as a DOM node the style assertions can't read.
     (typeof document === 'undefined' ? it : it.skip)('lets the chips shrink while Attach and Send keep their size', async () => {
         const r = createRoot();

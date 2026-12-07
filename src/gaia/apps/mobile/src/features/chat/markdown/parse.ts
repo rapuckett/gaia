@@ -9,14 +9,15 @@ import { unified } from 'unified';
 
 import { cleanToolCallContent } from '@webui/utils/toolCallContent';
 import { normalizeMathDelimiters } from '@webui/utils/mathDelimiters';
+import remarkDunderNames from '@webui/utils/remarkDunderNames';
 import remarkWindowsPaths from '@webui/utils/remarkWindowsPaths';
 import { remarkDocumentBreaks, remarkSoftBreaks } from '@webui/utils/remarkSoftBreaks';
 
 // The same plugins, in the same order, as the web UI's answer renderer. Single dollars are money ("$5 and $10"); normalizeMathDelimiters turns real maths into `$$`.
-const answerProcessor = unified().use(remarkParse).use(remarkGfm).use(remarkMath, { singleDollarTextMath: false }).use(remarkWindowsPaths).use(remarkSoftBreaks);
+const answerProcessor = unified().use(remarkParse).use(remarkGfm).use(remarkMath, { singleDollarTextMath: false }).use(remarkDunderNames).use(remarkWindowsPaths).use(remarkSoftBreaks);
 // A file's own wrap width decides which newlines are line breaks, as in the web document pane.
-const fileProcessor = unified().use(remarkParse).use(remarkGfm).use(remarkMath, { singleDollarTextMath: false }).use(remarkWindowsPaths).use(remarkDocumentBreaks);
-const formattingProcessor = unified().use(remarkParse).use(remarkGfm).use(remarkWindowsPaths).use(remarkSoftBreaks);
+const fileProcessor = unified().use(remarkParse).use(remarkGfm).use(remarkMath, { singleDollarTextMath: false }).use(remarkDunderNames).use(remarkWindowsPaths).use(remarkDocumentBreaks);
+const formattingProcessor = unified().use(remarkParse).use(remarkGfm).use(remarkDunderNames).use(remarkWindowsPaths).use(remarkSoftBreaks);
 
 /** The answer's Markdown tree, after the tool-call JSON and think tags are cleaned out; with `math`, formulas are `math` and `inlineMath` nodes. */
 export function parseAnswer(text: string, streaming: boolean, math = true, file = false): Root {

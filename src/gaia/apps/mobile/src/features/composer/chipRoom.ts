@@ -7,18 +7,16 @@ export type ChipId = 'spend' | 'research' | 'folder' | 'private' | 'internet' | 
 export type RoomId = ChipId | 'place' | 'meterWord' | 'spendToday' | 'spendChat' | 'internetOffShort';
 
 /** `internetOff` (the Internet chip while off) never loses its words: every other chip gives way first, and only then does it shorten "Internet: Off" to "Off" (`internetOffShort`, last). */
-/** Chips give up their label in the desktop's order: Research's label first (its icon and tooltip still say what it is), then the meter's bar (and the spend with it), then the folder's name, then the agent's, then Private and Permission, then the model's place, which the desktop's chip cuts first from its text, then the meter's "Context" word (all its text, when there is no reading yet). The model's name never goes: it is cut only when everything else already has. */
+/** Chips give up their label in the desktop's order: Research's label first (its icon and tooltip still say what it is), then the meter's bar (and the spend with it), then the folder's name, then the agent's, then Private and Permission, then the model's place, which the desktop's chip cuts first from its text, then the meter's "Context" word (all its text, when there is no reading yet). The model's name never goes; the row scrolls instead. */
 export const COLLAPSE_ORDER: readonly RoomId[] = ['spendToday', 'spend', 'research', 'internet', 'meter', 'folder', 'agent', 'private', 'permission', 'place', 'meterWord', 'internetOffShort'];
 
 export const CHIP_GAP = 8;
 /** A collapsed chip is its icon in a box this wide; its touch target reaches 44 through hit slop, so two of them `CHIP_GAP` apart don't overlap. */
 export const ICON_ONLY_WIDTH = 36;
-/** Below this width the model chip drops its name and shows its icon and chevron. */
-export const MODEL_FLOOR_WIDTH = 72;
 /** The context meter's bar and its gap; without it the meter is its percentage alone. */
 export const METER_BAR_WIDTH = 48;
 
-/** What must give way (chips to their icon, the meter to no bar, the model to its name alone) so the measured row fits `available`. `model` is the chip with its name, `place` the same chip with its place too, `meterWord` the meter's value alone (unmeasured: no text at all). Absent (0 or unmeasured) items count for nothing. */
+/** What must give way (chips to their icon, the meter to no bar, the model to its name without its place) so the measured row fits `available`. `model` is the chip with its name, `place` the same chip with its place too, `meterWord` the meter's value alone (unmeasured: no text at all). Absent (0 or unmeasured) items count for nothing. */
 export function collapsedChips(full: Partial<Record<RoomId, number>>, available: number): RoomId[] {
     if (available <= 0) return [];
     const width = (id: RoomId): number | undefined => {
