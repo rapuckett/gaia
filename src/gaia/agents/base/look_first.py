@@ -73,9 +73,7 @@ def named_workspace_paths(request: str, root: str) -> List[str]:
     not what to look at.
     """
     root_real = os.path.realpath(root)
-    text = _mark_root(
-        instruction_part(without_folder_note(request)), {root, root_real}
-    )
+    text = _mark_root(instruction_part(without_folder_note(request)), {root, root_real})
     found: List[str] = []
     for token in _PATH_TOKEN.findall(text):
         token = token.rstrip(".")
