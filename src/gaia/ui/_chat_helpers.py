@@ -102,6 +102,7 @@ from .session_environment import with_folder_note, withheld_refusal
 from .sse_handler import _clean_answer_json, clean_reply_text
 from .turn_summary import upload_display_names
 from .utils import (
+    INDEX_FAILURE_AWAY,
     UPLOAD_LINK_RE,
     attached_upload_paths,
     managed_documents_dir,
@@ -2049,6 +2050,7 @@ def _index_rag_with_progress(
                     "type": "status",
                     "status": "warning",
                     "message": f"Failed to index {doc_name}: {idx_err}",
+                    "failed_doc": doc_name,
                 }
             )
     idx_elapsed = round(_time.time() - idx_start, 1)
@@ -7011,7 +7013,11 @@ def _hide_pc_paths(frame: str) -> str:
     at send time. A frame that can't be rewritten is sent with the PC's
     folders named, never as it is.
     """
-    if '"documents_added"' not in frame and '"render"' not in frame:
+    if (
+        '"documents_added"' not in frame
+        and '"render"' not in frame
+        and '"failed_doc"' not in frame
+    ):
         return frame
     from .run_manager import _padded
     from .security import (
@@ -7032,6 +7038,11 @@ def _hide_pc_paths(frame: str) -> str:
         if documents is not None:
             for doc in documents:
                 doc["filepath"] = device_display_path(doc.get("filepath") or "")
+            changed = True
+        if isinstance(event, dict) and event.get("failed_doc"):
+            event["message"] = (
+                f"Failed to index {event['failed_doc']}: {INDEX_FAILURE_AWAY}"
+            )
             changed = True
         if isinstance(event, dict) and event.get("render") in MEDIA_CARD_KINDS:
             event["data"] = device_media_data(event.get("data"))

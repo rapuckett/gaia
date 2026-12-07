@@ -69,10 +69,12 @@ function resolveStart(t: Translate, start: AddStart): AddLine {
     }
 }
 
-// When the add failed with no reason of ours, `describeUploadError` echoes the PC's sentence as its text; it goes on the detail line instead.
+// When the add failed with no reason of ours, `describeUploadError` echoes the PC's sentence as its text; the phone never shows it.
 function failedAdd(t: Translate, input: UploadErrorInput, fromPc: boolean): AddLine {
     const view = describeUploadError(t, input);
     if (fromPc && input.error && view.detail === input.error) {
+        // The 'bug' view is the indexing failure; a refusal's sentence is ours to show.
+        if (view.icon === 'bug') return { kind: 'unreadable', message: t('mobileApp.docs.notAddedNoKind', { name: isolateUnit(input.filename) }) };
         return { kind: 'failed', error: { ...view, detail: t('docs.indexFailedDetail') }, detail: input.error };
     }
     return { kind: 'failed', error: view };
