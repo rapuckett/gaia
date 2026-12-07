@@ -41,8 +41,10 @@ export const SOURCE_HINTS: Record<LogSource, MessageKey> = {
 };
 
 const LOG_BOX_HEIGHT = 420;
+/** Lines per text element. A screen reader moves through the log one element at a time, and XCUITest leaves out a text element of a few hundred lines. */
+export const LINES_PER_BLOCK = 20;
 
-/** The lines in blocks, one per page read back and one for the rest, so the view can hold the line being read while a page goes in above it. */
+/** The lines in blocks of up to LINES_PER_BLOCK, cut from the start of each page read back and of the rest, so a block keeps its key as lines come in and the view can hold the line being read while a page goes in above it. */
 function logBlocks(state: LogState, keep: (line: LogLineInfo) => boolean): { key: string; lines: LogLineInfo[] }[] {
     const blocks: { key: string; lines: LogLineInfo[] }[] = [];
     let at = 0;
@@ -52,7 +54,12 @@ function logBlocks(state: LogState, keep: (line: LogLineInfo) => boolean): { key
         at = end;
     });
     blocks.push({ key: 'rest', lines: state.lines.slice(at).filter(keep) });
-    return blocks.filter((block) => block.lines.length > 0);
+    return blocks.flatMap((block) =>
+        Array.from({ length: Math.ceil(block.lines.length / LINES_PER_BLOCK) }, (_, i) => ({
+            key: `${block.key}.${i}`,
+            lines: block.lines.slice(i * LINES_PER_BLOCK, (i + 1) * LINES_PER_BLOCK),
+        })),
+    );
 }
 
 /** One log, newest line at the bottom, followed live. The PC redacts the lines; they are shown as sent, in an LTR mono block, never translated. */
@@ -179,11 +186,11 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
             ) : shown.length > 0 ? (
                 <ScrollBox maxHeight={LOG_BOX_HEIGHT} stickToEnd anchorKey={state.pages.length} testID="log-lines">
                     {blocks.map((block) => (
-                        <Text key={block.key} role="caption" mono dir="ltr" align="ltr" selectable>
+                        <Text key={block.key} role="caption" mono dir="ltr" align="ltr" selectable testID="log-block">
                             {block.lines.map((line, i) => (
                                 <Text key={i} mono tone={line.severity === 'error' ? 'danger' : line.severity === 'warning' ? 'warning' : undefined}>
+                                    {i > 0 ? '\n' : null}
                                     {line.text}
-                                    {'\n'}
                                 </Text>
                             ))}
                         </Text>
