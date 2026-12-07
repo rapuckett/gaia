@@ -3,7 +3,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ThemeProvider } from '@/ui';
@@ -27,12 +27,19 @@ describeNative('ChoiceList', () => {
         expect(onChange).toHaveBeenCalledWith('b');
     });
 
-    it('shows one spinner, for the busy row,, and announces that row busy', async () => {
+    it('shows one spinner, for the busy row, and announces that row busy', async () => {
         await render(<ChoiceList testID="pick" value="b" options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B', busy: true }]} onChange={jest.fn()} />, { wrapper: wrap });
         const spinners = (id: string) => (JSON.stringify(screen.getByTestId(id).toJSON?.() ?? null).match(/ActivityIndicator/g) ?? []).length;
         expect(spinners('pick-option-b')).toBe(1);
         expect(spinners('pick-option-a')).toBe(0);
         expect(screen.getByTestId('pick-option-b')).toBeBusy();
         expect(screen.getByTestId('pick-option-a')).not.toBeBusy();
+    });
+
+    it('lets a long busy label shrink so its spinner stays on the row', async () => {
+        await render(<ChoiceList testID="pick" value="a" options={[{ value: 'a', label: 'word '.repeat(40).trim(), busy: true }]} onChange={jest.fn()} />, { wrapper: wrap });
+        const label = StyleSheet.flatten(screen.getByTestId('pick-option-a-label').props.style);
+        expect(label).toMatchObject({ flexShrink: 1, minWidth: 0 });
+        expect(JSON.stringify(screen.getByTestId('pick-option-a').toJSON?.() ?? null)).toContain('ActivityIndicator');
     });
 });

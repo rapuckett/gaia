@@ -175,6 +175,14 @@ def _no_failure_records(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _forget_known_secrets():
+    """Redaction reuses the secrets it read; each test reads its own."""
+    from gaia.llm import lemonade_logs
+
+    lemonade_logs.forget_known_secrets()
+
+
+@pytest.fixture(autouse=True)
 def _forget_crashed_loads(monkeypatch):
     """A load one test crashed must not be refused, unsent, in the next."""
     from gaia.llm import lemonade_client
