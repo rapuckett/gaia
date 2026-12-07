@@ -332,6 +332,7 @@ const SETTINGS: Settings = {
     developer_mode: false, developer_mode_locked: false, developer_mode_blocked_by: '', developer_mode_chat_model: null,
     developer_mode_recommended_model: 'deepseek-v4p1-flash', developer_settings_error: '', feature_tier: '', feature_tier_locked: false,
     developer_coder: 'gaia', developer_coder_model: '', developer_coder_models: [], developer_coder_claude_code_installed: false,
+    history_compaction: true, history_compaction_locked: false, history_compaction_light: false,
 };
 const advanced = (settings: Partial<Settings>, mcp?: MCPServerStatus[]): SettingsScene => ({
     section: 'advanced', gpuMemory: GPU, data: { settings: { ...SETTINGS, ...settings }, ...(mcp ? { mcpServers: mcp } : {}) },

@@ -17,7 +17,7 @@ from gaia.llm.lemonade_client import (
 from gaia.llm.model_fit import capacity_from_system_info
 from gaia.testing import dev_backend
 
-TIGHT_GPU_GB = 32.0
+TIGHT_GPU_GB = 48.0
 
 
 @pytest.fixture(autouse=True)
