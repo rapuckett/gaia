@@ -5777,6 +5777,7 @@ export const enMessages = {
     'mobileApp.changes.git.pr': 'Create PR…',
     'mobileApp.changes.git.committed': 'committed',
     'mobileApp.changes.git.nothingToCommit': 'Everything is already committed.',
+    'mobileApp.changes.git.statusUnchecked': "This repository's git settings would run other programs, so GAIA didn't check which of these files are committed.",
     'mobileApp.changes.git.commitTitle': 'Commit this chat’s changes',
     'mobileApp.changes.git.prTitle': 'Create a pull request',
     'mobileApp.changes.git.summary': 'Summary',
