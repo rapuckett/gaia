@@ -61,7 +61,7 @@ def test_a_source_install_lists_them_in_help(capsys):
         assert command in usage
 
 
-def test_main_exits_with_the_refusal(frozen, monkeypatch, capsys):
+def test_main_exits_with_the_refusal(frozen, monkeypatch, capsys, restore_gaia_logging):
     monkeypatch.setattr(sys, "argv", ["gaia", "perf-vis", "server.log"])
     with pytest.raises(SystemExit) as exc:
         cli.main()
