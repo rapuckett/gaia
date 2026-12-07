@@ -34,6 +34,7 @@ from gaia.ui.security import (
     ListenerScopeMiddleware,
 )
 from gaia.ui.server import create_app
+from gaia.ui.utils import INDEX_FAILURE_AWAY
 
 pytestmark = pytest.mark.allow_network  # TestClient only; nothing leaves the machine
 
@@ -453,6 +454,51 @@ def test_removing_a_chat_folder_is_audited_and_listed_for_a_device_only(
         f"APPROVAL | folder {folder} taken from chat {session_id} | by device:{phone}"
     ]
     assert _kinds(clients, phone) == [("folderRemoved", {"folder": "taxes"})]
+
+
+def _upload_failing_to_index(client, monkeypatch, raw):
+    async def broken(*_args, **_kwargs):
+        raise RuntimeError(raw)
+
+    monkeypatch.setattr("gaia.ui.server._index_document", broken)
+    return client.post(
+        "/api/documents/upload", files={"file": ("receipt.txt", b"hello receipt")}
+    )
+
+
+def test_upload_index_failure_shows_the_pc_the_error_and_a_device_the_stand_in(
+    paired, monkeypatch
+):
+    _, _, clients, _, _ = paired
+    raw = "embedding model failed at /Users/someone/models: status 404"
+
+    on_pc = _upload_failing_to_index(clients["pc"], monkeypatch, raw)
+    assert on_pc.status_code == 500
+    assert raw in on_pc.json()["detail"]
+
+    on_phone = _upload_failing_to_index(clients["phone"], monkeypatch, raw)
+    assert on_phone.status_code == 500
+    assert on_phone.json()["detail"] == INDEX_FAILURE_AWAY
+    assert "404" not in on_phone.text
+
+
+def test_chat_index_warning_gives_a_device_the_stand_in_not_the_raw_error():
+    from gaia.ui._chat_helpers import _hide_pc_paths
+
+    frame = (
+        "data: "
+        + json.dumps(
+            {
+                "type": "status",
+                "status": "warning",
+                "message": "Failed to index a.pdf: boom at /Users/someone/a.pdf",
+                "failed_doc": "a.pdf",
+            }
+        )
+        + "\n\n"
+    )
+    shown = json.loads(_hide_pc_paths(frame)[len("data: ") :].split("\n\n")[0])
+    assert shown["message"] == f"Failed to index a.pdf: {INDEX_FAILURE_AWAY}"
 
 
 def test_library_listing_hides_a_failed_row_reason_from_a_device(paired):

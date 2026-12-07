@@ -636,7 +636,12 @@ async def upload_document_blob(
             exc_info=True,
         )
         raise HTTPException(
-            status_code=500, detail=f"Failed to index document: {e}"
+            status_code=500,
+            detail=(
+                f"Failed to index document: {e}"
+                if is_local_pc(http_request)
+                else INDEX_FAILURE_AWAY
+            ),
         ) from e
 
     # 8. Concurrent-drop race guard: if a simultaneous upload of the same
