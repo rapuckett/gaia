@@ -27,6 +27,7 @@ import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import urlparse
 
+from gaia.credential_shapes import redact_url_userinfo
 from gaia.log_reader import (
     DEFAULT_LINES,
     MAX_LINES,
@@ -111,7 +112,7 @@ async def read_log_stream(
                 message = await asyncio.wait_for(ws.receive(), _STREAM_TIMEOUT_S)
                 if message.type != aiohttp.WSMsgType.TEXT:
                     raise ValueError(
-                        f"Lemonade's log stream at {url} closed without a snapshot "
+                        f"Lemonade's log stream at {redact_url_userinfo(url)} closed without a snapshot "
                         f"({message.type.name})"
                     )
                 payload = json.loads(message.data)
@@ -346,7 +347,8 @@ async def read_lemonade_log(
     except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as e:
         result.reason = "remote" if owner == "remote" else "stream_failed"
         result.detail = redact(
-            f"{_ws_url(base_url, ws_port)}: {type(e).__name__}: {e}", secrets
+            f"{redact_url_userinfo(_ws_url(base_url, ws_port))}: {type(e).__name__}: {e}",
+            secrets,
         )
         log.info("Lemonade log stream unreadable: %s", result.detail)
         return result

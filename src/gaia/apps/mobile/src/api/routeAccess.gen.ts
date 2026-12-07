@@ -271,6 +271,7 @@ export const ROUTE_ACCESS: Readonly<Record<string, RouteAccessClass>> = {
     'POST /api/system/load-model': 'remote',
     'POST /api/system/unload-model': 'remote',
     'POST /api/system/warm-up': 'remote',
+    'POST /api/system/window-visibility': 'pc',
     'POST /api/tunnel/start': 'pc',
     'POST /api/tunnel/stop': 'pc',
     'POST /api/voice/models/download': 'pc_or_device',

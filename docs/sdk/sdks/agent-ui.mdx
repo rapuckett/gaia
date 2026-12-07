@@ -831,6 +831,22 @@ Every other path serves the Agent UI page, except paths under `/api`: an unknown
     `409` while an answer is running or a document is indexing in this app. `422` without a `model_name`. `502` with the model server's error when it refuses.
   </Accordion>
 
+  <Accordion title="POST /api/system/window-visibility">
+    The desktop app's window went to the tray or was minimised, or came back. GAIA's background service unloads the models of an app that has sat hidden and unused for `hidden_idle_unload_minutes` (15 by default); the next message loads them again. The desktop app's main process calls this on every change and again whenever the backend restarts. A browser tab never calls it, so it always counts as showing.
+
+    **Request:**
+    ```json
+    { "hidden": true }
+    ```
+
+    **Response (200):**
+    ```json
+    { "hidden": true }
+    ```
+
+    `403` over mobile access or from another computer: only the PC running GAIA can say where its window is. `422` without a boolean `hidden`.
+  </Accordion>
+
   <Accordion title="POST /api/system/warm-up">
     Read a new chat's system prompt and tool schemas into Lemonade's prompt cache, so the first message doesn't wait on them. The UI calls this when a new chat opens, and with `?fresh=true` when the user presses **Try again** on a picked model that failed to load. Only one warm-up runs at a time, a repeat within 30 s of a finished one does nothing, and none starts while a streamed chat turn runs; a fresh request made then starts once no turn is running. Cloud models and models that aren't downloaded are skipped, so it never starts a download or a paid request. When the GAIA agent runs in its daemon sidecar (a Hub install), the model is loaded but the prompt is not read, since the sidecar reads its own. It is skipped on a PC with under 24 GB of RAM, where the model loads with the first message instead, and before first-run setup has finished, when it would load a model setup didn't pick. A chat turn on the model being warmed waits for the warm-up and reuses what it cached; a turn on any other model, local or cloud, stops it, so the warm-up never loads over the turn's model. A local turn that arrives while the warm-up is loading its model waits for that load to finish first, since it can't be interrupted and holds the memory the turn's own load needs. An NPU (FastFlowLM) model is only loaded, not primed: FastFlowLM reuses a prompt only when the next request continues it, so the first message reads the prompt either way. A fresh request (a model pick, or `?fresh=true`) skips the 30 s debounce, and one made while a warm-up runs starts as soon as that one ends, stopping it first when it is loading a different model. Returns the warm-up state, with the `model` it loads and its `device` (`npu`, `gpu` or `cpu`) once known. `GET /api/system/warm-up` returns the same state without starting one, and `GET /api/system/status` carries it as `warm_up`.
 
@@ -1161,10 +1177,16 @@ Deleting a chat deletes its copies.
     The git repositories holding the chat's changed files:
     `{"available": true, "repos": [{"root", "branch", "remote", "default_branch",
     "gh", "files", "uncommitted", "ignored", "draft": {"title", "body"},
-    "pr_blocked"}]}`. `ignored` lists the chat's files git ignores; they are
+    "pr_blocked", "status_unchecked"}]}`. `ignored` lists the chat's files git ignores; they are
     left out of `files` and never committed. `draft` is drafted from the chat's requests for the turns that changed those
     files; `pr_blocked` says why a pull request can't be opened (no `gh`, no
-    remote, or on the default branch), or is null.
+    remote, or on the default branch), or is null. This read runs whenever the
+    panel loads, so it never starts a program the repository's own config names:
+    the repo's fsmonitor is turned off for it, and in a repository whose
+    `.git/config` sets anything beyond plain settings (`core.fsmonitor`, a
+    `filter`, hooks, an `include`...) it skips `git status`, leaves
+    `uncommitted` empty and says so in `status_unchecked` (null otherwise).
+    Committing such a repo still works once confirmed.
   </Accordion>
 
   <Accordion title="POST /api/sessions/{session_id}/changes/git/commit">
@@ -1674,6 +1696,7 @@ them, and anything outside the chat or a read that names no chat is refused
 <AccordionGroup>
   <Accordion title="POST /api/files/open">
     Open a file or folder in the system file explorer. On Windows this launches Explorer, on macOS it uses `open`, and on Linux it uses `xdg-open`. Symbolic links are rejected for security. PC-only: what it opens shows on the PC, so a request from mobile access, a paired device or another computer is a `403`.
+    Open a file or folder in the system file explorer. On Windows this launches Explorer, on macOS it uses `open`, and on Linux it uses `xdg-open`. Symbolic links are rejected for security. On macOS an app or other code bundle (an `.app`, `.workflow` and the like, or any folder holding `Contents` or `Info.plist`) is revealed in Finder, never opened, since opening it would run it.
 
     **Request:**
     ```json
@@ -3416,7 +3439,8 @@ paired device, and mobile access gets a `403`.
     Create a scheduled task from a name, interval, and prompt. An optional
     `timezone` (IANA name, e.g. `America/Los_Angeles`) sets the zone its times
     are in; it defaults to the server PC's zone. An unknown zone returns 400,
-    and so does a name that contains `/`.
+    and so does a name that contains `/`. **403** unless the request comes
+    from the PC running GAIA: a schedule keeps running after mobile access ends.
   </Accordion>
 
   <Accordion title="POST /api/schedules/parse">
@@ -3430,7 +3454,9 @@ paired device, and mobile access gets a `403`.
   </Accordion>
 
   <Accordion title="PUT /api/schedules/{name}">
-    Pause, resume, or cancel a scheduled task via `{"status": ...}`.
+    Pause, resume, or cancel a scheduled task via `{"status": ...}`. Resuming
+    (`"active"`) is **403** unless the request comes from the PC running GAIA;
+    pausing and cancelling work over mobile access too.
   </Accordion>
 
   <Accordion title="PATCH /api/schedules/{name}">
@@ -3438,12 +3464,14 @@ paired device, and mobile access gets a `403`.
     the same optional `timezone` as create. The name, chat and run history stay; an active task's
     next run is worked out again only when its timing changes (kept when just the prompt or the
     wording of the same schedule changes), a paused one stays paused. `400` for a schedule GAIA can't read,
-    an empty prompt, or while a run of it is in flight.
+    an empty prompt, or while a run of it is in flight. **403** unless the request comes from the
+    PC running GAIA.
   </Accordion>
 
   <Accordion title="POST /api/schedules/{name}/run">
     Run a scheduled task once now; its next scheduled time stays as it was. Returns the task with
-    `running: true` and runs in the background. `409` while a run of it is already in flight.
+    `running: true` and runs in the background. `409` while a run of it is already in flight,
+    `403` unless the request comes from the PC running GAIA.
   </Accordion>
 
   <Accordion title="DELETE /api/schedules/{name}">
@@ -4292,6 +4320,8 @@ Which parts of the agent run: Automatic (GAIA picks for the PC), `light`,
     again to retry the restart). The PC or a paired device the PC allowed,
     whose change is listed in Settings › Phones and tablets; **403** from
     mobile access or a pending device.
+    again to retry the restart); **403** unless the request comes from the PC
+    running GAIA, since it changes which tools the agent there gets.
   </Accordion>
 </AccordionGroup>
 
@@ -4473,6 +4503,9 @@ input or output count is counted in `uncounted` rather than as zero.
     paths under the home folder as `~`, and a generic message for an error
     that names any other folder on the PC. **403** from mobile access, a device
     the PC hasn't allowed or another computer.
+    **409** when the link changed since the preview. **403** for
+    `allow_code: true` unless the request comes from the PC running GAIA:
+    that code runs with this user's permissions.
   </Accordion>
 
   <Accordion title="DELETE /api/skills/{name}">
@@ -4480,6 +4513,8 @@ input or output count is counted in `uncounted` rather than as zero.
     no such skill is installed, **400** for a skill that ships with GAIA.
     The PC or a paired device the PC allowed, whose removal is listed in
     Settings › Phones and tablets; **403** from mobile access or a pending device.
+    no such skill is installed, **400** for a skill that ships with GAIA,
+    **403** unless the request comes from the PC running GAIA.
   </Accordion>
 </AccordionGroup>
 
@@ -4501,6 +4536,8 @@ these to install the GAIA agent when it is missing.
     install is written to the audit log and listed in Settings › Phones and
     tablets. **403** from mobile access, a device the PC hasn't allowed or
     another computer.
+    `install-status` for progress. **403** unless the request comes from the
+    PC running GAIA (never over mobile access).
   </Accordion>
 
   <Accordion title="GET /api/agents/{agent_id}/install-status">
@@ -4510,6 +4547,8 @@ these to install the GAIA agent when it is missing.
 
   <Accordion title="DELETE /api/agents/{agent_id}">
     Uninstall a hub-installed agent. Refuses a builtin (400). PC-only.
+    Uninstall a hub-installed agent. Refuses a builtin (400), and any request
+    that doesn't come from the PC running GAIA (403).
   </Accordion>
 </AccordionGroup>
 
@@ -4571,7 +4610,9 @@ curl -H "Authorization: Bearer $(cat ~/.gaia/agent-ui-token)" \
 1. **CSRF header.** Every mutating (non-GET/HEAD/OPTIONS) request to `/api/*`
    or `/v1/*` must carry `X-Gaia-UI: 1`. A cross-origin page cannot set a
    custom header without triggering a CORS preflight, and the app's CORS
-   policy only approves preflights from its own first-party dev origins.
+   policy only approves preflights from its own origin (`localhost:4200`).
+   A page on any other local port, such as a project's Vite dev server, is
+   refused; GAIA's own dev server reaches the backend through its proxy.
    Missing the header is a `403`. Three reads with side effects carry the same
    requirement: `GET /api/setup/check`, `GET /api/providers` and
    `GET /api/providers/active`.
@@ -4590,7 +4631,8 @@ those.
 
 `GAIA_UI_ALLOWED_ORIGINS` and `GAIA_UI_ALLOWED_HOSTS` (comma-separated) opt a
 reverse-proxied or named-host deployment in; neither is populated by
-default.
+default. An origin listed in `GAIA_UI_ALLOWED_ORIGINS` is also granted CORS,
+with credentials, so list only origins you control.
 
 ### Who may call a route
 
@@ -4608,7 +4650,7 @@ Every route is in one class, pinned by `tests/unit/chat/ui/test_route_access.py`
 
 | Class | Who | Routes |
 |---|---|---|
-| PC-only | `pc` | `DELETE /api/agents/{agent_id}`, `DELETE /api/devices/listener`, `DELETE /api/devices/routes/{kind}`, `DELETE /api/providers/{provider}`, `GET /api/connectors/_debug`, `GET /api/connectors/eval-mailbox`, `POST /api/auth/launch-code`, `POST /api/connectors/eval-mailbox`, `POST /api/devices/listener`, `POST /api/devices/pairing`, `POST /api/devices/pairing/reset`, `POST /api/devices/routes/{kind}`, `POST /api/devices/{device_id}/allow`, `POST /api/eval/scripted-user`, `POST /api/files/open`, `POST /api/memory/admin/clear`, `POST /api/memory/admin/seed`, `POST /api/providers`, `POST /api/tunnel/start`, `POST /api/tunnel/stop`, `POST /v1/connections/{provider}`, `PUT /api/sessions/{session_id}/artifacts/content` |
+| PC-only | `pc` | `DELETE /api/agents/{agent_id}`, `DELETE /api/devices/listener`, `DELETE /api/devices/routes/{kind}`, `DELETE /api/providers/{provider}`, `GET /api/connectors/_debug`, `GET /api/connectors/eval-mailbox`, `POST /api/auth/launch-code`, `POST /api/connectors/eval-mailbox`, `POST /api/devices/listener`, `POST /api/devices/pairing`, `POST /api/devices/pairing/reset`, `POST /api/devices/routes/{kind}`, `POST /api/devices/{device_id}/allow`, `POST /api/eval/scripted-user`, `POST /api/files/open`, `POST /api/memory/admin/clear`, `POST /api/memory/admin/seed`, `POST /api/providers`, `POST /api/system/window-visibility`, `POST /api/tunnel/start`, `POST /api/tunnel/stop`, `POST /v1/connections/{provider}`, `PUT /api/sessions/{session_id}/artifacts/content` |
 | Setup | `pc`, or an allowed device | `DELETE /api/automations/{ref}`, `DELETE /api/connectors/_flows/{flow_id}`, `DELETE /api/connectors/{connector_id}`, `DELETE /api/connectors/{connector_id}/accounts/{account_id}`, `DELETE /api/connectors/{connector_id}/activations/{agent_id:path}`, `DELETE /api/devices/pairing`, `DELETE /api/devices/{device_id}`, `DELETE /api/goals/{goal_id}`, `DELETE /api/memory/all`, `DELETE /api/providers/{provider}/key`, `DELETE /api/schedules/{name:path}`, `DELETE /api/skills/{name}`, `DELETE /api/usage`, `DELETE /v1/connections/{provider}`, `GET /api/automations`, `GET /api/devices`, `GET /api/devices/status`, `GET /api/devices/{device_id}/changes`, `GET /api/logs`, `GET /api/logs/{source}`, `GET /api/memory/stream-discovery`, `GET /api/memory/stream-inference`, `GET /api/messaging/discord`, `GET /api/setup/report/{name}`, `GET /api/whats-new`, `PATCH /api/schedules/{name:path}`, `POST /api/agent-programs/{program_id}/download`, `POST /api/agents/install`, `POST /api/automations/{ref}/{action}`, `POST /api/connectors/flows/{flow_id}/complete`, `POST /api/connectors/{connector_id}/authorize`, `POST /api/connectors/{connector_id}/authorize-device`, `POST /api/connectors/{connector_id}/configure`, `POST /api/connectors/{connector_id}/enable`, `POST /api/connectors/{connector_id}/test`, `POST /api/goals`, `POST /api/goals/store/reset`, `POST /api/goals/{goal_id}/tasks`, `POST /api/gpu-memory/apply`, `POST /api/gpu-memory/revert`, `POST /api/lemonade/target`, `POST /api/memory/commit-discovery`, `POST /api/memory/commit-inference`, `POST /api/memory/refresh-system-context`, `POST /api/memory/reinitialize`, `POST /api/messaging/discord/connect`, `POST /api/messaging/discord/disconnect`, `POST /api/messaging/discord/forget-always`, `POST /api/messaging/discord/pair`, `POST /api/messaging/discord/restart`, `POST /api/messaging/discord/start`, `POST /api/messaging/discord/stop`, `POST /api/providers/key-store/retry`, `POST /api/schedules`, `POST /api/schedules/{name:path}/run`, `POST /api/setup/cancel`, `POST /api/setup/chat-model`, `POST /api/setup/models/download`, `POST /api/setup/models/remove`, `POST /api/setup/models/skip`, `POST /api/setup/npu/memlock-fix`, `POST /api/setup/npu/recheck`, `POST /api/setup/report`, `POST /api/setup/run`, `POST /api/setup/vision-model`, `POST /api/skills/link/add`, `POST /api/system/download-model`, `POST /api/voice/models/download`, `POST /api/whats-new/shown`, `PUT /api/chat/permissions`, `PUT /api/connectors/{connector_id}/activations/{agent_id:path}`, `PUT /api/connectors/{connector_id}/grants/{agent_id:path}`, `PUT /api/goals/{goal_id}/approve`, `PUT /api/goals/{goal_id}/cancel`, `PUT /api/goals/{goal_id}/reject`, `PUT /api/goals/{goal_id}/retry`, `PUT /api/goals/{goal_id}/status`, `PUT /api/goals/{goal_id}/tasks/{task_id}`, `PUT /api/harness`, `PUT /api/images/settings`, `PUT /api/schedules/{name:path}`, `PUT /api/system/model-server/backend` |
 | Not from a device | `pc`, `tunnel` | `GET /api/providers` |
 | Pairing | a device on the listener, with no token | `POST /api/devices/pair` |

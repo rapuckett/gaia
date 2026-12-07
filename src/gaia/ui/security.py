@@ -38,7 +38,7 @@ import logging
 import os
 import re
 from dataclasses import dataclass
-from typing import Any, Callable, Optional
+from typing import Any, Callable, List, Optional
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
@@ -172,6 +172,16 @@ def is_allowed_host(host_header: str, app) -> bool:
         return True
     allowed = _env_values(ENV_ALLOWED_HOSTS)
     return hostname in allowed or host_header.strip().lower() in allowed
+
+
+def cors_origins(port: int) -> List[str]:
+    """Origins granted credentialed CORS: this server's own, plus ``GAIA_UI_ALLOWED_ORIGINS``.
+
+    A Vite dev server reaches the backend through its proxy, same-origin, so
+    no other local port is trusted by default.
+    """
+    own = [f"http://localhost:{port}", f"http://127.0.0.1:{port}"]
+    return list(dict.fromkeys([*own, *_env_values(ENV_ALLOWED_ORIGINS)]))
 
 
 def is_allowed_origin(origin: str, host_header: str, app) -> bool:
