@@ -6,7 +6,7 @@ import type { SystemStatus } from '@webui/types';
 import { tEn } from '@webui/i18n/translator';
 
 import type { SkillsAddSeed } from '@/features/skills';
-import type { AgentDownload, AgentProgram, AgentPrograms, RunMode, RunModesView, Automation, AutomationList, LinkAddResult, LinkPreview, LinkSkill, ContextChoice, EmbedderView, Session, SkillInfo, DiscordStatus, GaiaClient, GatewayFields, CustomModelReport, ImageModel, ImageSettings, LocalModelStatus, GpuMemoryStatus, LemonadeTarget, MCPServerStatus, ModelServerInfo, ProviderModel, ProviderSummary, Settings, SpendingReport } from '@/api/client.types';
+import type { AgentDownload, AgentProgram, AgentPrograms, RunMode, RunModesView, Automation, AutomationList, LinkAddResult, LinkPreview, LinkSkill, ContextChoice, EmbedderView, ThinkingChoice, Session, SkillInfo, DiscordStatus, GaiaClient, GatewayFields, CustomModelReport, ImageModel, ImageSettings, LocalModelStatus, GpuMemoryStatus, LemonadeTarget, MCPServerStatus, ModelServerInfo, ProviderModel, ProviderSummary, Settings, SpendingReport } from '@/api/client.types';
 import { PC_ONLY_REFUSAL } from '@/api/constants';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import type { DevicePromptKind, DevicePromptNote, DevicePromptState } from '@/features/devices/devicePrompts';
@@ -84,6 +84,9 @@ const CONTEXT: ContextChoice = {
     model: CHAT_MODEL, display_name: 'Gemma 4 E4B', chosen: null, automatic: 65536, min: 4096, max_fit: 131072,
     options: [8192, 16384, 32768, 65536, 131072], loaded_ctx: 65536, memory_source: 'gpu', note: null,
 };
+const NO_LEVELS: ThinkingChoice = { model: CHAT_MODEL, display_name: 'Gemma 4 E4B', chosen: null, options: [] };
+const THINK: ThinkingChoice = { model: CHAT_MODEL, display_name: 'Gemma 4 E4B', chosen: null, options: ['low', 'medium', 'high'] };
+const thinkingScene = (choice: ThinkingChoice): SettingsScene => ({ section: 'model', gpuMemory: GPU, data: { thinking: { [CHAT_MODEL]: choice } } });
 const READ_ERROR = new GaiaApiError(500, 'GAIA could not read this PC’s graphics memory setting.');
 
 const NOT_INSTALLED = {
@@ -206,7 +209,7 @@ const EMBEDDER: EmbedderView = {
 };
 const EMBEDDER_NPU_OK: EmbedderView = { ...EMBEDDER, options: [{ ...EMBEDDER.options[0]!, present: true, proven: true, available: true, reason: null }, EMBEDDER.options[1]!] };
 const embedderScene = (embedder: EmbedderView, scene: Partial<SettingsScene> = {}): SettingsScene => ({
-    section: 'memory', gpuMemory: GPU, data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: embedder }, ...scene,
+    section: 'memory', gpuMemory: GPU, data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: embedder, settings: SETTINGS }, ...scene,
 });
 const never = () => new Promise<never>(() => undefined);
 
@@ -850,6 +853,16 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
         },
     },
     'privacy-delete-none': { section: 'privacy', gpuMemory: GPU, data: { settings: SETTINGS, sessions: [] } },
+    // SET-MEM-05: summarize long chats on, off, in Light mode and locked by the environment variable.
+    'memory-summarize': embedderScene(EMBEDDER),
+    'memory-summarize-off': embedderScene(EMBEDDER, { data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: { ...SETTINGS, history_compaction: false } } }),
+    'memory-summarize-light': embedderScene(EMBEDDER, { data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: { ...SETTINGS, history_compaction_light: true } } }),
+    'memory-summarize-locked': embedderScene(EMBEDDER, { data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: { ...SETTINGS, history_compaction_locked: true } } }),
+    // SET-MODEL-44: the thinking level with levels, a saved level, a stale one the model no longer takes, and none (hidden).
+    'thinking-levels': thinkingScene(THINK),
+    'thinking-saved': thinkingScene({ ...THINK, chosen: 'high' }),
+    'thinking-stale': thinkingScene({ ...THINK, chosen: null, stale: 'xhigh' }),
+    'thinking-hidden': thinkingScene(NO_LEVELS),
     // MEM-61: the embedder setting in its normal state, then unproven NPU, no NPU, not downloaded, checking, applying and a refused change.
     'memory-embedder': embedderScene(EMBEDDER),
     'memory-embedder-unproven': embedderScene({ ...EMBEDDER, options: [{ ...EMBEDDER.options[0]!, present: true }, EMBEDDER.options[1]!] }),
@@ -901,7 +914,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-MEM-04: Memory is off under Features, so the switch is held and the notice links to Features.
     'memory-off-in-features': {
         section: 'memory', gpuMemory: GPU,
-        data: { harness: harnessIn('light'), memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER },
+        data: { harness: harnessIn('light'), memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: SETTINGS },
     },
     // The read-aloud settings read fails with the PC's own text, kept on the detail line.
     'read-aloud-load-failed': { section: 'voice', gpuMemory: GPU, data: voiceData(), override: { getSpeechSettings: () => Promise.reject(new GaiaApiError(500, 'speech service is not running')) } },
@@ -909,7 +922,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
 
 export function settingsSceneClient(scene: SettingsScene): GaiaClient {
     const client = createFakeClient({
-        ...COMMON, spending: spent({}), contexts: { [CHAT_MODEL]: CONTEXT }, gpuMemory: scene.gpuMemory, ...(scene.status ? { status: scene.status } : {}), ...scene.data,
+        ...COMMON, spending: spent({}), contexts: { [CHAT_MODEL]: CONTEXT }, thinking: { [CHAT_MODEL]: NO_LEVELS }, gpuMemory: scene.gpuMemory, ...(scene.status ? { status: scene.status } : {}), ...scene.data,
     });
     const hung = scene.hang ? (scene.hang === 'download' ? { downloadModel: never } : { selectModel: never }) : {};
     return { ...client, ...hung, ...scene.override };

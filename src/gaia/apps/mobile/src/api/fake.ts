@@ -5,6 +5,7 @@ import type {
     ActiveModel,
     CloudPriceList,
     ContextChoice,
+    ThinkingChoice,
     CustomModelReport,
     AgentCapabilities,
     AgentDownload,
@@ -210,6 +211,8 @@ export interface FakeClientData {
     whatsNewShownError?: GaiaApiError;
     /** What getContextChoice answers, by model; setContextChoice updates it. */
     contexts?: Record<string, ContextChoice>;
+    /** What getThinkingChoice answers, by model; setThinkingChoice updates it. */
+    thinking?: Record<string, ThinkingChoice>;
     /** Makes downloadModel fail with this, as the PC's 403 does for a phone. */
     modelDownloadError?: GaiaApiError;
     /** What checkCustomModel answers, by link. */
@@ -507,6 +510,8 @@ export interface FakeGaiaClient extends GaiaClient {
     readonly customRemoved: string[];
     readonly skillsRemoved: string[];
     readonly contextSets: { model: string; ctxSize: number | null }[];
+    /** The thinking levels setThinkingChoice was asked to save, in order. */
+    readonly thinkingSets: { model: string; level: string | null }[];
     /** How often markWhatsNewShown succeeded. */
     readonly whatsNewMarks: { count: number };
     /** How often memory was wiped (clears) and wiped then re-collected (reinitializes). */
@@ -650,6 +655,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const customRemoved: string[] = [];
     const skillsRemoved: string[] = [];
     const contextSets: FakeGaiaClient['contextSets'] = [];
+    const thinkingSets: FakeGaiaClient['thinkingSets'] = [];
     const whatsNewMarks = { count: 0 };
     const memoryWipes = { clears: 0, reinitializes: 0 };
     const spendingLimitSets: FakeGaiaClient['spendingLimitSets'] = [];
@@ -851,6 +857,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         customRemoved,
         skillsRemoved,
         contextSets,
+        thinkingSets,
         whatsNewMarks,
         memoryWipes,
         spendingLimitSets,
@@ -1027,6 +1034,19 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             contextSets.push({ model, ctxSize });
             const next = { ...choice, chosen: ctxSize, reload: { started: false, reason: 'already_loaded' as const } };
             data.contexts![model] = next;
+            return next;
+        },
+        async getThinkingChoice(model) {
+            const choice = data.thinking?.[model];
+            if (!choice) throw new GaiaApiError(503, `This fake client was given no thinking levels for ${model}.`);
+            return choice;
+        },
+        async setThinkingChoice(model, level) {
+            const choice = data.thinking?.[model];
+            if (!choice) throw new GaiaApiError(503, `This fake client was given no thinking levels for ${model}.`);
+            thinkingSets.push({ model, level });
+            const next = { ...choice, chosen: level, stale: null };
+            data.thinking![model] = next;
             return next;
         },
         async getCloudPrices(provider) {
@@ -1661,6 +1681,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
                 ...data.settings,
                 ...(patch.custom_model !== undefined ? { custom_model: patch.custom_model || null } : {}),
                 ...(patch.dynamic_tools !== undefined ? { dynamic_tools: patch.dynamic_tools } : {}),
+                ...(patch.history_compaction !== undefined ? { history_compaction: patch.history_compaction } : {}),
             };
             return data.settings;
         },

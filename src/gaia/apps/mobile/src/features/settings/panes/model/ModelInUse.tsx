@@ -7,6 +7,7 @@ import { Badge, Ltr, Notice, Row, Select, Spinner, Stack, Surface, Text } from '
 
 import { SettingsAnchor } from '../../targets';
 import { ContextSize } from './ContextSize';
+import { ThinkingLevel } from './ThinkingLevel';
 import { ctxLabel, inUseName, isolate, modelLabel, sameModelId } from './modelText';
 
 export interface ModelInUseProps {
@@ -98,6 +99,7 @@ export function ModelInUse({ active, readFailed, row, localModels, waitingServer
                         />
                     ) : null}
                     {model && !remote && active?.downloaded !== false ? <ContextSize model={model} /> : null}
+                    {model && !remote && active?.downloaded !== false ? <ThinkingLevel model={model} /> : null}
                 </Stack>
             </Surface>
         </SettingsAnchor>

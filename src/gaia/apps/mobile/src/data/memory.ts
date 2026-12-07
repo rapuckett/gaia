@@ -31,11 +31,13 @@ import type {
     RebuildEmbeddingsResult,
     ReconcileMemoryResult,
     RefreshSystemContextResult,
+    Settings,
 } from '@/api/client.types';
 
 import { ABOUT_PAGE_SIZE } from '@webui/utils/memoryFormat.core';
 
 import { useGaiaClient } from './GaiaClientProvider';
+import { privacyKeys } from './privacy';
 import { requireClient } from './queries';
 
 /** Every memory query starts with `memoryKeys.all`, so one invalidation re-reads them all. */
@@ -93,6 +95,17 @@ export function useUpdateMemorySettings() {
     return useMutation<MemorySettingsUpdateResponse, Error, Partial<MemorySettings>>({
         mutationFn: (settings) => requireClient(client).updateMemorySettings(settings),
         onSettled: () => queryClient.invalidateQueries({ queryKey: memoryKeys.all }),
+    });
+}
+
+/** Turns summarize-long-chats on or off: `mutate(true)`. Keeps the settings the PC answers with. */
+export function useSetHistoryCompaction() {
+    const client = useGaiaClient();
+    const queryClient = useQueryClient();
+    return useMutation<Settings, Error, boolean>({
+        mutationFn: (on) => requireClient(client).updateSettings({ history_compaction: on }),
+        onSuccess: (settings) => queryClient.setQueryData(privacyKeys.settings, settings),
+        onError: () => queryClient.invalidateQueries({ queryKey: privacyKeys.settings }),
     });
 }
 

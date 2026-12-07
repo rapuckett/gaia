@@ -18,6 +18,7 @@ import type {
     ConnectorAccount,
     ConnectorRow,
     ContextChoice,
+    ThinkingChoice,
     ContextUsageResult,
     CustomModelRemoved,
     CustomModelReport,
@@ -121,6 +122,7 @@ export type {
     ConnectorAccount,
     ConnectorRow,
     ContextChoice,
+    ThinkingChoice,
     ContextUsage,
     ContextUsageResult,
     CustomModelRemoved,
@@ -578,10 +580,10 @@ export interface GaiaClient {
     /** The PC's settings, among them `network_policy` (Local only). */
     getSettings(options?: RequestOptions): Promise<Settings>;
     /**
-     * Saves the custom model ID (`''` clears it), the dynamic-tools switch or the agent program; answers the settings as now
+     * Saves the custom model ID (`''` clears it), the dynamic-tools switch, the summarize-long-chats switch or the agent program; answers the settings as now
      * saved, with the custom ID's `model_status`. An agent program not on the PC is a 422, and a switch while an answer runs a 409.
      */
-    updateSettings(patch: { custom_model?: string; dynamic_tools?: boolean; flagship_agent?: FlagshipAgent }, options?: RequestOptions): Promise<Settings>;
+    updateSettings(patch: { custom_model?: string; dynamic_tools?: boolean; flagship_agent?: FlagshipAgent; history_compaction?: boolean }, options?: RequestOptions): Promise<Settings>;
     /** Both agent programs (gaiapy, gaiacpp): which is saved, whether each is on the PC, and any gaiacpp download running. */
     getAgentPrograms(options?: RequestOptions): Promise<AgentPrograms>;
     /** Starts gaiacpp's download on the PC, or joins the one running; follow it with `getAgentDownload`. */
@@ -607,6 +609,10 @@ export interface GaiaClient {
     getContextChoice(model: string, options?: RequestOptions): Promise<ContextChoice>;
     /** Remembers a context size for a local model; null returns it to Automatic. */
     setContextChoice(model: string, ctxSize: number | null, options?: RequestOptions): Promise<ContextChoice>;
+    /** The thinking levels a local model takes and the saved one; no levels means the row stays hidden. */
+    getThinkingChoice(model: string, options?: RequestOptions): Promise<ThinkingChoice>;
+    /** Remembers a thinking level for a local model; null returns it to Automatic. */
+    setThinkingChoice(model: string, level: string | null, options?: RequestOptions): Promise<ThinkingChoice>;
     /** A cloud provider's list prices, readable before it is connected. */
     /** One provider's chat models; `local` also carries each one's state, size and download. */
     listProviderModels(provider: string, options?: RequestOptions): Promise<ProviderModelsResponse>;
