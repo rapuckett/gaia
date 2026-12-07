@@ -328,6 +328,22 @@ describeNative('Provider key', () => {
         queryClient.clear();
     });
 
+    it('shows no status badge before a key is saved', async () => {
+        const { queryClient, wrap } = setup(none);
+        await render(<ProviderKey provider={none} connected={false} />, { wrapper: wrap });
+        expect(screen.queryByText('Not connected')).toBeNull();
+        expect(screen.queryByText('Connected')).toBeNull();
+        queryClient.clear();
+    });
+
+    it('shows the Not connected badge once a key is saved but the provider is not connected', async () => {
+        const row: ProviderRow = { ...stored, configured: false };
+        const { queryClient, wrap } = setup(row);
+        await render(<ProviderKey provider={row} connected={false} />, { wrapper: wrap });
+        expect(screen.getByText('Not connected')).toBeTruthy();
+        queryClient.clear();
+    });
+
     it('says the model list may be out of date only while the PC serves the models it knows', async () => {
         const stale: ProviderRow = { ...stored, known_models: true };
         const { queryClient, wrap } = setup(stale);

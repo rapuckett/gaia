@@ -22,7 +22,9 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any, Callable, Dict, Iterable, List, Optional
+import threading
+import time
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import urlparse
 
 from gaia.credential_shapes import redact_url_userinfo
@@ -44,6 +46,30 @@ from gaia.logger import get_logger
 log = get_logger(__name__)
 
 _STREAM_TIMEOUT_S = 4.0
+#: How long the secrets read for redaction are reused; a new key counts within this.
+SECRETS_TTL_S = 30.0
+_clock = time.monotonic
+_secrets_cache: Dict[str, Tuple[float, Any]] = {}
+_secrets_lock = threading.Lock()
+
+
+def forget_known_secrets() -> None:
+    """Read every secret again on the next redaction."""
+    with _secrets_lock:
+        _secrets_cache.clear()
+
+
+def _cached(name: str) -> Any:
+    with _secrets_lock:
+        entry = _secrets_cache.get(name)
+    if entry is None or _clock() - entry[0] >= SECRETS_TTL_S:
+        return None
+    return entry[1]
+
+
+def _remember(name: str, value: Any) -> None:
+    with _secrets_lock:
+        _secrets_cache[name] = (_clock(), value)
 
 
 def _ws_url(base_url: str, ws_port: int) -> str:
@@ -135,18 +161,33 @@ def _without_userinfo(url: str) -> str:
     return parsed._replace(netloc=parsed.netloc.rsplit("@", 1)[1]).geturl()
 
 
-def _known_secrets(
-    api_key: Optional[str], unreadable: Optional[List[str]] = None
-) -> List[str]:
+def _saved_secrets() -> Tuple[List[str], List[str]]:
+    """Every secret but the Lemonade key a read uses, and what could not be read.
+
+    Reused for :data:`SECRETS_TTL_S`; a read that missed a store is not reused.
+    """
+    cached = _cached("saved")
+    if cached is not None:
+        return list(cached), []
     from gaia.llm.lemonade_client import _read_embedded_lemonade_state
 
-    secrets = [api_key or "", *env_secrets()]
+    secrets = list(env_secrets())
     state = _read_embedded_lemonade_state()
     if state and isinstance(state.get("api_key"), str):
         secrets.append(state["api_key"])
     stored, failed = stored_secrets()
     secrets.extend(stored)
     failed.extend(_ui_token(secrets))
+    if not failed:
+        _remember("saved", tuple(secrets))
+    return secrets, failed
+
+
+def _known_secrets(
+    api_key: Optional[str], unreadable: Optional[List[str]] = None
+) -> List[str]:
+    saved, failed = _saved_secrets()
+    secrets = [api_key or "", *saved]
     if failed:
         log.warning(
             "Log redaction: saved credentials unreadable: %s", ", ".join(failed)
@@ -174,8 +215,12 @@ def known_secrets() -> tuple:
 
     A credential store that won't answer, or a config file that won't parse,
     must not hide GAIA's logs: those lines are still redacted by shape, and the
-    note says which saved secrets weren't.
+    note says which saved secrets weren't. A complete read is reused for
+    :data:`SECRETS_TTL_S`; one with a note is read again next time.
     """
+    cached = _cached("known")
+    if cached is not None:
+        return list(cached), None
     from gaia.config import GaiaConfigError
     from gaia.llm.lemonade_choice import LemonadeChoiceError
     from gaia.llm.lemonade_client import resolve_lemonade_api_key
@@ -196,6 +241,8 @@ def known_secrets() -> tuple:
             f"Some saved credentials could not be read ({', '.join(unreadable)}), "
             "so they are removed only where they look like a key."
         )
+    if not notes:
+        _remember("known", tuple(secrets))
     return secrets, " ".join(notes) or None
 
 

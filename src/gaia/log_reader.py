@@ -127,6 +127,11 @@ _UNMARKED_SHAPES = (
 _UNMARKED = tuple(re.compile(p) for p in _UNMARKED_SHAPES)
 _UNMARKED_BYTES = tuple(re.compile(p.encode()) for p in _UNMARKED_SHAPES)
 
+#: An email address, for :func:`redact_emails`.
+_EMAIL_RE = re.compile(
+    r"[\w.%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])"
+)
+
 #: Environment variables whose values are secrets wherever they turn up.
 _SECRET_ENV_RE = re.compile(r"key|token|secret|pass(word|wd)?|credential", re.I)
 
@@ -140,6 +145,7 @@ _TRIGGERS = (
     "digest",
     "cookie",
     "key",
+    # Also AWS's secret_access_key / SecretAccessKey (redact_credentials).
     "secret",
     "passw",
     "hf_",
@@ -199,6 +205,11 @@ def redact(text: str, secrets: Iterable[str] = ()) -> str:
     for pattern, repl in _REDACTIONS:
         text = pattern.sub(repl, text)
     return redact_credentials(text)
+
+
+def redact_emails(text: str) -> str:
+    """*text* with every email address replaced whole, for a line sent off the PC."""
+    return _EMAIL_RE.sub(REDACTED, text) if "@" in text else text
 
 
 def redact_lines(data: bytes, secrets: Iterable[str] = ()) -> bytes:

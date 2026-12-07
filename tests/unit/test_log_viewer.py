@@ -27,6 +27,8 @@ FAKE_DEVICE = "gaiad_FAKEfake0123456789FAKEfake0123456789abc"
 FAKE_DISCORD = "MTAwMDAwMDAwMDAwMDAwMDAw.GFAKE1.fakefakefakefakefakefakefakefake"
 # Joined at run time so secret scanners never see a token-shaped literal.
 FAKE_TELEGRAM = "123456789" + ":" + "AAFAKEfakeFAKEfakeFAKEfakeFAKEfake0"
+FAKE_AWS_SECRET = "F4ke/" * 8
+GIT_SHA = "0123456789abcdef" * 2 + "01234567"
 
 
 @pytest.fixture(autouse=True)
@@ -234,6 +236,35 @@ class TestRedact:
     @pytest.mark.parametrize(
         "line",
         [
+            f"aws_secret_access_key = {FAKE_AWS_SECRET}",
+            f"export AWS_SECRET_ACCESS_KEY={FAKE_AWS_SECRET}",
+            f'{{"SecretAccessKey": "{FAKE_AWS_SECRET}", "AccessKeyId": "x"}}',
+            f"secret_access_key: '{FAKE_AWS_SECRET}'",
+        ],
+    )
+    def test_an_aws_secret_key_after_its_name_is_removed(self, line):
+        from gaia.credential_shapes import redact_credentials
+
+        out = reader.redact(line)
+        assert FAKE_AWS_SECRET not in out and reader.REDACTED in out, out
+        assert FAKE_AWS_SECRET.encode() not in reader.redact_lines(line.encode())
+        assert FAKE_AWS_SECRET not in redact_credentials(line)
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            f"merged {GIT_SHA} into main",
+            f"secret rotation landed in {GIT_SHA}",
+            f"blob {FAKE_AWS_SECRET} unchanged",
+        ],
+    )
+    def test_a_40_character_run_outside_an_aws_key_stays(self, line):
+        assert reader.redact(line) == line
+        assert reader.redact_lines(line.encode()) == line.encode()
+
+    @pytest.mark.parametrize(
+        "line",
+        [
             "(Process) 0.01.718.868 W load: control-looking token:      1 '<eos>' was not control-type",
             "(Process) I slot update_slots: n_tokens = 512, batch.n_tokens = 512",
             "(Process) W load: special_eos_id is not in special_eog_ids - the tokenizer config may be incorrect",
@@ -337,6 +368,43 @@ class TestStoredSecrets:
         assert "connector sign-ins (ConnectorsError)" in note
         assert saved_secrets["discord bot"] in secrets
         assert saved_secrets["oauth client secret"] not in secrets
+
+
+class TestKnownSecretsCache:
+    def test_saved_secrets_are_read_once_per_30_seconds(self, monkeypatch):
+        reads, clock = [], [1000.0]
+        monkeypatch.setattr(logs, "_clock", lambda: clock[0])
+
+        def stored():
+            reads.append(clock[0])
+            return [f"saved-key-{len(reads):04d}-abcdef"], []
+
+        monkeypatch.setattr(logs, "stored_secrets", stored)
+        first, _ = logs.known_secrets()
+        clock[0] += 29
+        assert logs.known_secrets()[0] == first
+        assert "saved-key-0001-abcdef" in logs._known_secrets("k" * 8)
+        assert len(reads) == 1
+        clock[0] += 2
+        again, _ = logs.known_secrets()
+        assert len(reads) == 2 and "saved-key-0002-abcdef" in again
+
+    def test_an_unreadable_store_is_read_again_next_time(self, monkeypatch):
+        reads = []
+
+        def stored():
+            reads.append(1)
+            return [], ["cloud provider keys (OSError)"]
+
+        monkeypatch.setattr(logs, "stored_secrets", stored)
+        assert logs.known_secrets()[1] and logs.known_secrets()[1]
+        assert len(reads) == 2
+
+    def test_the_lemonade_key_a_read_passes_is_always_kept(self, monkeypatch):
+        monkeypatch.setattr(logs, "stored_secrets", lambda: ([], []))
+        assert "first-key-123" in logs._known_secrets("first-key-123")
+        second = logs._known_secrets("second-key-456")
+        assert "second-key-456" in second and "first-key-123" not in second
 
 
 class TestAgentUiToken:

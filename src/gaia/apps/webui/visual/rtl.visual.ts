@@ -8264,7 +8264,7 @@ for (const locale of ['ar', 'en'] as const) {
             await expect(card.locator('.perm-btn').nth(1)).toContainText('السماح دائمًا بـ');
             expect(await untranslated(page, '.perm-card', 'bdi, pre, code')).toEqual([]);
         } else {
-            await expect(card.locator('.perm-card-title')).toHaveText('Allow writing file?');
+            await expect(card.locator('.perm-card-title')).toHaveText('Allow writing a file?');
         }
         await shot(page, `permission-always-${locale}`);
     });

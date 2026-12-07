@@ -7,13 +7,17 @@ Every line is redacted before it is sent (:mod:`gaia.log_reader`). Lines can
 still quote a conversation, so the routes need the UI header and answer the PC
 running GAIA or a paired device it allowed, never mobile access. A device picks
 a log by the names GAIA lists and sees file names, never where they are on the PC.
+Lines a device reads also lose email addresses.
+Each log a device reads goes in the audit log, at most once per few minutes.
 """
 
 from __future__ import annotations
 
 import asyncio
+import threading
+import time
 from pathlib import PurePath
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
@@ -21,7 +25,9 @@ from ..models import LogReadResponse, LogSourcesResponse
 from ..security import (
     allowed_device,
     hide_pc_folders,
+    is_local_pc,
     pc_folder_hider,
+    principal,
     require_pc_or_allowed_device,
     require_ui_header,
 )
@@ -29,6 +35,42 @@ from ..security import (
 router = APIRouter(tags=["logs"])
 
 _LOG_ACCESS = [Depends(require_ui_header), Depends(require_pc_or_allowed_device)]
+
+#: Follow polls every few seconds: one audit line per device and log in this window.
+AUDIT_WINDOW_S = 300.0
+#: Past this many remembered reads, expired ones are dropped, then all of them.
+_AUDIT_MAX_KEYS = 512
+_audited: Dict[Tuple[str, str, str], float] = {}
+_audited_lock = threading.Lock()
+_clock = time.monotonic
+
+
+def _audit_device_read(request: Request, kind: str, what: str) -> None:
+    """Record that a caller other than the PC read *what*, unless it did lately.
+
+    Names a device by its id; never its token or a line of the log.
+    """
+    if is_local_pc(request):
+        return
+    who = principal(request)
+    key, now = (who, kind, what), _clock()
+    with _audited_lock:
+        last = _audited.get(key)
+        if last is not None and now - last < AUDIT_WINDOW_S:
+            return
+        if len(_audited) >= _AUDIT_MAX_KEYS:
+            for old in [k for k, t in _audited.items() if now - t >= AUDIT_WINDOW_S]:
+                del _audited[old]
+            if len(_audited) >= _AUDIT_MAX_KEYS:
+                # Forgetting only adds audit lines; it never drops one.
+                _audited.clear()
+        _audited[key] = now
+    from gaia.security import audit_logger, ensure_audit_log_handler, escape_control
+
+    ensure_audit_log_handler()
+    audit_logger.info(
+        "%s | %s | by %s", kind, escape_control(what), escape_control(who)
+    )
 
 
 def _file_name(path: str) -> str:
@@ -43,8 +85,18 @@ def _for_device(read: Dict[str, Any]) -> Dict[str, Any]:
         if read.get("detail"):
             read["detail"] = read["detail"].replace(full, read["log_path"])
     if read.get("detail"):
-        read["detail"] = hide_pc_folders(read["detail"])
+        from gaia.log_reader import redact_emails
+
+        read["detail"] = redact_emails(hide_pc_folders(read["detail"]))
     return read
+
+
+def _device_hider() -> Callable[[str], str]:
+    """What a device's lines also lose: PC folders and email addresses."""
+    from gaia.log_reader import redact_emails
+
+    folders = pc_folder_hider()
+    return lambda text: redact_emails(folders(text))
 
 
 def _sources_for_device(sources: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -63,6 +115,7 @@ def list_logs(request: Request) -> Dict[str, Any]:
     """Each log source and the files it has now."""
     from gaia.log_sources import describe_sources
 
+    _audit_device_read(request, "LOG LIST", "every log source")
     if allowed_device(request) is None:
         return {"sources": describe_sources()}
     return {"sources": _sources_for_device(describe_sources(symlinks=False))}
@@ -88,6 +141,7 @@ async def read_log(
     """
     if after and before:
         raise HTTPException(status_code=422, detail="Send after or before, not both.")
+    _audit_device_read(request, "LOG READ", f"{source}/{file}" if file else source)
     device = allowed_device(request) is not None
     try:
         result = await _read(source, file, after, before, limit, device=device)
@@ -113,7 +167,7 @@ async def _read(
     from gaia.log_reader import LogRead, read_log_file
     from gaia.log_sources import UnknownLogError, find_file
 
-    hide = pc_folder_hider() if device else None
+    hide = _device_hider() if device else None
     try:
         if source == "model_server":
             result = await read_lemonade_log(
