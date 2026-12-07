@@ -311,13 +311,13 @@ function GitActions({ sessionId, busy, onCommitted }: { sessionId: string; busy:
                 <div key={repo.root} className="sp-git-repo">
                     <span className="sp-meta" title={visibleName(repo.root)}>
                         <GitBranch size={12} aria-hidden="true" /> {visibleName(baseName(repo.root))} · {visibleName(repo.branch)}
-                        {repo.uncommitted.length === 0 && repo.files.length > 0 && ` · ${t('mobileApp.changes.git.committed')}`}
+                        {!repo.status_unchecked && repo.uncommitted.length === 0 && repo.files.length > 0 && ` · ${t('mobileApp.changes.git.committed')}`}
                     </span>
                     <span className="sp-actions-row">
                         <button
                             type="button"
                             className="sp-action"
-                            disabled={busy || repo.uncommitted.length === 0}
+                            disabled={busy || (repo.uncommitted.length === 0 && !repo.status_unchecked)}
                             onClick={() => { setDone(null); setDialog({ kind: 'commit', repo }); }}
                         >
                             <GitCommit size={12} aria-hidden="true" /> {t('mobileApp.changes.git.commit')}
@@ -333,6 +333,7 @@ function GitActions({ sessionId, busy, onCommitted }: { sessionId: string; busy:
                         </button>
                     </span>
                     {repo.pr_blocked && <span className="sp-meta">{repo.pr_blocked}</span>}
+                    {repo.status_unchecked && <span className="sp-meta">{repo.status_unchecked}</span>}
                 </div>
             ))}
             {done && <p className="sp-ok">{done}</p>}
@@ -383,7 +384,7 @@ function GitDialog({ sessionId, kind, repo, onClose, onDone }: {
         }
     };
 
-    const files = kind === 'commit' ? repo.uncommitted : repo.files;
+    const files = kind === 'commit' && !repo.status_unchecked ? repo.uncommitted : repo.files;
     const dialogTitle = t(kind === 'commit' ? 'mobileApp.changes.git.commitTitle' : 'mobileApp.changes.git.prTitle');
     return (
         <div className="modal-overlay" onClick={running ? undefined : onClose}>

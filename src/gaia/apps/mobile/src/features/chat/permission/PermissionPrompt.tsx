@@ -13,6 +13,7 @@ import { isolate, pluralKey, type MessageKey, type Say } from '@webui/i18n/regis
 import type { GaiaNotification } from '@webui/types/agent';
 import {
     alwaysScopeWith,
+    argsText,
     CODE_TOOLS,
     COMMAND_SUMMARY_TOOLS,
     EXACT_SUMMARY_TOOLS,
@@ -29,7 +30,6 @@ import {
     SCRIPT_UNREADABLE,
     shortCommand,
     shortScope,
-    shownArgs,
     shownField,
     shownScript,
     splitCommandSummary,
@@ -483,7 +483,7 @@ function CallDetails({ facts, question, whole }: { facts: CallFacts; question: s
                     onToggle={() => setShowArgs((v) => !v)}
                     testID="perm-details"
                 >
-                    <Collapsible text={visibleText(JSON.stringify(shownArgs(detailArgs), null, 2), true)} />
+                    <Collapsible text={visibleText(argsText(detailArgs), true)} />
                 </Disclosure>
             ) : null}
         </Stack>

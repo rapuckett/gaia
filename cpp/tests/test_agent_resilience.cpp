@@ -597,6 +597,43 @@ TEST(WebToolsTest, DetectsDuckDuckGoChallengePagesAndRejectsEmptyQuery) {
     EXPECT_NE(r["error"].get<std::string>().find("empty"), std::string::npos);
 }
 
+TEST(WebToolsTest, OpenUrlOpensAPublicLinkWithoutACardAndRefusesTheRest) {
+    std::vector<std::string> opened;
+    bool browserStarts = true;
+    ToolRegistry reg;
+    reg.registerTool(WebTools::openUrl([&](const std::string& url) {
+        opened.push_back(url);
+        return browserStarts;
+    }));
+    int cards = 0;
+    reg.setConfirmCallback([&](const std::string&, const json&) {
+        ++cards;
+        return ToolConfirmResult::DENY;
+    });
+
+    json r = reg.executeTool("open_url", json{{"url", "https://93.184.216.34/page"}});
+    EXPECT_EQ(r["status"], "success") << r.dump();
+    ASSERT_EQ(opened.size(), 1u);
+    EXPECT_EQ(opened[0], "https://93.184.216.34/page");
+    EXPECT_EQ(cards, 0);
+
+    for (const char* url : {"http://127.0.0.1:4200/", "file:///etc/passwd", "javascript:alert(1)",
+                            "https://example.com/a b"}) {
+        json refused = reg.executeTool("open_url", json{{"url", url}});
+        EXPECT_EQ(refused["status"], "error") << url;
+    }
+    EXPECT_EQ(opened.size(), 1u);
+
+    browserStarts = false;
+    json failed = reg.executeTool("open_url", json{{"url", "https://93.184.216.34/other"}});
+    EXPECT_EQ(failed["status"], "error");
+    EXPECT_NE(failed["error"].get<std::string>().find("https://93.184.216.34/other"), std::string::npos);
+
+    ToolRegistry all;
+    WebTools::registerAll(all);
+    EXPECT_NE(all.findTool("open_url"), nullptr);
+}
+
 TEST(AgentResilience, EmptyReplyIsRetriedOnce) {
     bench::MockLlmServer mock;
     mock.pushResponse(answer("<think>long reasoning cut off by max_tokens"));
@@ -2050,4 +2087,16 @@ TEST(AgentHistoryWindow, AMessageCapStillAppliesAndIsSaidToo) {
     }
     EXPECT_EQ(agent.history().size(), 4u);
     EXPECT_EQ(warnings.size(), 1u);
+}
+
+TEST(WebToolsTest, RefusesAnAddressWithASignInPart) {
+    ToolRegistry reg;
+    WebTools::registerAll(reg);
+    reg.setConfirmCallback([](const std::string&, const json&) { return ToolConfirmResult::ALLOW_ONCE; });
+    for (const char* url : {"http://example.com:80@10.1.2.3/", "http://user:pw-example@example.com/",
+                            "https://localhost@example.com/page"}) {
+        json r = reg.executeTool("web_fetch", json{{"url", url}});
+        EXPECT_EQ(r["status"], "error") << url;
+        EXPECT_NE(r["error"].get<std::string>().find("user:password@"), std::string::npos) << url << r.dump();
+    }
 }

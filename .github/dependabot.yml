@@ -19,6 +19,10 @@ updates:
       - "dependencies"
       - "python"
     open-pull-requests-limit: 5
+    # A release must be a week old before an update PR opens, so a broken or
+    # compromised version is usually yanked first. Security updates are not delayed.
+    cooldown:
+      default-days: 7
     # Group all Python dependency updates together to reduce PR noise
     groups:
       python-dependencies:
@@ -41,6 +45,8 @@ updates:
       - "javascript"
       - "electron"
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
       agent-ui-dependencies:
         patterns:
@@ -70,6 +76,8 @@ updates:
       - "dependencies"
       - "javascript"
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
       standalone-npm-dependencies:
         patterns:
@@ -93,6 +101,8 @@ updates:
       - "dependencies"
       - "tui"
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
       go-dependencies:
         patterns:
@@ -108,6 +118,8 @@ updates:
       - "dependencies"
       - "github-actions"
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
       github-actions:
         patterns:
