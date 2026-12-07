@@ -12,6 +12,7 @@ import { openSettings } from '../openSettings';
 import { SettingsAnchor } from '../targets';
 import { FastAgentNotice } from './FastAgentNotice';
 import MemoryEmbedder from './MemoryEmbedder';
+import MemorySummary from './MemorySummary';
 
 /** Memory on or off, and the way into the Memory screen. */
 export default function Memory() {
@@ -64,6 +65,13 @@ export default function Memory() {
                     </Stack>
                 </Card>
             </SettingsAnchor>
+            {fast ? null : (
+                <SettingsAnchor name="summarize">
+                    <Card>
+                        <MemorySummary />
+                    </Card>
+                </SettingsAnchor>
+            )}
             {fast ? null : (
                 <SettingsAnchor name="embedder">
                     <Card>

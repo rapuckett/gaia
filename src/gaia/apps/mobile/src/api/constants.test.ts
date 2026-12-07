@@ -136,6 +136,7 @@ describe('endpoints', () => {
         localModelContext: ['GET', 'PUT'],
         localModelRestart: ['POST'],
         localModelStatus: ['GET'],
+        localModelThinking: ['GET', 'PUT'],
         logs: ['GET'],
         logRead: ['GET'],
         mcpStatus: ['GET'],

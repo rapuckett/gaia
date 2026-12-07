@@ -37,6 +37,7 @@ import type {
     CloudPriceList,
     ConfirmToolResult,
     ContextChoice,
+    ThinkingChoice,
     ConnectorActivations,
     ConnectorAuthorizeResponse,
     ConnectorConfigureResponse,
@@ -715,6 +716,14 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         setContextChoice(model, ctxSize, options) {
             return putJson<ContextChoice>(ENDPOINTS.localModelContext, { model, ctx_size: ctxSize }, options?.signal);
+        },
+
+        getThinkingChoice(model, options) {
+            return getJson<ThinkingChoice>(`${ENDPOINTS.localModelThinking}?model=${encodeURIComponent(model)}`, options?.signal);
+        },
+
+        setThinkingChoice(model, level, options) {
+            return putJson<ThinkingChoice>(ENDPOINTS.localModelThinking, { model, level }, options?.signal);
         },
 
         getCloudPrices(provider, options) {

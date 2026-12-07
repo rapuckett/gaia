@@ -44,6 +44,7 @@ export const ENDPOINTS = {
     localCustomModelCheck: '/api/providers/local/custom/check',
     localCustomModelItem: '/api/providers/local/custom/{model_id}',
     localModelContext: '/api/providers/local/context',
+    localModelThinking: '/api/providers/local/thinking',
     localModelRestart: '/api/providers/local/restart',
     localModelStatus: '/api/providers/local/status',
     logs: '/api/logs',
