@@ -182,7 +182,7 @@ function GitActions({ sessionId, live }: { sessionId: string; live: boolean }) {
         setDone(null);
         setDialog({ kind, repo });
     };
-    const nothingToCommit = (repo: GitRepo) => repo.uncommitted.length === 0;
+    const nothingToCommit = (repo: GitRepo) => !repo.status_unchecked && repo.uncommitted.length === 0;
     return (
         <Stack gap="md" testID="changes-git">
             {git.repos.map((repo) => (
@@ -191,6 +191,7 @@ function GitActions({ sessionId, live }: { sessionId: string; live: boolean }) {
                         {`${isolate(repoName(repo.root), 'ltr')} · ${isolate(repo.branch, 'ltr')}`}
                         {nothingToCommit(repo) && repo.files.length > 0 ? ` · ${t('mobileApp.changes.git.committed')}` : ''}
                     </Text>
+                    {repo.status_unchecked ? <Text role="caption" tone="muted" dir="auto" testID="changes-status-unchecked">{repo.status_unchecked}</Text> : null}
                     <Row gap="sm" wrap stack>
                         <Button
                             size="sm"

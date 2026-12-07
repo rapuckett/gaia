@@ -44,6 +44,7 @@ export type SessionPanelGalleryState =
     | 'chgConflict'
     | 'chgGit'
     | 'chgGitPr'
+    | 'chgGitUnchecked'
     | 'chgPending'
     | 'chgError'
     | 'chgReview'
@@ -64,7 +65,7 @@ const CONTEXT_STATES: readonly SessionPanelGalleryState[] = ['ctxMeasuring', 'ct
 
 const ENV_STATES: readonly SessionPanelGalleryState[] = ['envFolders', 'envRemove', 'envOffline', 'envFullWaiting', 'envFull', 'envEmpty', 'envPick', 'envPickRefused'];
 
-const CHANGES_STATES: readonly SessionPanelGalleryState[] = ['chgList', 'chgConfirm', 'chgConflict', 'chgGit', 'chgGitPr', 'chgPending', 'chgError', 'chgReview'];
+const CHANGES_STATES: readonly SessionPanelGalleryState[] = ['chgList', 'chgConfirm', 'chgConflict', 'chgGit', 'chgGitPr', 'chgGitUnchecked', 'chgPending', 'chgError', 'chgReview'];
 
 const DIFF = '@@ -1,3 +1,3 @@\n # Q3 summary\n-Revenue was flat.\n+Revenue grew 4%.\n Costs held steady.\n';
 const CHANGE = (path: string, change: 'edited' | 'created' | 'deleted', additions: number | null, deletions: number | null, turns = 1): SessionChanges['files'][number] => ({
@@ -117,6 +118,8 @@ const GIT: SessionGit = {
     ],
 };
 
+/** Scene chgGitUnchecked: the repo's own git config stopped GAIA reading its status. */
+const GIT_UNCHECKED: SessionGit = { ...GIT, repos: [{ ...GIT.repos[0]!, uncommitted: [], status_unchecked: "This repository's git settings name programs that `git status` would run, so GAIA didn't check which of these files are committed." }] };
 const GIT_PR: SessionGit = { ...GIT, repos: [{ ...GIT.repos[0]!, branch: 'q3-summary', pr_blocked: null }] };
 
 const WAITING_PERMISSION = { type: 'permission_request', confirm_id: 'p1', tool: 'write_file', args: { file_path: '/Users/Shared/gaia-demo/notes.txt', content: 'hello' }, timeout_seconds: 600 };
@@ -421,7 +424,7 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
             fileStatus: answerState ? { '/Users/avery/Documents/packing-list.md': { path: '/Users/avery/Documents/packing-list.md', exists: true, mtime: 200 }, '/Users/avery/Documents/old-plan.md': { path: '/Users/avery/Documents/old-plan.md', exists: false } } : undefined,
             sessions: seeded ? [sp34 ? SP34_SESSION : SESSION] : undefined,
             sessionChanges: chg && state !== 'chgError' ? { dev: { ...CHANGES, pending: state === 'chgPending' } } : undefined,
-            sessionGit: state === 'chgGitPr' ? { dev: GIT_PR } : state === 'chgGit' || state === 'chgConfirm' || state === 'envFolders' ? { dev: GIT } : undefined,
+            sessionGit: state === 'chgGitPr' ? { dev: GIT_PR } : state === 'chgGitUnchecked' ? { dev: GIT_UNCHECKED } : state === 'chgGit' || state === 'chgConfirm' || state === 'envFolders' ? { dev: GIT } : undefined,
             undoConflict: state === 'chgConflict' ? new GaiaApiError(409, UNDO_CONFLICT, undefined, undefined, { status: 'conflict' }) : undefined,
             environments: seeded ? { dev: environment } : undefined,
             fileFolders: env ? (state === 'envPickRefused' ? { ...BROWSE_FOLDERS, '': BROWSE_FOLDERS['/Users/avery']! } : BROWSE_FOLDERS) : undefined,

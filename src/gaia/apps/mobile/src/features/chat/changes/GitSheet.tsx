@@ -42,7 +42,7 @@ export function GitSheet({
   const [error, setError] = useState<{ message: string; detail?: string } | null>(null);
   const commit = kind === "commit";
   const where = commit ? repo.root : repo.remote;
-  const files = commit ? repo.uncommitted : repo.files;
+  const files = commit && !repo.status_unchecked ? repo.uncommitted : repo.files;
 
   const clearDraft = () => {
     clearTitle();

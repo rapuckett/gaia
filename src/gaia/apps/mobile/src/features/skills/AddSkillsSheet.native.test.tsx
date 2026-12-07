@@ -14,10 +14,11 @@ import { createFakeClient } from '@/api/fake';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { GaiaClientProvider } from '@/data';
 import { glossParts, isolate, translate } from '@webui/i18n/registry';
+import { tEn, translator } from '@webui/i18n/translator';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
-import { AddSkillsSheet } from './AddSkillsSheet';
+import { AddSkillsSheet, linkFailure } from './AddSkillsSheet';
 
 jest.mock('@/api/routeAccess', () => ({ ...jest.requireActual('@/api/routeAccess'), useDeviceRefused: jest.fn(() => false) }));
 const refused = useDeviceRefused as jest.Mock;
@@ -187,5 +188,21 @@ describeNative('AddSkillsSheet', () => {
         }
         expect(hint).toContain(isolate('https', 'ltr'));
         expect(placeholder).toContain(isolate('skills.sh', 'ltr'));
+    });
+});
+
+describe('linkFailure slashed branch', () => {
+    const t = translator('en');
+    const err = (hint?: string) => {
+        const link = 'https://github.com/o/r/tree/feat/x';
+        const detail = tEn('settings.skills.link.notFound', { link });
+        return new GaiaApiError(404, detail, undefined, undefined, { reason: 'link_not_found', link, ...(hint ? { hint } : {}) });
+    };
+
+    it('adds the slashed-branch sentence only when the PC sends the hint', () => {
+        const link = isolate('https://github.com/o/r/tree/feat/x', 'ltr');
+        const first = t('settings.skills.link.notFound', { link });
+        expect(linkFailure(err('slashed_branch'), t).text).toBe(`${first} ${t('settings.skills.link.notFoundSlashedBranch', { link })}`);
+        expect(linkFailure(err(), t).text).toBe(first);
     });
 });

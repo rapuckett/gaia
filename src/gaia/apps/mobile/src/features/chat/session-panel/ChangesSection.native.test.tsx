@@ -138,3 +138,45 @@ const changes: SessionChanges = {
         expect(screen.getByRole('button', { name: t('mobileApp.changes.cancel') })).toBeTruthy();
     });
 });
+
+(Platform.OS === 'web' ? describe.skip : describe)('Git status not checked', () => {
+    const repo = {
+        root: '/work',
+        branch: 'main',
+        remote: 'origin',
+        default_branch: 'main',
+        gh: true,
+        files: ['/work/a.txt'],
+        uncommitted: [] as string[],
+        ignored: [],
+        draft: { title: '', body: '' },
+        pr_blocked: null,
+    };
+    const show = async (r: object) => {
+        const client = createFakeClient({ sessionChanges: { s1: changes }, sessionGit: { s1: { available: true, repos: [r as never] } } });
+        await render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={client}>
+                    <ThemeProvider>
+                        <ChangesSection sessionId="s1" live={false} />
+                    </ThemeProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        await screen.findByTestId('changes-commit');
+    };
+
+    it('keeps Commit open, shows the reason, and never says committed', async () => {
+        await show({ ...repo, status_unchecked: 'not checked here' });
+        expect(screen.getByText('not checked here')).toBeTruthy();
+        expect(screen.getByTestId('changes-commit').props.accessibilityState?.disabled).toBeFalsy();
+        expect(screen.queryByText(t('mobileApp.changes.git.nothingToCommit'))).toBeNull();
+        expect(screen.queryByText(t('mobileApp.changes.git.committed'), { exact: false })).toBeNull();
+    });
+
+    it('still disables Commit and says nothing to commit for a checked clean repo', async () => {
+        await show(repo);
+        expect(screen.getByTestId('changes-commit').props.accessibilityState?.disabled).toBe(true);
+        expect(screen.getByText(t('mobileApp.changes.git.nothingToCommit'))).toBeTruthy();
+    });
+});
