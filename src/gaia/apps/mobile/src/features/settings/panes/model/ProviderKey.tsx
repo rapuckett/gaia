@@ -198,7 +198,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
         <Stack gap="sm" testID="provider-key">
             <Row gap="sm" justify="between">
                 <Text role="label" weight="medium" tone="secondary" accessibilityRole="header">{t('settings.key.title')}</Text>
-                {connected || hasKey || state === null ? (
+                {connected || hasKey ? (
                     <Badge
                         tone={connected ? 'success' : 'danger'}
                         label={t.bare(connected ? 'settings.key.connected' : 'settings.key.notConnected')}

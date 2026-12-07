@@ -91,7 +91,7 @@ describeNative('LogView controls over HTTP', () => {
 
     it('the log text is caption-size mono', async () => {
         await mountView();
-        const block = await screen.findByLabelText('GAIA');
+        const block = (await screen.findByText(/INFO fine line/)).parent!;
         const style = [block.props.style].flat(Infinity).filter(Boolean).reduce((a, s) => ({ ...a, ...s }), {});
         expect(style.fontSize).toBe(13);
         expect(String(style.fontFamily)).toMatch(/mono/i);

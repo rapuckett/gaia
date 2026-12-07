@@ -26,4 +26,13 @@ describeNative('ChoiceList', () => {
         await fireEvent.press(screen.getByTestId('pick-option-b'));
         expect(onChange).toHaveBeenCalledWith('b');
     });
+
+    it('shows one spinner, for the busy row,, and announces that row busy', async () => {
+        await render(<ChoiceList testID="pick" value="b" options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B', busy: true }]} onChange={jest.fn()} />, { wrapper: wrap });
+        const spinners = (id: string) => (JSON.stringify(screen.getByTestId(id).toJSON?.() ?? null).match(/ActivityIndicator/g) ?? []).length;
+        expect(spinners('pick-option-b')).toBe(1);
+        expect(spinners('pick-option-a')).toBe(0);
+        expect(screen.getByTestId('pick-option-b')).toBeBusy();
+        expect(screen.getByTestId('pick-option-a')).not.toBeBusy();
+    });
 });

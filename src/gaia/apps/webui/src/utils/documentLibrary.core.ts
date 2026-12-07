@@ -170,6 +170,11 @@ function folderErrorSentence(error: string): string {
     return /[.!?]$/.test(line) ? line : `${line}.`;
 }
 
+/** Whether a folder summary's sentence already says why a file of this error kind failed. */
+export function folderNamesCause(kind: string | null | undefined): boolean {
+    return !!kind && kind in FOLDER_FAILURE_REASONS;
+}
+
 /** Folder-summary reasons for the backend's error kinds, so the reason reads in the UI's language. */
 const FOLDER_FAILURE_REASONS: Record<string, MessageKey> = {
     corrupted: 'docs.folder.reason.corrupted',

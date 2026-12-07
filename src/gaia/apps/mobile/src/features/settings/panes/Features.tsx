@@ -64,6 +64,9 @@ function recommendedText(view: HarnessView, t: Translate): string {
     return t('features.tag.recommended');
 }
 
+/** A change on its way to the PC: shown at once, since applying it reloads models. */
+type Pending = { mode: HarnessUpdate['mode'] } | { part: HarnessPartId; on: boolean };
+
 /** The parts that differ from `mode`, which is what the PC keeps as overrides. */
 function overridesFor(view: HarnessView, mode: HarnessModeId, parts: HarnessParts): Partial<HarnessParts> {
     const shipped = view.modes[mode];
@@ -78,6 +81,7 @@ export default function Features() {
     const [saveError, setSaveError] = useState<{ at: 'modes' | 'parts'; error: Error } | null>(null);
     // Opens by itself when parts are customized, until the person toggles it.
     const [customizeOpen, setCustomizeOpen] = useState<boolean | null>(null);
+    const [pending, setPending] = useState<Pending | null>(null);
     const view = harness.data;
 
     if (harness.error && !view) {
@@ -108,11 +112,13 @@ export default function Features() {
         );
     }
 
-    const save = (at: 'modes' | 'parts', body: HarnessUpdate) => {
+    const save = (at: 'modes' | 'parts', body: HarnessUpdate, change: Pending) => {
         if (update.isPending) return;
         setSaveError(null);
-        update.mutate(body, { onError: (error) => setSaveError({ at, error }) });
+        setPending(change);
+        update.mutate(body, { onError: (error) => setSaveError({ at, error }), onSettled: () => setPending(null) });
     };
+    const pendingMode = pending && 'mode' in pending ? pending.mode : null;
 
     const locked = view.busy || update.isPending;
     const customized = Object.keys(view.overrides).length > 0;
@@ -165,14 +171,14 @@ export default function Features() {
             <Card>
                 <ChoiceList
                     accessibilityLabel={t('features.modesLabel')}
-                    value={view.auto ? 'auto' : view.mode}
+                    value={pendingMode ?? (view.auto ? 'auto' : view.mode)}
                     options={[
-                        { value: 'auto', label: t('features.mode.auto.name'), description: autoText(view, t), disabled: locked },
-                        ...MODES.map((mode) => ({ value: mode, label: t(`features.mode.${mode}.name`), description: modeLine(mode), disabled: locked })),
+                        { value: 'auto', label: t('features.mode.auto.name'), description: autoText(view, t), disabled: locked, busy: pendingMode === 'auto' },
+                        ...MODES.map((mode) => ({ value: mode, label: t(`features.mode.${mode}.name`), description: modeLine(mode), disabled: locked, busy: pendingMode === mode })),
                     ]}
                     onChange={(value) => {
                         const picked = value === 'auto' ? view.auto : !view.auto && view.mode === value;
-                        if (!picked || customized) save('modes', { mode: value as HarnessUpdate['mode'], overrides: {} });
+                        if (!picked || customized) save('modes', { mode: value as HarnessUpdate['mode'], overrides: {} }, { mode: value as HarnessUpdate['mode'] });
                     }}
                     testID="features-modes"
                 />
@@ -184,7 +190,7 @@ export default function Features() {
                         {t('features.customizedFrom', { mode: modeName })}
                     </Text>
                     <Row>
-                        <SmallButton variant="plain" icon={RotateCcw} label={t('features.resetTo', { mode: modeName })} disabled={locked} onPress={() => save('modes', { mode: target, overrides: {} })} testID="features-reset" />
+                        <SmallButton variant="plain" icon={RotateCcw} label={t('features.resetTo', { mode: modeName })} disabled={locked} onPress={() => save('modes', { mode: target, overrides: {} }, { mode: target })} testID="features-reset" />
                     </Row>
                 </Stack>
             ) : null}
@@ -196,9 +202,9 @@ export default function Features() {
                             label={t(`features.part.${part}.name`)}
                             description={partNote(part)}
                             descriptionBelow
-                            value={view.parts[part]}
+                            value={pending && 'part' in pending && pending.part === part ? pending.on : view.parts[part]}
                             disabled={locked}
-                            onValueChange={(on) => save('parts', { mode: target, overrides: overridesFor(view, view.mode, { ...view.parts, [part]: on }) })}
+                            onValueChange={(on) => save('parts', { mode: target, overrides: overridesFor(view, view.mode, { ...view.parts, [part]: on }) }, { part, on })}
                             testID={`features-part-${part}`}
                         />
                     ))}

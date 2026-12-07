@@ -5402,6 +5402,7 @@ const messages: Messages = {
     'mobileApp.docs.add.path': "إدخال مسار على الكمبيوتر لديك",
     'mobileApp.docs.targetChange': "تغيير",
     'mobileApp.docs.targetChangeAria': "تغيير مكان إضافة المستندات",
+    'mobileApp.docs.failedSeePc': "تعذّر على GAIA إضافة هذا الملف. أعد المحاولة، أو اعرف السبب في GAIA على حاسوبك.",
     'mobileApp.docs.previewShare': "معاينة {name} أو مشاركته",
     'mobileApp.files.askMany': "يرجى تحليل هذه المستندات لي:\n{list}",
     'mobileApp.files.askNoChat': "تعذّر الوصول إلى المحادثة لإرسال سؤالك. افتح المحادثة وحاول مرة أخرى.",
