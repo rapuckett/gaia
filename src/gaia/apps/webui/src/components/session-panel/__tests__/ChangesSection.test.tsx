@@ -298,7 +298,8 @@ describe('ChangesSection git', () => {
         });
         renderSection();
         const commit = await screen.findByRole('button', { name: /Commit…/ });
-        expect(screen.getByText(why)).toBeInTheDocument();
+        expect(screen.getByText(tEn('mobileApp.changes.git.statusUnchecked'))).toBeInTheDocument();
+        expect(screen.queryByText(why)).not.toBeInTheDocument();
         expect(screen.queryByText(/· committed/)).not.toBeInTheDocument();
         expect(commit).toBeEnabled();
         fireEvent.click(commit);
