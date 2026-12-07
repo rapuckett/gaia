@@ -29,9 +29,13 @@ export interface SkillsAddSeed {
 }
 
 /** A link with nothing behind it names the pasted link in the app's language; other failures as the PC sent them. */
-function linkFailure(err: unknown, t: Translate): { text: string; detail?: string } {
+export function linkFailure(err: unknown, t: Translate): { text: string; detail?: string } {
     if (err instanceof GaiaApiError && err.body?.reason === 'link_not_found' && typeof err.body.link === 'string') {
         const link = err.body.link;
+        if (err.body.hint === 'slashed_branch') {
+            const shown = isolate(link, 'ltr');
+            return { text: `${t('settings.skills.link.notFound', { link: shown })} ${t('settings.skills.link.notFoundSlashedBranch', { link: shown })}` };
+        }
         if (tEn('settings.skills.link.notFound', { link }) === err.detail) return { text: t('settings.skills.link.notFound', { link: isolate(link, 'ltr') }) };
     }
     return describeHttpFailure(err, t);
