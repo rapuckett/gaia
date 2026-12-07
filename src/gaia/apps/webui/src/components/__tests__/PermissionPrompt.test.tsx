@@ -250,8 +250,8 @@ describe('PermissionPrompt', () => {
         }));
         render(<PermissionPrompt sessionId="chat-1" />);
         const dialog = screen.getByRole('alertdialog');
-        expect(screen.getByRole('heading')).toHaveTextContent('Allow writing file?');
-        expect(screen.getByRole('button', { name: 'Always allow writing file prompt-test.txt in this chat' })).toBeInTheDocument();
+        expect(screen.getByRole('heading')).toHaveTextContent('Allow writing a file?');
+        expect(screen.getByRole('button', { name: 'Always allow writing a file named prompt-test.txt in this chat' })).toBeInTheDocument();
         expect(dialog).not.toHaveTextContent('write_file on');
     });
 
@@ -607,17 +607,17 @@ describe('PermissionPrompt heading and question in the UI language', () => {
         render(<PermissionPrompt sessionId="chat-1" />);
         const heading = screen.getByRole('heading');
         const headingGloss = stripIsolates(heading.querySelector('small')?.textContent ?? '').trim();
-        expect(headingGloss).toBe('(Allow editing file?)');
+        expect(headingGloss).toBe('(Allow editing a file?)');
         expect(headingGloss).not.toMatch(/[\u0600-\u06FF]/);
 
         const { question } = permissionPromptText(notice, translator('ar'));
         const questionGloss = stripIsolates(question).match(/\([^)]*\)/)?.[0] ?? '';
-        expect(questionGloss).toBe('(GAIA needs your OK before editing file.)');
+        expect(questionGloss).toBe('(GAIA needs your OK before editing a file.)');
         expect(questionGloss).not.toMatch(/[\u0600-\u06FF]/);
 
         const alwaysBtn = screen.getAllByRole('button').find((b) => b.textContent?.includes('السماح دائمًا'));
         const alwaysGloss = stripIsolates(alwaysBtn?.querySelector('small')?.textContent ?? '').trim();
-        expect(alwaysGloss).toBe('(Always allow editing file notes.txt in this chat)');
+        expect(alwaysGloss).toBe('(Always allow editing a file named notes.txt in this chat)');
         expect(alwaysGloss).not.toMatch(/[\u0600-\u06FF]/);
     });
 
