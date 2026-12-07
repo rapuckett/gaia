@@ -76,4 +76,26 @@ describeNative('LogsScreen', () => {
         await fireEvent.press(await view.findByTestId('logs-save-all'));
         expect(await view.findByTestId('logs-save-all-refusal')).toBeTruthy();
     });
+
+    it('switches to the source a later link names, and ignores a link with none', async () => {
+        const view = await render(<LogsScreen onBack={() => {}} initialSource="gaia" initialFollow={false} />, { wrapper: wrapFor('errors') });
+        await screen.findByText(/free memory is low/);
+        const selected = () => ['model_server', 'gaia', 'service'].filter((id) => screen.getByTestId(`log-tabs-${id}`).props.accessibilityState?.selected === true);
+        expect(selected()).toEqual(['gaia']);
+        await view.rerender(<LogsScreen onBack={() => {}} initialSource="service" initialFollow={false} />);
+        expect(selected()).toEqual(['service']);
+        await view.rerender(<LogsScreen onBack={() => {}} initialSource={undefined} initialFollow={false} />);
+        expect(selected()).toEqual(['service']);
+    });
+
+    it('lets a screen reader read the lines: no label replaces them', async () => {
+        await render(<LogsScreen onBack={() => {}} initialSource="gaia" initialFollow={false} />, { wrapper: wrapFor('errors') });
+        const line = await screen.findByText(/free memory is low/);
+        type Host = { props: { accessibilityLabel?: string }; parent: Host | null };
+        let node: Host | null = line as unknown as Host;
+        while (node) {
+            expect(node.props.accessibilityLabel).toBeUndefined();
+            node = node.parent;
+        }
+    });
 });
