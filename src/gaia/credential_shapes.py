@@ -46,6 +46,14 @@ _SECRET_QUERY_NAME = (
 )
 _URL_SECRET_QUERY = re.compile(_SECRET_QUERY_NAME + r"[^&\s#\"'<>]+", re.IGNORECASE)
 
+#: An AWS secret access key: 40 base64 characters, only right after its name,
+#: since a bare 40-character run is as often a git sha or a hash.
+_AWS_SECRET_KEY = re.compile(
+    r"((?:aws[_-]?)?secret[_-]?access[_-]?key[\"']?[\s:=]+[\"']?)"
+    r"[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+=])",
+    re.IGNORECASE,
+)
+
 _TOKENS = tuple(re.compile(p, re.IGNORECASE) for p in TOKEN_SHAPES)
 _USERINFO = re.compile(URL_USERINFO)
 
@@ -63,6 +71,7 @@ def redact_credentials(text: str) -> str:
     text = _PEM_PRIVATE_KEY.sub(REDACTED, text)
     text = _USERINFO.sub(REDACTED, text)
     text = _URL_SECRET_QUERY.sub(lambda m: m.group(1) + REDACTED, text)
+    text = _AWS_SECRET_KEY.sub(lambda m: m.group(1) + REDACTED, text)
     for pattern in _TOKENS:
         text = pattern.sub(REDACTED, text)
     return text
