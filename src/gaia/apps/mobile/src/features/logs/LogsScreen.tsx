@@ -15,7 +15,7 @@ import { LogView } from './LogView';
 import { PcOnlyAction } from './PcOnlyAction';
 
 /** The PC's logs on the phone: a tab per group, a file picker when a group has several, and the followed log under them. */
-export function LogsScreen({ onBack, active = true, initialSource = 'model_server', initialFollow, initialProblemsOnly }: {
+export function LogsScreen({ onBack, active = true, initialSource, initialFollow, initialProblemsOnly }: {
     onBack: () => void;
     /** False while another screen is in front: the log stops being followed. */
     active?: boolean;
@@ -24,7 +24,12 @@ export function LogsScreen({ onBack, active = true, initialSource = 'model_serve
     initialProblemsOnly?: boolean;
 }) {
     const t = useT();
-    const [source, setSource] = useState<LogSource>(initialSource);
+    const [source, setSource] = useState<LogSource>(initialSource ?? 'model_server');
+    const [seenInitial, setSeenInitial] = useState(initialSource);
+    if (seenInitial !== initialSource) {
+        setSeenInitial(initialSource);
+        if (initialSource !== undefined) setSource(initialSource);
+    }
     const [picked, setPicked] = useState<{ source: LogSource; file: string } | null>(null);
     const sources = useLogSources(active);
     const files = sources.data?.sources.find((s) => s.id === source)?.files ?? [];

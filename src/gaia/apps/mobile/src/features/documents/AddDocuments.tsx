@@ -14,10 +14,10 @@ import { ActionSheet, Button, Notice, ProgressLine, Row, Sheet, Stack, Text, Tex
 import { FileText, FolderOpen, Image as ImageIcon, Pencil, Plus } from '@/ui/icons';
 import { isolateUnit, type MessageKey, type Params } from '@webui/i18n/registry';
 import type { Translate } from '@webui/i18n/translator';
-import { describeFolderResult } from '@webui/utils/documentLibrary.core';
+import { describeFolderResult, failureHint, folderNamesCause } from '@webui/utils/documentLibrary.core';
 import { cleanPastedPath } from '@webui/utils/pastedPath';
 import { examplePath } from '@webui/utils/platform';
-import { serverNotAddedText } from '@webui/utils/documentFailure';
+import { isStandInFailure, serverNotAddedText } from '@webui/utils/documentFailure';
 import { describeUploadError, unsupportedTypeMessage, type UploadErrorInput, type UploadErrorView } from '@webui/utils/uploadErrors.core';
 
 import { fileRefusalText, isFileRefusal, isKnownRefusalCode } from '../files/fileRefusal';
@@ -78,9 +78,11 @@ function failedAdd(t: Translate, input: UploadErrorInput, fromPc: boolean): AddL
     return { kind: 'failed', error: view };
 }
 
-// The PC's English reason for the first unreadable file goes in `detail`, never inside the translated sentence.
+// The PC's English reason for the first unreadable file goes in `detail`, never inside the translated sentence; its stand-in sentence gives way to nothing when the notice names the cause, else the kind's hint.
 function folderLine(t: Translate, name: string, result: IndexFolderResponse): AddLine {
-    const reason = result.failed > 0 ? result.errors[0]?.split('\n')[0] : undefined;
+    const first = result.failed > 0 ? result.errors[0]?.split('\n')[0] : undefined;
+    const kind = result.failures?.[0]?.kind;
+    const reason = isStandInFailure(first) ? (folderNamesCause(kind) ? undefined : failureHint(t, kind)) : first;
     return { kind: 'folder', message: describeFolderResult(t, isolateUnit(name), { ...result, errors: [] }), added: result.indexed > 0, detail: reason };
 }
 
