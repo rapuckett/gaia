@@ -631,12 +631,12 @@ describe('PermissionPrompt heading and question in the UI language', () => {
         });
         useNotificationStore.getState().addNotification(notice);
         render(<PermissionPrompt sessionId="chat-1" />);
-        expect(screen.getByRole('heading')).toHaveTextContent('Permitir gravar arquivo?');
+        expect(screen.getByRole('heading')).toHaveTextContent('Permitir gravar um arquivo?');
         expect(permissionPromptText(notice, translator('pt-BR')).question).toBe(
-            'O GAIA precisa da sua autorização antes de gravar arquivo.',
+            'O GAIA precisa da sua autorização antes de gravar um arquivo.',
         );
         const alwaysBtn = screen.getAllByRole('button').find((b) => b.textContent?.includes('Sempre permitir'));
-        expect(alwaysBtn).toHaveTextContent('Sempre permitir gravar arquivo notes.txt nesta conversa');
+        expect(alwaysBtn).toHaveTextContent('Sempre permitir gravar um arquivo chamado notes.txt nesta conversa');
         expect(translator('pt-BR').bare('tool.write_file.active')).toBe('Gravando arquivo');
     });
 
