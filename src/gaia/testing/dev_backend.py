@@ -52,15 +52,15 @@ GPU_MEMORY_MARGIN_GB = 4.0
 #: Sizes the fake machine's memory pool in GB (``--gpu-memory-gb`` overrides it).
 #: Set, the PC is an AMD integrated GPU sharing N GB of RAM, so GAIA keeps
 #: max(10 GB, 25%) of it for other apps and a big model can come out "tight".
-#: 32 (27 to 36 work) makes Qwen3.6-35B-A3B tight (fits, leaves apps under the
+#: 48 (42 to 54 work) makes Qwen4-35B-A3B tight (fits, leaves apps under the
 #: reserve) while Gemma-4-E4B stays a plain fit; the unit test derives it.
 GPU_MEMORY_ENV = "GAIA_DEV_BACKEND_GPU_GB"
 GPU_MEMORY_MAX_GB = 1024.0
 #: Comma-separated model ids listed as already downloaded, after the defaults
 #: (``--downloaded`` overrides it). Device-check recipe for the phone's tight
-#: confirm sheet: GAIA_DEV_BACKEND_GPU_GB=32
-#: GAIA_DEV_BACKEND_DOWNLOADED=Qwen3.6-35B-A3B-GGUF gives a downloaded, tight
-#: Qwen3.6, so Settings > Agent & model > Use shows the sheet.
+#: confirm sheet: GAIA_DEV_BACKEND_GPU_GB=48
+#: GAIA_DEV_BACKEND_DOWNLOADED=Qwen4-35B-A3B-GGUF gives a downloaded, tight
+#: Qwen4, so Settings > Agent & model > Use shows the sheet.
 DOWNLOADED_ENV = "GAIA_DEV_BACKEND_DOWNLOADED"
 #: Set to 1/true/yes/on to answer ``/embeddings`` so documents finish indexing
 #: (``--fake-embeddings`` overrides it). Off, every indexed document ends failed.
