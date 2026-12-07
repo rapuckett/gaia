@@ -24,7 +24,7 @@ jest.mock('@/ui', () => {
         TextField: host('TextField'),
         Row: host('Row'),
         Stack: host('Stack'),
-        Surface: host('Surface'), ScrollFade: host('ScrollFade'),
+        Surface: host('Surface'), ScrollFade: host('ScrollFade'), useTheme: () => ({ colors: {} }),
     };
 });
 

@@ -18,7 +18,7 @@ import { useActiveConnection } from '@/features/pairing/routes';
 import { plainFailure, useLocaleCode, useT } from '@/i18n/useT';
 import { notifyNetworkFailure } from '@/platform/pinnedFetch';
 import { setAppActivity } from '@/state/appActivity';
-import { IconButton, Notice, Row, ScrollFade, Stack, TextField } from '@/ui';
+import { IconButton, Notice, Row, ScrollFade, Stack, TextField, useTheme } from '@/ui';
 import { ArrowUp, AudioLines, Square } from '@/ui/icons';
 import { INPUT_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { GaiaVoice, voiceAvailable, type GaiaVoiceNative } from '../../../modules/gaia-transport/voice';
@@ -121,6 +121,7 @@ export function Composer({
     ref,
 }: ComposerProps) {
     const t = useT();
+    const { colors } = useTheme();
     const [own, setOwn] = useState('');
     const [stopping, setStopping] = useState(false);
     const [prepareError, setPrepareError] = useState<unknown>(null);
@@ -354,6 +355,7 @@ export function Composer({
                         <View style={CHIPS} testID="composer-controls" onLayout={(e) => setChipsWidth(e.nativeEvent.layout.width)}>
                             <ScrollFade
                                 testID="composer-controls-scroll"
+                                background={colors.bgCard}
                                 showsHorizontalScrollIndicator={false}
                                 keyboardShouldPersistTaps="handled"
                                 scrollEnabled={chipsContent > chipsWidth + 1}
