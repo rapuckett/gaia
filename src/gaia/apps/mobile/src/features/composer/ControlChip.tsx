@@ -2,17 +2,16 @@
 // SPDX-License-Identifier: MIT
 
 import type { LucideIcon } from 'lucide-react-native';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { isolate, isolateUnit } from '@webui/i18n/registry';
 
 import { Icon, Pressable, Row, Text, useTheme } from '@/ui';
 import { ChevronDown } from '@/ui/icons';
-import { a11yVisibility } from '@/ui/theme/a11y';
 
 import { ChipMeasure, useChipCollapsed } from './ChipFitContext';
-import { ICON_ONLY_WIDTH, MODEL_FLOOR_WIDTH, type ChipId } from './chipRoom';
+import { ICON_ONLY_WIDTH, type ChipId } from './chipRoom';
 
 export interface ControlChipProps {
     label: string;
@@ -48,10 +47,6 @@ export function ControlChip({ label, icon, onPress, menu, warning, active, toggl
     const collapsed = useChipCollapsed(chip);
     const placeHidden = useChipCollapsed('place');
     const shortened = useChipCollapsed('internetOffShort') && shortLabel !== undefined;
-    const [modelWidth, setModelWidth] = useState<number | null>(null);
-    // Below the floor the model shows icon and chevron, never a sliver of its name.
-    const belowFloor = chip === 'model' && modelWidth !== null && modelWidth < MODEL_FLOOR_WIDTH;
-    const iconOnly = collapsed || belowFloor;
     // One line, so an ellipsis cuts the place before the name; each stays one island in Arabic.
     const text = (placed: boolean, of: string) => (placed && place ? [value === 'ltr' ? isolate(of, 'ltr') : of, isolateUnit(place)].join(' · ') : of);
     const faceOf = (face: ReactNode) =>
@@ -72,7 +67,7 @@ export function ControlChip({ label, icon, onPress, menu, warning, active, toggl
                     </Text>
                 </View>
             )}
-            {menu && !(compact && !belowFloor) ? (
+            {menu && !compact ? (
                 <View style={{ flexShrink: 0 }}>
                     <Icon icon={ChevronDown} size="sm" tone="muted" />
                 </View>
@@ -80,23 +75,10 @@ export function ControlChip({ label, icon, onPress, menu, warning, active, toggl
         </Row>
     );
     return (
-        <View
-            style={{ flexShrink: chip === 'model' ? 1 : 0, minWidth: chip === 'model' ? MODEL_CHIP_MIN : 0, maxWidth: '100%' }}
-            onLayout={chip === 'model' ? (e) => setModelWidth(e.nativeEvent.layout.width) : undefined}
-        >
+        <View style={{ flexShrink: chip === 'model' ? 1 : 0, minWidth: chip === 'model' ? MODEL_CHIP_MIN : 0, maxWidth: '100%' }}>
             <ChipMeasure id={chip}>{content(false)}</ChipMeasure>
             {shortLabel !== undefined ? <ChipMeasure id="internetOffShort">{content(false, false, shortLabel)}</ChipMeasure> : null}
             {place ? <ChipMeasure id="place">{content(false, true)}</ChipMeasure> : null}
-            {belowFloor ? (
-                // Keeps the box sized by the full chip, so it widens again when the row has room.
-                <View
-                    {...a11yVisibility({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' })}
-                    pointerEvents="none"
-                    style={{ height: 0, overflow: 'hidden' }}
-                >
-                    {content(false)}
-                </View>
-            ) : null}
             <Pressable
                 accessibilityRole={toggle ? 'switch' : undefined}
                 aria-checked={toggle ? !!active : undefined}
@@ -115,7 +97,7 @@ export function ControlChip({ label, icon, onPress, menu, warning, active, toggl
                         // Narrower than its touch target, which hit slop keeps at 44: the room goes to the model's name.
                         <View style={{ width: ICON_ONLY_WIDTH, alignItems: 'center' }}>{content(true)}</View>
                     ) : (
-                        content(iconOnly, !placeHidden, (shortened && shortLabel) || label)
+                        content(false, !placeHidden, (shortened && shortLabel) || label)
                     ),
                 )}
             </Pressable>
