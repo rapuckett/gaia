@@ -34,7 +34,7 @@ function LogsView({ scene }: { scene: LogScene }) {
     );
 }
 
-/** The log viewer on a fake PC; `?scene=errors|earlier|follow|filtered|empty|unavailable|failed`. */
+/** The log viewer on a fake PC; `?scene=errors|earlier|long|follow|filtered|empty|unavailable|failed`. */
 export default function LogsGalleryRoute() {
     const { scene = 'errors' } = useLocalSearchParams<{ scene?: string }>();
     if (!devGalleryEnabled()) return <Redirect href="/" />;
