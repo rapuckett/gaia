@@ -5825,6 +5825,7 @@ const messages: Messages = {
     'mobileApp.changes.git.pr': 'Crear PR…',
     'mobileApp.changes.git.committed': 'confirmado',
     'mobileApp.changes.git.nothingToCommit': 'Todo ya está confirmado.',
+    'mobileApp.changes.git.statusUnchecked': 'La configuración de git de este repositorio ejecutaría otros programas, así que GAIA no comprobó cuáles de estos archivos están confirmados.',
     'mobileApp.changes.git.commitTitle': 'Confirmar los cambios de este chat',
     'mobileApp.changes.git.prTitle': 'Crear un pull request',
     'mobileApp.changes.git.summary': 'Resumen',

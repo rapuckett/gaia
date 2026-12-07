@@ -5794,6 +5794,7 @@ const messages: Messages = {
     'mobileApp.changes.git.pr': 'إنشاء طلب سحب…',
     'mobileApp.changes.git.committed': 'تم الـ commit',
     'mobileApp.changes.git.nothingToCommit': 'كل شيء مُودَع بالفعل.',
+    'mobileApp.changes.git.statusUnchecked': 'تشغّل إعدادات git في هذا المستودع برامج أخرى، لذا لم يتحقق GAIA من الملفات التي أُودعت.',
     'mobileApp.changes.git.commitTitle': 'إجراء commit لتغييرات هذه المحادثة',
     'mobileApp.changes.git.prTitleField': 'العنوان',
     'mobileApp.changes.git.prTitle': 'إنشاء طلب سحب',
