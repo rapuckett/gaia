@@ -18,7 +18,7 @@ import { useActiveConnection } from '@/features/pairing/routes';
 import { plainFailure, useLocaleCode, useT } from '@/i18n/useT';
 import { notifyNetworkFailure } from '@/platform/pinnedFetch';
 import { setAppActivity } from '@/state/appActivity';
-import { IconButton, Notice, Row, Stack, TextField } from '@/ui';
+import { IconButton, Notice, Row, ScrollFade, Stack, TextField } from '@/ui';
 import { ArrowUp, AudioLines, Square } from '@/ui/icons';
 import { INPUT_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { GaiaVoice, voiceAvailable, type GaiaVoiceNative } from '../../../modules/gaia-transport/voice';
@@ -84,7 +84,11 @@ const MAX_LINES = 9;
 // Row flow follows the layout direction, so Arabic mirrors without left/right.
 // Attach, Stop and Send keep their size; the chips give way first.
 const FIXED: ViewStyle = { flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 8 };
-const CHIPS: ViewStyle = { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexGrow: 1, flexShrink: 1, minWidth: 0, gap: CHIP_GAP };
+// The box clips at both edges, so no chip is ever drawn under Send; it reaches HIT_SLOP into each neighbor's gap so a chip's 44 pt target stays whole at the ends.
+const HIT_SLOP = 4;
+const CHIPS: ViewStyle = { flexGrow: 1, flexShrink: 1, minWidth: 0, overflow: 'hidden', marginHorizontal: -HIT_SLOP };
+// Fills the box and spreads LEFT and GROUP apart while the row fits; past that the content is wider than the box and scrolls.
+const CHIPS_CONTENT: ViewStyle = { flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: CHIP_GAP, paddingHorizontal: HIT_SLOP };
 const GROUP: ViewStyle = { flexDirection: 'row', alignItems: 'center', flexShrink: 1, minWidth: 0, gap: CHIP_GAP };
 // The other chips collapse to icons in chipRoom; none draw over another.
 const LEFT: ViewStyle = { ...GROUP, flexShrink: 0 };
@@ -123,6 +127,7 @@ export function Composer({
     const preparing = useRef(false);
     const latest = useRef('');
     const [chipsWidth, setChipsWidth] = useState(0);
+    const [chipsContent, setChipsContent] = useState(0);
     const [fullWidths, setFullWidths] = useState<Partial<Record<RoomId, number>>>({});
     const text = value ?? own;
     useEffect(() => {
@@ -146,7 +151,7 @@ export function Composer({
         (id: RoomId, width: number) => setFullWidths((prev) => (prev[id] === width ? prev : { ...prev, [id]: width })),
         [],
     );
-    const chipFit = useMemo(() => ({ collapsed: collapsedChips(fullWidths, chipsWidth), report }), [fullWidths, chipsWidth, report]);
+    const chipFit = useMemo(() => ({ collapsed: collapsedChips(fullWidths, chipsWidth - 2 * HIT_SLOP), report }), [fullWidths, chipsWidth, report]);
 
     // The web box takes pasted files of any type, as the desktop's does; a phone pastes through the attach menu.
     const addPicked = attachments?.add;
@@ -347,10 +352,19 @@ export function Composer({
                             </View>
                         ) : null}
                         <View style={CHIPS} testID="composer-controls" onLayout={(e) => setChipsWidth(e.nativeEvent.layout.width)}>
-                            <ChipFitContext.Provider value={chipFit}>
-                                <View style={LEFT}>{leftControls}</View>
-                                <View style={GROUP}>{rightControls}</View>
-                            </ChipFitContext.Provider>
+                            <ScrollFade
+                                testID="composer-controls-scroll"
+                                showsHorizontalScrollIndicator={false}
+                                keyboardShouldPersistTaps="handled"
+                                scrollEnabled={chipsContent > chipsWidth + 1}
+                                contentContainerStyle={CHIPS_CONTENT}
+                                onContentSizeChange={setChipsContent}
+                            >
+                                <ChipFitContext.Provider value={chipFit}>
+                                    <View style={LEFT}>{leftControls}</View>
+                                    <View style={GROUP}>{rightControls}</View>
+                                </ChipFitContext.Provider>
+                            </ScrollFade>
                         </View>
                         <View style={FIXED} testID="composer-actions">
                             {running ? (

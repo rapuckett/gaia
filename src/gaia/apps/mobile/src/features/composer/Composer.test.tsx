@@ -24,7 +24,7 @@ jest.mock('@/ui', () => {
         TextField: host('TextField'),
         Row: host('Row'),
         Stack: host('Stack'),
-        Surface: host('Surface'),
+        Surface: host('Surface'), ScrollFade: host('ScrollFade'),
     };
 });
 
@@ -147,5 +147,42 @@ describe('Composer', () => {
         await type(r, 'hello');
         expect(find(r, 'composer-send').props.disabled).toBe(true);
         expect(find(r, 'composer-refused')).toBeTruthy();
+    });
+});
+
+describe('chip row overflow', () => {
+    const chips = () => {
+        const onModel = jest.fn();
+        return { onModel, left: <Chip testID="chip-private" />, right: <Chip testID="chip-model" onPress={onModel} /> };
+    };
+    const Chip = 'Chip' as unknown as (props: Record<string, unknown>) => ReactNode;
+    // react-native-web renders View as a DOM node the testID lookups can't read.
+    const native = typeof document === 'undefined' ? it : it.skip;
+    const size = (r: Root, box: number, content: number) =>
+        act(async () => {
+            find(r, 'composer-controls').props.onLayout({ nativeEvent: { layout: { width: box } } });
+            find(r, 'composer-controls-scroll').props.onContentSizeChange(content, 40);
+        });
+
+    native('scrolls sideways, with no indicator and every chip still pressable, when the row is wider than its box', async () => {
+        const { left, right, onModel } = chips();
+        const { r } = await mount({ leftControls: left, rightControls: right });
+        await size(r, 300, 420);
+        const scroller = find(r, 'composer-controls-scroll');
+        expect(scroller.props.scrollEnabled).toBe(true);
+        expect(scroller.props.showsHorizontalScrollIndicator).toBe(false);
+        expect(scroller.props.keyboardShouldPersistTaps).toBe('handled');
+        expect(find(r, 'chip-private')).toBeTruthy();
+        await act(async () => find(r, 'chip-model').props.onPress());
+        expect(onModel).toHaveBeenCalledTimes(1);
+    });
+
+    native('keeps the spread layout and turns scrolling off when the row fits', async () => {
+        const { left, right } = chips();
+        const { r } = await mount({ leftControls: left, rightControls: right });
+        await size(r, 300, 300);
+        const scroller = find(r, 'composer-controls-scroll');
+        expect(scroller.props.scrollEnabled).toBe(false);
+        expect(scroller.props.contentContainerStyle).toMatchObject({ flexGrow: 1, justifyContent: 'space-between' });
     });
 });

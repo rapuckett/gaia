@@ -33,7 +33,7 @@ jest.mock('@/features/voice/DictationUi', () => {
 jest.mock('@/ui', () => {
     const { createElement: el } = jest.requireActual('react');
     const host = (type: string) => (props: Record<string, unknown>) => el(type, props, props.children as ReactNode);
-    return { Button: host('Button'), IconButton: host('IconButton'), Notice: host('Notice'), TextField: host('TextField'), Row: host('Row'), Stack: host('Stack') };
+    return { Button: host('Button'), IconButton: host('IconButton'), Notice: host('Notice'), TextField: host('TextField'), Row: host('Row'), Stack: host('Stack'), ScrollFade: host('ScrollFade') };
 });
 
 type Root = ReturnType<typeof createRoot>;
