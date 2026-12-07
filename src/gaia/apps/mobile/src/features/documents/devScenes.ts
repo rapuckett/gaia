@@ -6,6 +6,7 @@ import { GaiaApiError, GaiaError, GaiaNetworkError, GaiaUploadUnsupportedError }
 import { createFakeClient, harnessIn, type FakeClientData } from '@/api/fake';
 
 import type { Document } from '@webui/types';
+import { INDEX_FAILURE_AWAY } from '@webui/utils/documentFailure';
 import { unsupportedTypeMessage } from '@webui/utils/uploadErrors.core';
 
 import type { LibraryStart } from './DocumentsScreen';
@@ -55,6 +56,13 @@ const FAILED = [
     doc('f5', 'mystery.bin', 4_000, { indexing_status: 'failed', error_kind: null, last_error: null, indexed_at: undefined }),
     doc('c1', 'draft-v2.pdf', 740_000, { indexing_status: 'cancelled', indexed_at: undefined }),
     doc('m1', 'old-invoice.pdf', 120_000, { indexing_status: 'missing', indexed_at: undefined }),
+    BOARD,
+];
+
+// What a paired phone gets from the PC: the stand-in sentence, never the real error.
+const AWAY_FAILED = [
+    doc('a1', 'scan-0042.pdf', 3_100_000, { indexing_status: 'failed', error_kind: 'corrupted', last_error: INDEX_FAILURE_AWAY, indexed_at: undefined }),
+    doc('a2', 'contracts.pdf', 22_000_000, { indexing_status: 'failed', error_kind: null, last_error: INDEX_FAILURE_AWAY, indexed_at: undefined }),
     BOARD,
 ];
 
@@ -121,6 +129,8 @@ export const DOCUMENTS_SCENES: Record<string, DocumentsScene> = {
     attached: scene({ docs: MIXED, attached: ['d1', 'd2'], start: { note: { key: 'docs.attached', params: { name: 'q3-board-deck.pdf', chat: '“Board prep”' } } } }),
     indexing: scene({ docs: INDEXING, data: { documentStatuses: PROGRESS }, start: { indexing: SEEDED_CLOCK } }),
     failed: scene({ docs: FAILED }),
+    // A paired phone: a damaged file (F-damaged) and a file with no kind, both with the PC's stand-in sentence as their error.
+    'failed-away': scene({ docs: AWAY_FAILED }),
     // DOC-41: one document waiting on the model server, one that can't be read, one indexed.
     waiting: scene({ docs: WAITING }),
     // Cancelled and File missing at the top, which the long `failed` list pushes below the first screen.
@@ -155,6 +165,18 @@ export const DOCUMENTS_SCENES: Record<string, DocumentsScene> = {
         docs: [...CONTRACTS.slice(0, 2), FAILED[0]!, ...MIXED],
         start: { add: { kind: 'folder', name: 'Contracts', result: folderResult(CONTRACTS.slice(0, 2), { errors: ['scan-0042.pdf: the file is damaged'] }) } },
     }),
+    'folder-partial-away': scene({
+        docs: [...CONTRACTS.slice(0, 2), AWAY_FAILED[0]!, ...MIXED],
+        start: {
+            add: {
+                kind: 'folder',
+                name: 'Contracts',
+                result: { ...folderResult(CONTRACTS.slice(0, 2), { errors: [`scan-0042.pdf: ${INDEX_FAILURE_AWAY}`] }), failures: [{ file: 'scan-0042.pdf', kind: 'corrupted' }] },
+            },
+        },
+    }),
+    // DOC-07: a photo the PC couldn't index, with the stand-in sentence as the only reason it sent.
+    'add-photo-failed': scene({ docs: MIXED, start: { add: { kind: 'failed', upload: { filename: 'IMG_4021.heic', status: 500, error: INDEX_FAILURE_AWAY } } } }),
     'folder-none': scene({ docs: MIXED, start: { add: { kind: 'folder', name: 'Photos', result: folderResult([], { skipped: 4, skipped_images: 12 }) } } }),
     // The PC answers with an error and its own text: a toast with our words only, and an add failure with the PC's text on its own line.
     'remove-failed-pc': scene({ docs: MIXED, start: { error: { key: 'docs.deleteFailed', params: { name: 'budget-2026.xlsx' }, cause: new GaiaApiError(500, 'disk is read-only') } } }),
