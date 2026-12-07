@@ -3885,7 +3885,10 @@ from mobile access, a pending device or another computer). A device picks a log
 by the names `GET /api/logs` lists, never a path, and sees only file names in
 `path` and `log_path`. A symlinked log is not listed for a device, and error
 text a device gets names GAIA's folder and the home folder instead of their
-paths.
+paths. In lines a device gets, each email address is `[redacted]` and PC
+folders are named (`[your home folder]`); the PC sees both as written. Each list or log a device reads is written to the audit log
+(`~/.gaia/cache/file_audit.log`) under the device's id, at most once per device
+and log every five minutes, so following a log adds no line per poll.
 
 <AccordionGroup>
   <Accordion title="GET /api/logs">

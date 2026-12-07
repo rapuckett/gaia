@@ -3286,6 +3286,86 @@ def test_a_device_never_sees_pc_paths_inside_log_lines(setup, tmp_path, monkeypa
     ]
 
 
+def test_a_device_never_sees_an_email_address_in_a_log_line(
+    setup, tmp_path, monkeypatch
+):
+    from gaia.llm import lemonade_logs
+
+    app, clients, _ = setup
+    line = (
+        "[2026-11-18 10:00:00,000] | INFO | gaia | a.py:1 | "
+        "signed in as a.b+c@mail.example.co.uk"
+    )
+    log = tmp_path / "gaia.log"
+    log.write_text(line + "\n", encoding="utf-8")
+    monkeypatch.setenv("GAIA_LOG_FILE", str(log))
+    monkeypatch.setattr(lemonade_logs, "known_secrets", lambda: ((), None))
+
+    device = clients["device"].get("/api/logs/gaia", headers=UI)
+    assert device.status_code == 200, device.text
+    assert device.json()["lines"][0]["text"].endswith("signed in as [redacted]")
+    assert "example" not in device.text
+    pc = clients["pc"].get("/api/logs/gaia", headers=UI).json()
+    assert pc["lines"][0]["text"] == line
+
+
+def _log_for_audit(tmp_path, monkeypatch):
+    from gaia.llm import lemonade_logs
+    from gaia.ui.routers import logs as log_routes
+
+    log = tmp_path / "gaia.log"
+    log.write_text("[2026-11-18 10:00:00,000] | INFO | gaia | a.py:1 | hi\n")
+    monkeypatch.setenv("GAIA_LOG_FILE", str(log))
+    monkeypatch.setattr(lemonade_logs, "known_secrets", lambda: ((), None))
+    monkeypatch.setattr(log_routes, "_audited", {})
+    return log_routes
+
+
+def test_each_log_a_device_reads_is_audited_by_device_id(setup, tmp_path, monkeypatch):
+    app, clients, device = setup
+    _log_for_audit(tmp_path, monkeypatch)
+    with _captured_audit() as lines:
+        assert clients["device"].get("/api/logs", headers=UI).status_code == 200
+        resp = clients["device"].get(
+            "/api/logs/gaia", params={"file": "gaia.log"}, headers=UI
+        )
+        assert resp.status_code == 200, resp.text
+    by = f"by device:{device.device_id}"
+    assert lines == [
+        f"LOG LIST | every log source | {by}",
+        f"LOG READ | gaia/gaia.log | {by}",
+    ]
+    token = clients["device"].headers["Authorization"].split()[-1]
+    assert token not in " ".join(lines) and "hi" not in " ".join(lines)
+
+
+def test_the_pcs_own_log_reads_are_not_audited(setup, tmp_path, monkeypatch):
+    app, clients, _ = setup
+    _log_for_audit(tmp_path, monkeypatch)
+    with _captured_audit() as lines:
+        assert clients["pc"].get("/api/logs", headers=UI).status_code == 200
+        assert clients["pc"].get("/api/logs/gaia", headers=UI).status_code == 200
+    assert lines == []
+
+
+def test_following_a_log_is_audited_once_per_window(setup, tmp_path, monkeypatch):
+    app, clients, _ = setup
+    log_routes = _log_for_audit(tmp_path, monkeypatch)
+    clock = [5000.0]
+    monkeypatch.setattr(log_routes, "_clock", lambda: clock[0])
+    with _captured_audit() as lines:
+        cursor = clients["device"].get("/api/logs/gaia", headers=UI).json()["cursor"]
+        for _ in range(5):
+            clock[0] += 3
+            clients["device"].get(
+                "/api/logs/gaia", params={"after": cursor}, headers=UI
+            )
+        assert len(lines) == 1
+        clock[0] += log_routes.AUDIT_WINDOW_S
+        clients["device"].get("/api/logs/gaia", params={"after": cursor}, headers=UI)
+    assert len(lines) == 2 and lines[0] == lines[1]
+
+
 def test_a_revoked_device_cannot_read_logs(setup):
     app, clients, _ = setup
     access = app.state.devices
