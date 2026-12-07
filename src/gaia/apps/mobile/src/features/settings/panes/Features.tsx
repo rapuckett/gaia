@@ -212,7 +212,7 @@ export default function Features() {
             </Disclosure>
             {errorAt('parts')}
             <Stack gap="xs" testID="features-status">
-                {update.isPending ? <Spinner size="sm" /> : null}
+                {update.isPending && !pendingMode ? <Spinner size="sm" /> : null}
                 {view.chat_model_changed ? (
                     <Text role="label" tone="secondary">
                         {t('features.chatModelNow', { model: isolate(view.chat_model_changed.to, 'ltr') })}

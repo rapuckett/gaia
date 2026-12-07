@@ -256,6 +256,26 @@ describeNative('/dev/settings', () => {
         await waitFor(() => expect(screen.getByTestId('automation-remove-a1b2c3d4', { includeHiddenElements: true })).toBeDisabled());
     });
 
+    const spinnerCount = (id: string) => (JSON.stringify(screen.getByTestId(id, { includeHiddenElements: true }).toJSON?.() ?? null).match(/ActivityIndicator/g) ?? []).length;
+
+    it('features-applying shows one spinner for a mode change, on its row', async () => {
+        mockState = 'features-applying';
+        await mount();
+        await fireEvent.press(await screen.findByTestId('features-modes-option-balanced', { includeHiddenElements: true }));
+        await waitFor(() => expect(screen.getByTestId('features-modes-option-balanced', { includeHiddenElements: true })).toBeBusy());
+        expect(spinnerCount('features-modes-option-balanced')).toBe(1);
+        expect(spinnerCount('features-status')).toBe(0);
+    });
+
+    it('features-applying shows the section spinner for a part switch', async () => {
+        mockState = 'features-applying';
+        await mount();
+        await fireEvent.press(await screen.findByTestId('features-customize-toggle', { includeHiddenElements: true }));
+        await fireEvent(await screen.findByTestId('features-part-web', { includeHiddenElements: true }), 'valueChange', false);
+        await waitFor(() => expect(spinnerCount('features-status')).toBe(1));
+        expect(spinnerCount('features-modes')).toBe(0);
+    });
+
     it('automations-action-error shows the failure sentence and the PC text', async () => {
         mockState = 'automations-action-error';
         await mount();

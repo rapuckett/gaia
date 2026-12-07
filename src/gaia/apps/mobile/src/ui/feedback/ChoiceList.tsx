@@ -80,9 +80,11 @@ export function ChoiceList(props: ChoiceListProps) {
                             <View style={{ flex: 1, minWidth: 0, paddingVertical: space.sm }}>
                                 {o.busy ? (
                                     <Row gap="sm">
-                                        <Text role="ui" tone={off ? 'muted' : undefined} weight={on ? 'semibold' : 'regular'}>
-                                            {o.label}
-                                        </Text>
+                                        <View testID={props.testID ? `${props.testID}-option-${o.value}-label` : undefined} style={{ flexShrink: 1, minWidth: 0 }}>
+                                            <Text role="ui" tone={off ? 'muted' : undefined} weight={on ? 'semibold' : 'regular'}>
+                                                {o.label}
+                                            </Text>
+                                        </View>
                                         <Spinner size="sm" />
                                     </Row>
                                 ) : (

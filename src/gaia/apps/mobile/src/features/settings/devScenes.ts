@@ -882,8 +882,10 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'mode-load-failed': modeScene({}, { override: { getRunModes: () => Promise.reject(new GaiaApiError(500, 'config.json is not valid JSON')) } }),
     // SET-FEAT-01/02: Features. Automatic picked Light for a 16 GB PC; Balanced chosen with Image reading turned off (Customize
     // opens by itself); a chat answering; a full PC; the read failing. `#tap=features-modes` rows send PUT /api/harness,
-    // and in 'features-refused' the PC answers that a chat is answering.
+    // and in 'features-refused' the PC answers that a chat is answering. In 'features-applying' the PC never answers:
+    // tap `#tap=features-modes-option-balanced` and the Balanced row keeps its spinner.
     'features-auto': { section: 'features', gpuMemory: GPU, data: { harness: harnessIn('light') } },
+    'features-applying': { section: 'features', gpuMemory: GPU, data: { harness: harnessIn('light') }, override: { updateHarness: never } },
     'features-customized': {
         section: 'features', gpuMemory: GPU,
         data: { harness: harnessIn('balanced', { auto: false, auto_reason: null, recommended: 'light', overrides: { image_reading: false }, parts: { ...FULL_HARNESS.modes.balanced, image_reading: false }, saved_mb: 2150 }) },
