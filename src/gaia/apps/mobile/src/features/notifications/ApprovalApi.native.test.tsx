@@ -30,12 +30,12 @@ const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const t = translator('en');
 const BASE = 'http://192.168.1.20:4200';
 
-async function mount() {
-    const { fetch, calls } = createRecordingFetch(() => jsonResponse({ status: 'ok', approved: true, granted: null }));
+async function mount(scene = 'permission-pending', streaming = true, answer: () => ReturnType<typeof jsonResponse> = () => jsonResponse({ status: 'ok', approved: true, granted: null })) {
+    const { fetch, calls } = createRecordingFetch(answer);
     const client = createHttpClient({ baseUrl: BASE, token: 'tok-1', fetch });
-    const spec = NOTIFICATION_SCENES['permission-pending']!;
+    const spec = NOTIFICATION_SCENES[scene]!;
     useNotificationStore.setState({ items: resolveSceneItems(spec, t), filter: spec.filter ?? null });
-    useChatStreamStore.setState({ turns: { 's-chat': { pendingPermission: { confirm_id: 'confirm-1' } } } } as never);
+    useChatStreamStore.setState({ turns: streaming ? { 's-chat': { pendingPermission: { confirm_id: 'confirm-1' } } } : {} } as never);
     await render(
         <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
             <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -89,5 +89,30 @@ describeNative('NTF-04: Approve and Deny in the notification center', () => {
         expect(JSON.parse(confirms(calls)[0]!.body as string)).toEqual({ session_id: 's-chat', approved: false, always: false, confirm_id: 'confirm-1' });
         await waitFor(() => expect(screen.queryByTestId('ntf-deny')).toBeNull());
         expect(screen.getByText(t('notifications.denied'))).toBeTruthy();
+    });
+
+    it('an ask from a chat this phone is not streaming still shows Approve and Deny, and answers with its ids', async () => {
+        const calls = await mount('permission-two-live', false);
+        expect(screen.getAllByTestId('ntf-approve')).toHaveLength(2);
+        expect(screen.queryByText(t('prompt.expired'))).toBeNull();
+        await armed();
+        await fireEvent.press(screen.getAllByTestId('ntf-approve')[1]!);
+        await waitFor(() => expect(confirms(calls)).toHaveLength(1));
+        expect(JSON.parse(confirms(calls)[0]!.body as string)).toEqual({ session_id: 's-chat-2', approved: true, always: false, confirm_id: 'confirm-2' });
+    });
+
+    it('a PC that says the ask is gone shows the expired caption and hides the buttons', async () => {
+        await mount('permission-pending', false, () => jsonResponse({ detail: 'That permission prompt is no longer waiting for an answer.' }, 409));
+        await armed();
+        await fireEvent.press(screen.getByTestId('ntf-approve'));
+        expect(await screen.findByText(t('prompt.expired'))).toBeTruthy();
+        expect(screen.queryByTestId('ntf-approve')).toBeNull();
+        expect(screen.queryByTestId('ntf-deny')).toBeNull();
+    });
+
+    it('an ask older than the PC\'s confirmation timeout shows the expired caption and no buttons', async () => {
+        await mount('permission-expired', false);
+        expect(screen.getByText(t('prompt.expired'))).toBeTruthy();
+        expect(screen.queryByTestId('ntf-approve')).toBeNull();
     });
 });

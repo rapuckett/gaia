@@ -229,6 +229,10 @@ class LogReadResponse(BaseModel):
     # The log started over since ``after``: replace the lines, don't append.
     reset: bool = False
     dropped: int = 0
+    # Pass back as ``before`` for the lines ahead of these; None when nothing was read.
+    start_cursor: Optional[str] = None
+    # The file has lines before ``start_cursor``.
+    more_before: bool = False
     log_path: Optional[str] = None
     server_answering: Optional[bool] = None
     # no_file | unreadable | not_running | remote | no_stream | stream_failed

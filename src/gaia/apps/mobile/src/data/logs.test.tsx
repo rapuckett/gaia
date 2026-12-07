@@ -10,7 +10,7 @@ import { LOG_FOLLOW_MS, LOG_KEEP_LINES } from '@/api/constants';
 import { createFakeClient } from '@/api/fake';
 
 import { GaiaClientProvider } from './GaiaClientProvider';
-import { isProblem, mergeLogRead, useLogRead } from './logs';
+import { isProblem, mergeLogRead, prependLogRead, useLogRead } from './logs';
 
 const lines = (...texts: string[]) => texts.map((text) => ({ text }));
 
@@ -34,6 +34,25 @@ describe('merging a log read', () => {
         expect(next.lines).toHaveLength(LOG_KEEP_LINES);
         expect(next.lines.at(-1)?.text).toBe('new');
         expect(next.lines[0]?.text).toBe('l1');
+    });
+
+    it('keeps where the file starts, and the page-back state moves only with the lines', () => {
+        const paged = mergeLogRead(undefined, { available: true, lines: lines('c', 'd'), cursor: '20', start_cursor: '10', more_before: true }, true);
+        expect([paged.startCursor, paged.moreBefore]).toEqual(['10', true]);
+        const back = prependLogRead(paged, { available: true, lines: lines('a', 'b'), start_cursor: '0', more_before: false });
+        expect(back.lines.map((l) => l.text)).toEqual(['a', 'b', 'c', 'd']);
+        expect([back.startCursor, back.moreBefore, back.pages, back.cursor]).toEqual(['0', false, [2], '20']);
+        expect(mergeLogRead(back, { available: true, lines: lines('e'), cursor: '30' }, false).startCursor).toBe('0');
+    });
+
+    it('drops the newest lines past the cap when reading back, and a follow-up then starts over', () => {
+        const full = mergeLogRead(undefined, { available: true, lines: lines(...Array.from({ length: LOG_KEEP_LINES }, (_, i) => `l${i}`)), cursor: '9', start_cursor: '5', more_before: true }, true);
+        const back = prependLogRead(full, { available: true, lines: lines('x', 'y'), start_cursor: '1', more_before: true });
+        expect(back.lines).toHaveLength(LOG_KEEP_LINES);
+        expect(back.lines.slice(0, 2).map((l) => l.text)).toEqual(['x', 'y']);
+        expect(back.lines.at(-1)?.text).toBe(`l${LOG_KEEP_LINES - 3}`);
+        expect(back.read.dropped).toBe(2);
+        expect(back.cursor).toBeNull();
     });
 
     it('filters to warnings and errors', () => {

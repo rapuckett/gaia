@@ -10,7 +10,7 @@ export interface LogScene {
     source: LogSource;
     follow: boolean;
     problemsOnly: boolean;
-    read: LogReadResponse | Error;
+    read: LogReadResponse | Error | ((params: { before?: string | null }) => LogReadResponse);
     /** What the file list answers; an Error is thrown. */
     files?: string[];
 }
@@ -36,8 +36,25 @@ const FILE_READ: LogReadResponse = {
     dropped: 0,
 };
 
+const EARLIER_LINES: LogLineInfo[] = [
+    { text: '2026-01-01 08:58:40 INFO  server: starting up (example)', severity: 'info' },
+    { text: '2026-01-01 08:58:41 INFO  config: read example settings', severity: 'info' },
+    { text: '2026-01-01 08:58:44 WARNING  disk: example volume is 91% full', severity: 'warning' },
+    { text: '2026-01-01 08:58:52 INFO  model: example-model ready', severity: 'info' },
+];
+
+/** A file with more above the first line: the first page ends at byte 4096, one page back reaches the start. */
+const EARLIER_READ: LogReadResponse = { ...FILE_READ, start_cursor: '4096', more_before: true };
+
 export const LOG_SCENES: Record<string, LogScene> = {
     errors: { source: 'gaia', follow: false, problemsOnly: false, read: FILE_READ, files: ['example-server.log', 'example-server.log.1'] },
+    earlier: {
+        source: 'gaia',
+        follow: false,
+        problemsOnly: false,
+        read: ({ before }) => (before ? { available: true, source: 'file', log_path: 'example-server.log', lines: EARLIER_LINES, start_cursor: '0', more_before: false } : EARLIER_READ),
+        files: ['example-server.log'],
+    },
     follow: { source: 'gaia', follow: true, problemsOnly: false, read: FILE_READ, files: ['example-server.log'] },
     filtered: { source: 'gaia', follow: false, problemsOnly: true, read: FILE_READ, files: ['example-server.log'] },
     empty: { source: 'service', follow: false, problemsOnly: false, read: { available: true, source: 'file', log_path: 'example-service.log', lines: [], cursor: '0' }, files: ['example-service.log'] },

@@ -77,9 +77,14 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
     const readAloud = useReadAloud(speakId, spoken);
     const speechAvailable = useSpeechSettings().data?.available !== false;
     const readable = !streaming && !cancelled && !activity.isError && spoken.trim() !== '';
+    // Stopped before its answer: what the turn wrote to the user is in its notes, so Copy takes those.
+    const stoppedNotes = useMemo(
+        () => (cancelled ? activity.steps.filter((s) => s.type === 'commentary').map((s) => s.detail?.trim() ?? '').filter(Boolean).join('\n\n') : ''),
+        [cancelled, activity.steps],
+    );
     const actions = useMessageActions(
         message,
-        text,
+        cancelled ? stoppedNotes : text,
         context,
         undefined,
         readable && speechAvailable ? [{ label: readAloud.label, icon: readAloud.active ? Square : Volume2, onPress: readAloud.toggle }] : undefined,
@@ -137,7 +142,7 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
             {!streaming && !cancelled ? <SavedReplyErrors message={message} fixShownBelow={fixShownBelow} latest={!!context?.latest} body={textBelowNotice ? answerText : undefined} /> : null}
             {!streaming && !cancelled && isAgentNotGranted(spoken) ? <GrantNote /> : null}
             {!streaming && !cancelled && !isAgentNotGranted(spoken) && isAuthRequiredMessage(spoken) ? <EmailConnect content={spoken} /> : null}
-            {!streaming && !cancelled ? (
+            {!streaming && (!cancelled || stoppedNotes) ? (
                 <Row>
                     {readable && speechAvailable ? <ReadAloudButton control={readAloud} /> : null}
                     <IconButton
@@ -146,10 +151,10 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
                         size="sm"
                         onPress={actions.copy}
                     />
-                    {actions.regenerate ? (
+                    {!cancelled && actions.regenerate ? (
                         <IconButton icon={RotateCcw} label={t('msg.tryAgain')} size="sm" onPress={actions.regenerate} testID="regenerate" />
                     ) : null}
-                    <IconButton icon={Ellipsis} label={t('msg.actions')} size="sm" onPress={actions.openSheet} />
+                    {cancelled ? null : <IconButton icon={Ellipsis} label={t('msg.actions')} size="sm" onPress={actions.openSheet} />}
                 </Row>
             ) : null}
             <ReadAloudNote messageId={speakId} />
