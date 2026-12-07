@@ -682,7 +682,7 @@
 }
 
 .code-lang {
-    font-size: 10px;
+    font-size: 11px;
     font-family: var(--font-mono);
     color: var(--text-code-dim);
     text-transform: lowercase;
