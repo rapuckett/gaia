@@ -520,7 +520,7 @@ class TestReadLogFile:
         data = path.read_bytes()
         assert data[int(tail.start_cursor) :].decode().startswith(tail.lines[0].text)
         back = reader.read_log_file(path, before=int(tail.start_cursor), limit=3)
-        assert [l.text.split()[-1] for l in back.lines] == ["3", "4", "5"]
+        assert [line.text.split()[-1] for line in back.lines] == ["3", "4", "5"]
         assert back.more_before and back.cursor is None
 
     def test_the_start_of_the_file_has_nothing_before_it(self, tmp_path):
