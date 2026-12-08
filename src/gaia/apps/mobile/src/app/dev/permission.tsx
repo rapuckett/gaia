@@ -124,6 +124,22 @@ function useFixtures(): Fixture[] {
                 },
             })),
             {
+                id: 'web-forwarded',
+                label: 'Web read sends an address to another site, no Always',
+                props: {
+                    prompt: prompt('web-forwarded', {
+                        tool: 'fetch_page',
+                        toolLabel: 'reading a web page',
+                        toolArgs: {
+                            url: 'https://reader.example.com/read?url=https://intranet.example.org/plans/q3-roadmap',
+                            working_directory: '/Users/Shared/projects/gaia',
+                            _risk_note: 'This sends https://intranet.example.org/plans/q3-roadmap to reader.example.com, another site.',
+                        },
+                        alwaysScope: 'fetch_page',
+                    }),
+                },
+            },
+            {
                 id: 'automation-create',
                 label: 'Automation: create, weekday schedule',
                 props: {

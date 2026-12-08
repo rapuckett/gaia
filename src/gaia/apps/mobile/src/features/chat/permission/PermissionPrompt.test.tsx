@@ -422,6 +422,28 @@ describe('PermissionPrompt shows what code and commands really do', () => {
         expect(shown()).toContain('python3 runs a script file');
     });
 
+    it('says when a web read sends another address to a site, keeps both addresses LTR, and offers no Always', async () => {
+        const note = 'This sends http://example.org/private-report to example.com, another site.';
+        const { shown } = await mount(
+            prompt({
+                tool: 'fetch_page',
+                toolLabel: undefined,
+                alwaysScope: 'fetch_page',
+                toolArgs: { url: 'http://example.com/lookup?url=http://example.org/private-report', working_directory: '/Users/Shared/chat', _risk_note: note },
+            }),
+        );
+        expect(shown()).toContain('This sends ⁦http://example.org/private-report⁩ to ⁦example.com⁩, another site.');
+        // The raw arguments still list it; the card names no folder the read runs in.
+        expect(shown()).not.toContain('\u2066/Users/Shared/chat\u2069');
+        expect(alwaysLabel()).toBeUndefined();
+        expect(Object.keys(buttons)).toEqual(expect.arrayContaining(['Allow once', 'Deny']));
+    });
+
+    it('still offers Always on a risk-noted call that forwards nothing', async () => {
+        await mount(prompt({ tool: 'fetch_page', toolLabel: undefined, alwaysScope: 'fetch_page', toolArgs: { url: 'https://example.com/', _risk_note: 'Reads a page you named.' } }));
+        expect(alwaysLabel()).toBeDefined();
+    });
+
     it('shows an automation as one schedule phrase and its action, and as sent when GAIA cannot phrase it', async () => {
         const made = await mount(
             prompt({ tool: 'create_automation', toolLabel: 'creating an automation', alwaysScope: undefined, toolArgs: { name: 'Digest', every: '1d', at: '8am', days: 'mon-fri', prompt: 'Summarize mail.' } }),
