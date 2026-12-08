@@ -10,6 +10,7 @@ import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { ConnectionBanner } from '@/features/banners/ConnectionBanner';
 import { NewChatScreen } from '@/features/new-chat';
+import { useT } from '@/i18n/useT';
 import { useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { Screen, ScreenBannerProvider, Stack, UIProvider } from '@/ui';
 
@@ -162,6 +163,7 @@ const EXPIRED_CODE = JSON.stringify({
 
 /** The start screen with no PC, as after "Look around first"; the gallery's own connection is left alone. */
 function BrowsingSceneView({ screen }: { screen: 'home' | 'needs-pc' }) {
+    const t = useT();
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     const [wasBrowsing] = useState(() => {
         const was = useConnectionStore.getState().browsing;
@@ -174,7 +176,7 @@ function BrowsingSceneView({ screen }: { screen: 'home' | 'needs-pc' }) {
             <GaiaClientProvider client={null}>
                 <UIProvider>
                     <ScreenBannerProvider banner={<ConnectionBanner />}>
-                        {screen === 'home' ? <NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} /> : <NeedsPcScreen />}
+                        {screen === 'home' ? <NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} /> : <NeedsPcScreen title={t('sidebar.documents')} />}
                     </ScreenBannerProvider>
                 </UIProvider>
             </GaiaClientProvider>
