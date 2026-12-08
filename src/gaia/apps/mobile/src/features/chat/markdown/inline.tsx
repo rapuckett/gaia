@@ -168,7 +168,7 @@ function codeSpan(value: string, key: string): ReactNode {
     );
 }
 
-function link(url: string, children: ReactNode, key: string, ctx: InlineContext): ReactNode {
+function link(url: string, children: ReactNode, key: string, ctx: InlineContext, hint?: string): ReactNode {
     // A file:// URL or an absolute path names a file on the PC: the preview, or nothing where no chat is in scope.
     if (isFileLink(url)) {
         const { sessionId } = ctx;
@@ -184,13 +184,13 @@ function link(url: string, children: ReactNode, key: string, ctx: InlineContext)
     if (!OPENABLE_URL.test(safe)) {
         if (!SCHEME_URL.test(url)) return <Fragment key={key}>{children}</Fragment>;
         return (
-            <Text key={key} tone="accent" accessibilityRole="link" onPress={() => openLinkFromPress(url)}>
+            <Text key={key} tone="accent" accessibilityRole="link" accessibilityHint={hint} onPress={() => openLinkFromPress(url)}>
                 {children}
             </Text>
         );
     }
     return (
-        <Text key={key} tone="accent" accessibilityRole="link" onPress={() => openPcFile(safe, ctx.sessionId ?? null)}>
+        <Text key={key} tone="accent" accessibilityRole="link" accessibilityHint={hint} onPress={() => openPcFile(safe, ctx.sessionId ?? null)}>
             {children}
         </Text>
     );
@@ -290,7 +290,7 @@ export function renderInline(nodes: PhrasingContent[], ctx: InlineContext, keyBa
                 out.push(link(node.url, renderInline(node.children, ctx, `${key}.`), key, ctx));
                 return;
             case 'image':
-                out.push(link(node.url, node.alt || node.url, key, ctx));
+                out.push(link(node.url, node.alt || node.url, key, ctx, ctx.t('md.remoteImage')));
                 return;
             default:
                 return;

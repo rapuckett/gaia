@@ -6,6 +6,8 @@ import { useState } from 'react';
 import { formatTotal } from '@webui/components/settings/cloudPrice';
 import { readLimitDraft } from '@webui/utils/spendingLimit.core';
 
+import { ENDPOINTS } from '@/api/constants';
+import { useDeviceRefused } from '@/api/routeAccess';
 import { useAllowSpendingMonth, useSetSpendingLimit, useSpending } from '@/data';
 import { useT } from '@/i18n/useT';
 import { Button, Ltr, Notice, Row, Spinner, Stack, Text, TextField } from '@/ui';
@@ -19,6 +21,7 @@ export function CloudSpending() {
     const spending = useSpending();
     const setLimit = useSetSpendingLimit();
     const allow = useAllowSpendingMonth();
+    const allowRefused = useDeviceRefused('POST', ENDPOINTS.spendingAllowMonth);
     const [draft, setDraft] = useState<string | null>(null);
     const report = spending.data;
 
@@ -42,6 +45,10 @@ export function CloudSpending() {
     const limit = report.limit_usd;
     const text = draft ?? (limit != null ? String(limit) : '');
     const { parsed, valid, dirty } = readLimitDraft(text, limit);
+    // A paired phone may only lower the limit; the PC raises or removes it.
+    const mayRaise = report.may_raise;
+    const lowers = parsed === null ? limit === null : limit === null || parsed <= limit;
+    const mayApply = valid && dirty && (mayRaise || lowers);
     const busy = setLimit.isPending || allow.isPending;
     const failure = setLimit.error ?? allow.error;
     const save = (value: number | null) => {
@@ -71,7 +78,7 @@ export function CloudSpending() {
                 <Notice
                     tone="danger"
                     message={t('mobileApp.settings.spend.reached')}
-                    action={{ label: t('settings.spend.allow'), onPress: () => { setLimit.reset(); allow.mutate(); } }}
+                    action={mayRaise && !allowRefused ? { label: t('settings.spend.allow'), onPress: () => { setLimit.reset(); allow.mutate(); } } : undefined}
                 />
             ) : null}
             {report.state === 'allowed_over' ? <Text role="caption" tone="muted">{t('settings.spend.allowed')}</Text> : null}
@@ -90,12 +97,12 @@ export function CloudSpending() {
                 variant="secondary"
                 full
                 label={t('settings.advanced.save')}
-                disabled={busy || !valid || !dirty}
+                disabled={busy || !mayApply}
                 busy={setLimit.isPending && setLimit.variables !== null}
                 onPress={() => save(parsed)}
                 testID="spend-limit-save"
             />
-            {limit != null ? (
+            {mayRaise && limit != null ? (
                 <Button
                     variant="secondary"
                     full
@@ -103,8 +110,10 @@ export function CloudSpending() {
                     disabled={busy}
                     busy={setLimit.isPending && setLimit.variables === null}
                     onPress={() => { setDraft(null); save(null); }}
+                    testID="spend-limit-remove"
                 />
             ) : null}
+            {!mayRaise ? <Text role="caption" tone="secondary" testID="spend-lower-only">{t('settings.spend.phoneLowerOnly')}</Text> : null}
             <Text role="caption" tone="muted">{t('settings.spend.how')}</Text>
             {failure && isPcRefusal(failure) ? <PcOnlyNotice testID="spending-pc-only" /> : failure ? <Notice tone="danger" message={errorText(failure, t)} /> : null}
         </Stack>

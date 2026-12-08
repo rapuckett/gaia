@@ -81,4 +81,35 @@ describeNative('Settings › Features', () => {
         expect(full()).not.toBeChecked();
         expect(full()).not.toBeBusy();
     });
+
+    describe('the Document search note', () => {
+        const open = () => fireEvent.press(screen.getByTestId('features-customize-toggle'));
+        const note = () => screen.queryByText(new RegExp(`${t('features.part.document_search.frees')}.*GB`));
+
+        it('says turning it off frees the search model on Full-featured with Memory off', async () => {
+            await mount(harnessIn('light', { harness: 'gaiapy' }));
+            open();
+            expect(await screen.findByText(new RegExp(`${t('features.part.document_search.frees')}.*GB`))).toBeTruthy();
+            expect(screen.getByText(new RegExp(t('features.part.document_search.what').slice(0, 20)))).toBeTruthy();
+        });
+
+        it('says nothing about freeing it on Full-featured while Memory is on', async () => {
+            await mount(harnessIn('full', { harness: 'gaiapy' }));
+            open();
+            await screen.findByTestId('features-part-document_search');
+            expect(note()).toBeNull();
+        });
+
+        it('searches by words and frees nothing on Fast and light, with Memory off or on', async () => {
+            await mount(harnessIn('light', { harness: 'gaiacpp' }));
+            open();
+            expect(await screen.findByText(new RegExp(t('features.part.document_search.whatWords').slice(0, 30)))).toBeTruthy();
+            expect(note()).toBeNull();
+            await screen.unmount();
+            await mount(harnessIn('full', { harness: 'gaiacpp' }));
+            open();
+            await screen.findByTestId('features-part-document_search');
+            expect(note()).toBeNull();
+        });
+    });
 });

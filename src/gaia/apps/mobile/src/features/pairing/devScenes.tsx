@@ -10,10 +10,12 @@ import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { ConnectionBanner } from '@/features/banners/ConnectionBanner';
 import { NewChatScreen } from '@/features/new-chat';
+import { useT } from '@/i18n/useT';
 import { useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { Screen, ScreenBannerProvider, Stack, UIProvider } from '@/ui';
 
 import type { RouteOrigin } from './homeNetwork';
+import { NeedsPcScreen } from './NeedsPcRoute';
 import { PairedPcsScreen } from './PairedPcsScreen';
 import { createFakePairingService } from './fakePairingService';
 import { LocalNetworkDenied, LocalNetworkExplainer, PairingFlow } from './PairingFlow';
@@ -45,8 +47,8 @@ export interface PairingScene {
     pasteCode?: 'wrong' | 'expired';
     /** "Pair again" asking the PC, finding it unreachable, a different device answering, or the PC no longer knowing this phone (How to pair). */
     pairAgain?: 'checking' | 'unreachable' | 'otherDevice' | 'forgotten';
-    /** The start screen after "Look around first": no PC, the pair notice on top, and Send asking to pair. */
-    browsing?: boolean;
+    /** The start screen after "Look around first" (no PC, the pair notice on top, Send asking to pair), or a PC-only screen as it shows then: the pair prompt and no notice. */
+    browsing?: 'home' | 'needs-pc';
 }
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -106,7 +108,8 @@ export const PAIRING_SCENES: Record<string, PairingScene> = {
     'pair-again-unreachable': { name: 'Studio PC', chosen: HOME, pairAgain: 'unreachable' },
     'pair-again-forgotten': { name: 'Studio PC', chosen: HOME, pairAgain: 'forgotten' },
     'pair-again-other-device': { name: 'Studio PC', chosen: HOME, pairAgain: 'otherDevice' },
-    'browsing-home': { name: 'Studio PC', chosen: HOME, browsing: true },
+    'browsing-home': { name: 'Studio PC', chosen: HOME, browsing: 'home' },
+    'browsing-needs-pc': { name: 'Studio PC', chosen: HOME, browsing: 'needs-pc' },
 };
 
 function connectionOf(scene: PairingScene): ConnectionConfig {
@@ -130,7 +133,7 @@ export function PairingSceneView({ scene }: { scene: PairingScene }) {
         );
     }
     if (scene.pasteCode) return <PasteCodeSceneView scene={scene} />;
-    if (scene.browsing) return <BrowsingHomeSceneView />;
+    if (scene.browsing) return <BrowsingSceneView screen={scene.browsing} />;
     if (scene.pairAgain === 'forgotten') return <ForgottenSceneView scene={scene} />;
     if (scene.pairAgain) {
         return (
@@ -159,7 +162,8 @@ const EXPIRED_CODE = JSON.stringify({
 });
 
 /** The start screen with no PC, as after "Look around first"; the gallery's own connection is left alone. */
-function BrowsingHomeSceneView() {
+function BrowsingSceneView({ screen }: { screen: 'home' | 'needs-pc' }) {
+    const t = useT();
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     const [wasBrowsing] = useState(() => {
         const was = useConnectionStore.getState().browsing;
@@ -172,7 +176,7 @@ function BrowsingHomeSceneView() {
             <GaiaClientProvider client={null}>
                 <UIProvider>
                     <ScreenBannerProvider banner={<ConnectionBanner />}>
-                        <NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} />
+                        {screen === 'home' ? <NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} /> : <NeedsPcScreen title={t('sidebar.documents')} />}
                     </ScreenBannerProvider>
                 </UIProvider>
             </GaiaClientProvider>

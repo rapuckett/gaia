@@ -154,6 +154,7 @@ import type {
     UndoAllResult,
     UndoResult,
     UndoSettings,
+    ChatRetention,
     UploadedFile,
     UserInputResult,
     WhatsNewStatus,
@@ -692,6 +693,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         readLog(source, params, options) {
             return getJson<LogReadResponse>(logReadPath(source, params), options?.signal);
+        },
+
+        getChatRetention(options) {
+            return getJson<ChatRetention>(ENDPOINTS.settingsChatRetention, options?.signal);
         },
 
         getUndoSettings(options) {

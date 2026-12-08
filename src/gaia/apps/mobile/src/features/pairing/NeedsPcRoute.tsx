@@ -3,21 +3,29 @@
 
 import type { ReactNode } from 'react';
 
+import { NAV_ENTRIES } from '@/features/chats/navEntries';
+import { menuRouteNames } from '@/features/nav/routes';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
-import { Screen } from '@/ui';
-
-import { NeedsPc, usePcMissing } from './NeedsPc';
+import { useT } from '@/i18n/useT';
+import { NeedsPcPage, usePcMissing } from './NeedsPc';
 
 /** A whole screen in place of one that needs the PC, with the menu button so the person can go elsewhere. */
-export function NeedsPcScreen() {
-    return (
-        <Screen width="flow" header={<ScreenHeader />}>
-            <NeedsPc />
-        </Screen>
-    );
+export function NeedsPcScreen({ title }: { title?: string }) {
+    return <NeedsPcPage header={<ScreenHeader title={title} />} />;
+}
+
+/** The screen's name as the menu shows it; a route with no menu entry or fixed name (a chat) has none. */
+function useRouteTitle(routeName: string | undefined): string | undefined {
+    const t = useT();
+    if (!routeName) return undefined;
+    const name = menuRouteNames([routeName])[0];
+    if (name === 'logs') return t('logs.title');
+    const entry = NAV_ENTRIES.find((e) => e.route === name);
+    return entry ? t(entry.labelKey) : undefined;
 }
 
 /** Renders the screen, or `NeedsPcScreen` while no PC is connected; the drawer wraps every PC-only route in it. */
-export function NeedsPcRoute({ children }: { children: ReactNode }) {
-    return usePcMissing() ? <NeedsPcScreen /> : <>{children}</>;
+export function NeedsPcRoute({ children, routeName }: { children: ReactNode; routeName?: string }) {
+    const title = useRouteTitle(routeName);
+    return usePcMissing() ? <NeedsPcScreen title={title} /> : <>{children}</>;
 }
