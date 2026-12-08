@@ -14,7 +14,9 @@ from gaia.config import CHAT_RETENTION_MAX_DAYS, GaiaConfig, GaiaConfigError
 
 from ..database import ChatDatabase
 from ..dependencies import get_db
+from ..devices.changes import record_device_change
 from ..run_manager import run_manager
+from ..security import require_pc_or_allowed_device
 from .sessions import SessionDeleteError, remove_session
 
 logger = logging.getLogger(__name__)
@@ -84,7 +86,9 @@ async def get_chat_retention():
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.put("/api/settings/chat-retention")
+@router.put(
+    "/api/settings/chat-retention", dependencies=[Depends(require_pc_or_allowed_device)]
+)
 async def put_chat_retention(
     body: ChatRetentionSettings,
     http_request: Request,
@@ -92,9 +96,14 @@ async def put_chat_retention(
 ):
     """Save the limit and delete what is already past it."""
     try:
+        previous = await asyncio.to_thread(chat_retention.retention_days)
         await asyncio.to_thread(GaiaConfig.save_key, "chat_retention_days", body.days)
     except GaiaConfigError as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
+    # Before the sweep: a failed sweep may already have deleted chats.
+    record_device_change(
+        http_request, "chatRetentionChanged", days=body.days, previous_days=previous
+    )
     try:
         deleted = await sweep(http_request.app, db, body.days)
     except chat_retention.RetentionError as e:

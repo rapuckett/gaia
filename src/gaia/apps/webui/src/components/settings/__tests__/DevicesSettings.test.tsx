@@ -168,6 +168,8 @@ describe('DevicesSettings', () => {
         ['permissionsDefault', { mode: 'plan' }, /^Changed the permission new chats start with · 5m ago$/],
         ['deviceRemoved', { device: 'Tab', device_id: 'x' }, /^Removed the paired device .*Tab.* · 5m ago$/],
         ['deviceRemoved', { device_id: 'x' }, /^Removed a paired device · 5m ago$/],
+        ['chatRetentionChanged', { days: 30, previous_days: 0 }, /^Set GAIA to delete chats older than .*30.* days · 5m ago$/],
+        ['chatRetentionChanged', { days: 0, previous_days: 30 }, /^Turned off deleting old chats · 5m ago$/],
     ])('names the %s change from its params (%j)', async (kind, params, expected) => {
         const at = new Date(Date.now() - 5 * 60_000).toISOString();
         replies['GET /devices'] = { body: { devices: [PAIRED] } };

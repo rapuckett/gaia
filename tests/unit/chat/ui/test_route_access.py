@@ -168,6 +168,7 @@ PC_OR_DEVICE = {
     "PUT /api/harness",
     "PUT /api/images/settings",
     "PUT /api/schedules/{name:path}",
+    "PUT /api/settings/chat-retention",
     "PUT /api/system/model-server/backend",
 }
 
@@ -390,7 +391,6 @@ REMOTE = {
     "PUT /api/sessions/{session_id}/environment/internet",
     "PUT /api/sessions/{session_id}/pin",
     "PUT /api/settings",
-    "PUT /api/settings/chat-retention",
     "PUT /api/settings/undo",
     "PUT /api/skills/{name}/preferences",
     "PUT /api/speech/settings",
