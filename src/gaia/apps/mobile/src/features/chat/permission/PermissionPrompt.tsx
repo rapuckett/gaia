@@ -7,7 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { riskNoteText } from '@webui/components/riskNote';
+import { isForwardedNote, riskNoteText } from '@webui/components/riskNote';
 import { cmdReading, decodedPowerShell } from '@webui/components/shownText';
 import { isolate, pluralKey, type MessageKey, type Say } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
@@ -315,9 +315,12 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>) {
     const detail = field.text;
     const riskNote = typeof args._risk_note === 'string' ? args._risk_note : '';
     // Fast and light words an unchecked command's note in English; the common ones read in the UI language.
-    const riskShown = riskNote ? riskNoteText(riskNote, t) : '';
+    // A forwarding note's two addresses stay LTR, with their hidden characters shown as codes.
+    const forwarded = isForwardedNote(riskNote);
+    const riskShown = !riskNote ? '' : forwarded ? riskNoteText(riskNote, t, markName) : riskNoteText(riskNote, t);
     const outsidePath = outsideFolderPath(riskNote);
-    const folder = riskNote && typeof args.working_directory === 'string' ? args.working_directory : '';
+    // A web read runs in no folder, so its card names none.
+    const folder = riskNote && tool !== 'fetch_page' && typeof args.working_directory === 'string' ? args.working_directory : '';
     // A file is approved on its content too: the path alone does not say what runs.
     const script = shownScript(tool, args);
     const code = typeof args.code === 'string' && args.code.trim() ? args.code : script?.text?.trim() ? script.text : '';
@@ -382,7 +385,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>) {
     if (changeUnseen) warnings.push({ key: 'change-unseen', testID: 'perm-change-unseen', text: t('prompt.unseenChars') });
 
     return {
-        tool, args, detail, riskNote, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed,
+        tool, args, detail, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed,
         shownDetail, command, decoded, reading, mail, warnings, summary: prompt.summary,
     };
 }
@@ -587,7 +590,8 @@ export function PermissionPrompt({
     const { heading, question } = permissionPromptText(prompt, t, markName);
     const facts = describeCall(prompt, t);
 
-    const scope = requiresFreshConsent(prompt.tool) ? undefined : prompt.alwaysScope;
+    // A forwarded address asks every time, as on the PC.
+    const scope = requiresFreshConsent(prompt.tool) || facts.forwarded ? undefined : prompt.alwaysScope;
     // A coded copy for the wording only; the answer and repeat count keep the raw scope.
     const shownScope = { ...prompt, alwaysScope: prompt.alwaysScope && visibleStrict(prompt.alwaysScope) };
     // Isolate the file or folder name so an LTR name can't reorder the Arabic around it.
