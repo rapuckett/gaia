@@ -169,10 +169,10 @@ function LocalCard({ view, chatChosen, picked, disabled, onPick }: {
             picked={picked}
             disabled={disabled}
             label={t('setup.plan.label')}
-            name={t('setup.plan.run', { name: chat?.name ?? '' })}
+            name={t(view.remote ? 'setup.plan.runRemote' : 'setup.plan.run', { name: chat?.name ?? '' })}
             onPick={onPick}
         >
-            <Text role="caption" tone="accent">{chatChosen ? t('setup.plan.yours') : t('setup.plan.recommended')}</Text>
+            <Text role="caption" tone="accent">{chatChosen ? t('setup.plan.yours') : t(view.remote ? 'setup.plan.recommendedRemote' : 'setup.plan.recommended')}</Text>
             <Stack gap="xs">
                 <Fact label={t('setup.summary.download')}>{formatSize(view.totals.downloadGb ?? 0)}</Fact>
                 <Row gap="sm" justify="between">

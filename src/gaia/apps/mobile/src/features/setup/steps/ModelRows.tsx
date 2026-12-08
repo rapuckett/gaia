@@ -61,11 +61,12 @@ export function Warn({ message }: { message: string }) {
 }
 
 /** One chat or image-reading model: name, chips, status and why it can't run here. */
-export function ModelRadio({ entry: e, checked, recommended, disabled, onPick }: {
+export function ModelRadio({ entry: e, checked, recommended, disabled, remote, onPick }: {
     entry: SetupCatalogEntry;
     checked: boolean;
     recommended: boolean;
     disabled?: boolean;
+    remote?: boolean;
     onPick: () => void;
 }) {
     const t = useT();
@@ -77,7 +78,7 @@ export function ModelRadio({ entry: e, checked, recommended, disabled, onPick }:
             checked={checked}
             disabled={disabled || cantRunHere(e)}
             label={e.name}
-            description={[recommended ? t('setup.models.recommended') : null, statusText(e, t, locale), warning].filter(Boolean).join('. ')}
+            description={[recommended ? t('setup.models.recommended') : null, statusText(e, t, locale, remote), warning].filter(Boolean).join('. ')}
             onPress={onPick}
             name={<Text role="ui" weight="medium" dir="ltr">{e.name}</Text>}
             chips={
@@ -88,7 +89,7 @@ export function ModelRadio({ entry: e, checked, recommended, disabled, onPick }:
                 </>
             }
         >
-            <Text role="caption" tone="secondary">{statusText(e, t, locale)}</Text>
+            <Text role="caption" tone="secondary">{statusText(e, t, locale, remote)}</Text>
             {warning ? <Warn message={warning} /> : null}
         </MarkedRow>
     );

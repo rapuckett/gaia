@@ -13,6 +13,7 @@ import { Badge, Button, Card, Disclosure, Icon, IconButton, Ltr, Row, Stack, Tex
 import { Check, Copy, TriangleAlert } from '@/ui/icons';
 
 import { findingWarnings } from './checkRows';
+import { onDiskKey } from './modelsView';
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
     return (
@@ -134,7 +135,7 @@ export function CheckFound({ plan, hardware, onChangeMemory }: {
                                         {size ? <Ltr>{formatSize(size)}</Ltr> : null}
                                     </Row>
                                     <Text role="caption" tone={e.downloaded ? 'success' : 'secondary'}>
-                                        {t(e.downloaded ? 'setup.models.status.onPc' : 'setup.found.notDownloaded')}
+                                        {t(e.downloaded ? onDiskKey(plan.lemonade?.remote) : 'setup.found.notDownloaded')}
                                     </Text>
                                 </Stack>
                             );
