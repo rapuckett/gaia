@@ -125,12 +125,20 @@ const PLAN_PARTIAL: SetupPlan = {
 };
 // FR-PLAN-10: a model server on another PC with two GPUs; its chat model is untested for images and it already has an image model.
 const SERVER_CHAT = entry({ id: 'Qwen3.6-27B-GGUF', name: 'Qwen3.6 27B', size_gb: 16.4, full_size_gb: 16.4, downloaded: true, recommended: true, planned: true, selected: true, need_gb: 19, capacity_gb: 48, vision_label: true });
-const SERVER_IMAGES = entry({ id: 'Flux-2-Klein-4B', name: 'Flux 2 Klein 4B', roles: ['image_creation'], purpose: 'Makes pictures', size_gb: 8, downloaded: true, support: null, chat_choice: false, planned: false, selected: false, image_choice: true });
+const SERVER_IMAGES = entry({ id: 'Flux-2-Klein-4B', name: 'Flux 2 Klein 4B', roles: ['image_creation'], purpose: 'Makes pictures', size_gb: 8, downloaded: true, support: null, chat_choice: false, planned: false, selected: false, gaia_model: false, image_choice: true });
 const PLAN_REMOTE: SetupPlan = {
     ...PLAN, lemonade: { mode: 'external', url: 'http://192.168.1.40:13305/api/v1', reachable: true, remote: true },
     chat_model: { id: SERVER_CHAT.id, user_set: false, size_gb: 16.4, downloaded: true }, recommended_model: SERVER_CHAT.id,
     memory_gb: 48, capacity_gb: 48, left_for_apps_gb: null, download_gb: 0.3, gpu_name: 'AMD Radeon PRO W7900',
     catalog: [SERVER_CHAT, entry({ ...EMBED }), entry({ ...IMAGES }), SERVER_IMAGES],
+    system: {
+        ...PLAN.system!, processor: 'AMD EPYC 9124', physical_memory: '256.00 GB', os: 'Ubuntu 24.04',
+        devices: [
+            { kind: 'cpu', name: 'AMD EPYC 9124', family: 'x86_64', available: true, cores: 16, threads: 32 },
+            { kind: 'amd_gpu', name: 'AMD Radeon PRO W7900', family: 'gfx1100', available: true },
+            { kind: 'amd_gpu', name: 'AMD Radeon PRO W7800', family: 'gfx1100', available: true },
+        ],
+    },
 };
 
 const PLAN_DONE: SetupPlan = { ...PLAN, catalog: CATALOG.map((e) => (e.gaia_model && !e.support ? e : { ...e, downloaded: true, size_gb: 0 })) };
