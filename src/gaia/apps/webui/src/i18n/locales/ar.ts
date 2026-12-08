@@ -2938,6 +2938,8 @@ const messages: Messages = {
     'settings.devices.change.spendingLimitCleared': 'أزال الحد الشهري للإنفاق السحابي',
     'settings.devices.change.spendingLimitSet': 'ضبط الحد الشهري للإنفاق السحابي بالدولار الأمريكي: {limit}',
     'settings.devices.change.undoLimitsChanged': 'ضبط حدود سجل التراجع (الأيام: {days}، الميغابايت: {mb})',
+    'settings.devices.change.chatRetentionOn': 'ضبط حذف المحادثات القديمة (الأيام: {days})',
+    'settings.devices.change.chatRetentionOff': 'أوقف حذف المحادثات القديمة',
     'settings.devices.change.unknown': 'غيّر إعدادًا',
     'devices.promptBanner.keyStore': 'طلب {device} فتح مخزن المفاتيح. وافق على نافذة النظام فقط إذا كنت تتوقعها.',
     'devices.promptBanner.admin': 'طلب {device} إذن المسؤول من أجل {action}. وافق على نافذة النظام فقط إذا كنت تتوقعها.',

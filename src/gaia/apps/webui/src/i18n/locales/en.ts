@@ -2939,6 +2939,8 @@ export const enMessages = {
     'settings.devices.change.spendingLimitCleared': 'Removed the monthly cloud spending limit',
     'settings.devices.change.spendingLimitSet': 'Set the monthly cloud spending limit to {limit} USD',
     'settings.devices.change.undoLimitsChanged': 'Set undo history to keep {days} days and {mb} MB',
+    'settings.devices.change.chatRetentionOn': 'Set GAIA to delete chats older than {days} days',
+    'settings.devices.change.chatRetentionOff': 'Turned off deleting old chats',
     'settings.devices.change.unknown': 'Changed a setting',
     'devices.promptBanner.keyStore': '{device} asked to unlock the key store. Approve the system prompt only if you expected it.',
     'devices.promptBanner.admin': '{device} asked for administrator permission to {action}. Approve the system prompt only if you expected it.',
