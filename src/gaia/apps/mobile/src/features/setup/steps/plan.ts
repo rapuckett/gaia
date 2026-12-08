@@ -25,6 +25,8 @@ export interface PlanView {
     /** What the chat model runs on: the NPU, or the graphics chip's name (null: the processor). */
     onNpu: boolean;
     gpuName: string | null;
+    /** The model server is another PC: memory and privacy lines describe it, not this phone's PC. */
+    remote: boolean;
     blocked: boolean;
     blockers: string[];
     /** RAM left for other apps with the recommended model loaded; null when unknown or the model has its own GPU memory. */
@@ -44,7 +46,8 @@ export function planView(plan: SetupPlan, selection: Selection, preflight: Prefl
         short: shortfall(plan, selection),
         bigger: bigger && bigger.id !== chat?.id ? bigger : undefined,
         onNpu: !!chat && isNpu(chat),
-        gpuName: preflight?.gpu_name ?? null,
+        gpuName: plan.gpu_name ?? preflight?.gpu_name ?? null,
+        remote: !!plan.lemonade?.remote,
         blocked: !!preflight && !preflight.compatible && blockers.length > 0,
         blockers,
         leftForAppsGb: plan.left_for_apps_gb ?? null,
@@ -67,18 +70,18 @@ export function planReasons(view: PlanView, chatChosen: boolean, t: Translate, l
     const { chat, bigger } = view;
     const reasons: string[] = [];
     if (!chatChosen) reasons.push(t('setup.plan.why.evaluated'));
-    if (!chatChosen && view.leftForAppsGb != null) {
+    if (!chatChosen && !view.remote && view.leftForAppsGb != null) {
         reasons.push(t('setup.plan.why.headroom', { left: ltrIn(locale, formatFitGb(view.leftForAppsGb)) }));
     }
     const tight = chat?.fits === true && !!chat.tight;
     if (chat && (chat.fits === false || tight)) reasons.push(tooBigText(chat, t, locale));
     if (chat?.need_gb != null && chat.capacity_gb != null && chat.fits && !tight) {
-        reasons.push(t('setup.plan.why.fits', { need: ltrIn(locale, formatFitGb(chat.need_gb)), have: ltrIn(locale, formatFitGb(chat.capacity_gb)) }));
+        reasons.push(t(view.remote ? 'setup.plan.why.fitsRemote' : 'setup.plan.why.fits', { need: ltrIn(locale, formatFitGb(chat.need_gb)), have: ltrIn(locale, formatFitGb(chat.capacity_gb)) }));
     }
-    reasons.push(t('setup.plan.why.private'));
+    reasons.push(t(view.remote ? 'setup.plan.why.privateRemote' : 'setup.plan.why.private'));
     if (view.onNpu) reasons.push(t('setup.plan.why.noImagesNpu'));
     if (bigger?.need_gb != null && bigger.capacity_gb != null && chat?.fits !== false && !tight) {
-        reasons.push(t('setup.plan.why.bigger', {
+        reasons.push(t(view.remote ? 'setup.plan.why.biggerRemote' : 'setup.plan.why.bigger', {
             name: bigger.name, need: ltrIn(locale, formatFitGb(bigger.need_gb)), have: ltrIn(locale, formatFitGb(bigger.capacity_gb)),
         }));
     }

@@ -89,9 +89,11 @@ interface RowProps {
     place: 'setup' | 'settings';
     /** Another image-reading model is ticked or on this PC. */
     imagesCovered: boolean;
+    /** The model server is another PC. */
+    remote: boolean;
 }
 
-function ModelRow({ entry: e, ticked, onToggle, disabled, progress, actions, place, imagesCovered }: RowProps) {
+function ModelRow({ entry: e, ticked, onToggle, disabled, progress, actions, place, imagesCovered, remote }: RowProps) {
     const t = useT();
     const id = useId();
     const big = e.fits === false;
@@ -124,7 +126,7 @@ function ModelRow({ entry: e, ticked, onToggle, disabled, progress, actions, pla
                             </span>
                         </span>
                         <span className="mc-status" id={`${id}-status`}>
-                            {downloading ? t('setup.models.status.downloading', { done: formatBytes(progress.bytes_done), total: formatBytes(progress.bytes_total) }) : statusText(e, t)}
+                            {downloading ? t('setup.models.status.downloading', { done: formatBytes(progress.bytes_done), total: formatBytes(progress.bytes_total) }) : statusText(e, t, remote)}
                             {e.recommended && <span className="mc-pill">{t('setup.models.recommended')}</span>}
                             {e.fits === null && (
                                 <span className="mc-chip is-unknown"><HelpCircle size={11} aria-hidden="true" /> {t('setup.models.fitUnknown')}</span>
@@ -260,6 +262,7 @@ export function ModelChecklist({ plan, selection, onToggle, onDefaultChat, label
             progress={progress?.[e.id]}
             actions={rowActions?.(e)}
             place={place}
+            remote={!!plan.lemonade?.remote}
             imagesCovered={catalog.some((o) => o.id !== e.id && isVision(o) && (selection.ticked.has(o.id) || o.downloaded === true))}
         />
     );

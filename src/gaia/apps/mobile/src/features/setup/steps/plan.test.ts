@@ -104,3 +104,28 @@ describe('planReasons', () => {
         ]);
     });
 });
+
+describe('a model server on another PC', () => {
+    const t = ((key: string) => key) as unknown as Translate;
+    const big = entry({ id: 'big', fits: false, fit_code: 'memory', planned: false, selected: false, recommended: false });
+    const remote = (catalog: SetupCatalogEntry[]): SetupPlan => ({
+        ...plan(catalog, 100), left_for_apps_gb: 12, gpu_name: 'Radeon PRO W7900', lemonade: { mode: 'external', url: 'http://10.0.0.5:13305', reachable: true, remote: true },
+    });
+
+    it('words the memory and privacy lines for the server and drops the left-for-apps line', () => {
+        expect(planReasons(view(remote([chat, big])), false, t, 'en')).toEqual([
+            'setup.plan.why.evaluated', 'setup.plan.why.fitsRemote', 'setup.plan.why.privateRemote', 'setup.plan.why.biggerRemote',
+        ]);
+    });
+
+    it('keeps the plain wording for a model server on this PC', () => {
+        expect(view(plan([chat], 100)).remote).toBe(false);
+        expect(view(remote([chat])).remote).toBe(true);
+    });
+
+    it('runs on the GPU setup sized models for, ahead of the first one the PC lists', () => {
+        const pre = { gpu_name: 'Radeon 780M', gpu_names: ['Radeon 780M', 'Radeon PRO W7900'] } as PreflightReport;
+        expect(view(remote([chat]), pre).gpuName).toBe('Radeon PRO W7900');
+        expect(view(plan([chat], 100), pre).gpuName).toBe('Radeon 780M');
+    });
+});
