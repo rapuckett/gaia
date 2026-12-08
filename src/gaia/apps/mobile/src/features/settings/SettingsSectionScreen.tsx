@@ -7,7 +7,7 @@ import { useRef } from 'react';
 import type { ComponentRef } from 'react';
 import type { ScrollView } from 'react-native';
 
-import { NeedsPc, usePcMissing } from '@/features/pairing/NeedsPc';
+import { NeedsPcPage, usePcMissing } from '@/features/pairing/NeedsPc';
 import { useT } from '@/i18n/useT';
 import { Button, ErrorState, Screen, Stack } from '@/ui';
 import { ArrowLeft } from '@/ui/icons';
@@ -68,11 +68,7 @@ export function SettingsSectionScreen() {
         </>
     );
     if (pcMissing && !SETTINGS_SECTIONS[section].local) {
-        return (
-            <Screen header={header}>
-                <NeedsPc />
-            </Screen>
-        );
+        return <NeedsPcPage header={header} width="reading" />;
     }
 
     return (

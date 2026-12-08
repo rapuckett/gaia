@@ -4,17 +4,11 @@
 import type { ReactNode } from 'react';
 
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
-import { Screen } from '@/ui';
-
-import { NeedsPc, usePcMissing } from './NeedsPc';
+import { NeedsPcPage, usePcMissing } from './NeedsPc';
 
 /** A whole screen in place of one that needs the PC, with the menu button so the person can go elsewhere. */
 export function NeedsPcScreen() {
-    return (
-        <Screen width="flow" header={<ScreenHeader />}>
-            <NeedsPc />
-        </Screen>
-    );
+    return <NeedsPcPage header={<ScreenHeader />} />;
 }
 
 /** Renders the screen, or `NeedsPcScreen` while no PC is connected; the drawer wraps every PC-only route in it. */
