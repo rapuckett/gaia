@@ -158,7 +158,7 @@ describe('SpendingLimit', () => {
         expect(await screen.findByText(/Raise or remove it on the PC running GAIA/)).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Allow more this month' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Remove limit' })).toBeNull();
-        const input = screen.getByLabelText('Monthly limit ($)');
+        const input = screen.getByLabelText('Monthly limit in US dollars');
         fireEvent.change(input, { target: { value: '5' } });
         expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
         fireEvent.change(input, { target: { value: '0.5' } });
