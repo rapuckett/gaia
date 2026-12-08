@@ -1910,6 +1910,22 @@
     "title": "ChatResponse",
     "type": "object"
   },
+  "ChatRetentionSettings": {
+    "description": "``days``: 0 keeps everything; otherwise chats older than this are deleted.",
+    "properties": {
+      "days": {
+        "maximum": 3650.0,
+        "minimum": 0.0,
+        "title": "Days",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "days"
+    ],
+    "title": "ChatRetentionSettings",
+    "type": "object"
+  },
   "ChatSpendChat": {
     "additionalProperties": true,
     "description": "This chat's cloud answers.",
@@ -11536,6 +11552,13 @@
         ],
         "title": "Gpu Name"
       },
+      "gpu_names": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Gpu Names",
+        "type": "array"
+      },
       "gpu_vram_gb": {
         "anyOf": [
           {
@@ -18199,6 +18222,10 @@
         ],
         "title": "Limit Usd"
       },
+      "may_raise": {
+        "title": "May Raise",
+        "type": "boolean"
+      },
       "month": {
         "title": "Month",
         "type": "string"
@@ -18251,7 +18278,8 @@
       "limit_usd",
       "state",
       "by_model",
-      "price_source"
+      "price_source",
+      "may_raise"
     ],
     "title": "SpendingReport",
     "type": "object"
@@ -18484,6 +18512,13 @@
           }
         ],
         "title": "Gpu Name"
+      },
+      "gpu_names": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Gpu Names",
+        "type": "array"
       },
       "gpu_vram_gb": {
         "anyOf": [
