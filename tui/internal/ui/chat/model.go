@@ -22,6 +22,7 @@ import (
 	"github.com/amd/gaia/tui/internal/control"
 	"github.com/amd/gaia/tui/internal/event"
 	"github.com/amd/gaia/tui/internal/gaiainit"
+	"github.com/amd/gaia/tui/internal/textutil"
 	"github.com/amd/gaia/tui/internal/ui/agents"
 	"github.com/amd/gaia/tui/internal/ui/components"
 	"github.com/amd/gaia/tui/internal/ui/developer"
@@ -1925,6 +1926,9 @@ func (m ChatModel) submit(query string) (tea.Model, tea.Cmd) {
 	if isFeaturesCommand(query) {
 		return m.runFeaturesCommand(commandArg(query, featuresCommand))
 	}
+	if isRetentionCommand(query) {
+		return m.runRetentionCommand(commandArg(query, retentionCommand))
+	}
 	// `/model` takes a free-form argument (a model id), so it can't join the
 	// exact-match switch below like /full-access's fixed variants — it's dispatched
 	// here instead, still before anything falls through to sendQuery.
@@ -2860,13 +2864,13 @@ func (m *ChatModel) updateViewport() {
 	if buf := withoutThinking(m.buffer); m.streaming && buf != "" {
 		if lead, detail := voice.DisplayParts(buf); lead != "" || detail != buf {
 			if lead != "" {
-				sb.WriteString(spokenLeadStyle.Width(m.answerWidth()).Render(lead))
+				sb.WriteString(spokenLeadStyle.Width(m.answerWidth()).Render(textutil.SanitizeTerminal(lead)))
 				sb.WriteString("\n\n")
 			}
 			buf = detail
 		}
 		if buf != "" {
-			sb.WriteString(answerPanelStyle.Width(m.answerWidth()).Render(buf))
+			sb.WriteString(answerPanelStyle.Width(m.answerWidth()).Render(textutil.SanitizeTerminal(buf)))
 			sb.WriteString("\n")
 		}
 	}
@@ -3087,7 +3091,7 @@ func (m ChatModel) renderMessage(msg *Message) string {
 		// A voice turn's answer opens with the <spoken> summary GAIA said;
 		// it reads as a bold lead line above the detail, tags removed.
 		lead, detail := voice.DisplayParts(msg.Content)
-		content := detail
+		content := textutil.SanitizeTerminal(detail)
 		if msg.Rendered != "" || lead != "" {
 			if wrap := m.answerWidth() - 2; msg.renderedWrap != wrap || msg.leadSplit != (lead != "") {
 				msg.Rendered = components.RenderMarkdown(detail)
@@ -3098,7 +3102,7 @@ func (m ChatModel) renderMessage(msg *Message) string {
 		}
 		panel := answerPanelStyle.Width(m.answerWidth()).Render(content)
 		if lead != "" {
-			panel = spokenLeadStyle.Width(m.answerWidth()).Render(lead) + "\n\n" + panel
+			panel = spokenLeadStyle.Width(m.answerWidth()).Render(textutil.SanitizeTerminal(lead)) + "\n\n" + panel
 		}
 		if trailer := m.answerTrailer(msg); trailer != "" {
 			panel += "\n" + trailer

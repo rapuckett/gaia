@@ -3,41 +3,8 @@
 
 /** API client for the GAIA memory dashboard endpoints. */
 
+import { ApiError, apiFetch } from './apiFetch';
 import { getApiBase } from '../utils/apiBase';
-import { noteBackendAnswer } from '../stores/uiAuthStore';
-
-/** A memory request the server refused; `status` 403 on the profile routes means "not at the PC". */
-export class MemoryApiError extends Error {
-    constructor(message: string, readonly status: number) {
-        super(message);
-        this.name = 'MemoryApiError';
-    }
-}
-
-async function memFetch<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const url = `${getApiBase()}${path}`;
-    const headers: Record<string, string> = {};
-    if (method !== 'GET') headers['X-Gaia-UI'] = '1';
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const init: RequestInit = {
-        method,
-        headers: Object.keys(headers).length > 0 ? headers : undefined,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-    };
-    const res = await fetch(url, init);
-    if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        noteBackendAnswer(res.status, text);
-        let detail = text;
-        try { detail = JSON.parse(text).detail || text; } catch { /* noop */ }
-        throw new MemoryApiError(detail || `Memory API error (HTTP ${res.status})`, res.status);
-    }
-    // A 204 has no body, whatever its content-type says.
-    if (res.status === 204) return undefined as T;
-    const ct = res.headers.get('content-type') || '';
-    if (!ct.includes('application/json')) return undefined as T;
-    return res.json();
-}
 
 function toQuery(params: Record<string, unknown>): string {
     const parts: string[] = [];
@@ -79,7 +46,7 @@ export class MemoryStoreUnknownError extends Error {
 }
 
 export async function getMemoryStore(): Promise<MemoryStore> {
-    const store = await memFetch<MemoryStore>('GET', '/memory/store');
+    const store = await apiFetch<MemoryStore>('GET', '/memory/store');
     const known = store && (store.agent === 'gaiapy' || store.agent === 'gaiacpp')
         && store.supports && typeof store.supports.goals === 'boolean';
     // An older backend has no such endpoint; guessing an agent would show the wrong memory.
@@ -90,11 +57,11 @@ export async function getMemoryStore(): Promise<MemoryStore> {
 // ── Stats & Activity ────────────────────────────────────────────────────────
 
 export function getMemoryStats() {
-    return memFetch<any>('GET', '/memory/stats');
+    return apiFetch<any>('GET', '/memory/stats');
 }
 
 export function getMemoryActivity(days = 30) {
-    return memFetch<any[]>('GET', `/memory/activity?days=${days}`);
+    return apiFetch<any[]>('GET', `/memory/activity?days=${days}`);
 }
 
 // ── Knowledge ───────────────────────────────────────────────────────────────
@@ -116,7 +83,7 @@ export interface KnowledgeListParams {
 }
 
 export function getKnowledge(params: KnowledgeListParams = {}) {
-    return memFetch<any>('GET', `/memory/knowledge${toQuery(params as Record<string, unknown>)}`);
+    return apiFetch<any>('GET', `/memory/knowledge${toQuery(params as Record<string, unknown>)}`);
 }
 
 export interface KnowledgeCreateBody {
@@ -138,7 +105,7 @@ export interface KnowledgeSaveResult {
 }
 
 export function createKnowledge(body: KnowledgeCreateBody) {
-    return memFetch<KnowledgeSaveResult>('POST', '/memory/knowledge', body);
+    return apiFetch<KnowledgeSaveResult>('POST', '/memory/knowledge', body);
 }
 
 export interface KnowledgeUpdateBody {
@@ -153,49 +120,49 @@ export interface KnowledgeUpdateBody {
 }
 
 export function editKnowledge(id: string, body: KnowledgeUpdateBody) {
-    return memFetch<KnowledgeSaveResult>('PUT', `/memory/knowledge/${encodeURIComponent(id)}`, body);
+    return apiFetch<KnowledgeSaveResult>('PUT', `/memory/knowledge/${encodeURIComponent(id)}`, body);
 }
 
 export function deleteKnowledge(id: string) {
-    return memFetch<any>('DELETE', `/memory/knowledge/${encodeURIComponent(id)}`);
+    return apiFetch<any>('DELETE', `/memory/knowledge/${encodeURIComponent(id)}`);
 }
 
 // ── Entities & Contexts ─────────────────────────────────────────────────────
 
 export function getEntities() {
-    return memFetch<any[]>('GET', '/memory/entities');
+    return apiFetch<any[]>('GET', '/memory/entities');
 }
 
 // ── Tools ───────────────────────────────────────────────────────────────────
 
 export function getToolSummary() {
-    return memFetch<any[]>('GET', '/memory/tools');
+    return apiFetch<any[]>('GET', '/memory/tools');
 }
 
 // ── Conversations ───────────────────────────────────────────────────────────
 
 export function getMemoryConversations(limit = 20) {
-    return memFetch<any[]>('GET', `/memory/conversations?limit=${limit}`);
+    return apiFetch<any[]>('GET', `/memory/conversations?limit=${limit}`);
 }
 
 export function searchMemoryConversations(query: string, limit = 20) {
-    return memFetch<any[]>('GET', `/memory/conversations/search?query=${encodeURIComponent(query)}&limit=${limit}`);
+    return apiFetch<any[]>('GET', `/memory/conversations/search?query=${encodeURIComponent(query)}&limit=${limit}`);
 }
 
 export function getConversationDetail(sessionId: string) {
-    return memFetch<any[]>('GET', `/memory/conversations/${encodeURIComponent(sessionId)}`);
+    return apiFetch<any[]>('GET', `/memory/conversations/${encodeURIComponent(sessionId)}`);
 }
 
 // ── Temporal ────────────────────────────────────────────────────────────────
 
 export function getUpcomingItems(days = 7) {
-    return memFetch<any[]>('GET', `/memory/upcoming?days=${days}`);
+    return apiFetch<any[]>('GET', `/memory/upcoming?days=${days}`);
 }
 
 // ── Embedding Coverage ──────────────────────────────────────────────────────
 
 export function getEmbeddingCoverage() {
-    return memFetch<{ total_items: number; with_embedding: number; without_embedding: number; coverage_pct: number }>(
+    return apiFetch<{ total_items: number; with_embedding: number; without_embedding: number; coverage_pct: number }>(
         'GET', '/memory/embedding-coverage'
     );
 }
@@ -203,29 +170,29 @@ export function getEmbeddingCoverage() {
 // ── Maintenance ─────────────────────────────────────────────────────────────
 
 export function consolidateSessions() {
-    return memFetch<{ status: string; consolidated: number; extracted_items: number }>(
+    return apiFetch<{ status: string; consolidated: number; extracted_items: number }>(
         'POST', '/memory/consolidate'
     );
 }
 
 export function rebuildEmbeddings() {
-    return memFetch<{ backfilled: number; total_without: number }>(
+    return apiFetch<{ backfilled: number; total_without: number }>(
         'POST', '/memory/rebuild-embeddings'
     );
 }
 
 export function reconcileMemory() {
-    return memFetch<{ pairs_checked: number; reinforced: number; contradicted: number; weakened: number; neutral: number }>(
+    return apiFetch<{ pairs_checked: number; reinforced: number; contradicted: number; weakened: number; neutral: number }>(
         'POST', '/memory/reconcile'
     );
 }
 
 export function rebuildFts() {
-    return memFetch<{ status: string }>('POST', '/memory/rebuild-fts');
+    return apiFetch<{ status: string }>('POST', '/memory/rebuild-fts');
 }
 
 export function refreshSystemContext() {
-    return memFetch<{ stored: number; skipped: boolean; reason?: string }>(
+    return apiFetch<{ stored: number; skipped: boolean; reason?: string }>(
         'POST', '/memory/refresh-system-context'
     );
 }
@@ -284,15 +251,15 @@ export async function streamRefusedAsPcOnly(kind: 'discovery' | 'inference', inc
 }
 
 export function isPcOnlyRefusal(err: unknown): boolean {
-    return err instanceof MemoryApiError && err.status === 403;
+    return err instanceof ApiError && err.httpStatus === 403;
 }
 
 export function commitDiscovery(items: DiscoveryFinding[]) {
-    return memFetch<{ stored: number }>('POST', '/memory/commit-discovery', { items });
+    return apiFetch<{ stored: number }>('POST', '/memory/commit-discovery', { items });
 }
 
 export function commitInference(insights: InferenceInsight[]) {
-    return memFetch<{ stored: number }>('POST', '/memory/commit-inference', { insights });
+    return apiFetch<{ stored: number }>('POST', '/memory/commit-inference', { insights });
 }
 
 // ── Settings ─────────────────────────────────────────────────────────────────
@@ -304,7 +271,7 @@ export interface MemorySettings {
 }
 
 export function getMemorySettings() {
-    return memFetch<MemorySettings>('GET', '/memory/settings');
+    return apiFetch<MemorySettings>('GET', '/memory/settings');
 }
 
 /** Response from PUT /api/memory/settings — includes base settings plus
@@ -315,7 +282,7 @@ export interface MemorySettingsUpdateResponse extends MemorySettings {
 }
 
 export function updateMemorySettings(settings: Partial<MemorySettings>) {
-    return memFetch<MemorySettingsUpdateResponse>('PUT', '/memory/settings', settings);
+    return apiFetch<MemorySettingsUpdateResponse>('PUT', '/memory/settings', settings);
 }
 
 export type EmbedderDevice = 'npu' | 'gpu';
@@ -346,12 +313,12 @@ export interface EmbedderView {
 }
 
 export function getEmbedder() {
-    return memFetch<EmbedderView>('GET', '/memory/embedder');
+    return apiFetch<EmbedderView>('GET', '/memory/embedder');
 }
 
 /** `null` returns to the PC's setup. */
 export function setEmbedder(device: EmbedderDevice | null) {
-    return memFetch<EmbedderView>('PUT', '/memory/embedder', { device });
+    return apiFetch<EmbedderView>('PUT', '/memory/embedder', { device });
 }
 
 /** Rows deleted per table by DELETE /api/memory/all. */
@@ -368,11 +335,11 @@ export interface MemoryReinitializeResult {
 }
 
 export function clearAllMemory() {
-    return memFetch<MemoryCleared>('DELETE', '/memory/all');
+    return apiFetch<MemoryCleared>('DELETE', '/memory/all');
 }
 
 export function reinitializeMemory() {
-    return memFetch<MemoryReinitializeResult>('POST', '/memory/reinitialize');
+    return apiFetch<MemoryReinitializeResult>('POST', '/memory/reinitialize');
 }
 
 // ── Goals & Tasks ────────────────────────────────────────────────────────────
@@ -431,16 +398,16 @@ export interface GoalStats {
 
 /** Why the background loop could not read the goal store; null when it can. */
 export function getGoalStoreHealth() {
-    return memFetch<{ error: string | null; damaged: boolean }>('GET', '/goals/health');
+    return apiFetch<{ error: string | null; damaged: boolean }>('GET', '/goals/health');
 }
 
 /** Move a damaged goal list aside and start an empty one; returns the kept file's name. */
 export function resetGoalStore() {
-    return memFetch<{ kept: string }>('POST', '/goals/store/reset');
+    return apiFetch<{ kept: string }>('POST', '/goals/store/reset');
 }
 
 export function getGoalStats() {
-    return memFetch<GoalStats>('GET', '/goals/stats');
+    return apiFetch<GoalStats>('GET', '/goals/stats');
 }
 
 export function listGoals(params: {
@@ -448,7 +415,7 @@ export function listGoals(params: {
     source?: GoalSource;
     approved_only?: boolean;
 } = {}) {
-    return memFetch<{ goals: Goal[]; total: number }>(
+    return apiFetch<{ goals: Goal[]; total: number }>(
         'GET', `/goals${toQuery(params as Record<string, unknown>)}`
     );
 }
@@ -459,25 +426,25 @@ export function createGoal(body: {
     priority?: Priority;
     mode_required?: AgentMode;
 }) {
-    return memFetch<Goal>('POST', '/goals', body);
+    return apiFetch<Goal>('POST', '/goals', body);
 }
 
 export function approveGoal(goalId: string) {
-    return memFetch<Goal>('PUT', `/goals/${encodeURIComponent(goalId)}/approve`);
+    return apiFetch<Goal>('PUT', `/goals/${encodeURIComponent(goalId)}/approve`);
 }
 
 export function rejectGoal(goalId: string) {
-    return memFetch<Goal>('PUT', `/goals/${encodeURIComponent(goalId)}/reject`);
+    return apiFetch<Goal>('PUT', `/goals/${encodeURIComponent(goalId)}/reject`);
 }
 
 export function cancelGoal(goalId: string) {
-    return memFetch<Goal>('PUT', `/goals/${encodeURIComponent(goalId)}/cancel`);
+    return apiFetch<Goal>('PUT', `/goals/${encodeURIComponent(goalId)}/cancel`);
 }
 
 export function retryGoal(goalId: string) {
-    return memFetch<Goal>('PUT', `/goals/${encodeURIComponent(goalId)}/retry`);
+    return apiFetch<Goal>('PUT', `/goals/${encodeURIComponent(goalId)}/retry`);
 }
 
 export function deleteGoal(goalId: string) {
-    return memFetch<void>('DELETE', `/goals/${encodeURIComponent(goalId)}`);
+    return apiFetch<void>('DELETE', `/goals/${encodeURIComponent(goalId)}`);
 }

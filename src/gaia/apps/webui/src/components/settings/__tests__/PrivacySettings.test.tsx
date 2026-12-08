@@ -12,6 +12,7 @@ import { announce } from '../../../test/announcerMock';
 vi.mock('../../../components/LiveAnnouncer', () => import('../../../test/announcerMock'));
 vi.mock('../../../services/api');
 vi.mock('../UndoHistorySettings', () => ({ UndoHistorySettings: () => null }));
+vi.mock('../ChatRetentionSettings', () => ({ ChatRetentionSettings: () => null }));
 
 const mockedApi = vi.mocked(api);
 

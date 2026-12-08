@@ -31,6 +31,7 @@ from gaia.agents.base.write_safety import (
 from gaia.env import child_env
 from gaia.llm.surface_hints import surface_wording
 from gaia.utils.sizes import format_size
+from gaia.utils.terminal_text import sanitize_terminal_text
 
 logger = logging.getLogger(__name__)
 
@@ -736,8 +737,14 @@ class OutputHandler(ABC):
         return bool(self.auto_approve_gated_tools) or auto_approve_env_enabled()
 
     def edit_is_auto_accepted(self, tool_name: str, tool_args: Any) -> bool:
-        """True when "accept edits" covers this call: a file edit in the workspace."""
+        """True when "accept edits" covers this call: a file edit in the workspace.
+
+        Never one carrying a risk note, such as a file a skill's command grant
+        would then run (``Agent._note_grant_runs_edit``).
+        """
         if not self.accept_edits or tool_name not in PATH_TOOLS:
+            return False
+        if isinstance(tool_args, dict) and tool_args.get(RISK_NOTE_ARG):
             return False
         target = edit_target(tool_args)
         return bool(target) and edit_is_inside(target, self.edit_roots)
@@ -1233,6 +1240,11 @@ class TerminalConfirmationMixin:
             return None
 
 
+def _terminal_safe(value: Any) -> Any:
+    """Strip terminal control sequences from model or tool text before display."""
+    return sanitize_terminal_text(value) if isinstance(value, str) else value
+
+
 class AgentConsole(TerminalConfirmationMixin, OutputHandler):
     """
     A class to handle all display-related functionality for the agent.
@@ -1389,6 +1401,7 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
         Args:
             text: The header text to display
         """
+        text = _terminal_safe(text)
         if self.rich_available:
             self.console.print(f"\n[bold blue]{text}[/bold blue]")
         else:
@@ -1401,6 +1414,7 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
         Args:
             description: Description of the step being paused after
         """
+        description = _terminal_safe(description)
         if self.rich_available:
             self.console.print(
                 f"\n[bold yellow]⏸️  Paused after step:[/bold yellow] {description}"
@@ -1470,6 +1484,7 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
         Args:
             thought: The thought to display
         """
+        thought = _terminal_safe(thought)
         if self.rich_available:
             self.console.print(f"[bold green]🧠 Thought:[/bold green] {thought}")
         else:
@@ -1482,6 +1497,7 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
         Args:
             goal: The goal to display
         """
+        goal = _terminal_safe(goal)
         if self.rich_available:
             self.console.print(f"[bold yellow]🎯 Goal:[/bold yellow] {goal}")
         else:
@@ -1583,6 +1599,7 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
         Args:
             reasoning: The reasoning text to display
         """
+        reasoning = _terminal_safe(reasoning)
         if self.rich_available:
             self.console.print("\n[bold]📝 CHECKLIST REASONING[/bold]")
             self.console.print("=" * 60, style="dim")
@@ -1603,6 +1620,7 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
         Args:
             command: The command being executed
         """
+        command = _terminal_safe(command)
         if self.rich_available:
             self.console.print(f"\n[bold]Executing Command:[/bold] {command}")
         else:
@@ -1670,6 +1688,7 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
             recoverable: Unused by the CLI console (styling is the same
                 either way); accepted for interface parity with SSE handlers.
         """
+        error_message = _terminal_safe(error_message)
         # Handle None error messages
         if error_message is None:
             error_message = "Unknown error occurred (received None)"
@@ -1689,6 +1708,7 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
         Args:
             message: The information message to display
         """
+        message = _terminal_safe(message)
         if self.rich_available:
             self.console.print()  # Add newline before
             self.console.print(Panel(message, title="ℹ️  Info", border_style="blue"))
@@ -1702,6 +1722,7 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
         Args:
             message: The success message to display
         """
+        message = _terminal_safe(message)
         if self.rich_available:
             self.console.print()  # Add newline before
             self.console.print(Panel(message, title="✅ Success", border_style="green"))
@@ -1900,6 +1921,8 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
             diff: The diff content to display
             filename: Name of the file being changed
         """
+        diff = _terminal_safe(diff)
+        filename = _terminal_safe(filename)
         if self.rich_available:
             from rich.syntax import Syntax
 
@@ -1983,6 +2006,7 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
             ttft_seconds: Not used here (CLI stats table is out of scope for #2899)
             tok_per_s: Not used here (CLI stats table is out of scope for #2899)
         """
+        answer = _terminal_safe(answer)
         answer = surface_wording(answer, "cli")
         if self.rich_available:
             self.console.print()  # Add newline before
@@ -2022,6 +2046,7 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
             prompt: The prompt to display
             title: Optional title for the panel
         """
+        prompt = _terminal_safe(prompt)
         if self.rich_available:
             from rich.syntax import Syntax
 
@@ -2169,6 +2194,7 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
         Args:
             state_message: Message describing the current state
         """
+        state_message = _terminal_safe(state_message)
         if self.rich_available:
             self.console.print(
                 self.Panel(
@@ -2187,6 +2213,7 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
         Args:
             warning_message: Warning message to display
         """
+        warning_message = _terminal_safe(warning_message)
         if self.rich_available:
             self.console.print()  # Add newline before
             self.console.print(
@@ -2213,11 +2240,7 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
         self.streaming_buffer += text_chunk
 
         # Print the chunk directly to console
-        if self.rich_available:
-            # Use low-level print to avoid adding newlines
-            print(text_chunk, end="", flush=True)
-        else:
-            print(text_chunk, end="", flush=True)
+        print(sanitize_terminal_text(text_chunk), end="", flush=True)
 
         # If this is the end of the stream, add a newline
         if end_of_stream:
@@ -2242,6 +2265,7 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
             response: The response text to display
             title: Optional title for the panel
         """
+        response = _terminal_safe(response)
         if self.rich_available:
             from rich.syntax import Syntax
 
@@ -2261,6 +2285,9 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
             params_str: Formatted string of parameters
             description: Tool description
         """
+        name = _terminal_safe(name)
+        params_str = _terminal_safe(params_str)
+        description = _terminal_safe(description)
         if self.rich_available:
             self.console.print(
                 f"[bold cyan]📌 {name}[/bold cyan]([italic]{params_str}[/italic])"
@@ -2404,16 +2431,16 @@ class AgentConsole(TerminalConfirmationMixin, OutputHandler):
             bytes_total: Total bytes to download
             speed_mbps: Download speed in MB/s (optional)
         """
-        # Format sizes
-        if bytes_total > 1024**3:  # > 1 GB
-            dl_str = f"{bytes_downloaded / 1024**3:.2f} GB"
-            total_str = f"{bytes_total / 1024**3:.2f} GB"
-        elif bytes_total > 1024**2:  # > 1 MB
-            dl_str = f"{bytes_downloaded / 1024**2:.0f} MB"
-            total_str = f"{bytes_total / 1024**2:.0f} MB"
+        # Decimal units, as the setup plan and model sizes are given.
+        if bytes_total > 1000**3:
+            dl_str = f"{bytes_downloaded / 1000**3:.2f} GB"
+            total_str = f"{bytes_total / 1000**3:.2f} GB"
+        elif bytes_total > 1000**2:
+            dl_str = f"{bytes_downloaded / 1000**2:.0f} MB"
+            total_str = f"{bytes_total / 1000**2:.0f} MB"
         else:
-            dl_str = f"{bytes_downloaded / 1024:.0f} KB"
-            total_str = f"{bytes_total / 1024:.0f} KB"
+            dl_str = f"{bytes_downloaded / 1000:.0f} KB"
+            total_str = f"{bytes_total / 1000:.0f} KB"
 
         # Progress bar characters
         bar_width = 25
