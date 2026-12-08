@@ -236,6 +236,11 @@ const MODE_LOCAL = [model(CHAT_MODEL, { display_name: 'Gemma 4 E4B (Multimodal)'
 const modeScene = (data: FakeClientData, extra: Partial<SettingsScene> = {}): SettingsScene => ({
     section: 'mode', gpuMemory: GPU, data: { ...cloud(FIREWORKS_MODELS), providerModels: { ...cloud(FIREWORKS_MODELS).providerModels, local: { provider: 'local', models: MODE_LOCAL } }, runModes: runModes(false), ...data }, ...extra,
 });
+// SET-MODE-01: Fast and light, where documents search by words and speech and images are off.
+const fastModes = (): RunModesView => {
+    const base = runModes(false);
+    return { ...base, modes: base.modes.map((m) => ({ ...m, capabilities: [{ id: 'documents', place: 'local', model: 'nomic-embed', display_name: 'Nomic Embed', unavailable: null, cloud_note: null, settings: null }, ...m.capabilities] })) };
+};
 const refused = () => Promise.reject(new GaiaApiError(403, PC_ONLY_REFUSAL));
 const TYPED_KEY = 'fw-demo-key-0000';
 // The PC's error echoes the key, so the scene shows it masked on the detail line.
@@ -852,6 +857,9 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
             }),
         },
     },
+    // SET-PRIV-09: Delete old chats, read only, set to 90 days (`#tap=privacy-retention-toggle` opens it).
+    'privacy-retention': { section: 'privacy', gpuMemory: GPU, data: { settings: SETTINGS, chatRetention: { days: 90 } } },
+    'privacy-retention-off': { section: 'privacy', gpuMemory: GPU, data: { settings: SETTINGS, chatRetention: { days: 0 } } },
     'privacy-delete-none': { section: 'privacy', gpuMemory: GPU, data: { settings: SETTINGS, sessions: [] } },
     // SET-MEM-05: summarize long chats on, off, in Light mode and locked by the environment variable.
     'memory-summarize': embedderScene(EMBEDDER),
@@ -889,6 +897,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-MODE-01: Settings › Run mode. Local in use (`#tap=run-mode-use-cloud` shows the cloud consent); Cloud in use with
     // a customized chat model (Reset enabled); Cloud with no key; Local only on; Local's model not downloaded; the read failing.
     'mode-local': modeScene({}),
+    'mode-fast-agent': modeScene({ runModes: fastModes(), settings: { ...SETTINGS, flagship_agent: 'gaiacpp' } }),
     'mode-cloud-in-use': modeScene({ runModes: runModes(true, CHAT_MODEL, true), activeModel: { provider: 'fireworks', model: 'fireworks.kimi-k2', display_name: 'Kimi K2', label: null, remote: true, is_default: false, downloaded: true } }),
     'mode-no-key': modeScene({ providers: providers(false) }),
     'mode-local-only': modeScene({ providers: blockedProviders }),

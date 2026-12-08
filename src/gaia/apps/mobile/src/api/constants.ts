@@ -133,6 +133,7 @@ export const ENDPOINTS = {
     sessionRead: '/api/sessions/{session_id}/read',
     sessionSearch: '/api/sessions/search',
     settings: '/api/settings',
+    settingsChatRetention: '/api/settings/chat-retention',
     settingsUndo: '/api/settings/undo',
     setupCancel: '/api/setup/cancel',
     setupChatModel: '/api/setup/chat-model',
