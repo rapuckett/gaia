@@ -304,6 +304,9 @@ const INDEX_FAILURES = [
             { doc: 'receipt.jpeg', error_kind: null },
         ],
     } as Message,
+    msg('user', 'And the March invoice?', 2),
+    // Saved before failures were data: the English line is part of the answer, as it was.
+    msg('assistant', "I couldn't read the invoice, so I can't say what it billed.\n\nFailed to index invoice-0317.pdf: RAG indexing failed for invoice-0317.pdf: PDF stream is truncated", 3),
 ];
 
 const LIBRARY_NOTICES = [

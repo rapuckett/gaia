@@ -5590,6 +5590,7 @@ const messages: Messages = {
     'mobileApp.share.exportUnreachable': 'Não foi possível exportar esta conversa porque o GAIA no seu PC não está acessível. Tente Exportar de novo quando o GAIA estiver respondendo.',
     'mobileApp.share.unavailable': 'Este celular não tem folha de compartilhamento para arquivos.',
     'mobileApp.chat.notFound': 'Essa conversa não está mais no seu PC.',
+    'mobileApp.chat.indexFailureNoKind': "{name} não pôde ser adicionado. O GAIA tenta de novo com a sua próxima mensagem. Para ver o motivo, abra o GAIA no seu PC.",
     'mobileApp.mem.activitySummary': '{total} no total, pico de {peak} em {date}',
     'mobileApp.mem.activityTapHint': 'Toque em uma barra para ver esse dia.',
     'mobileApp.mem.admin.pcOnly': 'Ativar isto ou redefinir a memória lê os detalhes do sistema do seu PC, então faça isso no PC que executa o GAIA.',

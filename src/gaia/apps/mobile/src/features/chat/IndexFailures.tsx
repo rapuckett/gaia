@@ -31,7 +31,7 @@ export function IndexFailureNotices({ failures }: { failures: readonly IndexFail
         <Stack gap="xs" paddingY="xs" testID="index-failures">
             {failures.map((failure, i) => (
                 <Text key={`${i}-${failure.doc}`} role="caption" tone="secondary">
-                    {indexFailureText(t, failure, 'mobileApp.docs.notAddedNoKind')}
+                    {indexFailureText(t, failure, 'mobileApp.chat.indexFailureNoKind')}
                 </Text>
             ))}
         </Stack>

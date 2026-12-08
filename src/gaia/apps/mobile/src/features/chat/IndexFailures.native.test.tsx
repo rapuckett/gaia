@@ -53,7 +53,7 @@ describeNative('index failures on a saved reply', () => {
         );
         const text = plain();
         expect(text).toContain("scan.pdf couldn't be added: GAIA can't read it. The PDF has no readable text");
-        expect(text).toContain("notes.md couldn't be added.");
+        expect(text).toContain("notes.md couldn't be added. GAIA tries it again with your next message. To see why, open GAIA on your PC.");
         expect(text).toContain("big.pdf couldn't be added: GAIA's model server was busy.");
         expect(text).not.toMatch(/404|embedding model|Failed to index/);
         expect(text.indexOf('Done.')).toBeLessThan(text.indexOf('index-failures'));

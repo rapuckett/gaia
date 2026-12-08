@@ -5533,6 +5533,7 @@ export const enMessages = {
     'mobileApp.share.exportUnreachable': "Couldn't export this chat because GAIA on your PC isn't reachable. Try Export again once GAIA is answering.",
     'mobileApp.share.unavailable': "This phone has no share sheet for files.",
     'mobileApp.chat.notFound': 'That chat is no longer on your PC.',
+    'mobileApp.chat.indexFailureNoKind': "{name} couldn't be added. GAIA tries it again with your next message. To see why, open GAIA on your PC.",
     'mobileApp.mem.activitySummary': '{total} total, peak {peak} on {date}',
     'mobileApp.mem.activityTapHint': 'Tap a bar to see that day.',
     'mobileApp.mem.admin.pcOnly': 'Turning this on or resetting memory reads your PC’s system details, so do it on the PC running GAIA.',

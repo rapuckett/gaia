@@ -41,7 +41,7 @@ export function failureHint(t: Translate, kind: string | null | undefined): stri
  * The line under a saved answer for a document it couldn't index. A file GAIA
  * can't read gets its kind's fix; `noKind` words a failure with no named cause.
  */
-export function indexFailureText(t: Translate, failure: IndexFailure, noKind: 'chat.indexFailure.noKind' | 'mobileApp.docs.notAddedNoKind'): string {
+export function indexFailureText(t: Translate, failure: IndexFailure, noKind: 'chat.indexFailure.noKind' | 'mobileApp.chat.indexFailureNoKind'): string {
     const name = isolateUnit(failure.doc);
     const kind = failure.error_kind;
     if (kind === 'model_server_down') return t('chat.indexFailure.serverDown', { name });
