@@ -228,7 +228,8 @@ def _steps_to_response(msg: dict, step_model) -> Optional[list]:
 def message_to_response(msg: dict, *, away: bool = False) -> MessageResponse:
     """Convert database message dict to response model.
 
-    *away* is a caller away from the PC: media cards show home-relative paths.
+    *away* is a caller away from the PC: media cards show home-relative paths,
+    and index failures leave out the raw error.
     """
     from .models import AgentStepResponse
 
@@ -250,6 +251,8 @@ def message_to_response(msg: dict, *, away: bool = False) -> MessageResponse:
             for step in agent_steps:
                 if step.render in MEDIA_CARD_KINDS:
                     step.data = device_media_data(step.data)
+                if step.failedDoc:
+                    step.label = index_failure_away_label(step.failedDoc)
 
     # Map inference_stats column to stats response field
     stats = None
@@ -306,6 +309,7 @@ def message_to_response(msg: dict, *, away: bool = False) -> MessageResponse:
         turn_summary=turn_summary,
         page_elements=page_elements,
         library_notices=msg.get("library_notices"),
+        index_failures=index_failures_for_caller(msg.get("index_failures"), away=away),
         stopped=bool(msg.get("stopped")),
         failed=bool(msg.get("failed")),
         agent_program=msg.get("agent_program"),
@@ -314,6 +318,26 @@ def message_to_response(msg: dict, *, away: bool = False) -> MessageResponse:
 
 
 INDEX_FAILURE_AWAY = "could not be indexed; see the PC's server logs"
+
+
+def index_failure_away_label(doc: str) -> str:
+    """An indexing warning as a caller away from the PC sees it, live or saved."""
+    return f"Failed to index {doc}: {INDEX_FAILURE_AWAY}"
+
+
+def index_failures_for_caller(
+    failures: Optional[list], *, away: bool
+) -> Optional[list]:
+    """A turn's index failures as *away* may see them: no raw error off the PC."""
+    if not failures:
+        return None
+    from .models import IndexFailure
+
+    shown = [IndexFailure(**failure) for failure in failures]
+    if away:
+        for failure in shown:
+            failure.error = None
+    return shown
 
 
 def doc_to_response(doc: dict, *, away: bool = False) -> DocumentResponse:

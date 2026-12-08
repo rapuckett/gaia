@@ -121,34 +121,50 @@ def test_a_non_streaming_turn_indexes_outside_the_setup_lock(turn):
     assert registry.agent.lock_free_during_index is True
 
 
-def test_a_non_streaming_turn_tells_the_agent_when_indexing_failed(turn):
+def test_a_non_streaming_turn_tells_the_agent_and_saves_the_failure_as_data(turn):
     db, session, registry, _doc = turn
     registry.index_failures = ["Failed to index report.pdf: encrypted PDF"]
     request = ChatRequest(
         session_id=session["id"], message="Summarise it", stream=False
     )
 
-    assert asyncio.run(helpers._get_chat_response(db, session, request)) == (
-        "ok\n\nFailed to index report.pdf: encrypted PDF"
+    turn_box: dict = {}
+
+    answer = asyncio.run(
+        helpers._get_chat_response(db, session, request, turn_box=turn_box)
     )
 
+    assert answer == "ok"
+    assert turn_box["index_failures"] == [
+        {"doc": "report.pdf", "error_kind": None, "error": "encrypted PDF"}
+    ]
     assert registry.agent.query == (
         "Summarise it\n\nFailed to index report.pdf: encrypted PDF"
     )
 
 
-def test_a_cached_non_streaming_turn_tells_the_agent_when_indexing_failed(turn):
+def test_a_cached_non_streaming_turn_saves_the_failure_with_its_kind(turn):
     db, session, registry, _doc = turn
     first = ChatRequest(session_id=session["id"], message="First", stream=False)
     assert asyncio.run(helpers._get_chat_response(db, session, first)) == "ok"
-    registry.agent.cache_index_result = {"success": False, "error": "encrypted PDF"}
+    registry.agent.cache_index_result = {
+        "success": False,
+        "error": "encrypted PDF",
+        "pdf_status": "encrypted",
+    }
     request = ChatRequest(
         session_id=session["id"], message="Summarise it", stream=False
     )
+    turn_box: dict = {}
 
-    assert asyncio.run(helpers._get_chat_response(db, session, request)) == (
-        "ok\n\nFailed to index report.pdf: encrypted PDF"
+    answer = asyncio.run(
+        helpers._get_chat_response(db, session, request, turn_box=turn_box)
     )
+
+    assert answer == "ok"
+    assert turn_box["index_failures"] == [
+        {"doc": "report.pdf", "error_kind": "encrypted", "error": "encrypted PDF"}
+    ]
 
     assert registry.agent.query == (
         "Summarise it\n\nFailed to index report.pdf: encrypted PDF"

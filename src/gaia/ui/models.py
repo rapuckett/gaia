@@ -713,6 +713,19 @@ class SourceInfo(BaseModel):
     page: Optional[int] = None
 
 
+class IndexFailure(BaseModel):
+    """An attached document the turn could not index."""
+
+    # The file's name, never its path.
+    doc: str
+    # Why, when GAIA can name it: a document ``error_kind`` (``corrupted``,
+    # ``encrypted``, ``empty``, ``empty_file``, ``unsupported_workbook``,
+    # ``model_server_down``, ``model_server_busy``).
+    error_kind: Optional[str] = None
+    # The raw error; a caller away from the PC never gets it.
+    error: Optional[str] = None
+
+
 class ChatResponse(BaseModel):
     """Response from a chat message."""
 
@@ -720,6 +733,7 @@ class ChatResponse(BaseModel):
     content: str
     sources: List[SourceInfo] = Field(default_factory=list)
     tokens: Optional[Dict[str, int]] = None
+    index_failures: Optional[List[IndexFailure]] = None
 
 
 class CommandOutputResponse(BaseModel):
@@ -794,6 +808,8 @@ class AgentStepResponse(BaseModel):
     mcpTool: Optional[str] = None
     mcpOutput: Optional[McpOutputResponse] = None
     latencyMs: Optional[float] = None
+    # The document an indexing warning is about; away from the PC its label is the stand-in.
+    failedDoc: Optional[str] = None
     # Render-map card persistence (#2109): populated ONLY when the source
     # tool_result event carried a ``render`` kind (e.g. "table") —
     # render-less tool results keep today's summary-only persistence, a
@@ -939,6 +955,8 @@ class MessageResponse(BaseModel):
     page_elements: Optional[List[PageElement]] = None
     # Notices from indexing files into the document library during this turn.
     library_notices: Optional[List[str]] = None
+    # Attached documents this turn could not index.
+    index_failures: Optional[List[IndexFailure]] = None
     # The user's Stop ended this reply before it finished.
     stopped: bool = False
     # A model failure ended this reply's turn; its content says why.

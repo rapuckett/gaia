@@ -165,6 +165,7 @@ export interface ApiSchemas {
   ImageModel: ImageModel;
   ImageSettings: ImageSettings;
   ImageSettingsUpdate: ImageSettingsUpdate;
+  IndexFailure: IndexFailure;
   IndexFolderRequest: IndexFolderRequest;
   IndexFolderResponse: IndexFolderResponse;
   IndexProgressResponse: IndexProgressResponse;
@@ -630,6 +631,7 @@ export interface AgentStepResponse {
   decision?: string | null;
   declined?: boolean | null;
   detail?: string | null;
+  failedDoc?: string | null;
   fileList?: FileListResponse | null;
   id: number;
   kept?: boolean | null;
@@ -951,11 +953,20 @@ export interface PickedRect {
  */
 export interface ChatResponse {
   content: string;
+  index_failures?: IndexFailure[] | null;
   message_id: number;
   sources?: SourceInfo[];
   tokens?: {
     [k: string]: number | undefined;
   } | null;
+}
+/**
+ * An attached document the turn could not index.
+ */
+export interface IndexFailure {
+  doc: string;
+  error?: string | null;
+  error_kind?: string | null;
 }
 /**
  * RAG source citation.
@@ -2918,6 +2929,7 @@ export interface MessageResponse {
   failed?: boolean;
   failure?: string | null;
   id: number;
+  index_failures?: IndexFailure[] | null;
   library_notices?: string[] | null;
   page_elements?: PageElement[] | null;
   rag_sources?: SourceInfo[] | null;

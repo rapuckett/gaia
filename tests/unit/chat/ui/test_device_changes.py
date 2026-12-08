@@ -501,6 +501,84 @@ def test_chat_index_warning_gives_a_device_the_stand_in_not_the_raw_error():
     assert shown["message"] == f"Failed to index a.pdf: {INDEX_FAILURE_AWAY}"
 
 
+def test_chat_done_event_gives_a_device_index_failures_without_the_raw_error():
+    from gaia.ui._chat_helpers import _done_event, _hide_pc_paths
+
+    raw = "cannot read /Users/someone/a.pdf"
+    failures = [{"doc": "a.pdf", "error_kind": "encrypted", "error": raw}]
+    frame = "data: " + json.dumps(_done_event(1, "ok", False, index_failures=failures))
+    shown = json.loads(_hide_pc_paths(frame + "\n\n")[len("data: ") :].split("\n\n")[0])
+    assert shown["index_failures"] == [{"doc": "a.pdf", "error_kind": "encrypted"}]
+    assert raw in frame
+
+
+def test_saved_index_failures_keep_the_raw_error_on_the_pc_only(paired):
+    app, _, clients, _, _ = paired
+    db = app.state.db
+    session_id = db.create_session(title="Docs")["id"]
+    raw = "embedding model failed at /Users/someone/models: status 404"
+    db.add_message(
+        session_id,
+        "assistant",
+        "Here is what I found.",
+        index_failures=[
+            {"doc": "scan.pdf", "error_kind": "empty", "error": "no text"},
+            {"doc": "notes.md", "error_kind": None, "error": raw},
+        ],
+    )
+    # Saved before failures were data: the English line stays in the answer.
+    db.add_message(session_id, "assistant", "ok\n\nFailed to index old.pdf: boom")
+    url = f"/api/sessions/{session_id}/messages"
+
+    on_pc = clients["pc"].get(url).json()["messages"]
+    assert on_pc[0]["content"] == "Here is what I found."
+    assert on_pc[0]["index_failures"][1] == {
+        "doc": "notes.md",
+        "error_kind": None,
+        "error": raw,
+    }
+
+    on_phone = clients["phone"].get(url).json()["messages"]
+    assert [
+        (f["doc"], f["error_kind"], f["error"]) for f in on_phone[0]["index_failures"]
+    ] == [("scan.pdf", "empty", None), ("notes.md", None, None)]
+    assert "404" not in json.dumps(on_phone)
+    assert on_phone[1]["content"] == "ok\n\nFailed to index old.pdf: boom"
+    assert on_phone[1]["index_failures"] is None
+
+
+def test_saved_indexing_warnings_show_a_device_the_stand_in_label(paired):
+    app, _, clients, _, _ = paired
+    db = app.state.db
+    session_id = db.create_session(title="Docs")["id"]
+    failed = "Failed to index a.pdf: boom at /Users/someone/a.pdf"
+    errored = "Error indexing b.xlsx: cannot open /Users/someone/b.xlsx"
+    # Saved before steps named their document: left as it was.
+    old = "Failed to index c.md: old error at /Users/someone/c.md"
+    step = {"type": "status", "active": False, "success": False, "timestamp": 0}
+    db.add_message(
+        session_id,
+        "assistant",
+        "ok",
+        agent_steps=[
+            {**step, "id": 1, "label": failed, "failedDoc": "a.pdf"},
+            {**step, "id": 2, "label": errored, "failedDoc": "b.xlsx"},
+            {**step, "id": 3, "label": old},
+        ],
+    )
+    url = f"/api/sessions/{session_id}/messages"
+
+    on_pc = clients["pc"].get(url).json()["messages"][0]["agent_steps"]
+    assert [s["label"] for s in on_pc] == [failed, errored, old]
+
+    on_phone = clients["phone"].get(url).json()["messages"][0]["agent_steps"]
+    assert [s["label"] for s in on_phone] == [
+        f"Failed to index a.pdf: {INDEX_FAILURE_AWAY}",
+        f"Failed to index b.xlsx: {INDEX_FAILURE_AWAY}",
+        old,
+    ]
+
+
 def test_library_listing_hides_a_failed_row_reason_from_a_device(paired):
     app, _, clients, _, _ = paired
     raw = "cannot read /Users/someone/Documents/taxes.pdf: boom"

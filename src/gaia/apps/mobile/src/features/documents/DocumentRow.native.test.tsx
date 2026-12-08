@@ -135,7 +135,7 @@ describeNative('DocumentRow model-server failures', () => {
 describeNative('DocumentRow with the PC stand-in failure', () => {
     const row = (document: Doc) =>
         render(<DocumentRow document={document} now={Date.now()} retrying={false} onCancel={jest.fn()} onRetry={jest.fn()} onRemove={jest.fn()} />, { wrapper: wrap });
-    const SEE_PC = "GAIA couldn't add this file. Retry, or see why in GAIA on your PC.";
+    const SEE_PC = "GAIA couldn't add this file. Try again, or see why in GAIA on your PC.";
 
     it('hides the sentence and says to see the PC, on a row with no kind', async () => {
         await row(failed(INDEX_FAILURE_AWAY));

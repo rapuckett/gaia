@@ -4,7 +4,7 @@
 import { memo, useState } from 'react';
 import { MessageBubble, turnEnding } from './MessageBubble';
 import { canRegenerate } from '../utils/turnEnding.core';
-import { HistoryNotice, LibraryNotices } from './ChatNotices';
+import { HistoryNotice, IndexFailureNotices, LibraryNotices } from './ChatNotices';
 import { RetryWithMenu } from './RetryWithMenu';
 import { AnswerComparison } from './AnswerComparison';
 import { ModelServerDownNotice } from './ModelServerDownNotice';
@@ -100,6 +100,9 @@ export const TranscriptRow = memo(function TranscriptRow({
                 latencyMs={latencyMs}
                 fixShownBelow={serverDown}
             />}
+            {!replaced && msg.role === 'assistant' && msg.indexFailures && msg.indexFailures.length > 0 && (
+                <IndexFailureNotices failures={msg.indexFailures} />
+            )}
             {serverDown && <ModelServerDownNotice />}
             {recovers ? (
                 <ChatAgentRecovery key={msg.id} onTryAgain={() => onTryAgain(msg)} onProblem={setAgentProblem} otherwise={ranOnNative ? <NativeAgentFailedNotice /> : null} />

@@ -77,6 +77,7 @@ export function fromApiMessages(raw: unknown[] | undefined): Message[] {
             stats: m.stats || m.inference_stats || undefined,
             turnSummary: m.turnSummary || m.turn_summary || undefined,
             libraryNotices: m.libraryNotices || m.library_notices || undefined,
+            indexFailures: m.indexFailures || m.index_failures || undefined,
             stopState: m.stopState ?? (m.stopped ? 'stopped' : undefined),
             agentProgram: m.agentProgram || m.agent_program || undefined,
         };

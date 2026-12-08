@@ -1052,6 +1052,7 @@ class TestSchemaCurrentCheck:
         [
             ("sessions", "device"),
             ("messages", "library_notices"),
+            ("messages", "index_failures"),
             ("messages", "search_text"),
             ("messages", "stopped"),
             ("documents", "error_kind"),

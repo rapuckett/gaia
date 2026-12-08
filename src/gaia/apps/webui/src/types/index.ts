@@ -3,7 +3,9 @@
 
 /** Types shared across the GAIA Agent UI frontend. */
 
-import type { TurnSummaryResponse } from './api.gen';
+import type { IndexFailure, TurnSummaryResponse } from './api.gen';
+
+export type { IndexFailure };
 import type { PageElementWire } from '../../services/browser-pane/contract';
 import type { SetupNpuProblem } from './setup';
 
@@ -529,6 +531,8 @@ export interface Message {
     page_elements?: PageElementWire[] | null;
     /** Notices from adding indexed files to the document library. */
     libraryNotices?: string[];
+    /** Attached documents the turn couldn't index (`index_failures`). */
+    indexFailures?: IndexFailure[];
 }
 
 /** What one turn used, wrote, and sent off this PC (`done.turn_summary`). */

@@ -24,6 +24,22 @@
     color: var(--text-primary);
 }
 
+.index-failures {
+    margin: 4px auto 8px;
+    max-width: 640px;
+    font-size: 12px;
+    color: var(--text-primary);
+}
+
+.index-failure + .index-failure {
+    margin-block-start: 4px;
+}
+
+.index-failure-detail {
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
 .task-view {
     flex: 1;
     display: flex;

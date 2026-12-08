@@ -3,7 +3,7 @@
 
 /** Events streamed over SSE during a chat turn. */
 
-import type { Document, InferenceStats, MCPServerStatus, McpOutput, TurnSummary } from './index';
+import type { Document, IndexFailure, InferenceStats, MCPServerStatus, McpOutput, TurnSummary } from './index';
 
 /** Extended SSE event types for agent communication. */
 export type StreamEventType =
@@ -129,6 +129,8 @@ export interface StreamEvent {
     documents_added?: Document[];
     /** Notices explaining files that were kept or could not be added (done events). */
     library_notices?: string[];
+    /** Attached documents the turn couldn't index; a paired device gets no `error` (done events). */
+    index_failures?: IndexFailure[];
     /** MCP server statuses (for mcp_status events). */
     servers?: MCPServerStatus[];
     /** Structured command output (for tool_result of run_shell_command). */

@@ -841,6 +841,8 @@ class SSEOutputHandler(OutputHandler):
         self.delivered_answer: str = ""
         # What this turn's tools used, wrote and contacted, for the side rail.
         self.turn_ledger = TurnLedger()
+        # Attached documents this turn could not index: {doc, error_kind, error}.
+        self.index_failures: List[Dict[str, Any]] = []
         # The diff print_diff drew for the call in flight; its result carries it.
         self._pending_diff_card: Optional[Dict[str, Any]] = None
         # Live line for a draft answer a check is replacing; the draft is taken

@@ -3,9 +3,9 @@
 
 /** Library formatting shared by the web UI and the phone app; no DOM. */
 
-import { isolate, pluralKey, type MessageKey, type PluralKey } from '../i18n/registry';
+import { isolate, isolateUnit, pluralKey, type MessageKey, type PluralKey } from '../i18n/registry';
 import { dateLocale, type Translate } from '../i18n/translator';
-import type { IndexFolderResponse } from '../types';
+import type { IndexFailure, IndexFolderResponse } from '../types';
 import { describeSkippedFiles } from '../components/folderIndexResult';
 
 /** How far a running index has got: PDF pages read, then chunks embedded. */
@@ -35,6 +35,20 @@ const FAILURE_HINT_KEYS: Record<string, MessageKey> = {
 export function failureHint(t: Translate, kind: string | null | undefined): string | undefined {
     const key = kind ? FAILURE_HINT_KEYS[kind] : undefined;
     return key ? t(key) : undefined;
+}
+
+/**
+ * The line under a saved answer for a document it couldn't index. A file GAIA
+ * can't read gets its kind's fix; `noKind` words a failure with no named cause.
+ */
+export function indexFailureText(t: Translate, failure: IndexFailure, noKind: 'chat.indexFailure.noKind' | 'mobileApp.chat.indexFailureNoKind'): string {
+    const name = isolateUnit(failure.doc);
+    const kind = failure.error_kind;
+    if (kind === 'model_server_down') return t('chat.indexFailure.serverDown', { name });
+    if (kind === 'model_server_busy') return t('chat.indexFailure.serverBusy', { name });
+    const hint = kind ? FAILURE_HINT_KEYS[kind] : undefined;
+    if (hint) return t.compose((say) => `${say('chat.indexFailure.unreadable', { name })} ${say(hint)}`);
+    return t(noKind, { name });
 }
 
 /** Whether a document's indexing is still running. */
