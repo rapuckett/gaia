@@ -7,6 +7,7 @@ import { useRef } from 'react';
 import type { ComponentRef } from 'react';
 import type { ScrollView } from 'react-native';
 
+import { NeedsPc, usePcMissing } from '@/features/pairing/NeedsPc';
 import { useT } from '@/i18n/useT';
 import { Button, ErrorState, Screen, Stack } from '@/ui';
 import { ArrowLeft } from '@/ui/icons';
@@ -45,6 +46,7 @@ export function SettingsSectionScreen() {
     const router = useRouter();
     const queryClient = useQueryClient();
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+    const pcMissing = usePcMissing();
     const params = useLocalSearchParams<{ section: string; target?: string; from?: string; provider?: string; crash?: string }>();
 
     const goBack = () => (router.canGoBack() ? router.back() : router.replace('/settings'));
@@ -59,17 +61,25 @@ export function SettingsSectionScreen() {
     const section = params.section;
     const Pane = CRASH_ENABLED && params.crash === '1' ? Crash : SETTINGS_SECTIONS[section].pane;
     const from = isSectionId(params.from) ? params.from : null;
+    const header = (
+        <>
+            <SettingsHeader title={t(SETTINGS_SECTIONS[section].titleKey)} backLabel={t('setup.back')} onBack={goBack} />
+            {from ? <BackToSection from={from} /> : null}
+        </>
+    );
+    if (pcMissing && !SETTINGS_SECTIONS[section].local) {
+        return (
+            <Screen header={header}>
+                <NeedsPc />
+            </Screen>
+        );
+    }
 
     return (
         <Screen
             scroll
             scrollRef={scrollRef}
-            header={
-                <>
-                    <SettingsHeader title={t(SETTINGS_SECTIONS[section].titleKey)} backLabel={t('setup.back')} onBack={goBack} />
-                    {from ? <BackToSection from={from} /> : null}
-                </>
-            }
+            header={header}
         >
             <SettingsTargets key={`${section}:${params.target ?? ''}`} section={section} target={params.target} scrollRef={scrollRef}>
                 <SectionErrorBoundary key={section} area={`settings.${section}`} onReload={() => void queryClient.resetQueries()}>

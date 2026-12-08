@@ -51,10 +51,12 @@ export interface SettingsSectionEntry {
     icon: LucideIcon;
     /** The one place a pane is wired: a set-* task swaps in its pane's import. */
     pane: ComponentType<{ provider?: string }>;
+    /** Kept on the phone (appearance, alerts, the app's version): it works with no PC paired. */
+    local?: true;
 }
 
 export const SETTINGS_SECTIONS: Record<SectionId, SettingsSectionEntry> = {
-    general: { titleKey: 'settings.section.general', icon: SlidersHorizontal, pane: General },
+    general: { titleKey: 'settings.section.general', icon: SlidersHorizontal, pane: General, local: true },
     setup: { titleKey: 'settings.section.setup', icon: ListChecks, pane: Setup },
     mode: { titleKey: 'settings.section.mode', icon: Cloud, pane: RunMode },
     model: { titleKey: 'settings.section.model', icon: Cpu, pane: Model },
@@ -66,12 +68,12 @@ export const SETTINGS_SECTIONS: Record<SectionId, SettingsSectionEntry> = {
     messaging: { titleKey: 'settings.section.messaging', icon: MessageSquare, pane: Messaging },
     automations: { titleKey: 'settings.section.automations', icon: Clock, pane: Automations },
     memory: { titleKey: 'settings.section.memory', icon: Brain, pane: Memory },
-    notifications: { titleKey: 'settings.section.notifications', icon: Bell, pane: Notifications },
+    notifications: { titleKey: 'settings.section.notifications', icon: Bell, pane: Notifications, local: true },
     voice: { titleKey: 'settings.section.voice', icon: Volume2, pane: Voice },
     privacy: { titleKey: 'settings.section.privacy', icon: Lock, pane: Privacy },
     advanced: { titleKey: 'settings.section.advanced', icon: Wrench, pane: Advanced },
     developer: { titleKey: 'settings.section.developer', icon: Code, pane: Developer },
-    about: { titleKey: 'settings.section.about', icon: Info, pane: About },
+    about: { titleKey: 'settings.section.about', icon: Info, pane: About, local: true },
 };
 
 export const SECTION_ORDER = Object.keys(SETTINGS_SECTIONS) as SectionId[];
