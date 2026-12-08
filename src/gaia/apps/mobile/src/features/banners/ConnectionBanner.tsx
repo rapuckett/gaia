@@ -9,6 +9,7 @@ import { useGaiaClient, useModelActions } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { useT } from '@/i18n/useT';
 import { openChat } from '@/features/nav/navigation';
+import { NoPcNotice, useLookingAround } from '@/features/pairing/NeedsPc';
 import { reopenSetup } from '@/features/setup/reopenSetup';
 import { useGateRecheck } from '@/features/setup/gateRecheck';
 import { useAnnounce } from '@/platform/useAnnounce';
@@ -54,7 +55,7 @@ function BannerDetails({ text }: { text: string }) {
     );
 }
 
-/** The banner for the top of a `Screen`: a chat alert, then connection trouble; nothing while all is well or no PC is connected. */
+/** The banner for the top of a `Screen`: a chat alert, then connection trouble; nothing while all is well. Looking around with no PC, the pair prompt. */
 export function ConnectionBanner({ hideServerDown = false }: { /** Settings carries the model server's state in its own pane, so no server-down card sits above it. */ hideServerDown?: boolean } = {}) {
     const t = useT();
     const client = useGaiaClient();
@@ -81,6 +82,8 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
     };
     const alert = useChatAlertBannerStore((s) => s.alert);
     useAnnounce([alert?.title, alert?.message, banner?.title, banner?.message].filter(Boolean).join('. '));
+    const lookingAround = useLookingAround();
+    if (lookingAround) return <NoPcNotice />;
     if (!banner && !alert) return null;
     return (
         <Stack gap="sm">

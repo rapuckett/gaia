@@ -44,6 +44,8 @@ export interface ComposerProps {
     running?: boolean;
     /** Replaces the placeholder: `composer.queueNext` while running, else `composer.placeholder`. */
     placeholder?: string;
+    /** No PC is paired: the box takes text, and Send keeps it and asks the person to pair instead. */
+    pairFirst?: boolean;
     /** Why the box can't be used right now; shown as the hint under the box, and read aloud with the input. */
     disabledReason?: string;
     /** GAIA waits on a question: Send answers it instead of queueing. */
@@ -107,6 +109,7 @@ export function Composer({
     running = false,
     answering = false,
     disabledReason,
+    pairFirst = false,
     starting = false,
     onVoice,
     attachments,
@@ -125,6 +128,7 @@ export function Composer({
     const [own, setOwn] = useState('');
     const [stopping, setStopping] = useState(false);
     const [prepareError, setPrepareError] = useState<unknown>(null);
+    const [askedToPair, setAskedToPair] = useState(false);
     const preparing = useRef(false);
     const latest = useRef('');
     const [chipsWidth, setChipsWidth] = useState(0);
@@ -263,6 +267,10 @@ export function Composer({
             return;
         }
         if (!canSend || preparing.current) return;
+        if (pairFirst) {
+            setAskedToPair(true);
+            return;
+        }
         const wait = answering ? null : prepare?.(message);
         if (!wait) {
             deliver(message);
@@ -312,6 +320,14 @@ export function Composer({
                 <Notice tone="danger" message={t.plural('composer.removeRefused', refused.length, { names: refusedNames })} testID="composer-refused" />
             ) : null}
             {prepareError ? <PrepareNotice error={prepareError} /> : null}
+            {pairFirst && askedToPair ? (
+                <Notice
+                    tone="info"
+                    message={t('mobileApp.noPc.send')}
+                    action={{ label: t('mobileApp.noPc.pair'), onPress: () => void openPairing() }}
+                    testID="composer-needs-pc"
+                />
+            ) : null}
             {dictationOn ? <DictationNotice control={dictation} micFailure={micFailure} onDismissMicFailure={() => setMicFailure(null)} onPair={() => void openPairing()} /> : null}
             {disabledReason ? null : <SkillMenu value={text} onPick={(name) => setText(pickSkillCommand(text, name))} />}
             <DictationSurface recording={dictating}>

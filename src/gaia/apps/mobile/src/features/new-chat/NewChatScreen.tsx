@@ -60,6 +60,8 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const status = useSystemStatus().data;
     const createSession = useCreateSession();
     const client = useGaiaClient();
+    // Looking around before pairing: the screen shows, and everything that reads from or sends to the PC waits.
+    const pcMissing = client === null;
     const startQuery = useStartScreen();
     const startScreen = startQuery.data;
     // A start screen that never answers must not leave the starter row blank for good.
@@ -295,11 +297,13 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         onChange={setText}
                         onSend={send}
                         disabledReason={startingReason(status, t) ?? undefined}
-                        attachments={attachments}
+                        attachments={pcMissing ? undefined : attachments}
+                        pairFirst={pcMissing}
                         wrap={research.wrap}
                         prepare={research.prepare}
                         placeholder={research.placeholder}
                         leftControls={
+                            pcMissing ? undefined : (
                             <>
                                 <PermissionChip mode={mode} onChange={setMode} />
                                 <PrivateChip
@@ -311,8 +315,9 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                                 <ResearchChip sessionId={null} />
                                 <InternetChip on={internet} onChange={setInternet} />
                             </>
+                            )
                         }
-                        rightControls={<RunModeChip />}
+                        rightControls={pcMissing ? undefined : <RunModeChip />}
                     />
                 </View>
             }
@@ -343,7 +348,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         detail={failedSetup}
                     />
                 )}
-                {!state.sending && (
+                {!state.sending && !pcMissing && (
                     <Row gap="sm" wrap align="start">
                         <FolderChip folder={startScreen?.working_folder} initialPicking={initialPicking} />
                         <AgentChip line />
@@ -381,7 +386,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                     </Stack>
                 )}
                 {state.error !== null && <Notice tone="danger" message={state.error} detail={state.errorDetail} />}
-                {!state.sending && startingReason(status, t) === null && <TryChips cards={startScreen?.cards} leave={briefShown ? ['document-brief'] : undefined} pending={startQuery.isPending && !startSlow} onPick={fillExample} />}
+                {!state.sending && !pcMissing && startingReason(status, t) === null && <TryChips cards={startScreen?.cards} leave={briefShown ? ['document-brief'] : undefined} pending={startQuery.isPending && !startSlow} onPick={fillExample} />}
                 {agentProblem !== null && (
                     <View onLayout={showCard} testID="agent-recovery-slot">
                         <AgentRecovery problem={agentProblem} answeredAt={assistant.answeredAt} onRetry={assistant.retry} kept={keptForAgent} />

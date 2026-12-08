@@ -10,7 +10,7 @@ import { GaiaApiError, GaiaPinMismatchError, parseErrorDetail } from '@/api/erro
 import { normalizeBaseUrl } from '@/api/http';
 import { isDeviceUnknown } from '@/platform/deviceGate';
 import { onDeviceGone, pinnedFetch, transportError } from '@/platform/pinnedFetch';
-import { useConnectionStore, type ConnectionConfig } from '@/state/connection';
+import { readBrowsingWithoutPc, useConnectionStore, type ConnectionConfig } from '@/state/connection';
 
 import { GaiaTransport, transportAvailable } from '../../../modules/gaia-transport';
 import { withDeadline } from './deadline';
@@ -460,11 +460,12 @@ export function installPinnedPairing(): void {
     keeper = startRouteKeeper({ service, probe: probeOrigin });
     const connection = useConnectionStore.getState();
     connection.beginRestore();
+    const browsing = readBrowsingWithoutPc();
     service
         .restore()
-        .then((restored) => useConnectionStore.getState().finishRestore(restored))
-        .catch((err: unknown) => {
+        .then(async (restored) => useConnectionStore.getState().finishRestore(restored, await browsing))
+        .catch(async (err: unknown) => {
             console.error('Could not read the paired PC saved on this phone', err);
-            useConnectionStore.getState().finishRestore(null);
+            useConnectionStore.getState().finishRestore(null, await browsing);
         });
 }

@@ -17,6 +17,7 @@ import { DownloadChip } from '@/features/setup/DownloadChip';
 import { useDownloadQueue } from '@/features/settings/panes/model/downloadQueue';
 import { chipView } from '@/features/setup/steps/downloadState';
 import { NotificationsEntry } from '@/features/notifications';
+import { NeedsPcLine, useLookingAround } from '@/features/pairing/NeedsPc';
 import { GaiaApiError } from '@/api/errors';
 import { describeErrorWith, describeHttpFailure, ltr, useT } from '@/i18n/useT';
 import {
@@ -170,6 +171,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     const alert = failure ?? error;
     const largeText = useLargeText();
     const gateUnreachable = useGateUnreachable();
+    const pcMissing = useLookingAround();
 
     // A typed query hides the nav rows so the match count and results sit under the field, above the keyboard.
     const navRows = q !== '' ? null : (
@@ -193,7 +195,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
             <View style={{ flexShrink: 0 }}>
                 <NotificationsEntry active={activeRoute === 'notifications'} onOpen={() => open('notifications')} />
             </View>
-            <ModelStatusPill />
+            {pcMissing ? null : <ModelStatusPill />}
         </View>
     );
     const notices = (
@@ -208,7 +210,8 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                     <Notice tone={copied.tone} role={copied.tone === 'success' ? 'status' : undefined} message={copied.message} />
                 </Stack>
             ) : null}
-            {state === 'loading' ? <ListSkeleton rows={8} /> : null}
+            {pcMissing ? <NeedsPcLine message={t('mobileApp.noPc.chats')} /> : null}
+            {state === 'loading' && !pcMissing ? <ListSkeleton rows={8} /> : null}
             {state === 'error' ? <ListError error={sessions.error} unavailable={gateUnreachable} onRetry={() => void sessions.refetch()} /> : null}
             {state === 'empty' && q === '' ? <EmptyState title={t('sidebar.empty')} /> : null}
             {q !== '' && searchFailed ? (
@@ -277,9 +280,11 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
             header={<Header onClose={onClose ? close : undefined} onPcs={onPcs} />}
             footer={largeText ? undefined : footerRows}
         >
-            <Stack paddingX="lg" paddingY="sm">
-                <SearchField value={text} onChangeText={setText} placeholder={t.bare('sidebar.search')} accessibilityLabel={t('sidebar.search')} />
-            </Stack>
+            {pcMissing ? null : (
+                <Stack paddingX="lg" paddingY="sm">
+                    <SearchField value={text} onChangeText={setText} placeholder={t.bare('sidebar.search')} accessibilityLabel={t('sidebar.search')} />
+                </Stack>
+            )}
             {list ?? (
                 <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
                     {navRows}

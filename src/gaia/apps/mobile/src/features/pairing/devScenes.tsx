@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import type { DeviceChange } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { ConnectionBanner } from '@/features/banners/ConnectionBanner';
+import { NewChatScreen } from '@/features/new-chat';
 import { useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { Screen, ScreenBannerProvider, Stack, UIProvider } from '@/ui';
 
@@ -44,6 +45,8 @@ export interface PairingScene {
     pasteCode?: 'wrong' | 'expired';
     /** "Pair again" asking the PC, finding it unreachable, a different device answering, or the PC no longer knowing this phone (How to pair). */
     pairAgain?: 'checking' | 'unreachable' | 'otherDevice' | 'forgotten';
+    /** The start screen after "Look around first": no PC, the pair notice on top, and Send asking to pair. */
+    browsing?: boolean;
 }
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -103,6 +106,7 @@ export const PAIRING_SCENES: Record<string, PairingScene> = {
     'pair-again-unreachable': { name: 'Studio PC', chosen: HOME, pairAgain: 'unreachable' },
     'pair-again-forgotten': { name: 'Studio PC', chosen: HOME, pairAgain: 'forgotten' },
     'pair-again-other-device': { name: 'Studio PC', chosen: HOME, pairAgain: 'otherDevice' },
+    'browsing-home': { name: 'Studio PC', chosen: HOME, browsing: true },
 };
 
 function connectionOf(scene: PairingScene): ConnectionConfig {
@@ -126,6 +130,7 @@ export function PairingSceneView({ scene }: { scene: PairingScene }) {
         );
     }
     if (scene.pasteCode) return <PasteCodeSceneView scene={scene} />;
+    if (scene.browsing) return <BrowsingHomeSceneView />;
     if (scene.pairAgain === 'forgotten') return <ForgottenSceneView scene={scene} />;
     if (scene.pairAgain) {
         return (
@@ -152,6 +157,28 @@ const EXPIRED_CODE = JSON.stringify({
     invite: 'scene-invite',
     exp: 1_700_000_000,
 });
+
+/** The start screen with no PC, as after "Look around first"; the gallery's own connection is left alone. */
+function BrowsingHomeSceneView() {
+    const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    const [wasBrowsing] = useState(() => {
+        const was = useConnectionStore.getState().browsing;
+        useConnectionStore.setState({ browsing: true });
+        return was;
+    });
+    useEffect(() => () => useConnectionStore.setState({ browsing: wasBrowsing }), [wasBrowsing]);
+    return (
+        <QueryClientProvider client={queryClient}>
+            <GaiaClientProvider client={null}>
+                <UIProvider>
+                    <ScreenBannerProvider banner={<ConnectionBanner />}>
+                        <NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} />
+                    </ScreenBannerProvider>
+                </UIProvider>
+            </GaiaClientProvider>
+        </QueryClientProvider>
+    );
+}
 
 /** The paste step after a refused code, through the flow's own check of it. */
 function PasteCodeSceneView({ scene }: { scene: PairingScene }) {

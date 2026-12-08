@@ -730,7 +730,8 @@ for (const locale of ['en', 'ar']) {
 
             const [menuBox, composerBox] = [(await menu.boundingBox())!, (await page.locator('.new-chat .composer').boundingBox())!];
             expect(menuBox.y, 'the list runs off the top of the window').toBeGreaterThanOrEqual(0);
-            expect(menuBox.y + menuBox.height, 'the list runs off the bottom of the window').toBeLessThanOrEqual(height);
+            // Sub-pixel slack, as the message-box check below allows: Arabic line metrics land the list at 420.42.
+            expect(menuBox.y + menuBox.height, 'the list runs off the bottom of the window').toBeLessThanOrEqual(height + 1);
             const clear = menuBox.y + menuBox.height <= composerBox.y + 1 || menuBox.y >= composerBox.y + composerBox.height - 1;
             expect(clear, 'the list covers the message box').toBe(true);
             expect(menuBox.height, 'the list is too short to read a row').toBeGreaterThan(60);
@@ -810,9 +811,13 @@ for (const locale of ['en', 'ar']) {
         const [wordBox, fieldBox] = [(await word.boundingBox())!, (await page.locator('.new-chat .composer-field').boundingBox())!];
         expect(wordBox.x >= fieldBox.x - 1 && wordBox.x + wordBox.width <= fieldBox.x + fieldBox.width + 1, 'the word sits outside the box').toBe(true);
 
-        await page.mouse.move(wordBox.x + wordBox.width / 2, wordBox.y + wordBox.height / 2);
         const tip = page.getByRole('tooltip');
-        await expect(tip).toContainText('/pdf');
+        // Any scroll still settling after the typing closes the tip by design; a person's next mouse move reopens it, so move again.
+        await expect(async () => {
+            await page.mouse.move(5, 5);
+            await page.mouse.move(wordBox.x + wordBox.width / 2, wordBox.y + wordBox.height / 2, { steps: 2 });
+            await expect(tip).toContainText('/pdf', { timeout: 1000 });
+        }).toPass({ timeout: 10_000 });
         await expect(tip).toContainText('Make and edit PDF files.');
         const tipBox = (await tip.boundingBox())!;
         expect(clearOf(tipBox, wordBox), 'the description covers the word').toBe(true);
