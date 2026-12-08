@@ -94,4 +94,25 @@ describeNative('Advanced pane', () => {
         const value = StyleSheet.flatten(screen.getAllByTestId('advanced-status-value')[1]!.props.style);
         expect(value).toMatchObject({ flexShrink: 0, maxWidth: '100%', marginStart: 'auto' });
     });
+
+    it('lists every GPU the model server reports, with the memory beside the one it sized', async () => {
+        const status = { ...WRONG_MODEL, gpu_name: 'Radeon A', gpu_names: ['Radeon A', 'Radeon B'], gpu_vram_gb: 48 } as SystemStatus;
+        const client = createFakeClient({ status });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={client}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <SheetHost><Advanced /></SheetHost>
+                        </ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        fireEvent.press(await screen.findByText('More details'));
+        expect(await screen.findByText(/Radeon A \(48\.0 GB\)/)).toBeTruthy();
+        expect(screen.getByText(/Radeon B/)).toBeTruthy();
+        queryClient.clear();
+    });
 });

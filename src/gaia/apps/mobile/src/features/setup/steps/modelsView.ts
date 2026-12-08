@@ -70,9 +70,12 @@ export function purposeLine(e: SetupCatalogEntry, t: Translate): string {
     return t('setup.models.line.chat');
 }
 
+/** Where a downloaded model lives: this PC, or a model server on another PC. */
+export const onDiskKey = (remote?: boolean) => (remote ? 'setup.models.status.onServer' as const : 'setup.models.status.onPc' as const);
+
 /** "On this PC", "Download 5.1 GB", "Partly downloaded, 1.2 GB left". */
-export function statusText(e: SetupCatalogEntry, t: Translate, locale: string): string {
-    if (e.downloaded) return t('setup.models.status.onPc');
+export function statusText(e: SetupCatalogEntry, t: Translate, locale: string, remote = false): string {
+    if (e.downloaded) return t(onDiskKey(remote));
     if (e.size_gb == null) return t('setup.models.status.sizeUnknown');
     const size = ltrIn(locale, formatSize(e.size_gb));
     return t(e.partial ? 'setup.models.status.partial' : 'setup.models.status.download', { size });
