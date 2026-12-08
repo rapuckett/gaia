@@ -5911,6 +5911,7 @@ const messages: Messages = {
     'mobileApp.yourPc.runMode.cloudWhy.not_tested': 'O GAIA ainda não testou isso em {provider}, então fica no seu PC.',
     'mobileApp.yourPc.runMode.settings.cloudLede': 'A conversa roda em {provider}. Todo o resto fica no seu PC.',
     'mobileApp.yourPc.runMode.settings.onThisPc': 'Seu PC',
+    'mobileApp.yourPc.runMode.documents.keywordOnly': 'Seu PC · Busca por palavras (sem modelo de busca)',
     'mobileApp.yourPc.features.auto.why.ram': '{mode} no seu PC, que tem {ram} de memória.',
     'mobileApp.yourPc.features.auto.why.unknownRam': '{mode}, porque o GAIA não conseguiu ler a memória do seu PC.',
     'mobileApp.yourPc.features.auto.pick': 'Deixe o GAIA escolher para o seu PC. Ele escolheria {mode}.',

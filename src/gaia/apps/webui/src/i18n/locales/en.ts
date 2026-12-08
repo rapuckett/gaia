@@ -5881,6 +5881,7 @@ export const enMessages = {
     'mobileApp.yourPc.runMode.cloudWhy.not_tested': "GAIA hasn't tested this on {provider} yet, so it stays on your PC.",
     'mobileApp.yourPc.runMode.settings.cloudLede': "Chat runs on {provider}. Everything else stays on your PC.",
     'mobileApp.yourPc.runMode.settings.onThisPc': "Your PC",
+    'mobileApp.yourPc.runMode.documents.keywordOnly': "Your PC · Word search (no search model)",
     'mobileApp.yourPc.features.auto.why.ram': "{mode} on your PC, which has {ram} of memory.",
     'mobileApp.yourPc.features.auto.why.unknownRam': "{mode}, because GAIA couldn't read your PC's memory.",
     'mobileApp.yourPc.features.auto.pick': "Let GAIA choose for your PC. It would pick {mode}.",

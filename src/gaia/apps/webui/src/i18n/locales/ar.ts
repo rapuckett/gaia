@@ -5876,6 +5876,7 @@ const messages: Messages = {
     'mobileApp.yourPc.runMode.cloudWhy.not_tested': "لم يختبر GAIA هذا على {provider} بعد، لذا يبقى على الكمبيوتر لديك.",
     'mobileApp.yourPc.runMode.settings.cloudLede': "المحادثة تعمل على {provider}. كل ما عداها يبقى على الكمبيوتر لديك.",
     'mobileApp.yourPc.runMode.settings.onThisPc': "الكمبيوتر لديك",
+    'mobileApp.yourPc.runMode.documents.keywordOnly': "الكمبيوتر لديك · البحث بالكلمات (دون نموذج بحث)",
     'mobileApp.yourPc.features.auto.why.ram': "{mode} على الكمبيوتر لديك، الذي يحتوي على {ram} من الذاكرة.",
     'mobileApp.yourPc.features.auto.why.unknownRam': "{mode}، لأن GAIA لم يتمكن من قراءة ذاكرة الكمبيوتر لديك.",
     'mobileApp.yourPc.features.auto.pick': "دع GAIA يختار للكمبيوتر لديك. سيختار {mode}.",
