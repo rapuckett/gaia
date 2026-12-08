@@ -193,6 +193,9 @@ function changeWhat(c: DeviceChange): { what: MessageRef; unknownKind?: string }
             }
             return { what: ref(key, { model: val('model') }) };
         }
+        case 'chatRetentionChanged':
+            if (typeof p.days !== 'number') return missing('days');
+            return { what: p.days > 0 ? ref('settings.devices.change.chatRetentionOn', { days: val('days') }) : ref('settings.devices.change.chatRetentionOff') };
         case 'deviceRemoved':
             return present(p.device)
                 ? { what: ref('settings.devices.change.deviceRemoved', { device: val('device') }) }

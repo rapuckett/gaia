@@ -3,6 +3,7 @@
 
 import { formatSize, ltrIn, totalMemory } from '@webui/components/setup/format';
 import type { MessageKey } from '@webui/i18n/registry';
+import { gpuNames } from '@webui/utils/modelLabels';
 
 import type { PreflightReport, SetupPlan, SetupRunStatus } from '@/api/client.types';
 import type { Translate } from '@/i18n/useT';
@@ -48,7 +49,7 @@ export function checkRows({ hardware, hardwareError, hardwareErrorDetail, plan, 
         : serverFailed || (serverUp && hardware?.lemonade_error) ? 'unchecked'
           : awaitingChoice ? 'waiting'
             : 'active';
-    const device = [hardware?.gpu_name, hardware?.npu_detected ? t('setup.checks.npu') : null].filter(Boolean).join(' · ');
+    const device = [...gpuNames(hardware), hardware?.npu_detected ? t('setup.checks.npu') : null].filter(Boolean).join(' · ');
     // The next screen decides from this value, so it is the plan's, not the OS's smaller figure.
     const modelMemory = hardwareError
         ? null

@@ -7,8 +7,8 @@ import { View } from 'react-native';
 import { formatSize, ltrIn } from '@webui/components/setup/format';
 import { chatRows } from '@webui/components/setup/jobModels.core';
 import {
-    canCreateImages, catalogOf, isEmbedding, isNpu, isOptional, isVision, pickChat, pickVision, resolveVision, toggle,
-    VISION_NONE, type Selection,
+    canCreateImages, catalogOf, imageChoices, isEmbedding, isNpu, isOptional, isVision, pickChat, pickImage, pickVision, resolveVision,
+    sdxlOf, toggle, VISION_NONE, type Selection,
 } from '@webui/components/setup/selection';
 import type { SetupCatalogEntry, SetupPlan } from '@webui/types';
 
@@ -16,6 +16,7 @@ import { useLocaleCode, useT } from '@/i18n/useT';
 import { Badge, Card, Disclosure, Pressable, Row, Stack, Text } from '@/ui';
 
 import { MarkedRow, ModelRadio, SupportBadge, Warn } from './ModelRows';
+import { onDiskKey } from './modelsView';
 
 function Job({ title, children }: { title: string; children: ReactNode }) {
     return (
@@ -59,6 +60,23 @@ function CheckJob({ label, note, size, checked, disabled, warning, chips, onChan
     );
 }
 
+/** One way to create images: a model already on the server, SDXL-Turbo, or none. */
+function ImageChoice({ label, size, checked, disabled, onPick }: { label: string; size?: string; checked: boolean; disabled?: boolean; onPick: () => void }) {
+    return (
+        <MarkedRow
+            kind="radio"
+            checked={checked}
+            disabled={disabled}
+            label={label}
+            description={size}
+            onPress={onPick}
+            name={<Text role="ui" weight="medium" dir="ltr">{label}</Text>}
+        >
+            {size ? <Text role="caption" tone="secondary" dir="ltr">{size}</Text> : null}
+        </MarkedRow>
+    );
+}
+
 /** Models by the job they do; picking the chat model updates the jobs that depend on it. */
 export function JobModels({ plan, selection, onSelection, disabled }: {
     plan: SetupPlan;
@@ -79,8 +97,9 @@ export function JobModels({ plan, selection, onSelection, disabled }: {
     const visionRows = catalog.filter((e) => isVision(e) && e.id !== chat?.id);
     const embedder = catalog.find(isEmbedding);
     const extra = (role: string) => catalog.find((e) => isOptional(e) && e.roles.includes(role as never));
+    const remote = !!plan.lemonade?.remote;
     const sizeOf = (e: SetupCatalogEntry) =>
-        e.downloaded ? t('setup.models.status.onPc')
+        e.downloaded ? t(onDiskKey(remote))
             : e.size_gb != null ? ltrIn(locale, formatSize(e.size_gb))
                 : t('setup.contents.sizeOnDownload');
     const set = (id: string, on: boolean) => onSelection(toggle(selection, catalog, id, on));
@@ -88,7 +107,9 @@ export function JobModels({ plan, selection, onSelection, disabled }: {
     const chooseVision = (id: string | null) => onSelection(pickVision(selection, catalog, id));
     const speech = extra('speech');
     const voice = extra('voice');
-    const images = extra('image_creation');
+    const images = sdxlOf(catalog);
+    const onServer = imageChoices(catalog);
+    const chooseImage = (id: string | null, sdxlOn = false) => onSelection(pickImage(selection, catalog, id, sdxlOn));
     const imagesAllowed = canCreateImages(chat);
     const name = chat?.name ?? '';
 
@@ -97,7 +118,7 @@ export function JobModels({ plan, selection, onSelection, disabled }: {
             <Job title={t('setup.job.chat')}>
                 <Hint>{t('setup.job.verifiedNote')}</Hint>
                 {verified.map((e) => (
-                    <ModelRadio key={e.id} entry={e} checked={e.id === selection.defaultChat} recommended={e.id === plan.recommended_model} disabled={disabled} onPick={() => chooseChat(e.id)} />
+                    <ModelRadio key={e.id} entry={e} checked={e.id === selection.defaultChat} recommended={e.id === plan.recommended_model} disabled={disabled} remote={remote} onPick={() => chooseChat(e.id)} />
                 ))}
                 {untested.length > 0 ? (
                     <Disclosure
@@ -110,7 +131,7 @@ export function JobModels({ plan, selection, onSelection, disabled }: {
                             <Hint>{t('setup.job.untestedNote')}</Hint>
                             <View accessibilityRole="radiogroup" accessibilityLabel={t('setup.job.untestedLabel')} style={{ gap: 8 }}>
                                 {untested.map((e) => (
-                                    <ModelRadio key={e.id} entry={e} checked={e.id === selection.defaultChat} recommended={false} disabled={disabled} onPick={() => chooseChat(e.id)} />
+                                    <ModelRadio key={e.id} entry={e} checked={e.id === selection.defaultChat} recommended={false} disabled={disabled} remote={remote} onPick={() => chooseChat(e.id)} />
                                 ))}
                             </View>
                         </Stack>
@@ -135,12 +156,12 @@ export function JobModels({ plan, selection, onSelection, disabled }: {
                         </Stack>
                     </Card>
                 ) : (
-                    <Hint>{t('setup.job.visionNeeded', { name })}</Hint>
+                    <Hint>{t(chat?.vision_label ? 'setup.job.visionUntested' : 'setup.job.visionNeeded', { name })}</Hint>
                 )}
                 {!onNpu && (!builtIn || showVision) ? (
                     <Stack gap="sm">
                         {visionRows.map((e) => (
-                            <ModelRadio key={e.id} entry={e} checked={visionPick === e.id} recommended={!builtIn && e.gaia_model && e.support === 'verified'} disabled={disabled} onPick={() => chooseVision(e.id)} />
+                            <ModelRadio key={e.id} entry={e} checked={visionPick === e.id} recommended={!builtIn && e.gaia_model && e.support === 'verified'} disabled={disabled} remote={remote} onPick={() => chooseVision(e.id)} />
                         ))}
                         <MarkedRow
                             kind="radio"
@@ -176,7 +197,7 @@ export function JobModels({ plan, selection, onSelection, disabled }: {
                 <Hint>{t('setup.job.extrasNote')}</Hint>
                 {speech ? <CheckJob label={t('setup.job.speech')} note={t('setup.job.speechNote')} size={sizeOf(speech)} checked={selection.ticked.has(speech.id)} disabled={disabled} onChange={(on) => set(speech.id, on)} /> : null}
                 {voice ? <CheckJob label={t('setup.job.voice')} note={t('setup.job.voiceNote')} size={sizeOf(voice)} checked={selection.ticked.has(voice.id)} disabled={disabled} onChange={(on) => set(voice.id, on)} /> : null}
-                {images ? (
+                {images && onServer.length === 0 ? (
                     <CheckJob
                         label={t('setup.job.images')}
                         note={t('setup.job.imagesNote')}
@@ -189,6 +210,21 @@ export function JobModels({ plan, selection, onSelection, disabled }: {
                 ) : null}
             </Job>
 
+            {onServer.length > 0 ? (
+                <Job title={t('setup.job.images')}>
+                    <Hint>{imagesAllowed ? t('setup.job.imagesOnServer') : t('setup.job.imagesBlocked', { name })}</Hint>
+                    <View accessibilityRole="radiogroup" accessibilityLabel={t('setup.job.images')} style={{ gap: 8 }}>
+                        {onServer.map((e) => (
+                            <ImageChoice key={e.id} label={e.name} size={t(onDiskKey(remote))} checked={selection.image === e.id} disabled={disabled || !imagesAllowed} onPick={() => chooseImage(e.id)} />
+                        ))}
+                        {images ? (
+                            <ImageChoice label={images.name} size={sizeOf(images)} checked={!selection.image && selection.ticked.has(images.id)} disabled={disabled || !imagesAllowed} onPick={() => chooseImage(null, true)} />
+                        ) : null}
+                        <ImageChoice label={t('setup.job.imagesOff')} checked={!selection.image && !(images && selection.ticked.has(images.id))} disabled={disabled || !imagesAllowed} onPick={() => chooseImage(null)} />
+                    </View>
+                </Job>
+            ) : null}
+
             <WhatYouGet plan={plan} selection={selection} />
         </Stack>
     );
@@ -199,7 +235,7 @@ export function WhatYouGet({ plan, selection }: { plan: SetupPlan; selection: Se
     const t = useT();
     const catalog = catalogOf(plan);
     const name = (id: string | null | undefined) => catalog.find((e) => e.id === id)?.name ?? id ?? t('setup.get.off');
-    const ticked = (role: string) => catalog.find((e) => isOptional(e) && e.roles.includes(role as never) && selection.ticked.has(e.id));
+    const ticked = (role: string) => catalog.find((e) => isOptional(e) && !e.image_choice && e.roles.includes(role as never) && selection.ticked.has(e.id));
     const embedder = catalog.find((e) => isEmbedding(e) && selection.ticked.has(e.id));
     const chat = catalog.find((e) => e.id === selection.defaultChat);
     const vision = resolveVision(catalog, selection);
@@ -209,7 +245,7 @@ export function WhatYouGet({ plan, selection }: { plan: SetupPlan; selection: Se
         [t('setup.job.vision'), chat && isNpu(chat) ? t('setup.get.offNpu') : vision ? name(vision) : t('setup.get.off'), true],
         [t('setup.job.documents'), embedder ? embedder.name : t('setup.get.off'), true],
         [t('setup.get.voice'), voice || t('setup.get.off'), false],
-        [t('setup.job.images'), !canCreateImages(chat) ? t('setup.get.notAvailable') : ticked('image_creation') ? t('setup.get.on') : t('setup.get.off'), false],
+        [t('setup.job.images'), !canCreateImages(chat) ? t('setup.get.notAvailable') : selection.image ? name(selection.image) : ticked('image_creation') ? t('setup.get.on') : t('setup.get.off'), false],
     ];
     return (
         <Card accessibilityLabel={t('setup.get.title')}>

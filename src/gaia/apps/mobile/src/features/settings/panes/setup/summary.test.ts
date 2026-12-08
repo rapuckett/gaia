@@ -1,9 +1,10 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { ActiveModel, SetupPlan } from '@/api/client.types';
+import type { ActiveModel, PreflightReport, SetupPlan } from '@/api/client.types';
+import type { Translate } from '@/i18n/useT';
 
-import { chatModelName } from './summary';
+import { chatModelName, detectedLine } from './summary';
 
 const plan = {
     chat_model: { id: 'gemma' },
@@ -18,5 +19,18 @@ describe('chatModelName', () => {
         expect(chatModelName(undefined, plan)).toBe('Gemma 4 E4B');
         expect(chatModelName({ ...cloud, model: null }, plan)).toBe('Gemma 4 E4B');
         expect(chatModelName(undefined, undefined)).toBeNull();
+    });
+});
+
+describe('detectedLine', () => {
+    const t = Object.assign((key: string) => key, { locale: 'en' }) as unknown as Translate;
+
+    it('lists every GPU the PC reports, then the NPU', () => {
+        const hardware = { gpu_name: 'Radeon A', gpu_names: ['Radeon A', 'Radeon B'], npu_detected: true } as PreflightReport;
+        expect(detectedLine(t, undefined, hardware)).toBe('Radeon A · Radeon B · setup.checks.npu');
+    });
+
+    it('falls back to the single GPU name when no list comes', () => {
+        expect(detectedLine(t, undefined, { gpu_name: 'Radeon A' } as PreflightReport)).toBe('Radeon A');
     });
 });
