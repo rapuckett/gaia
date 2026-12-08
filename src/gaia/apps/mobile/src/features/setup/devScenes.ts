@@ -123,6 +123,16 @@ const PLAN_PARTIAL: SetupPlan = {
     ...PLAN, download_gb: 3.97,
     catalog: CATALOG.map((e) => (e.id === GEMMA_ID ? { ...e, partial: true, partial_gb: 2 } : e)),
 };
+// FR-PLAN-10: a model server on another PC with two GPUs; its chat model is untested for images and it already has an image model.
+const SERVER_CHAT = entry({ id: 'Qwen3.6-27B-GGUF', name: 'Qwen3.6 27B', size_gb: 16.4, full_size_gb: 16.4, downloaded: true, recommended: true, planned: true, selected: true, need_gb: 19, capacity_gb: 48, vision_label: true });
+const SERVER_IMAGES = entry({ id: 'Flux-2-Klein-4B', name: 'Flux 2 Klein 4B', roles: ['image_creation'], purpose: 'Makes pictures', size_gb: 8, downloaded: true, support: null, chat_choice: false, planned: false, selected: false, image_choice: true });
+const PLAN_REMOTE: SetupPlan = {
+    ...PLAN, lemonade: { mode: 'external', url: 'http://192.168.1.40:13305/api/v1', reachable: true, remote: true },
+    chat_model: { id: SERVER_CHAT.id, user_set: false, size_gb: 16.4, downloaded: true }, recommended_model: SERVER_CHAT.id,
+    memory_gb: 48, capacity_gb: 48, left_for_apps_gb: null, download_gb: 0.3, gpu_name: 'AMD Radeon PRO W7900',
+    catalog: [SERVER_CHAT, entry({ ...EMBED }), entry({ ...IMAGES }), SERVER_IMAGES],
+};
+
 const PLAN_DONE: SetupPlan = { ...PLAN, catalog: CATALOG.map((e) => (e.gaia_model && !e.support ? e : { ...e, downloaded: true, size_gb: 0 })) };
 
 export const GPU: GpuMemoryStatus = {
@@ -262,6 +272,7 @@ const HARDWARE: PreflightReport = {
     lemonade_running: true, tier: 'full', recommended_profile: 'gaia', recommended_model: GEMMA_ID, required_disk_gb: 30, required_memory_gb: 8,
     compatible: true, blockers: [], warnings: [],
 };
+const HARDWARE_TWO_GPUS: PreflightReport = { ...HARDWARE, npu_detected: false, gpu_name: 'AMD Radeon PRO W7900', gpu_names: ['AMD Radeon PRO W7900', 'AMD Radeon PRO W7800'], gpu_vram_gb: 48 };
 const HARDWARE_BLOCKED: PreflightReport = {
     ...HARDWARE, disk_free_gb: 4, tier: 'insufficient', compatible: false,
     blockers: ['Needs 30 GB of disk; 4 GB free.'], warnings: ['Low memory: close other apps before you start.'],
@@ -355,6 +366,8 @@ export const SETUP_SCENES: Record<string, SetupScene> = {
     'check/offer-needs-key': scene('check', { ...THEIRS, lemonadeDetect: { found: { ...THEIRS.lemonadeDetect.found, status: 'needs_key' as const }, unchecked: [] } }, { offer: { pick: 'external' } }),
     'check/offer-confirm': scene('check', THEIRS, { offer: { pick: 'external', confirming: true } }),
     'check/offer-failed': scene('check', { ...THEIRS, serverChangeError: new GaiaApiError(422, "GAIA couldn't use a Lemonade Server at that address.") }, { offer: { pick: 'external', confirming: true } }),
+    // FR-PLAN-10: the Found list on a model server elsewhere, with every GPU named.
+    'check/found-remote': scene('check', { setupPlan: PLAN_REMOTE, preflight: HARDWARE_TWO_GPUS }),
     'check/running': scene('check', { setupPlan: PLAN_COLD, setupStatus: SERVER_RUNNING }),
     'chip/failed': scene('download', { setupStatus: RUN_VERIFY_FAILED }, { chip: true }),
     'chip/moving': scene('download', { setupStatus: RUN }, { chip: true }),
@@ -406,11 +419,13 @@ export const SETUP_SCENES: Record<string, SetupScene> = {
     'models/long': scene('models', { setupPlan: PLAN_LONG }),
     'models/npu-not-ready': scene('models', { setupPlan: PLAN_NPU_NOT_READY }),
     'models/npu-unusable': scene('models', { setupPlan: PLAN_NPU_UNUSABLE }),
+    'models/remote': scene('models', { setupPlan: PLAN_REMOTE, preflight: HARDWARE_TWO_GPUS, imageSettings: { model: 'SDXL-Turbo' } as never }),
     'models/tight': scene('models', { setupPlan: PLAN_TIGHT }),
     'models/untested-no-vision': scene('models', { setupPlan: PLAN_NO_VISION }),
     'plan/default': scene('plan'),
     'plan/disk-short': scene('plan', { setupPlan: PLAN_SHORT }),
     'plan/local-only': scene('plan', { providers: providers(true) }),
+    'plan/remote': scene('plan', { setupPlan: PLAN_REMOTE, preflight: HARDWARE_TWO_GPUS }),
     'plan/tight': scene('plan', { setupPlan: PLAN_TIGHT }),
     'plan/long': scene('plan', { setupPlan: PLAN_LONG }),
     'ready/cards': scene('ready', { setupStatus: RUN_READY, setupPlan: PLAN_DONE, start: START_CARDS }),
