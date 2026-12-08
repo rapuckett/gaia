@@ -14,6 +14,9 @@ export function menuRouteNames(names: readonly string[]): string[] {
 // Expo Router renders only the screens a layout declares.
 export const ROUTES = [INITIAL_ROUTE, 'new', 'connectors', 'schedules', 'settings', LIBRARY_ROUTE, 'logs', 'notifications', 'skills', 'memory', 'usage', 'pair', 'pair/manual', 'pair/pcs', 'chat/[id]', 'dev/approve-on-pc', 'dev/ui', 'dev/ui-lists', 'dev/boot', 'dev/chat', 'dev/composer', 'dev/connect-code', 'dev/connectors', 'dev/doc-view', 'dev/documents', 'dev/drawer', 'dev/file-preview', 'dev/files', 'dev/forms', 'dev/keyboard', 'dev/logs', 'dev/markdown', 'dev/memory-gallery', 'dev/messages', 'dev/pairing', 'dev/model-server', 'dev/notifications', 'dev/permission', 'dev/push', 'dev/resource-strip', 'dev/schedules', 'dev/settings', 'dev/setup', 'dev/usage', 'dev/voice', 'dev/voice-dictation', 'dev/voice-mic'];
 
+/** The drawer routes whose content lives on the PC: with no PC connected each shows the pair prompt instead. */
+export const PC_ROUTES: readonly string[] = ['connectors', 'schedules', LIBRARY_ROUTE, 'logs', 'skills', 'memory', 'usage', 'chat/[id]'];
+
 /** The menu entry a path lights up: the browser and the preview belong to Documents. */
 export function activeMenuRoute(pathname: string): string | null {
     const first = pathname.split('/')[1] || null;

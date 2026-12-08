@@ -56,6 +56,7 @@ export function PairingFlow({ initialStep = 'welcome', initialText, onPaired, on
     const removedFrom = useConnectionStore((s) => s.removedFrom);
     const forgottenPc = useConnectionStore((s) => s.forgottenPc);
     const noPcInUse = useConnectionStore((s) => s.connection === null);
+    const browseWithoutPc = useConnectionStore((s) => s.browseWithoutPc);
     const [view, setView] = useState<View>(forgottenPc ? 'how' : initialStep);
     const [text, setText] = useState(initialText ?? '');
     const [error, setError] = useState<{ text: string; detail?: string } | null>(() => {
@@ -358,6 +359,7 @@ export function PairingFlow({ initialStep = 'welcome', initialText, onPaired, on
             <Page icon={Smartphone} title={t('mobileApp.pairing.welcome.title')} body={t('mobileApp.pairing.welcome.body')}>
                 {removedFrom ? <Notice tone="warning" message={t('mobileApp.pairing.removed', { pc: removedFrom })} testID="pairing-removed" /> : null}
                 <Button variant="primary" label={t('mobileApp.pairing.welcome.start')} onPress={() => setView('how')} full testID="pairing-start" />
+                <Button variant="secondary" label={t('mobileApp.pairing.welcome.later')} onPress={browseWithoutPc} full testID="pairing-later" />
                 {noPcInUse ? <SavedPcs hide={forgottenPc?.id ?? null} /> : null}
             </Page>
         );
