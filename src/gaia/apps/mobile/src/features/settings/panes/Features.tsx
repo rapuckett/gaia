@@ -127,8 +127,8 @@ export default function Features() {
     const modeName = ref(view.auto ? 'features.mode.auto.name' : `features.mode.${view.mode}.name`);
     const agentName = ref(view.harness === 'gaiacpp' ? 'setup.agent.gaiacpp' : 'setup.agent.gaiapy');
     const noTextBuild = !view.image_reading_available;
-    // On Full-featured, Memory keeps the search model loaded while it is on.
-    const docsOffFrees = view.harness === 'gaiacpp' || !view.parts.memory;
+    // On Full-featured, Memory keeps the search model loaded while it is on; Fast and light searches by words and needs none.
+    const docsOffFrees = view.harness !== 'gaiacpp' && !view.parts.memory;
 
     const modeLine = (mode: HarnessModeId) => {
         const lines: string[] = [];
@@ -143,7 +143,7 @@ export default function Features() {
 
     const partNote = (part: HarnessPartId): string => {
         const applies = view.applies_to[part]?.includes(view.harness) ?? false;
-        const lines = [part === 'image_reading' && noTextBuild ? t('features.part.image_reading.whatNoTextBuild') : t(`features.part.${part}.what`)];
+        const lines = [part === 'image_reading' && noTextBuild ? t('features.part.image_reading.whatNoTextBuild') : part === 'document_search' && view.harness === 'gaiacpp' ? t('features.part.document_search.whatWords') : t(`features.part.${part}.what`)];
         if (applies && part === 'memory' && view.harness === 'gaiapy') {
             lines.push(`${t.compose((say) => say('features.part.searchModel', { other: say('features.part.document_search.name') }))} ${savedGb(view.embedder_mb)}`);
         }
