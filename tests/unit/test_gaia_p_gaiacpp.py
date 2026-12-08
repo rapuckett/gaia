@@ -68,6 +68,11 @@ def started(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _gaia_logging(restore_gaia_logging):
+    """cli.main() installs GAIA's log handlers; each test takes them off again."""
+
+
+@pytest.fixture(autouse=True)
 def server(monkeypatch):
     """GAIA's model-server start-up, as `gaia -p` asks for it before gaiacpp runs."""
     reached = MagicMock(return_value="http://127.0.0.1:1/api/v1")

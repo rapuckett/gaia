@@ -84,7 +84,9 @@ class TestStartServerRefusesBeforeBinding:
             mcp_bridge.start_server(host="0.0.0.0", port=1, auth_token="t" * 40)
         assert built == []
 
-    def test_console_script_exits_with_a_clear_error(self, monkeypatch, capsys):
+    def test_console_script_exits_with_a_clear_error(
+        self, monkeypatch, capsys, restore_gaia_logging
+    ):
         from gaia.mcp import mcp_bridge
 
         monkeypatch.delenv(mcp_bridge.AUTH_TOKEN_ENV_VAR, raising=False)
