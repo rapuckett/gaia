@@ -46,3 +46,18 @@ describe('fit unknown in Settings', () => {
         expect(screen.getByText(/couldn’t read this PC’s memory/)).toBeInTheDocument();
     });
 });
+
+describe('where a downloaded model lives', () => {
+    it('says "On your model server", not "On this PC", when the server is another PC', () => {
+        const p = plan([{ ...GEMMA, downloaded: true, size_gb: 0 }]);
+        const remote = { ...p, lemonade: { ...p.lemonade, remote: true } };
+        render(
+            <>
+                <h2 id="h">Models</h2>
+                <ModelChecklist plan={remote} selection={initialSelection(remote)} onToggle={vi.fn()} onDefaultChat={vi.fn()} labelledBy="h" place="settings" />
+            </>,
+        );
+        expect(screen.getAllByText('On your model server').length).toBeGreaterThan(0);
+        expect(screen.queryByText('On this PC')).not.toBeInTheDocument();
+    });
+});
