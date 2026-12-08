@@ -350,13 +350,17 @@ def test_undo_limits_from_a_device_are_audited_listed_and_hide_the_folder(
 def test_spending_and_chat_mode_changes_from_a_device_are_listed(paired):
     app, _, clients, phone, _ = paired
     session_id = app.state.db.create_session(title="Phone chat")["id"]
-    for client in (clients["pc"], clients["phone"]):
-        for limit in (5.0, None):
+    for name in ("pc", "phone"):
+        client = clients[name]
+        # A paired phone may only lower the limit; raising it is the PC's call.
+        allowed = 200 if name == "pc" else 403
+        for limit, status in ((5.0, 200), (None, allowed)):
             resp = client.put(
                 "/api/spending/limit", json={"limit_usd": limit}, headers=UI
             )
-            assert resp.status_code == 200, resp.text
-        assert client.post("/api/spending/allow-month", headers=UI).status_code == 200
+            assert resp.status_code == status, resp.text
+        resp = client.post("/api/spending/allow-month", headers=UI)
+        assert resp.status_code == allowed, resp.text
         for mode in ("full_access", "ask"):
             resp = client.put(
                 f"/api/chat/permissions/{session_id}", json={"mode": mode}, headers=UI
@@ -365,8 +369,6 @@ def test_spending_and_chat_mode_changes_from_a_device_are_listed(paired):
     assert _kinds(clients, phone) == [
         ("chatPermissionsAsk", {}),
         ("chatPermissionsFull", {}),
-        ("spendingAllowedMonth", {}),
-        ("spendingLimitCleared", {}),
         ("spendingLimitSet", {"limit": 5.0}),
     ]
 

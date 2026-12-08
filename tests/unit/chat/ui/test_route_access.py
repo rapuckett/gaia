@@ -78,6 +78,7 @@ PC_ONLY = {
     "POST /api/memory/admin/clear",
     "POST /api/memory/admin/seed",
     "POST /api/providers",
+    "POST /api/spending/allow-month",
     "POST /api/system/window-visibility",
     "POST /api/tunnel/start",
     "POST /api/tunnel/stop",
@@ -299,6 +300,7 @@ REMOTE = {
     "GET /api/sessions/{session_id}/messages",
     "GET /api/sessions/{session_id}/outputs",
     "GET /api/settings",
+    "GET /api/settings/chat-retention",
     "GET /api/settings/undo",
     "GET /api/setup/check",
     "GET /api/setup/needs/{job}",
@@ -373,7 +375,6 @@ REMOTE = {
     "POST /api/sessions/{session_id}/read",
     "POST /api/skills/link/preview",
     "POST /api/speech",
-    "POST /api/spending/allow-month",
     "POST /api/system/download-progress/dismiss",
     "POST /api/system/load-model",
     "POST /api/system/unload-model",
@@ -389,6 +390,7 @@ REMOTE = {
     "PUT /api/sessions/{session_id}/environment/internet",
     "PUT /api/sessions/{session_id}/pin",
     "PUT /api/settings",
+    "PUT /api/settings/chat-retention",
     "PUT /api/settings/undo",
     "PUT /api/skills/{name}/preferences",
     "PUT /api/speech/settings",
@@ -1898,7 +1900,7 @@ def test_a_connector_check_from_a_device_keeps_server_output_on_the_pc(
 
 
 def test_spending_changes_from_a_phone_are_audited(setup):
-    """Raising cloud spend from a paired device names that device in the audit log."""
+    """A paired device's spending change names it in the audit log; it can't raise spend."""
     import logging
 
     from gaia.security import audit_logger
@@ -1920,13 +1922,17 @@ def test_spending_changes_from_a_phone_are_audited(setup):
             "/api/spending/limit", json={"limit_usd": 25.0}, headers=ui
         )
         assert resp.status_code == 200, resp.text
+        resp = clients["device"].put(
+            "/api/spending/limit", json={"limit_usd": None}, headers=ui
+        )
+        assert resp.status_code == 403, resp.text
         resp = clients["device"].post("/api/spending/allow-month", headers=ui)
-        assert resp.status_code == 200, resp.text
+        assert resp.status_code == 403, resp.text
     finally:
         audit_logger.removeHandler(handler)
         audit_logger.setLevel(level)
     by = f"by {security.DEVICE_PRINCIPAL_PREFIX}{device.device_id}"
-    assert len(lines) == 2 and all(by in line for line in lines), lines
+    assert len(lines) == 1 and all(by in line for line in lines), lines
 
 
 class _Scheduler:

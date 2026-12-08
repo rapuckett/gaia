@@ -21,7 +21,7 @@ describeNative('CloudSpending', () => {
         const client = createFakeClient({
             spending: {
                 month: '2026-11', total_usd: 1.5, turns: 3, unpriced_turns: 0, unreported_turns: 0,
-                limit_usd: null, state: 'no_limit', by_model: [], price_source: '',
+                limit_usd: null, state: 'no_limit', by_model: [], price_source: '', may_raise: false,
             },
         });
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

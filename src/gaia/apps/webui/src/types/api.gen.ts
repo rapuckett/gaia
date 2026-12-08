@@ -47,6 +47,7 @@ export interface ApiSchemas {
   ChatModelRequest: ChatModelRequest;
   ChatRequest: ChatRequest;
   ChatResponse: ChatResponse;
+  ChatRetentionSettings: ChatRetentionSettings;
   ChatSpendChat: ChatSpendChat;
   ChatSpendItem: ChatSpendItem;
   ChatSpendReport: ChatSpendReport;
@@ -977,6 +978,12 @@ export interface SourceInfo {
   filename: string;
   page?: number | null;
   score: number;
+}
+/**
+ * ``days``: 0 keeps everything; otherwise chats older than this are deleted.
+ */
+export interface ChatRetentionSettings {
+  days: number;
 }
 /**
  * This chat's cloud answers.
@@ -3250,6 +3257,7 @@ export interface PreflightReport {
   detected_platform?: string | null;
   disk_free_gb?: number | null;
   gpu_name?: string | null;
+  gpu_names?: string[];
   gpu_vram_gb?: number | null;
   lemonade_error?: string | null;
   lemonade_running?: boolean;
@@ -4532,6 +4540,7 @@ export interface SpendingModelRow {
 export interface SpendingReport {
   by_model: SpendingModelRow[];
   limit_usd: number | null;
+  may_raise: boolean;
   month: string;
   price_source: string;
   state: "no_limit" | "allowed_over" | "reached" | "near" | "ok";
@@ -4588,6 +4597,7 @@ export interface SystemStatus {
   embedding_model_loaded?: boolean;
   expected_model_loaded?: boolean;
   gpu_name?: string | null;
+  gpu_names?: string[];
   gpu_vram_gb?: number | null;
   init_state?: string;
   init_tasks?: InitTaskInfo[];

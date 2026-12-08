@@ -144,7 +144,7 @@ const providers = (fireworksConfigured: boolean): NonNullable<FakeClientData['pr
 const local = (models: ProviderModel[]): FakeClientData => ({ providerModels: { local: { provider: 'local', models } } });
 const cloud = (models: ProviderModel[]): FakeClientData => ({ providers: providers(true), providerModels: { fireworks: { provider: 'fireworks', models } } });
 const spent = (extra: Partial<SpendingReport>): SpendingReport => ({
-    month: '2026-11', total_usd: 4.2, turns: 31, unpriced_turns: 0, unreported_turns: 0, limit_usd: null, state: 'no_limit', by_model: [], price_source: '', ...extra,
+    month: '2026-11', total_usd: 4.2, turns: 31, unpriced_turns: 0, unreported_turns: 0, limit_usd: null, state: 'no_limit', by_model: [], price_source: '', may_raise: false, ...extra,
 });
 const HF_URL = 'https://huggingface.co/amd/Demo-Chat-GGUF';
 const HF_REPORT: CustomModelReport = {

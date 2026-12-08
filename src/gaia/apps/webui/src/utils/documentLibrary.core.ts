@@ -29,6 +29,7 @@ const FAILURE_HINT_KEYS: Record<string, MessageKey> = {
     empty: 'docs.failureHint.empty',
     empty_file: 'docs.failureHint.emptyFile',
     unsupported_workbook: 'docs.failureHint.unsupportedWorkbook',
+    workbook_too_large: 'docs.failureHint.workbookTooLarge',
 };
 
 /** What to do about a failure retrying can't fix until the file changes (the backend's error kind); undefined for any other. */
@@ -196,6 +197,7 @@ const FOLDER_FAILURE_REASONS: Record<string, MessageKey> = {
     empty: 'docs.folder.reason.empty',
     empty_file: 'docs.folder.reason.emptyFile',
     unsupported_workbook: 'docs.folder.reason.unsupportedWorkbook',
+    workbook_too_large: 'docs.folder.reason.workbookTooLarge',
     model_server_down: 'docs.folder.reason.serverDown',
     model_server_busy: 'docs.folder.reason.serverBusy',
 };

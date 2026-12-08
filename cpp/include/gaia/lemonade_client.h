@@ -231,6 +231,7 @@ public:
     ///                     one read (default: LEMONADE_REQUEST_TIMEOUT). A reply still
     ///                     arriving after that is given up on.
     /// @throws std::runtime_error on HTTP or connection error, or a reply over maxReplyBytes()
+    /// @throws CloudDisabledError while Local only is on and the model may run in the cloud
     std::string chatCompletions(const json& requestBody,
                                 int timeoutSec = LEMONADE_REQUEST_TIMEOUT);
 
@@ -283,8 +284,9 @@ public:
     bool debug() const { return debug_; }
     void setDebug(bool d) { debug_ = d; http_.setDebug(d); }
 
-    /// Sends `Authorization: Bearer <key>` on every request; empty removes it.
-    void setApiKey(const std::string& key);
+    /// Sends `Authorization: Bearer <key>` on every request, or `<header>: <key>`
+    /// when @p header names one; an empty key removes it.
+    void setApiKey(const std::string& key, const std::string& header = "");
     bool hasApiKey() const { return hasApiKey_; }
 
     /// Called with each piece of reasoning a streamed reply carries; empty stops that.
@@ -309,6 +311,9 @@ public:
     }
 
 private:
+    /// Throws CloudDisabledError when Local only is on and the chat could reach a cloud model.
+    void refuseCloudUnderLocalOnly(const json& requestBody);
+
     /// Normalize URL: strip trailing slashes, preserve /v1 or /api/v1, append /api/v1 otherwise.
     static std::string normalizeUrl(const std::string& url);
 
@@ -334,6 +339,7 @@ private:
     std::string recipeModel_;
     bool debug_ = false;
     bool hasApiKey_ = false;
+    std::string apiKeyHeaderName_;  // the header setApiKey last set, removed on the next call
     size_t maxReplyBytes_ = LEMONADE_MAX_REPLY_BYTES;
     std::function<bool()> abortCheck_;
     StreamCallback reasoningCallback_;
