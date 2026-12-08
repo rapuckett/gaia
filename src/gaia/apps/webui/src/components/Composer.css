@@ -168,6 +168,8 @@
 .composer-row-right {
     flex: 1;
     justify-content: flex-end;
+    /* Never narrower than the chips it keeps, or the run mode chip spills over the chips beside it. */
+    min-width: auto;
 }
 
 .composer-row .composer-chip-wrap {
@@ -439,6 +441,11 @@
 @container composer-row (max-width: 400px) {
     .composer-chip-permission > .lucide-chevron-down,
     .composer-chip-memory > .lucide-chevron-down { display: none; }
+}
+
+/* In a crowded row it is the chip that gives way, so the chips beside it keep their whole labels. */
+.composer-row-left > .composer-chip-wrap:has(> .composer-chip-memory) {
+    flex-shrink: 100;
 }
 
 /* Beside the Research chip it gives up that chip's width, so the model name keeps its room. */
