@@ -48,6 +48,8 @@ describe('changeText', () => {
         ['agentProgramSwitched', { program: 'gaiacpp' }, 'Switched the agent program to gaiacpp'],
         ['skillRemoved', { name: 'notes' }, 'Removed the skill notes'],
         ['usageCleared', {}, 'Cleared the usage history'],
+        ['chatRetentionChanged', { days: 30, previous_days: 0 }, 'Set GAIA to delete chats older than 30 days'],
+        ['chatRetentionChanged', { days: 0, previous_days: 30 }, 'Turned off deleting old chats'],
         ['featuresChanged', {}, 'Changed which features run'],
         ['goalRetried', {}, 'Retried a goal'],
         ['runModeEdited', {}, 'Changed the run mode settings'],

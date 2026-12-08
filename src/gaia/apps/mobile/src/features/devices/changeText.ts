@@ -149,6 +149,9 @@ export function changeText(change: DeviceChange, t: Translate): { title: string;
             }
             return { title: t(key, { model: val('model') }) };
         }
+        case 'chatRetentionChanged':
+            if (typeof p.days !== 'number') return missing('days');
+            return { title: p.days > 0 ? t(`${P}chatRetentionOn`, { days: val('days') }) : t(`${P}chatRetentionOff`) };
         case 'deviceRemoved':
             return present(p.device) ? { title: t(`${P}deviceRemoved`, { device: val('device') }) } : { title: t(`${P}deviceRemovedUnnamed`) };
     }

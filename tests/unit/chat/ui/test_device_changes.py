@@ -279,6 +279,31 @@ def test_memory_wipe_is_gated_audited_and_listed(paired, monkeypatch):
     assert _kinds(clients, phone) == [("memoryWiped", {})]
 
 
+def test_chat_retention_is_gated_and_listed(paired):
+    app, _, clients, phone, _ = paired
+    db = app.state.db
+    old = db.create_session(title="Old chat")["id"]
+    db._conn.execute(
+        "UPDATE sessions SET updated_at = datetime('now', '-60 days') WHERE id = ?",
+        (old,),
+    )
+    db._conn.commit()
+    route = "/api/settings/chat-retention"
+
+    assert clients["tunnel"].put(route, json={"days": 1}, headers=UI).status_code == 403
+    assert db.get_session(old) is not None
+    assert clients["tunnel"].get(route).json() == {"days": 0}
+
+    resp = clients["phone"].put(route, json={"days": 30}, headers=UI)
+    assert resp.json() == {"days": 30, "deleted": 1}
+    assert db.get_session(old) is None
+    resp = clients["pc"].put(route, json={"days": 0}, headers=UI)
+    assert resp.json() == {"days": 0, "deleted": 0}
+    assert _kinds(clients, phone) == [
+        ("chatRetentionChanged", {"days": 30, "previous_days": 0})
+    ]
+
+
 def test_connector_removal_is_gated_audited_and_listed(paired, monkeypatch):
     from unittest.mock import AsyncMock
 

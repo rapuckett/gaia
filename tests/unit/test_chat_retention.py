@@ -170,7 +170,7 @@ def test_expiry_reads_both_timestamp_formats():
 
 @pytest.fixture
 def client(home):
-    return TestClient(create_app(db_path=":memory:"))
+    return TestClient(create_app(db_path=":memory:"), client=("127.0.0.1", 50000))
 
 
 def test_settings_round_trip_deletes_old_chats_and_transcripts(client, home, tmp_path):
