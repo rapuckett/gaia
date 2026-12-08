@@ -123,6 +123,23 @@ describeNative('looking around before pairing', () => {
         expect(mockPush).toHaveBeenCalledWith('/pair');
     });
 
+    it("the full pair prompt is titled with the screen's menu name, and a chat has no title", async () => {
+        const view = (routeName: string) => (
+            <NeedsPcRoute routeName={routeName}>
+                <Text>chats</Text>
+            </NeedsPcRoute>
+        );
+        await render(view('(library)'), { wrapper: wrap });
+        expect(screen.getByText(t('sidebar.documents'))).toBeTruthy();
+        await screen.unmount();
+        await render(view('logs'), { wrapper: wrap });
+        expect(screen.getByText(t('logs.title'))).toBeTruthy();
+        await screen.unmount();
+        await render(view('chat/[id]'), { wrapper: wrap });
+        expect(screen.queryByText(t('sidebar.documents'))).toBeNull();
+        expect(screen.getByText(t('mobileApp.noPc.needs'))).toBeTruthy();
+    });
+
     it('the message box keeps the text and asks to pair instead of sending', async () => {
         const onSend = jest.fn();
         await render(<Composer onSend={onSend} pairFirst />, { wrapper: wrap });

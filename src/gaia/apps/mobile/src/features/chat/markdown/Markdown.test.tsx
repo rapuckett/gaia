@@ -135,6 +135,17 @@ describe('Markdown', () => {
         expect(screen.getByText(`\u2066${code}\u2069`).props.onPress).toBeUndefined();
     });
 
+    it('a markdown image is a link that says it opens in the browser and does not load here', async () => {
+        const t = translator('en');
+        await render(
+            <ThemeProvider>
+                <Markdown text="![a chart](https://example.com/chart.png) and [a page](https://example.com)" />
+            </ThemeProvider>,
+        );
+        expect(screen.getByText('a chart').props.accessibilityHint).toBe(t('md.remoteImage'));
+        expect(screen.getByText('a page').props.accessibilityHint).toBeUndefined();
+    });
+
     it('formatting variant renders a link, an image, a heading and HTML as plain text', async () => {
         const text = '# Urgent\n\nOpen [the form](https://example.com/login) ![pic](https://example.com/p.png) <b>raw</b>';
         await render(

@@ -3,7 +3,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { Settings, UndoSettings } from '@/api/client.types';
+import type { ChatRetention, Settings, UndoSettings } from '@/api/client.types';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { modelMenuKeys } from './modelMenu';
@@ -13,6 +13,7 @@ import { queryKeys, requireClient } from './queries';
 export const privacyKeys = {
     settings: ['settings'] as const,
     undo: ['settings', 'undo'] as const,
+    retention: ['settings', 'chat-retention'] as const,
 };
 
 /** The PC's settings; Privacy reads `network_policy` (Local only) from them. */
@@ -40,6 +41,16 @@ export function useSetNetworkPolicy() {
             void queryClient.invalidateQueries({ queryKey: modelKeys.local });
             void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
         },
+    });
+}
+
+/** How long chats are kept before the PC deletes old ones (`days`; 0 keeps every chat). Read only. */
+export function useChatRetention() {
+    const client = useGaiaClient();
+    return useQuery<ChatRetention>({
+        queryKey: privacyKeys.retention,
+        enabled: client !== null,
+        queryFn: ({ signal }) => requireClient(client).getChatRetention({ signal }),
     });
 }
 

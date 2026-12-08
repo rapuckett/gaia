@@ -128,6 +128,7 @@ import type {
     TurnChanges,
     UndoResult,
     UndoSettings,
+    ChatRetention,
     UserInputRequest,
     HarnessView,
     RunModesView,
@@ -410,6 +411,8 @@ export interface FakeClientData {
     logSources?: LogSourcesResponse | Error;
     /** What readLog answers, by source: a read, an Error to throw, or a function of the read's `after`, `before`, `limit` and `file`. */
     logReads?: Record<string, LogReadResponse | Error | ((params: { file?: string | null; after?: string | null; before?: string | null; limit?: number }) => LogReadResponse)>;
+    /** What getChatRetention answers. */
+    chatRetention?: ChatRetention;
     /** What getUndoSettings answers; updateUndoSettings changes it. */
     undoSettings?: UndoSettings;
     /** What listAutomations answers; an Error is thrown. Pause, resume and remove change it. */
@@ -1747,6 +1750,10 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             if (!read) throw new GaiaApiError(404, `This fake client was given no log "${source}".`);
             if (read instanceof Error) throw read;
             return typeof read === 'function' ? read(params) : read;
+        },
+        async getChatRetention() {
+            if (!data.chatRetention) throw new GaiaApiError(503, 'This fake client was given no chat retention.');
+            return data.chatRetention;
         },
         async getUndoSettings() {
             if (!data.undoSettings) throw new GaiaApiError(503, 'This fake client was given no undo settings.');

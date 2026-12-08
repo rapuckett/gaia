@@ -71,5 +71,5 @@ export function AppNavigator() {
 }
 
 function needsPcLayout({ children, route }: { children: ReactNode; route: { name: string } }) {
-    return PC_ROUTES.includes(route.name) ? <NeedsPcRoute>{children}</NeedsPcRoute> : <>{children}</>;
+    return PC_ROUTES.includes(route.name) ? <NeedsPcRoute routeName={route.name}>{children}</NeedsPcRoute> : <>{children}</>;
 }
