@@ -16,7 +16,8 @@ import { readBrowsingWithoutPc, useConnectionStore } from '@/state/connection';
 import { UIProvider } from '@/ui';
 
 import { createFakePairingService } from './fakePairingService';
-import { NeedsPcRoute, NoPcNotice } from './NeedsPc';
+import { NoPcNotice } from './NeedsPc';
+import { NeedsPcRoute } from './NeedsPcRoute';
 import { PairingGate } from './PairingGate';
 import { setPairingService } from './registry';
 

@@ -9,7 +9,7 @@ import { Platform, useWindowDimensions } from 'react-native';
 import { devGalleryEnabled } from '@/features/dev/devGallery';
 import { useDirection, useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
-import { NeedsPcRoute } from '@/features/pairing/NeedsPc';
+import { NeedsPcRoute } from '@/features/pairing/NeedsPcRoute';
 import { useLargeText } from '@/ui/theme/a11y';
 
 import { AppDrawer } from './AppDrawer';

@@ -1,14 +1,11 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { ReactNode } from 'react';
-
 import { useGaiaClient } from '@/data/GaiaClientProvider';
-import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { openPairing } from '@/features/voice/pairRoute';
 import { useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
-import { Button, EmptyState, Notice, Screen, Stack, Text } from '@/ui';
+import { Button, EmptyState, Notice, Stack, Text } from '@/ui';
 import { Monitor } from '@/ui/icons';
 
 /** True while no PC is connected: everything read from or sent to the PC waits for pairing. */
@@ -37,20 +34,6 @@ export function NeedsPc({ message }: { message?: string }) {
             action={{ label: t('mobileApp.noPc.pair'), onPress: pair }}
         />
     );
-}
-
-/** A whole screen in place of one that needs the PC, with the menu button so the person can go elsewhere. */
-export function NeedsPcScreen() {
-    return (
-        <Screen width="flow" header={<ScreenHeader />}>
-            <NeedsPc />
-        </Screen>
-    );
-}
-
-/** Renders the screen, or `NeedsPcScreen` while no PC is connected; the drawer wraps every PC-only route in it. */
-export function NeedsPcRoute({ children }: { children: ReactNode }) {
-    return usePcMissing() ? <NeedsPcScreen /> : <>{children}</>;
 }
 
 /** The one-line form, for a list inside the drawer. */
