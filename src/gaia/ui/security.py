@@ -315,6 +315,11 @@ def is_local_pc(request: Request) -> bool:
     return principal(request) == PRINCIPAL_PC
 
 
+def from_local_pc(request: Request) -> bool:
+    """Upstream's name for ``is_local_pc``."""
+    return is_local_pc(request)
+
+
 def allowed_device(request: Request) -> Optional[DevicePrincipal]:
     """The allowed paired device a listener request came from, if any."""
     device = (

@@ -3,6 +3,8 @@
 
 /** Turning a reply's markdown into text a voice can read, in pieces. */
 
+import { stripInlineLinks } from './inlineLinks';
+
 /** Longest text one `/speech` request takes; mirrors MAX_SPEECH_CHARS in routers/speech.py. */
 export const MAX_SPEECH_CHARS = 1000;
 
@@ -17,10 +19,8 @@ export const PIECE_CHARS = 600;
  * their text; list, heading and emphasis marks are dropped.
  */
 export function speakableText(markdown: string): string {
-    return markdown
-        .replace(/```[\s\S]*?(```|$)/g, '\n')
-        .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    const noCode = markdown.replace(/```[\s\S]*?(```|$)/g, '\n');
+    return stripInlineLinks(noCode, { image: 'drop', link: 'label', allowEmptyLink: false })
         .replace(/<\/?[a-z][^>]*>/gi, '')
         .replace(/https?:\/\/\S+/g, '')
         .replace(/`([^`]*)`/g, '$1')

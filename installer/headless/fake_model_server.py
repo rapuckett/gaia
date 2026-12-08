@@ -17,11 +17,14 @@ runs. That needs hardware and is the job of the eval and hardware lanes.
     # then LEMONADE_BASE_URL=http://127.0.0.1:<port>/api/v1
 
 Every request is appended to --log, so a turn that fails shows which endpoint
-the client wanted and what it was told.
+the client wanted and what it was told. A chat request's line also carries the
+start of its first message (``opening``), so a test can tell what asked.
 
 With --api-key it is a server that has a key, as GAIA's own Lemonade does: a
 request without ``Authorization: Bearer <key>`` gets 401, and each log line
 says whether the key was ``ok``, ``missing`` or ``wrong`` (never the key).
+With --api-key-header NAME as well it plays an API gateway that checks
+``NAME: <key>`` instead, and refuses a request that also sends Authorization.
 
 With --script FILE the chat endpoint plays a model that calls tools. The file
 is JSON, read on every request so a test can rewrite it between turns: a list
@@ -50,7 +53,11 @@ labelled vision accepts an image. Environment:
     FAKE_LEMONADE_PULL_FAIL        disk_full | network | lemonade: pulls stop partway
     FAKE_LEMONADE_PULL_FAIL_TIMES  how many pulls fail before they work (default 1)
     FAKE_LEMONADE_LOAD_SECONDS     how long each /load takes (default 0)
-    FAKE_LEMONADE_GPU              discrete (default) | igpu, what /system-info reports
+    FAKE_LEMONADE_LOAD_FAIL        comma-separated model ids whose /load fails
+    FAKE_LEMONADE_GPU              discrete (default) | igpu | igpu+dgpu, what
+                                   /system-info reports; with two GPUs a load naming
+                                   Vulkan0 fails, as llama-server can on such a PC
+    FAKE_LEMONADE_LLAMACPP_BACKEND llama.cpp's default backend (default cpu)
     FAKE_LEMONADE_DISK_FREE_GB     free space in the model store (default 500)
     FAKE_LEMONADE_MAX_LLM          chat models kept loaded; a load past it unloads
                                    the oldest, as Lemonade's one chat slot does
@@ -148,11 +155,26 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         "recipe": "kokoro",
         "checkpoint": "mikkoph/kokoro-onnx",
     },
+    # Lemonade's Loom engine, which GAIA hasn't tested: setup must not offer it.
+    "Qwen4-35B-A3B-Loom": {
+        "size": 4.0,
+        "labels": ["chat", "vision", "tool-calling"],
+        "recipe": "loom",
+        "checkpoint": "loom-fun/Qwen-Qwen4-35B-A3B-loom:chat",
+    },
     "SDXL-Turbo": {
         "size": 6.46,
         "labels": ["image"],
         "recipe": "sd-cpp",
         "checkpoint": "stabilityai/sdxl-turbo:sd_xl_turbo_1.0_fp16.safetensors",
+    },
+    # An image model on a user's own server, from Lemonade's TheNoise engine.
+    "TheNoise-Flux-Schnell": {
+        "size": 8.0,
+        "labels": ["image"],
+        "recipe": "thenoise",
+        "checkpoint": "thenoise/flux-schnell",
+        "image_defaults": {"width": 1024, "height": 1024, "steps": 4},
     },
 }
 
@@ -167,6 +189,7 @@ _installed_backends: Dict[str, bool] = {}
 _pull_failures_left = 0
 #: --api-key: the bearer token every request must carry; empty means none.
 _api_key = ""
+_api_key_header = ""
 _script_path: Optional[Path] = None
 
 
@@ -210,11 +233,20 @@ def _model_entry(model_id: str) -> Dict[str, Any]:
         ),
         "size": known.get("size", 0.1),
     }
+    if "image_defaults" in known:
+        entry["image_defaults"] = known["image_defaults"]
     if _catalog:
         with _lock:
             ctx = _loaded.get(_listed_id(model_id))
         entry["recipe_options"] = {"ctx_size": ctx} if ctx else {}
     return entry
+
+
+def _load_fails(model_id: Optional[str]) -> bool:
+    """Whether FAKE_LEMONADE_LOAD_FAIL names *model_id*."""
+    failing = os.environ.get("FAKE_LEMONADE_LOAD_FAIL") or ""
+    names = {m.strip() for m in failing.split(",") if m.strip()}
+    return _listed_id(model_id) in names
 
 
 def _is_downloaded(model_id: Optional[str]) -> bool:
@@ -263,7 +295,25 @@ def _has_image(body: Dict[str, Any]) -> bool:
     return False
 
 
+_IGPU = {
+    "available": True,
+    "family": "gfx1151",
+    "integrated": True,
+    "name": "Fake Radeon 8060S Graphics",
+    "vram_gb": 8.0,
+}
+_DGPU = {
+    "available": True,
+    "family": "gfx1201",
+    "integrated": False,
+    "name": "Fake Radeon AI PRO R9700",
+    "vram_gb": 32.0,
+}
+
+
 def _gpu_devices() -> Dict[str, Any]:
+    if os.environ.get("FAKE_LEMONADE_GPU") == "igpu+dgpu":
+        return {"amd_gpu": [_IGPU, _DGPU]}
     if os.environ.get("FAKE_LEMONADE_GPU") == "igpu":
         return {
             "amd_gpu": [
@@ -315,7 +365,9 @@ def _system_info() -> Dict[str, Any]:
             "used_bytes": free,
         },
         "recipes": {
-            "llamacpp": recipe("llamacpp", "cpu"),
+            "llamacpp": recipe(
+                "llamacpp", os.environ.get("FAKE_LEMONADE_LLAMACPP_BACKEND") or "cpu"
+            ),
             "whispercpp": recipe("whispercpp", "cpu"),
             "kokoro": recipe("kokoro", "cpu"),
             "sd-cpp": recipe("sd-cpp", "cpu"),
@@ -445,6 +497,12 @@ def _text(content: Any) -> str:
             str(part.get("text", "")) for part in content if isinstance(part, dict)
         )
     return "" if content is None else str(content)
+
+
+def _opening(body: Dict[str, Any]) -> str:
+    """The first 80 characters of a chat request's first message."""
+    first = (body.get("messages") or [None])[0]
+    return _text(first.get("content") if isinstance(first, dict) else None)[:80]
 
 
 def _scripted(body: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -590,11 +648,27 @@ class Handler(BaseHTTPRequestHandler):
                 "status": status,
                 "body_keys": sorted(body) if body else [],
                 "model": (body or {}).get("model") or (body or {}).get("model_name"),
+                **(
+                    {"opening": _opening(body)} if body and body.get("messages") else {}
+                ),
                 **({"auth": self._auth()} if _api_key else {}),
+                **(
+                    {"llamacpp_args": body["llamacpp_args"]}
+                    if body and body.get("llamacpp_args")
+                    else {}
+                ),
             }
         )
 
     def _auth(self) -> str:
+        if _api_key_header:
+            # A gateway that checks a named header takes the bare key and no Authorization.
+            sent = (self.headers.get(_api_key_header) or "").strip()
+            if not sent:
+                return "missing"
+            if self.headers.get("Authorization"):
+                return "wrong"
+            return "ok" if sent == _api_key else "wrong"
         sent = (self.headers.get("Authorization") or "").strip()
         if not sent:
             return "missing"
@@ -679,6 +753,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/load":
             time.sleep(_env_float("FAKE_LEMONADE_LOAD_SECONDS", 0))
+        if (
+            path == "/load"
+            and os.environ.get("FAKE_LEMONADE_GPU") == "igpu+dgpu"
+            and "token_embd=Vulkan0" in str(body.get("llamacpp_args") or "")
+        ):
+            self._refuse(500, f"llama-server failed to start for {model}", body)
+            return
+        if path in ("/load", "/chat/completions") and _load_fails(model):
+            # A chat request loads its model first, as Lemonade's does.
+            self._refuse(500, f"llama-server failed to start for {model}", body)
+            return
         if path in ("/load", "/pull"):
             _remember(_catalog_id(model), body.get("ctx_size"))
             self._json(200, {"status": "success", "message": f"{path[1:]}ed {model}"})
@@ -968,6 +1053,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main(argv: Optional[List[str]] = None) -> int:
     global _log_path, _lemonade_version, _pull_failures_left, _api_key, _script_path
+    global _api_key_header
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -992,10 +1078,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--api-key", default="", help="refuse requests without this bearer token"
     )
     ap.add_argument(
+        "--api-key-header",
+        default="",
+        help="check --api-key in this header (e.g. api-key) instead of a bearer token",
+    )
+    ap.add_argument(
         "--script", help="JSON rules for chat replies that call tools; see above"
     )
     args = ap.parse_args(argv)
     _api_key = args.api_key
+    _api_key_header = args.api_key_header
     _script_path = Path(args.script) if args.script else None
     fail = os.environ.get("FAKE_LEMONADE_PULL_FAIL")
     if fail and fail not in PULL_ERRORS:

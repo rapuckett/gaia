@@ -59,6 +59,7 @@ var paletteCommands = []paletteCommand{
 	{featuresCommand, "Choose which parts of the agent run to save memory: Light, Balanced or Full"},
 	{"/dictate", "Speak into the composer; Ctrl+R does the same"},
 	{"/talk", "Voice mode: talk with GAIA and hear the answer"},
+	{retentionCommand, "Delete chats older than a number of days: /retention 30, /retention off"},
 	{"/agents", "List installed agents and switch this session to one"},
 	{developerCommand, "Developer settings: turn developer mode on or off, and see this launch's diagnostics"},
 	{"/image", "Choose the image model, size and steps; /image open shows the last image"},
