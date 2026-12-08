@@ -5295,6 +5295,8 @@ const messages: Messages = {
     'settings.devices.change.spendingLimitCleared': 'Quitó el límite mensual de gasto en la nube',
     'settings.devices.change.spendingLimitSet': 'Fijó el límite mensual de gasto en la nube en {limit} USD',
     'settings.devices.change.undoLimitsChanged': 'Configuró el historial de deshacer para conservar {days} días y {mb} MB',
+    'settings.devices.change.chatRetentionOn': 'Configuró GAIA para eliminar chats de más de {days} días',
+    'settings.devices.change.chatRetentionOff': 'Desactivó la eliminación de chats antiguos',
     'settings.devices.change.unknown': 'Cambió un ajuste',
     'devices.promptBanner.keyStore': '{device} pidió desbloquear el almacén de claves. Aprueba el aviso del sistema solo si lo esperabas.',
     'devices.promptBanner.admin': '{device} pidió permiso de administrador para {action}. Aprueba el aviso del sistema solo si lo esperabas.',

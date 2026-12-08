@@ -304,7 +304,7 @@ export const ROUTE_ACCESS: Readonly<Record<string, RouteAccessClass>> = {
     'PUT /api/sessions/{session_id}/environment/internet': 'remote',
     'PUT /api/sessions/{session_id}/pin': 'remote',
     'PUT /api/settings': 'remote',
-    'PUT /api/settings/chat-retention': 'remote',
+    'PUT /api/settings/chat-retention': 'pc_or_device',
     'PUT /api/settings/undo': 'remote',
     'PUT /api/skills/{name}/preferences': 'remote',
     'PUT /api/speech/settings': 'remote',
