@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 
 import { isolate } from '@webui/i18n/registry';
 import type { SystemStatus } from '@webui/types';
+import { gpuNames } from '@webui/utils/modelLabels';
 import { shortModelName } from '@webui/utils/modelList.core';
 
 import { useModelActions, useQueryFailure, useSystemStatus } from '@/data';
@@ -230,13 +231,14 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
                         value={status.embedding_model_loaded ? t.bare('settings.advanced.available') : t.bare('settings.advanced.notLoaded')}
                         ok={status.embedding_model_loaded}
                     />
-                    {status.gpu_name ? (
+                    {gpuNames(status).map((name) => (
                         <StatusRow
+                            key={name}
                             label={t('resources.gpu')}
-                            value={<Ltr>{`${status.gpu_name}${status.gpu_vram_gb ? ` (${status.gpu_vram_gb.toFixed(1)} GB)` : ''}`}</Ltr>}
+                            value={<Ltr>{`${name}${name === status.gpu_name && status.gpu_vram_gb ? ` (${status.gpu_vram_gb.toFixed(1)} GB)` : ''}`}</Ltr>}
                             ok
                         />
-                    ) : null}
+                    ))}
                     <StatusRow
                         label={t('settings.advanced.memory')}
                         value={memory != null ? <Ltr>{`${memory} GB`}</Ltr> : t.bare('settings.advanced.unknown')}

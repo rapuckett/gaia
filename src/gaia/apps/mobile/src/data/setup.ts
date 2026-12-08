@@ -18,7 +18,7 @@ import type {
 } from '@/api/client.types';
 import { GaiaError, GaiaNetworkError } from '@/api/errors';
 import { downloadsActive } from '@webui/components/setup/downloadModel';
-import { catalogOf, savedVision, skipChanges, type Selection } from '@webui/components/setup/selection';
+import { catalogOf, savedImage, savedVision, skipChanges, type Selection } from '@webui/components/setup/selection';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { modelMenuKeys } from './modelMenu';
@@ -401,7 +401,7 @@ export function useFixNpuMemlock() {
 
 /**
  * Saves what the Customize screen ticked, in the order the web UI's setup does before it downloads:
- * the chat model (a 409 `no_fit` asks to be sent again with `acknowledgeNoFit`), the image reader, then the skip list.
+ * the chat model (a 409 `no_fit` asks to be sent again with `acknowledgeNoFit`), the image reader, an image model already on the server, then the skip list.
  * Resolves to the plan the PC now holds.
  */
 export async function saveModelChoices(
@@ -416,6 +416,8 @@ export async function saveModelChoices(
     }
     const vision = savedVision(catalogOf(latest), selection);
     if (vision !== (latest.vision_model ?? null)) latest = await client.chooseSetupVisionModel(vision);
+    const image = savedImage(latest, selection);
+    if (image) await client.updateImageSettings({ model: image });
     for (const change of skipChanges(latest, selection)) {
         latest = await client.skipSetupModel(change.id, change.skipped);
     }

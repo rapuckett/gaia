@@ -3,6 +3,8 @@
 
 import { formatSize, ltrIn, totalMemory } from '@webui/components/setup/format';
 
+import { gpuNames } from '@webui/utils/modelLabels';
+
 import type { ActiveModel, PreflightReport, SetupPlan } from '@/api/client.types';
 import type { Translate } from '@/i18n/useT';
 
@@ -14,7 +16,7 @@ export function chatModelName(active: ActiveModel | undefined, plan: SetupPlan |
 
 /** "{GPU} · Ryzen AI NPU · {size} of {total} for models", as far as the PC and the plan say. */
 export function detectedLine(t: Translate, plan: SetupPlan | undefined, hardware: PreflightReport | undefined): string | null {
-    const device = [hardware?.gpu_name, hardware?.npu_detected ? t('setup.checks.npu') : null].filter(Boolean).join(' · ');
+    const device = [...gpuNames(hardware), hardware?.npu_detected ? t('setup.checks.npu') : null].filter(Boolean).join(' · ');
     const total = totalMemory(plan?.system?.physical_memory, hardware?.ram_gb);
     const size = plan?.capacity_gb != null ? formatSize(plan.capacity_gb) : null;
     const memory = size && total
