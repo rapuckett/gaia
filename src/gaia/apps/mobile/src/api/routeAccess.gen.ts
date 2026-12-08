@@ -219,7 +219,7 @@ export const ROUTE_ACCESS: Readonly<Record<string, RouteAccessClass>> = {
     'POST /api/memory/commit-inference': 'pc_or_device',
     'POST /api/memory/consolidate': 'remote',
     'POST /api/memory/knowledge': 'remote',
-    'POST /api/memory/prune': 'remote',
+    'POST /api/memory/prune': 'pc_or_device',
     'POST /api/memory/rebuild-embeddings': 'remote',
     'POST /api/memory/rebuild-fts': 'remote',
     'POST /api/memory/reconcile': 'remote',
