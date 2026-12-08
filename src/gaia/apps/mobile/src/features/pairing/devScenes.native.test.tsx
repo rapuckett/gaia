@@ -46,6 +46,7 @@ const EXPECTED: Record<string, string> = {
     'pair-again-forgotten': t('mobileApp.pairing.again.forgottenTitle', { pc: 'Studio PC' }),
     'pair-again-other-device': t('mobileApp.pairing.again.otherDevice.title', { pc: 'Studio PC' }),
     'browsing-home': t('mobileApp.noPc.title'),
+    'browsing-needs-pc': t('mobileApp.noPc.needs'),
 };
 
 const hidden = { includeHiddenElements: true };
