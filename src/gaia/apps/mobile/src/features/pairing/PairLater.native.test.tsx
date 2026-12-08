@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform, Text } from 'react-native';
+import { AccessibilityInfo, Platform, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { GaiaClientProvider } from '@/data/GaiaClientProvider';
@@ -13,7 +13,7 @@ import { useDocuments, useSessions, useStartScreen, useSystemStatus } from '@/da
 import { Composer } from '@/features/composer/Composer';
 import { translator } from '@/i18n/useT';
 import { readBrowsingWithoutPc, useConnectionStore } from '@/state/connection';
-import { UIProvider } from '@/ui';
+import { Screen, ScreenBannerProvider, UIProvider } from '@/ui';
 
 import { createFakePairingService } from './fakePairingService';
 import { NoPcNotice } from './NeedsPc';
@@ -135,6 +135,50 @@ describeNative('looking around before pairing', () => {
         await fireEvent.press(screen.getByText(t('mobileApp.noPc.pair')));
         await act(async () => undefined);
         expect(mockPush).toHaveBeenCalledWith('/pair');
+    });
+
+    it('speaks the pair line on every Send press, not only the first', async () => {
+        const original = Platform.OS;
+        Platform.OS = 'ios';
+        const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+        try {
+            await render(<Composer onSend={jest.fn()} pairFirst />, { wrapper: wrap });
+            await fireEvent.changeText(screen.getByTestId('composer-input'), 'hello');
+            const line = t('mobileApp.noPc.send');
+            const spoken = () => announce.mock.calls.filter(([text]) => text === line).length;
+            const before = spoken();
+            await fireEvent.press(screen.getByTestId('composer-send'));
+            expect(spoken()).toBe(before + 1);
+            await fireEvent.press(screen.getByTestId('composer-send'));
+            expect(spoken()).toBe(before + 2);
+        } finally {
+            announce.mockRestore();
+            Platform.OS = original;
+        }
+    });
+
+    it('a screen that needs the PC hides the app notice, one that partly works keeps it', async () => {
+        await render(
+            <ScreenBannerProvider banner={<NoPcNotice />}>
+                <NeedsPcRoute>
+                    <Text>chats</Text>
+                </NeedsPcRoute>
+            </ScreenBannerProvider>,
+            { wrapper: wrap },
+        );
+        expect(screen.getByText(t('mobileApp.noPc.needs'))).toBeTruthy();
+        expect(screen.queryByTestId('banner-no-pc')).toBeNull();
+        await screen.unmount();
+
+        await render(
+            <ScreenBannerProvider banner={<NoPcNotice />}>
+                <Screen>
+                    <Text>start</Text>
+                </Screen>
+            </ScreenBannerProvider>,
+            { wrapper: wrap },
+        );
+        expect(screen.getByTestId('banner-no-pc')).toBeTruthy();
     });
 
     it('asks the PC nothing while none is connected', async () => {

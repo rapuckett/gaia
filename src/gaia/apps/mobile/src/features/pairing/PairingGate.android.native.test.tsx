@@ -54,7 +54,7 @@ async function renderGate() {
 }
 
 async function openConfirm() {
-    await fireEvent.press(screen.getByText('Pair with my PC'));
+    await fireEvent.press(screen.getByText('Pair with your PC'));
     await fireEvent.press(await screen.findByText('Paste the link or code instead'));
     await fireEvent.changeText(await screen.findByTestId('pairing-input'), INVITE);
     await fireEvent.press(screen.getByText('Pair'));
@@ -79,33 +79,33 @@ describeAndroid('PairingGate on Android', () => {
 
     it('shows the pairing screens when no PC is connected, and the app once one is', async () => {
         await renderGate();
-        expect(await screen.findByText('Pair with my PC')).toBeTruthy();
+        expect(await screen.findByText('Pair with your PC')).toBeTruthy();
         expect(screen.queryByText('app')).toBeNull();
 
         await act(async () => {
             useConnectionStore.setState({ connection: { baseUrl: 'https://192.168.1.20:4243', pcId: 'a1'.repeat(16), pinned: true } });
         });
         expect(screen.getByText('app')).toBeTruthy();
-        expect(screen.queryByText('Pair with my PC')).toBeNull();
+        expect(screen.queryByText('Pair with your PC')).toBeNull();
     });
 
     it('walks back one step per press, and leaves from the first screen', async () => {
         await renderGate();
-        await fireEvent.press(await screen.findByText('Pair with my PC'));
+        await fireEvent.press(await screen.findByText('Pair with your PC'));
         await fireEvent.press(await screen.findByText('Paste the link or code instead'));
         await screen.findByTestId('pairing-input');
 
         expect(await pressBack()).toBe(true);
         expect(screen.getByText('How to pair')).toBeTruthy();
         expect(await pressBack()).toBe(true);
-        expect(screen.getByText('Pair with my PC')).toBeTruthy();
+        expect(screen.getByText('Pair with your PC')).toBeTruthy();
         expect(await pressBack()).toBe(false);
     });
 
     it('takes back a request waiting for Allow, leaving nothing staged', async () => {
         const cancel = jest.spyOn(service, 'cancel');
         await renderGate();
-        await screen.findByText('Pair with my PC');
+        await screen.findByText('Pair with your PC');
         await openConfirm();
 
         expect(await pressBack()).toBe(true);
@@ -126,7 +126,7 @@ describeAndroid('PairingGate on Android', () => {
         jest.spyOn(service, 'redeem').mockImplementation(() => new Promise((resolve) => (answer = resolve)));
         const cancel = jest.spyOn(service, 'cancel');
         await renderGate();
-        await screen.findByText('Pair with my PC');
+        await screen.findByText('Pair with your PC');
         await openConfirm();
 
         await fireEvent.press(screen.getByTestId('pairing-confirm'));

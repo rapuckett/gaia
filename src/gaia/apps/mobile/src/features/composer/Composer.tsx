@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { Platform, View, type TextInput, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Platform, View, type TextInput, type ViewStyle } from 'react-native';
 
 import { bracketParts } from '@webui/i18n/registry';
 import { MAX_MESSAGE_CHARS } from '@webui/utils/messageLimits';
@@ -269,6 +269,8 @@ export function Composer({
         if (!canSend || preparing.current) return;
         if (pairFirst) {
             setAskedToPair(true);
+            // Sent here, not through useAnnounce, so a second press speaks again.
+            if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(t('mobileApp.noPc.send'));
             return;
         }
         const wait = answering ? null : prepare?.(message);
