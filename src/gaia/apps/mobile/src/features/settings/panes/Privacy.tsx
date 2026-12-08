@@ -21,6 +21,7 @@ import { PcOnlyNotice } from '../PcOnlyNotice';
 import { modelLabel } from './model/modelText';
 import { SettingsAnchor } from '../targets';
 import { DeleteChats } from './DeleteChats';
+import { PrivacyRetention } from './PrivacyRetention';
 import { PrivacyUndo } from './PrivacyUndo';
 
 type PolicyNotices = NonNullable<Settings['policy_notices']>;
@@ -233,6 +234,7 @@ export default function Privacy() {
             <WhereYourDataIs />
             <TroubleshootingReport />
             <PrivacyUndo />
+            <PrivacyRetention />
             <DeleteChats />
         </Stack>
     );

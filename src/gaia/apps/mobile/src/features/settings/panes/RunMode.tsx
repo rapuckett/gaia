@@ -9,7 +9,7 @@ import { needsCloudConsent } from '@webui/utils/cloudConsent.core';
 import { providerName, providerNotice } from '@webui/utils/providerText';
 
 import type { ProviderModel, RunMode as Mode, RunModeId } from '@/api/client.types';
-import { useActiveModel, useActiveRuns, useChangeRunMode, useProviderLists, useProviders, useRunModes, type ProviderRow, type RunModeChange } from '@/data';
+import { useActiveModel, useActiveRuns, useChangeRunMode, useIsFastAgent, useProviderLists, useProviders, useRunModes, type ProviderRow, type RunModeChange } from '@/data';
 import { describeHttpFailure, serverText, useT } from '@/i18n/useT';
 import { Badge, Card, Icon, Notice, Row, Select, SmallButton, Spinner, Stack, Text } from '@/ui';
 import { Cloud, Cpu, RotateCcw } from '@/ui/icons';
@@ -17,6 +17,8 @@ import { Cloud, Cpu, RotateCcw } from '@/ui/icons';
 import { openSettings } from '../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { reasonFreeWith } from './model/agentText';
+
+const FULL_AGENT_ONLY = new Set(['speech_to_text', 'images']);
 
 /** Local models a mode can run now: downloaded, and runnable on this PC. */
 function usable(m: ProviderModel, remote: boolean): boolean {
@@ -33,6 +35,7 @@ export default function RunMode() {
     const active = useActiveModel().data;
     const turnRunning = (useActiveRuns().data?.session_ids.length ?? 0) > 0;
     const change = useChangeRunMode();
+    const isFastAgent = useIsFastAgent();
     const [failed, setFailed] = useState<{ mode: RunModeId; error: Error } | null>(null);
     // "Use Cloud" from a local model waits here on the provider's privacy notice.
     const [askCloud, setAskCloud] = useState<{ model: string; provider: ProviderRow; change: RunModeChange } | null>(null);
@@ -210,26 +213,36 @@ export default function RunMode() {
                         </Row>
                         {working ? <Spinner size="sm" /> : null}
                     </Stack>
-                    {mode.capabilities.map((c) => (
-                        <Stack key={c.id} gap="xs" testID={`run-mode-cap-${mode.id}-${c.id}`}>
-                            <Text role="label" weight="medium" tone="secondary">
-                                {t(`runMode.cap.${c.id}`)}
-                            </Text>
-                            <Row gap="sm" align="center" wrap>
-                                <Text role="body" tone={c.unavailable || !c.model ? 'muted' : 'primary'}>
-                                    {c.unavailable || !c.model ? t(`runMode.unavailable.${c.unavailable ?? 'platform'}`) : `${t('runMode.settings.onThisPc')} · ${isolate(c.display_name ?? c.model, 'ltr')}`}
+                    {mode.capabilities.map((c) => {
+                        const fastAgentOff = isFastAgent && FULL_AGENT_ONLY.has(c.id);
+                        const keywordDocs = isFastAgent && c.id === 'documents';
+                        const unavailable = fastAgentOff ? 'fast_agent' : c.unavailable;
+                        const cloudNote = !fastAgentOff && !keywordDocs ? c.cloud_note : null;
+                        return (
+                            <Stack key={c.id} gap="xs" testID={`run-mode-cap-${mode.id}-${c.id}`}>
+                                <Text role="label" weight="medium" tone="secondary">
+                                    {t(`runMode.cap.${c.id}`)}
                                 </Text>
-                                {c.settings && !c.unavailable ? (
-                                    <SmallButton variant="plain" label={t('runMode.settings.change')} accessibilityLabel={`${t('runMode.settings.change')}: ${t(`runMode.cap.${c.id}`)}`} onPress={() => openSettings(c.settings!, undefined, 'mode')} />
+                                <Row gap="sm" align="center" wrap>
+                                    <Text role="body" tone={!keywordDocs && (unavailable || !c.model) ? 'muted' : 'primary'}>
+                                        {keywordDocs
+                                            ? t('runMode.documents.keywordOnly')
+                                            : unavailable || !c.model
+                                              ? t(`runMode.unavailable.${unavailable ?? 'platform'}`)
+                                              : `${t('runMode.settings.onThisPc')} · ${isolate(c.display_name ?? c.model, 'ltr')}`}
+                                    </Text>
+                                    {c.settings && !unavailable ? (
+                                        <SmallButton variant="plain" label={t('runMode.settings.change')} accessibilityLabel={`${t('runMode.settings.change')}: ${t(`runMode.cap.${c.id}`)}`} onPress={() => openSettings(c.settings!, undefined, 'mode')} />
+                                    ) : null}
+                                </Row>
+                                {cloudNote ? (
+                                    <Text role="caption" tone="muted">
+                                        {t(`runMode.cloudWhy.${cloudNote}`, { provider })}
+                                    </Text>
                                 ) : null}
-                            </Row>
-                            {c.cloud_note ? (
-                                <Text role="caption" tone="muted">
-                                    {t(`runMode.cloudWhy.${c.cloud_note}`, { provider })}
-                                </Text>
-                            ) : null}
-                        </Stack>
-                    ))}
+                            </Stack>
+                        );
+                    })}
                 </Stack>
             </Card>
         );

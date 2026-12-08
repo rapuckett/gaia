@@ -66,6 +66,7 @@ import type {
     HarnessView,
 } from '@webui/types';
 import type { FileDiff, TurnChanges, UndoResult, UndoSettings } from '@webui/types/changes';
+import type { ChatRetention } from '@webui/types/privacy';
 import type { Automation, AutomationList } from '@webui/services/automationsApi';
 import type { DiscordConnectResult, DiscordStatus } from '@webui/services/messagingApi';
 import type { DocumentContent, DocumentEvent, DocumentList } from '@webui/types/artifact';
@@ -183,6 +184,7 @@ export type {
 } from '@webui/types';
 export type { WhatsNewHighlights, WhatsNewStatus } from '@webui/services/whatsNewApi';
 export type { FileDiff, TurnChanges, UndoResult, UndoSettings } from '@webui/types/changes';
+export type { ChatRetention } from '@webui/types/privacy';
 export type { DocumentContent, DocumentEvent, DocumentItem, DocumentList } from '@webui/types/artifact';
 export type { ActiveSkill, AgentCapabilities, AgentTool, ChatFileChange, GitRepo, OutputItem, OutputKind, ScopeEntry, SessionChanges, SessionEnvironment, SessionGit, SessionOutputs, SkillOrigin, UndoAllResult } from '@webui/types/sessionPanel';
 export type { BrowseResponse, ConnectorAuthorizeResponse, ConnectorConfigureResponse, ConnectorDeviceAuthResponse, ConnectorTestResponse, CreateSessionRequest, DocumentListResponse, DocumentResponse, FileEntry, FileSearchResponse, FileSearchResult, ModelServerInfo, QuickLink, ProviderSummary, ProviderSummaryList, SessionSearchResponse, SessionSearchResult, ToolConfirmRequest, FilePreviewResponse } from '@webui/types/api.gen';
@@ -597,6 +599,8 @@ export interface GaiaClient {
     /** A log's newest lines, or only those after `after` (a cursor an earlier read returned). The PC redacts them first. */
     readLog(source: string, params?: { file?: string | null; after?: string | null; before?: string | null; limit?: number }, options?: RequestOptions): Promise<LogReadResponse>;
     /** How long and how much undo history is kept, and how much is in use. */
+    /** `GET /api/settings/chat-retention`: days of inactivity before old chats are deleted; 0 keeps every chat. Read only on the phone. */
+    getChatRetention(options?: RequestOptions): Promise<ChatRetention>;
     getUndoSettings(options?: RequestOptions): Promise<UndoSettings>;
     /** Saves the undo limits; the PC trims history to fit them at once. */
     updateUndoSettings(retentionDays: number, maxMb: number, options?: RequestOptions): Promise<UndoSettings>;
