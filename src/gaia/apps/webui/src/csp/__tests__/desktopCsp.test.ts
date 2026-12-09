@@ -5,7 +5,7 @@ import { createHash } from 'crypto';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { describe, it, expect } from 'vitest';
-import { LOOPBACK_BACKEND, desktopContentSecurityPolicy, withDesktopCsp } from '../desktopCsp';
+import { LOOPBACK_BACKEND, LOOPBACK_SOCKETS, desktopContentSecurityPolicy, withDesktopCsp } from '../desktopCsp';
 
 const THEME = "document.documentElement.setAttribute('data-theme', 'dark');";
 const PAGE = `<!DOCTYPE html>\n<html>\n<head>\n    <meta charset="UTF-8" />\n    <script>${THEME}</script>\n    <script type="module" src="./assets/app.js"></script>\n</head>\n<body></body>\n</html>`;
@@ -40,10 +40,16 @@ describe('desktop window policy', () => {
         expect(policy['img-src']).toEqual(["'self'", 'data:', 'blob:', ...LOOPBACK_BACKEND]);
     });
 
+    it("reaches the local backend's API and voice socket, and nothing else", () => {
+        expect(policy['connect-src']).toEqual(["'self'", ...LOOPBACK_BACKEND, ...LOOPBACK_SOCKETS]);
+    });
+
     it.each(['default-src', 'script-src', 'img-src', 'connect-src', 'media-src'])('allows no remote site in %s', (name) => {
         for (const source of policy[name]) {
             expect(['http:', 'https:', '*', 'http://*', 'https://*']).not.toContain(source);
+            expect(['ws:', 'wss:', 'ws://*', 'wss://*']).not.toContain(source);
             if (/^https?:\/\//.test(source)) expect(LOOPBACK_BACKEND).toContain(source);
+            if (/^wss?:\/\//.test(source)) expect(LOOPBACK_SOCKETS).toContain(source);
         }
     });
 
@@ -67,7 +73,7 @@ describe('desktop window policy', () => {
         const desktop = { ...policy };
         delete desktop['script-src'];
         for (const name of ['img-src', 'connect-src', 'media-src']) {
-            desktop[name] = desktop[name].filter((s) => !(LOOPBACK_BACKEND as readonly string[]).includes(s));
+            desktop[name] = desktop[name].filter((s) => !([...LOOPBACK_BACKEND, ...LOOPBACK_SOCKETS] as readonly string[]).includes(s));
         }
         expect(desktop).toEqual(served);
     });
