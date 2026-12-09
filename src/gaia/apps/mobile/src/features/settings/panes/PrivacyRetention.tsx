@@ -10,7 +10,7 @@ import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useChatRetention, useSetChatRetention } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Button, Disclosure, Notice, Stack, Switch, Text, TextField } from '@/ui';
+import { Button, Disclosure, Notice, Sheet, Stack, Switch, Text, TextField } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
@@ -36,6 +36,8 @@ export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolea
     const [daysDraft, setDaysDraft] = useState<string | null>(null);
     const [rejected, setRejected] = useState(false);
     const [result, setResult] = useState<string | null>(null);
+    // The days the person is being asked about; set only for a save that can delete chats.
+    const [asking, setAsking] = useState<number | null>(null);
 
     const failure = retention.error && !isPcRefusal(retention.error) ? describeHttpFailure(retention.error, t) : null;
     const saved = retention.data?.days;
@@ -46,8 +48,8 @@ export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolea
     const dirty = saved !== undefined && !daysInvalid && wanted !== saved;
     const writeRefused = isPcRefusal(save.error);
 
-    const submit = () => {
-        if (daysInvalid) return;
+    const send = () => {
+        setAsking(null);
         setResult(null);
         save.mutate(wanted, {
             onSuccess: (r) => {
@@ -64,6 +66,12 @@ export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolea
                 } else setRejected(error instanceof GaiaApiError && error.status === 422);
             },
         });
+    };
+
+    const submit = () => {
+        if (daysInvalid || saved === undefined) return;
+        if (wanted > 0 && (saved === 0 || wanted < saved)) setAsking(wanted);
+        else send();
     };
 
     return (
@@ -129,6 +137,19 @@ export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolea
                     {save.error && !rejected && !writeRefused ? <Notice tone="danger" message={describeHttpFailure(save.error, t).text} detail={describeHttpFailure(save.error, t).detail} testID="retention-error" /> : null}
                 </Stack>
             </Disclosure>
+            <Sheet
+                open={asking !== null}
+                onClose={() => setAsking(null)}
+                title={t('settings.retention.confirmTitle', { days: isolate(String(asking ?? 0), 'ltr') })}
+                footer={
+                    <Stack gap="sm">
+                        <Button variant="danger" full label={t('settings.retention.confirmYes')} onPress={send} testID="retention-confirm" />
+                        <Button variant="secondary" full label={t('settings.privacy.deleteCancel')} onPress={() => setAsking(null)} testID="retention-cancel" />
+                    </Stack>
+                }
+            >
+                <Text role="body">{t('settings.retention.confirmBody', { days: isolate(String(asking ?? 0), 'ltr') })}</Text>
+            </Sheet>
         </SettingsAnchor>
     );
 }
