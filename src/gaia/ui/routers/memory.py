@@ -1229,19 +1229,30 @@ def rebuild_fts() -> Dict:
 
 @router.post(
     "/api/memory/prune",
+    dependencies=[Depends(require_pc_or_allowed_device)],
     response_model=MemoryPruneResponse,
     response_model_exclude_unset=True,
 )
-def prune_memory(days: int = Query(90, ge=7, le=365)) -> Dict:
+def prune_memory(request: Request, days: int = Query(90, ge=7, le=365)) -> Dict:
     """Prune old tool history, conversations, and low-confidence knowledge.
 
     Keeps data from the last N days. Returns counts of deleted rows.
     """
     try:
-        return _get_store().prune(days=days)
+        pruned = _get_store().prune(days=days)
     except Exception as exc:
         logger.error("[memory router] prune failed: %s", exc)
         raise HTTPException(500, f"Prune failed: {type(exc).__name__}")
+    # After the prune: it rolls back whole on failure, so a failed one removed nothing.
+    record_device_change(
+        request,
+        "memoryPruned",
+        days=days,
+        removed=pruned["tool_history_deleted"]
+        + pruned["conversations_deleted"]
+        + pruned["knowledge_deleted"],
+    )
+    return pruned
 
 
 @router.delete(

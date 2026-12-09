@@ -152,6 +152,12 @@ export function changeText(change: DeviceChange, t: Translate): { title: string;
         case 'chatRetentionChanged':
             if (typeof p.days !== 'number') return missing('days');
             return { title: p.days > 0 ? t(`${P}chatRetentionOn`, { days: val('days') }) : t(`${P}chatRetentionOff`) };
+        case 'memoryPruned': {
+            const removed = p.removed;
+            if (typeof removed !== 'number' || !Number.isFinite(removed)) return missing('removed');
+            if (!present(p.days)) return missing('days');
+            return { title: t(pluralKey(`${P}memoryPruned` as PluralKey, removed), { count: keepTogether(String(removed)), days: val('days') }) };
+        }
         case 'deviceRemoved':
             return present(p.device) ? { title: t(`${P}deviceRemoved`, { device: val('device') }) } : { title: t(`${P}deviceRemovedUnnamed`) };
     }

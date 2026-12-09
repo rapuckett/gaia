@@ -19,6 +19,14 @@ export const LOOPBACK_BACKEND = [
     'https://localhost:*',
 ] as const;
 
+/** The same backend's voice socket (`voice/socket.ts` swaps http for ws). */
+export const LOOPBACK_SOCKETS = [
+    'ws://127.0.0.1:*',
+    'ws://localhost:*',
+    'wss://127.0.0.1:*',
+    'wss://localhost:*',
+] as const;
+
 const INLINE_SCRIPT_RE = /<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script\s*>/gi;
 
 const CHARSET_META_RE = /<meta\s+charset=["']?[\w-]+["']?\s*\/?>/i;
@@ -42,7 +50,7 @@ export function desktopContentSecurityPolicy(html: string): string {
         "style-src 'self' 'unsafe-inline'",
         `img-src 'self' data: blob: ${backend}`,
         "font-src 'self' data:",
-        `connect-src 'self' ${backend}`,
+        `connect-src 'self' ${backend} ${LOOPBACK_SOCKETS.join(' ')}`,
         `media-src 'self' data: blob: ${backend}`,
         "worker-src 'self'",
         "manifest-src 'self'",

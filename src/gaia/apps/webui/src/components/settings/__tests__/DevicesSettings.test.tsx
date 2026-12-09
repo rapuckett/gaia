@@ -170,6 +170,8 @@ describe('DevicesSettings', () => {
         ['deviceRemoved', { device_id: 'x' }, /^Removed a paired device · 5m ago$/],
         ['chatRetentionChanged', { days: 30, previous_days: 0 }, /^Set GAIA to delete chats older than .*30.* days · 5m ago$/],
         ['chatRetentionChanged', { days: 0, previous_days: 30 }, /^Turned off deleting old chats · 5m ago$/],
+        ['memoryPruned', { days: 30, removed: 6 }, /^Deleted .*6.* memory items older than .*30.* days · 5m ago$/],
+        ['memoryPruned', { days: 90, removed: 1 }, /^Deleted 1 memory item older than .*90.* days · 5m ago$/],
     ])('names the %s change from its params (%j)', async (kind, params, expected) => {
         const at = new Date(Date.now() - 5 * 60_000).toISOString();
         replies['GET /devices'] = { body: { devices: [PAIRED] } };
