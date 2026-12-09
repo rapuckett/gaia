@@ -95,7 +95,7 @@ export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolea
                                 testID="retention-enabled"
                             />
                             <TextField
-                                label={`${t('settings.retention.days')} (${t('settings.retention.daysUnit')})`}
+                                label={t('settings.retention.days')}
                                 value={daysText}
                                 onChangeText={(v) => {
                                     setDaysDraft(v);
@@ -103,6 +103,13 @@ export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolea
                                     setResult(null);
                                 }}
                                 keyboardType="number-pad"
+                                trailing={
+                                    <Stack paddingX="md">
+                                        <Text role="label" tone="muted">
+                                            {t('settings.retention.daysUnit')}
+                                        </Text>
+                                    </Stack>
+                                }
                                 disabled={!enabled}
                                 error={daysInvalid ? t('settings.retention.daysError') : undefined}
                                 testID="retention-days"
