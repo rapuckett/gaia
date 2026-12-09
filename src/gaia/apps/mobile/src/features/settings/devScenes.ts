@@ -857,9 +857,13 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
             }),
         },
     },
-    // SET-PRIV-09: Delete old chats, read only, set to 90 days (`#tap=privacy-retention-toggle` opens it).
+    // SET-PRIV-09: Delete old chats at 90 days, editable (`#tap=privacy-retention-toggle` opens it; `#tap=retention-save` after a change shows the saved line).
     'privacy-retention': { section: 'privacy', gpuMemory: GPU, data: { settings: SETTINGS, chatRetention: { days: 90 } } },
     'privacy-retention-off': { section: 'privacy', gpuMemory: GPU, data: { settings: SETTINGS, chatRetention: { days: 0 } } },
+    // The PC refuses the write (`#tap=privacy-retention-toggle`, change the days, `#tap=retention-save`): the PC-only notice, value unchanged.
+    // Turning deletion on asks first: `#tap=privacy-retention-toggle,retention-enabled,retention-save` opens the confirm sheet (30 days).
+    'privacy-retention-confirm': { section: 'privacy', gpuMemory: GPU, data: { settings: SETTINGS, chatRetention: { days: 0 } } },
+    'privacy-retention-refused': { section: 'privacy', gpuMemory: GPU, data: { settings: SETTINGS, chatRetention: { days: 90 } }, override: { setChatRetention: refused } },
     'privacy-delete-none': { section: 'privacy', gpuMemory: GPU, data: { settings: SETTINGS, sessions: [] } },
     // SET-MEM-05: summarize long chats on, off, in Light mode and locked by the environment variable.
     'memory-summarize': embedderScene(EMBEDDER),

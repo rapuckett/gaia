@@ -221,7 +221,7 @@ describe('endpoints', () => {
         sessionRead: ['POST'],
         sessionSearch: ['GET'],
         settings: ['GET', 'PUT'],
-        settingsChatRetention: ['GET'],
+        settingsChatRetention: ['GET', 'PUT'],
         settingsUndo: ['GET', 'PUT'],
         setupCancel: ['POST'],
         setupChatModel: ['POST'],
