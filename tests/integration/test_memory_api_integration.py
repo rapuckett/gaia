@@ -71,7 +71,7 @@ def api_client(memory_store):
     provider = MagicMock()
     provider.embed.return_value = [[0.5] * 768]
     with patch("gaia.llm.providers.lemonade.LemonadeProvider", return_value=provider):
-        client = TestClient(app)
+        client = TestClient(app, client=("127.0.0.1", 50000))
         yield client
 
     # Restore original (cleanup)
