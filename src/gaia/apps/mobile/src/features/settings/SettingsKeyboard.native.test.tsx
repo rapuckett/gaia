@@ -45,7 +45,7 @@ beforeEach(() => jest.clearAllMocks());
         await open({ section: 'privacy' });
         const body = await screen.findByTestId('settings-scroll');
         expect(body.props.keyboardDismissMode).toBe('on-drag');
-        expect(body.props.bottomOffset).toBe(112);
+        expect(body.props.bottomOffset).toBe(118);
         expect(body.props.keyboardShouldPersistTaps).toBe('handled');
     });
 });

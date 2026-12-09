@@ -9,7 +9,7 @@ import type { ScrollView } from 'react-native';
 
 import { NeedsPcPage, usePcMissing } from '@/features/pairing/NeedsPc';
 import { useT } from '@/i18n/useT';
-import { Button, ErrorState, Screen, Stack } from '@/ui';
+import { Button, ErrorState, NUMBER_PAD_DONE_BAR_HEIGHT, Screen, Stack } from '@/ui';
 import { ArrowLeft } from '@/ui/icons';
 
 import { isSectionId, SETTINGS_SECTIONS, type SectionId } from './sections';
@@ -18,8 +18,8 @@ import { SettingsHeader } from './SettingsHeader';
 import { SettingsTargets } from './targets';
 
 // A static web export is not a dev bundle, so the crash demo is also switchable at build time.
-// Room under a focused number field for the Save button beneath it.
-const KEYBOARD_OFFSET = 112;
+// Kept clear under a focused number field: the field gap (16), the 44 pt Save, a margin (16) and the Done bar.
+const SAVE_CLEARANCE = 16 + 44 + 16 + NUMBER_PAD_DONE_BAR_HEIGHT;
 
 const CRASH_ENABLED = __DEV__ || process.env.EXPO_PUBLIC_SETTINGS_CRASH === '1';
 
@@ -78,7 +78,7 @@ export function SettingsSectionScreen() {
         <Screen
             scroll
             keyboard="avoid"
-            keyboardOffset={KEYBOARD_OFFSET}
+            keyboardOffset={SAVE_CLEARANCE}
             scrollRef={scrollRef}
             scrollTestID="settings-scroll"
             header={header}

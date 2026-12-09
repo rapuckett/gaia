@@ -5537,6 +5537,7 @@ export const enMessages = {
     'mobileApp.folder.refused.outsideHome': 'GAIA can only use folders inside your home folder on the PC from a phone. Pick a folder there.',
     'mobileApp.folder.refused.withheld': "GAIA can't use this folder from a phone because it holds passwords or keys. Pick another folder.",
     'mobileApp.nav.back': 'Back',
+    'mobileApp.keyboard.done': 'Done',
     'mobileApp.nav.closeDrawer': 'Close menu',
     'mobileApp.nav.up': 'Navigate up',
     'mobileApp.pairing.pinMismatch.title': 'Pair again',
