@@ -547,6 +547,26 @@ describe('SetupScreen: the recommendation', () => {
         expect(screen.queryByText(/No models have downloaded yet/)).not.toBeInTheDocument();
     });
 
+    it('says the models are on the model server, not this PC, when the server is remote', async () => {
+        const on = (e: typeof QWEN) => ({ ...e, downloaded: true, size_gb: 0 });
+        const remote = (p: SetupPlan): SetupPlan => ({ ...p, lemonade: { ...p.lemonade, remote: true } });
+        mockedApi.getSetupPlan.mockResolvedValue(remote(plan([on(QWEN), on(GEMMA), on(EMBED)])));
+        renderSetup();
+        expect(await screen.findByText(/Your models are already on your model server\./)).toBeInTheDocument();
+        cleanup();
+        mockedApi.getSetupPlan.mockResolvedValue(remote(plan([{ ...QWEN, downloaded: true, size_gb: 0 }, GEMMA, EMBED])));
+        renderSetup();
+        expect(await screen.findByText(/Some of your models are already on your model server\./)).toBeInTheDocument();
+        expect(screen.queryByText(/on this PC\./)).not.toBeInTheDocument();
+    });
+
+    it('lists every GPU under Runs models on when the PC has several', async () => {
+        mockedApi.getOnboardingPreflight.mockResolvedValue({ ...HARDWARE, gpu_names: ['AMD Radeon 8060S', 'AMD Radeon RX 7900 XTX'] } as PreflightReport);
+        await open();
+        const hero = within(await planScreen());
+        expect(hero.getByText('AMD Radeon 8060S, AMD Radeon RX 7900 XTX')).toBeInTheDocument();
+    });
+
     it('says no models have downloaded when nothing is on this PC', async () => {
         mockedApi.getSetupPlan.mockResolvedValue(plan([QWEN, GEMMA, EMBED]));
         renderSetup();
