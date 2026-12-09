@@ -5,20 +5,75 @@ import { useState } from 'react';
 
 import { isolate } from '@webui/i18n/registry';
 
-import { useChatRetention } from '@/data';
+import { ENDPOINTS } from '@/api/constants';
+import { GaiaApiError } from '@/api/errors';
+import { useDeviceRefused } from '@/api/routeAccess';
+import { useChatRetention, useSetChatRetention } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Disclosure, Notice, Stack, Text } from '@/ui';
+import { Button, Disclosure, Notice, Sheet, Stack, Switch, Text, TextField } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
 
-/** When GAIA deletes old chats, as the PC has it set. Read only: the phone has no way to change it yet. */
+const MIN_DAYS = 1;
+const MAX_DAYS = 3650;
+const FIRST_DAYS = '30';
+
+function isWholeInRange(value: string): boolean {
+    if (!/^\d+$/.test(value.trim())) return false;
+    const n = Number(value);
+    return n >= MIN_DAYS && n <= MAX_DAYS;
+}
+
+/** When GAIA deletes old chats. A paired phone the PC allows can change it; otherwise it shows the PC's setting only. */
 export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolean }) {
     const t = useT();
     const [open, setOpen] = useState(initialOpen);
     const retention = useChatRetention();
+    const save = useSetChatRetention();
+    const refused = useDeviceRefused('PUT', ENDPOINTS.settingsChatRetention);
+    const [enabledDraft, setEnabledDraft] = useState<boolean | null>(null);
+    const [daysDraft, setDaysDraft] = useState<string | null>(null);
+    const [rejected, setRejected] = useState(false);
+    const [result, setResult] = useState<string | null>(null);
+    // The days the person is being asked about; set only for a save that can delete chats.
+    const [asking, setAsking] = useState<number | null>(null);
+
     const failure = retention.error && !isPcRefusal(retention.error) ? describeHttpFailure(retention.error, t) : null;
-    const days = retention.data?.days;
+    const saved = retention.data?.days;
+    const enabled = enabledDraft ?? (saved !== undefined && saved > 0);
+    const daysText = daysDraft ?? (saved !== undefined && saved > 0 ? String(saved) : FIRST_DAYS);
+    const daysInvalid = enabled && (!isWholeInRange(daysText) || rejected);
+    const wanted = enabled ? Number(daysText) : 0;
+    const dirty = saved !== undefined && !daysInvalid && wanted !== saved;
+    const writeRefused = isPcRefusal(save.error);
+
+    const send = () => {
+        setAsking(null);
+        setResult(null);
+        save.mutate(wanted, {
+            onSuccess: (r) => {
+                setEnabledDraft(null);
+                setDaysDraft(null);
+                if (r.days === 0) setResult(t('settings.retention.savedOff'));
+                else if (r.deleted > 0) setResult(t.plural('settings.retention.deleted', r.deleted, { days: r.days }));
+                else setResult(t('settings.retention.savedNone', { days: r.days }));
+            },
+            onError: (error) => {
+                if (isPcRefusal(error)) {
+                    setEnabledDraft(null);
+                    setDaysDraft(null);
+                } else setRejected(error instanceof GaiaApiError && error.status === 422);
+            },
+        });
+    };
+
+    const submit = () => {
+        if (daysInvalid || saved === undefined) return;
+        if (wanted > 0 && (saved === 0 || wanted < saved)) setAsking(wanted);
+        else send();
+    };
+
     return (
         <SettingsAnchor name="retention" onTarget={() => setOpen(true)}>
             <Disclosure boxed title={t('settings.privacy.retention')} open={open} onToggle={() => setOpen((o) => !o)} headerTestID="privacy-retention-toggle">
@@ -26,18 +81,75 @@ export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolea
                     <Text role="label" tone="muted">
                         {t('settings.retention.hint')}
                     </Text>
-                    {isPcRefusal(retention.error) ? (
+                    {isPcRefusal(retention.error) || writeRefused || refused ? (
                         <PcOnlyNotice testID="retention-pc-only" />
                     ) : failure ? (
                         <Notice tone="danger" message={failure.text} detail={failure.detail} testID="retention-read-error" />
                     ) : null}
-                    {days !== undefined ? (
+                    {saved === undefined ? null : refused ? (
                         <Text role="body" weight="medium" testID="retention-value">
-                            {days > 0 ? `${t('settings.retention.enable')} ${isolate(`${days} ${t('settings.retention.daysUnit')}`, 'ltr')}` : t('mobileApp.settings.off')}
+                            {saved > 0 ? `${t('settings.retention.enable')} ${isolate(`${saved} ${t('settings.retention.daysUnit')}`, 'ltr')}` : t('mobileApp.settings.off')}
                         </Text>
-                    ) : null}
+                    ) : (
+                        <>
+                            <Switch
+                                label={t('settings.retention.enable')}
+                                value={enabled}
+                                onValueChange={(on) => {
+                                    setEnabledDraft(on);
+                                    setRejected(false);
+                                    setResult(null);
+                                }}
+                                testID="retention-enabled"
+                            />
+                            <TextField
+                                label={t('settings.retention.days')}
+                                value={daysText}
+                                onChangeText={(v) => {
+                                    setDaysDraft(v);
+                                    setRejected(false);
+                                    setResult(null);
+                                }}
+                                keyboardType="number-pad"
+                                trailing={
+                                    <Stack paddingX="md">
+                                        <Text role="label" tone="muted">
+                                            {t('settings.retention.daysUnit')}
+                                        </Text>
+                                    </Stack>
+                                }
+                                disabled={!enabled}
+                                error={daysInvalid ? t('settings.retention.daysError') : undefined}
+                                testID="retention-days"
+                            />
+                            <Button
+                                variant="primary"
+                                full
+                                label={save.isPending ? t('settings.models.applying') : t('settings.advanced.save')}
+                                disabled={!dirty || save.isPending}
+                                onPress={submit}
+                                testID="retention-save"
+                            />
+                        </>
+                    )}
+                    {result ? <Notice tone="success" message={result} testID="retention-saved" /> : null}
+                    {rejected ? <Notice tone="danger" message={t('settings.retention.fix')} testID="retention-rejected" /> : null}
+                    {save.error && !rejected && !writeRefused ? <Notice tone="danger" message={describeHttpFailure(save.error, t).text} detail={describeHttpFailure(save.error, t).detail} testID="retention-error" /> : null}
                 </Stack>
             </Disclosure>
+            <Sheet
+                open={asking !== null}
+                onClose={() => setAsking(null)}
+                title={t('settings.retention.confirmTitle', { days: isolate(String(asking ?? 0), 'ltr') })}
+                footer={
+                    <Stack gap="sm">
+                        <Button variant="danger" full label={t('settings.retention.confirmYes')} onPress={send} testID="retention-confirm" />
+                        <Button variant="secondary" full label={t('settings.privacy.deleteCancel')} onPress={() => setAsking(null)} testID="retention-cancel" />
+                    </Stack>
+                }
+            >
+                <Text role="body">{t('settings.retention.confirmBody', { days: isolate(String(asking ?? 0), 'ltr') })}</Text>
+            </Sheet>
         </SettingsAnchor>
     );
 }

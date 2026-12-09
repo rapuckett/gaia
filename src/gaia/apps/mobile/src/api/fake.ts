@@ -1759,6 +1759,11 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             if (!data.undoSettings) throw new GaiaApiError(503, 'This fake client was given no undo settings.');
             return data.undoSettings;
         },
+        async setChatRetention(days) {
+            if (!data.chatRetention) throw new GaiaApiError(503, 'This fake client was given no chat retention.');
+            data.chatRetention = { days };
+            return { days, deleted: 0 };
+        },
         async updateUndoSettings(retentionDays, maxMb) {
             if (!data.undoSettings) throw new GaiaApiError(503, 'This fake client was given no undo settings.');
             data.undoSettings = { ...data.undoSettings, retention_days: retentionDays, max_mb: maxMb };

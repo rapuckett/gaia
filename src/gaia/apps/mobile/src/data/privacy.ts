@@ -3,7 +3,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { ChatRetention, Settings, UndoSettings } from '@/api/client.types';
+import type { ChatRetention, ChatRetentionSaved, Settings, UndoSettings } from '@/api/client.types';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { modelMenuKeys } from './modelMenu';
@@ -44,13 +44,26 @@ export function useSetNetworkPolicy() {
     });
 }
 
-/** How long chats are kept before the PC deletes old ones (`days`; 0 keeps every chat). Read only. */
+/** How long chats are kept before the PC deletes old ones (`days`; 0 keeps every chat). */
 export function useChatRetention() {
     const client = useGaiaClient();
     return useQuery<ChatRetention>({
         queryKey: privacyKeys.retention,
         enabled: client !== null,
         queryFn: ({ signal }) => requireClient(client).getChatRetention({ signal }),
+    });
+}
+
+/** `mutate(days)` (0 turns deletion off); the PC deletes chats already past it, so the chat lists re-read. */
+export function useSetChatRetention() {
+    const client = useGaiaClient();
+    const queryClient = useQueryClient();
+    return useMutation<ChatRetentionSaved, Error, number>({
+        mutationFn: (days) => requireClient(client).setChatRetention(days),
+        onSuccess: (saved) => {
+            queryClient.setQueryData<ChatRetention>(privacyKeys.retention, { days: saved.days });
+            if (saved.deleted > 0) void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+        },
     });
 }
 
