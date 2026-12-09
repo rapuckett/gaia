@@ -50,6 +50,8 @@ describe('changeText', () => {
         ['usageCleared', {}, 'Cleared the usage history'],
         ['chatRetentionChanged', { days: 30, previous_days: 0 }, 'Set GAIA to delete chats older than 30 days'],
         ['chatRetentionChanged', { days: 0, previous_days: 30 }, 'Turned off deleting old chats'],
+        ['memoryPruned', { days: 30, removed: 6 }, 'Deleted 6 memory items older than 30 days'],
+        ['memoryPruned', { days: 90, removed: 1 }, 'Deleted 1 memory item older than 90 days'],
         ['featuresChanged', {}, 'Changed which features run'],
         ['goalRetried', {}, 'Retried a goal'],
         ['runModeEdited', {}, 'Changed the run mode settings'],

@@ -196,6 +196,12 @@ function changeWhat(c: DeviceChange): { what: MessageRef; unknownKind?: string }
         case 'chatRetentionChanged':
             if (typeof p.days !== 'number') return missing('days');
             return { what: p.days > 0 ? ref('settings.devices.change.chatRetentionOn', { days: val('days') }) : ref('settings.devices.change.chatRetentionOff') };
+        case 'memoryPruned': {
+            const removed = p.removed;
+            if (typeof removed !== 'number' || !Number.isFinite(removed)) return missing('removed');
+            if (!present(p.days)) return missing('days');
+            return { what: ref(pluralKey('settings.devices.change.memoryPruned', removed), { count: markLtr(String(removed)), days: val('days') }) };
+        }
         case 'deviceRemoved':
             return present(p.device)
                 ? { what: ref('settings.devices.change.deviceRemoved', { device: val('device') }) }

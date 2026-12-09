@@ -5297,6 +5297,8 @@ const messages: Messages = {
     'settings.devices.change.undoLimitsChanged': 'Definiu o histórico de desfazer para manter {days} dias e {mb} MB',
     'settings.devices.change.chatRetentionOn': 'Configurou o GAIA para excluir conversas com mais de {days} dias',
     'settings.devices.change.chatRetentionOff': 'Desativou a exclusão de conversas antigas',
+    'settings.devices.change.memoryPruned.one': 'Excluiu 1 item da memória com mais de {days} dias',
+    'settings.devices.change.memoryPruned.other': 'Excluiu {count} itens da memória com mais de {days} dias',
     'settings.devices.change.unknown': 'Alterou uma configuração',
     'devices.promptBanner.keyStore': '{device} pediu para desbloquear o cofre de chaves. Aprove o aviso do sistema só se você esperava por isso.',
     'devices.promptBanner.admin': '{device} pediu permissão de administrador para {action}. Aprove o aviso do sistema só se você esperava por isso.',

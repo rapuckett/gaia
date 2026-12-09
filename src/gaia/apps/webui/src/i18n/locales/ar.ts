@@ -2940,6 +2940,8 @@ const messages: Messages = {
     'settings.devices.change.undoLimitsChanged': 'ضبط حدود سجل التراجع (الأيام: {days}، الميغابايت: {mb})',
     'settings.devices.change.chatRetentionOn': 'ضبط حذف المحادثات القديمة (الأيام: {days})',
     'settings.devices.change.chatRetentionOff': 'أوقف حذف المحادثات القديمة',
+    'settings.devices.change.memoryPruned.one': 'حذف عنصرًا واحدًا من الذاكرة أقدم من الحد (الأيام: {days})',
+    'settings.devices.change.memoryPruned.other': 'حذف عناصر من الذاكرة أقدم من الحد (الأيام: {days}، العناصر: {count})',
     'settings.devices.change.unknown': 'غيّر إعدادًا',
     'devices.promptBanner.keyStore': 'طلب {device} فتح مخزن المفاتيح. وافق على نافذة النظام فقط إذا كنت تتوقعها.',
     'devices.promptBanner.admin': 'طلب {device} إذن المسؤول من أجل {action}. وافق على نافذة النظام فقط إذا كنت تتوقعها.',
