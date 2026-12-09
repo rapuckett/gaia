@@ -6,6 +6,7 @@ import { AccessibilityInfo, Platform, Pressable, TextInput, View, useWindowDimen
 import { CircleAlert } from 'lucide-react-native';
 import { useDirection, useT } from '@/i18n/useT';
 import { Eye, EyeOff } from '../icons';
+import { isNumberPad, setNumberPadFocused } from './NumberPadDoneBar';
 import { IconButton } from './IconButton';
 import { a11yVisibility, LARGE_TEXT_SCALE } from '../theme/a11y';
 import { fontFamily } from '../theme/fonts';
@@ -201,10 +202,12 @@ export function TextField({
                 accessibilityHint={accessibilityHint}
                 onFocus={() => {
                     setFocused(true);
+                    if (isNumberPad(keyboardType)) setNumberPadFocused(true);
                     onFocus?.();
                 }}
                 onBlur={() => {
                     setFocused(false);
+                    if (isNumberPad(keyboardType)) setNumberPadFocused(false);
                     onBlur?.();
                 }}
                 selectionColor={colors.accentSolid}

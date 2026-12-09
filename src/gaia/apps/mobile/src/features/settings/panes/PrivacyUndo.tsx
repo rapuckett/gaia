@@ -71,6 +71,13 @@ export function PrivacyUndo({ initialOpen = false }: { initialOpen?: boolean }) 
                     ) : null}
                     {settings ? (
                         <>
+                            <Stack gap="xs">
+                                <Text role="label" weight="medium" tone="secondary">
+                                    {t('settings.undo.inUse')}
+                                </Text>
+                                <Text role="label">{t.plural('settings.undo.used', settings.turns, { size: formatBytes(settings.used_bytes) })}</Text>
+                                <Ltr>{settings.path}</Ltr>
+                            </Stack>
                             <TextField
                                 label={t('settings.undo.days')}
                                 value={daysText}
@@ -95,13 +102,6 @@ export function PrivacyUndo({ initialOpen = false }: { initialOpen?: boolean }) 
                                 error={mbInvalid ? t('settings.undo.mbError') : undefined}
                                 testID="undo-mb"
                             />
-                            <Stack gap="xs">
-                                <Text role="label" weight="medium" tone="secondary">
-                                    {t('settings.undo.inUse')}
-                                </Text>
-                                <Text role="label">{t.plural('settings.undo.used', settings.turns, { size: formatBytes(settings.used_bytes) })}</Text>
-                                <Ltr>{settings.path}</Ltr>
-                            </Stack>
                             <Button
                                 variant="primary"
                                 full

@@ -10,6 +10,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useDirection } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
+import { NumberPadDoneBar } from './controls/NumberPadDoneBar';
 import { SheetHost } from './overlays/SheetHost';
 import { fontFiles } from './theme/fonts';
 import { ThemeProvider, useTheme } from './theme/ThemeProvider';
@@ -36,6 +37,7 @@ function Frame({ children }: { children: ReactNode }) {
                     <View style={{ flex: 1 }} {...dirProp(direction)}>
                         <SheetHost>{children}</SheetHost>
                     </View>
+                    <NumberPadDoneBar />
                 </KeyboardProvider>
             </SafeAreaProvider>
         </GestureHandlerRootView>

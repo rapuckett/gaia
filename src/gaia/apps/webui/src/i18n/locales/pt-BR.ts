@@ -5597,6 +5597,7 @@ const messages: Messages = {
     'mobileApp.folder.refused.outsideHome': 'Pelo celular, o GAIA só pode usar pastas dentro da sua pasta pessoal no PC. Escolha uma pasta lá.',
     'mobileApp.folder.refused.withheld': 'O GAIA não pode usar esta pasta pelo celular porque ela contém senhas ou chaves. Escolha outra pasta.',
     'mobileApp.nav.back': 'Voltar',
+    'mobileApp.keyboard.done': 'Concluído',
     'mobileApp.nav.closeDrawer': 'Fechar menu',
     'mobileApp.nav.up': 'Subir um nível',
     'mobileApp.pairing.pinMismatch.title': 'Parear de novo',

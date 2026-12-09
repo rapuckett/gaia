@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 export { UIProvider } from './UIProvider';
+export { NUMBER_PAD_DONE_BAR_FOOTPRINT } from './controls/NumberPadDoneBar';
 export { ThemeProvider, useTheme, type Theme, type Scheme } from './theme/ThemeProvider';
 export { useAppearance } from './theme/appearanceStore';
 export type { Tone } from './theme/tone';
