@@ -2,14 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { render, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { ThemeProvider } from '@/ui';
 
-import { openSettings } from './openSettings';
 import { SettingsSectionScreen } from './SettingsSectionScreen';
 
 jest.mock('react-native-safe-area-context', () => ({
