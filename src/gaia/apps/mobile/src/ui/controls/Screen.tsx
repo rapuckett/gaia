@@ -18,6 +18,8 @@ export interface ScreenProps {
     children?: ReactNode;
     edges?: ScreenEdge[];
     keyboard?: 'avoid' | 'none';
+    /** With `keyboard="avoid"` and `scroll`: the space kept between the focused field and the keyboard, so a button under it stays visible. */
+    keyboardOffset?: number;
     scroll?: boolean;
     /** The scrolling body, for a screen that scrolls a child into view. */
     scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
@@ -48,6 +50,7 @@ export function Screen({
     children,
     edges = ALL,
     keyboard = 'none',
+    keyboardOffset = 16,
     scroll,
     scrollRef,
     scrollTestID,
@@ -101,7 +104,7 @@ export function Screen({
                 contentContainerStyle={{ flexGrow: 1 }}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
-                bottomOffset={16}
+                bottomOffset={keyboardOffset}
                 refreshControl={refreshControl}
             >
                 {column(children)}

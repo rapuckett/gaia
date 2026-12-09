@@ -23,7 +23,7 @@ import { SeedAddedModel, SeedModelSearch, SeedTightUse } from '@/features/settin
 import { SeedOpenDetails } from '@/features/settings/panes/model/ModelRow';
 import { SeedProviderKey } from '@/features/settings/panes/model/ProviderKey';
 import { SectionErrorBoundary } from '@/features/settings/SectionErrorBoundary';
-import { BackToSection } from '@/features/settings/SettingsSectionScreen';
+import { BackToSection, SAVE_CLEARANCE } from '@/features/settings/SettingsSectionScreen';
 import { SETTINGS_SECTIONS } from '@/features/settings/sections';
 import { SETTINGS_SCENES, settingsSceneClient, type SettingsScene } from '@/features/settings/devScenes';
 import { SettingsTargets } from '@/features/settings/targets';
@@ -56,7 +56,7 @@ function SettingsView({ found }: { found: SettingsScene }) {
             <GaiaClientProvider client={client}>
                 <UIProvider>
                     <ScreenBannerProvider banner={null}>
-                        <Screen scroll scrollRef={scrollRef} header={found.from ? <BackToSection from={found.from} /> : undefined}>
+                        <Screen scroll scrollRef={scrollRef} keyboard="avoid" keyboardOffset={SAVE_CLEARANCE} header={found.from ? <BackToSection from={found.from} /> : undefined}>
                             <SettingsTargets section={found.section} target={found.target} scrollRef={scrollRef}>
                                 <SeedProviderKey.Provider value={found.keyEntry ?? null}>
                                 <SeedOwnServer.Provider value={found.ownServer ?? null}>

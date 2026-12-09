@@ -5594,6 +5594,7 @@ const messages: Messages = {
     'mobileApp.folder.refused.outsideHome': 'Desde un celular, GAIA solo puede usar carpetas dentro de tu carpeta personal en la PC. Elige una carpeta allí.',
     'mobileApp.folder.refused.withheld': 'GAIA no puede usar esta carpeta desde un celular porque contiene contraseñas o claves. Elige otra carpeta.',
     'mobileApp.nav.back': 'Atrás',
+    'mobileApp.keyboard.done': 'Listo',
     'mobileApp.nav.closeDrawer': 'Cerrar menú',
     'mobileApp.nav.up': 'Subir un nivel',
     'mobileApp.pairing.pinMismatch.title': 'Vincular de nuevo',
