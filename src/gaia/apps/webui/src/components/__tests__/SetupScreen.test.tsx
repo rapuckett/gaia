@@ -560,13 +560,6 @@ describe('SetupScreen: the recommendation', () => {
         expect(screen.queryByText(/on this PC\./)).not.toBeInTheDocument();
     });
 
-    it('lists every GPU under Runs models on when the PC has several', async () => {
-        mockedApi.getOnboardingPreflight.mockResolvedValue({ ...HARDWARE, gpu_names: ['AMD Radeon 8060S', 'AMD Radeon RX 7900 XTX'] } as PreflightReport);
-        await open();
-        const hero = within(await planScreen());
-        expect(hero.getByText('AMD Radeon 8060S, AMD Radeon RX 7900 XTX')).toBeInTheDocument();
-    });
-
     it('says no models have downloaded when nothing is on this PC', async () => {
         mockedApi.getSetupPlan.mockResolvedValue(plan([QWEN, GEMMA, EMBED]));
         renderSetup();

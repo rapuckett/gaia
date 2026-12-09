@@ -1456,7 +1456,7 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
                                     </p>
                                     <dl className="setup-facts">
                                         <div><dt>{t('setup.summary.download')}</dt><dd><bdi dir="ltr">{formatSize(totals(plan, selection).downloadGb ?? 0)}</bdi></dd></div>
-                                        <div><dt>{t('setup.plan.runsOn')}</dt><dd><bdi>{chatEntry && isNpu(chatEntry) ? t('setup.checks.npu') : (gpuNames(hardware).length > 1 ? gpuNames(hardware).join(t('mem.listSeparator')) : plan.gpu_name ?? hardware?.gpu_name) ?? t('setup.plan.cpu')}</bdi></dd></div>
+                                        <div><dt>{t('setup.plan.runsOn')}</dt><dd><bdi>{chatEntry && isNpu(chatEntry) ? t('setup.checks.npu') : plan.gpu_name ?? hardware?.gpu_name ?? t('setup.plan.cpu')}</bdi></dd></div>
                                         <div><dt>{t('setup.plan.diskAfter')}</dt><dd><bdi dir="ltr">{totals(plan, selection).afterGb != null ? formatSize(Math.max(0, totals(plan, selection).afterGb as number)) : '—'}</bdi></dd></div>
                                     </dl>
                                     <ul className="setup-reasons">
