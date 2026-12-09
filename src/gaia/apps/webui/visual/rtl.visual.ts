@@ -5156,6 +5156,26 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+// Settings › Privacy › Delete old chats: lowering the days asks before deleting.
+for (const locale of ['ar', 'en']) {
+    test(`old-chat deletion asks before lowering the days (${locale}${locale === 'en' ? ', dark' : ''})`, async ({ page }) => {
+        await open(page, '', locale, withSettingsPanes, locale === 'en' ? 'dark' : 'light');
+        await page.getByRole('button', { name: /Settings/ }).first().click();
+        await page.getByRole('dialog').locator('[data-section="privacy"]').click();
+        const section = page.locator('.settings-disclosure', { has: page.locator('#retention-days') });
+        await section.locator('summary').click();
+        await page.locator('#retention-days').fill('7');
+        await section.locator('.btn-primary').click();
+        const ask = page.getByRole('alertdialog');
+        await expect(ask).toBeVisible();
+        await expect(ask.locator('.btn-danger')).toBeVisible();
+        // The safe choice starts focused, so Enter never deletes.
+        await expect(ask.locator('.btn-secondary')).toBeFocused();
+        await shot(page, `privacy-retention-${locale}${locale === 'en' ? '-dark' : ''}-confirm`);
+        expect(await audit(page)).toEqual([]);
+    });
+}
+
 // Settings › Features: the mode cards, the part switches and their notes, in each state.
 async function openFeatures(page: Page, locale: string, view: Record<string, unknown>, put?: { status: number; json: unknown }): Promise<void> {
     await open(page, '', locale, (p) => withHarness(p, view, put));
