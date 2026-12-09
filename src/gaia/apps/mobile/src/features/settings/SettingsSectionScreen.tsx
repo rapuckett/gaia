@@ -18,6 +18,9 @@ import { SettingsHeader } from './SettingsHeader';
 import { SettingsTargets } from './targets';
 
 // A static web export is not a dev bundle, so the crash demo is also switchable at build time.
+// Room under a focused number field for the Save button beneath it.
+const KEYBOARD_OFFSET = 112;
+
 const CRASH_ENABLED = __DEV__ || process.env.EXPO_PUBLIC_SETTINGS_CRASH === '1';
 
 function Crash(): never {
@@ -74,7 +77,10 @@ export function SettingsSectionScreen() {
     return (
         <Screen
             scroll
+            keyboard="avoid"
+            keyboardOffset={KEYBOARD_OFFSET}
             scrollRef={scrollRef}
+            scrollTestID="settings-scroll"
             header={header}
         >
             <SettingsTargets key={`${section}:${params.target ?? ''}`} section={section} target={params.target} scrollRef={scrollRef}>
