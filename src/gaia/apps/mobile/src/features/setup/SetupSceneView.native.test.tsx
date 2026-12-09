@@ -89,4 +89,18 @@ describeNative('setup gallery scenes', () => {
         await render(<SetupSceneView found={SETUP_SCENES['gate/check']!} />, { wrapper: wrap });
         expect(screen.getByTestId('screen-content').props.dataSet).toEqual({ contentWidth: String(contentWidth.flow) });
     });
+
+    it('never updates a mounted step while another scene renders', async () => {
+        const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        try {
+            const view = await render(<SetupSceneView key="a" found={SETUP_SCENES['plan/remote']!} />, { wrapper: wrap });
+            await screen.findAllByText(/Run Qwen3.6 27B on your model server/);
+            // The gallery switches scenes by key: the new scene renders while the old plan step is still mounted.
+            await view.rerender(<SetupSceneView key="b" found={SETUP_SCENES['plan/tight']!} />);
+            await screen.findAllByText(/Run Qwen3.6 35B A3B/, undefined, { timeout: 4000 });
+            expect(errors.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('Cannot update a component'))).toEqual([]);
+        } finally {
+            errors.mockRestore();
+        }
+    });
 });

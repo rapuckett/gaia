@@ -106,13 +106,19 @@ export function checkRows({ hardware, hardwareError, hardwareErrorDetail, plan, 
     ];
 }
 
-/** Which lede the heading carries, from what setup found on disk. */
+/** Which lede the heading carries, from what setup found on disk; a remote model server is named, not "this PC". */
 export function checkLede(done: boolean, plan: SetupPlan | null, ticked: ReadonlySet<string>): MessageKey {
     if (!done) return 'setup.check.lede';
+    const remote = !!plan?.lemonade.remote;
     const catalog = plan?.catalog ?? [];
     const onPc = catalog.filter((e) => ticked.has(e.id) && e.downloaded).length;
-    if (onPc === 0) return catalog.some((e) => e.downloaded) ? 'setup.check.ledeOthersOnPc' : 'setup.check.ledeDone';
-    return catalog.some((e) => ticked.has(e.id) && !e.downloaded) ? 'setup.check.ledeSomeOnPc' : 'setup.check.ledeAllOnPc';
+    if (onPc === 0) {
+        if (!catalog.some((e) => e.downloaded)) return 'setup.check.ledeDone';
+        return remote ? 'setup.check.ledeOthersOnServer' : 'setup.check.ledeOthersOnPc';
+    }
+    const some = catalog.some((e) => ticked.has(e.id) && !e.downloaded);
+    if (remote) return some ? 'setup.check.ledeSomeOnServer' : 'setup.check.ledeAllOnServer';
+    return some ? 'setup.check.ledeSomeOnPc' : 'setup.check.ledeAllOnPc';
 }
 
 /** What the PC read raised for the person to see: blockers, and warnings (the NPU one waits for a running server). */

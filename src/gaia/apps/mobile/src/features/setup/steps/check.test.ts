@@ -70,6 +70,20 @@ describe('checkLede', () => {
     });
 });
 
+describe('checkLede on a remote model server', () => {
+    const remote = (p: Record<string, unknown> = {}) => plan({ lemonade: { mode: 'external', url: 'http://10.0.0.5:13305', reachable: true, remote: true }, ...p });
+    it('names the model server for all, some and others', () => {
+        expect(checkLede(true, remote(), new Set())).toBe('setup.check.ledeOthersOnServer');
+        expect(checkLede(true, remote(), new Set(['a']))).toBe('setup.check.ledeAllOnServer');
+        expect(checkLede(true, remote(), new Set(['a', 'b']))).toBe('setup.check.ledeSomeOnServer');
+        expect(checkLede(true, remote({ catalog: [{ id: 'b', downloaded: false }] }), new Set(['b']))).toBe('setup.check.ledeDone');
+    });
+
+    it('words them as the model server, not this PC', () => {
+        expect(t(checkLede(true, remote(), new Set(['a'])))).toBe("Here's what setup found. Your models are already on your model server.");
+    });
+});
+
 describe('findingWarnings', () => {
     it('lists blockers, and holds the NPU warning back until the server runs', () => {
         const h = hardware({ blockers: ['Not enough disk'], warnings: ['NPU driver is old', 'Low memory'], lemonade_running: false });
