@@ -1136,12 +1136,13 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
     const modelsOnPc = selection ? catalog.filter((e) => selection.ticked.has(e.id) && e.downloaded).length : 0;
     // Settings > Setup counts every downloaded model, so step 1 must not say none are here.
     const othersOnPc = catalog.some((e) => e.downloaded);
-    const checkLede = !checksDone ? 'setup.check.lede'
-        : modelsOnPc === 0 ? (othersOnPc ? 'setup.check.ledeOthersOnPc' : 'setup.check.ledeDone')
-            : pending.length === 0 ? 'setup.check.ledeAllOnPc' : 'setup.check.ledeSomeOnPc';
-    const chatEntry = catalog.find((e) => e.id === selection?.defaultChat);
     // Memory and privacy lines describe the PC the model runs on, which may be another one.
     const remoteServer = !!plan?.lemonade.remote;
+    const checkLede = !checksDone ? 'setup.check.lede'
+        : modelsOnPc === 0 ? (othersOnPc ? (remoteServer ? 'setup.check.ledeOthersOnServer' : 'setup.check.ledeOthersOnPc') : 'setup.check.ledeDone')
+            : pending.length === 0 ? (remoteServer ? 'setup.check.ledeAllOnServer' : 'setup.check.ledeAllOnPc')
+                : remoteServer ? 'setup.check.ledeSomeOnServer' : 'setup.check.ledeSomeOnPc';
+    const chatEntry = catalog.find((e) => e.id === selection?.defaultChat);
 
     const blocked = !!hardware && !hardware.compatible && hardware.blockers.length > 0;
 
@@ -1455,7 +1456,7 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
                                     </p>
                                     <dl className="setup-facts">
                                         <div><dt>{t('setup.summary.download')}</dt><dd><bdi dir="ltr">{formatSize(totals(plan, selection).downloadGb ?? 0)}</bdi></dd></div>
-                                        <div><dt>{t('setup.plan.runsOn')}</dt><dd><bdi>{chatEntry && isNpu(chatEntry) ? t('setup.checks.npu') : plan.gpu_name ?? hardware?.gpu_name ?? t('setup.plan.cpu')}</bdi></dd></div>
+                                        <div><dt>{t('setup.plan.runsOn')}</dt><dd><bdi>{chatEntry && isNpu(chatEntry) ? t('setup.checks.npu') : (gpuNames(hardware).length > 1 ? gpuNames(hardware).join(t('mem.listSeparator')) : plan.gpu_name ?? hardware?.gpu_name) ?? t('setup.plan.cpu')}</bdi></dd></div>
                                         <div><dt>{t('setup.plan.diskAfter')}</dt><dd><bdi dir="ltr">{totals(plan, selection).afterGb != null ? formatSize(Math.max(0, totals(plan, selection).afterGb as number)) : '—'}</bdi></dd></div>
                                     </dl>
                                     <ul className="setup-reasons">
