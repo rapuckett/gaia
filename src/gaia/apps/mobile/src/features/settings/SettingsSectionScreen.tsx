@@ -9,7 +9,7 @@ import type { ScrollView } from 'react-native';
 
 import { NeedsPcPage, usePcMissing } from '@/features/pairing/NeedsPc';
 import { useT } from '@/i18n/useT';
-import { Button, ErrorState, NUMBER_PAD_DONE_BAR_HEIGHT, Screen, Stack } from '@/ui';
+import { Button, ErrorState, NUMBER_PAD_DONE_BAR_FOOTPRINT, Screen, Stack } from '@/ui';
 import { ArrowLeft } from '@/ui/icons';
 
 import { isSectionId, SETTINGS_SECTIONS, type SectionId } from './sections';
@@ -17,10 +17,10 @@ import { SectionErrorBoundary } from './SectionErrorBoundary';
 import { SettingsHeader } from './SettingsHeader';
 import { SettingsTargets } from './targets';
 
-// A static web export is not a dev bundle, so the crash demo is also switchable at build time.
-// Kept clear under a focused number field: the field gap (16), the 44 pt Save, a margin (16) and the Done bar.
-const SAVE_CLEARANCE = 16 + 44 + 16 + NUMBER_PAD_DONE_BAR_HEIGHT;
+// Kept clear under a focused number field: the field gap, the 44 pt Save, a margin and the Done bar with the float above the keyboard.
+export const SAVE_CLEARANCE = 16 + 44 + 32 + NUMBER_PAD_DONE_BAR_FOOTPRINT;
 
+// A static web export is not a dev bundle, so the crash demo is also switchable at build time.
 const CRASH_ENABLED = __DEV__ || process.env.EXPO_PUBLIC_SETTINGS_CRASH === '1';
 
 function Crash(): never {

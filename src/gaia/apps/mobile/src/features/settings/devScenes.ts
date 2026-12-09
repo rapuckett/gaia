@@ -864,6 +864,8 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // Turning deletion on asks first: `#tap=privacy-retention-toggle,retention-enabled,retention-save` opens the confirm sheet (30 days).
     'privacy-retention-confirm': { section: 'privacy', gpuMemory: GPU, data: { settings: SETTINGS, chatRetention: { days: 0 } } },
     'privacy-retention-refused': { section: 'privacy', gpuMemory: GPU, data: { settings: SETTINGS, chatRetention: { days: 90 } }, override: { setChatRetention: refused } },
+    // The Undo history disclosure with its days and MB limits (`#tap=privacy-undo-toggle` opens it).
+    'privacy-undo': { section: 'privacy', gpuMemory: GPU, data: { settings: SETTINGS, undoSettings: { retention_days: 14, max_mb: 500, used_bytes: 73400320, turns: 12, path: '/Users/Shared/gaia-demo/.gaia/undo' } } },
     'privacy-delete-none': { section: 'privacy', gpuMemory: GPU, data: { settings: SETTINGS, sessions: [] } },
     // SET-MEM-05: summarize long chats on, off, in Light mode and locked by the environment variable.
     'memory-summarize': embedderScene(EMBEDDER),

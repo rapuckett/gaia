@@ -6,8 +6,8 @@ import { Platform, TouchableOpacity, type GestureResponderEvent, type ViewStyle 
 import { KeyboardToolbar } from 'react-native-keyboard-controller';
 import { useT } from '@/i18n/useT';
 
-/** The toolbar's own height, so a screen can keep its Save button above it. */
-export const NUMBER_PAD_DONE_BAR_HEIGHT = 42;
+/** The library's toolbar height (42) plus the 11 pt it floats above the keyboard on iOS, so a screen can keep Save above it. */
+export const NUMBER_PAD_DONE_BAR_FOOTPRINT = 42 + 11;
 
 let focused = false;
 const listeners = new Set<() => void>();
