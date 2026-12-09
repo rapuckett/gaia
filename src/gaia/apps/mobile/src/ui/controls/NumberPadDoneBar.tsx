@@ -9,6 +9,9 @@ import { useT } from '@/i18n/useT';
 /** The library's toolbar height (42) plus the 11 pt it floats above the keyboard on iOS, so a screen can keep Save above it. */
 export const NUMBER_PAD_DONE_BAR_FOOTPRINT = 42 + 11;
 
+// The bar is 42 pt tall; 1 pt either side makes Done's tap target 44.
+export const DONE_HIT_SLOP = { top: 1, bottom: 1 } as const;
+
 let focused = false;
 const listeners = new Set<() => void>();
 
@@ -44,7 +47,7 @@ export function NumberPadDoneBar() {
         () =>
             function DoneButton({ children, onPress, style, testID }: DoneButtonProps) {
                 return (
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} style={style} testID={testID} onPress={onPress}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} hitSlop={DONE_HIT_SLOP} style={style} testID={testID} onPress={onPress}>
                         {children}
                     </TouchableOpacity>
                 );

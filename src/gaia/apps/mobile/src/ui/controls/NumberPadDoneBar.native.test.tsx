@@ -48,6 +48,8 @@ describeIos('the iOS number pad Done bar', () => {
         expect(screen.queryByTestId('number-pad-done-bar')).toBeNull();
         await render(<Button testID="b" onPress={() => undefined}>{null}</Button>, { wrapper: wrap });
         expect(screen.getByTestId('b').props.accessibilityLabel).toBe('Done');
+        const slop = screen.getByTestId('b').props.hitSlop;
+        expect(42 + slop.top + slop.bottom).toBeGreaterThanOrEqual(44);
     });
 
     it('shows no bar for a text field', async () => {
