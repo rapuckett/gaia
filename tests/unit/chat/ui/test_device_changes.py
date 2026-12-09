@@ -304,6 +304,37 @@ def test_chat_retention_is_gated_and_listed(paired):
     ]
 
 
+def test_memory_prune_is_gated_and_listed(paired, monkeypatch):
+    from gaia.ui.routers import memory as memory_router
+
+    _, _, clients, phone, _ = paired
+    pruned = []
+
+    class _Store:
+        def prune(self, days):
+            if days == 8:
+                raise RuntimeError("disk full")
+            pruned.append(days)
+            return {
+                "tool_history_deleted": 2,
+                "conversations_deleted": 3,
+                "knowledge_deleted": 1,
+                "conversations_retained": 4,
+            }
+
+    monkeypatch.setattr(memory_router, "_get_store", _Store)
+    route = "/api/memory/prune"
+
+    assert clients["tunnel"].post(f"{route}?days=7", headers=UI).status_code == 403
+    assert pruned == []
+
+    assert clients["phone"].post(f"{route}?days=30", headers=UI).status_code == 200
+    assert clients["phone"].post(f"{route}?days=8", headers=UI).status_code == 500
+    assert clients["pc"].post(f"{route}?days=90", headers=UI).status_code == 200
+    assert pruned == [30, 90]
+    assert _kinds(clients, phone) == [("memoryPruned", {"days": 30, "removed": 6})]
+
+
 def test_connector_removal_is_gated_audited_and_listed(paired, monkeypatch):
     from unittest.mock import AsyncMock
 
