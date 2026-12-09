@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import type { ScrollView } from 'react-native';
 
 import { GaiaClientProvider, useSetupPlan, useSetupStatus } from '@/data';
@@ -95,14 +95,19 @@ function ConfirmOpen({ kind }: { kind: ConfirmScene }) {
 export function SetupSceneView({ found }: { found: SetupScene }) {
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
-    const [client] = useState(() => {
+    const [client] = useState(() => setupSceneClient(found));
+    const [seeded, setSeeded] = useState(false);
+    // The stores are global and the scene being replaced may still be subscribed: seed them after the commit, never during render.
+    useLayoutEffect(() => {
         // The plan step opens this screen on arrival, as it does when another step asks for it.
         useQueuedModels.setState({ ids: found.queued ?? [] });
-        // The selection store is global; a scene seeds its own from its plan.
+        // A scene seeds its own selection from its plan.
         usePlanSelection.getState().setSelection(null);
         if (found.screen) usePlanScreenRequest.getState().request({ screen: found.screen, from: 'check' });
-        return setupSceneClient(found);
-    });
+        setSeeded(true);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- a scene is seeded once, on arrival
+    }, []);
+    if (!seeded) return null;
     return (
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>
