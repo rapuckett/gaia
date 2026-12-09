@@ -17,13 +17,15 @@ import { fitLine, purposeChips, purposeLine, skipCaveat, statusText, tooBigText 
 
 const SEARCH_ABOVE = 6;
 
-function Row1({ entry: e, ticked, onToggle, disabled, progress, imagesCovered }: {
+function Row1({ entry: e, ticked, onToggle, disabled, progress, imagesCovered, remote }: {
     entry: SetupCatalogEntry;
     ticked: boolean;
     onToggle: (on: boolean) => void;
     disabled?: boolean;
     progress?: SetupModelProgress;
     imagesCovered: boolean;
+    /** The model server is another PC. */
+    remote: boolean;
 }) {
     const t = useT();
     const locale = useLocaleCode();
@@ -34,7 +36,7 @@ function Row1({ entry: e, ticked, onToggle, disabled, progress, imagesCovered }:
     const warning = big ? tooBigText(e, t, locale) : caveat ?? (tight ? t('setup.models.warn.tight') : null);
     const status = downloading
         ? t('setup.models.status.downloading', { done: ltrIn(locale, formatBytes(progress.bytes_done)), total: ltrIn(locale, formatBytes(progress.bytes_total)) })
-        : statusText(e, t, locale);
+        : statusText(e, t, locale, remote);
     const note = [purposeLine(e, t), fitLine(e, t, locale), e.fits === null ? t(e.capacity_gb != null && e.need_gb == null ? 'setup.models.fit.unknownNeed' : 'setup.models.fit.unknown') : null].filter(Boolean).join(' ');
     return (
         <MarkedRow
@@ -150,6 +152,7 @@ export function ModelChecklist({ plan, selection, onToggle, onDefaultChat, disab
             disabled={disabled}
             progress={progress?.[e.id]}
             imagesCovered={catalog.some((o) => o.id !== e.id && isVision(o) && (selection.ticked.has(o.id) || o.downloaded === true))}
+            remote={!!plan.lemonade?.remote}
         />
     );
 
