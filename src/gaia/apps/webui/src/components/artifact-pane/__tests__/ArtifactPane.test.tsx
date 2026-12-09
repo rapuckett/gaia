@@ -52,6 +52,8 @@ async function openPlan() {
     render(<ArtifactPane />);
     act(() => useArtifactStore.getState().show(CHAT, PLAN));
     await screen.findByRole('heading', { name: 'Plan' });
+    // The heading can show before the passive effect that subscribes to file events has run; `push` is stale until then.
+    await waitFor(() => expect(watch).toHaveBeenCalled());
 }
 
 async function edit(text: string) {
