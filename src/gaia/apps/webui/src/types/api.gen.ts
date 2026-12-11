@@ -55,6 +55,7 @@ export interface ApiSchemas {
   CloudUsageTokens: CloudUsageTokens;
   CommandOutputResponse: CommandOutputResponse;
   CommitRequest: CommitRequest;
+  CompactRequest: CompactRequest;
   CompleteFlowRequest: CompleteFlowRequest;
   Component: Component;
   ConfigureRequest: ConfigureRequest;
@@ -71,6 +72,7 @@ export interface ApiSchemas {
   ConnectorSummary: ConnectorSummary;
   ConnectorTestResponse: ConnectorTestResponse;
   ConnectorUnavailable: ConnectorUnavailable;
+  ContextCapRequest: ContextCapRequest;
   ContextCategory: ContextCategory;
   ContextMeasured: ContextMeasured;
   ContextRequest: ContextRequest;
@@ -120,6 +122,7 @@ export interface ApiSchemas {
   EstimatedTokenizer: EstimatedTokenizer;
   EvalMailboxRequest: EvalMailboxRequest;
   ExactTokenizer: ExactTokenizer;
+  ExperimentalBackendsRequest: ExperimentalBackendsRequest;
   FailedRedemption: FailedRedemption;
   FeaturesUpdate: FeaturesUpdate;
   FileDiff: FileDiff;
@@ -244,6 +247,7 @@ export interface ApiSchemas {
   ModelServerBackendRequest: ModelServerBackendRequest;
   ModelServerInfo: ModelServerInfo;
   ModelStatus: ModelStatus;
+  ModelsFolderRequest: ModelsFolderRequest;
   NetworkUsage: NetworkUsage;
   OpenFileRequest: OpenFileRequest;
   OpenFileResponse: OpenFileResponse;
@@ -798,6 +802,7 @@ export interface AwayRouteStatus {
 export interface BackendOption {
   name: string;
   state: string;
+  tested?: boolean;
 }
 export interface BodyUploadDocumentBlobApiDocumentsUploadPost {
   file: string;
@@ -1046,6 +1051,9 @@ export interface CommitRequest {
   message: string;
   root: string;
 }
+export interface CompactRequest {
+  ctx_size: number;
+}
 /**
  * Body for ``POST /api/connectors/flows/{flow_id}/complete``.
  */
@@ -1060,9 +1068,12 @@ export interface ConfigureRequest {
 }
 /**
  * The answer reached the waiting prompt; ``granted`` is what "always" allowed.
+ *
+ * ``everywhere`` is true when the grant was kept for every chat.
  */
 export interface ConfirmToolResponse {
   approved: boolean;
+  everywhere?: boolean | null;
   granted: string | null;
   status: "ok";
   [k: string]: unknown | undefined;
@@ -1220,6 +1231,13 @@ export interface ConnectorTestResponse {
   ok: boolean;
   reason?: ("timeout" | "disabled") | null;
   [k: string]: unknown | undefined;
+}
+/**
+ * ``max_context_tokens`` None or 0 removes the cap.
+ */
+export interface ContextCapRequest {
+  max_context_tokens?: number | null;
+  model?: string | null;
 }
 export interface ContextCategory {
   key: string;
@@ -1451,7 +1469,7 @@ export interface CustomModelRequest {
  * The mode new chats start in.
  */
 export interface DefaultPermissionModeResponse {
-  default_mode: "ask" | "full_access";
+  default_mode: "ask" | "auto" | "full_access";
   [k: string]: unknown | undefined;
 }
 /**
@@ -1800,6 +1818,12 @@ export interface EmbedderBody {
 }
 export interface EvalMailboxRequest {
   attached: boolean;
+}
+/**
+ * Turn the Experimental backends switch on or off.
+ */
+export interface ExperimentalBackendsRequest {
+  enabled: boolean;
 }
 export interface FeaturesUpdate {
   mode: string;
@@ -2176,6 +2200,7 @@ export interface ValidationError {
 export interface ImageModel {
   default_size: string;
   default_steps: number;
+  download_progress?: DownloadProgress | null;
   downloaded: boolean;
   downloads_on_first_use: boolean;
   id: string;
@@ -3048,10 +3073,12 @@ export interface ModelServerInfo {
   embedding_model?: LoadedModelInfo | null;
   embedding_note?: string | null;
   error?: string | null;
+  experimental_backends?: boolean;
   loaded_models?: LoadedModelInfo[];
   owner: string;
   port?: number | null;
   preferred_backend?: string | null;
+  preferred_backend_tested?: boolean;
   reachable?: boolean;
   system_info_error?: string | null;
   version?: string | null;
@@ -3064,6 +3091,12 @@ export interface ModelStatus {
   downloaded?: boolean;
   found?: boolean;
   loaded?: boolean;
+}
+/**
+ * A folder of models another Lemonade downloaded, or null for the default.
+ */
+export interface ModelsFolderRequest {
+  path?: string | null;
 }
 export interface NetworkUsage {
   /**
@@ -3204,7 +3237,8 @@ export interface PermissionGrantResponse {
   [k: string]: unknown | undefined;
 }
 /**
- * ``ask`` prompts for every gated tool; ``full_access`` runs them unasked.
+ * ``ask`` prompts for every gated tool; ``auto`` lets GAIA decide which
+ * need asking; ``full_access`` runs them all unasked.
  */
 export interface PermissionModeRequest {
   mode: string;
@@ -3213,7 +3247,7 @@ export interface PermissionModeRequest {
  * The default mode for new chats and every chat with non-default permissions.
  */
 export interface PermissionsListResponse {
-  default_mode: "ask" | "full_access";
+  default_mode: "ask" | "auto" | "full_access";
   sessions: SessionPermissionsResponse[];
   [k: string]: unknown | undefined;
 }
@@ -3222,7 +3256,7 @@ export interface PermissionsListResponse {
  */
 export interface SessionPermissionsResponse {
   grants: PermissionGrantResponse[];
-  mode: "ask" | "full_access";
+  mode: "ask" | "auto" | "full_access";
   session_id: string;
   [k: string]: unknown | undefined;
 }
@@ -3868,7 +3902,6 @@ export interface SettingsResponse {
   flagship_agent?: string;
   gaiacpp_available?: boolean;
   history_compaction?: boolean;
-  history_compaction_light?: boolean;
   history_compaction_locked?: boolean;
   model_status?: ModelStatus | null;
   network_policy?: "cloud_allowed" | "local_ai_only";
@@ -3908,11 +3941,11 @@ export interface SettingsUpdateRequest {
    */
   feature_tier?: ("" | "full" | "compact") | null;
   /**
-   * Which program is the GAIA agent: gaiapy (the Python agent) or gaiacpp (the native C++ agent, beta). Applies from the next message. Choosing gaiacpp where it is not installed is refused. Omit the field to leave the choice unchanged.
+   * Which program is the GAIA agent: gaiacpp (the native C++ agent, the default) or gaiapy (the full-featured Python agent). Applies from the next message. Choosing gaiacpp where it is not installed is refused. Omit the field to leave the choice unchanged.
    */
   flagship_agent?: ("gaiapy" | "gaiacpp") | null;
   /**
-   * Summarize a chat's older turns into one note once they outgrow the model's context window, instead of dropping them. Never applies in Light mode. GAIA_HISTORY_COMPACTION overrides this when set. Omit the field to leave the saved value unchanged.
+   * Summarize a chat's older turns into one note once they outgrow the model's context window, instead of dropping them. GAIA_HISTORY_COMPACTION overrides this when set. Omit the field to leave the saved value unchanged.
    */
   history_compaction?: boolean | null;
   /**
@@ -4599,6 +4632,7 @@ export interface SystemStatus {
   gpu_name?: string | null;
   gpu_names?: string[];
   gpu_vram_gb?: number | null;
+  host_os?: "windows" | "macos" | "linux";
   init_state?: string;
   init_tasks?: InitTaskInfo[];
   initialized?: boolean;
@@ -4666,13 +4700,16 @@ export interface ThinkingRequest {
  * Request body for the tool confirmation endpoint.
  *
  * ``always`` answers "allow" and grants this exact invocation for the rest of
- * the chat (see ``gaia.agents.base.tool_grants``). ``confirm_id`` echoes the
- * prompt being answered, so a late click cannot approve a newer prompt.
+ * the chat (see ``gaia.agents.base.tool_grants``); with ``everywhere`` the
+ * grant is kept for every chat, across restarts, instead
+ * (``gaia.ui.saved_grants``). ``confirm_id`` echoes the prompt being
+ * answered, so a late click cannot approve a newer prompt.
  */
 export interface ToolConfirmRequest {
   always?: boolean;
   approved: boolean;
   confirm_id?: string | null;
+  everywhere?: boolean;
   session_id: string;
   source?: "notification" | null;
 }
