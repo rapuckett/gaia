@@ -427,7 +427,9 @@ async def confirm_tool(request: ToolConfirmRequest, http_request: Request):
     answer = await _answer_tool_prompt(request, http_request)
     verdict = "allowed" if request.approved else "denied"
     if request.approved and request.always:
-        verdict = "always allowed in every chat" if request.everywhere else "always allowed"
+        verdict = (
+            "always allowed in every chat" if request.everywhere else "always allowed"
+        )
     via = " via notification" if request.source == "notification" else ""
     audit_approval(
         http_request, f"tool call {verdict}{via} in chat {request.session_id}"
@@ -773,7 +775,9 @@ async def remove_saved_grants(request: Request, key: Optional[str] = None):
         removed={k for row in removed for k in row["keys"]}
     )
     if not is_local_pc(request):
-        what = f"saved permission {key}" if key is not None else "every saved permission"
+        what = (
+            f"saved permission {key}" if key is not None else "every saved permission"
+        )
         audit_approval(request, f"Removed {what}")
         record_device_change(
             request, "savedGrantsRemoved", count=len(removed), all=key is None
