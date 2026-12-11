@@ -2015,7 +2015,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                         <ConnectorRetryBanner key={lastMessage.id} content={lastMessage.content} providers={lastConnectProviders} accounts={lastConnectAccounts} onRetry={handleRetryLast} />
                     )}
                     {!voiceOpen && <PermissionPrompt sessionId={sessionId} />}
-                    <ContextWarning usage={contextUsage} />
+                    <ContextWarning usage={contextUsage} sessionId={sessionId} />
                     <OfflineNotice sessionId={sessionId} />
                     {pendingPrompt && initializing && (
                         <ul className="queued-messages" aria-label={t('composer.heldLabel')} aria-live="polite">

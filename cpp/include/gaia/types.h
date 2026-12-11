@@ -183,6 +183,13 @@ struct Message {
     /// existing aggregate initialization continues to work.
     std::optional<std::vector<ContentPart>> parts;
 
+    /// An ASSISTANT message's reasoning, as the server returned it (reasoning_content), sent back
+    /// as reasoning_content within the turn: a model that thinks before tool calls (DeepSeek) is
+    /// meant to see its earlier steps' reasoning, or it works the whole derivation out again.
+    std::optional<std::string> reasoning;
+    /// The field the server sent `reasoning` in ("reasoning_content" or "reasoning"), echoed back.
+    std::string reasoningField = "reasoning_content";
+
     /// Serialize to OpenAI-compatible chat message JSON.
     /// Defined out-of-line in types.cpp to avoid ODR hazards for consumers
     /// linked against a prebuilt gaia_core.
@@ -222,22 +229,16 @@ inline std::string paramTypeToString(ToolParamType t) {
     return "unknown";
 }
 
-// Cross-platform environment variable helper.
-// On MSVC uses _dupenv_s (safe); on GCC/Clang (including MinGW) uses std::getenv.
+/// Read an environment variable as UTF-8. Returns false when it is unset, so a
+/// caller can tell unset from set-but-empty. On Windows the value is read wide
+/// and converted, since the narrow CRT environment is in the ANSI code page;
+/// unpaired UTF-16 surrogates become U+FFFD.
+GAIA_API bool readEnvVar(const char* name, std::string& value);
+
+/// The variable as UTF-8, or @p defaultValue when it is unset.
 inline std::string getEnvVar(const char* name, const std::string& defaultValue = "") {
-#ifdef _MSC_VER
-    char* value = nullptr;
-    size_t len = 0;
-    if (_dupenv_s(&value, &len, name) == 0 && value) {
-        std::string result(value);
-        free(value);
-        return result;
-    }
-    return defaultValue;
-#else
-    const char* value = std::getenv(name);
-    return value ? std::string(value) : defaultValue;
-#endif
+    std::string value;
+    return readEnvVar(name, value) ? value : defaultValue;
 }
 
 struct ToolParameter {
@@ -457,13 +458,32 @@ struct AgentConfig {
     int maxPlanIterations = 3;
     int maxConsecutiveRepeats = 4;
     int maxHistoryMessages = 40; // Max messages kept between processQuery() calls (0 = unlimited)
+    /// Once the history nears the window, fold its oldest turns into one summary
+    /// (gaia/history_summary.h) instead of dropping them. Only for a caller that
+    /// hands the agent the whole chat each turn, or keeps its history.
+    bool historyCompaction = false;
     int contextSize = 16384;    // LLM context window size in tokens (n_ctx)
     int maxTokens = 4096;       // Max tokens in LLM response
     /// Size maxTokens each turn from the window the model is loaded with
     /// (localMaxOutputTokens) instead of using the fixed value.
     bool maxTokensFromWindow = false;
-    /// The window the model is really loaded with, when larger than contextSize; 0 = unknown.
+    /// The window the model is really loaded with, when larger than contextSize (or any
+    /// size on the user's own server); 0 = unknown.
     int loadedContextSize = 0;
+    /// Evict old tool results from the request once it passes half the loaded window:
+    /// "off", "on", or "auto" (on for a local model; for a hosted one only when its
+    /// cached-input price makes a cache break pay). GAIA_CONTEXT_EVICTION wins.
+    std::string contextEviction = "auto";
+    /// The latest step's results always stay whole; the ones before, back this many steps,
+    /// while they fit a quarter of the window. GAIA_EVICT_KEEP wins.
+    int evictKeepSteps = 3;
+    /// Absolute overrides in tokens; 0 = half the window / 15% of it.
+    /// GAIA_EVICT_THRESHOLD and GAIA_EVICT_MIN_BATCH win.
+    long evictThresholdTokens = 0;
+    long evictMinBatchTokens = 0;
+    /// The server is the user's own (GAIA's saved `external` choice): GAIA never reloads a
+    /// model there, so the window it is loaded with is the budget. Set by the host, not JSON.
+    bool usersServer = false;
     bool debug = false;
     bool showPrompts = false;
     bool streaming = defaultStreaming();  // also controlled by GAIA_STREAMING=1
@@ -472,6 +492,29 @@ struct AgentConfig {
                                     // even during streaming. Used by JsonEventOutputHandler
                                     // so the TUI/WebUI gets both stream tokens AND agent events.
     double temperature = 0.7;  // LLM sampling temperature (0.0 = deterministic)
+    /// Stop a streamed reply whose reasoning passes about this many tokens before any answer
+    /// text or tool call, and ask the model to act instead (0 = no budget). Only a streamed
+    /// reply can be stopped part-way. Also set by GAIA_REASONING_BUDGET.
+    int reasoningBudget = 0;
+    /// Seconds the whole task may take, counted from the start of the turn (0 = no limit). The
+    /// model is told; it hears at half and at 80% of the time; a tool's own timeout is cut to the
+    /// time left; and shortly before the end the turn stops for a closing answer. Also set by
+    /// GAIA_TIME_LIMIT.
+    int timeLimitSec = 0;
+    /// Unattended (headless) only: the first answer of a turn that did work is sent back once, to
+    /// be checked against every requirement the task states before it stands.
+    bool finalCheck = true;
+    /// Send an assistant message's reasoning back with it for the rest of the turn, when the server
+    /// returned one (never otherwise). Dropped at the end of the turn, and oldest first when the
+    /// context is full. Off by default: it costs prompt tokens on every later step and some servers
+    /// refuse the field. gaiacpp -p turns it on.
+    bool resendReasoning = false;
+
+    /// A run nobody watches (gaiacpp -p): a reply that thought to a limit with no answer is asked
+    /// again up to ten times instead of once, a streamed one included, and a stream that drops
+    /// part-way is sent again like any failed request (no one saw the text that streamed).
+    bool headless = false;
+
     /// Send the model card's own sampling (knownSampling) in place of `temperature` when
     /// the model has one. gaiacpp turns it on unless the user chose a temperature.
     bool cardSampling = false;
@@ -512,6 +555,14 @@ struct AgentConfig {
     /// start-up, joined with --disallowed-tools.
     std::vector<std::string> disallowedTools;
 
+    /// Experimental. The only tools this agent may see or call: names or globs,
+    /// as ToolRegistry::allowOnlyTools() takes. Empty: no allow-list. Fails
+    /// closed: a tool registered later (an MCP server, a skill) that matches
+    /// none is dropped too, and a tool disallowedTools also names stays
+    /// withheld. Applied by the host as disallowedTools is; gaiacpp applies it
+    /// at start-up, narrowed further by --allowed-tools.
+    std::vector<std::string> allowedTools;
+
     /// Value sent as ``tool_choice`` when native tool calling is active.
     /// "auto" lets the model decide; "required" forces a call. To disable
     /// native tool calling entirely, set nativeToolCalls = NativeToolCalls::Never.
@@ -520,7 +571,8 @@ struct AgentConfig {
     /// Bearer key for the LLM endpoint (Lemonade with an API key, Fireworks,
     /// any hosted OpenAI-compatible server). Held in memory only: toJson()
     /// never writes it. Empty resolves apiKeyEnv, then GAIA_API_KEY, then
-    /// LEMONADE_API_KEY (loopback endpoints only) at Agent construction.
+    /// LEMONADE_API_KEY (loopback endpoints and the server LEMONADE_BASE_URL
+    /// names only) at Agent construction.
     std::string apiKey;
 
     /// Header the key is sent in. Empty sends `Authorization: Bearer <key>`;
@@ -572,6 +624,14 @@ struct AgentConfig {
     /// something its user can do instead.
     std::string nativeToolsRemedy;
 
+    /// The window tool output and history are sized to: the loaded one on the user's own
+    /// server when known, else contextSize.
+    GAIA_API int budgetWindow() const;
+
+    /// The window the model serves: the loaded one on the user's own server when known,
+    /// else the larger of contextSize and loadedContextSize.
+    GAIA_API int servedWindow() const;
+
     /// The reply limit sent with a request: maxTokens, but never more than half
     /// the context window, so a long reasoning block cannot fill the window, and
     /// at most 4096 for a compact model, whose longer replies are runaway repetition.
@@ -601,8 +661,8 @@ struct AgentConfig {
 };
 
 /// The key an agent sends: apiKey, else the variable apiKeyEnv names (unset or
-/// empty throws), else GAIA_API_KEY, else LEMONADE_API_KEY when baseUrl is a
-/// loopback address, else "".
+/// empty throws), else GAIA_API_KEY, else LEMONADE_API_KEY when
+/// lemonadeKeyGoesTo(baseUrl), else "".
 GAIA_API std::string resolveApiKey(const AgentConfig& config);
 
 /// The request header that carries @p key: {"Authorization", "Bearer <key>"}
@@ -615,8 +675,12 @@ GAIA_API std::pair<std::string, std::string> apiKeyHeaderFor(const std::string& 
 /// can travel in: not one that frames the request, such as Content-Type or Host.
 GAIA_API bool validApiKeyHeader(const std::string& name);
 
-/// True for http(s)://localhost, 127.x.x.x or [::1]: the only addresses the
-/// local Lemonade's key is sent to.
+/// True for http(s)://localhost, 127.x.x.x or [::1].
 GAIA_API bool isLoopbackUrl(const std::string& url);
+
+/// True when LEMONADE_API_KEY may go to @p url: a loopback address, or the
+/// server LEMONADE_BASE_URL names (same scheme, host and port; path and host
+/// case aside). Never any other host.
+GAIA_API bool lemonadeKeyGoesTo(const std::string& url);
 
 } // namespace gaia

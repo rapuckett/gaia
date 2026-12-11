@@ -26,9 +26,6 @@ export default function MemorySummary() {
                 testID="memory-summarize"
             />
             <Text role="label" tone="muted">{t('settings.memory.summarizeHint')}</Text>
-            {view?.history_compaction_light ? (
-                <Text role="label" tone="muted" testID="memory-summarize-light">{t('settings.memory.summarizeLight')}</Text>
-            ) : null}
             {view?.history_compaction_locked ? (
                 <Text role="label" tone="muted" testID="memory-summarize-locked">{t('settings.memory.summarizeLocked')}</Text>
             ) : null}

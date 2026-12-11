@@ -42,10 +42,11 @@ describeNative('schedules gallery route', () => {
         expect(await screen.findByText('Scheduled tasks', hidden)).toBeTruthy();
     });
 
-    it('delete-confirm shows the Confirm? step and keeps it up', async () => {
-        mockState = 'delete-confirm';
+    it('delete-undo hides the deleted schedule and offers Undo', async () => {
+        mockState = 'delete-undo';
         await render(<SchedulesGalleryRoute />);
-        expect(await screen.findByText('Delete schedule')).toBeTruthy();
+        expect(await screen.findByText('Deleted "daily-summary".')).toBeTruthy();
+        expect(screen.getByText('Undo')).toBeTruthy();
     });
 
     it('new-valid previews the weekday schedule it was typed as, not every hour', async () => {

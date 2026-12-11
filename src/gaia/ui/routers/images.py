@@ -21,6 +21,7 @@ from gaia.sd.settings import DEFAULT_IMAGE_MODEL
 from ..database import ChatDatabase
 from ..dependencies import get_db
 from ..devices.changes import record_device_change
+from ..models import DownloadProgress
 from ..security import audit_approval, is_local_pc, require_pc_or_allowed_device
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,8 @@ class ImageModel(BaseModel):
     downloaded: bool
     downloads_on_first_use: bool
     size_gb: Optional[float] = None
+    #: A download Settings started, while it runs or after it failed.
+    download_progress: Optional[DownloadProgress] = None
     default_size: str
     default_steps: int
     sizes: List[str]
@@ -97,13 +100,18 @@ def _settings(
 ) -> ImageSettings:
     from gaia.agents.base.model_features import features_for_model
 
+    from .system import _get_download_progress
+
     model = config.image_model or DEFAULT_IMAGE_MODEL
     chat_model = _chat_model(db)
     return ImageSettings(
         model=model,
         size=config.image_size,
         steps=config.image_steps,
-        models=[ImageModel(**c) for c in choices],
+        models=[
+            ImageModel(**c, download_progress=_get_download_progress(c["id"]))
+            for c in choices
+        ],
         model_available=any(c["id"] == model for c in choices),
         chat_model=chat_model,
         chat_model_creates_images=features_for_model(chat_model).image_generation,

@@ -52,29 +52,12 @@ describeNative('the schedule card failure strip', () => {
     });
 });
 
-describeNative('the schedule delete dialog', () => {
-    const mount = (schedule: Schedule, onDelete = jest.fn()) =>
-        render(<ScheduleCard schedule={schedule} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={onDelete} onEdit={() => {}} />, { wrapper: wrap });
-
-    it('says what deleting does, and deletes only on confirm', async () => {
+describeNative('the schedule delete action', () => {
+    it('hands the delete over at once: the list holds it for Undo', async () => {
         const onDelete = jest.fn();
-        await mount({ ...failed, session_id: 'chat-1' } as Schedule, onDelete);
+        await render(<ScheduleCard schedule={{ ...failed, session_id: 'chat-1' } as Schedule} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={onDelete} onEdit={() => {}} />, { wrapper: wrap });
         await fireEvent.press(screen.getByTestId('schedule-more-inbox-triage'));
         await fireEvent.press(await screen.findByTestId('schedule-delete-inbox-triage'));
-        expect(await screen.findByText('Delete the schedule "inbox-triage"?')).toBeTruthy();
-        expect(await screen.findByText("It won't run again, and the run history shown here is deleted. This can't be undone.")).toBeTruthy();
-        expect(await screen.findByText('Its chat stays, with the answers from past runs.')).toBeTruthy();
-        expect(screen.queryByText('The run in progress stops now.')).toBeNull();
-        expect(onDelete).not.toHaveBeenCalled();
-        await fireEvent.press(screen.getByTestId('confirm-ok'));
         expect(onDelete).toHaveBeenCalledTimes(1);
-    });
-
-    it('adds the run-stops line only while a run is in progress', async () => {
-        await mount({ ...failed, running: true } as Schedule);
-        await fireEvent.press(screen.getByTestId('schedule-more-inbox-triage'));
-        await fireEvent.press(await screen.findByTestId('schedule-delete-inbox-triage'));
-        expect(await screen.findByText('The run in progress stops now.')).toBeTruthy();
-        expect(screen.queryByText('Its chat stays, with the answers from past runs.')).toBeNull();
     });
 });

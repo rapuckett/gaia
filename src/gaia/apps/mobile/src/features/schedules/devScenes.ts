@@ -62,7 +62,7 @@ export const SCHEDULE_SCENES = {
     'edit-open': scene({ data: { schedules: [DAILY, PAUSED] }, dev: { editing: 'daily-summary' } }),
     'edit-saving': scene({ data: { schedules: [DAILY, PAUSED], editScheduleError: 'saving' }, dev: { editing: 'daily-summary' } }),
     'edit-failed': scene({ data: { schedules: [DAILY, PAUSED], editScheduleError: new Error('The schedule scheduler is busy: lock timeout') }, dev: { editing: 'daily-summary' } }),
-    'delete-confirm': scene({ dev: { confirmDelete: 'daily-summary' } }),
+    'delete-undo': scene({ dev: { deleted: 'daily-summary' } }),
     history: scene({ dev: { historyOpen: 'daily-summary' } }),
     'history-failed': scene({ data: { schedules: [FAILED, DAILY] }, dev: { historyOpen: 'inbox-triage' } }),
     'history-empty': scene({ dev: { historyOpen: 'weekly-backup-check' } }),

@@ -75,6 +75,8 @@ const CHANGE_KINDS = {
     pairingClosed: ['settings.devices.change.pairingClosed', []],
     chatPermissionsAsk: ['settings.devices.change.chatPermissionsAsk', []],
     chatPermissionsFull: ['settings.devices.change.chatPermissionsFull', []],
+    chatPermissionsAuto: ['settings.devices.change.chatPermissionsAuto', []],
+    savedGrantAdded: ['settings.devices.change.savedGrantAdded', ['action']],
     connectorRemoved: ['settings.devices.change.connectorRemoved', ['connector']],
     gitCommitted: ['settings.devices.change.gitCommitted', ['folder']],
     gitPullRequest: ['settings.devices.change.gitPullRequest', ['folder']],
@@ -192,6 +194,12 @@ function changeWhat(c: DeviceChange): { what: MessageRef; unknownKind?: string }
                 return generic;
             }
             return { what: ref(key, { model: val('model') }) };
+        }
+        case 'savedGrantsRemoved': {
+            if (p.all === true) return { what: ref('settings.devices.change.savedGrantsRemovedAll') };
+            const count = p.count;
+            if (typeof count !== 'number') return missing('count');
+            return { what: ref(pluralKey('settings.devices.change.savedGrantsRemoved', count), { count: markLtr(String(count)) }) };
         }
         case 'chatRetentionChanged':
             if (typeof p.days !== 'number') return missing('days');

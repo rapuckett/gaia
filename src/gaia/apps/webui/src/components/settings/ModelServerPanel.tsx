@@ -12,6 +12,8 @@ import { useLogsStore } from '../../stores/logsStore';
 import { displayModelName } from '../../stores/modelStore';
 import { backendLabel, ctxLabel, loadedModelDetail, modelKindLabel, OWNER_LABELS, runsOn } from '../../utils/modelServer.core';
 import { ErrorNotice } from './ErrorNotice';
+import { ExperimentalBackendsSwitch } from '../ExperimentalBackendsSwitch';
+import { UntestedBackendTag } from '../UntestedBackendTag';
 import type { ModelServerInfo } from '../../types/api.gen';
 
 function Row({ label, value, title }: { label: string; value: string; title?: string }) {
@@ -101,6 +103,7 @@ export function ModelServerPanel() {
             <section className="settings-section" aria-label={t('settings.advanced.modelServer')}>
                 <h4>{t('settings.advanced.modelServer')}</h4>
                 <ErrorNotice message={info.error ?? t('settings.errors.serverDownTitle')} />
+                <ExperimentalBackendsSwitch enabled={!!info.experimental_backends} onChanged={setInfo} disabled={saving !== null} />
                 <div className="settings-row">
                     {changeModel}
                     {viewLog}
@@ -109,12 +112,15 @@ export function ModelServerPanel() {
         );
     }
 
-    // Only backends GAIA has tested, which the server lists; no Auto, since Lemonade's own pick may not be one.
+    // What the server offers: tested backends, plus untested ones with Experimental backends on.
+    // No Auto, since Lemonade's own pick may not be one.
     const available = info.available_backends ?? [];
     const preferred = info.preferred_backend ?? null;
     const choices = available.map((b) => b.name);
+    const untested = new Set(available.filter((b) => b.tested === false).map((b) => b.name));
     // A saved choice GAIA no longer offers stays visible so it can be switched off.
     if (preferred && !choices.includes(preferred)) choices.push(preferred);
+    if (preferred && info.preferred_backend_tested === false) untested.add(preferred);
     const selected = preferred ?? info.default_backend ?? null;
     const installable = available.filter((b) => b.state === 'installable').map((b) => backendLabel(b.name, t));
     const chatIsLocalLlamacpp = !!chat?.name && chat.recipe === 'llamacpp';
@@ -174,11 +180,12 @@ export function ModelServerPanel() {
                                 >
                                     {saving === name ? <Loader2 size={12} className="spin" /> : null}
                                     {backendLabel(name, t)}
+                                    <UntestedBackendTag show={untested.has(name)} />
                                 </button>
                             ))}
                         </RadioGroup>
                         <span className="settings-hint">
-                            {t('settings.server.backendHint')}
+                            {t(info.experimental_backends ? 'settings.server.backendHintExperimental' : 'settings.server.backendHint')}
                             {installable.length > 0 && ` ${t('settings.server.installable', { names: installable.join(', ') })}`}
                         </span>
                     </>
@@ -186,6 +193,8 @@ export function ModelServerPanel() {
                 {notice?.ok && <p className="settings-ok">{notice.text}</p>}
                 {notice && !notice.ok && <ErrorNotice message={notice.text} />}
             </div>
+
+            <ExperimentalBackendsSwitch enabled={!!info.experimental_backends} onChanged={setInfo} disabled={saving !== null} />
 
             <div className="settings-row">
                 {changeModel}

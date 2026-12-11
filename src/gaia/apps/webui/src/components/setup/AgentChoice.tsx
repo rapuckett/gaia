@@ -122,8 +122,8 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
         }
     }, []);
 
-    const currentRef = useRef<string>('gaiapy');
-    currentRef.current = listing?.current ?? 'gaiapy';
+    const currentRef = useRef<string>('gaiacpp');
+    currentRef.current = listing?.current ?? 'gaiacpp';
     // Switch only after a first download the user started here with Download; an update, or one followed in, never switches.
     const switchAfter = useRef(false);
     const { job, start, follow, interrupted } = useAgentDownload((startedHere) => {
@@ -163,7 +163,7 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
         if (!listing || !p || disabled || off(p)) return;
         // Setup saves nothing here: Continue gets the agent and saves it before setup's own test runs.
         if (!inSettings) {
-            onPending?.(id === listing.current ? null : { id, download: !installed(p), current: listing.current });
+            onPending?.(id === listing.current ? null : { id, download: !installed(p), current: listing.current, sizeBytes: p.size_bytes });
             return;
         }
         if (saving || downloading || needsDownload(p)) return;
@@ -171,6 +171,8 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
     };
 
     const cpp = program('gaiacpp');
+    // The default where this release has no gaiacpp to offer is gaiapy, so that is the one recommended.
+    const recommended: FlagshipAgent = off(cpp) ? 'gaiapy' : 'gaiacpp';
     const oldNote = !outdated(cpp) ? null
         : cpp?.version && cpp.release_version ? t('setup.agent.outdated', { name: 'gaiacpp', found: cpp.version, expected: cpp.release_version })
             : t('setup.agent.outdatedNoVersion', { name: 'gaiacpp' });
@@ -213,7 +215,7 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
                                         <bdi dir="ltr" className="agent-choice-name">{o.id}</bdi>
                                         {p?.size_bytes != null && <bdi dir="ltr" className="agent-choice-size">{formatBytes(p.size_bytes)}</bdi>}
                                     </span>
-                                    <span className="setup-choice-tag">{t(o.tag)}</span>
+                                    {o.id === recommended && <span className="setup-choice-tag">{t('setup.offer.recommended')}</span>}
                                     {unavailable && <span className="setup-choice-tag agent-choice-off">{t('setup.agent.notInstalled')}</span>}
                                     {old && !updateShown && <span className="setup-choice-tag agent-choice-off">{t('setup.agent.outOfDate')}</span>}
                                     {p && !installed(p) && !unavailable && !inSettings && (

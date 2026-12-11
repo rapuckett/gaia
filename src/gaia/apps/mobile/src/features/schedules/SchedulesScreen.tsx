@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { Schedule } from '@/api/client.types';
 import { useDeleteSchedule, useRunSchedule, useQueryFailure, useSchedules, useUpdateScheduleStatus } from '@/data';
@@ -14,6 +14,7 @@ import { ChipButton } from './ChipButton';
 import { NewScheduleSheet } from './NewScheduleSheet';
 import { ScheduleCard } from './ScheduleCard';
 import { isCountdownRange } from '@webui/utils/scheduleText.core';
+import { REMOVE_UNDO_MS } from '@webui/utils/undo';
 
 /** The desktop's `.schedule-section h4`: a bold muted label above the list. */
 function ListHeading({ title }: { title: string }) {
@@ -56,7 +57,8 @@ export interface SchedulesDevStart {
     form?: { when: string; name: string; prompt: string };
     editing?: string;
     error?: string;
-    confirmDelete?: string;
+    /** Opens with this schedule just deleted and its Undo showing (no timer). */
+    deleted?: string;
     historyOpen?: string;
 }
 
@@ -78,7 +80,36 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(dev?.error ? { text: dev.error } : null);
     const [creating, setCreating] = useState(dev?.form !== undefined);
     const [editingName, setEditingName] = useState<string | null>(dev?.editing ?? null);
-    const schedules = query.data?.schedules ?? [];
+    // As on the PC, a deleted schedule leaves the list at once but is deleted only
+    // when its Undo runs out, or when this screen closes.
+    const [pendingDelete, setPendingDelete] = useState<string | null>(dev?.deleted ?? null);
+    const pendingRef = useRef<string | null>(null);
+    const deleteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const removeRef = useRef(remove.mutate);
+    removeRef.current = remove.mutate;
+    const callbacksRef = useRef<Parameters<typeof remove.mutate>[1]>(undefined);
+    const commitDelete = useCallback(() => {
+        if (deleteTimer.current !== null) clearTimeout(deleteTimer.current);
+        deleteTimer.current = null;
+        const name = pendingRef.current;
+        pendingRef.current = null;
+        setPendingDelete(null);
+        if (name) removeRef.current(name, callbacksRef.current);
+    }, []);
+    const askDelete = useCallback((name: string) => {
+        commitDelete();
+        pendingRef.current = name;
+        setPendingDelete(name);
+        deleteTimer.current = setTimeout(commitDelete, REMOVE_UNDO_MS);
+    }, [commitDelete]);
+    const undoDelete = useCallback(() => {
+        if (deleteTimer.current !== null) clearTimeout(deleteTimer.current);
+        deleteTimer.current = null;
+        pendingRef.current = null;
+        setPendingDelete(null);
+    }, []);
+    useEffect(() => commitDelete, [commitDelete]);
+    const schedules = (query.data?.schedules ?? []).filter((s) => s.name !== pendingDelete);
     const editing = schedules.find((s) => s.name === editingName);
     const now = useClock(schedules);
     useRefreshWhenDue(schedules, now, () => void query.refetch());
@@ -87,6 +118,7 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
         onSuccess: () => setActionError(null),
         onError: (error: Error) => setActionError(describeHttpFailure(error, t)),
     };
+    callbacksRef.current = callbacks;
 
     return (
         <Screen header={<ScreenHeader title={t('schedules.title')} />}>
@@ -132,6 +164,14 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
                     contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.sm }}
                     ListHeaderComponent={
                         <Stack gap="sm">
+                            {pendingDelete ? (
+                                <Notice
+                                    tone="info"
+                                    message={t('schedules.deleted', { name: pendingDelete })}
+                                    action={{ label: t.bare('docs.undo'), onPress: undoDelete }}
+                                    testID="schedules-deleted"
+                                />
+                            ) : null}
                             {actionError ? (
                                 <Row gap="sm" align="start">
                                     <Stack flex={1}>
@@ -153,9 +193,8 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
                             onToggleStatus={() =>
                                 update.mutate({ name: item.name, status: item.status === 'active' ? 'paused' : 'active' }, callbacks)
                             }
-                            onDelete={() => remove.mutate(item.name, callbacks)}
+                            onDelete={() => askDelete(item.name)}
                             onEdit={() => setEditingName(item.name)}
-                            initialConfirmDelete={dev?.confirmDelete === item.name}
                             initialHistoryOpen={dev?.historyOpen === item.name}
                         />
                     )}

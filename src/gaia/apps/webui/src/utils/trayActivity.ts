@@ -33,6 +33,7 @@ export interface TrayActivityInput {
     notifications: GaiaNotification[];
     /** What a chat with no title is called, in the chosen language. */
     untitledChat: string;
+    setupRunning: boolean;
 }
 
 function ref(id: string, byId: Map<string, Session>, untitled: string): TrayChatRef {
@@ -91,5 +92,6 @@ export function buildTrayActivity(input: TrayActivityInput): TrayActivity {
         running: runningIds.map((id) => ref(id, byId, input.untitledChat)),
         needsYou,
         recent,
+        setupRunning: input.setupRunning,
     };
 }

@@ -20,8 +20,7 @@ export interface IndexProgress {
 /** How often an indexing document's status (and progress) is asked for. */
 export const INDEX_POLL_MS = 1000;
 
-/** How long a removed document can be put back before it is deleted. */
-export const REMOVE_UNDO_MS = 6000;
+export { REMOVE_UNDO_MS } from './undo';
 
 const FAILURE_HINT_KEYS: Record<string, MessageKey> = {
     corrupted: 'docs.failureHint.corrupted',

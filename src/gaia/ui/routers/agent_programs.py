@@ -148,7 +148,7 @@ def chosen_agent_problem() -> Optional[Dict[str, str]]:
         return {
             "code": GAIACPP_MISSING,
             "detail": (
-                "gaiacpp is chosen as the agent but it is not installed on this "
+                "gaiacpp is the GAIA agent but it is not installed on this "
                 f"PC (looked in: {looked})."
             ),
         }

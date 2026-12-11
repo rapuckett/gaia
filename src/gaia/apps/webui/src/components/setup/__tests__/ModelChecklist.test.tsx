@@ -61,3 +61,11 @@ describe('where a downloaded model lives', () => {
         expect(screen.queryByText('On this PC')).not.toBeInTheDocument();
     });
 });
+
+describe('a model whose files are on this PC but not yet registered', () => {
+    it('says it is here and will be checked, not that it downloads', () => {
+        renderSettings([{ ...GEMMA, downloaded: false, size_gb: 0, partial: false }]);
+        expect(screen.getByText('On this PC, checked during setup')).toBeInTheDocument();
+        expect(screen.queryByText(/Download 0/)).not.toBeInTheDocument();
+    });
+});
