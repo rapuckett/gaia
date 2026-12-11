@@ -1333,7 +1333,6 @@ def _set_flagship_agent(choice: str, http_request: Request, db: ChatDatabase) ->
     Returns True when the saved choice changed.
     """
     from gaia.config import GaiaConfig
-    from gaia.daemon.sidecars import fetch
     from gaia.daemon.sidecars.errors import SidecarError
     from gaia.harnesses import default_harness
     from gaia.ui.security import FLAGSHIP_AGENT_ID
