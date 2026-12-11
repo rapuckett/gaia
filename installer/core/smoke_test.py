@@ -271,6 +271,9 @@ def throwaway_env(home: Path) -> dict:
         LEMONADE_BASE_URL=f"http://127.0.0.1:{free_port()}",
         PYTHONIOENCODING="utf-8",
     )
+    # The walk starts setup commands that open web pages; keep them off the user's browser.
+    if os.name != "nt":
+        env["BROWSER"] = "true"
     return env
 
 
