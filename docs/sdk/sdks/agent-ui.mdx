@@ -733,7 +733,8 @@ Every other path serves the Agent UI page, except paths under `/api`: an unknown
     { "enabled": true }
     ```
 
-    Returns the refreshed `GET /api/system/model-server` body.
+    Returns the refreshed `GET /api/system/model-server` body. The PC or a
+    paired device the PC allowed, like `PUT /api/system/model-server/backend`.
   </Accordion>
 
   <Accordion title="POST /api/system/load-model">
@@ -2475,8 +2476,9 @@ removed.
     **Errors:** **404** when the chat has no running turn; **409** when
     `confirm_id` no longer matches the live prompt, or `always` was requested
     for a call with no scope narrow enough to grant, or for a re-run of a
-    declined call, which is allowed once at most; **403** for `everywhere` over
-    mobile access or from another computer; **500** when a grant for every chat
+    declined call, which is allowed once at most; **403** for `everywhere`
+    from mobile access, a device the PC hasn't allowed or another computer (an
+    allowed device's grant is listed in Settings › Phones and tablets); **500** when a grant for every chat
     couldn't be saved, in which case the prompt is still waiting.
 
     A turn relayed to the GAIA agent sidecar offers `always_scope` only from
@@ -2506,7 +2508,10 @@ removed.
     Remove one grant kept for every chat (`?key=<key from saved>`) or, without
     `key`, all of them. Applies to turns already running. **Response:**
     `{"saved": [...]}`, the list that remains. **404** when `key` names nothing
-    saved; **500** when the file can't be written, and the grant stays.
+    saved; **500** when the file can't be written, and the grant stays. The PC
+    or a paired device the PC allowed; a device's removal is written to the
+    audit log and listed in Settings › Phones and tablets. Anything else is a
+    **403**.
   </Accordion>
 
   <Accordion title="PUT /api/chat/permissions">
