@@ -314,6 +314,7 @@ describe('endpoints', () => {
         filesUploadMedia: ['POST'],
         modelServer: ['GET'],
         modelServerBackend: ['PUT'],
+        modelServerExperimental: ['PUT'],
         onboardingPreflight: ['GET'],
         onboardingStart: ['GET'],
     };
