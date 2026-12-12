@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { UIProvider } from '@/ui';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
+import { useSessionPanelStore } from './panelStore';
 import { SessionPanelGallery, type SessionPanelGalleryState } from './SessionPanelGallery';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
@@ -50,6 +51,12 @@ const mount = (state: SessionPanelGalleryState) =>
         expect((await screen.findAllByText(/Gemma 4 E4B/)).length).toBeGreaterThan(0);
         expect(screen.queryByTestId('environment-status-error')).toBeNull();
         expect(screen.queryByText(/Session not found|Couldn.t read the model.s status|no model status/)).toBeNull();
+    });
+
+    it.each(['ctxSizePicker', 'ctxSizeWarn', 'ctxSizeWarnNoSummaries', 'ctxSizeReloading'] as const)('%s: opens with the Context section as the scroll target', async (state) => {
+        await mount(state);
+        expect((await screen.findAllByText(/Gemma 4 E4B/)).length).toBeGreaterThan(0);
+        expect(useSessionPanelStore.getState().scrollRequest?.id).toBe('context');
     });
 
     it('ctxSizePicker shows the picker with no warning', async () => {
