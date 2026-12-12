@@ -160,3 +160,12 @@ describeNative('a long run of steps', () => {
         expect(screen.getByText('Step 12')).toBeTruthy();
     });
 });
+
+describeNative('a refused memory save beside a kept one', () => {
+    it('says so once in the summary line', async () => {
+        const save = (id: number, extra: Partial<AgentStep>): AgentStep => call(id, { tool: 'remember', narration: `Saving ${id}`, ...extra });
+        const steps = [save(1, { skipped: true, result: 'skipped: private chat' }), save(2, { result: 'stored' })];
+        await render(<ActivityTimeline steps={steps} />, { wrapper: ThemeProvider });
+        screen.getByText('Saved to memory (1 not saved)');
+    });
+});

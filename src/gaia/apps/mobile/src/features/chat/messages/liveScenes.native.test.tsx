@@ -142,6 +142,11 @@ describeNative('chat, new-chat, composer and permission scenes', () => {
         expect(await screen.findByTestId('steps-window', opts)).toBeTruthy();
     });
 
+    it('activity-not-saved says one save was kept and one refused', async () => {
+        await open('messages', { state: 'activity-not-saved' });
+        expect(await screen.findByText('Saved to memory (1 not saved)', opts)).toBeTruthy();
+    });
+
     it('activity-vision offers the vision model on the step', async () => {
         await open('messages', { state: 'activity-vision' });
         expect(await screen.findByTestId('vision-offer', opts)).toBeTruthy();

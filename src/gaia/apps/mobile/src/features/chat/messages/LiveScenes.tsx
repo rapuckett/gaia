@@ -47,6 +47,7 @@ import { TurnTail } from '../TurnTail';
  * `eyes-live` (CV-72): GAIA's eyes in the thinking line (thinking, then waiting on you) and in running rows (a live thought, reading, a tool, waiting). `eyes-settled`: a folded summary for each final glyph, brain (check) through every reaction icon; `eyes-mood`: a no-steps reply playing GAIA's mood, then still moods. `eyes-warnings`: failed and declined summaries keeping their icons. `eyes-reduced`: the still frames Reduce Motion holds. `eyes-thought`: a finished thought row settled on the brain.
  * `activity-auto-approved` (CV-60): one finished group per permission mode, its calls folded into one "ran without asking" chip (Full access, then Auto); `#tap=auto-approved-full-chip` opens the list.
  * `activity-steps-window` (CV-77): a running turn with twelve calls in a window about seven rows tall that follows the newest, then a finished turn of twelve opened with `#tap=steps-summary`.
+ * `activity-not-saved` (CV-41): one memory save kept and another refused, folded as "Saved to memory (1 not saved)".
  * `activity-vision` (CV-49): the vision offer under a tool step. `many-scrolled-up` (CV-09): the many-messages list with the jump button showing.
  */
 export const LIVE_SCENES = [
@@ -60,6 +61,7 @@ export const LIVE_SCENES = [
     'activity-vision',
     'activity-auto-approved',
     'activity-steps-window',
+    'activity-not-saved',
     'eyes-live',
     'eyes-settled',
     'eyes-mood',
@@ -149,6 +151,11 @@ const AUTO_CALLS = (mode: 'Full access' | 'Auto mode', first: number): AgentStep
     ]);
 const MANY_CALLS = (running: boolean): AgentStep[] =>
     Array.from({ length: 12 }, (_, i) => step(i + 1, { tool: ['read_file', 'search_files', 'list_dir'][i % 3], narration: `Reading chapter-${i + 1}.md`, detail: `path: chapter-${i + 1}.md`, result: 'done', active: running && i === 11, success: running && i === 11 ? undefined : true }));
+const NOT_SAVED: AgentStep[] = [
+    step(1, { tool: 'remember', narration: 'Saving to memory: Locker code is 7731', skipped: true, result: "skipped: This is a private chat, so nothing is saved to memory." }),
+    step(2, { tool: 'remember', narration: 'Saving to memory: Flight TP 1351', result: 'stored' }),
+];
+
 const TIMEOUT: AgentStep[] = [
     step(1, { type: 'status', label: "You didn't answer in time, so GAIA didn't do this step.", detail: 'Tool approval for write_file timed out after 60 s; the call was not run.', success: false }),
 ];
@@ -393,7 +400,7 @@ function Body({ state }: { state: LiveScene }) {
             </Stack>
         );
     }
-    const steps = state === 'activity-terminal' ? TERMINAL : state === 'activity-plan' ? PLAN() : state === 'activity-filter' ? FILTER : state === 'activity-variants' ? VARIANTS : state === 'activity-timeout' ? TIMEOUT : VISION;
+    const steps = state === 'activity-not-saved' ? NOT_SAVED : state === 'activity-terminal' ? TERMINAL : state === 'activity-plan' ? PLAN() : state === 'activity-filter' ? FILTER : state === 'activity-variants' ? VARIANTS : state === 'activity-timeout' ? TIMEOUT : VISION;
     return <ActivityTimeline steps={steps} running={state === 'activity-plan'} />;
 }
 
