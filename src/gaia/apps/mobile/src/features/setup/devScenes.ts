@@ -94,6 +94,7 @@ const PLAN_TIGHT: SetupPlan = {
 };
 const PLAN_COLD: SetupPlan = { ...PLAN, lemonade: { mode: 'gaia', url: null, reachable: false }, decided_after_server: true, catalog: [] };
 const PLAN_PRESENT: SetupPlan = { ...PLAN, download_gb: 0, catalog: CATALOG.map((e) => (e.planned ? { ...e, downloaded: true, size_gb: 0 } : e)) };
+const PLAN_FOUND: SetupPlan = { ...PLAN, download_gb: 0, catalog: CATALOG.map((e) => (e.planned ? { ...e, size_gb: 0 } : e)) };
 const PLAN_SHORT: SetupPlan = { ...PLAN, disk: { ...PLAN.disk, path: PLAN.disk?.path ?? null, source: 'lemonade', free_gb: 2.1 } };
 const PLAN_NPU_NOT_READY: SetupPlan = {
     ...PLAN,
@@ -423,6 +424,8 @@ export const SETUP_SCENES: Record<string, SetupScene> = {
     // FR-AGENT-03: after Continue with gaiacpp picked, its download failed (Details, Retry, Carry on with gaiapy) or the PC restarted and dropped it.
     'plan/agent-failed': scene('plan', {}, { agentWait: 'failed' }),
     'plan/agent-interrupted': scene('plan', {}, { agentWait: 'interrupted' }),
+    // FR-MODELS-16: models another Lemonade on this PC already holds read "On this PC, checked during setup"; the models-folder form is PC-only (`check/found` shows its notice under the checks).
+    'models/found': scene('models', { setupPlan: PLAN_FOUND }),
     'models/disk-short': scene('models', { setupPlan: PLAN_SHORT }),
     'models/long': scene('models', { setupPlan: PLAN_LONG }),
     'models/npu-not-ready': scene('models', { setupPlan: PLAN_NPU_NOT_READY }),

@@ -97,6 +97,10 @@ describe('a model on the server', () => {
         expect(onDiskKey(true)).toBe('setup.models.status.onServer');
         expect(statusText({ ...present, downloaded: false }, t, 'en', true)).toBe('setup.models.status.download');
     });
+
+    it('says a model found in the PC\'s models folder was checked during setup', () => {
+        expect(statusText({ ...present, downloaded: false, size_gb: 0 }, t, 'en')).toBe('setup.models.status.found');
+    });
 });
 
 describe('an image model already on the server', () => {

@@ -20,6 +20,7 @@ import {
 import { describeDetail, describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Card, Disclosure, Icon, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
 import { Check, Clock, Minus, ShieldQuestion, X } from '@/ui/icons';
+import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 
 import { SetupFooter } from '../SetupFooter';
 import type { SetupStepContext } from '../SetupScreen';
@@ -275,6 +276,12 @@ export function CheckStep({ ctx }: { ctx: SetupStepContext }) {
                 </Stack>
             ) : null}
             {showOffer ? <CheckOffer state={offer} /> : null}
+            {checksDone && !ctx.locked && planData && planData.lemonade.mode !== 'external' ? (
+                <Stack gap="sm" testID="check-models-folder">
+                    <Text weight="medium">{t('setup.modelsFolder.title')}</Text>
+                    <PcOnlyNotice testID="check-models-folder-pc-only" />
+                </Stack>
+            ) : null}
             {footer ? <SetupFooter>{footer}</SetupFooter> : null}
         </Stack>
     );
