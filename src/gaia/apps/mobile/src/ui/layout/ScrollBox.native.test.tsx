@@ -72,3 +72,25 @@ describeNative('ScrollBox stickToEnd', () => {
         expect(scrollToEnd).not.toHaveBeenCalled();
     });
 });
+
+describeNative('ScrollBox bordered', () => {
+    it('adds no padding when bordered is false', async () => {
+        await render(
+            <ScrollBox bordered={false} maxHeight={100} testID="box">
+                <Text>row</Text>
+            </ScrollBox>,
+            { wrapper: wrap },
+        );
+        expect(screen.getByTestId('box').props.contentContainerStyle).toBeUndefined();
+    });
+
+    it('pads its content by default', async () => {
+        await render(
+            <ScrollBox maxHeight={100} testID="box">
+                <Text>row</Text>
+            </ScrollBox>,
+            { wrapper: wrap },
+        );
+        expect(screen.getByTestId('box').props.contentContainerStyle).toMatchObject({ padding: expect.any(Number) });
+    });
+});
