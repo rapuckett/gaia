@@ -4272,7 +4272,7 @@ for (const locale of ['ar', 'en'] as const) {
         const select = panel.locator('.cs-select');
         await expect(select).toHaveValue('131072');
         await select.selectOption('1048576');
-        const notice = panel.locator('.cs-ok');
+        const notice = panel.locator('.cs-box .cp-note[role="status"]');
         await expect(notice).toBeVisible();
         await expect(notice).toBeHidden({ timeout: 10_000 });
         await expect(select).toHaveValue('1048576');

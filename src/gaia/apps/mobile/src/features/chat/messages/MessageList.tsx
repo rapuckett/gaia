@@ -33,6 +33,8 @@ export interface MessageListViewProps {
     sessionId?: string;
     /** The reply whose failure the model-server fix in `live` explains. */
     fixShownBelowId?: number | null;
+    /** The reply the tail offers Continue under. */
+    continueShownId?: number | null;
     /** No turn is running, so a chat with no messages says it is empty. */
     idle?: boolean;
     /** A chat that can't be continued leaves out the line that says to send a message. */
@@ -58,7 +60,7 @@ function contextOf(shown: readonly Message[], index: number): MessageContext {
     return { laterTurns: 0, latest: index === 0 };
 }
 
-export function MessageListView({ messages, loading = false, error, onRetry, live, sessionId, fixShownBelowId = null, idle = false, readOnly = false }: MessageListViewProps) {
+export function MessageListView({ messages, loading = false, error, onRetry, live, sessionId, fixShownBelowId = null, continueShownId = null, idle = false, readOnly = false }: MessageListViewProps) {
     const t = useT();
     const { listRef, following, showJump, onScroll, jumpToBottom } = useFollowScroll<Message>();
     const [areaHeight, setAreaHeight] = useState(0);
@@ -115,6 +117,7 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
                             sessionId={sessionId}
                             newest={item.id === newestReply}
                             fixShownBelow={item.id === fixShownBelowId}
+                            continueShown={item.id === continueShownId}
                             latencyMs={item.stats?.seconds != null ? item.stats.seconds * 1000 : latency.get(item.id)}
                         />
                     );
@@ -138,11 +141,13 @@ export function MessageList({
     live,
     readOnly = false,
     fixShownBelowId = null,
+    continueShownId = null,
 }: {
     sessionId: string;
     live?: ReactNode;
     readOnly?: boolean;
     fixShownBelowId?: number | null;
+    continueShownId?: number | null;
 }) {
     const query = useMessages(sessionId);
     const { send, retry, status } = useChatStream(sessionId);
@@ -158,6 +163,7 @@ export function MessageList({
                 live={live}
                 sessionId={sessionId}
                 fixShownBelowId={fixShownBelowId}
+                continueShownId={continueShownId}
                 idle={status === 'idle' && !comparing}
                 readOnly={readOnly}
             />
