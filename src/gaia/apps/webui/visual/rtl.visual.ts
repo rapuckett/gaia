@@ -5204,11 +5204,11 @@ for (const locale of ['ar', 'en']) {
         expect(await audit(page)).toEqual([]);
     });
 
-    for (const [name, width, tunnelOn, sidebarW] of [['devices-only', 1280, false, 260], ['devices-only-narrow', 1280, false, 250], ['devices-only-narrowest', 1280, false, 200], ['both', 1280, true, 260]] as const) {
+    for (const [name, width, tunnelOn, sidebarW] of [['devices-only', 1280, false, 260], ['devices-only-stacked', 1280, false, 240], ['devices-only-narrowest', 1280, false, 200], ['both', 1280, true, 260]] as const) {
         test(`sidebar footer: one phone button, ${name} (${locale})`, async ({ page }) => {
             const active = { active: true, url: 'https://quiet-otter.ngrok.app', token: 'a1b2c3d4-0000-4000-8000-00000000beef', startedAt: NOW.toISOString(), error: null, reason: null, installCommands: [], device: null };
             await page.setViewportSize({ width, height: 800 });
-            // 200 is SIDEBAR_MIN_WIDTH, the narrowest the resize handle allows.
+            // 200 is SIDEBAR_MIN_WIDTH, the narrowest the resize handle allows; under ~250 the footer stacks.
             if (sidebarW !== 260) await page.addInitScript((w) => localStorage.setItem('gaia-chat-sidebar-width', String(w)), sidebarW);
             await open(page, '', locale, async (p) => {
                 await withDevices(p, DEVICE_STATES.empty);
@@ -5219,8 +5219,12 @@ for (const locale of ['ar', 'en']) {
             await expect(actions.locator('.lucide-tablet-smartphone')).toHaveCount(0);
             await expect(actions.locator('.sb-icon-btn.is-active').filter({ has: page.locator('.lucide-smartphone') })).toHaveCount(1);
             const spills = await page.locator('.sb-bottom .sb-location-name').evaluate((el) => el.scrollWidth > el.clientWidth + 1);
-            // At 200 px even the bell, one phone button and settings leave the name about 35 of the 81 px it needs.
-            if (sidebarW >= 250) expect(spills, 'the footer model name is cut off').toBe(false);
+            expect(spills, 'the footer model name is cut off').toBe(false);
+            const pill = await page.locator('.sb-bottom .sb-location').boundingBox();
+            const icons = await actions.boundingBox();
+            if (!pill || !icons) throw new Error('the footer did not lay out');
+            if (sidebarW < 250) expect(icons.y, 'the icon row sits below the model line').toBeGreaterThanOrEqual(pill.y + pill.height - 1);
+            else expect(Math.abs((icons.y + icons.height / 2) - (pill.y + pill.height / 2)), 'pill and icons share a row').toBeLessThanOrEqual(2);
             await shot(page, `footer-phone-${name}-${locale}`);
             expect(await audit(page)).toEqual([]);
         });
