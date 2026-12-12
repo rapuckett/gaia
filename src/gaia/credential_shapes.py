@@ -57,18 +57,11 @@ _AWS_SECRET_KEY = re.compile(
 _TOKENS = tuple(re.compile(p, re.IGNORECASE) for p in TOKEN_SHAPES)
 _USERINFO = re.compile(URL_USERINFO)
 
-#: A PEM private key: the whole block, or from its header to the end of the line.
-_PEM_PRIVATE_KEY = re.compile(
-    r"-----BEGIN[A-Z ]*PRIVATE KEY-----"
-    r"(?:[\s\S]*?-----END[A-Z ]*PRIVATE KEY-----|[^\r\n]*)"
-)
-
 
 def redact_credentials(text: str) -> str:
     """*text* with URL userinfo, secret query values, known tokens and private keys masked."""
     if not text:
         return text
-    text = _PEM_PRIVATE_KEY.sub(REDACTED, text)
     text = _USERINFO.sub(REDACTED, text)
     text = _URL_SECRET_QUERY.sub(lambda m: m.group(1) + REDACTED, text)
     text = _AWS_SECRET_KEY.sub(lambda m: m.group(1) + REDACTED, text)
