@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
-import type { BrowseResponse, DocumentListResponse, Schedule, SystemStatus, ChatPerformance, ContextUsage, LocalModelStatus, Message, OutputItem, ProviderModel, Session, SessionChanges, SessionEnvironment, SessionGit } from '@/api/client.types';
+import type { ContextChoice, ContextFit, BrowseResponse, DocumentListResponse, Schedule, SystemStatus, ChatPerformance, ContextUsage, LocalModelStatus, Message, OutputItem, ProviderModel, Session, SessionChanges, SessionEnvironment, SessionGit } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaApiError } from '@/api/errors';
 import { GaiaClientProvider } from '@/data';
@@ -33,6 +33,10 @@ export type SessionPanelGalleryState =
     | 'ctxChat'
     | 'ctxNoTurn'
     | 'ctxAgentOld'
+    | 'ctxSizePicker'
+    | 'ctxSizeWarn'
+    | 'ctxSizeWarnNoSummaries'
+    | 'ctxSizeReloading'
     | 'envFolders'
     | 'envRemove'
     | 'envOffline'
@@ -61,7 +65,7 @@ export type SessionPanelGalleryState =
     | 'sp34Plain'
     | 'sp34Session';
 
-const CONTEXT_STATES: readonly SessionPanelGalleryState[] = ['ctxMeasuring', 'ctxNormal', 'ctxEstimated', 'ctxFilling', 'ctxChat', 'ctxNoTurn', 'ctxAgentOld'];
+const CONTEXT_STATES: readonly SessionPanelGalleryState[] = ['ctxMeasuring', 'ctxNormal', 'ctxEstimated', 'ctxFilling', 'ctxChat', 'ctxNoTurn', 'ctxAgentOld', 'ctxSizePicker', 'ctxSizeWarn', 'ctxSizeWarnNoSummaries', 'ctxSizeReloading'];
 
 const ENV_STATES: readonly SessionPanelGalleryState[] = ['envFolders', 'envRemove', 'envOffline', 'envFullWaiting', 'envFull', 'envEmpty', 'envPick', 'envPickRefused'];
 
@@ -252,6 +256,16 @@ const USAGE: ContextUsage = {
     context_state: { put_away: { results: 4, tokens: 5200 }, summarized: { turns: 12, tokens: 14800, summary_tokens: 900 } },
 };
 
+const FIT_MODEL = 'Gemma-4-E4B-it-GGUF';
+const CTX_CHOICE: ContextChoice = {
+    model: FIT_MODEL, display_name: 'Gemma 4 E4B', chosen: 131072, automatic: 65536, min: 4096, max_fit: 131072,
+    options: [8192, 16384, 32768, 65536, 131072], loaded_ctx: 131072, memory_source: 'gpu', note: null,
+};
+const ctxFit = (available: boolean): ContextFit => ({
+    model: FIT_MODEL, local: true, window: 131072, turns: 14, history_tokens: 56000, history_budget: 110000, overhead_measured: true,
+    summaries: { available, blocker: available ? null : 'off' },
+});
+
 const TURN: TurnPerformance = {
     message_id: 9,
     created_at: '2026-11-14T10:00:00Z',
@@ -441,6 +455,9 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
                       ...(state === 'ctxFilling' ? { used: 61200, at_risk: ['What did the budget say last quarter?', 'Summarize the contract'], at_risk_tokens: 4100 } : {}),
                   }
                 : undefined,
+            contexts: ctx ? { [FIT_MODEL]: CTX_CHOICE } : undefined,
+            contextFit: ctx ? ctxFit(state !== 'ctxSizeWarnNoSummaries') : undefined,
+            compacted: { ctx_size: 65536, history_budget: 55000, turns_folded: 8, tokens_before: 56000, tokens_after: 29000, summary_tokens: 1200, fits: true },
             chatPerformance: state === 'ctxNoTurn' ? { ...PERFORMANCE, latest_message_id: null, turns: [] } : ctx ? PERFORMANCE : undefined,
             capabilities:
                 state === 'loaded' || state === 'runsOnCpp'
@@ -522,10 +539,14 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
                   : null,
         );
         store.setSection('context', ctx);
+        store.setContextSeed(state === 'ctxSizeWarn' || state === 'ctxSizeWarnNoSummaries' ? { phase: 'warn', size: 65536 } : state === 'ctxSizeReloading' ? { phase: 'reloading', size: 32768 } : null);
         store.setEnvPicking(state === 'envPick' || state === 'envPickRefused');
         store.setEnvConfirm(state === 'envRemove' ? { kind: 'remove', path: ENVIRONMENT.folders[0]!.path } : state === 'envFull' ? { kind: 'full' } : null);
         store.setContextScope(state === 'ctxChat' ? 'chat' : 'turn');
-        return () => writeTurn('dev', null);
+        return () => {
+            writeTurn('dev', null);
+            store.setContextSeed(null);
+        };
     }, [state]);
     return (
         <>

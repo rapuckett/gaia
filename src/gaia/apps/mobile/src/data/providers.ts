@@ -51,11 +51,13 @@ export function useProviders() {
     });
 }
 
-export function useContextChoice(model: string, enabled: boolean) {
+/** `pollMs` re-reads the sizes on that interval, e.g. while the model reloads. */
+export function useContextChoice(model: string, enabled: boolean, pollMs?: number) {
     const client = useGaiaClient();
     return useQuery<ContextChoice>({
         queryKey: providerKeys.context(model),
         enabled: client !== null && enabled,
+        refetchInterval: pollMs ?? false,
         queryFn: ({ signal }) => requireClient(client).getContextChoice(model, { signal }),
     });
 }

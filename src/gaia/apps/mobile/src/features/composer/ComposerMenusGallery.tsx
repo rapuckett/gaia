@@ -228,7 +228,7 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
                                     <ConnectionBanner />
                                 </Stack>
                             ) : null}
-                            <ContextWarning usage={state === 'warning' ? usage : null} />
+                            <ContextWarning usage={state === 'warning' ? usage : null} sessionId="dev" />
                             {state.startsWith('research-') ? (
                                 <ResearchComposer state={state} usage={usage} />
                             ) : (
@@ -253,7 +253,7 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
                                     chipScene ? undefined : (
                                     <>
                                         <SpendMeter sessionId="dev" busy={false} initialOpen={state === 'spendOpen'} />
-                                        {spendScene ? null : <ContextMeter usage={usage} initialOpen={state === 'context'} onDetails={noop} />}
+                                        {spendScene ? null : <ContextMeter usage={usage} initialOpen={state === 'context'} onDetails={noop} onChangeSize={noop} />}
                                         <RunModeChip
                                             sessionId="dev"
                                             initialOpen={MENU_STATES.includes(state) || state === 'cloudRowSheet'}
