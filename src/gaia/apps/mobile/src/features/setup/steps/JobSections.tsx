@@ -100,6 +100,7 @@ export function JobModels({ plan, selection, onSelection, disabled }: {
     const remote = !!plan.lemonade?.remote;
     const sizeOf = (e: SetupCatalogEntry) =>
         e.downloaded ? t(onDiskKey(remote))
+            : e.size_gb === 0 ? t('setup.models.status.found')
             : e.size_gb != null ? ltrIn(locale, formatSize(e.size_gb))
                 : t('setup.contents.sizeOnDownload');
     const set = (id: string, on: boolean) => onSelection(toggle(selection, catalog, id, on));

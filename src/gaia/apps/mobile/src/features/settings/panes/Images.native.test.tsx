@@ -35,8 +35,9 @@ const SETTINGS: ImageSettings = {
 };
 const LOCAL = { provider: 'local', models: [{ id: 'Gemma-4-E4B-it-GGUF', display_name: 'Gemma 4 E4B (Multimodal)' }] };
 
-const mount = async (settings: ImageSettings = SETTINGS, respond?: (method: string | undefined) => ReturnType<typeof jsonResponse>) => {
+const mount = async (settings: ImageSettings = SETTINGS, respond?: (method: string | undefined) => ReturnType<typeof jsonResponse>, download?: ReturnType<typeof jsonResponse>) => {
     const { fetch, calls } = createRecordingFetch((call) => {
+        if (download && call.url.includes('/system/download-model')) return download;
         if (respond && call.url.includes('/images/settings')) return respond(call.method);
         if (call.url.includes('/images/settings')) return jsonResponse(call.method === 'PUT' ? { ...settings, ...JSON.parse(call.body!) } : settings);
         return jsonResponse(LOCAL);
@@ -135,5 +136,49 @@ describeNative('Settings > Image creation', () => {
         await fireEvent.press(await screen.findByText(/1024x1024/));
         expect(await screen.findByTestId('images-pc-only')).toBeTruthy();
         expect(screen.queryByTestId('images-save-error')).toBeNull();
+    });
+
+    describe('image model download', () => {
+        const NOT_DOWNLOADED = { ...SETTINGS, model: 'SDXL-Turbo' };
+        const withProgress = (progress: ImageModel['download_progress']): ImageSettings => ({
+            ...NOT_DOWNLOADED,
+            models: [SETTINGS.models[0]!, { ...SETTINGS.models[1]!, download_progress: progress }],
+        });
+        const posts = (calls: Awaited<ReturnType<typeof mount>>) => calls.filter((c) => c.method === 'POST').map((c) => ({ url: c.url, body: JSON.parse(c.body!) }));
+
+        it('not downloaded: says so with the size, and Download now posts the desktop body', async () => {
+            const calls = await mount(NOT_DOWNLOADED);
+            expect(await screen.findByText(t('images.settings.notDownloaded', { model: 'SDXL-Turbo', size: '\u20666.9 GB\u2069' }))).toBeTruthy();
+            await fireEvent.press(screen.getByTestId('images-download'));
+            await waitFor(() => expect(posts(calls)).toHaveLength(1));
+            expect(posts(calls)[0]!.url).toMatch(/\/api\/system\/download-model$/);
+            expect(posts(calls)[0]!.body).toEqual({ model_name: 'SDXL-Turbo', force: false, load_after: false });
+        });
+
+        it('downloading: shows the percent and holds the button', async () => {
+            await mount(withProgress({ model_name: 'SDXL-Turbo', state: 'downloading', percent: 40 }));
+            expect(await screen.findByText(t('images.settings.downloading', { model: 'SDXL-Turbo', percent: '\u206640%\u2069' }))).toBeTruthy();
+            expect(screen.getByText(t('images.settings.downloadingShort'))).toBeTruthy();
+            expect(screen.getByTestId('images-download').props.accessibilityState?.disabled).toBe(true);
+        });
+
+        it('failed: gives the reason and offers the download again', async () => {
+            await mount(withProgress({ model_name: 'SDXL-Turbo', state: 'error', message: 'disk full' }));
+            expect(await screen.findByText(t('images.settings.downloadFailed', { reason: 'disk full' }))).toBeTruthy();
+            expect(screen.getByText(t('images.settings.retryDownload'))).toBeTruthy();
+        });
+
+        it('a PC that refuses the download shows the PC-only note, not an error', async () => {
+            await mount(NOT_DOWNLOADED, undefined, jsonResponse({ detail: 'PC only' }, 403));
+            await fireEvent.press(await screen.findByTestId('images-download'));
+            expect(await screen.findByTestId('images-download-pc-only')).toBeTruthy();
+            expect(screen.queryByTestId('images-download-failed')).toBeNull();
+        });
+
+        it('a downloaded model offers no download', async () => {
+            await mount(SETTINGS);
+            await screen.findByTestId('images-model');
+            expect(screen.queryByTestId('images-download')).toBeNull();
+        });
     });
 });
