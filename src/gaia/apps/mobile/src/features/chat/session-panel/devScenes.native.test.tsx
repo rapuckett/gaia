@@ -48,6 +48,7 @@ const mount = (state: SessionPanelGalleryState) =>
         await mount('ctxSizePicker');
         await screen.findByTestId('ctx-size-select');
         expect(screen.queryByTestId('ctx-size-warning')).toBeNull();
+        expect(screen.queryByText(/Session not found/)).toBeNull();
     });
 
     it('ctxSizeWarn offers Summarize; ctxSizeWarnNoSummaries offers turn on and switch anyway', async () => {
