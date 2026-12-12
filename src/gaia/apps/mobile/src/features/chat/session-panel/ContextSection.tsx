@@ -57,6 +57,8 @@ function Reveal({ short, full, tone }: { short: string; full: string; tone?: 'ac
             accessibilityRole="button"
             accessibilityLabel={full}
             aria-expanded={shown}
+            inline
+            hugHeight
         >
             <Text tone={tone ?? 'accent'}>{isolate(shown ? full : short, 'ltr')}</Text>
         </Pressable>
@@ -66,7 +68,7 @@ function Reveal({ short, full, tone }: { short: string; full: string; tone?: 'ac
 function Tokens({ n }: { n: number | null | undefined }) {
     const t = useT();
     if (n == null) return <Text tone="muted">{t('ctx.unknown')}</Text>;
-    if (n < 1000) return <Text>{isolate(String(n), 'ltr')}</Text>;
+    if (n < 1000) return <Text tone="accent">{isolate(String(n), 'ltr')}</Text>;
     return <Reveal short={tokensShort(n)} full={t('ctx.tokens', { n: exact(n) })} />;
 }
 
@@ -107,7 +109,7 @@ function Line({ label, children, hint, indent }: { label: string; children: Reac
             <Row wrap gap="sm">
                 <Text tone="secondary">{indent ? `· ${label}` : label}</Text>
                 <Spacer />
-                <Row wrap gap="xs">
+                <Row wrap gap="sm">
                     {children}
                 </Row>
             </Row>
