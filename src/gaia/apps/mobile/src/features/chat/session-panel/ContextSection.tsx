@@ -24,7 +24,10 @@ import {
     tokensShort,
 } from '@webui/utils/contextPanel.core';
 
+import { formatWindow } from '@webui/components/modelMeta';
+
 import { failureReason } from '../header/failureText';
+import { ChatContextSize } from './ChatContextSize';
 import { PanelSection } from './PanelSection';
 import { useSessionPanelStore } from './panelStore';
 import type { SectionProps } from './sections';
@@ -35,8 +38,9 @@ export function ContextSection({ sessionId, live }: SectionProps) {
     const reading = useContextSection(sessionId, { enabled: open, live });
     const perf = useChatPerformance(sessionId, { enabled: open, live });
     return (
-        <PanelSection id="context" title={t('sp.section.context')} divider={false}>
+        <PanelSection id="context" title={t('sp.section.context')} summary={reading.usage ? formatWindow(reading.usage.window) : undefined} divider={false}>
             <Stack gap="lg">
+                <ChatContextSize key={sessionId} sessionId={sessionId} live={live} />
                 <WindowFill reading={reading} perf={perf.data} />
                 <UnderTheHood perf={perf.data} error={perf.error} />
             </Stack>

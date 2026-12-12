@@ -18,7 +18,9 @@ import type {
     ConnectorListEntry,
     ConnectorAccount,
     ConnectorRow,
+    ChatCompacted,
     ContextChoice,
+    ContextFit,
     ThinkingChoice,
     ContextUsageResult,
     CustomModelRemoved,
@@ -123,7 +125,9 @@ export type {
     ConnectorListEntry,
     ConnectorAccount,
     ConnectorRow,
+    ChatCompacted,
     ContextChoice,
+    ContextFit,
     ThinkingChoice,
     ContextUsage,
     ContextUsageResult,
@@ -660,6 +664,10 @@ export interface GaiaClient {
     setPermissionMode(sessionId: string, mode: PermissionMode, options?: RequestOptions): Promise<SessionPermissions>;
     /** How full the model's context window is for the chat's next message, or why there is no reading yet. */
     getContextUsage(sessionId: string, options?: RequestOptions): Promise<ContextUsageResult>;
+    /** How much history the chat replays against its model's window; with `ctxSize`, whether that window holds it. */
+    getContextFit(sessionId: string, ctxSize?: number, options?: RequestOptions): Promise<ContextFit>;
+    /** Summarizes the chat's older turns so its history fits a `ctxSize` window. The PC answers 409 while the chat is answering. */
+    compactChat(sessionId: string, ctxSize: number, options?: RequestOptions): Promise<ChatCompacted>;
     /** Answers the message again with another model, without touching the chat; keeping it is chooseRetry. A local model loads first, which can take a minute. */
     retryWith(sessionId: string, messageId: number, model: string, options?: RequestOptions): Promise<RetryResult>;
     /** Keeps the original answer or the retry's; the PC saves the retry over the original only for 'retry'. */

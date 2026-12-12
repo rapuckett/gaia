@@ -5,7 +5,9 @@ import type { ContextCap } from '@webui/types/contextCap';
 import type {
     ActiveModel,
     CloudPriceList,
+    ChatCompacted,
     ContextChoice,
+    ContextFit,
     ThinkingChoice,
     CustomModelReport,
     AgentCapabilities,
@@ -247,6 +249,12 @@ export interface FakeClientData {
     modelActionError?: GaiaApiError;
     /** What getContextUsage answers. */
     contextUsage?: ContextUsageResult;
+    /** What getContextFit answers when it is asked without a size; asked with one, a local chat's `fit` is worked out from its history budget. */
+    contextFit?: ContextFit;
+    /** What compactChat answers; it throws a 503 when none is given. */
+    compacted?: ChatCompacted;
+    /** Makes compactChat fail with this, as the PC's 409 does while the chat is answering. */
+    compactError?: GaiaApiError;
     /** What retryWith answers; an error is thrown as it is. */
     retryResult?: RetryResult | Error;
     /** What chooseRetry answers for a kept retry. */
@@ -518,6 +526,8 @@ export interface FakeGaiaClient extends GaiaClient {
     /** Every setContextCap asked, in order. */
     readonly capSets: { maxContextTokens: number | null; model: string | null }[];
     readonly contextSets: { model: string; ctxSize: number | null }[];
+    /** The sizes compactChat was asked to fit, in order. */
+    readonly compactions: { sessionId: string; ctxSize: number }[];
     /** The thinking levels setThinkingChoice was asked to save, in order. */
     readonly thinkingSets: { model: string; level: string | null }[];
     /** How often markWhatsNewShown succeeded. */
@@ -664,6 +674,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const skillsRemoved: string[] = [];
     const capSets: FakeGaiaClient['capSets'] = [];
     const contextSets: FakeGaiaClient['contextSets'] = [];
+    const compactions: FakeGaiaClient['compactions'] = [];
     const thinkingSets: FakeGaiaClient['thinkingSets'] = [];
     const whatsNewMarks = { count: 0 };
     const memoryWipes = { clears: 0, reinitializes: 0 };
@@ -867,6 +878,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         skillsRemoved,
         capSets,
         contextSets,
+        compactions,
         thinkingSets,
         whatsNewMarks,
         memoryWipes,
@@ -1211,6 +1223,20 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         },
         async getContextUsage() {
             return data.contextUsage ?? { available: false, reason: 'Measured once GAIA has answered in this chat.' };
+        },
+        async getContextFit(_sessionId, ctxSize) {
+            const fit = data.contextFit;
+            if (!fit) throw new GaiaApiError(503, 'This fake client was given no context fit.');
+            if (ctxSize == null || !fit.local) return fit;
+            const budget = Math.max(0, Math.floor(ctxSize * (fit.history_budget / fit.window)));
+            const fits = fit.history_tokens <= budget;
+            return { ...fit, fit: { ctx_size: ctxSize, history_budget: budget, fits, turns_hidden: fits ? 0 : Math.max(1, Math.ceil(fit.turns * (1 - budget / fit.history_tokens))) } };
+        },
+        async compactChat(sessionId, ctxSize) {
+            compactions.push({ sessionId, ctxSize });
+            if (data.compactError) throw data.compactError;
+            if (!data.compacted) throw new GaiaApiError(503, 'This fake client was given no compaction result.');
+            return data.compacted;
         },
         async retryWith(sessionId, messageId, model) {
             retries.push({ sessionId, messageId, model });
