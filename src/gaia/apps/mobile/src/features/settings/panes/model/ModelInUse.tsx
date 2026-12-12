@@ -6,6 +6,7 @@ import { useT } from '@/i18n/useT';
 import { Badge, Ltr, Notice, Row, Select, Spinner, Stack, Surface, Text } from '@/ui';
 
 import { SettingsAnchor } from '../../targets';
+import { ContextCap } from './ContextCap';
 import { ContextSize } from './ContextSize';
 import { ThinkingLevel } from './ThinkingLevel';
 import { ctxLabel, inUseName, isolate, modelLabel, sameModelId } from './modelText';
@@ -99,6 +100,7 @@ export function ModelInUse({ active, readFailed, row, localModels, waitingServer
                         />
                     ) : null}
                     {model && !remote && active?.downloaded !== false ? <ContextSize model={model} /> : null}
+                    {model ? <ContextCap model={model} /> : null}
                     {model && !remote && active?.downloaded !== false ? <ThinkingLevel model={model} /> : null}
                 </Stack>
             </Surface>

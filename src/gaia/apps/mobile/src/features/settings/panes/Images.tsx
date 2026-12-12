@@ -18,6 +18,7 @@ import { openSettings } from '../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { failureLine } from './model/agentText';
 import { SettingsAnchor } from '../targets';
+import { VisionSetting } from './VisionSetting';
 
 /** Settings › Image creation: the model, size and steps GAIA creates images with. */
 export default function Images() {
@@ -41,6 +42,7 @@ export default function Images() {
     if (fast) {
         return (
             <Stack gap="lg" padding="lg">
+                <VisionSetting />
                 <FastAgentNotice message="images.settings.fastAgentCannot" from="images" testID="images-fast-agent" />
             </Stack>
         );
@@ -90,6 +92,7 @@ export default function Images() {
             <Text role="body" tone="secondary">
                 {t('images.settings.lede')}
             </Text>
+            <VisionSetting />
             {!data.chat_model_creates_images ? (
                 <Notice
                     tone="warning"

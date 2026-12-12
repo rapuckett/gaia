@@ -7,8 +7,12 @@ import type { GaiaNotification } from '@webui/types/agent';
 import { repeatedAllowCount } from '@webui/utils/permissionPrompts.core';
 import { permissionRequestNotification } from '@webui/utils/toolEvents.core';
 
-import { useConfirmTool } from '@/data';
+import { ENDPOINTS } from '@/api/constants';
+import { useDeviceRefused } from '@/api/routeAccess';
+import { useConfirmTool, useSystemStatus } from '@/data';
+import { isPcRefusal } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useT } from '@/i18n/useT';
+import { useAlwaysEverywhere } from '@/state/alwaysEverywhere';
 import { deadlineFor, recordAnsweredPrompt, useAnsweredPrompts } from '@/state/permissionPrompts';
 import { markPromptResolved, permissionAnswered, updateTurn, useChatStreamStore } from '@/state/chatStreams';
 
@@ -20,6 +24,14 @@ export interface PermissionPromptState {
     busy: boolean;
     error: string | null;
     errorDetail: string | null;
+    /** The PC refused an allow kept for every chat from this device: it is made on the PC. */
+    errorPcOnly: boolean;
+    /** Whether Always allow keeps the grant for every chat. */
+    everywhere: boolean;
+    /** Unset where the PC won't take a grant for every chat from this device, so the choice isn't offered. */
+    onEverywhere?(on: boolean): void;
+    /** Where the command runs: a Windows PC reads cmd's `^` escapes, so the card says how. */
+    windowsPc: boolean;
     onAnswer(choice: PermissionChoice): void;
     onExpired(): void;
 }
@@ -39,6 +51,12 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
     const settled = useChatStreamStore((state) => (event?.confirm_id ? state.resolved[sessionId]?.[event.confirm_id] : undefined));
     const history = useAnsweredPrompts(sessionId);
     const confirm = useConfirmTool();
+    const savedOn = useAlwaysEverywhere((s) => s.on);
+    const setSaved = useAlwaysEverywhere((s) => s.set);
+    // A grant for every chat is guarded like the saved list's own routes: the PC or a device it allowed.
+    const everywhereRefused = useDeviceRefused('DELETE', ENDPOINTS.chatPermissionsSaved);
+    const everywhere = savedOn && !everywhereRefused;
+    const windowsPc = useSystemStatus().data?.host_os === 'windows';
 
     const prompt = useMemo(() => {
         if (!event || settled) return null;
@@ -52,8 +70,9 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
     if (!prompt) return null;
 
     const onAnswer = (choice: PermissionChoice) => {
+        const always = choice === 'always';
         confirm.mutate(
-            { session_id: sessionId, approved: choice !== 'deny', always: choice === 'always', confirm_id: prompt.confirmId },
+            { session_id: sessionId, approved: choice !== 'deny', always, ...(always && everywhere ? { everywhere: true } : {}), confirm_id: prompt.confirmId },
             { onSuccess: () => recordAnsweredPrompt(sessionId, prompt, choice === 'deny' ? 'deny' : 'allow') },
         );
     };
@@ -63,13 +82,18 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
         updateTurn(sessionId, (turn) => permissionAnswered(turn, prompt.confirmId));
     };
     const failed = confirm.isError && confirm.variables?.confirm_id === prompt.confirmId;
+    const pcOnly = failed && !!confirm.variables?.everywhere && isPcRefusal(confirm.error);
 
     return {
         prompt,
         repeats: repeatedAllowCount([...history], prompt),
         busy: confirm.isPending,
-        error: failed ? describeHttpFailure(confirm.error, t).text : null,
-        errorDetail: failed ? (describeHttpFailure(confirm.error, t).detail ?? null) : null,
+        error: failed && !pcOnly ? describeHttpFailure(confirm.error, t).text : null,
+        errorDetail: failed && !pcOnly ? (describeHttpFailure(confirm.error, t).detail ?? null) : null,
+        errorPcOnly: pcOnly,
+        everywhere,
+        ...(everywhereRefused ? {} : { onEverywhere: setSaved }),
+        windowsPc,
         onAnswer,
         onExpired,
     };

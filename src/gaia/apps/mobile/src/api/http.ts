@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import type { ContextCap } from '@webui/types/contextCap';
 import type { AgentDownload, AgentPrograms, Message, ResourceUsage, Session, StartScreen, StreamEvent, SystemStatus, WarmUpStatus } from '@webui/types';
 import { fromApiMessages } from '@webui/utils/chatStream';
 import { isMediaFile } from '@webui/utils/mediaFiles';
@@ -131,6 +132,7 @@ import type {
     DocumentContent,
     DocumentEvent,
     DocumentList,
+    SavedGrant,
     SessionPermissions,
     SessionSearchResponse,
     SetupCheck,
@@ -200,6 +202,7 @@ import {
     chatContextFitPath,
     chatContextPath,
     chatPermissionGrantsPath,
+    chatPermissionsSavedPath,
     chatPerformancePath,
     chatPermissionsPath,
     providerConnectPath,
@@ -724,6 +727,14 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             return postJson<{ shown: boolean }>(ENDPOINTS.whatsNewShown, undefined, options?.signal);
         },
 
+        getContextCap(model, options) {
+            return getJson<ContextCap>(`${ENDPOINTS.contextCap}${model ? `?model=${encodeURIComponent(model)}` : ''}`, options?.signal);
+        },
+
+        setContextCap(maxContextTokens, model, options) {
+            return putJson<ContextCap>(ENDPOINTS.contextCap, { max_context_tokens: maxContextTokens, model }, options?.signal);
+        },
+
         getContextChoice(model, options) {
             return getJson<ContextChoice>(`${ENDPOINTS.localModelContext}?model=${encodeURIComponent(model)}`, options?.signal);
         },
@@ -834,6 +845,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         revokeGrants(sessionId, key, options) {
             return deleteJson<SessionPermissions>(chatPermissionGrantsPath(sessionId, key), options?.signal);
+        },
+
+        removeSavedGrants(key, options) {
+            return deleteJson<{ saved: SavedGrant[] }>(chatPermissionsSavedPath(key), options?.signal);
         },
 
         setPermissionMode(sessionId, mode, options) {
@@ -1027,6 +1042,7 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
                 session_id: request.session_id,
                 approved: request.approved,
                 always: request.always ?? false,
+                ...(request.always && request.everywhere ? { everywhere: true } : {}),
                 ...(request.confirm_id ? { confirm_id: request.confirm_id } : {}),
             };
             return postJson<ConfirmToolResult>(ENDPOINTS.chatConfirmTool, body, options?.signal);

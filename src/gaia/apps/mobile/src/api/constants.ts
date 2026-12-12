@@ -43,6 +43,7 @@ export const ENDPOINTS = {
     localCustomModel: '/api/providers/local/custom',
     localCustomModelCheck: '/api/providers/local/custom/check',
     localCustomModelItem: '/api/providers/local/custom/{model_id}',
+    contextCap: '/api/providers/context-cap',
     localModelContext: '/api/providers/local/context',
     localModelThinking: '/api/providers/local/thinking',
     localModelRestart: '/api/providers/local/restart',
@@ -171,6 +172,7 @@ export const ENDPOINTS = {
     chatPermissionGrants: '/api/chat/permissions/{session_id}/grants',
     chatPermissions: '/api/chat/permissions/{session_id}',
     chatPermissionsDefault: '/api/chat/permissions',
+    chatPermissionsSaved: '/api/chat/permissions/saved',
     chatFollowup: '/api/chat/followup',
     chatFollowupOutcome: '/api/chat/followup/{session_id}',
     chatPerformance: '/api/chat/performance/{session_id}',
@@ -399,6 +401,11 @@ export function providerKeyPath(provider: string): string {
 export function chatPermissionGrantsPath(sessionId: string, key?: string): string {
     const path = ENDPOINTS.chatPermissionGrants.replace('{session_id}', encodeURIComponent(sessionId));
     return key === undefined ? path : `${path}?key=${encodeURIComponent(key)}`;
+}
+
+/** One "always allow" kept for every chat, or all of them when `key` is omitted. */
+export function chatPermissionsSavedPath(key?: string): string {
+    return key === undefined ? ENDPOINTS.chatPermissionsSaved : `${ENDPOINTS.chatPermissionsSaved}?key=${encodeURIComponent(key)}`;
 }
 
 export function chatSpendingPath(sessionId: string, since: string, model: string | null): string {

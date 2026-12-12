@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import type { AgentInstallStatus } from '@webui/services/api';
+import type { SavedGrant } from '@webui/services/chatTurnApi';
+import type { ContextCap } from '@webui/types/contextCap';
 import type { WhatsNewStatus } from '@webui/services/whatsNewApi';
 import type { IndexProgress } from '@webui/utils/documentLibrary.core';
 import type { FollowUpOutcome } from '@webui/utils/messageQueue';
@@ -251,7 +253,11 @@ export interface AgentList {
 export interface AllPermissions {
     default_mode: PermissionMode;
     sessions: SessionPermissions[];
+    /** "Always allow" answers kept for every chat, across restarts; absent from a PC older than them. */
+    saved?: SavedGrant[];
 }
+
+export type { SavedGrant };
 
 /** Namespaced agent ids to the scopes granted to them. */
 /** One thing this phone changed on its PC, as `GET /api/devices/{id}/changes` lists it; `kind` is a fixed id the phone words itself. */
@@ -616,6 +622,10 @@ export interface GaiaClient {
     getWhatsNew(options?: RequestOptions): Promise<WhatsNewStatus>;
     /** Records the list as shown, before it is shown. A 409 means another app already showed it. */
     markWhatsNewShown(options?: RequestOptions): Promise<{ shown: boolean }>;
+    /** The largest window GAIA gives any model; `model` is the one shown, so the reply can say whether the cap reaches it. */
+    getContextCap(model: string | null, options?: RequestOptions): Promise<ContextCap>;
+    /** Saves the context cap; null removes it. */
+    setContextCap(maxContextTokens: number | null, model: string | null, options?: RequestOptions): Promise<ContextCap>;
     getContextChoice(model: string, options?: RequestOptions): Promise<ContextChoice>;
     /** Remembers a context size for a local model; null returns it to Automatic. */
     setContextChoice(model: string, ctxSize: number | null, options?: RequestOptions): Promise<ContextChoice>;
@@ -656,6 +666,8 @@ export interface GaiaClient {
     setDefaultPermissionMode(mode: PermissionMode, options?: RequestOptions): Promise<{ default_mode: PermissionMode }>;
     /** Revokes one "always allow" grant, or all of the chat's when `key` is omitted. */
     revokeGrants(sessionId: string, key?: string, options?: RequestOptions): Promise<SessionPermissions>;
+    /** Removes one "always allow" kept for every chat, or all of them when `key` is omitted. The PC or an allowed device only. */
+    removeSavedGrants(key?: string, options?: RequestOptions): Promise<{ saved: SavedGrant[] }>;
     setPermissionMode(sessionId: string, mode: PermissionMode, options?: RequestOptions): Promise<SessionPermissions>;
     /** How full the model's context window is for the chat's next message, or why there is no reading yet. */
     getContextUsage(sessionId: string, options?: RequestOptions): Promise<ContextUsageResult>;

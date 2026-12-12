@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import type { ContextCap } from '@webui/types/contextCap';
 import type {
     ActiveModel,
     CloudPriceList,
@@ -100,6 +101,7 @@ import type {
     DocumentEvent,
     DocumentList,
     SessionList,
+    SavedGrant,
     SessionPermissions,
     SessionSearchResponse,
     SessionSearchResult,
@@ -154,6 +156,8 @@ function reportProgress(total: number, onUploadProgress?: (sent: number, total: 
 }
 
 const FULL_FEATURED_STORE: MemoryStore = { agent: 'gaiapy', supports: { goals: true } };
+// The PC's words for a pc_or_device route a device it didn't allow calls (ui/security.py).
+const SAVED_PC_ONLY = "Do this on the PC running GAIA or on a paired device the PC allowed. It isn't allowed over mobile access or from another computer.";
 const ZERO_TOKENS = { answers: 0, tokens_in: 0, tokens_cached: 0, tokens_reuse_unknown: 0, tokens_out: 0, uncounted: 0 };
 
 const EMPTY_PERFORMANCE: ChatPerformance = {
@@ -212,6 +216,8 @@ export interface FakeClientData {
     whatsNew?: WhatsNewStatus;
     /** Makes markWhatsNewShown fail with this, as a 409 does once another app showed the list. */
     whatsNewShownError?: GaiaApiError;
+    /** What getContextCap answers; setContextCap updates it. */
+    contextCap?: ContextCap;
     /** What getContextChoice answers, by model; setContextChoice updates it. */
     contexts?: Record<string, ContextChoice>;
     /** What getThinkingChoice answers, by model; setThinkingChoice updates it. */
@@ -242,6 +248,10 @@ export interface FakeClientData {
     defaultPermissionMode?: PermissionMode;
     /** Answers the default-mode PUT with the 403 the PC gives a phone. */
     defaultModePcOnly?: boolean;
+    /** The "always allow" answers kept for every chat. */
+    savedGrants?: SavedGrant[];
+    /** Answers a removal of a saved grant, and an allow kept for every chat, with the 403 the PC gives a device it didn't allow. */
+    savedGrantsPcOnly?: boolean;
     /** Answers downloadModel and loadModel with that error, as a PC that refuses the phone does. */
     modelActionError?: GaiaApiError;
     /** What getContextUsage answers. */
@@ -520,6 +530,8 @@ export interface FakeGaiaClient extends GaiaClient {
     readonly kept: { sessionId: string; messageId: number; keep: 'original' | 'retry' }[];
     readonly customRemoved: string[];
     readonly skillsRemoved: string[];
+    /** Every setContextCap asked, in order. */
+    readonly capSets: { maxContextTokens: number | null; model: string | null }[];
     readonly contextSets: { model: string; ctxSize: number | null }[];
     /** The sizes compactChat was asked to fit, in order. */
     readonly compactions: { sessionId: string; ctxSize: number }[];
@@ -667,6 +679,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const kept: FakeGaiaClient['kept'] = [];
     const customRemoved: string[] = [];
     const skillsRemoved: string[] = [];
+    const capSets: FakeGaiaClient['capSets'] = [];
     const contextSets: FakeGaiaClient['contextSets'] = [];
     const compactions: FakeGaiaClient['compactions'] = [];
     const thinkingSets: FakeGaiaClient['thinkingSets'] = [];
@@ -870,6 +883,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         kept,
         customRemoved,
         skillsRemoved,
+        capSets,
         contextSets,
         compactions,
         thinkingSets,
@@ -1038,6 +1052,16 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             data.whatsNew = { due: false, version: data.whatsNew?.version ?? '', releases: null, earlier: 0, releases_url: data.whatsNew?.releases_url ?? '' };
             return { shown: true };
         },
+        async getContextCap() {
+            if (!data.contextCap) throw new GaiaApiError(503, 'This fake client was given no context cap.');
+            return data.contextCap;
+        },
+        async setContextCap(maxContextTokens, model) {
+            if (!data.contextCap) throw new GaiaApiError(503, 'This fake client was given no context cap.');
+            capSets.push({ maxContextTokens, model });
+            data.contextCap = { ...data.contextCap, max_context_tokens: maxContextTokens };
+            return data.contextCap;
+        },
         async getContextChoice(model) {
             const choice = data.contexts?.[model];
             if (!choice) throw new GaiaApiError(503, `This fake client was given no context sizes for ${model}.`);
@@ -1187,7 +1211,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         async listAllPermissions(): Promise<AllPermissions> {
             const ids = new Set([...Object.keys(data.permissions ?? {}), ...Object.keys(data.permissionGrants ?? {})]);
             const sessions = [...ids].map(permissionsOf).filter((p) => p.mode !== 'ask' || p.grants.length > 0);
-            return { default_mode: data.defaultPermissionMode ?? 'ask', sessions };
+            return { default_mode: data.defaultPermissionMode ?? 'ask', sessions, ...(data.savedGrants ? { saved: [...data.savedGrants] } : {}) };
         },
         async setDefaultPermissionMode(mode) {
             if (data.defaultModePcOnly) throw new GaiaApiError(403, 'Change this on the PC running GAIA.');
@@ -1199,6 +1223,13 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             if (key !== undefined && !held.some((g) => g.key === key)) throw new GaiaApiError(404, `No grant '${key}' in this chat.`);
             data.permissionGrants = { ...data.permissionGrants, [sessionId]: key === undefined ? [] : held.filter((g) => g.key !== key) };
             return permissionsOf(sessionId);
+        },
+        async removeSavedGrants(key) {
+            if (data.savedGrantsPcOnly) throw new GaiaApiError(403, SAVED_PC_ONLY);
+            const held = data.savedGrants ?? [];
+            if (key !== undefined && !held.some((g) => g.key === key)) throw new GaiaApiError(404, `Nothing saved as '${key}'.`);
+            data.savedGrants = key === undefined ? [] : held.filter((g) => g.key !== key);
+            return { saved: [...data.savedGrants] };
         },
         async setPermissionMode(sessionId, mode): Promise<SessionPermissions> {
             data.permissions = { ...data.permissions, [sessionId]: mode };
@@ -1385,6 +1416,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             return { status: 'ok', cancelled: true };
         },
         async confirmTool(request) {
+            if (request.everywhere && request.always && request.approved && data.savedGrantsPcOnly) throw new GaiaApiError(403, SAVED_PC_ONLY);
             confirmations.push(request);
             return { status: 'ok', approved: request.approved, granted: null };
         },

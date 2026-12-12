@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { createFakeClient, FULL_HARNESS, harnessIn, type FakeClientData } from '@/api/fake';
-import type { SystemStatus } from '@webui/types';
+import type { SetupPlan, SystemStatus } from '@webui/types';
 import { tEn } from '@webui/i18n/translator';
 
 import type { SkillsAddSeed } from '@/features/skills';
@@ -11,6 +11,7 @@ import { PC_ONLY_REFUSAL } from '@/api/constants';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import type { DevicePromptKind, DevicePromptNote, DevicePromptState } from '@/features/devices/devicePrompts';
 import type { OwnServerSeed } from '@/features/settings/panes/advanced/LemonadeTarget';
+import type { ContextCap } from '@webui/types/contextCap';
 import { AGENT_PROGRAMS, COMMON, GPU, RUN } from '@/features/setup/devScenes';
 
 import type { SectionId } from './sections';
@@ -87,6 +88,14 @@ const CONTEXT: ContextChoice = {
 const NO_LEVELS: ThinkingChoice = { model: CHAT_MODEL, display_name: 'Gemma 4 E4B', chosen: null, options: [] };
 const THINK: ThinkingChoice = { model: CHAT_MODEL, display_name: 'Gemma 4 E4B', chosen: null, options: ['low', 'medium', 'high'] };
 const thinkingScene = (choice: ThinkingChoice): SettingsScene => ({ section: 'model', gpuMemory: GPU, data: { thinking: { [CHAT_MODEL]: choice } } });
+const CAP: ContextCap = { max_context_tokens: null, min: 4096, max: 1048576, options: [8192, 16384, 32768, 65536, 131072, 262144], note: null };
+const capScene = (cap: Partial<ContextCap>, over: Partial<SettingsScene> = {}): SettingsScene => ({ section: 'model', gpuMemory: GPU, data: { contextCap: { ...CAP, ...cap } }, ...over });
+const rejectCap = () => Promise.reject(new GaiaApiError(422, 'The context cap must be between 4,096 and 1,048,576 tokens.'));
+const visionPlan = (vision: string | null): SetupPlan => ({
+    ...COMMON.setupPlan!, vision_model: vision,
+    catalog: (COMMON.setupPlan!.catalog ?? []).map((e) => (e.id === CHAT_MODEL || e.id === 'Qwen3.6-35B-A3B-GGUF' ? { ...e, downloaded: true } : e)),
+});
+const visionScene = (vision: string | null, over: Partial<SettingsScene> = {}): SettingsScene => ({ section: 'images', gpuMemory: GPU, data: { imageSettings: IMAGES, providerModels: CHAT_NAMES, setupPlan: visionPlan(vision) }, ...over });
 const READ_ERROR = new GaiaApiError(500, 'GAIA could not read this PC’s graphics memory setting.');
 
 const NOT_INSTALLED = {
@@ -408,6 +417,15 @@ const PERM_CHATS: FakeClientData = {
     },
     defaultPermissionMode: 'ask',
 };
+const SAVED_GRANTS = [
+    { key: 'run_shell_command:git status', label: 'git status', at: 1_765_400_000 },
+    { key: 'run_shell_command:gh issue list', label: 'gh issue list', at: 1_765_400_100 },
+    {
+        key: 'write_file:/Users/Shared/projects/gaia/src/gaia/apps/mobile/src/features/settings/panes/PermissionsSavedGrantsFixtureWithAVeryLongName.tsx',
+        label: 'changing files in /Users/Shared/projects/gaia/src/gaia/apps/mobile/src/features/settings/panes/PermissionsSavedGrantsFixtureWithAVeryLongName.tsx',
+        at: 1_765_400_200,
+    },
+];
 // SD: the model server isn't answering; the Model pane carries it as one notice at its top, with the server's own words on a muted line.
 const DOWN_STATUS = { ...RUNNING, lemonade_running: false, lemonade_error: null, model_loaded: null, start_command: null, start_instruction: null } as unknown as SystemStatus;
 const DOWN_LOCAL: LocalModelStatus = {
@@ -731,6 +749,10 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-PERM-06: `#tap=perm-chat-menu-a,perm-chat-turn-off-full`. SET-PERM-07: `#tap=perm-grant-revoke-a-0` (grant index within the chat; Chat b's second is `perm-grant-revoke-b-1`).
     // SET-PERM-08: `#tap=perm-chat-menu-b,perm-chat-revoke-all`.
     'perm-chats': { section: 'permissions', gpuMemory: GPU, data: PERM_CHATS },
+    // PRM-33: Allowed in every chat, three saved answers (one a long unbroken path that wraps beside its Remove), Remove all under them. `#tap=saved-grant-remove-0` takes one out.
+    'perm-saved': { section: 'permissions', gpuMemory: GPU, data: { ...PERM_CHATS, savedGrants: SAVED_GRANTS } },
+    // PRM-33: the same list on a device the PC didn't allow: `#tap=saved-grant-remove-0`, the PC refuses, Remove goes and the PC-only notice shows.
+    'perm-saved-pc-only': { section: 'permissions', gpuMemory: GPU, data: { sessions: [], defaultPermissionMode: 'ask', savedGrants: SAVED_GRANTS, savedGrantsPcOnly: true } },
     // PRM-32: new chats start in Auto (three-way picker with Auto chosen); a chat in Auto in the list, with its Turn off Auto button.
     'perm-default-auto': { section: 'permissions', gpuMemory: GPU, data: { ...PERM_CHATS, permissions: { a: 'auto', b: 'ask', c: 'full_access' }, defaultPermissionMode: 'auto' } },
     // SET-IMAGE-01: the normal pane; the chat model can't make images; no image model; the saved one gone (with others, and with none).
@@ -873,6 +895,14 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'memory-summarize': embedderScene(EMBEDDER),
     'memory-summarize-off': embedderScene(EMBEDDER, { data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: { ...SETTINGS, history_compaction: false } } }),
     'memory-summarize-locked': embedderScene(EMBEDDER, { data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: { ...SETTINGS, history_compaction_locked: true } } }),
+    // SET-MODEL-45: the context cap: none, a saved one, and a rejected one (`#tap=ctx-cap`, pick 8K).
+    'cap-empty': capScene({}),
+    'cap-set': capScene({ max_context_tokens: 32768, note: 'The cap is below Gemma 4 E4B’s smallest window, so it loads at 32K.' }),
+    'cap-invalid': capScene({}, { override: { setContextCap: rejectCap } }),
+    // SET-MODEL-46: Reading images in Image creation: chosen by GAIA, one picked, and a PC that refuses this phone (`#tap=vision-model`, pick a model).
+    'vision-auto': visionScene(null),
+    'vision-chosen': visionScene('Qwen3.6-35B-A3B-GGUF'),
+    'vision-refused': visionScene(null, { override: { chooseSetupVisionModel: refused } }),
     // SET-MODEL-44: the thinking level with levels, a saved level, a stale one the model no longer takes, and none (hidden).
     'thinking-levels': thinkingScene(THINK),
     'thinking-saved': thinkingScene({ ...THINK, chosen: 'high' }),
@@ -938,7 +968,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
 
 export function settingsSceneClient(scene: SettingsScene): GaiaClient {
     const client = createFakeClient({
-        ...COMMON, spending: spent({}), contexts: { [CHAT_MODEL]: CONTEXT }, thinking: { [CHAT_MODEL]: NO_LEVELS }, gpuMemory: scene.gpuMemory, ...(scene.status ? { status: scene.status } : {}), ...scene.data,
+        ...COMMON, spending: spent({}), contexts: { [CHAT_MODEL]: CONTEXT }, contextCap: CAP, thinking: { [CHAT_MODEL]: NO_LEVELS }, gpuMemory: scene.gpuMemory, ...(scene.status ? { status: scene.status } : {}), ...scene.data,
     });
     const hung = scene.hang ? (scene.hang === 'download' ? { downloadModel: never } : { selectModel: never }) : {};
     return { ...client, ...hung, ...scene.override };
