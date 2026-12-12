@@ -6791,7 +6791,7 @@ for (const locale of ['ar', 'en']) {
                 await page.setViewportSize({ width, height: 844 });
                 await open(page, '', locale, (p) => withSchedules(p));
                 if (width < 600) await page.getByRole('button', { name: locale === 'ar' ? /فتح الشريط الجانبي/ : 'Open sidebar' }).click();
-                await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المهام المجدولة/ : /Scheduled tasks/ }).click();
+                await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
                 await expect(page.locator('.schedule-modal')).toBeVisible();
                 await page.locator('.schedule-card').first().getByRole('button', { name: locale === 'ar' ? /تشغيل الآن/ : /Run now/ }).click();
                 const error = page.locator('.schedule-action-error');
@@ -11947,6 +11947,110 @@ for (const locale of ['ar', 'en']) {
             }
             expect(await audit(page)).toEqual([]);
             if (locale === 'ar') expect(await untranslated(page, on ? '.experimental-backends, .model-server-backend .mc-chip' : '[role="alertdialog"]')).toEqual([]);
+        });
+    }
+}
+
+// Auto permission mode: the prompt's reason, Settings › Permissions, and the activity line.
+const AUTO_PROMPT = {
+    type: 'permission_request', tool: 'run_shell_command', tool_label: 'running a shell command', confirm_id: 'c-auto', timeout_seconds: 305,
+    args: { command: 'git push origin main', working_directory: 'C:\\Users\\you\\project' },
+};
+const AUTO_PROMPTS: Array<[string, Record<string, unknown>, RegExp]> = [
+    ['flagged', { auto_reason: 'This pushes your work to a shared branch.', auto_reason_code: 'flagged' }, /shared branch/],
+    ['always-asked', { auto_reason_code: 'always_asked' }, /always asks|دائمًا|دائما/],
+    ['check-failed', { auto_reason_code: 'check_failed', auto_reason_detail: 'the model took too long to answer' }, /took too long/],
+];
+
+for (const locale of ['en', 'ar']) {
+    for (const [name, fields, text] of AUTO_PROMPTS) {
+        test(`a permission prompt says why Auto mode asked: ${name} (${locale})`, async ({ page }) => {
+            await page.addInitScript(streamThenWait, [{ ...AUTO_PROMPT, ...fields }]);
+            await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+                await p.route((url) => url.pathname === `/api/chat/permissions/${ANSWER_SESSION}`, (route) =>
+                    route.fulfill({ json: { session_id: ANSWER_SESSION, mode: 'auto', grants: [] } }));
+            });
+            await page.locator('textarea').first().fill('publish my changes');
+            await page.keyboard.press('Enter');
+            const reason = page.getByTestId('perm-auto-reason');
+            await expect(reason).toBeVisible();
+            await expect(reason).toContainText(locale === 'en' ? 'Auto mode stopped to ask:' : 'Auto');
+            await expect(reason).toContainText(text);
+            await expect(page.locator('.perm-card-actions')).toBeInViewport();
+            await shot(page, `permission-auto-${name}-${locale}`);
+            expect(await audit(page)).toEqual([]);
+            if (locale === 'ar') expect(await untranslated(page, '.perm-card', 'bdi, pre')).toEqual([]);
+        });
+    }
+}
+
+const SAVED_GRANTS = [
+    { key: 's1', label: 'run_shell: npm test', at: 1_765_000_000 },
+    { key: 's2', label: 'write_file: C:\\Users\\you\\Documents\\Projects\\quarterly-reports\\2026\\december\\final-reconciliation-notes-with-a-very-long-name.md', at: 1_765_000_100 },
+    { key: 's3', label: 'run_shell: git -C C:\\Users\\you\\project log --since="2 weeks ago" --pretty=format:"%h %an %s" --no-merges', at: 1_765_000_200 },
+];
+
+async function withAutoPermissions(page: Page): Promise<void> {
+    await withSettingsPanes(page);
+    await page.route((url) => url.pathname === '/api/chat/permissions', (route) =>
+        route.fulfill({ json: { default_mode: 'auto', sessions: [{ session_id: ANSWER_SESSION, mode: 'auto', grants: [] }], saved: SAVED_GRANTS } }));
+}
+
+for (const [width, label] of [[1200, 'desktop'], [390, 'phone']] as const) {
+    for (const locale of ['en', 'ar']) {
+        test(`Settings › Permissions with Auto as the default and saved grants (${label}, ${locale})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+            await open(page, '', locale, withAutoPermissions);
+            if (width === 390) await page.getByRole('button', { name: /Open sidebar|فتح الشريط الجانبي/ }).click();
+            await page.getByRole('button', { name: /Settings|الإعدادات/ }).first().click();
+            await page.getByRole('dialog').locator('[data-section="permissions"]').click();
+            const saved = page.getByTestId('saved-grants');
+            await expect(saved.locator('.grant-row')).toHaveCount(3);
+            await expect(page.locator('.segmented [aria-checked="true"]')).toBeVisible();
+            await expect(saved.locator('.link-btn').last()).toBeVisible();
+            await expect(page.locator('.settings-card .settings-hint').first()).toContainText(locale === 'en' ? 'New chats run routine work without asking' : /./);
+            await expect(page.locator('.permission-chat').getByRole('button', { name: locale === 'en' ? 'Turn off Auto' : /./ })).toBeVisible();
+            await saved.scrollIntoViewIfNeeded();
+            await shot(page, `settings-permissions-auto-${label}-${locale}`);
+            expect(await audit(page)).toEqual([]);
+            if (locale === 'ar') expect(await untranslated(page)).toEqual([]);
+        });
+    }
+}
+
+const AUTO_NOTICE = (action: string) => `Auto mode is on, so GAIA didn't ask first. ${action}`;
+
+function withAutoRan(count: number) {
+    return async (page: Page): Promise<void> => {
+        const steps = Array.from({ length: count }, (_, i) => [
+            { id: i * 2 + 1, type: 'status', label: AUTO_NOTICE(`Writing file: notes-${i + 1}.txt`), active: false, success: false, timestamp: i * 2 + 1 },
+            { id: i * 2 + 2, type: 'tool', label: 'Write file', tool: 'write_file', narration: `Writing file: notes-${i + 1}.txt`, active: false, success: true, timestamp: i * 2 + 2 },
+        ]).flat();
+        await page.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) =>
+            route.fulfill({
+                json: {
+                    messages: [
+                        { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'اكتب ملاحظاتي', created_at: NOW.toISOString(), rag_sources: null },
+                        { id: 2, session_id: ANSWER_SESSION, role: 'assistant', content: 'كتبت ملاحظاتك.', created_at: NOW.toISOString(), rag_sources: null, agent_steps: steps },
+                    ],
+                    total: 2,
+                },
+            }));
+    };
+}
+
+for (const locale of ['en', 'ar']) {
+    for (const count of [1, 3]) {
+        test(`the activity line counts what Auto ran without asking: ${count} (${locale})`, async ({ page }) => {
+            await open(page, `#${ANSWER_SESSION}`, locale, withAutoRan(count));
+            const chip = page.locator('.msg-assistant .flow-auto-approved .quiet-note-chip');
+            await expect(chip).toBeVisible();
+            if (locale === 'en') await expect(chip).toHaveText(count === 1 ? /Auto: 1 action ran without asking/ : /Auto: 3 actions ran without asking/);
+            if (locale === 'ar') expect(await untranslated(page, '.msg-assistant')).toEqual([]);
+            await chip.click();
+            await expect(page.locator('.msg-assistant .flow-auto-approved li')).toHaveCount(count);
+            await shot(page, `activity-auto-${count}-${locale}`);
+            expect(await audit(page)).toEqual([]);
         });
     }
 }
