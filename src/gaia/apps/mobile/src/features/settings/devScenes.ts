@@ -56,6 +56,8 @@ export interface SettingsScene {
     from?: SectionId;
     /** Renders the pane inside the section's error boundary, with a pane that throws. */
     crash?: boolean;
+    /** Advanced > Model server: the Experimental backends confirm sheet already up, or the switch as a refusing PC leaves it. */
+    experimental?: 'confirm' | 'refused';
     /** Opens Permissions with the full-access confirm sheet already up. */
     confirmFullAccess?: boolean;
     /** Opens Automations already asking to remove the automation with this id. */
@@ -690,6 +692,14 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'adv-server-backend-installable': server({ available_backends: [{ name: 'vulkan', state: 'installable' }] }),
     'adv-server-no-backends': server({ available_backends: [], preferred_backend: null, default_backend: null }),
     'adv-server-backend-switch': server({ preferred_backend: 'cpu' }),
+    // SET-ADV-25: Experimental backends. Off, the picker holds only what the server calls proven.
+    'adv-server-experimental-off': server({ experimental_backends: false }),
+    'adv-server-experimental-confirm': server({ experimental_backends: false }, {}, { experimental: 'confirm' }),
+    'adv-server-experimental-on': server({
+        experimental_backends: true,
+        available_backends: [{ name: 'vulkan', state: 'installed', tested: true }, { name: 'rocm', state: 'installed', tested: false }, { name: 'cpu', state: 'installed', tested: false }],
+    }),
+    'adv-server-experimental-refused': server({ experimental_backends: false }, {}, { experimental: 'refused' }),
     // SET-ADV-17: which server GAIA uses: its own, yours, set by LEMONADE_BASE_URL, an ignored env address, and a failed read.
     'adv-target-own': server({}),
     'adv-target-yours': server(YOURS_INFO, YOURS),

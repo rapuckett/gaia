@@ -81,6 +81,9 @@ export function ModelRow({ model: m, label, current, remote, busy, onUse, onDown
                     {!remote && m.support === 'untested' ? (
                         <Badge label={t.bare('setup.label.untested')} accessibilityLabel={t('setup.label.untested')} tone="warning" />
                     ) : null}
+                    {!remote && m.backend_untested ? (
+                        <Badge label={t.bare('setup.label.untestedBackend')} accessibilityLabel={t('setup.label.untestedBackend')} tone="warning" />
+                    ) : null}
                     {m.custom ? <Badge label={t.bare('settings.model.custom')} accessibilityLabel={t('settings.model.custom')} /> : null}
                     {m.size_gb ? <Badge label={isolate(`${m.size_gb} GB`)} /> : null}
                 </Row>

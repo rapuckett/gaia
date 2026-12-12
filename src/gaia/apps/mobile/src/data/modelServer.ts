@@ -39,6 +39,19 @@ export function useSetModelServerBackend() {
     });
 }
 
+/** Turns Experimental backends on or off: `mutate(true)`; the server answers with the model server as it now reads. */
+export function useSetExperimentalBackends() {
+    const client = useGaiaClient();
+    const queryClient = useQueryClient();
+    return useMutation<ModelServerInfo, Error, boolean>({
+        mutationFn: (enabled) => requireClient(client).setExperimentalBackends(enabled),
+        onSuccess: (saved) => {
+            queryClient.setQueryData(modelServerKeys.info, saved);
+            void queryClient.invalidateQueries({ queryKey: ['providerModels'] });
+        },
+    });
+}
+
 /** Switches GAIA back to its own model server: `mutate({ mode: 'gaia' })`; the status and model lists re-read. */
 export function useSetLemonadeTarget() {
     const client = useGaiaClient();

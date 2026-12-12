@@ -78,13 +78,14 @@ export function ModelRadio({ entry: e, checked, recommended, disabled, remote, o
             checked={checked}
             disabled={disabled || cantRunHere(e)}
             label={e.name}
-            description={[recommended ? t('setup.models.recommended') : null, statusText(e, t, locale, remote), warning].filter(Boolean).join('. ')}
+            description={[recommended ? t('setup.models.recommended') : null, !remote && e.backend_untested ? t('setup.label.untestedBackend') : null, statusText(e, t, locale, remote), warning].filter(Boolean).join('. ')}
             onPress={onPick}
             name={<Text role="ui" weight="medium" dir="ltr">{e.name}</Text>}
             chips={
                 <>
                     {recommended ? <Badge label={t('setup.models.recommended')} tone="accent" /> : null}
                     <SupportBadge entry={e} />
+                    {!remote && e.backend_untested ? <Badge label={t('setup.label.untestedBackend')} tone="warning" /> : null}
                     {isNpu(e) ? <Badge label={t('setup.models.npu')} /> : null}
                 </>
             }

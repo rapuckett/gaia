@@ -87,6 +87,7 @@ export const ENDPOINTS = {
     messagingDiscordStop: '/api/messaging/discord/stop',
     modelServer: '/api/system/model-server',
     modelServerBackend: '/api/system/model-server/backend',
+    modelServerExperimental: '/api/system/model-server/experimental',
     providerConnect: '/api/providers/{provider}/connect',
     providerKey: '/api/providers/{provider}/key',
     providerModels: '/api/providers/{provider}/models',

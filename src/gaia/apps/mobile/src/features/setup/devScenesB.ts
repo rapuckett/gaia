@@ -212,7 +212,7 @@ export const SETUP_SCENES_B: Record<string, SetupScene> = {
     // FR-DL-13: "Finish without it" on a cloud run held back only by memory and search; Ready saying they're off;
     // and the key screen's "Also set up memory and document search on this PC" turned off.
     'download/cloud-local-failed': { stage: 'download', data: { setupStatus: CLOUD_LOCAL_FAILED } },
-    'ready/local-missing': { stage: 'ready', data: { ...READY, setupPlan: LOCAL_OFF_PLAN, setupStatus: { ...READY_RUN, skip_chat_model: true } } },
+    'ready/local-missing': { stage: 'ready', data: { ...READY, setupPlan: LOCAL_OFF_PLAN, setupStatus: { ...READY_RUN, skip_chat_model: true, chat_model: 'fireworks.accounts/fireworks/models/kimi-k2p6' } } },
     'key/local-search-off': { stage: 'plan', screen: 'key', data: { setupPlan: LOCAL_OFF_PLAN, lemonadeTarget: { ...COMMON.lemonadeTarget!, source: 'gaia' } } },
     'ready/extra-downloading': { stage: 'ready', data: READY_EXTRA_DOWNLOADING },
 };
