@@ -585,4 +585,14 @@ export const SessionPanelGalleryData = {
     environment: ENVIRONMENT,
     contexts: { [FIT_MODEL]: CTX_CHOICE },
     contextFit: ctxFit(true),
+    capabilities: {
+        session_id: 'dev',
+        agent_type: 'gaia',
+        tools: TOOLS,
+        skills: [
+            { name: 'coding', how: 'model' as const },
+            { name: 'file-ops', how: 'auto' as const },
+        ],
+    },
+    documents: { documents: [SP34_DOC('permit-2026.pdf', 42), SP34_DOC('volunteer-schedule.xlsx', 18)], total: 2, total_chunks: 60, total_size_bytes: 2400 } as DocumentListResponse,
 };
