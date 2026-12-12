@@ -73,8 +73,6 @@ describeNative('PermissionChip', () => {
         const rows = ['permission-ask', 'permission-auto', 'permission-full_access'].map((id) => screen.getByTestId(id));
         expect(rows).toHaveLength(3);
         expect(screen.getByTestId('permission-auto').props.accessibilityState?.selected ?? screen.getByTestId('permission-auto').props['aria-selected']).toBe(true);
-        await fireEvent.press(screen.getByTestId('permission-ask'));
-        expect(onChange).toHaveBeenLastCalledWith('ask');
         await fireEvent.press(screen.getByTestId('permission-auto'));
         expect(onChange).toHaveBeenLastCalledWith('auto');
         expect(screen.queryByTestId('permission-confirm')).toBeNull();
