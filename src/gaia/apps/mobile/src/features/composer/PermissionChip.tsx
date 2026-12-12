@@ -8,7 +8,7 @@ import { permissionChipView } from '@webui/utils/permissionChip.core';
 import type { PermissionMode } from '@/api/client.types';
 import { describeHttpFailure, plainOr, useT } from '@/i18n/useT';
 import { Button, ListRow, Notice, Sheet, Stack } from '@/ui';
-import { ShieldAlert, ShieldCheck } from '@/ui/icons';
+import { ShieldAlert, ShieldCheck, ShieldHalf } from '@/ui/icons';
 
 import { ControlChip } from './ControlChip';
 
@@ -21,14 +21,14 @@ export interface PermissionChipProps {
     onChange: (mode: PermissionMode) => void | Promise<unknown>;
     /** Reads the saved mode again after a failed save, which may still have been stored. */
     onReread?: () => Promise<unknown>;
-    /** A tool question is waiting in this chat: full access starts from the next step. */
+    /** A tool question is waiting in this chat: full access or Auto starts from the next step. */
     promptWaiting?: boolean;
     disabled?: boolean;
     /** Starts with the menu open (developer gallery). */
     initialOpen?: boolean;
 }
 
-/** The chat's permission mode, the TUI's ask or full access. Full access asks once more before it turns on. */
+/** The chat's permission mode: ask, Auto (GAIA decides what to ask about) or full access. Full access asks once more before it turns on. */
 export function PermissionChip({ mode, readFailed = false, onChange, onReread, promptWaiting, disabled, initialOpen = false }: PermissionChipProps) {
     const t = useT();
     const [open, setOpen] = useState(initialOpen);
@@ -38,6 +38,7 @@ export function PermissionChip({ mode, readFailed = false, onChange, onReread, p
     const full = view.state === 'full_access';
     const modes = [
         { mode: 'ask' as const, label: t('perm.ask'), note: t('perm.askNote') },
+        { mode: 'auto' as const, label: t('perm.auto'), note: t('perm.autoNote') },
         { mode: 'full_access' as const, label: t('perm.full'), note: t('perm.fullNote') },
     ];
     const apply = async (next: PermissionMode) => {
@@ -50,7 +51,7 @@ export function PermissionChip({ mode, readFailed = false, onChange, onReread, p
         try {
             await onChange(next);
             // Keep the menu up so the note about the question already waiting is seen.
-            if (!(next === 'full_access' && promptWaiting)) setOpen(false);
+            if (!((next === 'full_access' || next === 'auto') && promptWaiting)) setOpen(false);
         } catch (err) {
             const failed = describeHttpFailure(err, t);
             let message = failed.text;
@@ -68,7 +69,7 @@ export function PermissionChip({ mode, readFailed = false, onChange, onReread, p
         <>
             <ControlChip
                 label={t.bare(view.labelKey)}
-                icon={view.warning ? ShieldAlert : ShieldCheck}
+                icon={view.warning ? ShieldAlert : view.state === 'auto' ? ShieldHalf : ShieldCheck}
                 chip="permission"
                 menu
                 warning={view.warning}
@@ -103,7 +104,9 @@ export function PermissionChip({ mode, readFailed = false, onChange, onReread, p
                             testID="permission-confirm"
                         />
                     ) : null}
-                    {full && promptWaiting && !confirming ? <Notice tone="info" role="note" message={t('perm.fullPendingNote')} testID="permission-pending" /> : null}
+                    {(full || view.state === 'auto') && promptWaiting && !confirming ? (
+                        <Notice tone="info" role="note" message={t(full ? 'perm.fullPendingNote' : 'perm.autoPendingNote')} testID="permission-pending" />
+                    ) : null}
                     {error ? <Notice tone="danger" message={error.text} detail={error.detail} testID="permission-error" /> : null}
                     <Button variant="secondary" label={t('modelMenu.cancel')} onPress={() => setOpen(false)} testID="permission-cancel" />
                 </Stack>

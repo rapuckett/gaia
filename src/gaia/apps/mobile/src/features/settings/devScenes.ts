@@ -723,14 +723,16 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-ADV-10: the PC doesn't answer the status read.
     'adv-unreachable': { ...running({}), override: { getSystemStatus: () => Promise.reject(new GaiaNetworkError('http://pc.local:4200', new Error('Network request failed'))) } },
 
-    // SET-PERM-01, PRM-24: the lede and the default-mode switch. `#tap=permissions-default-switch`, then "Turn on full access for new chats": the PC refuses a phone, so the switch stays off and the PC-only notice shows.
+    // SET-PERM-01, PRM-24: the lede and the default-mode switch. `#tap=permissions-default-mode-full_access`, then "Turn on full access for new chats": the PC refuses a phone, so Ask stays chosen and the PC-only notice shows.
     'perm-default': { section: 'permissions', gpuMemory: GPU, data: { sessions: [], defaultPermissionMode: 'ask', defaultModePcOnly: true } },
-    // SET-PERM-03: the full-access warning confirm, open on arrival (the same sheet `#tap=permissions-default-switch` opens).
+    // SET-PERM-03: the full-access warning confirm, open on arrival (the same sheet `#tap=permissions-default-mode-full_access` opens).
     'perm-full-confirm': { section: 'permissions', gpuMemory: GPU, confirmFullAccess: true, data: { sessions: [], defaultPermissionMode: 'ask' } },
     // SET-PERM-05: Chats with extra access, seeded with a full-access chat, a chat with two grants and one with one grant.
     // SET-PERM-06: `#tap=perm-chat-menu-a,perm-chat-turn-off-full`. SET-PERM-07: `#tap=perm-grant-revoke-a-0` (grant index within the chat; Chat b's second is `perm-grant-revoke-b-1`).
     // SET-PERM-08: `#tap=perm-chat-menu-b,perm-chat-revoke-all`.
     'perm-chats': { section: 'permissions', gpuMemory: GPU, data: PERM_CHATS },
+    // PRM-32: new chats start in Auto (three-way picker with Auto chosen); a chat in Auto in the list, with its Turn off Auto button.
+    'perm-default-auto': { section: 'permissions', gpuMemory: GPU, data: { ...PERM_CHATS, permissions: { a: 'auto', b: 'ask', c: 'full_access' }, defaultPermissionMode: 'auto' } },
     // SET-IMAGE-01: the normal pane; the chat model can't make images; no image model; the saved one gone (with others, and with none).
     'images-normal': { section: 'images', gpuMemory: GPU, data: { imageSettings: IMAGES, providerModels: CHAT_NAMES } },
     'images-chat-model-too-small': { section: 'images', gpuMemory: GPU, data: { imageSettings: { ...IMAGES, chat_model_creates_images: false }, providerModels: CHAT_NAMES } },

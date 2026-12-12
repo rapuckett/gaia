@@ -12,7 +12,7 @@ import { isFolderRefusal } from '@/features/files/folderRefusal';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT, type Translate } from '@/i18n/useT';
 import { Button, IconButton, Notice, Pressable, Row, Stack, Text } from '@/ui';
-import { Cloud, Cpu, FileText, Folder, FolderPlus, GitBranch, Globe, Info, Monitor, ShieldAlert, ShieldCheck, Smartphone, X } from '@/ui/icons';
+import { Cloud, Cpu, FileText, Folder, FolderPlus, GitBranch, Globe, Info, Monitor, ShieldAlert, ShieldCheck, ShieldHalf, Smartphone, X } from '@/ui/icons';
 import { formatWindow } from '@webui/components/modelMeta';
 import { isolate } from '@webui/i18n/registry';
 import { environmentOffline } from '@webui/utils/sessionPanelSummary.core';
@@ -333,7 +333,7 @@ function Permission({ sessionId, promptWaiting }: { sessionId: string; promptWai
     };
     return (
         <CompactRow
-            icon={mode === 'full_access' ? ShieldAlert : ShieldCheck}
+            icon={mode === 'full_access' ? ShieldAlert : mode === 'auto' ? ShieldHalf : ShieldCheck}
             interactive
             end={
                 mode ? (
@@ -341,10 +341,11 @@ function Permission({ sessionId, promptWaiting }: { sessionId: string; promptWai
                         accessibilityLabel={t('env.permission')}
                         options={[
                             { value: 'ask', label: t.bare('env.ask'), accessibilityLabel: t('env.ask') },
+                            { value: 'auto', label: t.bare('env.auto'), accessibilityLabel: t('env.auto') },
                             { value: 'full_access', label: t.bare('perm.full'), accessibilityLabel: t('perm.full') },
                         ]}
                         value={mode}
-                        onChange={(v) => choose(v === 'full_access' ? 'full_access' : 'ask')}
+                        onChange={(v) => choose(v === 'full_access' ? 'full_access' : v === 'auto' ? 'auto' : 'ask')}
                     />
                 ) : set.error ? null : (
                     <RowText tone="muted">{t('sp.checking')}</RowText>
@@ -353,9 +354,9 @@ function Permission({ sessionId, promptWaiting }: { sessionId: string; promptWai
             below={
                 <>
                     {mode && showNote ? <Text role="caption" tone="muted">{t(MODE_NOTE[mode])}</Text> : null}
-                    {mode === 'full_access' && promptWaiting ? (
+                    {(mode === 'full_access' || mode === 'auto') && promptWaiting ? (
                         <View accessibilityLiveRegion="polite" testID="environment-full-pending">
-                            <Text role="caption" tone="muted">{t('perm.fullPendingNote')}</Text>
+                            <Text role="caption" tone="muted">{t(mode === 'auto' ? 'perm.autoPendingNote' : 'perm.fullPendingNote')}</Text>
                         </View>
                     ) : null}
                     {confirming ? (
