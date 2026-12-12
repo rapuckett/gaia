@@ -70,6 +70,18 @@ function Tokens({ n }: { n: number | null | undefined }) {
     return <Reveal short={tokensShort(n)} full={t('ctx.tokens', { n: exact(n) })} />;
 }
 
+/** `Tokens` as a span inside a sentence: the same tap-to-reveal, without a flex item of its own. */
+function TokenSpan({ n }: { n: number }) {
+    const t = useT();
+    const [shown, setShown] = useState(false);
+    if (n < 1000) return <Text>{isolate(String(n), 'ltr')}</Text>;
+    return (
+        <Text tone="accent" onPress={() => setShown((v) => !v)} accessibilityRole="button" accessibilityLabel={t('ctx.tokens', { n: exact(n) })}>
+            {isolate(shown ? t('ctx.tokens', { n: exact(n) }) : tokensShort(n), 'ltr')}
+        </Text>
+    );
+}
+
 function Seconds({ s }: { s: number | null | undefined }) {
     const t = useT();
     if (s == null) return <Text tone="muted">{t('ctx.unknown')}</Text>;
@@ -139,21 +151,18 @@ function Usage({ usage, perf, t }: { usage: ContextUsage; perf: ChatPerformance 
     return (
         <Stack gap="sm">
             <ProgressLine value={usage.window > 0 ? usage.used / usage.window : 0} label={t('ctx.used', { pct: pct(usage.used, usage.window) })} />
-            <Row wrap gap="xs">
-                <Tokens n={usage.used} />
-                <Text>{t.bare('ctx.of')}</Text>
-                <Tokens n={usage.window} />
-                <Text>{t.bare('ctx.tokensWord')}</Text>
-                {usage.tokenizer && !usage.tokenizer.exact ? <Text tone="muted">{`· ${t.bare('ctx.approx')}`}</Text> : null}
-            </Row>
+            <Text>
+                <TokenSpan n={usage.used} />
+                {` ${t.bare('ctx.of')} `}
+                <TokenSpan n={usage.window} />
+                {` ${t.bare('ctx.tokensWord')}`}
+                {usage.tokenizer && !usage.tokenizer.exact ? <Text tone="muted">{` · ${t.bare('ctx.approx')}`}</Text> : null}
+            </Text>
             {usage.model ? <Text mono tone="muted">{isolate(usage.model, 'ltr')}</Text> : null}
             {usage.model_window != null && usage.model_window > usage.window ? (
-                <Row wrap gap="xs">
-                    <Text role="caption" tone="muted">{t.bare('ctx.gaiaUses')}</Text>
-                    <Tokens n={usage.window} />
-                    <Text role="caption" tone="muted">{t.bare('ctx.ofModel')}</Text>
-                    <Tokens n={usage.model_window} />
-                </Row>
+                <Text role="caption" tone="muted">
+                    {t.bare('ctx.meter.capNote', { gaia: isolate(tokensShort(usage.window), 'ltr'), model: isolate(tokensShort(usage.model_window), 'ltr') })}
+                </Text>
             ) : null}
 
             {(usage.categories ?? []).map((c) => (
