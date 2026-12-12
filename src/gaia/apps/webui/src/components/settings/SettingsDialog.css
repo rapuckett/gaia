@@ -880,6 +880,16 @@
     font-size: 13px;
 }
 
+/* A long unbroken path wraps so its Remove stays on screen at phone width. */
+.grant-row > code {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.grant-row > button {
+    flex-shrink: 0;
+}
+
 .shortcut-list {
     display: flex;
     flex-direction: column;

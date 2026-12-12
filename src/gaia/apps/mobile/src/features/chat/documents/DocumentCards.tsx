@@ -25,6 +25,7 @@ const META = {
     writing: 'docPane.card.writing',
     ready: 'docPane.card.ready',
     stopped: 'docPane.card.stopped',
+    declined: 'docPane.card.declined',
 } as const;
 
 /** One document as a row in the chat; the whole row opens it. A draft that never reached the disk has nothing to open. */
@@ -36,7 +37,7 @@ export function DocumentCard({ path, status, onOpen }: TurnDocument & { onOpen: 
         <Surface tone="card" radius="md" border>
             <Pressable
                 onPress={onOpen}
-                disabled={status === 'stopped'}
+                disabled={status === 'stopped' || status === 'declined'}
                 dimmed={false}
                 accessibilityRole="button"
                 accessibilityLabel={t('docPane.card.open', { name })}
@@ -45,7 +46,7 @@ export function DocumentCard({ path, status, onOpen }: TurnDocument & { onOpen: 
             >
                 <Stack paddingX="md" paddingY="sm">
                     <Row gap="md" align="center">
-                        <Icon icon={FileText} tone={status === 'stopped' ? 'muted' : 'secondary'} />
+                        <Icon icon={FileText} tone={status === 'stopped' || status === 'declined' ? 'muted' : 'secondary'} />
                         <Stack flex={1}>
                             <Text role="label" weight="semibold" ellipsize="middle" numberOfLines={1} dir="ltr" align="ltr">
                                 {isolate(middleTruncate(name, NAME_CHARS), 'ltr')}

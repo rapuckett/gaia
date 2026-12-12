@@ -37,6 +37,14 @@ describeNative('document view', () => {
         expect(screen.getByText('Lisbon trip plan')).toBeTruthy();
     });
 
+    it('shows the draft as declined, with a neutral note, when the user said no to the write', async () => {
+        await render(<DocumentScenes state="declined" />);
+        expect(await screen.findByText(t('docPane.declinedNote'))).toBeTruthy();
+        expect(screen.getByText(t('docPane.status.declined'))).toBeTruthy();
+        expect(screen.getByText('Lisbon trip plan')).toBeTruthy();
+        expect(screen.queryByText(t('docPane.stoppedNote'))).toBeNull();
+    });
+
     it('shows the last text and a note when the file was deleted', async () => {
         await render(<DocumentScenes state="deleted" />);
         expect(await screen.findByText(t('docPane.deletedNote'))).toBeTruthy();

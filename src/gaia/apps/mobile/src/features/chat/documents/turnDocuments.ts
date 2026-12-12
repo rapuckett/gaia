@@ -2,19 +2,20 @@
 // SPDX-License-Identifier: MIT
 
 import type { StreamEvent } from '@/api/client.types';
+import { denial } from '@webui/utils/toolEvents.core';
 import { isDocumentPath, samePath, WRITES_FILES } from '@webui/utils/documentPath.core';
 
 /** A document a turn has touched, for the cards under its answer. */
 export interface TurnDocument {
     path: string;
-    status: 'writing' | 'ready' | 'stopped';
+    status: 'writing' | 'ready' | 'stopped' | 'declined';
 }
 
-/** The document GAIA is writing now, with its text so far; `stopped` once its call failed or the turn ended first. */
+/** The document GAIA is writing now, with its text so far; `stopped` once its call failed or the turn ended first, `declined` when the user said no to the write. */
 export interface DocumentDraft {
     path: string;
     text: string;
-    status: 'writing' | 'stopped';
+    status: 'writing' | 'stopped' | 'declined';
 }
 
 export interface TurnDocuments {
@@ -27,7 +28,7 @@ export interface TurnDocuments {
 function setCard(cards: TurnDocument[], path: string, status: TurnDocument['status']): TurnDocument[] {
     const known = cards.find((c) => samePath(c.path, path));
     // A document already on disk stays ready however a later call on it ends.
-    const next = known?.status === 'ready' && status === 'stopped' ? known : { path: known?.path ?? path, status };
+    const next = known?.status === 'ready' && status !== 'writing' ? known : { path: known?.path ?? path, status };
     return [...cards.filter((c) => c !== known), next];
 }
 
@@ -49,8 +50,9 @@ export function turnDocuments(events: readonly StreamEvent[], live: boolean): Tu
             const tool = event.tool ?? lastTool;
             const failed = event.success === false;
             if (draft?.status === 'writing') {
-                cards = setCard(cards, draft.path, failed ? 'stopped' : 'ready');
-                draft = failed ? { ...draft, status: 'stopped' } : null;
+                const ended = denial(event) === 'declined' ? 'declined' : 'stopped';
+                cards = setCard(cards, draft.path, failed ? ended : 'ready');
+                draft = failed ? { ...draft, status: ended } : null;
             }
             if (!failed && WRITES_FILES.test(tool)) writes++;
         }
