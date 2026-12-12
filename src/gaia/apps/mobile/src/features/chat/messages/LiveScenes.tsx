@@ -46,6 +46,7 @@ import { TurnTail } from '../TurnTail';
  * `activity-timeout` (PRM-05): an unanswered tool approval, Details closed (`#tap=step-warning-details-toggle` opens it).
  * `eyes-live` (CV-72): GAIA's eyes in the thinking line (thinking, then waiting on you) and in running rows (a live thought, reading, a tool, waiting). `eyes-settled`: a folded summary for each final glyph, brain (check) through every reaction icon; `eyes-mood`: a no-steps reply playing GAIA's mood, then still moods. `eyes-warnings`: failed and declined summaries keeping their icons. `eyes-reduced`: the still frames Reduce Motion holds. `eyes-thought`: a finished thought row settled on the brain.
  * `activity-auto-approved` (CV-60): one finished group per permission mode, its calls folded into one "ran without asking" chip (Full access, then Auto); `#tap=auto-approved-full-chip` opens the list.
+ * `activity-steps-window` (CV-77): a running turn with twelve calls in a window about seven rows tall that follows the newest, then a finished turn of twelve opened with `#tap=steps-summary`.
  * `activity-vision` (CV-49): the vision offer under a tool step. `many-scrolled-up` (CV-09): the many-messages list with the jump button showing.
  */
 export const LIVE_SCENES = [
@@ -58,6 +59,7 @@ export const LIVE_SCENES = [
     'activity-variants',
     'activity-vision',
     'activity-auto-approved',
+    'activity-steps-window',
     'eyes-live',
     'eyes-settled',
     'eyes-mood',
@@ -145,7 +147,8 @@ const AUTO_CALLS = (mode: 'Full access' | 'Auto mode', first: number): AgentStep
         autoNote(first + i * 2, mode, narration!),
         step(first + i * 2 + 1, { tool, narration, detail: `call ${i + 1}`, result: 'done' }),
     ]);
-
+const MANY_CALLS = (running: boolean): AgentStep[] =>
+    Array.from({ length: 12 }, (_, i) => step(i + 1, { tool: ['read_file', 'search_files', 'list_dir'][i % 3], narration: `Reading chapter-${i + 1}.md`, detail: `path: chapter-${i + 1}.md`, result: 'done', active: running && i === 11, success: running && i === 11 ? undefined : true }));
 const TIMEOUT: AgentStep[] = [
     step(1, { type: 'status', label: "You didn't answer in time, so GAIA didn't do this step.", detail: 'Tool approval for write_file timed out after 60 s; the call was not run.', success: false }),
 ];
@@ -378,6 +381,15 @@ function Body({ state }: { state: LiveScene }) {
                 <ActivityTimeline steps={AUTO_CALLS('Full access', 1)} />
                 <Divider />
                 <ActivityTimeline steps={AUTO_CALLS('Auto mode', 1)} />
+            </Stack>
+        );
+    }
+    if (state === 'activity-steps-window') {
+        return (
+            <Stack gap="md">
+                <ActivityTimeline steps={MANY_CALLS(true)} running />
+                <Divider />
+                <ActivityTimeline steps={MANY_CALLS(false)} />
             </Stack>
         );
     }

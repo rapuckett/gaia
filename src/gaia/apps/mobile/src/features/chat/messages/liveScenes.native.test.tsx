@@ -137,6 +137,11 @@ describeNative('chat, new-chat, composer and permission scenes', () => {
         expect(screen.getByTestId('auto-approved-auto-chip', opts)).toBeTruthy();
     });
 
+    it('activity-steps-window scrolls the running turn in a window', async () => {
+        await open('messages', { state: 'activity-steps-window' });
+        expect(await screen.findByTestId('steps-window', opts)).toBeTruthy();
+    });
+
     it('activity-vision offers the vision model on the step', async () => {
         await open('messages', { state: 'activity-vision' });
         expect(await screen.findByTestId('vision-offer', opts)).toBeTruthy();

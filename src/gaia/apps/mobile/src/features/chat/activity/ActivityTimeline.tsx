@@ -11,7 +11,7 @@ import { localizeLiveStatus, localizeNarration } from '@webui/utils/liveStatus';
 import { useEffect, useMemo, useState } from 'react';
 
 import { useT } from '@/i18n/useT';
-import { Disclosure, Icon, Notice, Row, Stack, Text } from '@/ui';
+import { Disclosure, Icon, Notice, Row, ScrollBox, Stack, Text } from '@/ui';
 import { Ban, Check, CircleAlert, ShieldAlert, ShieldHalf } from '@/ui/icons';
 
 import { LiveEyes, SettledGlyph } from '../eyes/Eyes';
@@ -32,6 +32,11 @@ export interface ActivityTimelineProps {
     /** What GAIA's eyes settle on for this reply; shown in place of the last folded summary's check mark. */
     finalGlyph?: EyesGlyph;
 }
+
+/** A run of this many open steps or more scrolls in a window instead of pushing the chat down. */
+const STEPS_WINDOW_MIN_ROWS = 8;
+/** About seven step rows. */
+const STEPS_WINDOW_HEIGHT = 7 * 44;
 
 /** Wall-clock milliseconds, ticking once a second while `ticking`. */
 function useNow(ticking: boolean): number {
@@ -216,7 +221,20 @@ export function ActivityTimeline({ steps, running = false, awaitingUser = false,
                                 testID="steps-summary"
                             />
                         )}
-                        {open ? <Stack paddingX="md">{shown.map(renderRow)}</Stack> : visible.filter(isWarning).map(renderRow)}
+                        {open ? (
+                            live || shown.length >= STEPS_WINDOW_MIN_ROWS ? (
+                                <Stack gap="xs" paddingX="md">
+                                    <ScrollBox maxHeight={STEPS_WINDOW_HEIGHT} stickToEnd={live} hint testID="steps-window">
+                                        <Stack gap="xs">{shown.filter((r) => !isTurnError(r)).map(renderRow)}</Stack>
+                                    </ScrollBox>
+                                    {shown.filter(isTurnError).map(renderRow)}
+                                </Stack>
+                            ) : (
+                                <Stack paddingX="md">{shown.map(renderRow)}</Stack>
+                            )
+                        ) : (
+                            visible.filter(isWarning).map(renderRow)
+                        )}
                         <AutoApprovedNote rows={item.rows} />
                     </Stack>
                 );

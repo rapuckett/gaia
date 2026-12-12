@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { AgentStep } from '@webui/types';
 import { Platform } from 'react-native';
 
@@ -138,5 +138,25 @@ describeNative('calls a permission mode ran without asking', () => {
         screen.getByText('Running npm test');
         screen.getByText('Running git status');
         expect(screen.queryByText('Saving notes.md')).toBeNull();
+    });
+});
+
+describeNative('a long run of steps', () => {
+    const TOOLS = ['read_file', 'search_files', 'list_dir'];
+    const many = (n: number, running: boolean) => Array.from({ length: n }, (_, i) => call(i + 1, { tool: TOOLS[i % 3], narration: `Step ${i + 1}`, active: running && i === n - 1 }));
+
+    it('scrolls in a window while running, with every step still in the tree', async () => {
+        await render(<ActivityTimeline steps={many(12, true)} running />, { wrapper: ThemeProvider });
+        expect(screen.getByTestId('steps-window')).toBeTruthy();
+        expect(screen.getByText('Step 1')).toBeTruthy();
+        expect(screen.getByText('Step 12', { exact: false })).toBeTruthy();
+    });
+
+    it('shows a finished run folded, and opens all its steps in the window', async () => {
+        await render(<ActivityTimeline steps={many(12, false)} />, { wrapper: ThemeProvider });
+        expect(screen.queryByTestId('steps-window')).toBeNull();
+        await fireEvent.press(within(screen.getByTestId('steps-summary')).getAllByLabelText(/./)[0]!);
+        expect(screen.getByTestId('steps-window')).toBeTruthy();
+        expect(screen.getByText('Step 12')).toBeTruthy();
     });
 });
