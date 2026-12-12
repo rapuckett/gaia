@@ -2922,6 +2922,7 @@ const messages: Messages = {
     'settings.devices.change.chatPermissionsAsk': 'Einen Chat auf Nachfragen vor dem Handeln gestellt',
     'settings.devices.change.chatPermissionsFull': 'Einem Chat Vollzugriff gegeben',
     'settings.devices.change.chatPermissionsAuto': 'Einen Chat auf Automatisch gestellt',
+    'settings.devices.change.chatPermissionsWorkspace': 'Einen Chat auf Workspace gestellt',
     'settings.devices.change.savedGrantAdded': '{action} in jedem Chat dauerhaft erlaubt',
     'settings.devices.change.savedGrantsRemovedAll': 'Alles entfernt, was in jedem Chat erlaubt war',
     'settings.devices.change.savedGrantsRemoved.one': '1 in jedem Chat erlaubte Aktion entfernt',

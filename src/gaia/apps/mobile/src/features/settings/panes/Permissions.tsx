@@ -30,8 +30,8 @@ const DEFAULT_MODES: { mode: PermissionMode; label: MessageKey; hint: MessageKey
     { mode: 'full_access', label: 'perm.full', hint: 'settings.permissions.on' },
 ];
 
-const MODE_LABEL: Record<PermissionMode, MessageKey> = { ask: 'perm.ask', auto: 'perm.auto', full_access: 'perm.full' };
-const TURN_OFF: Record<PermissionMode, MessageKey> = { ask: 'settings.permissions.turnOff', auto: 'settings.permissions.turnOffAuto', full_access: 'settings.permissions.turnOff' };
+const MODE_LABEL: Record<PermissionMode, MessageKey> = { ask: 'perm.ask', auto: 'perm.auto', workspace: 'perm.workspace', full_access: 'perm.full' };
+const TURN_OFF: Record<PermissionMode, MessageKey> = { ask: 'settings.permissions.turnOff', auto: 'settings.permissions.turnOffAuto', workspace: 'settings.permissions.turnOffWorkspace', full_access: 'settings.permissions.turnOff' };
 
 /** A grant's key starts with its tool (`run_shell_command:ls`, `run_python`); no key for that tool means no kind line. */
 function grantKindKey(key: string) {

@@ -674,3 +674,10 @@ def test_library_listing_hides_a_failed_row_reason_from_a_device(paired):
     assert on_pc.json()["documents"][0]["last_error"] == raw
     shown = on_phone.json()["documents"][0]["last_error"]
     assert shown == "could not be indexed; see the PC's server logs"
+
+
+def test_every_chat_mode_has_a_device_change_kind():
+    from gaia.ui import permissions
+    from gaia.ui.routers import chat
+
+    assert set(chat._CHAT_MODE_CHANGES) == set(permissions.MODES)

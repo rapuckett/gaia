@@ -76,6 +76,7 @@ const CHANGE_KINDS = {
     chatPermissionsAsk: ['settings.devices.change.chatPermissionsAsk', []],
     chatPermissionsFull: ['settings.devices.change.chatPermissionsFull', []],
     chatPermissionsAuto: ['settings.devices.change.chatPermissionsAuto', []],
+    chatPermissionsWorkspace: ['settings.devices.change.chatPermissionsWorkspace', []],
     savedGrantAdded: ['settings.devices.change.savedGrantAdded', ['action']],
     connectorRemoved: ['settings.devices.change.connectorRemoved', ['connector']],
     gitCommitted: ['settings.devices.change.gitCommitted', ['folder']],

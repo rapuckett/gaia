@@ -5450,6 +5450,7 @@ const messages: Messages = {
     'settings.devices.change.chatPermissionsAsk': 'Configurou uma conversa para perguntar antes de agir',
     'settings.devices.change.chatPermissionsFull': 'Deu acesso total a uma conversa',
     'settings.devices.change.chatPermissionsAuto': 'Colocou uma conversa no automático',
+    'settings.devices.change.chatPermissionsWorkspace': 'Colocou uma conversa no modo pastas',
     'settings.devices.change.savedGrantAdded': 'Sempre permitiu {action} em todas as conversas',
     'settings.devices.change.savedGrantsRemovedAll': 'Removeu tudo o que era permitido em todas as conversas',
     'settings.devices.change.savedGrantsRemoved.one': 'Removeu 1 ação permitida em todas as conversas',

@@ -3047,6 +3047,7 @@ const messages: Messages = {
     'settings.devices.change.chatPermissionsAsk': 'جعل محادثةً تسأل قبل التنفيذ',
     'settings.devices.change.chatPermissionsFull': 'منح محادثةً وصولًا كاملًا',
     'settings.devices.change.chatPermissionsAuto': 'ضبط محادثةً على الوضع التلقائي',
+    'settings.devices.change.chatPermissionsWorkspace': 'ضبط محادثةً على وضع مساحة العمل',
     'settings.devices.change.savedGrantAdded': 'سمح دائمًا بـ{action} في كل المحادثات',
     'settings.devices.change.savedGrantsRemovedAll': 'أزال كل ما هو مسموح به في كل المحادثات',
     'settings.devices.change.savedGrantsRemoved.one': 'أزال إجراءً واحدًا مسموحًا به في كل المحادثات',
