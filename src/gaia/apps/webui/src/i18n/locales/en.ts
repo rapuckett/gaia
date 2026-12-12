@@ -5877,6 +5877,7 @@ export const enMessages = {
     'mobileApp.settings.loadAnywayButton': 'Load anyway',
     'mobileApp.settings.modelActionFailed': 'That didn’t work. The details are below.',
     'mobileApp.settings.serverBackendHint': 'The backends GAIA has tested on your PC. Applies the next time a chat model loads; the embedding model keeps its own backend. NPU models run on FastFlowLM: choose one in Change model.',
+    'mobileApp.settings.serverBackendHintExperimental': "The backends your PC can run; GAIA hasn't tested the ones tagged Untested backend. Applies the next time a chat model loads; the embedding model keeps its own backend. NPU models run on FastFlowLM: choose one in Change model.",
     'mobileApp.settings.serverNoBackends': "Vulkan, the GPU backend GAIA has tested, isn't available from this Lemonade on your PC, so there is nothing to choose.",
     'mobileApp.settings.serverProbeFailed': "GAIA couldn't use a Lemonade Server at that address. Check the address and key, and that your PC can reach the server.",
     'mobileApp.server.confirm.title': 'Use this server for chats?',

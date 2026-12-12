@@ -554,6 +554,8 @@ export interface FakeGaiaClient extends GaiaClient {
     readonly modelLoads: { modelName: string; force: boolean; ctxSize?: number }[];
     readonly removals: string[];
     readonly backendSets: string[];
+    /** The values setExperimentalBackends was asked to save, in order. */
+    readonly experimentalSets: boolean[];
     /** How many times startAgentDownload was asked. */
     readonly agentDownloadStarts: number;
     /** The agent programs updateSettings was asked to save, in order, refused ones included. */
@@ -734,6 +736,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const followUps: FakeGaiaClient['followUps'] = [];
     const setupStarts: FakeGaiaClient['setupStarts'] = [];
     const backendSets: string[] = [];
+    const experimentalSets: boolean[] = [];
     let agentDownloadStarts = 0;
     let agentDownloadAt = 0;
     const flagshipAgentSets: FlagshipAgent[] = [];
@@ -901,6 +904,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         removals,
         setupStarts,
         backendSets,
+        experimentalSets,
         get agentDownloadStarts() {
             return agentDownloadStarts;
         },
@@ -2312,6 +2316,11 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             if (data.serverChangeError) throw data.serverChangeError;
             backendSets.push(backend);
             return { ...(data.modelServer as ModelServerInfo), preferred_backend: backend };
+        },
+        async setExperimentalBackends(enabled) {
+            if (data.serverChangeError) throw data.serverChangeError;
+            experimentalSets.push(enabled);
+            return { ...(data.modelServer as ModelServerInfo), experimental_backends: enabled };
         },
         async getPreflight() {
             if (!data.preflight) throw new GaiaApiError(503, 'This fake client was given no preflight.');

@@ -5935,6 +5935,7 @@ const messages: Messages = {
     'mobileApp.settings.loadAnywayButton': 'Carregar mesmo assim',
     'mobileApp.settings.modelActionFailed': 'Não funcionou. Os detalhes estão abaixo.',
     'mobileApp.settings.serverBackendHint': 'Os back-ends que o GAIA testou no seu PC. Vale na próxima vez que um modelo de conversa for carregado; o modelo de embeddings mantém o próprio back-end. Os modelos de NPU rodam no FastFlowLM: escolha um em Mudar modelo.',
+    'mobileApp.settings.serverBackendHintExperimental': 'Os backends que o seu PC consegue rodar; o GAIA não testou os marcados como Backend não testado. Vale a partir da próxima vez que um modelo de conversa carregar; o modelo de embedding mantém o próprio backend. Modelos de NPU rodam no FastFlowLM: escolha um em Trocar modelo.',
     'mobileApp.settings.serverNoBackends': 'O Vulkan, o back-end de GPU que o GAIA testou, não está disponível neste Lemonade no seu PC, então não há o que escolher.',
     'mobileApp.settings.serverProbeFailed': 'O GAIA não conseguiu usar um Lemonade Server nesse endereço. Verifique o endereço e a chave e se o seu PC alcança o servidor.',
     'mobileApp.server.confirm.title': 'Usar este servidor para as conversas?',

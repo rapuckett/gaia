@@ -13,6 +13,7 @@ import { seedDevicePrompt } from '@/features/devices/devicePrompts';
 import { KeyedScene } from '@/features/dev/KeyedScene';
 import { LanguageSwitchHost, SeedLanguageSwitch } from '@/features/language/LanguageSwitchCover';
 import { SeedSkillsAdd } from '@/features/skills';
+import { SeedExperimental } from '@/features/settings/panes/advanced/ExperimentalBackendsSwitch';
 import { SeedConfirmFullAccess } from '@/features/settings/panes/Permissions';
 import { SeedAutomationRemove } from '@/features/settings/panes/Automations';
 import { SeedOwnServer } from '@/features/settings/panes/advanced/LemonadeTarget';
@@ -71,6 +72,7 @@ function SettingsView({ found }: { found: SettingsScene }) {
                                                     <SeedAutomationRemove.Provider value={found.confirmRemove ?? null}>
                                                         <SeedConfirmFullAccess.Provider value={!!found.confirmFullAccess}>
                                                         <SeedSkillsAdd.Provider value={found.skillsAdd ?? false}>
+                                                            <SeedExperimental.Provider value={found.experimental ?? null}>
                                                             <SeedAgentCompare.Provider value={!!found.agentCompareOpen}>
                                                             {found.crash ? (
                                                                 <SectionErrorBoundary area={`settings.${found.section}`} onReload={() => void queryClient.resetQueries()}>
@@ -80,6 +82,7 @@ function SettingsView({ found }: { found: SettingsScene }) {
                                                                 <Pane provider={found.provider ?? 'local'} />
                                                             )}
                                                             </SeedAgentCompare.Provider>
+                                                            </SeedExperimental.Provider>
                                                         </SeedSkillsAdd.Provider>
                                                         </SeedConfirmFullAccess.Provider>
                                                     </SeedAutomationRemove.Provider>
