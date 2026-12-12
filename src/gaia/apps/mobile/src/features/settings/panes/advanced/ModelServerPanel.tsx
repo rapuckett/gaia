@@ -14,6 +14,7 @@ import { Button, LabelValueRow, Ltr, Notice, Row, SegmentedControl, Spinner, Sta
 import { modelLabel } from '@/features/composer/RunModeMenu';
 import { openSettings } from '../../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
+import { ExperimentalBackendsSwitch } from './ExperimentalBackendsSwitch';
 import { ActionError, LoadAnywaySheet, RawDetails } from './errors';
 
 function InfoRow({ label, children }: { label: string; children: ReactNode }) {
@@ -73,16 +74,19 @@ export function ModelServerPanel() {
             <Stack gap="sm">
                 <Notice tone="warning" message={t('settings.errors.serverDownTitle')} testID="advanced-server-unreachable" />
                 {info.error ? <RawDetails text={info.error} /> : null}
+                <ExperimentalBackendsSwitch enabled={!!info.experimental_backends} />
                 {changeModel}
             </Stack>
         );
     }
 
-    // Only backends GAIA has tested, which the server lists; the server decides, the phone adds none.
+    // What the server lists: tested backends, plus untested ones with Experimental backends on; the phone adds none.
     const available = info.available_backends ?? [];
     const preferred = info.preferred_backend ?? null;
     const choices = available.map((b) => b.name);
+    const untested = new Set(available.filter((b) => b.tested === false).map((b) => b.name));
     if (preferred && !choices.includes(preferred)) choices.push(preferred);
+    if (preferred && info.preferred_backend_tested === false) untested.add(preferred);
     const selected = preferred ?? info.default_backend ?? null;
     const installable = available.filter((b) => b.state === 'installable').map((b) => backendLabel(b.name, t));
     const chatIsLocalLlamacpp = !!chat?.name && chat.recipe === 'llamacpp';
@@ -128,7 +132,11 @@ export function ModelServerPanel() {
                 ) : (
                     <>
                         <SegmentedControl
-                            options={choices.map((name) => ({ value: name, label: backendLabel(name, t) }))}
+                            options={choices.map((name) =>
+                                untested.has(name)
+                                    ? { value: name, label: `${backendLabel(name, t)} · ${t.bare('setup.label.untestedBackend')}`, accessibilityLabel: `${backendLabel(name, t)}, ${t('setup.label.untestedBackend')}` }
+                                    : { value: name, label: backendLabel(name, t) },
+                            )}
                             value={selected ?? ''}
                             accessibilityLabel={t('settings.server.backendShort')}
                             onChange={(name) => {
@@ -137,7 +145,7 @@ export function ModelServerPanel() {
                             testID="advanced-backend"
                         />
                         <Text role="caption" tone="muted">
-                            {t('mobileApp.settings.serverBackendHint')}
+                            {t(info.experimental_backends ? 'mobileApp.settings.serverBackendHintExperimental' : 'mobileApp.settings.serverBackendHint')}
                             {installable.length > 0 ? ` ${t('settings.server.installable', { names: installable.join(', ') })}` : ''}
                         </Text>
                     </>
@@ -145,6 +153,8 @@ export function ModelServerPanel() {
                 {setBackend.isSuccess ? <Notice tone="success" message={t('settings.server.savedBackend')} /> : null}
                 {setBackend.isError ? <ActionError error={setBackend.error} /> : null}
             </Stack>
+
+            <ExperimentalBackendsSwitch enabled={!!info.experimental_backends} disabled={setBackend.isPending} />
 
             <Stack gap="sm">
                 {changeModel}

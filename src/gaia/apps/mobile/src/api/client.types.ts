@@ -1015,6 +1015,8 @@ export interface GaiaClient {
     getModelServer(options?: RequestOptions): Promise<ModelServerInfo>;
     /** Saves the llama.cpp backend for chat models (`auto` or a backend name); PC-only. */
     setModelServerBackend(backend: string, options?: RequestOptions): Promise<ModelServerInfo>;
+    /** Offers backends GAIA hasn't tested, and their models, or stops offering them. */
+    setExperimentalBackends(enabled: boolean, options?: RequestOptions): Promise<ModelServerInfo>;
     /** Which model server GAIA uses, and whether the PC still has to choose one. */
     getLemonadeTarget(options?: RequestOptions): Promise<LemonadeTarget>;
     /**

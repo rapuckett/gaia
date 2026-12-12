@@ -1629,6 +1629,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             return putJson<ModelServerInfo>(ENDPOINTS.modelServerBackend, { backend }, options?.signal);
         },
 
+        setExperimentalBackends(enabled, options) {
+            return putJson<ModelServerInfo>(ENDPOINTS.modelServerExperimental, { enabled }, options?.signal);
+        },
+
         getPreflight(options) {
             return getJson<PreflightReport>(ENDPOINTS.onboardingPreflight, options?.signal);
         },

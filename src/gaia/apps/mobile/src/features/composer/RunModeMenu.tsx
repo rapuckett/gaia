@@ -348,6 +348,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
         const name = modelLabel(m);
         const switching = sameModel(switchingTo, m.id);
         const tag = remote ? null : m.support === 'verified' ? t('setup.label.verified') : m.support === 'untested' ? t('setup.label.untested') : null;
+        const backendTag = remote || !m.backend_untested ? null : t('setup.label.untestedBackend');
         const tagTone = m.support === 'verified' ? 'success' : 'warning';
         const percent = Math.round(m.download_progress?.percent ?? 0);
         const status = remote ? null : downloading ? t('modelMenu.downloading', { percent }) : needsDownload ? t('modelMenu.notDownloaded') : state === 'loaded' ? t('modelStatus.state.loaded') : t('modelMenu.ready');
@@ -376,7 +377,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                             disabled={!onPress}
                             dimmed={false}
                             aria-selected={picked}
-                            accessibilityLabel={[name, !remote && m.size_gb ? isolate(`${m.size_gb} GB`, 'ltr') : null, tag, status].filter(Boolean).join(', ')}
+                            accessibilityLabel={[name, !remote && m.size_gb ? isolate(`${m.size_gb} GB`, 'ltr') : null, tag, backendTag, status].filter(Boolean).join(', ')}
                             testID={`model-row-${m.id}`}
                         >
                             <View style={{ paddingHorizontal: space.lg, paddingVertical: space.sm, minHeight: 48 }}>
@@ -390,6 +391,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                                                 {name}
                                             </Text>
                                             {tag ? <Badge label={tag} tone={tagTone} /> : null}
+                                            {backendTag ? <Badge label={backendTag} tone="warning" /> : null}
                                         </Row>
                                         {meta || downloading || (state === 'loaded' && !remote) ? (
                                             <Row gap="xs" align="center" wrap>

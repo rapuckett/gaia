@@ -5872,6 +5872,7 @@ const messages: Messages = {
     'mobileApp.settings.loadAnywayButton': 'حمّل على أي حال',
     'mobileApp.settings.modelActionFailed': 'لم تنجح العملية. التفاصيل أدناه.',
     'mobileApp.settings.serverBackendHint': 'الواجهات الخلفية التي اختبرها GAIA على الكمبيوتر. يُطبَّق عند تحميل نموذج المحادثة في المرة القادمة، ويحتفظ نموذج التضمين بواجهته الخلفية. تعمل نماذج NPU على FastFlowLM: اختر واحدًا من تغيير النموذج.',
+    'mobileApp.settings.serverBackendHintExperimental': 'الواجهات الخلفية التي يستطيع الكمبيوتر تشغيلها؛ لم يختبر GAIA الواجهات الموسومة «واجهة خلفية غير مختبرة». يُطبَّق عند تحميل نموذج المحادثة في المرة القادمة، ويحتفظ نموذج التضمين بواجهته الخلفية. تعمل نماذج NPU على FastFlowLM: اختر واحدًا من تغيير النموذج.',
     'mobileApp.settings.serverNoBackends': 'Vulkan، الواجهة الخلفية للرسوميات التي اختبرها GAIA، غير متاحة من Lemonade هذا على الكمبيوتر، فلا يوجد ما يمكن اختياره.',
     'mobileApp.settings.serverProbeFailed': 'تعذّر على GAIA استخدام خادم Lemonade في هذا العنوان. تحقّق من العنوان والمفتاح، ومن أن الكمبيوتر يستطيع الوصول إلى الخادم.',
     'mobileApp.server.confirm.title': 'استخدام هذا الخادم للمحادثات؟',
