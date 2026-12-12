@@ -423,7 +423,7 @@ SECTIONS = (
     (
         "agent_ui",
         "Documents, files and history › The session panel",
-        "    because this PC has no sandbox for them.\n  - **Internet:** this is a filter, not a firewall. Turn it off and GAIA\n    refuses recognised web, browser, connector, mailbox, Agent Hub and\n    network-command tools (such as `git push`, `pip install` or `npx`).\n    Commands that talk only to this PC, such as `curl http://localhost:3000`,\n    still run. Skill tools, scripts and commands that hide their destination\n    may still reach the network because GAIA cannot inspect every operation.\n    The message box says the chat is offline, with a button to turn it back on.\n  - **Phone access:** turns mobile access on or off, shows the QR code, and\n    names the phone that connected. On the phone, **Add to Home Screen**\n    (Safari's Share menu, or Chrome's menu) installs GAIA as an app that\n    opens full screen. The app does not keep access between sessions: each\n    time you turn mobile access on, scan the new QR code, and if the\n    home-screen app no longer connects, open the new link and add it again.",
+        "    because this PC has no sandbox for them.\n  - **Internet:** this is a filter, not a firewall. Turn it off and GAIA\n    refuses recognised web, browser, connector, mailbox, Agent Hub and\n    network-command tools (such as `git push`, `pip install` or `npx`).\n    Commands that talk only to this PC, such as `curl http://localhost:3000`,\n    still run. Skill tools, scripts and commands that hide their destination\n    may still reach the network because GAIA cannot inspect every operation.\n    The message box says the chat is offline, with a button to turn it back on.\n  - **Phone access:** shows on while mobile access is running, shows the QR code,\n    and names the phone that connected. Turning it on opens the Mobile access\n    dialog; nothing starts until you press **Start mobile access** there. Your\n    phone reaches this PC through ngrok, an outside service that can see what\n    passes through it. Turning it off stops mobile access. On the phone, **Add to Home Screen**\n    (Safari's Share menu, or Chrome's menu) installs GAIA as an app that\n    opens full screen. The app does not keep access between sessions: each\n    time you turn mobile access on, scan the new QR code, and if the\n    home-screen app no longer connects, open the new link and add it again.",
     ),
     (
         "agent_ui",
@@ -1228,7 +1228,7 @@ SECTIONS = (
     (
         "tui",
         "Terminal UI › The boot sequence › 3. Chat",
-        "| `Ctrl+F` | Open the newest file a turn created: a document (spreadsheets, documents, decks, PDFs, text, images) or a generated image or audio file. Unavailable over SSH; use the displayed path on the remote machine instead |\n| `Ctrl+G` | Reveal the newest generated image or audio file in its folder. Like `Ctrl+F`, this is unavailable over SSH |",
+        "| `Ctrl+R` | Dictate: speak, and what you said lands in the composer at the cursor. `Ctrl+R`, `Esc` or `Enter` stops — see Talking to GAIA |\n| `Ctrl+F` | Open the newest file a turn created: a document (spreadsheets, documents, decks, PDFs, text, images) or a generated image or audio file. Unavailable over SSH; use the displayed path on the remote machine instead |\n| `Ctrl+G` | Reveal the newest generated image or audio file in its folder. Like `Ctrl+F`, this is unavailable over SSH |",
     ),
     (
         "tui",
