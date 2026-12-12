@@ -68,7 +68,7 @@ function Reveal({ short, full, tone }: { short: string; full: string; tone?: 'ac
 function Tokens({ n }: { n: number | null | undefined }) {
     const t = useT();
     if (n == null) return <Text tone="muted">{t('ctx.unknown')}</Text>;
-    if (n < 1000) return <Text tone="accent">{isolate(String(n), 'ltr')}</Text>;
+    if (n < 1000) return <Text>{isolate(String(n), 'ltr')}</Text>;
     return <Reveal short={tokensShort(n)} full={t('ctx.tokens', { n: exact(n) })} />;
 }
 
