@@ -6,19 +6,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Automation, AutomationAction, AutomationList } from '@/api/client.types';
 
 import { useGaiaClient } from './GaiaClientProvider';
-import { requireClient } from './queries';
+import { failedWithoutData, requireClient } from './queries';
 
 export const automationKeys = {
     list: ['automations'] as const,
 };
 
-/** What GAIA runs on its own, read when Settings > Automations opens, as the desktop reads it. */
-export function useAutomations() {
+/** What GAIA runs on its own, read when Settings > Automations opens; `pollMs` re-reads it while Scheduled is open. */
+export function useAutomations(pollMs?: number) {
     const client = useGaiaClient();
     return useQuery<AutomationList>({
         queryKey: automationKeys.list,
         enabled: client !== null,
         queryFn: ({ signal }) => requireClient(client).listAutomations({ signal }),
+        refetchInterval: pollMs === undefined ? false : (query) => (failedWithoutData(query) ? false : pollMs),
     });
 }
 

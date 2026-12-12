@@ -7,7 +7,7 @@ import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createHttpClient } from '@/api/http';
-import type { Schedule } from '@/api/client.types';
+import type { Automation, Schedule } from '@/api/client.types';
 import { GaiaClientProvider } from '@/data';
 import { openChat } from '@/features/nav/navigation';
 import { createRecordingFetch, jsonResponse } from '@/test-support/fakeFetch';
@@ -26,11 +26,12 @@ const BASE = 'http://192.168.1.20:4200';
 const DAILY: Schedule = SCHEDULE_SCENES.list.data.schedules![0]!;
 const RUNS = [{ id: 'r1', task_id: 'x', executed_at: '2026-11-23T08:00:00Z', result: 'Four unread emails', error: null }];
 
-/** The real HTTP client against a fake PC that keeps one schedule's status. */
-async function mountScreen(onOpenChat: (id: string) => void = () => {}) {
+/** The real HTTP client against a fake PC that keeps one schedule's status and the reminders made in chat. */
+async function mountScreen(onOpenChat: (id: string) => void = () => {}, chat: Automation[] = []) {
     let status: Schedule['status'] = DAILY.status;
     const { fetch, calls } = createRecordingFetch((call) => {
         const url = call.url.slice(BASE.length);
+        if (url === '/api/automations') return jsonResponse({ automations: chat, delivers: true });
         if (call.method === 'PUT') {
             status = (JSON.parse(call.body!) as { status: Schedule['status'] }).status;
             return jsonResponse({ ...DAILY, status });
@@ -129,5 +130,32 @@ describeNative('the empty list', () => {
         expect(screen.queryByTestId('schedules-new')).toBeNull();
         await fireEvent.press(screen.getByTestId('schedules-empty-new'));
         expect(await screen.findByText('Create schedule')).toBeTruthy();
+    });
+});
+
+const STRETCH: Automation = {
+    id: 'a1b2c3d4', name: 'Stretch break', kind: 'reminder', heartbeat: false, paused: false, every_seconds: 86400, next_at: 1794906000, last_run_at: 0, runs: 0,
+    prompt: '', say: 'Time to stretch.', check: '', quiet: '', days: '', failures: 0,
+};
+
+describeNative('SCH-15 schedules made in chat', () => {
+    it('SCH-15: lists a chat reminder beside the schedules, labelled as made in chat', async () => {
+        await mountScreen(() => {}, [STRETCH]);
+        expect(await screen.findByTestId(`chat-schedule-${STRETCH.id}`)).toBeTruthy();
+        expect(screen.getByText('Stretch break')).toBeTruthy();
+        expect(screen.getByText('Time to stretch.')).toBeTruthy();
+        expect(screen.getByTestId(`chat-schedule-origin-${STRETCH.id}`).props.accessibilityLabel).toBe('Reminder. GAIA set this up when you asked in chat.');
+        expect(screen.getByTestId(`schedule-card-${DAILY.name}`)).toBeTruthy();
+    });
+
+    it('SCH-15: Pause posts to that automation, and Delete asks first, then calls DELETE', async () => {
+        const { calls } = await mountScreen(() => {}, [STRETCH]);
+        await fireEvent.press(await screen.findByTestId(`chat-schedule-toggle-${STRETCH.id}`));
+        await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === `${BASE}/api/automations/${STRETCH.id}/pause`)).toBe(true));
+        await fireEvent.press(screen.getByTestId(`chat-schedule-delete-${STRETCH.id}`));
+        expect(await screen.findByText(/Remove .*Stretch break.*\?/)).toBeTruthy();
+        expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+        await fireEvent.press(screen.getByTestId('confirm-ok'));
+        await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url === `${BASE}/api/automations/${STRETCH.id}`)).toBe(true));
     });
 });
