@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { useT } from '@/i18n/useT';
 import { Disclosure, Icon, Notice, Row, ScrollBox, Stack, Text } from '@/ui';
-import { Ban, Check, CircleAlert, ShieldAlert, ShieldHalf } from '@/ui/icons';
+import { Ban, Check, CircleAlert, FolderLock, ShieldAlert, ShieldHalf } from '@/ui/icons';
 
 import { LiveEyes, SettledGlyph } from '../eyes/Eyes';
 import { QuietNote } from '../QuietNote';
@@ -49,17 +49,24 @@ function useNow(ticking: boolean): number {
     return now;
 }
 
-/** One chip for a group's calls that Full access or Auto ran without asking, instead of a line before each. */
-function AutoApprovedChip({ rows, mode }: { rows: ActivityRow[]; mode: 'full' | 'auto' }) {
+/** Each chip's look and words, by the mode that ran the calls (the PC's APPROVED_CHIP). */
+const APPROVED_CHIP = {
+    full: { icon: ShieldAlert, label: 'activity.autoApproved', text: 'live.fullAccessAuto' },
+    auto: { icon: ShieldHalf, label: 'activity.autoModeApproved', text: 'live.autoModeAuto' },
+    workspace: { icon: FolderLock, label: 'activity.workspaceApproved', text: 'live.workspaceAuto' },
+} as const;
+
+/** One chip for a group's calls that Full access, Auto or Workspace ran without asking, instead of a line before each. */
+function AutoApprovedChip({ rows, mode }: { rows: ActivityRow[]; mode: keyof typeof APPROVED_CHIP }) {
     const t = useT();
     const ran = rows.filter((r) => autoApprovalMode(r) === mode);
     if (ran.length === 0) return null;
-    const full = mode === 'full';
+    const { icon, label, text } = APPROVED_CHIP[mode];
     return (
         <QuietNote
-            icon={full ? ShieldAlert : ShieldHalf}
-            label={t.plural(full ? 'activity.autoApproved' : 'activity.autoModeApproved', ran.length)}
-            text={t(full ? 'live.fullAccessAuto' : 'live.autoModeAuto', { action: '' }).trim()}
+            icon={icon}
+            label={t.plural(label, ran.length)}
+            text={t(text, { action: '' }).trim()}
             testID={`auto-approved-${mode}`}
         >
             <Stack gap="xs">
@@ -78,6 +85,7 @@ function AutoApprovedNote({ rows }: { rows: ActivityRow[] }) {
         <>
             <AutoApprovedChip rows={rows} mode="full" />
             <AutoApprovedChip rows={rows} mode="auto" />
+            <AutoApprovedChip rows={rows} mode="workspace" />
         </>
     );
 }
