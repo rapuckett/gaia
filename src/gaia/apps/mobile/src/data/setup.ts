@@ -337,9 +337,12 @@ export function useCloudProviders(enabled = true) {
 export function useStartSetup() {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
-    // `skipChatModel` repeats a cloud-model run as one.
+    // Unset, `skipChatModel` repeats the last run's: a cloud run's Retry and Resume stay cloud. A new plan passes false.
     return useMutation<SetupRunStatus, Error, { options?: SetupRunOptions; skipChatModel?: boolean }>({
-        mutationFn: ({ options, skipChatModel = false }) => requireClient(client).startSetup(skipChatModel, false, options),
+        mutationFn: ({ options, skipChatModel }) => {
+            const last = queryClient.getQueryData<SetupRunStatus>(queryKeys.setupStatus);
+            return requireClient(client).startSetup(skipChatModel ?? !!(last && !last.server_only && last.skip_chat_model), false, options);
+        },
         onSuccess: (status) => {
             queryClient.setQueryData(queryKeys.setupStatus, status);
             void queryClient.invalidateQueries({ queryKey: queryKeys.setupStatus });
