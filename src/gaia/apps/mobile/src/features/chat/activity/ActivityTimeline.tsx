@@ -3,18 +3,19 @@
 
 import type { AgentStep } from '@webui/types';
 import {
-    FILTER_MIN_TOOL_ROWS, allCallsFailed, consolidateSteps, finalGlyphSpot, foldThoughts, isKept, isTurnError, isWarning, matchesStepFilter, shownWhenDone, stepsSummary, thoughtDurations,
+    AUTO_APPROVAL, FILTER_MIN_TOOL_ROWS, allCallsFailed, autoApprovalMode, consolidateSteps, finalGlyphSpot, foldThoughts, isKept, isTurnError, isWarning, matchesStepFilter, shownWhenDone, stepsSummary, thoughtDurations,
     thoughtLabel, toTimeline, type ActivityRow, type StepStatusFilter,
 } from '@webui/utils/agentActivity.core';
 import type { EyesGlyph } from '@webui/utils/gaiaEyes';
-import { localizeLiveStatus } from '@webui/utils/liveStatus';
+import { localizeLiveStatus, localizeNarration } from '@webui/utils/liveStatus';
 import { useEffect, useMemo, useState } from 'react';
 
 import { useT } from '@/i18n/useT';
 import { Disclosure, Icon, Notice, Row, Stack, Text } from '@/ui';
-import { Ban, Check, CircleAlert } from '@/ui/icons';
+import { Ban, Check, CircleAlert, ShieldAlert, ShieldHalf } from '@/ui/icons';
 
 import { LiveEyes, SettledGlyph } from '../eyes/Eyes';
+import { QuietNote } from '../QuietNote';
 import { PHONE_DURATION } from './footerText';
 import { PlanChecklist } from './PlanChecklist';
 import { PolicyAlert } from './PolicyAlert';
@@ -41,6 +42,39 @@ function useNow(ticking: boolean): number {
         return () => clearInterval(timer);
     }, [ticking]);
     return now;
+}
+
+/** One chip for a group's calls that Full access or Auto ran without asking, instead of a line before each. */
+function AutoApprovedChip({ rows, mode }: { rows: ActivityRow[]; mode: 'full' | 'auto' }) {
+    const t = useT();
+    const ran = rows.filter((r) => autoApprovalMode(r) === mode);
+    if (ran.length === 0) return null;
+    const full = mode === 'full';
+    return (
+        <QuietNote
+            icon={full ? ShieldAlert : ShieldHalf}
+            label={t.plural(full ? 'activity.autoApproved' : 'activity.autoModeApproved', ran.length)}
+            text={t(full ? 'live.fullAccessAuto' : 'live.autoModeAuto', { action: '' }).trim()}
+            testID={`auto-approved-${mode}`}
+        >
+            <Stack gap="xs">
+                {ran.map((r) => (
+                    <Text key={r.id} role="caption" dir="auto">
+                        {localizeNarration(t, AUTO_APPROVAL.exec(r.label)?.[2] ?? '')}
+                    </Text>
+                ))}
+            </Stack>
+        </QuietNote>
+    );
+}
+
+function AutoApprovedNote({ rows }: { rows: ActivityRow[] }) {
+    return (
+        <>
+            <AutoApprovedChip rows={rows} mode="full" />
+            <AutoApprovedChip rows={rows} mode="auto" />
+        </>
+    );
 }
 
 function WarningStep({ step }: { step: ActivityRow }) {
@@ -97,6 +131,7 @@ export function ActivityTimeline({ steps, running = false, awaitingUser = false,
             case 'plan':
                 return row === livePlan ? null : <PlanChecklist key={row.id} step={row} />;
             case 'status':
+                if (autoApprovalMode(row)) return null;
                 return row.kept ? (
                     <Row key={row.id} gap="sm" align="start" accessibilityRole="text" testID="kept-step">
                         <Icon icon={Check} size="sm" tone="success" />
@@ -147,8 +182,16 @@ export function ActivityTimeline({ steps, running = false, awaitingUser = false,
                 const visible = visibleRows(item.rows);
                 if (visible.length === 0) return null;
                 // A lone row is already one line; folding it would only add a tap.
-                if (visible.length === 1 && !live) return keep(visible[0]!) ? renderRow(visible[0]!) : null;
+                if (visible.length === 1 && !live) {
+                    return keep(visible[0]!) ? (
+                        <Stack key={item.id} gap="xs">
+                            {renderRow(visible[0]!)}
+                            <AutoApprovedNote rows={item.rows} />
+                        </Stack>
+                    ) : null;
+                }
                 const open = openGroups.get(item.id) ?? (live || visible.some(isTurnError));
+                const shown = visible.filter(keep);
                 const summary = stepsSummary(visible, t);
                 const settled = i === lastIndex && spot.summary && finalGlyph !== 'brain' ? finalGlyph : null;
                 const leading = visible.some(isTurnError) ? (
@@ -173,7 +216,8 @@ export function ActivityTimeline({ steps, running = false, awaitingUser = false,
                                 testID="steps-summary"
                             />
                         )}
-                        {open ? <Stack paddingX="md">{visible.filter(keep).map(renderRow)}</Stack> : visible.filter(isWarning).map(renderRow)}
+                        {open ? <Stack paddingX="md">{shown.map(renderRow)}</Stack> : visible.filter(isWarning).map(renderRow)}
+                        <AutoApprovedNote rows={item.rows} />
                     </Stack>
                 );
             })}

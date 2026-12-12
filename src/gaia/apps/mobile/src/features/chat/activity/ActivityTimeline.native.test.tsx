@@ -117,3 +117,26 @@ describeNative('a confirmation that timed out', () => {
         expect(screen.queryByTestId('step-warning-details-toggle')).toBeNull();
     });
 });
+
+const autoNote = (id: number, mode: string, action: string): AgentStep => ({ id, type: 'status', label: `${mode} is on, so GAIA didn't ask first. ${action}`, active: false, success: false, timestamp: id });
+
+describeNative('calls a permission mode ran without asking', () => {
+    it('fold into one chip per mode with the right counts, and no line before each call', async () => {
+        const steps = [
+            autoNote(1, 'Full access', 'Running npm test'),
+            call(2),
+            autoNote(3, 'Full access', 'Running git status'),
+            call(4),
+            autoNote(5, 'Auto mode', 'Saving notes.md'),
+            call(6, { tool: 'write_file' }),
+        ];
+        await render(<ActivityTimeline steps={steps} />, { wrapper: ThemeProvider });
+        expect(screen.queryByText(/didn't ask first/)).toBeNull();
+        screen.getByText(translator('en').plural('activity.autoApproved', 2));
+        screen.getByText(translator('en').plural('activity.autoModeApproved', 1));
+        await fireEvent.press(screen.getByTestId('auto-approved-full-chip'));
+        screen.getByText('Running npm test');
+        screen.getByText('Running git status');
+        expect(screen.queryByText('Saving notes.md')).toBeNull();
+    });
+});

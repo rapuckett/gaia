@@ -131,6 +131,12 @@ describeNative('chat, new-chat, composer and permission scenes', () => {
         expect(await screen.findByTestId('step-filter', opts)).toBeTruthy();
     });
 
+    it('activity-auto-approved folds each mode into one chip', async () => {
+        await open('messages', { state: 'activity-auto-approved' });
+        expect(await screen.findByTestId('auto-approved-full-chip', opts)).toBeTruthy();
+        expect(screen.getByTestId('auto-approved-auto-chip', opts)).toBeTruthy();
+    });
+
     it('activity-vision offers the vision model on the step', async () => {
         await open('messages', { state: 'activity-vision' });
         expect(await screen.findByTestId('vision-offer', opts)).toBeTruthy();
@@ -143,6 +149,7 @@ describeNative('chat, new-chat, composer and permission scenes', () => {
 
     it('turn-changes-untracked shows the untracked-work warning', async () => {
         await open('messages', { state: 'turn-changes-untracked' });
+        fireEvent.press(await screen.findByTestId('turn-changes-untracked-chip', opts));
         expect(await screen.findByText(/Undo only restores files GAIA edited itself/, opts)).toBeTruthy();
     });
 

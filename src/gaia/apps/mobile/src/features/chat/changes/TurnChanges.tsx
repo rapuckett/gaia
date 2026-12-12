@@ -3,13 +3,16 @@
 
 import { useState } from 'react';
 
-import { groupUntracked, untrackedWarning } from '@webui/utils/untrackedWork';
+import { describeUntracked, groupUntracked, untrackedWarning } from '@webui/utils/untrackedWork';
 
 import type { TurnChanges as Turn } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { useCapabilities, useTurnChanges, useUndoTurn } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Disclosure, Notice, Row, Stack, Text } from '@/ui';
+import { RotateCcw, TriangleAlert } from '@/ui/icons';
+
+import { QuietNote } from '../QuietNote';
 
 import { ChangesReview } from './ChangesReview';
 import { loadFailure, undoneText, untrackedNotice } from './changesText';
@@ -41,9 +44,7 @@ export function TurnChanges({ sessionId, messageId, reportError = true, ranChang
         if (!ranChangingTool || program !== 'gaiacpp') return null;
         return (
             <Stack paddingY="xs">
-                <Text role="caption" tone="secondary" dir="auto" accessibilityRole="text" testID="turn-changes-native-no-undo">
-                    {t('turnChanges.nativeNoUndo')}
-                </Text>
+                <QuietNote icon={RotateCcw} label={t('turnChanges.nativeNoUndoShort')} text={t('turnChanges.nativeNoUndo')} testID="turn-changes-native-no-undo" />
             </Stack>
         );
     }
@@ -56,6 +57,25 @@ function LoadError({ error }: { error: unknown }) {
     return (
         <Stack paddingY="xs">
             <Notice tone="warning" role="note" message={failure.text} detail={failure.detail} testID="turn-changes-load-error" />
+        </Stack>
+    );
+}
+
+function UntrackedList({ groups }: { groups: ReturnType<typeof groupUntracked> }) {
+    const { message, detail } = untrackedNotice('', groups);
+    const titles = message.replace(/^\n/, '');
+    return (
+        <Stack gap="xs">
+            {titles ? (
+                <Text role="caption" dir="auto">
+                    {titles}
+                </Text>
+            ) : null}
+            {detail ? (
+                <Text role="caption" tone="muted" dir="ltr" selectable>
+                    {detail}
+                </Text>
+            ) : null}
         </Stack>
     );
 }
@@ -139,7 +159,14 @@ function TurnChangesRow({ sessionId, turn }: { sessionId: string; turn: Turn }) 
                 </Stack>
             ) : null}
             {turn.incomplete ? (
-                <Notice tone="warning" role="note" {...untrackedNotice(untrackedWarning(turn.untracked, { also: count > 0 }, t), groups)} testID="turn-changes-untracked" />
+                <QuietNote
+                    icon={TriangleAlert}
+                    label={t('untracked.chip', { work: describeUntracked(turn.untracked, t) })}
+                    text={untrackedWarning(turn.untracked, { also: count > 0 }, t)}
+                    testID="turn-changes-untracked"
+                >
+                    <UntrackedList groups={groups} />
+                </QuietNote>
             ) : null}
             {message ? (
                 <Notice
