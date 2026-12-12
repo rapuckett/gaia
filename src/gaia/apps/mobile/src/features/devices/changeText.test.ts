@@ -57,6 +57,11 @@ describe('changeText', () => {
         ['runModeEdited', {}, 'Changed the run mode settings'],
         ['runModeChanged', { mode: 'cloud', model: 'GLM 5.3 Flash' }, 'Switched chats to Cloud, on GLM 5.3 Flash'],
         ['runModeChanged', { mode: 'local', model: 'Qwen3 4B' }, 'Switched chats to Local, on Qwen3 4B'],
+        ['chatPermissionsAuto', {}, 'Set a chat to auto'],
+        ['savedGrantAdded', { action: 'git push' }, 'Always allowed git push in every chat'],
+        ['savedGrantsRemoved', { all: true }, 'Removed everything allowed in every chat'],
+        ['savedGrantsRemoved', { count: 1 }, 'Removed 1 action allowed in every chat'],
+        ['savedGrantsRemoved', { count: 4 }, 'Removed 4 actions allowed in every chat'],
     ])('%s %j reads "%s"', (kind, params, expected) => {
         expect(text(kind, params)).toBe(expected);
     });
@@ -72,6 +77,12 @@ describe('changeText', () => {
     it('reads a variant it cannot word as a generic change', () => {
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
         expect(text('discordControl', { action: 'nope' })).toBe('Changed a setting');
+        warn.mockRestore();
+    });
+
+    it('reads a kind it has no label for as a generic change', () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        expect(text('someFutureKind')).toBe('Changed a setting');
         warn.mockRestore();
     });
 });

@@ -35,6 +35,8 @@ const KEYS = {
     folderRemoved: `${P}folderRemoved`,
     chatPermissionsAsk: `${P}chatPermissionsAsk`,
     chatPermissionsFull: `${P}chatPermissionsFull`,
+    chatPermissionsAuto: `${P}chatPermissionsAuto`,
+    savedGrantAdded: `${P}savedGrantAdded`,
     connectorRemoved: `${P}connectorRemoved`,
     gitCommitted: `${P}gitCommitted`,
     gitPullRequest: `${P}gitPullRequest`,
@@ -148,6 +150,12 @@ export function changeText(change: DeviceChange, t: Translate): { title: string;
                 return generic;
             }
             return { title: t(key, { model: val('model') }) };
+        }
+        case 'savedGrantsRemoved': {
+            if (p.all === true) return { title: t(`${P}savedGrantsRemovedAll`) };
+            const count = p.count;
+            if (typeof count !== 'number') return missing('count');
+            return { title: t(pluralKey(`${P}savedGrantsRemoved` as PluralKey, count), { count: keepTogether(String(count)) }) };
         }
         case 'chatRetentionChanged':
             if (typeof p.days !== 'number') return missing('days');
