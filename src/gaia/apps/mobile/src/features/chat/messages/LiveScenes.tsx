@@ -150,7 +150,7 @@ const AUTO_CALLS = (mode: 'Full access' | 'Auto mode', first: number): AgentStep
         step(first + i * 2 + 1, { tool, narration, detail: `call ${i + 1}`, result: 'done' }),
     ]);
 const MANY_CALLS = (running: boolean): AgentStep[] =>
-    Array.from({ length: 12 }, (_, i) => step(i + 1, { tool: ['read_file', 'search_files', 'list_dir'][i % 3], narration: `Reading chapter-${i + 1}.md`, detail: `path: chapter-${i + 1}.md`, result: 'done', active: running && i === 11, success: running && i === 11 ? undefined : true }));
+    Array.from({ length: 12 }, (_, i) => step(i + 1, { tool: ['read_file', 'search_files', 'list_dir'][i % 3], narration: `Reading chapter-${i + 1}.md`, detail: `path: chapter-${i + 1}.md`, result: 'done', active: running && i === 11, success: running && i === 11 ? undefined : true, ...(running && i === 11 ? { timestamp: Date.now() - LIVE_SINCE } : {}) }));
 const NOT_SAVED: AgentStep[] = [
     step(1, { tool: 'remember', narration: 'Saving to memory: Locker code is 7731', skipped: true, result: "skipped: This is a private chat, so nothing is saved to memory." }),
     step(2, { tool: 'remember', narration: 'Saving to memory: Flight TP 1351', result: 'stored' }),
