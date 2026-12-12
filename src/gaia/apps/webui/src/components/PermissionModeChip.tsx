@@ -139,7 +139,7 @@ export function PermissionModeChip({ sessionId, disabled }: { sessionId: string 
                 <span className="composer-chip-label" dir="auto">{chipLabel}</span>
                 <ChevronDown size={12} aria-hidden="true" />
             </button>
-            <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label={t('env.permission')}>
+            <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label={t('env.permission')} className="permission-menu">
                 {MODES.map((m) => (
                     <Fragment key={m.mode}>
                     <button

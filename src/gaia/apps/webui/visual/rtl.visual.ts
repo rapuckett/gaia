@@ -7485,7 +7485,10 @@ for (const locale of ['ar', 'en']) {
         await expect(page.getByRole('button', { name: locale === 'ar' ? /متابعة/ : /Continue/ })).toBeVisible();
         // The record is for the model; the steps already show the commands.
         await expect(page.getByText('(still running when GAIA closed)')).toHaveCount(0);
-        if (locale === 'en') await expect(page.getByText(/What its commands started may still be running/)).toBeVisible();
+        if (locale === 'en') {
+            await expect(page.getByText(/What its commands started may still be running/)).toBeVisible();
+            await expect(page.locator('.msg-cut-off')).toHaveText(/^This answer was interrupted when GAIA closed\. Before it stopped, it had started these tools: running command\./);
+        }
         await shot(page, `gaia-restarted-interrupted-commands-${locale}`);
         expect(await audit(page)).toEqual([]);
     });
@@ -12192,13 +12195,14 @@ const COMMANDS_ASK_NOTES: Array<[string, RegExp]> = [
 for (const locale of ['en', 'ar']) {
     for (const [reason, text] of COMMANDS_ASK_NOTES) {
         test(`the Workspace menu says why commands still ask: ${reason} (${locale})`, async ({ page }) => {
-            // Arabic's bilingual rows fill the 420 px menu, so the note under Workspace still scrolls out of view.
-            test.fail(locale === 'ar');
             await openWorkspaceChip(page, locale, reason);
             const note = page.locator('.popover .popover-message[role="status"]');
             await expect(note).toBeVisible();
             const cut = await note.evaluate((el) => el.getBoundingClientRect().bottom - el.closest('.popover')!.getBoundingClientRect().bottom);
             expect(cut).toBeLessThanOrEqual(1);
+            await expect(page.locator('.popover .popover-item').last()).toBeInViewport({ ratio: 1 });
+            const menu = await page.locator('.popover').evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }));
+            expect(menu.scroll).toBeLessThanOrEqual(menu.client + 1);
             if (locale === 'en') await expect(note).toContainText(text);
             await shot(page, `workspace-commands-ask-${reason}-${locale}`);
             expect(await audit(page)).toEqual([]);
