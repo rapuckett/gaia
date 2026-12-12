@@ -56,6 +56,8 @@ export interface SettingsScene {
     from?: SectionId;
     /** Renders the pane inside the section's error boundary, with a pane that throws. */
     crash?: boolean;
+    /** Model: Context size as a reload to this size leaves it when the model never reports back at it. */
+    reloadUnconfirmed?: number;
     /** Advanced > Model server: the Experimental backends confirm sheet already up, or the switch as a refusing PC leaves it. */
     experimental?: 'confirm' | 'refused';
     /** Opens Permissions with the full-access confirm sheet already up. */
@@ -918,6 +920,8 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'cap-empty': capScene({}),
     'cap-set': capScene({ max_context_tokens: 32768, note: 'The cap is below Gemma 4 E4B’s smallest window, so it loads at 32K.' }),
     'cap-invalid': capScene({}, { override: { setContextCap: rejectCap } }),
+    // SET-MODEL-03: 32K chosen, the model still at 64K, after GAIA stopped waiting for it to report back at 32K.
+    'ctx-reload-unconfirmed': { section: 'model', target: 'ctx-size', gpuMemory: GPU, data: { contexts: { [CHAT_MODEL]: { ...CONTEXT, chosen: 32768 } } }, reloadUnconfirmed: 32768 },
     // SET-MODEL-46: Reading images in Image creation: chosen by GAIA, one picked, and a PC that refuses this phone (`#tap=vision-model`, pick a model).
     'vision-auto': visionScene(null),
     'vision-chosen': visionScene('Qwen3.6-35B-A3B-GGUF'),

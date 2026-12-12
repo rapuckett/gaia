@@ -181,6 +181,7 @@ describeNative('/dev/settings', () => {
         ['voice-models-missing', 'Speech models'],
         ['model-local-only-blocked', /Blocked by Local only/],
         ['model-providers-offline', 'Check again'],
+        ['ctx-reload-unconfirmed', /Gemma 4 E4B hasn.t reported back at .*32K.* yet/],
         ['nav-back-link', 'Back to Privacy'],
         ['nav-crash', 'Try again'],
     ])('%s shows its key text', async (name, text) => {

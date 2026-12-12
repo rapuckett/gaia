@@ -23,6 +23,7 @@ import { SeedCheckPending, SeedCustomReport } from '@/features/settings/panes/mo
 import { SeedAddedModel, SeedModelSearch, SeedTightUse } from '@/features/settings/panes/model/ModelList';
 import { SeedOpenDetails } from '@/features/settings/panes/model/ModelRow';
 import { SeedProviderKey } from '@/features/settings/panes/model/ProviderKey';
+import { SeedReloadUnconfirmed } from '@/features/settings/panes/model/ContextSize';
 import { SectionErrorBoundary } from '@/features/settings/SectionErrorBoundary';
 import { BackToSection, SAVE_CLEARANCE } from '@/features/settings/SettingsSectionScreen';
 import { SETTINGS_SECTIONS } from '@/features/settings/sections';
@@ -74,6 +75,7 @@ function SettingsView({ found }: { found: SettingsScene }) {
                                                         <SeedSkillsAdd.Provider value={found.skillsAdd ?? false}>
                                                             <SeedExperimental.Provider value={found.experimental ?? null}>
                                                             <SeedAgentCompare.Provider value={!!found.agentCompareOpen}>
+                                                            <SeedReloadUnconfirmed.Provider value={found.reloadUnconfirmed ?? null}>
                                                             {found.crash ? (
                                                                 <SectionErrorBoundary area={`settings.${found.section}`} onReload={() => void queryClient.resetQueries()}>
                                                                     <Thrower />
@@ -81,6 +83,7 @@ function SettingsView({ found }: { found: SettingsScene }) {
                                                             ) : (
                                                                 <Pane provider={found.provider ?? 'local'} />
                                                             )}
+                                                            </SeedReloadUnconfirmed.Provider>
                                                             </SeedAgentCompare.Provider>
                                                             </SeedExperimental.Provider>
                                                         </SeedSkillsAdd.Provider>
