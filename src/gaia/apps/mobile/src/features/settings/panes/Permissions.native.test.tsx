@@ -70,6 +70,32 @@ describeNative('Permissions pane', () => {
         queryClient.clear();
     });
 
+    it('names Turn off Workspace on a chat in Workspace, and it takes the chat back to Ask', async () => {
+        const client = createFakeClient({ sessions: [], defaultPermissionMode: 'ask', permissions: { w: 'workspace' }, workspaceFolders: { w: ['/Users/me/proj'] } });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(<Permissions />, {
+            wrapper: ({ children }: { children: ReactNode }) => (
+                <QueryClientProvider client={queryClient}>
+                    <GaiaClientProvider client={client}>
+                        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                            <ThemeProvider>
+                                <SheetHost>{children}</SheetHost>
+                            </ThemeProvider>
+                        </SafeAreaProvider>
+                    </GaiaClientProvider>
+                </QueryClientProvider>
+            ),
+        });
+        const turnOff = await screen.findByTestId('perm-chat-turn-off-w');
+        expect(turnOff).toHaveTextContent('Turn off Workspace');
+        expect(screen.getByText('Workspace')).toBeTruthy();
+        expect(screen.getAllByRole('radio').map((r) => r.props.accessibilityLabel ?? r.props['aria-label'])).toEqual(['Ask', 'Auto', 'Full access']);
+        fireEvent.press(turnOff);
+        await screen.findByText(/^Every chat asks before acting/);
+        expect((await client.getPermissions('w')).mode).toBe('ask');
+        queryClient.clear();
+    });
+
     it('shows no default-mode picker while the saved default is still loading', async () => {
         const client = { ...createFakeClient(), listAllPermissions: () => new Promise<never>(() => undefined) };
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

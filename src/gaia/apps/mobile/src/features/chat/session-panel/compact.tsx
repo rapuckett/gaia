@@ -102,22 +102,24 @@ interface InlineSegmentProps {
     value: string;
     onChange: (value: string) => void;
     accessibilityLabel: string;
+    /** Sits on its own line: may take the whole width, and an option that still doesn't fit ends in an ellipsis. */
+    fill?: boolean;
     testID?: string;
 }
 
 /** The desktop's small two-way pill (Ask | Full access), sized to its words. */
-export function InlineSegment({ options, value, onChange, accessibilityLabel, testID }: InlineSegmentProps) {
+export function InlineSegment({ options, value, onChange, accessibilityLabel, fill, testID }: InlineSegmentProps) {
     const { colors, radius } = useTheme();
     return (
         <View
             accessibilityRole="radiogroup"
             accessibilityLabel={accessibilityLabel}
             testID={testID}
-            style={{ flexDirection: 'row', direction: 'ltr', padding: 2, borderRadius: radius.full, backgroundColor: colors.bgActive }}
+            style={{ flexDirection: 'row', direction: 'ltr', padding: 2, borderRadius: radius.full, backgroundColor: colors.bgActive, ...(fill ? { alignSelf: 'flex-start', maxWidth: '100%' } : null) }}
         >
             {options.map((o) => {
                 const on = o.value === value;
-                return (
+                const option = (
                     <Pressable
                         key={o.value}
                         onPress={() => onChange(o.value)}
@@ -144,6 +146,13 @@ export function InlineSegment({ options, value, onChange, accessibilityLabel, te
                             </Text>
                         </View>
                     </Pressable>
+                );
+                return fill ? (
+                    <View key={o.value} style={{ flexShrink: 1, minWidth: 0 }}>
+                        {option}
+                    </View>
+                ) : (
+                    option
                 );
             })}
         </View>

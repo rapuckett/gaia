@@ -141,6 +141,24 @@ describeNative('calls a permission mode ran without asking', () => {
     });
 });
 
+describeNative('calls Workspace ran without asking', () => {
+    it('fold into their own chip, apart from Auto, and keep their list', async () => {
+        const steps = [
+            autoNote(1, 'Workspace access', 'Running npm test'),
+            call(2),
+            autoNote(3, 'Auto mode', 'Running git status'),
+            call(4),
+        ];
+        await render(<ActivityTimeline steps={steps} />, { wrapper: ThemeProvider });
+        expect(screen.queryByText(/didn't ask first/)).toBeNull();
+        screen.getByText('Workspace: 1 action ran without asking');
+        screen.getByText(translator('en').plural('activity.autoModeApproved', 1));
+        await fireEvent.press(screen.getByTestId('auto-approved-workspace-chip'));
+        screen.getByText('Running npm test');
+        expect(screen.queryByText('Running git status')).toBeNull();
+    });
+});
+
 describeNative('a long run of steps', () => {
     const TOOLS = ['read_file', 'search_files', 'list_dir'];
     const many = (n: number, running: boolean) => Array.from({ length: n }, (_, i) => call(i + 1, { tool: TOOLS[i % 3], narration: `Step ${i + 1}`, active: running && i === n - 1 }));

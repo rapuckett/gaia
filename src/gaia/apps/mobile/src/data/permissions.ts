@@ -3,7 +3,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { AllPermissions, PermissionMode } from '@/api/client.types';
+import type { AllPermissions, DefaultPermissionMode, PermissionMode } from '@/api/client.types';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { requireClient } from './queries';
@@ -28,7 +28,7 @@ export function usePermissionActions() {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
     const settled = () => queryClient.invalidateQueries({ queryKey: permissionsKeys.all });
-    const setDefault = useMutation<unknown, Error, PermissionMode>({
+    const setDefault = useMutation<unknown, Error, DefaultPermissionMode>({
         mutationFn: (mode) => requireClient(client).setDefaultPermissionMode(mode),
         onSettled: settled,
     });

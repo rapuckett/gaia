@@ -46,6 +46,7 @@ import { TurnTail } from '../TurnTail';
  * `activity-timeout` (PRM-05): an unanswered tool approval, Details closed (`#tap=step-warning-details-toggle` opens it).
  * `eyes-live` (CV-72): GAIA's eyes in the thinking line (thinking, then waiting on you) and in running rows (a live thought, reading, a tool, waiting). `eyes-settled`: a folded summary for each final glyph, brain (check) through every reaction icon; `eyes-mood`: a no-steps reply playing GAIA's mood, then still moods. `eyes-warnings`: failed and declined summaries keeping their icons. `eyes-reduced`: the still frames Reduce Motion holds. `eyes-thought`: a finished thought row settled on the brain.
  * `activity-auto-approved` (CV-60): one finished group per permission mode, its calls folded into one "ran without asking" chip (Full access, then Auto); `#tap=auto-approved-full-chip` opens the list.
+ * `activity-workspace-approved` (PRM-34): one finished group with calls Workspace ran and one Auto ran, each folded into its own chip; `#tap=auto-approved-workspace-chip` opens Workspace's list.
  * `activity-steps-window` (CV-77): a running turn with twelve calls in a window about seven rows tall that follows the newest, then a finished turn of twelve opened with `#tap=steps-summary`.
  * `activity-not-saved` (CV-41): one memory save kept and another refused, folded as "Saved to memory (1 not saved)".
  * `activity-vision` (CV-49): the vision offer under a tool step. `many-scrolled-up` (CV-09): the many-messages list with the jump button showing.
@@ -60,6 +61,7 @@ export const LIVE_SCENES = [
     'activity-variants',
     'activity-vision',
     'activity-auto-approved',
+    'activity-workspace-approved',
     'activity-steps-window',
     'activity-not-saved',
     'eyes-live',
@@ -142,9 +144,9 @@ const VARIANTS: AgentStep[] = [
     ...[6, 7, 8].map((id) => step(id, { tool: 'search_files', narration: 'Searching the reports folder', detail: 'query: Q3', result: 'done', timestamp: id * 1000 })),
 ];
 
-const autoNote = (id: number, mode: 'Full access' | 'Auto mode', action: string): AgentStep =>
+const autoNote = (id: number, mode: 'Full access' | 'Auto mode' | 'Workspace access', action: string): AgentStep =>
     step(id, { type: 'status', label: `${mode} is on, so GAIA didn't ask first. ${action}`, success: false, timestamp: id });
-const AUTO_CALLS = (mode: 'Full access' | 'Auto mode', first: number): AgentStep[] =>
+const AUTO_CALLS = (mode: 'Full access' | 'Auto mode' | 'Workspace access', first: number): AgentStep[] =>
     [['run_shell_command', 'Running npm test'], ['run_shell_command', 'Running git status'], ['write_file', 'Saving notes.md']].flatMap(([tool, narration], i) => [
         autoNote(first + i * 2, mode, narration!),
         step(first + i * 2 + 1, { tool, narration, detail: `call ${i + 1}`, result: 'done' }),
@@ -390,6 +392,9 @@ function Body({ state }: { state: LiveScene }) {
                 <ActivityTimeline steps={AUTO_CALLS('Auto mode', 1)} />
             </Stack>
         );
+    }
+    if (state === 'activity-workspace-approved') {
+        return <ActivityTimeline steps={[...AUTO_CALLS('Workspace access', 1), ...AUTO_CALLS('Auto mode', 7).slice(0, 2)]} />;
     }
     if (state === 'activity-steps-window') {
         return (
