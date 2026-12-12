@@ -223,8 +223,12 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
             <GaiaClientProvider client={client}>
                 <UIProvider>
                   <SheetScope>
-                    <Screen>
-                        <Stack gap="md" justify="end" flex={1}>
+                    {/* Docked in the footer above the keyboard, as ChatScreen does. */}
+                    <Screen
+                        keyboard="avoid"
+                        footerBleed
+                        footer={
+                        <Stack gap="md">
                             {state === 'warning' ? <HistoryNotice text="Older messages are now out of the model's view (6 turns). Ask me to recall them if you need them." /> : null}
                             {state === 'pickLoading' || state === 'pickFailed' ? (
                                 <Stack paddingX="gutter">
@@ -274,7 +278,8 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
                             />
                             )}
                         </Stack>
-                    </Screen>
+                        }
+                    />
                   </SheetScope>
                 </UIProvider>
             </GaiaClientProvider>
