@@ -95,6 +95,7 @@ export function ReadyStep({ ctx }: { ctx: SetupStepContext }) {
                     {t('setup.ready.extraDownloading', { names: view.stillFetching.join(', ') })}
                 </Text>
             ) : null}
+            {view.localMissing ? <Text role="caption" tone="secondary" testID="ready-local-missing">{t('setup.ready.localMissing')}</Text> : null}
             {view.notDownloaded.length > 0 ? (
                 <Notice tone="warning" message={t('setup.ready.extraNotFetched', { names: view.notDownloaded.join(', ') })} />
             ) : null}

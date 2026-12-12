@@ -25,6 +25,7 @@ import { SetupFooter } from '../SetupFooter';
 import type { SetupStepContext } from '../SetupScreen';
 import { CheckFound } from './CheckFound';
 import { CheckOffer } from './CheckOffer';
+import { OtherServerForm } from './OtherServerForm';
 import { usePlanScreenRequest } from './planScreenRequest';
 import { offerSettled, offerState } from './offerState';
 import { checkLede, checkRows, type CheckRow, type CheckRowState } from './checkRows';
@@ -164,10 +165,12 @@ export function CheckStep({ ctx }: { ctx: SetupStepContext }) {
           }
         : undefined;
 
+    // The user typed in another server after GAIA's own run: that run's error is no longer theirs.
+    const [leftOwnRun, setLeftOwnRun] = useState(false);
     const run = status.data ?? null;
     const serverRun = run?.server_only ? run : null;
     const serverRunning = serverRun?.state === 'running' || serverRun?.state === 'verifying';
-    const serverFailed = serverRun?.state === 'failed' || serverRun?.state === 'cancelled';
+    const serverFailed = !leftOwnRun && (serverRun?.state === 'failed' || serverRun?.state === 'cancelled');
     const planData = plan.data ?? null;
     const hardware = preflight.data ?? null;
     const hardwareFailure = preflight.isError ? describeHttpFailure(preflight.error, t) : null;
@@ -214,7 +217,17 @@ export function CheckStep({ ctx }: { ctx: SetupStepContext }) {
     const startError = start.isError ? describeDetail(start.error, t) : null;
     const [errorOpen, setErrorOpen] = useState(false);
 
-    const retry = (gaiaLemonade: boolean) => start.mutate({ gaiaLemonade });
+    const retry = (gaiaLemonade: boolean) => {
+        setLeftOwnRun(false);
+        start.mutate({ gaiaLemonade });
+    };
+    // The user's server, typed in: it replaces GAIA's own, even one still being set up.
+    const chooseOtherServer = () => {
+        if (serverRunning) cancel.mutate();
+        setLeftOwnRun(true);
+        void refetchHardware();
+        void refetchPlan();
+    };
     const problem = serverFailed ? serverRun?.problem ?? null : null;
     const switchFirst = problem?.kind === 'server_too_old' && !!problem.use_gaia;
 
@@ -252,6 +265,8 @@ export function CheckStep({ ctx }: { ctx: SetupStepContext }) {
         footer = <Button label={t('setup.continue')} variant="primary" onPress={() => ctx.goTo('plan')} />;
     }
 
+    // Also while no server answers: a PC with no Lemonade, or GAIA's own still installing or failed.
+    const showOtherServer = status.isSuccess && !!planData && !ctx.locked && planData.lemonade.mode !== 'external' && (checksDone || !planData.lemonade.reachable);
     const showOffer = status.isSuccess && !!planData && ((!planData.lemonade.reachable && !serverRun) || (checksDone && !ctx.locked && planData.lemonade.mode !== 'external'));
 
     return (
@@ -275,6 +290,7 @@ export function CheckStep({ ctx }: { ctx: SetupStepContext }) {
                 </Stack>
             ) : null}
             {showOffer ? <CheckOffer state={offer} /> : null}
+            {showOtherServer ? <OtherServerForm onChosen={chooseOtherServer} /> : null}
             {footer ? <SetupFooter>{footer}</SetupFooter> : null}
         </Stack>
     );

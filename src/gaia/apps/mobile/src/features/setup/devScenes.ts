@@ -24,6 +24,8 @@ export interface SetupScene {
     queued?: string[];
     /** The existing-server offer with this picked and typed, and its confirm sheet up when `confirming` (FR-CHECK-03). */
     offer?: { pick: 'gaia' | 'external'; key?: string; confirming?: boolean };
+    /** "Use a model server on another PC" opened, with this typed and its confirm sheet up when `confirming` (FR-PLAN-11). */
+    otherServer?: { url?: string; key?: string; confirming?: boolean };
     /** Customize's "Compare the two" open on arrival. */
     agentCompareOpen?: boolean;
     /** The wait setup shows after Continue with gaiacpp picked and not on the PC: its download failed, or the PC restarted and dropped it. */

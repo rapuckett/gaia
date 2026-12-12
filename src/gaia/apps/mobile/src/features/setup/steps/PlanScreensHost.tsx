@@ -19,7 +19,12 @@ import { PlanStep } from './PlanStep';
 export function PlanWithScreens({ ctx }: { ctx: SetupStepContext }) {
     const t = useT();
     const [asked] = useState(() => usePlanScreenRequest.getState().pending);
-    const [stack, setStack] = useState<PlanScreenName[]>(() => (asked && PLAN_SCREENS[asked.screen] ? [asked.screen] : []));
+    const { planLeftOn, leavePlanOn } = ctx;
+    const [stack, setStack] = useState<PlanScreenName[]>(() => {
+        if (asked && PLAN_SCREENS[asked.screen]) return [asked.screen];
+        // Back from Download retraces the user's steps: the screen the download started from.
+        return planLeftOn && PLAN_SCREENS[planLeftOn] ? [planLeftOn] : [];
+    });
     useEffect(() => usePlanScreenRequest.getState().clear(), []);
     const [toAgent, setToAgent] = useState(false);
     const { ask, sheet } = useConfirmSheet();
@@ -53,6 +58,10 @@ export function PlanWithScreens({ ctx }: { ctx: SetupStepContext }) {
 
     const top: PlanScreenName | undefined = stack[stack.length - 1];
     const Screen = top ? PLAN_SCREENS[top] : undefined;
+    // GPU memory isn't part of Your setup: it goes back where it was opened from.
+    useEffect(() => {
+        if (!ctx.locked && top !== 'gpu') leavePlanOn?.(top ?? null);
+    }, [leavePlanOn, ctx.locked, top]);
     // A screen another step asked for goes back to that step when it closes.
     const close = () => {
         if (asked && stack.length === 1 && stack[0] === asked.screen) ctx.goTo(asked.from);

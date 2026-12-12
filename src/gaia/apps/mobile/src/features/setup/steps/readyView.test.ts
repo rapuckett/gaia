@@ -1,9 +1,9 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { GpuMemoryStatus, SetupCatalogEntry, SetupPlan, StartCard } from '@webui/types';
+import type { GpuMemoryStatus, SetupCatalogEntry, SetupPlan, SetupRunStatus, StartCard } from '@webui/types';
 
-import { starterCards, summaryRows } from './readyView';
+import { readyView, starterCards, summaryRows } from './readyView';
 
 const cards = [{ skill: 'summarize' }, { skill: 'check-in' }] as StartCard[];
 
@@ -34,5 +34,23 @@ describe('summaryRows', () => {
         const rows = summaryRows(plan(catalog), 'chat', gpu);
         expect(rows).toContainEqual({ kind: 'notInstalled', models: ['Extra'] });
         expect(rows).toContainEqual({ kind: 'gpuNow', gb: 16 });
+    });
+});
+
+describe('readyView on a cloud setup (FR-DL-13)', () => {
+    const entry = (e: Partial<SetupCatalogEntry>) => ({ id: 'm', name: 'M', roles: ['chat'], downloaded: false, planned: true, skipped: false, ...e }) as SetupCatalogEntry;
+    const embed = (skipped: boolean) => entry({ id: 'emb', name: 'Embedder', roles: ['embedding'], skipped });
+    const plan = (catalog: SetupCatalogEntry[]) => ({ catalog, chat_model: { id: 'chat' }, decided_after_server: false }) as unknown as SetupPlan;
+    const run = (skipped: string[], cloud = true) => ({ state: 'ready', skip_chat_model: cloud, models: skipped.map((id) => ({ id, state: 'skipped' })) }) as unknown as SetupRunStatus;
+
+    it('says memory and search are off when they were turned off, apart from the extras left out', () => {
+        const view = readyView(run(['emb', 'tts']), plan([embed(true), entry({ id: 'tts', name: 'Voice', roles: ['voice'] })]));
+        expect(view.localMissing).toBe(true);
+        expect(view.notDownloaded).toEqual(['Voice']);
+    });
+
+    it('has no such line on a local setup or with the memory model on this PC', () => {
+        expect(readyView(run(['emb'], false), plan([embed(true)])).localMissing).toBe(false);
+        expect(readyView(run([]), plan([embed(false)])).localMissing).toBe(false);
     });
 });

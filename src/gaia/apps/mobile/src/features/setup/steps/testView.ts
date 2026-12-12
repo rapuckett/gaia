@@ -24,6 +24,7 @@ const WHY: Record<string, MessageKey> = {
     agent: 'setup.test.why.agent',
     answer: 'setup.test.why.answer',
     window: 'setup.test.why.window',
+    refused: 'setup.test.why.refused',
 };
 
 /** The jobs this run should end up testing, so the bar has a true total: the server, each model's role, the assistant. */
@@ -61,6 +62,8 @@ export interface TestView {
     nativeFailed: boolean;
     /** gaiacpp is missing or damaged: download it again or use Full-featured. */
     recovery: AgentProblem | null;
+    /** The model server refused GAIA's key for a model setup needs: its admin key is asked for. */
+    refused: boolean;
 }
 
 export function testView(run: SetupRunStatus, catalog: SetupCatalogEntry[], canRedownload: boolean): TestView {
@@ -100,6 +103,7 @@ export function testView(run: SetupRunStatus, catalog: SetupCatalogEntry[], canR
         modelAtFault: required.some((r) => r.subject && r.kind !== 'missing' && !onNative(r)),
         nativeFailed,
         recovery,
+        refused: stopped && required.some((r) => r.kind === 'refused'),
         broken: canRedownload
             ? [...new Set(required.filter((r) => r.kind === 'broken' && r.subject).map((r) => r.subject as string))]
             : [],
