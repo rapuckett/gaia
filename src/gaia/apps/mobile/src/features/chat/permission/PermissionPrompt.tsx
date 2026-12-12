@@ -406,7 +406,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
 
     return {
         tool, args, detail, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed,
-        shownDetail, command, decoded, reading, mail, warnings, summary: prompt.summary,
+        shownDetail, command, decoded, reading, mail, warnings, summary: prompt.summary, rerunQuestion: prompt.rerunQuestion,
     };
 }
 
@@ -445,8 +445,15 @@ function CallDetails({ facts, question, whole, autoReason }: { facts: CallFacts;
         </Text>
     );
 
+    // A re-run of a call the person declined: the PC's own question, said first, its blank lines kept to set the call apart.
+    const rerunQuestion = (facts.rerunQuestion ?? '').trim();
     return (
         <Stack gap="sm">
+            {rerunQuestion ? (
+                <Text role="label" dir="auto" testID="perm-rerun-question" maxScale={NOTE_MAX_SCALE}>
+                    {visibleText(rerunQuestion, true)}
+                </Text>
+            ) : null}
             {autoReason ? (
                 <Text role="caption" tone="secondary" testID="perm-auto-reason" accessibilityRole="text" maxScale={NOTE_MAX_SCALE}>
                     {t('prompt.autoReason')} <Text dir="auto">{visibleText(autoReason, false)}</Text>
@@ -622,8 +629,8 @@ export function PermissionPrompt({
     const autoKey = prompt.autoReasonCode ? AUTO_REASONS[prompt.autoReasonCode] : undefined;
     const autoReason = autoKey ? t(autoKey, { detail: prompt.autoReasonDetail ?? '' }) : prompt.autoReason;
 
-    // A forwarded address asks every time, as on the PC.
-    const scope = requiresFreshConsent(prompt.tool) || facts.forwarded ? undefined : prompt.alwaysScope;
+    // A forwarded address asks every time, as on the PC, and a re-run of a declined call is allowed once or not at all.
+    const scope = requiresFreshConsent(prompt.tool) || facts.forwarded || prompt.rerunQuestion?.trim() ? undefined : prompt.alwaysScope;
     // A coded copy for the wording only; the answer and repeat count keep the raw scope.
     const shownScope = { ...prompt, alwaysScope: prompt.alwaysScope && visibleStrict(prompt.alwaysScope) };
     // Isolate the file or folder name so an LTR name can't reorder the Arabic around it.

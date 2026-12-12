@@ -226,6 +226,24 @@ function useFixtures(): Fixture[] {
                     }),
                 },
             },
+            // PRM-04: a re-run of a call declined earlier in the turn: the PC's question above the command, Allow once and Deny only.
+            {
+                id: 'rerun',
+                label: 'A re-run of a declined call',
+                props: {
+                    prompt: prompt('rerun', {
+                        tool: 'run_shell_command',
+                        toolLabel: 'running a shell command',
+                        toolArgs: { command: 'git fetch origin main', working_directory: '/Users/Shared/projects/gaia' },
+                        rerunQuestion: [
+                            'You declined `git fetch origin` earlier in this request. My next step to finish “tidy the repo” runs `git fetch origin main` another way:',
+                            'git fetch origin main',
+                            'I stopped instead of running it. Allow it once?',
+                        ].join('\n\n'),
+                        risk: 'write',
+                    }),
+                },
+            },
             // PRM-25: cmd's reading of ^ escapes, said only when the PC is Windows.
             ...[
                 ['cmd-reading-windows', 'A ^-escaped command on a Windows PC: how Windows reads it', true],

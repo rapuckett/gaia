@@ -582,3 +582,36 @@ describe('PermissionPrompt keeps an Always allow for every chat', () => {
         expect(shown()).toContain(enMessages['mobileApp.settings.pcOnly']);
     });
 });
+
+describe('PermissionPrompt asks about a re-run of a declined call', () => {
+    // The backend's own layout (Agent._rerun_question): three paragraphs, the call set off by blank lines.
+    const QUESTION = [
+        'You declined `git fetch origin` earlier in this request. My next step runs `git fetch origin main` another way:',
+        'git fetch origin main',
+        'I stopped instead of running it. Allow it once?',
+    ].join('\n\n');
+    const rerun = (fields: Partial<GaiaNotification> = {}) =>
+        prompt({ tool: 'run_shell_command', toolLabel: 'running a shell command', toolArgs: { command: 'git fetch origin main' }, rerunQuestion: QUESTION, ...fields });
+
+    it('shows its question first, whole, above the command it asks about', async () => {
+        const { shown } = await mount(rerun({ alwaysScope: undefined }));
+        expect(shown()).toContain('perm-rerun-question');
+        expect(shown()).toContain(JSON.stringify(QUESTION).slice(1, -1));
+        expect(shown().indexOf('perm-rerun-question')).toBeLessThan(shown().lastIndexOf('git fetch origin main'));
+    });
+
+    it('offers only Allow once and Deny, and no every-chat choice, even if a scope arrives', async () => {
+        for (const k of Object.keys(buttons)) delete buttons[k];
+        const r = createRoot({ textComponentTypes: ['Text', 'RCTText'] });
+        await act(async () => {
+            r.render(<PermissionPrompt prompt={rerun({ alwaysScope: 'bash_execute:cmd:git fetch' })} everywhere onEverywhere={jest.fn()} onAnswer={jest.fn()} />);
+        });
+        expect(Object.keys(buttons).sort()).toEqual(['Allow once', 'Deny']);
+        expect(JSON.stringify(r.container.toJSON())).not.toContain(enMessages['prompt.everywhere']);
+    });
+
+    it('adds nothing to an ordinary prompt', async () => {
+        const { shown } = await mount(prompt({}));
+        expect(shown()).not.toContain('perm-rerun-question');
+    });
+});
