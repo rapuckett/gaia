@@ -225,7 +225,7 @@ export function PlanStep({ ctx }: { ctx: SetupStepContext }) {
         if (plan?.catalog && plan.lemonade.reachable && !selection) setSelection(initialSelection(plan));
     }, [plan, selection, setSelection]);
 
-    const goStart = (options?: SetupRunOptions) => start.mutate({ options }, { onSuccess: () => ctx.startedRun() });
+    const goStart = (options?: SetupRunOptions) => start.mutate({ options, skipChatModel: false }, { onSuccess: () => ctx.startedRun() });
     // A local setup puts llama.cpp on the tested backend first; a refusal there stops the run.
     const goLocal = (options: SetupRunOptions) => backend.mutate(undefined, { onSuccess: () => goStart(options) });
     const startError = backend.error ?? start.error;
