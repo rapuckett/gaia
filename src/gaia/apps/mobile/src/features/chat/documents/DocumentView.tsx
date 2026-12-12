@@ -85,6 +85,8 @@ export function DocumentScreen({ sessionId, path, onClose }: DocumentViewProps) 
     const draft = turnDraft && samePath(turnDraft.path, path) ? turnDraft : null;
     const writing = draft?.status === 'writing';
     const stopped = draft?.status === 'stopped';
+    const declined = draft?.status === 'declined';
+    const unsaved = stopped || declined;
     // The file on the PC may be newer once a write finished or the draft ended.
     const { loaded, retry } = useArtifact(sessionId, path, `${writes}:${writing ? 'writing' : 'idle'}`);
     const [copyState, copy] = useCopy();
@@ -92,10 +94,10 @@ export function DocumentScreen({ sessionId, path, onClose }: DocumentViewProps) 
     const stick = useRef(true);
 
     const doc = loaded.state === 'ready' || loaded.state === 'deleted' ? loaded.doc : null;
-    const shown = writing || (stopped && !doc) ? draft.text : doc ? doc.content : null;
+    const shown = writing || (unsaved && !doc) ? draft.text : doc ? doc.content : null;
     const name = visibleName(documentName(path));
     const kind = doc?.kind ?? (/\.txt$/i.test(path) ? 'text' : 'markdown');
-    const failed = loaded.state === 'failed' && !writing && !stopped;
+    const failed = loaded.state === 'failed' && !writing && !unsaved;
     const deleted = loaded.state === 'deleted';
 
     const copyLabel = t(copyState === 'copied' ? 'docPane.copied' : copyState === 'failed' ? 'docPane.copyFailed' : 'docPane.copy');
@@ -107,7 +109,9 @@ export function DocumentScreen({ sessionId, path, onClose }: DocumentViewProps) 
         ? ({ tone: 'running', key: 'docPane.status.writing' } as const)
         : stopped && loaded.state !== 'ready'
           ? ({ tone: 'attention', key: 'docPane.status.stopped' } as const)
-          : deleted
+          : declined && loaded.state !== 'ready'
+            ? ({ tone: 'idle', key: 'docPane.status.declined' } as const)
+            : deleted
             ? ({ tone: 'attention', key: 'docPane.status.deleted' } as const)
             : null;
 
@@ -143,6 +147,11 @@ export function DocumentScreen({ sessionId, path, onClose }: DocumentViewProps) 
             {stopped ? (
                 <Stack paddingX="lg" paddingY="xs">
                     <Notice tone="warning" message={t('docPane.stoppedNote')} role="status" testID="document-stopped" />
+                </Stack>
+            ) : null}
+            {declined ? (
+                <Stack paddingX="lg" paddingY="xs">
+                    <Notice tone="info" message={t('docPane.declinedNote')} role="status" testID="document-declined" />
                 </Stack>
             ) : null}
             {deleted ? (

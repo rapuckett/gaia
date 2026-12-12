@@ -17,13 +17,13 @@ import { DocumentView } from './DocumentView';
 
 /**
  * Developer scenes (`/dev/doc-view?state=`) for the documents GAIA writes (DP-01, DP-02).
- * `cards`: the three card states (writing, ready, stopped) over a finished answer's card.
+ * `cards`: the four card states (writing, ready, stopped, declined) over a finished answer's card.
  * `ready`, `ready-text`, `long-name`, `empty`: the view of a finished document, a plain-text one and an empty one.
- * `writing`, `stopped`: the view while GAIA writes, and after the call failed (the draft text stays).
+ * `writing`, `stopped`, `declined`: the view while GAIA writes, after the call failed, and after the user declined the write (the draft text stays).
  * `deleted`: the PC reports the file gone. `loading`: the read never answers.
  * `error-large`, `error-gone`, `error-other`: the PC's refusals; `#tap=document-copy` copies.
  */
-export const DOC_SCENES = ['cards', 'ready', 'ready-text', 'long-name', 'empty', 'writing', 'stopped', 'deleted', 'loading', 'error-large', 'error-gone', 'error-other'] as const;
+export const DOC_SCENES = ['cards', 'ready', 'ready-text', 'long-name', 'empty', 'writing', 'stopped', 'declined', 'deleted', 'loading', 'error-large', 'error-gone', 'error-other'] as const;
 export type DocScene = (typeof DOC_SCENES)[number];
 
 const CHAT = 'chat-1';
@@ -72,6 +72,7 @@ const content = (path: string, text: string, kind: 'markdown' | 'text' = 'markdo
 const draftEvent = (text: string): StreamEvent => ({ type: 'draft', target: PLAN, text }) as StreamEvent;
 const START: StreamEvent = { type: 'tool_start', tool: 'write_file' } as StreamEvent;
 const RESULT = (success: boolean): StreamEvent => ({ type: 'tool_result', tool: 'write_file', success }) as StreamEvent;
+const DECLINED: StreamEvent = { type: 'tool_result', tool: 'write_file', success: false, status: 'denied', summary: 'Declined by user' } as StreamEvent;
 const PART = PLAN_TEXT.split('\n').slice(0, 13).join('\n');
 
 function refusal(status: string, message: string) {
@@ -109,6 +110,7 @@ function clientFor(scene: DocScene) {
 const TURN_EVENTS: Partial<Record<DocScene, StreamEvent[]>> = {
     writing: [START, draftEvent(PART)],
     stopped: [START, draftEvent(PART), RESULT(false)],
+    declined: [START, draftEvent(PART), DECLINED],
 };
 
 function Cards() {
@@ -122,6 +124,8 @@ function Cards() {
                 <LiveDocumentCards sessionId={CHAT} events={[START, draftEvent(PART), RESULT(true)]} live={live} />
                 <Text role="caption" tone="muted">Stopped</Text>
                 <LiveDocumentCards sessionId={CHAT} events={[START, draftEvent(PART), RESULT(false)]} live={live} />
+                <Text role="caption" tone="muted">Declined</Text>
+                <LiveDocumentCards sessionId={CHAT} events={[START, draftEvent(PART), DECLINED]} live={live} />
                 <Text role="caption" tone="muted">Finished answer</Text>
                 <SavedDocumentCards sessionId={CHAT} files={[NOTES, '/Users/me/Documents/Trips/a-very-long-file-name-for-the-offsite-budget-review-draft-three.md', '/Users/me/Desktop/photo.png']} />
             </Stack>
