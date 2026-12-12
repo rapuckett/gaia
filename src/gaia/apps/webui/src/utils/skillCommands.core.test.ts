@@ -25,6 +25,21 @@ describe('skill commands', () => {
         expect(matchSkillCommands([{ name: 'kit:plant' }], 'use /kit:pl').map((s) => s.name)).toEqual(['kit:plant']);
     });
 
+    it('matches plugin skills, hyphen words and substrings, best match first', () => {
+        const list = [{ name: 'subbro' }, { name: 'my-bro' }, { name: 'pstack:bro-mode' }, { name: 'bro-guide' }, { name: 'pstack:bro' }, { name: 'bro' }];
+        expect(matchSkillCommands(list, '/bro').map((s) => s.name)).toEqual(['bro', 'pstack:bro', 'bro-guide', 'pstack:bro-mode', 'my-bro', 'subbro']);
+        const more = [{ name: 'research-report' }, { name: 'pstack:in-your-own-words' }, { name: 'pstack:poteto-mode' }];
+        expect(matchSkillCommands(more, '/report').map((s) => s.name)).toEqual(['research-report']);
+        expect(matchSkillCommands(more, '/words').map((s) => s.name)).toEqual(['pstack:in-your-own-words']);
+        expect(matchSkillCommands(more, '/teto').map((s) => s.name)).toEqual(['pstack:poteto-mode']);
+        expect(matchSkillCommands(more, '/ps:words').map((s) => s.name)).toEqual(['pstack:in-your-own-words']);
+        expect(matchSkillCommands(more, '/et')).toEqual([]);
+    });
+
+    it('leaves out always-on skills', () => {
+        expect(matchSkillCommands([{ name: 'voice', always_on: true }, { name: 'vox' }], '/v').map((s) => s.name)).toEqual(['vox']);
+    });
+
     it('replaces only the word being typed', () => {
         expect(pickSkillCommand('/su', 'summarize')).toBe('/summarize ');
         expect(pickSkillCommand('write it with /sq', 'sql-help')).toBe('write it with /sql-help ');
