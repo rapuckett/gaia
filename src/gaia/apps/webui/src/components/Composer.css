@@ -684,3 +684,8 @@
 @media (prefers-reduced-motion: reduce) {
     .composer-livebox-cursor { animation: none; }
 }
+
+/* Four modes with long descriptions need more than the default 420 px. */
+.popover.permission-menu {
+    max-height: min(640px, 85vh, var(--popover-room, 100vh));
+}

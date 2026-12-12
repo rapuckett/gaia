@@ -31,5 +31,16 @@ describe('ModelContextSize', () => {
 
         await waitFor(() => expect(announce).toHaveBeenCalledExactlyOnceWith('Saved. It applies the next time this model loads.'));
         expect(screen.getByText('Saved. It applies the next time this model loads.')).not.toHaveAttribute('role');
+        expect(screen.getByText('Saved. It applies the next time this model loads.')).toHaveClass('settings-ok');
+    });
+
+    it('shows a started reload as info, not success', async () => {
+        mockedApi.setContextChoice.mockResolvedValue({ ...VIEW, chosen: 32768, reload: { started: true, reason: null } });
+        render(<ModelContextSize model="m" />);
+        fireEvent.change(await screen.findByLabelText('Context size'), { target: { value: '32768' } });
+
+        const note = await screen.findByText(/Reloading Gemma/);
+        expect(note).not.toHaveClass('settings-ok');
+        expect(note).toHaveClass('settings-hint');
     });
 });

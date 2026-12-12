@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, FolderLock, ShieldAlert, ShieldCheck, ShieldHalf } from 'lucide-react';
 import { Popover } from './Popover';
 import * as api from '../services/api';
@@ -139,10 +139,10 @@ export function PermissionModeChip({ sessionId, disabled }: { sessionId: string 
                 <span className="composer-chip-label" dir="auto">{chipLabel}</span>
                 <ChevronDown size={12} aria-hidden="true" />
             </button>
-            <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label={t('env.permission')}>
+            <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label={t('env.permission')} className="permission-menu">
                 {MODES.map((m) => (
+                    <Fragment key={m.mode}>
                     <button
-                        key={m.mode}
                         type="button"
                         className="popover-item"
                         onClick={() => apply(m.mode)}
@@ -154,6 +154,10 @@ export function PermissionModeChip({ sessionId, disabled }: { sessionId: string 
                             <span className="popover-item-note">{t(m.note)}</span>
                         </span>
                     </button>
+                    {m.mode === 'workspace' && workspace && commandsAsk && !confirming && (
+                        <div className="popover-message" role="status">{t(commandsAsk)}</div>
+                    )}
+                    </Fragment>
                 ))}
                 {confirming && (
                     <div className="popover-message" role="alert">
@@ -163,9 +167,6 @@ export function PermissionModeChip({ sessionId, disabled }: { sessionId: string 
                 )}
                 {pendingNote && promptWaiting && !confirming && (
                     <div className="popover-message" role="status">{t(pendingNote)}</div>
-                )}
-                {workspace && commandsAsk && !confirming && (
-                    <div className="popover-message" role="status">{t(commandsAsk)}</div>
                 )}
                 {error && <div className="popover-message is-error" role="alert">{error}</div>}
             </Popover>

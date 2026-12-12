@@ -3753,13 +3753,13 @@ for (const [locale, theme] of [['ar', 'light'], ['ar', 'dark'], ['en', 'light'],
         expect(await audit(page)).toEqual([]);
     });
 
-    test(`image creation settings on Fast and light (${locale}, ${theme})`, async ({ page }) => {
+    test(`image creation settings on Fast and light match Full-featured (${locale}, ${theme})`, async ({ page }) => {
         await open(page, '', locale, (p) => withAgentPrograms(p, { current: 'gaiacpp' }), theme);
         await page.getByRole('button', { name: /Settings/ }).first().click();
         await page.getByRole('dialog').locator('[data-section="images"]').click();
         await expect(page.locator('#vision-model')).toBeVisible();
-        await expect(page.locator('#image-model')).toHaveCount(0);
-        await expect(page.locator('.settings-notice')).toBeVisible();
+        await expect(page.locator('#image-model')).toBeVisible();
+        await expect(page.locator('.settings-notice').filter({ hasText: /fast/i })).toHaveCount(0);
         await shot(page, `image-settings-fast-agent-${locale}-${theme}`);
         expect(await audit(page)).toEqual([]);
     });
@@ -4272,7 +4272,7 @@ for (const locale of ['ar', 'en'] as const) {
         const select = panel.locator('.cs-select');
         await expect(select).toHaveValue('131072');
         await select.selectOption('1048576');
-        const notice = panel.locator('.cs-ok');
+        const notice = panel.locator('.cs-box .cp-note[role="status"]');
         await expect(notice).toBeVisible();
         await expect(notice).toBeHidden({ timeout: 10_000 });
         await expect(select).toHaveValue('1048576');
@@ -7485,7 +7485,10 @@ for (const locale of ['ar', 'en']) {
         await expect(page.getByRole('button', { name: locale === 'ar' ? /متابعة/ : /Continue/ })).toBeVisible();
         // The record is for the model; the steps already show the commands.
         await expect(page.getByText('(still running when GAIA closed)')).toHaveCount(0);
-        if (locale === 'en') await expect(page.getByText(/What its commands started may still be running/)).toBeVisible();
+        if (locale === 'en') {
+            await expect(page.getByText(/What its commands started may still be running/)).toBeVisible();
+            await expect(page.locator('.msg-cut-off')).toHaveText(/^This answer was interrupted when GAIA closed\. Before it stopped, it had started these tools: running command\./);
+        }
         await shot(page, `gaia-restarted-interrupted-commands-${locale}`);
         expect(await audit(page)).toEqual([]);
     });
@@ -12085,11 +12088,13 @@ const SAVED_GRANTS = [
     { key: 's3', label: 'run_shell: git -C C:\\Users\\you\\project log --since="2 weeks ago" --pretty=format:"%h %an %s" --no-merges', at: 1_765_000_200 },
 ];
 
-async function withAutoPermissions(page: Page): Promise<void> {
+async function withPermissions(page: Page, defaultMode: string, chatMode: string): Promise<void> {
     await withSettingsPanes(page);
     await page.route((url) => url.pathname === '/api/chat/permissions', (route) =>
-        route.fulfill({ json: { default_mode: 'auto', sessions: [{ session_id: ANSWER_SESSION, mode: 'auto', grants: [] }], saved: SAVED_GRANTS } }));
+        route.fulfill({ json: { default_mode: defaultMode, sessions: [{ session_id: ANSWER_SESSION, mode: chatMode, grants: [] }], saved: SAVED_GRANTS } }));
 }
+
+const withAutoPermissions = (page: Page) => withPermissions(page, 'auto', 'auto');
 
 for (const [width, label] of [[1200, 'desktop'], [390, 'phone']] as const) {
     for (const locale of ['en', 'ar']) {
@@ -12114,11 +12119,12 @@ for (const [width, label] of [[1200, 'desktop'], [390, 'phone']] as const) {
 }
 
 const AUTO_NOTICE = (action: string) => `Auto mode is on, so GAIA didn't ask first. ${action}`;
+const WORKSPACE_NOTICE = (action: string) => `Workspace access is on, so GAIA didn't ask first. ${action}`;
 
-function withAutoRan(count: number) {
+function withAutoRan(count: number, notice = AUTO_NOTICE) {
     return async (page: Page): Promise<void> => {
         const steps = Array.from({ length: count }, (_, i) => [
-            { id: i * 2 + 1, type: 'status', label: AUTO_NOTICE(`Writing file: notes-${i + 1}.txt`), active: false, success: false, timestamp: i * 2 + 1 },
+            { id: i * 2 + 1, type: 'status', label: notice(`Writing file: notes-${i + 1}.txt`), active: false, success: false, timestamp: i * 2 + 1 },
             { id: i * 2 + 2, type: 'tool', label: 'Write file', tool: 'write_file', narration: `Writing file: notes-${i + 1}.txt`, active: false, success: true, timestamp: i * 2 + 2 },
         ]).flat();
         await page.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) =>
@@ -12145,6 +12151,99 @@ for (const locale of ['en', 'ar']) {
             await chip.click();
             await expect(page.locator('.msg-assistant .flow-auto-approved li')).toHaveCount(count);
             await shot(page, `activity-auto-${count}-${locale}`);
+            expect(await audit(page)).toEqual([]);
+        });
+    }
+}
+
+// Workspace permission mode: the composer chip's menu, Settings › Permissions, the commands-still-ask notes and the activity line.
+async function withWorkspaceChat(page: Page, commandsAsk: string | null = null): Promise<void> {
+    await page.route((url) => url.pathname === `/api/chat/permissions/${ANSWER_SESSION}`, (route) =>
+        route.fulfill({ json: { session_id: ANSWER_SESSION, mode: 'workspace', grants: [], workspace_folders: ['C:\\Users\\you\\project'], commands_ask: commandsAsk } }));
+}
+
+async function openWorkspaceChip(page: Page, locale: string, commandsAsk: string | null): Promise<void> {
+    await open(page, `#${ANSWER_SESSION}`, locale, (p) => withWorkspaceChat(p, commandsAsk));
+    const chip = page.locator('.composer-chip-permission');
+    await expect(chip).toHaveAttribute('aria-expanded', 'false');
+    await expect(chip.locator('.composer-chip-label')).toHaveText(locale === 'en' ? 'Workspace' : /./);
+    await chip.click();
+    await expect(page.locator('.popover .popover-item')).toHaveCount(4);
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`the composer chip shows Workspace and its menu lists every mode (${locale})`, async ({ page }) => {
+        await openWorkspaceChip(page, locale, null);
+        const items = page.locator('.popover .popover-item');
+        await expect(items.nth(2)).toHaveAttribute('aria-pressed', 'true');
+        if (locale === 'en') {
+            await expect(items.locator('.popover-item-title')).toHaveText(['Ask before acting', 'Auto', 'Workspace', 'Full access']);
+        }
+        await expect(page.locator('.popover .popover-message')).toHaveCount(0);
+        await shot(page, `composer-chip-workspace-${locale}`);
+        expect(await audit(page)).toEqual([]);
+        if (locale === 'ar') expect(await untranslated(page, '.popover')).toEqual([]);
+    });
+}
+
+const COMMANDS_ASK_NOTES: Array<[string, RegExp]> = [
+    ['not_installed', /install bubblewrap/],
+    ['unsupported_os', /no sandbox for them on this operating system/],
+    ['blocked', /doesn't allow the sandbox/],
+];
+
+for (const locale of ['en', 'ar']) {
+    for (const [reason, text] of COMMANDS_ASK_NOTES) {
+        test(`the Workspace menu says why commands still ask: ${reason} (${locale})`, async ({ page }) => {
+            await openWorkspaceChip(page, locale, reason);
+            const note = page.locator('.popover .popover-message[role="status"]');
+            await expect(note).toBeVisible();
+            const cut = await note.evaluate((el) => el.getBoundingClientRect().bottom - el.closest('.popover')!.getBoundingClientRect().bottom);
+            expect(cut).toBeLessThanOrEqual(1);
+            await expect(page.locator('.popover .popover-item').last()).toBeInViewport({ ratio: 1 });
+            const menu = await page.locator('.popover').evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }));
+            expect(menu.scroll).toBeLessThanOrEqual(menu.client + 1);
+            if (locale === 'en') await expect(note).toContainText(text);
+            await shot(page, `workspace-commands-ask-${reason}-${locale}`);
+            expect(await audit(page)).toEqual([]);
+            if (locale === 'ar') expect(await untranslated(page, '.popover')).toEqual([]);
+        });
+    }
+}
+
+// Workspace is set per chat, so Settings shows it as the chat's mode (with "Turn off Workspace") while the default stays Ask.
+for (const [width, label] of [[1200, 'desktop'], [390, 'phone']] as const) {
+    for (const locale of ['en', 'ar']) {
+        test(`Settings › Permissions with a Workspace chat and saved grants (${label}, ${locale})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+            await open(page, '', locale, (p) => withPermissions(p, 'ask', 'workspace'));
+            if (width === 390) await page.getByRole('button', { name: /Open sidebar|فتح الشريط الجانبي/ }).click();
+            await page.getByRole('button', { name: /Settings|الإعدادات/ }).first().click();
+            await page.getByRole('dialog').locator('[data-section="permissions"]').click();
+            const saved = page.getByTestId('saved-grants');
+            await expect(saved.locator('.grant-row')).toHaveCount(3);
+            await expect(page.locator('.segmented [aria-checked="true"]')).toBeVisible();
+            const turnOff = page.locator('.permission-chat').getByRole('button', { name: locale === 'en' ? 'Turn off Workspace' : /./ });
+            await expect(turnOff).toBeVisible();
+            await saved.scrollIntoViewIfNeeded();
+            await shot(page, `settings-permissions-workspace-${label}-${locale}`);
+            expect(await audit(page)).toEqual([]);
+            if (locale === 'ar') expect(await untranslated(page)).toEqual([]);
+        });
+    }
+}
+
+for (const locale of ['en', 'ar']) {
+    for (const count of [1, 3]) {
+        test(`the activity line counts what Workspace ran without asking: ${count} (${locale})`, async ({ page }) => {
+            await open(page, `#${ANSWER_SESSION}`, locale, withAutoRan(count, WORKSPACE_NOTICE));
+            const chip = page.locator('.msg-assistant .flow-auto-approved .quiet-note-chip');
+            await expect(chip).toBeVisible();
+            if (locale === 'en') await expect(chip).toHaveText(count === 1 ? /Workspace: 1 action ran without asking/ : /Workspace: 3 actions ran without asking/);
+            if (locale === 'ar') expect(await untranslated(page, '.msg-assistant')).toEqual([]);
+            await chip.click();
+            await expect(page.locator('.msg-assistant .flow-auto-approved li')).toHaveCount(count);
+            await shot(page, `activity-workspace-${count}-${locale}`);
             expect(await audit(page)).toEqual([]);
         });
     }
