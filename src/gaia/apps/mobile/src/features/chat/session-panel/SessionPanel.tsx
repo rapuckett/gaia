@@ -16,6 +16,7 @@ import { ContextSection } from './ContextSection';
 import { EnvironmentSection } from './EnvironmentSection';
 import { CommandsSection, DocumentsSection, FocusBar, PlanSection, ScheduleSection } from './FocusSections';
 import { OutputsSection } from './OutputsSection';
+import { useSessionPanelStore } from './panelStore';
 import { DETAILS_HEADING } from './sections';
 import { SessionInfoSection } from './SessionInfoSection';
 import { SkillsSection } from './SkillsSection';
@@ -32,9 +33,14 @@ export interface SessionPanelProps {
 /** The chat's side panel as a sheet over the chat: what this chat has used and what its agent can do. */
 export function SessionPanel({ sessionId, open, onClose, wrap }: SessionPanelProps) {
     const t = useT();
+    const endReveal = useSessionPanelStore((s) => s.endReveal);
+    const close = () => {
+        endReveal();
+        onClose();
+    };
     return (
-        <Sheet open={open} onClose={onClose} title={t('sp.title')}>
-            {wrap ? wrap(<PanelBody sessionId={sessionId} close={onClose} />) : <PanelBody sessionId={sessionId} close={onClose} />}
+        <Sheet open={open} onClose={close} title={t('sp.title')}>
+            {wrap ? wrap(<PanelBody sessionId={sessionId} close={close} />) : <PanelBody sessionId={sessionId} close={close} />}
         </Sheet>
     );
 }
@@ -50,27 +56,31 @@ export function PanelBody({ sessionId, close }: { sessionId: string; close: () =
     const props = { sessionId, live, promptWaiting, close };
     // Coding leads with what changed; other chats with what they read and made. One key, so moving keeps its state.
     const changes = <ChangesSection key="changes" {...props} />;
+    const setBodyHeight = useSessionPanelStore((s) => s.setBodyHeight);
+    const endReveal = useSessionPanelStore((s) => s.endReveal);
     return (
-        <Stack gap="sm" paddingY="sm" minHeight={height * 0.6}>
-            <FocusBar facets={focus.facets} />
-            <EnvironmentSection {...props} />
-            <PlanSection plan={focus.plan} />
-            <ScheduleSection schedules={focus.schedules} close={close} />
-            {focus.coding ? changes : null}
-            <CommandsSection commands={focus.commands} close={close} />
-            <DocumentsSection documents={focus.documents} messages={messages ?? []} />
-            {focus.showAnswer ? <AnswerSection {...props} /> : null}
-            <OutputsSection {...props} />
-            {focus.coding ? null : changes}
-            <SkillsSection {...props} />
-            <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderLight, paddingTop: space.md }}>
-                <Text role="caption" weight="semibold" tone="muted" accessibilityRole="header">
-                    {t(DETAILS_HEADING)}
-                </Text>
-            </View>
-            <ContextSection {...props} />
-            <AgentInfoSection {...props} />
-            <SessionInfoSection sessionId={sessionId} />
-        </Stack>
+        <View testID="session-panel-body" onLayout={(e) => setBodyHeight(e.nativeEvent.layout.height)} onTouchStart={endReveal}>
+            <Stack gap="sm" paddingY="sm" minHeight={height * 0.6}>
+                <FocusBar facets={focus.facets} />
+                <EnvironmentSection {...props} />
+                <PlanSection plan={focus.plan} />
+                <ScheduleSection schedules={focus.schedules} close={close} />
+                {focus.coding ? changes : null}
+                <CommandsSection commands={focus.commands} close={close} />
+                <DocumentsSection documents={focus.documents} messages={messages ?? []} />
+                {focus.showAnswer ? <AnswerSection {...props} /> : null}
+                <OutputsSection {...props} />
+                {focus.coding ? null : changes}
+                <SkillsSection {...props} />
+                <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderLight, paddingTop: space.md }}>
+                    <Text role="caption" weight="semibold" tone="muted" accessibilityRole="header">
+                        {t(DETAILS_HEADING)}
+                    </Text>
+                </View>
+                <ContextSection {...props} />
+                <AgentInfoSection {...props} />
+                <SessionInfoSection sessionId={sessionId} />
+            </Stack>
+        </View>
     );
 }

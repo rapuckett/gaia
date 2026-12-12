@@ -31,9 +31,9 @@ describeNative('PanelSection reveal', () => {
         useSessionPanelStore.setState({ scrollRequest: null });
     });
 
-    it('waits for the section to lay out, scrolls once, and scrolls again on a new reveal', async () => {
+    it('waits for the section to lay out, follows it until the user touches the panel, and scrolls again on a new reveal', async () => {
         useSessionPanelStore.getState().reveal('context');
-        const view = await render(tree());
+        await render(tree());
         const box = await screen.findByTestId('panel-section-context');
         expect(scrollTo).not.toHaveBeenCalled();
 
@@ -41,11 +41,14 @@ describeNative('PanelSection reveal', () => {
         await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(1));
 
         await fireEvent(box, 'layout', layout(140));
-        await view.rerender(tree());
-        expect(scrollTo).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(2));
+
+        await act(async () => useSessionPanelStore.getState().endReveal());
+        await fireEvent(box, 'layout', layout(160));
+        expect(scrollTo).toHaveBeenCalledTimes(2);
 
         await act(async () => useSessionPanelStore.getState().reveal('context'));
-        await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(3));
     });
 
     it('ignores a reveal aimed at another section', async () => {
