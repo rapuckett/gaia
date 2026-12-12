@@ -91,6 +91,13 @@ describeNative('Setup: a model server on another PC (FR-PLAN-11)', () => {
         expect(await screen.findByTestId('advanced-server-probe-failed')).toBeTruthy();
     });
 
+    it('tells a phone to switch the server on the PC when the PC refuses it', async () => {
+        await mount('check/other-server-pc-refused', {}, true);
+        await fireEvent.press(await screen.findByTestId('own-server-confirm'));
+        expect(await screen.findByTestId('advanced-pc-only')).toBeTruthy();
+        expect(screen.queryByTestId('advanced-server-probe-failed')).toBeNull();
+    });
+
     it('asks the Test step for the admin key, never calls the model damaged, and tests again with it', async () => {
         const client = await mount('test/admin-key');
         expect(await screen.findByText(t('setup.test.why.refused'))).toBeTruthy();

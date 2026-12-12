@@ -155,9 +155,16 @@ export const SETUP_SCENES_B: Record<string, SetupScene> = {
     // and Connect's sheet up, where `#tap=own-server-confirm` shows the one sentence a phone gets for a failed check.
     'check/other-server': { stage: 'check', data: { ...CHECK_COLD, setupStatus: SERVER_INSTALLING }, otherServer: {} },
     'check/other-server-filled': { stage: 'check', data: { ...CHECK_COLD, setupStatus: SERVER_INSTALLING }, otherServer: { url: OTHER_URL, key: FAKE_KEY } },
+    // A failed server check (422): the phone's own sentence, not the PC-only notice.
     'check/other-server-refused': {
         stage: 'check',
         data: { ...CHECK_COLD, setupStatus: SERVER_INSTALLING, serverChangeError: new GaiaApiError(422, "GAIA couldn't use a Lemonade Server at that address.") },
+        otherServer: { url: OTHER_URL, key: FAKE_KEY, confirming: true },
+    },
+    // A PC that refuses this phone's server switch (403): the PC-only notice, in view under Connect.
+    'check/other-server-pc-refused': {
+        stage: 'check',
+        data: { ...CHECK_COLD, setupStatus: SERVER_INSTALLING, serverChangeError: new GaiaApiError(403, 'HTTP 403: admin_required') },
         otherServer: { url: OTHER_URL, key: FAKE_KEY, confirming: true },
     },
     // FR-PLAN-11: the server refused GAIA's key; the Test step and the download row ask for its admin key.
