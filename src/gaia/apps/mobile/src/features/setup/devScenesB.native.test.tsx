@@ -12,7 +12,7 @@ import { GaiaClientProvider, useSetupPlan, useSetupStatus } from '@/data';
 import { ThemeProvider } from '@/ui';
 
 import { SETUP_SCENES_B } from './devScenesB';
-import { setupSceneClient } from './devScenes';
+import { COMMON, setupSceneClient } from './devScenes';
 import { SetupFooterBar, SetupFooterProvider } from './SetupFooter';
 import type { SetupStepContext } from './SetupScreen';
 import { usePlanScreenRequest } from './steps/planScreenRequest';
@@ -51,6 +51,7 @@ const SHOWS: Record<string, RegExp> = {
     'check/other-server-filled': /Use a model server on another PC/,
     'check/other-server-refused': /Use a model server on another PC/,
     'download/admin-key': /refused GAIA's key/,
+    'download/cloud-local-failed': /Chat works without this/,
     'download/extras-left': /Skip the extras/,
     'download/logs': /Having trouble\?/,
     'gpu/guided-linux': /Show me how/,
@@ -61,10 +62,12 @@ const SHOWS: Record<string, RegExp> = {
     'key/env-unnamed': /Found a .*Fireworks AI.* key in your PC's environment\. Test and connect/,
     'key/gateway': /How to get an AMD LLM Gateway key/,
     'key/gateway-down': /Check the AMD gateway again/,
+    'key/local-search-off': /Off: nothing runs on this PC/,
     'plan/blocked': /can't run GAIA's models/,
     'ready/extra-downloading': /Still downloading: Whisper Large v3 Turbo/,
     'ready/gpu-now': /GPU memory is now/,
     'ready/gpu-restart': /Restart your PC to use/,
+    'ready/local-missing': /Memory and document search won't work yet/,
     'ready/not-installed': /Not installed \(add later in Settings\)/,
     'ready/test-failed': /Failed its test/,
     'test/admin-key': /Use this key and test again/,
@@ -97,6 +100,31 @@ describeNative('setup gallery scenes, batch B', () => {
         await mount('download/logs');
         await screen.findByText(/Having trouble\?/);
         expect(screen.queryByTestId('download-finish-without-extras')).toBeNull();
+    });
+
+    it('finishes a cloud run without memory and search by leaving the memory model out and starting it again as cloud', async () => {
+        const found = SETUP_SCENES_B['download/cloud-local-failed']!;
+        const client = setupSceneClient(found) as ReturnType<typeof createFakeClient>;
+        await mount('download/cloud-local-failed', client);
+        fireEvent.press(await screen.findByTestId('download-finish-without-local'));
+        await waitFor(() => expect(client.setupStarts).toHaveLength(1));
+        expect(client.setupChoices).toEqual([{ kind: 'skip', modelId: 'user.embeddinggemma-300m-GGUF', flag: true }]);
+        expect(client.setupStarts[0]).toMatchObject({ skipChatModel: true });
+    });
+
+    it('offers no Finish without it on a local run whose backend failed', async () => {
+        const found = SETUP_SCENES_B['download/cloud-local-failed']!;
+        const local = { ...found.data.setupStatus!, skip_chat_model: false };
+        await mount('download/cloud-local-failed', createFakeClient({ ...COMMON, ...found.data, setupStatus: local }));
+        await screen.findByTestId('download-contents');
+        expect(screen.queryByTestId('download-finish-without-local')).toBeNull();
+    });
+
+    it('leaves graphics support out of the download list while memory and search are off', async () => {
+        const off = SETUP_SCENES_B['ready/local-missing']!.data.setupPlan;
+        await mount('download/cloud-local-failed', createFakeClient({ ...COMMON, ...SETUP_SCENES_B['download/cloud-local-failed']!.data, setupPlan: off }));
+        await screen.findByTestId('download-contents');
+        expect(screen.queryByText('Graphics support')).toBeNull();
     });
 
     it('opens the numbered steps with a Copy button for the command', async () => {

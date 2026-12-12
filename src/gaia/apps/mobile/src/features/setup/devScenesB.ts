@@ -125,6 +125,16 @@ const OTHER_URL = 'http://192.168.1.20:8000';
 // Never a key-shaped string: the field masks it, and scenes are published.
 const FAKE_KEY = '\u2022\u2022\u2022\u2022';
 
+// FR-DL-13: a cloud-model setup whose memory model and its backend failed, or were turned off.
+const EMBED_ID = 'user.embeddinggemma-300m-GGUF';
+const CLOUD_LOCAL_FAILED: SetupRunStatus = {
+    state: 'failed', text: 'Setup stopped', skip_chat_model: true, chat_model: null, steps: [], log_tail: [],
+    components: { server: 'done', backend: 'failed', agent: 'done' },
+    error: 'Could not download llama.cpp b6000 (vulkan): connection reset by peer',
+    models: [],
+};
+const LOCAL_OFF_PLAN: SetupPlan = { ...COMMON.setupPlan!, catalog: (COMMON.setupPlan!.catalog ?? []).map((e) => (e.id === EMBED_ID ? { ...e, skipped: true, selected: false } : e)) };
+
 const blockedPc = (): FakeClientData => ({ preflight: fromScene('check/blocked').preflight });
 
 const withProviders = (changes: Record<string, object>): NonNullable<FakeClientData['providers']> => ({
@@ -199,5 +209,10 @@ export const SETUP_SCENES_B: Record<string, SetupScene> = {
     'ready/not-installed': { stage: 'ready', data: READY_NOT_INSTALLED },
     'ready/test-failed': { stage: 'ready', data: READY_TEST_FAILED },
     'download/extras-left': { stage: 'download', data: EXTRAS_LEFT },
+    // FR-DL-13: "Finish without it" on a cloud run held back only by memory and search; Ready saying they're off;
+    // and the key screen's "Also set up memory and document search on this PC" turned off.
+    'download/cloud-local-failed': { stage: 'download', data: { setupStatus: CLOUD_LOCAL_FAILED } },
+    'ready/local-missing': { stage: 'ready', data: { ...READY, setupPlan: LOCAL_OFF_PLAN, setupStatus: { ...READY_RUN, skip_chat_model: true } } },
+    'key/local-search-off': { stage: 'plan', screen: 'key', data: { setupPlan: LOCAL_OFF_PLAN, lemonadeTarget: { ...COMMON.lemonadeTarget!, source: 'gaia' } } },
     'ready/extra-downloading': { stage: 'ready', data: READY_EXTRA_DOWNLOADING },
 };

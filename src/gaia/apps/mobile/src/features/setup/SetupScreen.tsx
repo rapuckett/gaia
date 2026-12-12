@@ -96,7 +96,7 @@ export function SetupScreen({ onReady, onClose, renderStep, initialViewing }: Se
     }, [interrupted, refetchPlan]);
 
     const running = isRunning(run);
-    const live = liveStageOf(phase, run);
+    const live = liveStageOf(phase, run, plan.data);
     const shown = viewing ?? live;
     if (!visited.has(shown)) setVisited(new Set(visited).add(shown));
 

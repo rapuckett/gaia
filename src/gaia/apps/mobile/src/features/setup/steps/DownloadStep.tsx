@@ -30,6 +30,7 @@ import { redownloadRequest, serverConfirmRequest, setupConfirmFrom } from '../sh
 import { SetupLogs } from '../sheets/SetupLogs';
 import { Details, DownloadContents, ModelRow } from './DownloadRows';
 import { downloadView, milestones } from './downloadState';
+import { contentsPlan, localLeft } from './localSearch';
 import { lostContactText } from './lostContactText';
 import { serverKeyFailure, useSaveServerKey } from './serverKey';
 import { useDownloadEstimates } from './useDownloadEstimates';
@@ -145,6 +146,16 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
             await startRun();
         });
 
+    // A cloud run held back only by memory and search: leave the memory model out and finish it as the cloud run it is.
+    const finishWithoutLocal = (ids: string[]) =>
+        act(async () => {
+            for (const id of ids) {
+                await skip.mutateAsync({ modelId: id });
+                setSkipped((s) => new Set(s).add(id));
+            }
+            await start.mutateAsync({ options: {}, skipChatModel: true });
+        });
+
     const stop = () =>
         act(async () => {
             if ((view?.bytesDone ?? 0) > CONFIRM_CANCEL_BYTES) {
@@ -198,6 +209,16 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
         footer = finishWithout;
     }
 
+    const local = localLeft(run, plan, !!view?.active);
+    if (local.length > 0) {
+        footer = (
+            <>
+                {footer}
+                <Button label={t('setup.download.finishWithoutLocal')} disabled={busy} onPress={() => void finishWithoutLocal(local)} testID="download-finish-without-local" />
+            </>
+        );
+    }
+
     const chat = plan?.chat_model ? catalogOf(plan).find((e) => e.id === (run?.chat_model ?? plan.chat_model.id)) : undefined;
     const inRun = new Set((run?.models ?? []).map((m) => m.id));
     const optional = plan
@@ -243,7 +264,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
                 </Row>
             ) : (
                 <>
-                    {plan ? <DownloadContents plan={plan} run={view.run} onRetry={() => void act(() => startRun())} busy={busy} /> : null}
+                    {plan ? <DownloadContents plan={contentsPlan(plan, !!view.run.skip_chat_model)} run={view.run} onRetry={() => void act(() => startRun())} busy={busy} /> : null}
                     {rows.length > 0 ? (
                         <Stack gap="md">
                             <ProgressLine value={view.percent / 100} label={overallLine} />
@@ -324,6 +345,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
                 </Text>
             ) : null}
 
+            {local.length > 0 ? <Text role="caption" tone="secondary">{t('setup.download.localOptionalNote')}</Text> : null}
             {failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} /> : null}
             {run ? <SetupLogs run={run} failed={!!view?.runFailed || rows.some((m) => m.state === 'failed')} /> : null}
             {footer ? <SetupFooter>{footer}</SetupFooter> : null}
