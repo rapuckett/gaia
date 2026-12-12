@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { AppState, Dimensions, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { CUT_OFF_NOTICE_TEXT } from '@webui/utils/constants';
 import { item, type QueuedMessage } from '@webui/utils/messageQueue';
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
@@ -114,6 +115,39 @@ describe('ChatScreen', () => {
         await waitFor(() => expect(client.sent.map((s) => s.message)).toEqual(['Tell a story', t('msg.continuePrompt')]));
         // A full stream, Stop and Continue; under a loaded parallel run it can pass jest's 5 s default.
     }, 20_000);
+
+    describe('a reply cut off by a restart', () => {
+        const RECORD =
+            'Before it stopped, it ran these commands, and what they started may still be running:\n\n```text\n$ armada code start .\nStarted run u2sr\n```';
+        const TOOLS = 'Before it stopped, it had started these tools: run_shell_command.';
+        const cutOff = (content: string): Message => ({
+            ...message(2, 'assistant', content),
+            agentSteps: [{ id: 1, type: 'tool', label: 'Using run_shell_command', tool: 'run_shell_command', active: false, success: true, timestamp: 1 }],
+        } as Message);
+
+        it('that ran commands says so, offers Continue beside Try again, and Continue sends the web UI text', async () => {
+            const client = createFakeClient({
+                sessions: [SESSION],
+                messages: { [CHAT]: [message(1, 'user', 'Hunt'), cutOff(`Starting.\n\n${RECORD}\n\n${TOOLS}\n\n${CUT_OFF_NOTICE_TEXT.interrupted}`)] },
+                replies: [{ type: 'done', message_id: 3, content: 'ok' }],
+            });
+            await mount(client);
+            expect(await screen.findByText(new RegExp(t('msg.cutOff.ranCommands').slice(0, 30)))).toBeTruthy();
+            expect(screen.getByTestId('try-again')).toBeTruthy();
+            expect(screen.queryByText(/\$ armada code start/)).toBeNull();
+            await fireEvent.press(screen.getByTestId('continue'));
+            await waitFor(() => expect(client.sent.map((s) => s.message)).toEqual([t('msg.continuePrompt')]));
+        });
+
+        it('that ran nothing keeps the old note and offers no Continue', async () => {
+            await mount(
+                createFakeClient({ sessions: [SESSION], messages: { [CHAT]: [message(1, 'user', 'Hunt'), message(2, 'assistant', `Partial.\n\n${CUT_OFF_NOTICE_TEXT.interrupted}`)] } }),
+            );
+            expect(await screen.findByTestId('try-again')).toBeTruthy();
+            expect(screen.queryByTestId('continue')).toBeNull();
+            expect(screen.queryByText(new RegExp(t('msg.cutOff.ranCommands').slice(0, 30)))).toBeNull();
+        });
+    });
 
     it('sends the typed text as a /research turn while the Research chip is on', async () => {
         const client = createFakeClient({
