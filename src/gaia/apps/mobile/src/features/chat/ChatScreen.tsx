@@ -327,6 +327,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                         sessionId={sessionId}
                         readOnly={!!retiredAgent}
                         fixShownBelowId={serverDownReplyId(tail)}
+                        continueShownId={tail && !tail.live && tail.canContinue ? tail.replyId : null}
                         live={
                             <>
                                 {historyNotice ? <HistoryNotice text={historyNotice} /> : null}

@@ -181,7 +181,8 @@ export default function appConfig(): ExpoConfig {
         },
         plugins: [
             'expo-router',
-            'expo-dev-client',
+            // Only development builds embed the Expo dev client.
+            ...(dev ? ['expo-dev-client'] : []),
             ['expo-localization', { supportsRTL: true, supportedLocales: LOCALE_CODES }],
             [
                 'expo-camera',

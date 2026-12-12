@@ -175,6 +175,7 @@ const MEDIA = [
 
 export type MessagesFixture =
     | 'activity'
+    | 'cutoff-ran-commands'
     | 'cutoff-schedule-deleted'
     | 'cutoff-schedule-paused'
     | 'failed-context'
@@ -282,6 +283,26 @@ const CUT_OFF = (notice: string): Message[] => [
     msg('assistant', `The build passed at 09:00.\n\n${notice}`, 1),
 ];
 
+// Cut off by a restart after it ran commands: the server's record of them rides in the content, the steps show them.
+const CUT_OFF_RAN_COMMANDS: Message[] = [
+    msg('user', 'Hunt for bugs in the mobile connection with Armada.', 0),
+    {
+        ...msg(
+            'assistant',
+            'Starting the hunt.\n\n' +
+                'Before it stopped, it ran these commands, and what they started may still be running:\n\n' +
+                '```text\n$ armada code start .\nStarted run u2sr\n\n$ armada answers u2sr --wait 60\n(still running when GAIA closed)\n```\n\n' +
+                'Before it stopped, it had started these tools: run_shell_command.\n\n' +
+                CUT_OFF_NOTICE_TEXT.interrupted,
+            1,
+        ),
+        agentSteps: [
+            { id: 1, type: 'tool', label: 'Using run_shell_command', tool: 'run_shell_command', detail: 'command: armada code start .', active: false, success: true, timestamp: 1 },
+            { id: 2, type: 'tool', label: 'Using run_shell_command', tool: 'run_shell_command', detail: 'command: armada answers u2sr --wait 60', active: false, timestamp: 2 },
+        ],
+    } as Message,
+];
+
 const FAILED_WITH_REPORT: Message[] = [
     msg('user', 'What changed in the roadmap this week?', 0),
     msg('assistant', 'Two items moved: the phone app to Friday and the docs refresh to next week.', 1),
@@ -325,6 +346,7 @@ export const FIXTURES: Record<MessagesFixture, { messages: Message[]; live?: Mes
     activity: { messages: ACTIVITY },
     badCards: { messages: BAD_CARDS },
     cards: { messages: CARDS },
+    'cutoff-ran-commands': { messages: CUT_OFF_RAN_COMMANDS },
     'cutoff-schedule-deleted': { messages: CUT_OFF(CUT_OFF_NOTICE_TEXT.scheduleDeleted) },
     'cutoff-schedule-paused': { messages: CUT_OFF(CUT_OFF_NOTICE_TEXT.schedulePaused) },
     'failed-context': { messages: failedAfter('Failed to start the query run: Error: request (70211 tokens) exceeds the available context size (65536 tokens).') },

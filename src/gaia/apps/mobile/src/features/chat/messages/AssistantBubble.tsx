@@ -55,13 +55,15 @@ export interface AssistantBubbleProps {
     newest?: boolean;
     /** The model-server fix under the chat explains this reply's failure. */
     fixShownBelow?: boolean;
+    /** Continue is offered under this reply, so its cut-off note can name the buttons. */
+    continueShown?: boolean;
 }
 
 // A reply with links stays walkable by element; plain prose reads as one block with its actions.
 // A display formula that fails to draw becomes a code block with a Copy button, which must stay its own element.
 const hasLinks = (text: string) => /\]\(|https?:|`|\[|\$\$/.test(text);
 
-export function AssistantBubble({ message, streaming = false, latencyMs, context, sessionId, newest = false, fixShownBelow = false }: AssistantBubbleProps) {
+export function AssistantBubble({ message, streaming = false, latencyMs, context, sessionId, newest = false, fixShownBelow = false, continueShown = false }: AssistantBubbleProps) {
     const t = useT();
     const documents = useLibraryDocs();
     const cutOff = streaming ? null : splitCutOff(message.content);
@@ -139,7 +141,7 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
             {sessionId && !streaming && !cancelled && message.id > 0 ? (
                 <TurnChanges sessionId={sessionId} messageId={message.id} reportError={newest} ranChangingTool={ranChangingTool(message.agentSteps)} agentProgram={message.agentProgram} />
             ) : null}
-            {cutOff ? <CutOffNote cutOff={cutOff} /> : null}
+            {cutOff ? <CutOffNote cutOff={cutOff} continueShown={continueShown} /> : null}
             {cancelled ? <StoppedNote stop={{ state: 'stopped' }} /> : null}
             {!streaming && !cancelled ? <SavedReplyErrors message={message} fixShownBelow={fixShownBelow} latest={!!context?.latest} body={textBelowNotice ? answerText : undefined} /> : null}
             {!streaming && !cancelled && isAgentNotGranted(spoken) ? <GrantNote /> : null}

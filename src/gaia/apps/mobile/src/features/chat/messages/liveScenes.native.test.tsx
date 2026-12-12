@@ -218,6 +218,14 @@ describeNative('chat, new-chat, composer and permission scenes', () => {
         expect(await screen.findByTestId('try-again', opts)).toBeTruthy();
     });
 
+    it('cutoff-ran-commands names the commands, offers Continue beside Try again, and keeps the record out of the reply', async () => {
+        await open('messages', { state: 'cutoff-ran-commands' });
+        expect(await screen.findByTestId('continue', opts)).toBeTruthy();
+        expect(screen.getByTestId('try-again', opts)).toBeTruthy();
+        expect(screen.getByText(new RegExp(t('msg.cutOff.ranCommands').slice(0, 30)), opts)).toBeTruthy();
+        expect(screen.queryByText(/still running when GAIA closed/, opts)).toBeNull();
+    });
+
     it('reply-errors shows the unexpected-error report link', async () => {
         await open('messages', { state: 'reply-errors' });
         expect((await screen.findAllByTestId('report-github', opts)).length).toBeGreaterThan(0);
