@@ -260,7 +260,7 @@ export function MobileAccessModal({ isOpen, onClose, onStop, error, setupCommand
                         </div>
                     )}
 
-                    {status?.active && !error && devicesShown && (
+                    {!error && devicesShown && (
                         <p className="mobile-app-hint">
                             {t.bare('mobileAccess.appPairHint', { link: LINK_SLOT }).split(LINK_SLOT).flatMap((part, i, parts) => [
                                 part,
