@@ -201,7 +201,6 @@ export default function appConfig(): ExpoConfig {
                     enableBackgroundRecording: false,
                 },
             ],
-            'expo-background-task',
             // Listed even without push, so Expo's default doesn't add the push entitlement; plugins/withPush strips what's left.
             [
                 'expo-notifications',

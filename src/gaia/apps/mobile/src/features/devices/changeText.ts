@@ -36,6 +36,7 @@ const KEYS = {
     chatPermissionsAsk: `${P}chatPermissionsAsk`,
     chatPermissionsFull: `${P}chatPermissionsFull`,
     chatPermissionsAuto: `${P}chatPermissionsAuto`,
+    chatPermissionsWorkspace: `${P}chatPermissionsWorkspace`,
     savedGrantAdded: `${P}savedGrantAdded`,
     connectorRemoved: `${P}connectorRemoved`,
     gitCommitted: `${P}gitCommitted`,

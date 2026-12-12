@@ -16,6 +16,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "text_util.h"
+
 namespace gaia::detail {
 
 namespace {
@@ -1711,6 +1713,13 @@ std::string inflate(const std::string& data, size_t maxBytes) {
     const bool zlib = (p[0] & 0x0F) == 8 && ((p[0] << 8) | p[1]) % 31 == 0;
     std::string out;
     Inflater inf(p + (zlib ? 2 : 0), data.size() - (zlib ? 2 : 0), maxBytes, out);
+    inf.run();
+    return out;
+}
+
+std::string inflateRaw(const std::string& data, size_t maxBytes) {
+    std::string out;
+    Inflater inf(reinterpret_cast<const unsigned char*>(data.data()), data.size(), maxBytes, out);
     inf.run();
     return out;
 }

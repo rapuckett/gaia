@@ -729,9 +729,8 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-ADV-24: an ID over 256 characters is refused in the app's language, and Save is off.
     'adv-custom-invalid': { ...advanced({ custom_model: `user.${'long-model-name-'.repeat(20)}GGUF` }), target: 'custom-model' },
     'adv-custom-pc-only': { section: 'advanced', gpuMemory: GPU, data: { settings: SETTINGS }, override: { getSettings: refused } },
-    // MEM-61, SET-IMAGE-01: Fast and light can't use the embedder or image settings; each pane says so and links to Agent & model.
+    // MEM-61: Fast and light can't use the embedder; the pane says so and links to Agent & model.
     'mem-fast-agent': embedderScene(EMBEDDER, { data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: { ...SETTINGS, flagship_agent: 'gaiacpp' } } }),
-    'images-fast-agent': { section: 'images', gpuMemory: GPU, data: { settings: { ...SETTINGS, flagship_agent: 'gaiacpp' } } },
     // SET-ADV-21, 22 moved to Developer (SET-DEV-01): Dynamic tools (writable) and MCP servers (open when one failed).
     'dev-dynamic-on': developer({ dynamic_tools: true }),
     'dev-dynamic-locked': developer({ dynamic_tools: true, dynamic_tools_locked: true }),

@@ -18,6 +18,7 @@ import pytest
 
 from gaia import log_reader as reader
 from gaia import log_sources
+from gaia.credential_shapes import REDACTED_PRIVATE_KEY
 from gaia.llm import lemonade_client as lc
 from gaia.llm import lemonade_logs as logs
 
@@ -111,7 +112,8 @@ class TestRedact:
     )
     def test_gaias_own_credential_shapes_are_removed(self, line, leaked):
         out = reader.redact(line)
-        assert leaked not in out and reader.REDACTED in out, out
+        assert leaked not in out, out
+        assert reader.REDACTED in out or REDACTED_PRIVATE_KEY in out, out
         assert leaked.encode() not in reader.redact_lines(line.encode())
         assert reader.REDACTED == "[redacted]"
 
@@ -133,7 +135,8 @@ class TestRedact:
     )
     def test_header_and_cookie_values_are_removed(self, line, leaked):
         out = reader.redact(line)
-        assert leaked not in out and reader.REDACTED in out, out
+        assert leaked not in out, out
+        assert reader.REDACTED in out or REDACTED_PRIVATE_KEY in out, out
         assert leaked.encode() not in reader.redact_lines(line.encode())
 
     @pytest.mark.parametrize(
@@ -175,7 +178,8 @@ class TestRedact:
     )
     def test_more_token_shapes_are_removed(self, line, leaked):
         out = reader.redact(line)
-        assert leaked not in out and reader.REDACTED in out, out
+        assert leaked not in out, out
+        assert reader.REDACTED in out or REDACTED_PRIVATE_KEY in out, out
         assert leaked.encode() not in reader.redact_lines(line.encode())
 
     @pytest.mark.parametrize(

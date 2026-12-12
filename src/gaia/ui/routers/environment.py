@@ -181,6 +181,10 @@ async def add_folder(
         raise HTTPException(
             status_code=400, detail=detail_for(http_request, str(e))
         ) from e
+    except env.RelayedSwitchError as e:
+        raise HTTPException(
+            status_code=502, detail=detail_for(http_request, str(e))
+        ) from e
     audit_approval(http_request, f"folder {body.path} given to chat {session_id}")
     record_folder_added(http_request, body.path)
     return await _describe(db, session)
