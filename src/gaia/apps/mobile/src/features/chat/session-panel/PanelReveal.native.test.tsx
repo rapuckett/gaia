@@ -1,10 +1,12 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Platform, ScrollView, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { GaiaClientProvider } from '@/data';
 import { UIProvider } from '@/ui';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
@@ -116,5 +118,32 @@ const layout = (y: number, height: number) => ({ nativeEvent: { layout: { x: 0, 
         at['panel-section-context'] = 980;
         await fireEvent(screen.getByTestId('session-panel-body'), 'layout', layout(0, 1600));
         await waitFor(() => expect(lastY()).toBe(980));
+    }, 20_000);
+});
+
+(Platform.OS === 'web' ? describe.skip : describe)('/dev/chat?state=panel-from-meter inside the app, as the web gallery shows it', () => {
+    const appQueries = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    afterEach(() => {
+        sheetStore.reset();
+        appQueries.clear();
+    });
+
+    it("draws the panel with the scene's client, so every section loads", async () => {
+        // The app's providers wrap every route; with no PC paired its client is null.
+        await render(
+            <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                <QueryClientProvider client={appQueries}>
+                    <GaiaClientProvider client={null}>
+                        <UIProvider>
+                            <ChatGallery state="panel-from-meter" />
+                        </UIProvider>
+                    </GaiaClientProvider>
+                </QueryClientProvider>
+            </SafeAreaProvider>,
+        );
+        await fireEvent.press(await screen.findByTestId('context-meter'));
+        await fireEvent.press(await screen.findByTestId('context-change-size'));
+        await screen.findByTestId('panel-section-context');
+        await waitFor(() => expect(screen.queryByText(/Checking…|Measuring…/)).toBeNull(), { timeout: 10_000 });
     }, 20_000);
 });

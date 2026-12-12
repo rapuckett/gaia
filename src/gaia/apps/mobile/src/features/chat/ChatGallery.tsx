@@ -12,7 +12,7 @@ import { GaiaClientProvider } from '@/data';
 import { jumpToMessage } from './messages/jumpToMessage';
 import { IDLE_TURN, useChatStreamStore, writeTurn } from '@/state/chatStreams';
 import { failureOf, useComposerQueueStore } from '@/features/composer/composerQueue';
-import { ScreenBannerProvider, UIProvider, useAppearance } from '@/ui';
+import { ScreenBannerProvider, SheetScope, UIProvider, useAppearance } from '@/ui';
 
 import { ChatScreen } from './ChatScreen';
 import { SessionPanelGalleryData } from './session-panel/SessionPanelGallery';
@@ -312,6 +312,8 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>
                 <UIProvider>
+                  {/* In the app (the web gallery) the outer UIProvider hosts sheets under the app's client; keep this scene's sheets on its own. */}
+                  <SheetScope>
                     <ScreenBannerProvider banner={null}>
                       <KeyboardUpOverride.Provider value={state.endsWith('-keyboard') ? true : state === 'pinned-notices' || CARD_PERMISSIONS[state] ? false : null}>
                         <View style={state.endsWith('-keyboard') && Platform.OS === 'web' ? { height: KEYBOARD_VIEWPORT } : state === 'code-card-short' && Platform.OS === 'web' ? { height: SHORT_VIEWPORT } : state === 'code-card-tiny' && Platform.OS === 'web' ? { height: TINY_VIEWPORT } : state === 'code-card-ax' && Platform.OS === 'web' ? { height: AX_VIEWPORT } : { flex: 1 }}>
@@ -319,6 +321,7 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
                         </View>
                       </KeyboardUpOverride.Provider>
                     </ScreenBannerProvider>
+                  </SheetScope>
                 </UIProvider>
             </GaiaClientProvider>
         </QueryClientProvider>
