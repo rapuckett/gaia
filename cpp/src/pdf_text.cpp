@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "pdf_text.h"
+#include "text_util.h"
 
 #include <algorithm>
 #include <array>
@@ -1107,8 +1108,7 @@ struct Font {
 // Which standard font metrics fit @p baseFont: -2 for Courier, -1 for none.
 int standardFontFor(std::string base) {
     if (const size_t plus = base.find('+'); plus == 6) base = base.substr(7);
-    std::string lower;
-    for (char c : base) lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    const std::string lower = lowerAscii(base);
     const bool bold = lower.find("bold") != std::string::npos || lower.find("black") != std::string::npos;
     const bool italic = lower.find("italic") != std::string::npos || lower.find("oblique") != std::string::npos;
     if (lower.find("courier") != std::string::npos || lower.find("mono") != std::string::npos) return -2;
