@@ -196,6 +196,10 @@ const imageModel = (id: string, extra: Partial<ImageModel> = {}): ImageModel => 
     id, recipe: null, downloaded: true, downloads_on_first_use: false, size_gb: null, default_size: '1280x720', default_steps: 9,
     sizes: ['512x512', '1024x1024', '1280x720', '720x1280'], ...extra,
 });
+const sdxlIdle = (download_progress?: ImageModel['download_progress']): ImageSettings => ({
+    ...IMAGES, model: 'SDXL-Turbo',
+    models: [imageModel('Z-Image-Turbo'), imageModel('SDXL-Turbo', { downloaded: false, size_gb: 6.46, ...(download_progress ? { download_progress } : {}) })],
+});
 const IMAGES: ImageSettings = {
     model: 'Z-Image-Turbo', size: null, steps: null, max_steps: 50, models: [imageModel('Z-Image-Turbo')],
     model_available: true, chat_model: CHAT_MODEL, chat_model_creates_images: true,
@@ -774,6 +778,11 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
         section: 'images', gpuMemory: GPU,
         data: { imageSettings: { ...IMAGES, model: 'Flux-Schnell-GGUF', model_available: false, models: [imageModel('Z-Image-Turbo'), imageModel('SDXL-Turbo', { downloaded: false, downloads_on_first_use: true, size_gb: 6.9 })] }, providerModels: CHAT_NAMES },
     },
+    // SET-IMAGE-02: the chosen image model isn't downloaded; it downloads (40%); the download failed; the PC refuses this phone's download (`#tap=images-download`).
+    'images-not-downloaded': { section: 'images', gpuMemory: GPU, data: { imageSettings: sdxlIdle(), providerModels: CHAT_NAMES } },
+    'images-downloading': { section: 'images', gpuMemory: GPU, data: { imageSettings: sdxlIdle({ model_name: 'SDXL-Turbo', state: 'downloading', percent: 40 }), providerModels: CHAT_NAMES } },
+    'images-download-failed': { section: 'images', gpuMemory: GPU, data: { imageSettings: sdxlIdle({ model_name: 'SDXL-Turbo', state: 'error', message: 'Not enough free disk space.' }), providerModels: CHAT_NAMES } },
+    'images-download-refused': { section: 'images', gpuMemory: GPU, data: { imageSettings: sdxlIdle(), providerModels: CHAT_NAMES, modelDownloadError: new GaiaApiError(403, PC_ONLY_REFUSAL) } },
     'images-unreachable': { section: 'images', gpuMemory: GPU, override: { getImageSettings: () => Promise.reject(new GaiaApiError(503, 'Lemonade is not running at http://localhost:13305')) } },
     // SET-VOICE-03: Preview; `#tap=read-aloud-preview` starts a preview that never finishes, so the button reads Stop reading beside a spinner (no audio plays).
     'voice-preview': { section: 'voice', gpuMemory: GPU, data: voiceData(), override: { speak: never } },

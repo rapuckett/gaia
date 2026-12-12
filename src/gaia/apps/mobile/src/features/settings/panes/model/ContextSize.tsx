@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { isServerDown } from '@webui/utils/serverDown';
 
@@ -9,6 +9,7 @@ import { useContextChoice, useSetContextChoice } from '@/data';
 import { useT } from '@/i18n/useT';
 import { Disclosure, Notice, Row, Select, Spinner, Stack, Text } from '@/ui';
 
+import { RELOAD_POLL_MS, RELOAD_WAIT_MS } from '../../../chat/session-panel/ChatContextSize';
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { SettingsAnchor } from '../../targets';
 import { AUTOMATIC, contextOutcome, ctxLabel, errorText, isolate } from './modelText';
@@ -16,17 +17,38 @@ import { AUTOMATIC, contextOutcome, ctxLabel, errorText, isolate } from './model
 /** Context size for one local model: Automatic, or a size up to the most that fits this PC. */
 export function ContextSize({ model }: { model: string }) {
     const t = useT();
-    const choice = useContextChoice(model, true);
+    const [reloadTarget, setReloadTarget] = useState<number | null>(null);
+    const choice = useContextChoice(model, true, reloadTarget != null ? RELOAD_POLL_MS : undefined);
     const save = useSetContextChoice();
     const [notice, setNotice] = useState<string | null>(null);
     const [aboutOpen, setAboutOpen] = useState(false);
     const view = choice.data;
+    const reloading = reloadTarget != null && view?.loaded_ctx !== reloadTarget;
+
+    useEffect(() => {
+        if (!reloading) return undefined;
+        const name = view?.display_name ?? model;
+        const size = isolate(ctxLabel(reloadTarget));
+        const timer = setTimeout(() => {
+            setReloadTarget(null);
+            setNotice(t('settings.ctx.reloadUnconfirmed', { name, size }));
+        }, RELOAD_WAIT_MS);
+        return () => clearTimeout(timer);
+        // The wait runs from when the reload started, not from each re-read of the sizes.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [reloading]);
 
     const apply = (value: string) => {
         setNotice(null);
+        setReloadTarget(null);
         save.mutate(
             { model, ctxSize: value === AUTOMATIC ? null : Number(value) },
-            { onSuccess: (next) => setNotice(contextOutcome(next, t)) },
+            {
+                onSuccess: (next) => {
+                    setNotice(contextOutcome(next, t));
+                    if (next.reload?.started) setReloadTarget(next.chosen ?? next.automatic);
+                },
+            },
         );
     };
 
@@ -72,6 +94,7 @@ export function ContextSize({ model }: { model: string }) {
                     options={options}
                     onChange={apply}
                     disabled={save.isPending || view.options.length === 0}
+                    testID="ctx-size-select"
                 />
                 {view.note ? <Text role="caption" tone="muted">{view.note}</Text> : null}
                 {!view.note && view.max_fit ? (
@@ -94,7 +117,7 @@ export function ContextSize({ model }: { model: string }) {
                         <Text role="caption" tone="muted">{t('settings.ctx.applying')}</Text>
                     </Row>
                 ) : null}
-                {notice ? <Notice tone="success" message={notice} /> : null}
+                {notice ? <Notice tone="success" message={notice} testID="ctx-size-notice" /> : null}
                 {isPcRefusal(save.error) ? <PcOnlyNotice testID="ctx-size-pc-only" /> : save.error ? <Notice tone="danger" message={errorText(save.error, t)} /> : null}
             </Stack>
         </SettingsAnchor>

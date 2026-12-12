@@ -19,7 +19,25 @@ export function useImageSettings(skip = false) {
     return useQuery<ImageSettings>({
         queryKey: imageKeys.settings,
         enabled: client !== null && !skip,
+        refetchInterval: (query) => (query.state.data?.models.some((m) => isDownloading(m.download_progress?.state)) ? IMAGE_DOWNLOAD_POLL_MS : false),
         queryFn: ({ signal }) => requireClient(client).getImageSettings({ signal }),
+    });
+}
+
+/** How often Settings re-reads the image models while one downloads (the desktop's 2 s). */
+export const IMAGE_DOWNLOAD_POLL_MS = 2000;
+
+export function isDownloading(state: string | undefined): boolean {
+    return state === 'starting' || state === 'downloading';
+}
+
+/** Starts an image model's download on the PC, then re-reads the models for its progress. */
+export function useDownloadImageModel() {
+    const client = useGaiaClient();
+    const queryClient = useQueryClient();
+    return useMutation<unknown, Error, string>({
+        mutationFn: (model) => requireClient(client).downloadModel(model),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: imageKeys.settings }),
     });
 }
 

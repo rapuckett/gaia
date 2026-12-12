@@ -7,9 +7,11 @@ import { isolate } from '@webui/i18n/registry';
 import { stepChoices } from '@webui/utils/imageSettings.core';
 import { shortModelName } from '@webui/utils/modelList.core';
 
+import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
+import { useDeviceRefused } from '@/api/routeAccess';
 import type { ImageSettingsUpdate } from '@/api/client.types';
-import { useImageSettings, useIsFastAgent, useLocalModels, useUpdateImageSettings } from '@/data';
+import { isDownloading, useDownloadImageModel, useImageSettings, useIsFastAgent, useLocalModels, useUpdateImageSettings } from '@/data';
 import { useT } from '@/i18n/useT';
 import { Button, Card, Notice, Row, Select, Spinner, Stack, Text } from '@/ui';
 
@@ -17,6 +19,7 @@ import { FastAgentNotice } from './FastAgentNotice';
 import { openSettings } from '../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { failureLine } from './model/agentText';
+import { errorText } from './model/modelText';
 import { SettingsAnchor } from '../targets';
 import { VisionSetting } from './VisionSetting';
 
@@ -27,6 +30,8 @@ export default function Images() {
     const settings = useImageSettings(fast);
     const update = useUpdateImageSettings();
     const localModels = useLocalModels(true);
+    const download = useDownloadImageModel();
+    const downloadRefused = useDeviceRefused('POST', ENDPOINTS.systemDownloadModel);
     const saving = update.isPending;
     const data = settings.data;
 
@@ -74,6 +79,10 @@ export default function Images() {
     }
 
     const current = data.models.find((m) => m.id === data.model);
+    const progress = current?.download_progress;
+    const downloading = isDownloading(progress?.state);
+    const failed = progress?.state === 'error' ? progress.message || t('images.settings.downloadFailedUnknown') : null;
+    const downloadReason = download.error && !isPcRefusal(download.error) ? errorText(download.error, t) : null;
     const modelOptions = data.models.map((m) => ({
         value: m.id,
         label: m.downloads_on_first_use
@@ -124,6 +133,42 @@ export default function Images() {
                             />
                         </Card>
                     </SettingsAnchor>
+                    {current && !current.downloaded ? (
+                        <Card>
+                            <Stack gap="sm">
+                                <Text role="body" testID="images-download-status">
+                                    {downloading
+                                        ? t('images.settings.downloading', { model: nameOf(current.id), percent: isolate(`${Math.round(progress?.percent ?? 0)}%`, 'ltr') })
+                                        : t('images.settings.notDownloaded', { model: nameOf(current.id), size: isolate(`${current.size_gb ?? '?'} GB`, 'ltr') })}
+                                </Text>
+                                {downloading ? null : (
+                                    <Text role="caption" tone="muted">
+                                        {t('images.settings.downloadHint')}
+                                    </Text>
+                                )}
+                                {downloadRefused || isPcRefusal(download.error) ? (
+                                    <PcOnlyNotice testID="images-download-pc-only" />
+                                ) : (
+                                    <Button
+                                        variant="primary"
+                                        wrap
+                                        label={downloading ? t('images.settings.downloadingShort') : failed ? t('images.settings.retryDownload') : t('images.settings.download')}
+                                        busy={downloading || download.isPending}
+                                        disabled={downloading || download.isPending}
+                                        onPress={() => download.mutate(current.id)}
+                                        testID="images-download"
+                                    />
+                                )}
+                                {failed || downloadReason ? (
+                                    <Notice
+                                        tone="danger"
+                                        message={t('images.settings.downloadFailed', { reason: downloadReason ?? failed ?? '' })}
+                                        testID="images-download-failed"
+                                    />
+                                ) : null}
+                            </Stack>
+                        </Card>
+                    ) : null}
                     {current ? (
                         <>
                             <SettingsAnchor name="size">
