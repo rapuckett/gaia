@@ -21,6 +21,7 @@ import { SetupFooterBar, SetupFooterProvider } from './SetupFooter';
 import { SetupRail } from './SetupRail';
 import { SETUP_KEYBOARD_CLEARANCE, SetupScrollContext } from './setupScroll';
 import { SETUP_STEPS } from './steps';
+import type { PlanScreenName } from './steps/planScreens';
 
 /** What a step's body is given: where setup is, and the way to move it. */
 export interface SetupStepContext {
@@ -36,6 +37,9 @@ export interface SetupStepContext {
     startedRun(): void;
     /** Setup is done. */
     finish(): void;
+    /** The plan screen (Customize, the cloud key) the user last left Your setup on; coming back reopens it. */
+    planLeftOn?: PlanScreenName | null;
+    leavePlanOn?(screen: PlanScreenName | null): void;
 }
 
 export interface SetupScreenProps {
@@ -62,6 +66,7 @@ export function SetupScreen({ onReady, onClose, renderStep, initialViewing }: Se
     const again = onClose != null;
 
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+    const [planLeftOn, leavePlanOn] = useState<PlanScreenName | null>(null);
     const [phase, setPhase] = useState<Phase>('check');
     const [viewing, setViewing] = useState<SetupStage | null>(initialViewing ?? null);
     const [visited, setVisited] = useState<ReadonlySet<SetupStage>>(() => new Set<SetupStage>(['check']));
@@ -128,7 +133,7 @@ export function SetupScreen({ onReady, onClose, renderStep, initialViewing }: Se
 
     const locked = viewing != null && running && (shown === 'check' || shown === 'plan');
     const at = SETUP_STAGES.indexOf(shown);
-    const ctx: SetupStepContext = { stage: shown, run, plan: plan.data, locked, again, goTo, startedRun, finish: onReady };
+    const ctx: SetupStepContext = { stage: shown, run, plan: plan.data, locked, again, goTo, startedRun, finish: onReady, planLeftOn, leavePlanOn };
     const Step = SETUP_STEPS[shown];
 
     return (
