@@ -73,3 +73,25 @@ describe('a context reading with no figure', () => {
         expect(await screen.findByText('The agent crashed.')).toBeTruthy();
     });
 });
+
+describe('the context sizes', () => {
+    it('read as one phrase each, so they flow and wrap as a sentence', async () => {
+        useSessionPanelStore.getState().setSection('context', true);
+        const client = createFakeClient({ contextUsage: { available: true, ...SessionPanelGalleryData.usage } });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={client}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <ContextSection sessionId="s1" live={false} />
+                        </ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        const iso = '[\\u2066-\\u2069]?';
+        expect(await screen.findByText(new RegExp(`^${iso}27K${iso} of ${iso}66K${iso} tokens$`))).toBeTruthy();
+        expect(screen.getByText(new RegExp(`^GAIA uses ${iso}66K${iso} of the model's ${iso}131K${iso}$`))).toBeTruthy();
+    });
+});
