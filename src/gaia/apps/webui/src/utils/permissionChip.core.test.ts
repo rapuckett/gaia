@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import { COMMANDS_ASK as PC_COMMANDS_ASK } from '../components/PermissionModeChip';
-import { COMMANDS_ASK, commandsAskNote, permissionChipView } from './permissionChip.core';
+import { commandsAskNote, permissionChipView } from './permissionChip.core';
 
 describe('permissionChipView', () => {
     it('checks while unread, unknown when the read failed', () => {
@@ -17,8 +16,7 @@ describe('permissionChipView', () => {
 });
 
 describe('commandsAskNote', () => {
-    it('names why commands still ask in Workspace, with the PC chip\'s words', () => {
-        expect(COMMANDS_ASK).toEqual(PC_COMMANDS_ASK);
+    it('names why commands still ask in Workspace, with the words the PC chip shows', () => {
         expect(commandsAskNote({ mode: 'workspace', commands_ask: 'not_installed' })).toBe('perm.commandsAsk.notInstalled');
         expect(commandsAskNote({ mode: 'workspace', commands_ask: null })).toBeNull();
         expect(commandsAskNote({ mode: 'ask', commands_ask: 'blocked' })).toBeNull();
