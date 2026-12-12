@@ -596,3 +596,19 @@ export const SessionPanelGalleryData = {
     },
     documents: { documents: [SP34_DOC('permit-2026.pdf', 42), SP34_DOC('volunteer-schedule.xlsx', 18)], total: 2, total_chunks: 60, total_size_bytes: 2400 } as DocumentListResponse,
 };
+
+/** The panel-from-meter scene's own numbers: every part, the footnote and the history hint agree with the meter's used total. */
+const METER_PARTS = { documents: 9860, history: 22000 };
+const METER_USED = USAGE.system + USAGE.tools + METER_PARTS.documents + METER_PARTS.history + USAGE.query;
+const METER_USAGE: ContextUsage = {
+    ...USAGE,
+    ...METER_PARTS,
+    used: METER_USED,
+    history_used: METER_PARTS.history,
+    categories: USAGE.categories?.map((c) => (c.key in METER_PARTS ? { ...c, tokens: METER_PARTS[c.key as keyof typeof METER_PARTS] } : c)),
+};
+export const MeterSceneData = {
+    usage: METER_USAGE,
+    contextFit: { ...ctxFit(true), history_tokens: METER_PARTS.history + USAGE.query },
+    performance: { ...PERFORMANCE, turns: PERFORMANCE.turns.map((t) => ({ ...t, last_prompt_tokens: METER_USED })) },
+};

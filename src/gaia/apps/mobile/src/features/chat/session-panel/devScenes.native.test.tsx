@@ -69,9 +69,11 @@ const mount = (state: SessionPanelGalleryState) =>
     it('ctxSizeWarn offers Summarize; ctxSizeWarnNoSummaries offers turn on and switch anyway', async () => {
         await mount('ctxSizeWarn');
         await screen.findByTestId('ctx-size-summarize');
+        expect(screen.getByTestId('ctx-size-warning')).toBeTruthy();
         await screen.unmount();
         await mount('ctxSizeWarnNoSummaries');
         await screen.findByTestId('ctx-size-turn-on');
+        expect(screen.getByTestId('ctx-size-warning')).toBeTruthy();
         expect(screen.getByTestId('ctx-size-switch-anyway')).toBeTruthy();
     });
 

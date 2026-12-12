@@ -13,7 +13,7 @@ import { tEn } from '@webui/i18n/translator';
 
 import { ContextSection } from './ContextSection';
 import { useSessionPanelStore } from './panelStore';
-import { SessionPanelGalleryData } from './SessionPanelGallery';
+import { MeterSceneData, SessionPanelGalleryData } from './SessionPanelGallery';
 
 describe('the under-the-hood numbers', () => {
     it('show the last turn, then the whole chat, and a tap reveals the exact value', async () => {
@@ -93,5 +93,25 @@ describe('the context sizes', () => {
         const iso = '[\\u2066-\\u2069]?';
         expect(await screen.findByText(new RegExp(`^${iso}27K${iso} of ${iso}66K${iso} tokens$`))).toBeTruthy();
         expect(screen.getByText(new RegExp(`^GAIA uses ${iso}66K${iso} of the model's ${iso}131K${iso}$`))).toBeTruthy();
+    });
+});
+
+describe("the panel-from-meter scene's fixture", () => {
+    it('has parts that sum to its used total, the same last request, and Free as the window less used', () => {
+        const { usage, performance, contextFit: fit } = MeterSceneData;
+        expect(usage.system + usage.tools + usage.documents + usage.history + usage.query).toBe(usage.used);
+        expect(usage.categories!.reduce((n, c) => n + c.tokens, 0)).toBe(usage.used);
+        expect(performance.turns[0]!.last_prompt_tokens).toBe(usage.used);
+        expect(Math.round((usage.used / usage.window) * 100)).toBe(72);
+        expect(usage.window - usage.used).toBe(18356);
+        const chatHistory = fit.local ? fit.history_tokens : -1;
+        expect(chatHistory).toBe(usage.history + usage.query);
+        expect(chatHistory).toBeLessThan(usage.used);
+    });
+
+    it('leaves the shared context fit as the other scenes use it', () => {
+        const fit = SessionPanelGalleryData.contextFit;
+        expect(fit.local ? fit.history_tokens : -1).toBe(56000);
+        expect(SessionPanelGalleryData.usage.used).toBe(26820);
     });
 });

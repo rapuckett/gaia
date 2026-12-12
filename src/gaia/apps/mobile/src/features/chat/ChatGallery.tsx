@@ -15,7 +15,7 @@ import { failureOf, useComposerQueueStore } from '@/features/composer/composerQu
 import { ScreenBannerProvider, SheetScope, UIProvider, useAppearance } from '@/ui';
 
 import { ChatScreen } from './ChatScreen';
-import { SessionPanelGalleryData } from './session-panel/SessionPanelGallery';
+import { MeterSceneData, SessionPanelGalleryData } from './session-panel/SessionPanelGallery';
 import { useResourceChoices } from './header/resourceChoices';
 import { RESOURCE_SCENES, sceneChoices } from './header/resourceScenes';
 import { KeyboardUpOverride } from './header/useKeyboardUp';
@@ -227,10 +227,10 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
             // Over half full, so the meter shows.
             ...(state === 'panel-from-meter'
                 ? {
-                      contextUsage: { available: true as const, ...SessionPanelGalleryData.usage, used: 47180 },
+                      contextUsage: { available: true as const, ...MeterSceneData.usage },
                       contexts: SessionPanelGalleryData.contexts,
-                      contextFit: SessionPanelGalleryData.contextFit,
-                      chatPerformance: SessionPanelGalleryData.performance,
+                      contextFit: MeterSceneData.contextFit,
+                      chatPerformance: MeterSceneData.performance,
                       environments: { dev: SessionPanelGalleryData.environment },
                       capabilities: { dev: SessionPanelGalleryData.capabilities },
                       documents: SessionPanelGalleryData.documents,
