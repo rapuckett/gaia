@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { enMessages } from '@webui/i18n/locales/en';
 import { act } from 'react';
 import { Platform, type AccessibilityActionEvent } from 'react-native';
 import { KeyboardEvents } from 'react-native-keyboard-controller';
@@ -504,8 +505,8 @@ describe('PermissionPrompt says why Auto asked', () => {
     it('shows the fixed reason in the UI language, with the check failure inside it', async () => {
         const { shown } = await mount(prompt({ autoReasonCode: 'check_failed', autoReasonDetail: 'model busy' }));
         expect(shown()).toContain('perm-auto-reason');
-        expect(shown()).toContain('Auto mode stopped to ask:');
-        expect(shown()).toContain("Auto mode couldn't check this action (model busy).");
+        expect(shown()).toContain(enMessages['prompt.autoReason']);
+        expect(shown()).toContain(enMessages['prompt.autoWhy.checkFailed'].replace('{detail}', 'model busy'));
     });
 
     it("shows the model's own reason as written when there is no code", async () => {
