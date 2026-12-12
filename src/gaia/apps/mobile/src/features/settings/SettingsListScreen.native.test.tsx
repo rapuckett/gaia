@@ -199,3 +199,38 @@ async function show(initialSection: SectionId = first) {
         expect(row(last)).toBeSelected();
     });
 });
+
+(Platform.OS === 'web' ? describe.skip : describe)('SET-NAV-07 searching the section list', () => {
+    beforeEach(() => {
+        mockFocused = true;
+        mockPush.mockClear();
+    });
+
+    it('an empty field shows the normal section list', async () => {
+        await show();
+        expect(screen.getByTestId('settings-search')).toBeTruthy();
+        expect(row(first)).toBeTruthy();
+        expect(screen.queryByTestId('settings-search-none')).toBeNull();
+    });
+
+    it('typing replaces the list with results; picking one opens its section on the anchor', async () => {
+        await show();
+        await fireEvent.changeText(screen.getByTestId('settings-search'), 'langauge');
+        expect(screen.queryByTestId(`settings-section-${first}`)).toBeNull();
+        await fireEvent.press(await screen.findByTestId('settings-hit-settings.language'));
+        expect(mockPush).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'general', target: 'ui-language' } });
+    });
+
+    it('Return picks the first result, and a model setting carries its provider tab', async () => {
+        await show();
+        await fireEvent.changeText(screen.getByTestId('settings-search'), 'vram');
+        await fireEvent(screen.getByTestId('settings-search'), 'submitEditing');
+        expect(mockPush).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'model', target: 'gpu-memory', provider: 'local' } });
+    });
+
+    it('a query that matches nothing says so', async () => {
+        await show();
+        await fireEvent.changeText(screen.getByTestId('settings-search'), 'zzzzqq');
+        expect(await screen.findByTestId('settings-search-none')).toBeTruthy();
+    });
+});
