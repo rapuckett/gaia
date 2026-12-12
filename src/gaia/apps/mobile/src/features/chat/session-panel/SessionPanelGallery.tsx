@@ -67,6 +67,7 @@ export type SessionPanelGalleryState =
     | 'sp34Plain'
     | 'sp34Session';
 
+const CONTEXT_SIZE_STATES: readonly SessionPanelGalleryState[] = ['ctxSizePicker', 'ctxSizeWarn', 'ctxSizeWarnNoSummaries', 'ctxSizeReloading'];
 const CONTEXT_STATES: readonly SessionPanelGalleryState[] = ['ctxMeasuring', 'ctxNormal', 'ctxEstimated', 'ctxFilling', 'ctxChat', 'ctxNoTurn', 'ctxAgentOld', 'ctxSizePicker', 'ctxSizeWarn', 'ctxSizeWarnNoSummaries', 'ctxSizeReloading'];
 
 const ENV_STATES: readonly SessionPanelGalleryState[] = ['envFolders', 'envRemove', 'envOffline', 'envFullWaiting', 'envFull', 'envEmpty', 'envWorkspace', 'envWorkspaceSandboxed', 'envPick', 'envPickRefused'];
@@ -91,10 +92,10 @@ const CHANGE = (path: string, change: 'edited' | 'created' | 'deleted', addition
 
 const CHANGES: SessionChanges = {
     files: [
-        CHANGE('/Users/avery/Documents/Quarterly reports/q3-summary.md', 'edited', 12, 4, 2),
-        CHANGE('/Users/avery/Documents/Quarterly reports/forecast.csv', 'created', 40, 0),
-        CHANGE('/Users/avery/Documents/Quarterly reports/old-draft.txt', 'deleted', 0, 18),
-        CHANGE('/Users/avery/Documents/Quarterly reports/chart.png', 'created', null, null),
+        CHANGE('/Users/Shared/GAIA demo/Documents/Quarterly reports/q3-summary.md', 'edited', 12, 4, 2),
+        CHANGE('/Users/Shared/GAIA demo/Documents/Quarterly reports/forecast.csv', 'created', 40, 0),
+        CHANGE('/Users/Shared/GAIA demo/Documents/Quarterly reports/old-draft.txt', 'deleted', 0, 18),
+        CHANGE('/Users/Shared/GAIA demo/Documents/Quarterly reports/chart.png', 'created', null, null),
     ],
     totals: { files: 4, additions: 52, deletions: 22, uncounted: 1 },
     turns: 3,
@@ -110,7 +111,7 @@ const GIT: SessionGit = {
     available: true,
     repos: [
         {
-            root: '/Users/avery/Documents/Quarterly reports',
+            root: '/Users/Shared/GAIA demo/Documents/Quarterly reports',
             branch: 'main',
             remote: 'origin',
             default_branch: 'main',
@@ -142,12 +143,12 @@ const SUMMARY: TurnSummary = {
         { kind: 'search_result', title: null, url: 'https://www.nps.gov/mora/planyourvisit/conditions.htm' },
     ],
     documents: [
-        { name: 'trail-guide.pdf', path: '/Users/avery/Documents/trail-guide.pdf', pages: [5, 6, 8], passages: 6 },
-        { name: 'notes.md', path: '/Users/avery/Documents/notes.md', passages: 1 },
+        { name: 'trail-guide.pdf', path: '/Users/Shared/GAIA demo/Documents/trail-guide.pdf', pages: [5, 6, 8], passages: 6 },
+        { name: 'notes.md', path: '/Users/Shared/GAIA demo/Documents/notes.md', passages: 1 },
     ],
     files: [
-        { name: 'packing-list.md', path: '/Users/avery/Documents/packing-list.md', mtime: 100, openable: true },
-        { name: 'old-plan.md', path: '/Users/avery/Documents/old-plan.md', mtime: 100, openable: true },
+        { name: 'packing-list.md', path: '/Users/Shared/GAIA demo/Documents/packing-list.md', mtime: 100, openable: true },
+        { name: 'old-plan.md', path: '/Users/Shared/GAIA demo/Documents/old-plan.md', mtime: 100, openable: true },
     ],
     sites: ['weather.gov', 'nps.gov'],
     live_data: { attempted: 2, failed: 0 },
@@ -164,7 +165,7 @@ const OUTPUT = (id: string, kind: OutputItem['kind'], name: string, minutesAgo: 
     id,
     kind,
     name,
-    path: kind === 'file' || kind === 'export' || kind === 'image' ? `/Users/avery/Documents/${name}` : null,
+    path: kind === 'file' || kind === 'export' || kind === 'image' ? `/Users/Shared/GAIA demo/Documents/${name}` : null,
     detail: null,
     message_id: 2,
     created_at: utc(minutesAgo),
@@ -194,13 +195,13 @@ const FILE = (path: string) => ({ path, name: path.split('/').pop(), kind: 'file
 const ENVIRONMENT: SessionEnvironment = {
     session_id: 'dev',
     folders: [
-        FOLDER('/Users/avery/Documents/Quarterly reports', 'added'),
-        FOLDER('/Users/avery/.gaia/documents', 'gaia_documents', false),
-        FOLDER('/Users/avery/.gaia/scratch/dev', 'scratch', false),
-        FILE('/Users/avery/.gaia/documents/budget-2026.xlsx'),
-        FILE('/Users/avery/.gaia/documents/board-notes.pdf'),
-        FILE('/Users/avery/.gaia/documents/vendor-contract.pdf'),
-        FILE('/Users/avery/.gaia/documents/roadmap.md'),
+        FOLDER('/Users/Shared/GAIA demo/Documents/Quarterly reports', 'added'),
+        FOLDER('/Users/Shared/GAIA demo/.gaia/documents', 'gaia_documents', false),
+        FOLDER('/Users/Shared/GAIA demo/.gaia/scratch/dev', 'scratch', false),
+        FILE('/Users/Shared/GAIA demo/.gaia/documents/budget-2026.xlsx'),
+        FILE('/Users/Shared/GAIA demo/.gaia/documents/board-notes.pdf'),
+        FILE('/Users/Shared/GAIA demo/.gaia/documents/vendor-contract.pdf'),
+        FILE('/Users/Shared/GAIA demo/.gaia/documents/roadmap.md'),
     ],
     removed: [],
     internet: true,
@@ -211,13 +212,13 @@ const ENVIRONMENT: SessionEnvironment = {
 const entry = (name: string, dir: string) => ({ name, path: `${dir}/${name}`, type: 'folder' as const, size: 0, extension: null, modified: '2026-11-10T09:00:00Z' });
 const QUICK_LINKS = [
     { name: 'Home', path: '/Users/avery', icon: 'home' },
-    { name: 'Documents', path: '/Users/avery/Documents', icon: 'documents' },
+    { name: 'Documents', path: '/Users/Shared/GAIA demo/Documents', icon: 'documents' },
 ];
 const BROWSE_FOLDERS: Record<string, BrowseResponse> = {
     '': {
-        current_path: '/Users/avery/Documents',
+        current_path: '/Users/Shared/GAIA demo/Documents',
         parent_path: '/Users/avery',
-        entries: [entry('Quarterly reports', '/Users/avery/Documents'), entry('Tax 2025', '/Users/avery/Documents'), entry('.cache', '/Users/avery/Documents')],
+        entries: [entry('Quarterly reports', '/Users/Shared/GAIA demo/Documents'), entry('Tax 2025', '/Users/Shared/GAIA demo/Documents'), entry('.cache', '/Users/Shared/GAIA demo/Documents')],
         quick_links: QUICK_LINKS,
     },
     '/Users/avery': {
@@ -416,7 +417,7 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
             sp34
               ? rich ? SP34_ENV : { ...ENVIRONMENT, folders: ENVIRONMENT.folders.slice(0, 1) }
               : state === 'envOffline'
-                ? { ...ENVIRONMENT, folders: ENVIRONMENT.folders.slice(0, 2), internet: false, removed: ['/Users/avery/Downloads/old-drafts'] }
+                ? { ...ENVIRONMENT, folders: ENVIRONMENT.folders.slice(0, 2), internet: false, removed: ['/Users/Shared/GAIA demo/Downloads/old-drafts'] }
                 : state === 'envEmpty'
                   ? { ...ENVIRONMENT, folders: [], internet: false }
                   : state === 'envFull'
@@ -438,7 +439,7 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
             documents: rich ? { documents: [SP34_DOC('permit-2026.pdf', 42), SP34_DOC('volunteer-schedule.xlsx', 18)], total: 2, total_chunks: 60, total_size_bytes: 2400 } : undefined,
             status: sp34 ? SP34_STATUS : undefined,
             outputs: state === 'outItems' ? { dev: { session_id: 'dev', items: OUTPUTS } } : undefined,
-            fileStatus: answerState ? { '/Users/avery/Documents/packing-list.md': { path: '/Users/avery/Documents/packing-list.md', exists: true, mtime: 200 }, '/Users/avery/Documents/old-plan.md': { path: '/Users/avery/Documents/old-plan.md', exists: false } } : undefined,
+            fileStatus: answerState ? { '/Users/Shared/GAIA demo/Documents/packing-list.md': { path: '/Users/Shared/GAIA demo/Documents/packing-list.md', exists: true, mtime: 200 }, '/Users/Shared/GAIA demo/Documents/old-plan.md': { path: '/Users/Shared/GAIA demo/Documents/old-plan.md', exists: false } } : undefined,
             sessions: seeded || ctx ? [sp34 ? SP34_SESSION : SESSION] : undefined,
             sessionChanges: chg && state !== 'chgError' ? { dev: { ...CHANGES, pending: state === 'chgPending' } } : undefined,
             sessionGit: state === 'chgGitPr' ? { dev: GIT_PR } : state === 'chgGitUnchecked' ? { dev: GIT_UNCHECKED } : state === 'chgGit' || state === 'chgConfirm' || state === 'envFolders' ? { dev: GIT } : undefined,
@@ -544,6 +545,7 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
                   : null,
         );
         store.setSection('context', ctx);
+        if (CONTEXT_SIZE_STATES.includes(state)) store.reveal('context');
         store.setContextSeed(state === 'ctxSizeWarn' || state === 'ctxSizeWarnNoSummaries' ? { phase: 'warn', size: 65536 } : state === 'ctxSizeReloading' ? { phase: 'reloading', size: 32768 } : null);
         store.setEnvPicking(state === 'envPick' || state === 'envPickRefused');
         store.setEnvConfirm(state === 'envRemove' ? { kind: 'remove', path: ENVIRONMENT.folders[0]!.path } : state === 'envFull' ? { kind: 'full' } : null);

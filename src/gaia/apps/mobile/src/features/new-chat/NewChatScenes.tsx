@@ -49,7 +49,7 @@ const READY = {
 // The chip reads Local only when the PC reports a model in use; without one it says Mode, as the desktop does.
 const LOCAL_MODEL: ActiveModel = { provider: 'local', model: 'Gemma-4-E4B-it-GGUF', display_name: 'Gemma 4 E4B', label: null, remote: false, is_default: true, downloaded: true };
 
-const START: StartScreen = { cards: [], working_folder: { path: '/Users/avery/Documents', name: 'Documents', gaia_folder: false, choosable: false } };
+const START: StartScreen = { cards: [], working_folder: { path: '/Users/Shared/GAIA demo/Documents', name: 'Documents', gaia_folder: false, choosable: false } };
 
 const PICKED = '/Users/Shared/Projects/site-redesign';
 const CREDENTIALS = '/Users/Shared/.password-store/work';
@@ -80,7 +80,7 @@ const PROJECTS = {
 };
 
 const DOC = (n: number, name: string) => ({
-    id: `d${n}`, filename: name, filepath: `/Users/avery/Documents/${name}`, file_size: 20_000, chunk_count: 5,
+    id: `d${n}`, filename: name, filepath: `/Users/Shared/GAIA demo/Documents/${name}`, file_size: 20_000, chunk_count: 5,
     indexed_at: '2026-11-16T09:00:00Z', indexing_status: 'complete',
 });
 const DOCUMENTS = [DOC(1, 'board-notes.pdf'), DOC(2, 'q3-summary.md'), DOC(3, 'forecast.csv')];

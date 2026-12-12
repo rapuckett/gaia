@@ -264,7 +264,7 @@ const RUN_NATIVE_FAILED: SetupRunStatus = {
         test('agent', 'failed', { subject: GEMMA_ID, kind: 'agent', agent: 'gaiacpp', agent_error: NATIVE_SAID, error: NATIVE_SAID, seconds: 4 }),
     ],
 };
-const NATIVE_MISSING = 'gaiacpp is chosen as the agent but it is not installed on this PC (looked in: /Users/you/.gaia/bin/gaiacpp).';
+const NATIVE_MISSING = 'gaiacpp is chosen as the agent but it is not installed on this PC (looked in: /Users/Shared/GAIA demo/.gaia/bin/gaiacpp).';
 const RUN_NATIVE_MISSING: SetupRunStatus = {
     ...RUN_NATIVE_FAILED, error: NATIVE_MISSING,
     tests: RUN_NATIVE_FAILED.tests!.map((r) => (r.job === 'agent' ? { ...r, error: NATIVE_MISSING, agent_error: NATIVE_MISSING, agent_problem: { code: 'gaiacpp_missing' as const, detail: NATIVE_MISSING } } : r)),

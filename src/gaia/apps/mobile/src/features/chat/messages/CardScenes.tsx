@@ -25,19 +25,19 @@ export type CardScene = (typeof CARD_SCENES)[number];
 const AUDIO = {
     src: '/api/media/audio/piano-theme.wav',
     caption: 'A calm piano theme for the intro.',
-    path: '/Users/avery/.gaia/media/audio/piano-theme.wav',
+    path: '/Users/Shared/GAIA demo/.gaia/media/audio/piano-theme.wav',
     duration_seconds: 83,
 };
 
-const MUSIC = { ...AUDIO, saved_to: '/Users/avery/Music/GAIA/piano-theme.wav' };
+const MUSIC = { ...AUDIO, saved_to: '/Users/Shared/GAIA demo/Music/GAIA/piano-theme.wav' };
 
 const DICTATION = {
     src: '/api/media/audio/quarterly-report.wav',
     caption: 'Quarterly report, read aloud.',
-    path: '/Users/avery/.gaia/media/audio/quarterly-report.wav',
+    path: '/Users/Shared/GAIA demo/.gaia/media/audio/quarterly-report.wav',
     duration_seconds: 412,
-    saved_to: '/Users/avery/Documents/quarterly-report.wav',
-    script_path: '/Users/avery/Documents/quarterly-report.listen.txt',
+    saved_to: '/Users/Shared/GAIA demo/Documents/quarterly-report.wav',
+    script_path: '/Users/Shared/GAIA demo/Documents/quarterly-report.listen.txt',
 };
 
 const DICTATE_STEP = stepsFromEvents(

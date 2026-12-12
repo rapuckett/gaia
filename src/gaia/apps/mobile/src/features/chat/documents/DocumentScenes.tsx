@@ -27,9 +27,9 @@ export const DOC_SCENES = ['cards', 'ready', 'ready-text', 'long-name', 'empty',
 export type DocScene = (typeof DOC_SCENES)[number];
 
 const CHAT = 'chat-1';
-const PLAN = '/Users/me/Documents/Trips/trip-plan-lisbon-2027.md';
-const LONG = '/Users/me/Documents/Trips/a-very-long-file-name-for-the-offsite-budget-review-draft-three.md';
-const NOTES = '/Users/me/Documents/Trips/packing.txt';
+const PLAN = '/Users/Shared/GAIA demo/Documents/Trips/trip-plan-lisbon-2027.md';
+const LONG = '/Users/Shared/GAIA demo/Documents/Trips/a-very-long-file-name-for-the-offsite-budget-review-draft-three.md';
+const NOTES = '/Users/Shared/GAIA demo/Documents/Trips/packing.txt';
 
 const PLAN_TEXT = [
     '# Lisbon trip plan',
@@ -127,7 +127,7 @@ function Cards() {
                 <Text role="caption" tone="muted">Declined</Text>
                 <LiveDocumentCards sessionId={CHAT} events={[START, draftEvent(PART), DECLINED]} live={live} />
                 <Text role="caption" tone="muted">Finished answer</Text>
-                <SavedDocumentCards sessionId={CHAT} files={[NOTES, '/Users/me/Documents/Trips/a-very-long-file-name-for-the-offsite-budget-review-draft-three.md', '/Users/me/Desktop/photo.png']} />
+                <SavedDocumentCards sessionId={CHAT} files={[NOTES, '/Users/Shared/GAIA demo/Documents/Trips/a-very-long-file-name-for-the-offsite-budget-review-draft-three.md', '/Users/Shared/GAIA demo/Desktop/photo.png']} />
             </Stack>
         </Screen>
     );
