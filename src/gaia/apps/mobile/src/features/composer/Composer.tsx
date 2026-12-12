@@ -15,10 +15,10 @@ import { useDictation } from '@/features/voice/useDictation';
 import type { MicPermission } from '@/features/voice/micPermission';
 import { useMicAccess } from '@/features/voice/useMicAccess';
 import { useActiveConnection } from '@/features/pairing/routes';
-import { plainFailure, useLocaleCode, useT } from '@/i18n/useT';
+import { describeError, plainFailure, useLocaleCode, useT } from '@/i18n/useT';
 import { notifyNetworkFailure } from '@/platform/pinnedFetch';
 import { setAppActivity } from '@/state/appActivity';
-import { IconButton, Notice, Row, ScrollFade, Stack, TextField, useTheme } from '@/ui';
+import { Button, IconButton, Notice, Row, ScrollFade, Stack, TextField, useTheme } from '@/ui';
 import { ArrowUp, AudioLines, Square } from '@/ui/icons';
 import { INPUT_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import { GaiaVoice, voiceAvailable, type GaiaVoiceNative } from '../../../modules/gaia-transport/voice';
@@ -29,6 +29,7 @@ import { AttachmentChips } from './AttachmentChips';
 import { ChipFitContext } from './ChipFitContext';
 import { CHIP_GAP, collapsedChips, type RoomId } from './chipRoom';
 import { pickedFromPaste } from './pickFiles';
+import { detectLargePaste, pastedTextFile, withoutPaste, type LargePaste } from './pasteOffer';
 import { SkillMenu } from './SkillMenu';
 import { useKeyboardRefocus } from './useKeyboardRefocus';
 import type { Attachments } from './useAttachments';
@@ -78,6 +79,8 @@ export interface ComposerProps {
 export interface ComposerControl {
     /** Starts dictation, or stops it while listening, exactly as tapping the mic button does. */
     toggleDictation(): void;
+    /** Adds text at the end of the box as one change, exactly as a paste does (developer gallery's paste offer). */
+    pasteText(text: string): void;
 }
 
 // About the web box's 240 px cap at the body text size.
@@ -129,6 +132,7 @@ export function Composer({
     const [stopping, setStopping] = useState(false);
     const [prepareError, setPrepareError] = useState<unknown>(null);
     const [askedToPair, setAskedToPair] = useState(false);
+    const [largePaste, setLargePaste] = useState<LargePaste | null>(null);
     const preparing = useRef(false);
     const latest = useRef('');
     const [chipsWidth, setChipsWidth] = useState(0);
@@ -227,8 +231,6 @@ export function Composer({
         );
     };
 
-    useImperativeHandle(ref, () => ({ toggleDictation }));
-
     // Reset during render, so a later reply never starts out as Stopping.
     if (!running && stopping) setStopping(false);
 
@@ -236,6 +238,35 @@ export function Composer({
         if (prepareError) setPrepareError(null);
         if (value === undefined) setOwn(next);
         onChange?.(next);
+    };
+
+    // A phone has no paste event: a long run arriving in one change is the paste. Any other edit ends the offer.
+    function typed(next: string) {
+        const pasted = attachments && !disabledReason ? detectLargePaste(latest.current, next) : null;
+        latest.current = next;
+        setLargePaste(pasted);
+        setText(next);
+    }
+    useImperativeHandle(ref, () => ({ toggleDictation, pasteText: (pasted) => typed(latest.current + pasted) }));
+    const offerPaste = largePaste !== null && text.slice(largePaste.start, largePaste.start + largePaste.text.length) === largePaste.text;
+
+    const attachPaste = async () => {
+        if (!largePaste || !attachments) return;
+        const pasted = largePaste;
+        setLargePaste(null);
+        let file;
+        try {
+            file = await pastedTextFile(pasted);
+        } catch (e) {
+            attachments.addFailed(`pasted-text-${pasted.lines}-lines.txt`, describeError(e, t));
+            return;
+        }
+        const rest = withoutPaste(latest.current, pasted);
+        if (rest === null) return;
+        attachments.add([file]);
+        latest.current = rest;
+        setText(rest);
+        refocus();
     };
 
     const message = text.trim();
@@ -254,6 +285,7 @@ export function Composer({
     const deliver = (message: string) => {
         const out = wrap && !answering ? wrap(message) : message;
         if (onSend(attachments ? attachments.compose(out) : out) !== false) {
+            setLargePaste(null);
             setText('');
             attachments?.clear();
             refocus();
@@ -321,6 +353,14 @@ export function Composer({
             {refusedNames && hasContent ? (
                 <Notice tone="danger" message={t.plural('composer.removeRefused', refused.length, { names: refusedNames })} testID="composer-refused" />
             ) : null}
+            {offerPaste ? (
+                <Notice tone="info" message={t('composer.pasteLines', { n: largePaste.lines })} testID="composer-paste-offer">
+                    <Row gap="sm" wrap stack>
+                        <Button variant="secondary" size="sm" label={t('composer.pasteAttach')} onPress={() => void attachPaste()} shrink={false} testID="composer-paste-attach" />
+                        <Button variant="ghost" size="sm" label={t('composer.pasteKeep')} onPress={() => setLargePaste(null)} shrink={false} testID="composer-paste-keep" />
+                    </Row>
+                </Notice>
+            ) : null}
             {prepareError ? <PrepareNotice error={prepareError} /> : null}
             {pairFirst && askedToPair ? (
                 <Notice
@@ -340,7 +380,7 @@ export function Composer({
                     ) : (
                         <TextField
                             value={text}
-                            onChangeText={setText}
+                            onChangeText={typed}
                             placeholder={placeholder}
                             accessibilityHint={spoken}
                             hint={disabledReason}
