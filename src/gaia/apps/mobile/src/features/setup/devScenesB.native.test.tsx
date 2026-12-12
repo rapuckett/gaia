@@ -62,7 +62,7 @@ const SHOWS: Record<string, RegExp> = {
     'key/env-unnamed': /Found a .*Fireworks AI.* key in your PC's environment\. Test and connect/,
     'key/gateway': /How to get an AMD LLM Gateway key/,
     'key/gateway-down': /Check the AMD gateway again/,
-    'key/local-search-off': /Off: nothing runs on this PC/,
+    'key/local-search-off': /Off: nothing runs on your PC/,
     'plan/blocked': /can't run GAIA's models/,
     'ready/extra-downloading': /Still downloading: Whisper Large v3 Turbo/,
     'ready/gpu-now': /GPU memory is now/,
@@ -125,6 +125,13 @@ describeNative('setup gallery scenes, batch B', () => {
         await mount('download/cloud-local-failed', createFakeClient({ ...COMMON, ...SETUP_SCENES_B['download/cloud-local-failed']!.data, setupPlan: off }));
         await screen.findByTestId('download-contents');
         expect(screen.queryByText('Graphics support')).toBeNull();
+    });
+
+    it('names a cloud model, not the local id, as the answer on the memory-off ready scene', async () => {
+        await mount('ready/local-missing');
+        await screen.findByText(/Memory and document search won't work yet/);
+        expect(screen.queryByText(/Gemma-4-E4B-it-GGUF/)).toBeNull();
+        expect(screen.getByText(/kimi-k2p6/)).toBeTruthy();
     });
 
     it('opens the numbered steps with a Copy button for the command', async () => {

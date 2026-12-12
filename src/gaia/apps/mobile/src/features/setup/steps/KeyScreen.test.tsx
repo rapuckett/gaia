@@ -144,16 +144,16 @@ describe('KeyScreen', () => {
         expect(StyleSheet.flatten(detail.props.style)).toMatchObject({ writingDirection: 'ltr' });
     });
 
-    describe('memory and document search on this PC (FR-DL-13)', () => {
+    describe('memory and document search on your PC (FR-DL-13)', () => {
         const EMBED = 'user.embeddinggemma-300m-GGUF';
-        const box = () => screen.getByRole('checkbox', { name: 'Also set up memory and document search on this PC' });
+        const box = () => screen.getByRole('checkbox', { name: 'Also set up memory and document search on your PC' });
 
         it('is on by default and, turned off, is saved as a skip before the run starts', async () => {
             const { client, ctx } = await mount([provider({ configured: true })], {}, COMMON.setupPlan);
             await screen.findByText('Kimi · Default', { exact: false });
             expect(box().props.accessibilityState?.checked ?? box().props['aria-checked']).toBe(true);
             await fireEvent.press(box());
-            expect(screen.getByTestId('key-local-search-note')).toHaveTextContent(/Off: nothing runs on this PC/);
+            expect(screen.getByTestId('key-local-search-note')).toHaveTextContent(/Off: nothing runs on your PC/);
             await fireEvent.press(screen.getByLabelText('Test and connect'));
             await waitFor(() => expect(ctx.startedRun).toHaveBeenCalled());
             expect(client.setupChoices).toEqual([{ kind: 'skip', modelId: EMBED, flag: true }]);
