@@ -116,7 +116,7 @@ import type {
     RestartModelResult,
     RequestOptions,
     ParsedSchedule,
-    PermissionMode,
+    DefaultPermissionMode,
     ProviderModelsResponse,
     RebuildEmbeddingsResult,
     ReconcileMemoryResult,
@@ -840,7 +840,7 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
         },
 
         setDefaultPermissionMode(mode, options) {
-            return putJson<{ default_mode: PermissionMode }>(ENDPOINTS.chatPermissionsDefault, { mode }, options?.signal);
+            return putJson<{ default_mode: DefaultPermissionMode }>(ENDPOINTS.chatPermissionsDefault, { mode }, options?.signal);
         },
 
         revokeGrants(sessionId, key, options) {

@@ -293,6 +293,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                                 <PermissionChip
                                     mode={permissionMode.mode ?? null}
                                     readFailed={permissionMode.readFailed}
+                                    commandsAsk={permissionMode.commandsAsk}
                                     onChange={(mode) => permissionMode.set.mutateAsync(mode)}
                                     onReread={() => queryClient.refetchQueries({ queryKey: modelMenuKeys.permissions(sessionId) }, { throwOnError: true })}
                                     promptWaiting={!!permission}

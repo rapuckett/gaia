@@ -166,6 +166,32 @@ describeNative('Environment: the full-access note while a prompt waits', () => {
     });
 });
 
+describeNative('Environment: Workspace', () => {
+    it("offers the PC's four modes in its order, turns Workspace on in one tap, and says why commands still ask", async () => {
+        const client = createFakeClient({ environments: { s1: ENV }, workspaceFolders: { s1: ['/Users/me/Reports'] }, commandsAsk: 'unsupported_os' });
+        await render(<EnvironmentSection sessionId="s1" live={false} />, { wrapper: wrapper(client) });
+        const group = await screen.findByTestId('environment-permission-modes');
+        const radios = within(group).getAllByRole('radio');
+        expect(radios.map((r) => r.props.accessibilityLabel)).toEqual(['Ask', 'Auto', 'Workspace', 'Full access']);
+
+        await fireEvent.press(radios[2]!);
+        await waitFor(() => expect(within(group).getByRole('radio', { name: 'Workspace' })).toBeChecked());
+        expect(useSessionPanelStore.getState().envConfirm).toBeNull();
+        expect((await client.getPermissions('s1')).mode).toBe('workspace');
+        expect(screen.getByTestId('environment-commands-ask')).toHaveTextContent(/no sandbox for them on this operating system/);
+    });
+
+    it("keeps Ask and shows the PC's refusal for a chat with no folders", async () => {
+        const client = createFakeClient({ environments: { s1: { ...ENV, folders: [] } } });
+        await render(<EnvironmentSection sessionId="s1" live={false} />, { wrapper: wrapper(client) });
+        const group = await screen.findByTestId('environment-permission-modes');
+        await fireEvent.press(within(group).getByRole('radio', { name: 'Workspace' }));
+        expect(await screen.findByTestId('environment-mode-error')).toHaveTextContent(/Add a folder to this chat first/);
+        expect(within(group).getByRole('radio', { name: 'Ask' })).toBeChecked();
+        expect((await client.getPermissions('s1')).mode).toBe('ask');
+    });
+});
+
 describeNative('Environment: git row', () => {
     const repo = (uncommitted: string[]) => ({
         root: '/Users/me/Quarterly reports', branch: 'main', remote: 'origin', default_branch: 'main', gh: true, files: [], uncommitted, ignored: [], draft: { title: 't', body: 'b' }, pr_blocked: null,
