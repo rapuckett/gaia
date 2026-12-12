@@ -9,6 +9,10 @@ import { MAX_MESSAGE_CHARS } from '@webui/utils/messageLimits';
 import { Composer } from './Composer';
 import type { Attachments } from './useAttachments';
 
+jest.mock('./pasteOffer', () => ({
+    ...jest.requireActual('./pasteOffer'),
+    pastedTextFile: jest.fn(async ({ text, lines }: { text: string; lines: number }) => ({ name: `pasted-text-${lines}-lines.txt`, uri: 'file:///cache/p.txt', mimeType: 'text/plain', size: text.length })),
+}));
 jest.mock('./AttachButton', () => ({ AttachButton: 'AttachButton' }));
 jest.mock('./AttachmentChips', () => ({ AttachmentChips: 'AttachmentChips' }));
 
@@ -147,6 +151,43 @@ describe('Composer', () => {
         await type(r, 'hello');
         expect(find(r, 'composer-send').props.disabled).toBe(true);
         expect(find(r, 'composer-refused')).toBeTruthy();
+    });
+});
+
+describe('large paste offer', () => {
+    const pasted = Array.from({ length: 45 }, (_, i) => `row ${i}`).join('\n');
+    const withFiles = (): Attachments => ({ items: [], add: jest.fn(), addFailed: jest.fn(), remove: jest.fn(), clear: jest.fn(), uploading: false, hasUploaded: false, compose: (t) => t });
+
+    it('offers the paste with its line count, and Attach moves it to a text file without a blank line', async () => {
+        const attachments = withFiles();
+        const { r } = await mount({ attachments });
+        await type(r, 'Summarize:\nThanks');
+        await type(r, `Summarize:\n${pasted}\nThanks`);
+        expect(find(r, 'composer-paste-offer')).toBeDefined();
+        await act(async () => find(r, 'composer-paste-attach').props.onPress());
+        expect(attachments.add).toHaveBeenCalledWith([expect.objectContaining({ name: 'pasted-text-45-lines.txt', mimeType: 'text/plain' })]);
+        expect(find(r, 'composer-input').props.value).toBe('Summarize:\nThanks');
+        expect(find(r, 'composer-paste-offer')).toBeUndefined();
+    });
+
+    it('keeps the text when Keep is pressed', async () => {
+        const attachments = withFiles();
+        const { r } = await mount({ attachments });
+        await type(r, pasted);
+        await act(async () => find(r, 'composer-paste-keep').props.onPress());
+        expect(find(r, 'composer-paste-offer')).toBeUndefined();
+        expect(find(r, 'composer-input').props.value).toBe(pasted);
+        expect(attachments.add).not.toHaveBeenCalled();
+    });
+
+    it('shows nothing for a small paste or typing, and typing more ends the offer', async () => {
+        const { r } = await mount({ attachments: withFiles() });
+        await type(r, 'row 1\nrow 2');
+        expect(find(r, 'composer-paste-offer')).toBeUndefined();
+        await type(r, pasted);
+        expect(find(r, 'composer-paste-offer')).toBeDefined();
+        await type(r, `${pasted}!`);
+        expect(find(r, 'composer-paste-offer')).toBeUndefined();
     });
 });
 

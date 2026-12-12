@@ -4,12 +4,12 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
 
 import { devGalleryEnabled } from '@/features/dev/devGallery';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { MAX_MESSAGE_CHARS } from '@webui/utils/messageLimits';
 
 import { COMPOSER_MENU_STATES, ComposerMenusGallery, type ComposerMenuState } from '@/features/composer/ComposerMenusGallery';
-import { Composer, type Attachments, FolderChip, PermissionChip, PrivateChip } from '@/features/composer';
+import { Composer, type Attachments, type ComposerControl, FolderChip, PermissionChip, PrivateChip } from '@/features/composer';
 import { ControlChip } from '@/features/composer/ControlChip';
 import { HeldGallery } from '@/features/new-chat/HeldGallery';
 import { NEW_CHAT_SCENES, NewChatScenes, type NewChatScene } from '@/features/new-chat/NewChatScenes';
@@ -36,6 +36,24 @@ const attachmentsFixture = (emptyFileError: string): Attachments => ({
     compose: (text) => text,
 });
 
+/** /dev/composer?state=pasteOffer: a 205-line paste arrives after a question, so the offer shows above the box. */
+function PasteOfferScene() {
+    const control = useRef<ComposerControl>(null);
+    const [text, setText] = useState('Can you summarize this log?\n');
+    const [items, setItems] = useState<Attachments['items']>([]);
+    useEffect(() => {
+        control.current?.pasteText(Array.from({ length: 205 }, (_, i) => `2026-12-12 09:${String(i % 60).padStart(2, '0')} INFO step ${i + 1} finished`).join('\n'));
+    }, []);
+    const attachments: Attachments = { ...attachmentsFixture(''), items, add: (files) => setItems(files.map((f, i) => ({ id: `p${i}`, key: f.name, name: f.name, uri: f.uri, isImage: false, isMedia: false, status: 'uploaded' }))), hasUploaded: items.length > 0, uploading: false };
+    return (
+        <UIProvider>
+            <Screen scroll keyboard="avoid">
+                <Composer ref={control} value={text} onChange={setText} onSend={noop} attachments={attachments} />
+            </Screen>
+        </UIProvider>
+    );
+}
+
 export default function ComposerGalleryRoute() {
     const t = useT();
     const { state } = useLocalSearchParams<{ state?: string }>();
@@ -51,6 +69,7 @@ export default function ComposerGalleryRoute() {
         );
     }
     if (state === 'held') return <HeldGallery />;
+    if (state === 'pasteOffer') return <PasteOfferScene />;
     if ((NEW_CHAT_SCENES as readonly string[]).includes(state ?? '')) return <NewChatScenes key={state} state={state as NewChatScene} />;
     if (state && (COMPOSER_MENU_STATES as readonly string[]).includes(state)) return <ComposerMenusGallery key={state} state={state as ComposerMenuState} />;
     const folder = { path: '/Users/avery/Projects/gaia', name: 'gaia-notes', gaia_folder: false, choosable: false };
