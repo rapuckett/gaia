@@ -232,10 +232,25 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
                       contextFit: SessionPanelGalleryData.contextFit,
                       chatPerformance: SessionPanelGalleryData.performance,
                       environments: { dev: SessionPanelGalleryData.environment },
+                      capabilities: { dev: SessionPanelGalleryData.capabilities },
+                      documents: SessionPanelGalleryData.documents,
+                      permissions: { dev: 'ask' as const },
+                      localModel: LOCAL_MODEL,
                   }
                 : {}),
         });
         if (state === 'env-offline') return base;
+        if (state === 'panel-from-meter') {
+            // The rows above Context arrive after the panel opens at it, staggered, as a slow PC's do.
+            const later = <A extends unknown[], R>(fn: (...args: A) => Promise<R>, ms: number) => async (...args: A) => {
+                await new Promise((resolve) => setTimeout(resolve, ms));
+                return fn(...args);
+            };
+            base.getEnvironment = later(base.getEnvironment, 600);
+            base.getPermissions = later(base.getPermissions, 800);
+            base.listDocuments = later(base.listDocuments, 1000);
+            base.getCapabilities = later(base.getCapabilities, 1200);
+        }
         // The turn never ends here, so the running state written below stays.
         if (state === 'queue-stop') {
             // The turn ends once GAIA is asked to stop, as it does on the PC.

@@ -111,8 +111,10 @@ const layout = (y: number, height: number) => ({ nativeEvent: { layout: { x: 0, 
         await fireEvent(context, 'layout', layout(260, 40));
         await waitFor(() => expect(lastY()).toBe(260));
 
+        // The sections above Context load after the panel opens; wait until every one has resolved.
+        await waitFor(() => expect(screen.queryByText(/Checking…|Measuring…/)).toBeNull(), { timeout: 10_000 });
         at['panel-section-context'] = 980;
         await fireEvent(screen.getByTestId('session-panel-body'), 'layout', layout(0, 1600));
         await waitFor(() => expect(lastY()).toBe(980));
-    });
+    }, 20_000);
 });
