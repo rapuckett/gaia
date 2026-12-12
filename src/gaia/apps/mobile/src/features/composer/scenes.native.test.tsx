@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -131,5 +131,19 @@ describeNative('composer and retry scenes', () => {
         await mount(messagesRoute());
         expect(await screen.findByText(translator('en')('mobileApp.error.httpNoDetail'), opts)).toBeTruthy();
         expect(screen.getByText('Not enough free memory to load the model.', opts)).toBeTruthy();
+    });
+});
+
+describeNative('composer gallery keyboard', () => {
+    beforeEach(() => sheetStore.reset());
+
+    it('skills docks the composer in the screen footer and keeps it mounted while typing', async () => {
+        mockState = 'skills';
+        await mount(composerRoute());
+        const input = await screen.findByTestId('composer-input', opts);
+        expect(within(screen.getByTestId('screen-footer', opts)).getByTestId('composer-input', opts)).toBeTruthy();
+        fireEvent(input, 'focus');
+        fireEvent.changeText(input, '/triage');
+        expect(within(screen.getByTestId('screen-footer', opts)).getByTestId('composer-input', opts)).toBeTruthy();
     });
 });

@@ -12,7 +12,7 @@ import { Disclosure, Notice, Row, Select, Spinner, Stack, Text } from '@/ui';
 import { RELOAD_POLL_MS, RELOAD_WAIT_MS } from '../../../chat/session-panel/ChatContextSize';
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { SettingsAnchor } from '../../targets';
-import { AUTOMATIC, contextOutcome, ctxLabel, errorText, isolate } from './modelText';
+import { AUTOMATIC, contextNotice, ctxLabel, errorText, isolate, type NoticeTone } from './modelText';
 
 /** Dev scenes only: opens as a reload to this size left it after GAIA stopped waiting for the model to report back. */
 export const SeedReloadUnconfirmed = createContext<number | null>(null);
@@ -23,7 +23,7 @@ export function ContextSize({ model }: { model: string }) {
     const [reloadTarget, setReloadTarget] = useState<number | null>(null);
     const choice = useContextChoice(model, true, reloadTarget != null ? RELOAD_POLL_MS : undefined);
     const save = useSetContextChoice();
-    const [notice, setNotice] = useState<string | null>(null);
+    const [notice, setNotice] = useState<{ text: string; noticeTone: NoticeTone } | null>(null);
     const seededReload = useContext(SeedReloadUnconfirmed);
     const [seedUsed, setSeedUsed] = useState(false);
     const [aboutOpen, setAboutOpen] = useState(false);
@@ -36,7 +36,7 @@ export function ContextSize({ model }: { model: string }) {
         const size = isolate(ctxLabel(reloadTarget));
         const timer = setTimeout(() => {
             setReloadTarget(null);
-            setNotice(t('settings.ctx.reloadUnconfirmed', { name, size }));
+            setNotice({ text: t('settings.ctx.reloadUnconfirmed', { name, size }), noticeTone: 'info' });
         }, RELOAD_WAIT_MS);
         return () => clearTimeout(timer);
         // The wait runs from when the reload started, not from each re-read of the sizes.
@@ -51,7 +51,7 @@ export function ContextSize({ model }: { model: string }) {
             { model, ctxSize: value === AUTOMATIC ? null : Number(value) },
             {
                 onSuccess: (next) => {
-                    setNotice(contextOutcome(next, t));
+                    setNotice(contextNotice(next, t));
                     if (next.reload?.started) setReloadTarget(next.chosen ?? next.automatic);
                 },
             },
@@ -89,7 +89,7 @@ export function ContextSize({ model }: { model: string }) {
         },
         ...view.options.map((o) => ({ value: String(o), label: t.bare('settings.ctx.tokens', { size: isolate(ctxLabel(o)) }) })),
     ];
-    const shownNotice = notice ?? (seededReload != null && !seedUsed ? t('settings.ctx.reloadUnconfirmed', { name: view.display_name, size: isolate(ctxLabel(seededReload)) }) : null);
+    const shownNotice = notice ?? (seededReload != null && !seedUsed ? { text: t('settings.ctx.reloadUnconfirmed', { name: view.display_name, size: isolate(ctxLabel(seededReload)) }), noticeTone: 'info' as const } : null);
     const loadedDiffers = view.chosen != null && view.loaded_ctx != null && view.loaded_ctx !== view.chosen;
 
     return (
@@ -124,7 +124,7 @@ export function ContextSize({ model }: { model: string }) {
                         <Text role="caption" tone="muted">{t('settings.ctx.applying')}</Text>
                     </Row>
                 ) : null}
-                {shownNotice ? <Notice tone="success" message={shownNotice} testID="ctx-size-notice" /> : null}
+                {shownNotice ? <Notice tone={shownNotice.noticeTone === 'ok' ? 'success' : 'info'} message={shownNotice.text} testID="ctx-size-notice" /> : null}
                 {isPcRefusal(save.error) ? <PcOnlyNotice testID="ctx-size-pc-only" /> : save.error ? <Notice tone="danger" message={errorText(save.error, t)} /> : null}
             </Stack>
         </SettingsAnchor>

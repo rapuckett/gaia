@@ -13,7 +13,7 @@ import { useT } from '@/i18n/useT';
 import { Button, Notice, Row, Select, Spinner, Stack, Text } from '@/ui';
 
 import { useSessionPanelStore } from './panelStore';
-import { AUTOMATIC, contextOutcome, errorText } from '../../settings/panes/model/modelText';
+import { AUTOMATIC, contextNotice, errorText, type NoticeTone } from '../../settings/panes/model/modelText';
 
 type LocalFit = Extract<ContextFit, { local: true }>;
 type Fit = NonNullable<LocalFit['fit']>;
@@ -63,7 +63,7 @@ export function ChatContextSize({ sessionId, live }: { sessionId: string; live: 
     const [working, setWorking] = useState<'checking' | 'summarizing' | null>(null);
     const [failure, setFailure] = useState<string | null>(null);
     const [compacted, setCompacted] = useState<ChatCompacted | null>(null);
-    const [note, setNote] = useState<{ text: string; reload: boolean } | null>(null);
+    const [note, setNote] = useState<{ text: string; reload: boolean; noticeTone: NoticeTone } | null>(null);
     const view = choice.data;
     const pending = picked ?? (seed?.phase === 'warn' && local ? seededWarning(seed.size, local) : null);
     // The model is back at the size it reloaded to once it reports it.
@@ -76,7 +76,7 @@ export function ChatContextSize({ sessionId, live }: { sessionId: string; live: 
         const timer = setTimeout(() => {
             setReloadStarted(null);
             setSeedUsed(true);
-            setNote({ text: t('settings.ctx.reloadUnconfirmed', { name, size }), reload: false });
+            setNote({ text: t('settings.ctx.reloadUnconfirmed', { name, size }), reload: false, noticeTone: 'info' });
         }, RELOAD_WAIT_MS);
         return () => clearTimeout(timer);
         // The wait runs from when the reload started, not from each re-read of the sizes.
@@ -90,7 +90,7 @@ export function ChatContextSize({ sessionId, live }: { sessionId: string; live: 
         try {
             const next = await save.mutateAsync({ model: local!.model, ctxSize: value === AUTOMATIC ? null : Number(value) });
             const started = next.reload?.started === true;
-            setNote({ text: contextOutcome(next, t), reload: started });
+            setNote({ ...contextNotice(next, t), reload: started });
             if (started) setReloadStarted(next.chosen ?? next.automatic);
             void fitQuery.refetch();
         } catch {
@@ -311,7 +311,7 @@ export function ChatContextSize({ sessionId, live }: { sessionId: string; live: 
                 </Text>
             ) : null}
             {reloadNote ? <Notice tone="info" busy message={reloadNote} testID="ctx-size-notice" /> : null}
-            {note && !note.reload ? <Notice tone="success" message={note.text} testID="ctx-size-notice" /> : null}
+            {note && !note.reload ? <Notice tone={note.noticeTone === 'ok' ? 'success' : 'info'} message={note.text} testID="ctx-size-notice" /> : null}
             {error ? <Notice tone="danger" message={error} testID="ctx-size-failure" /> : null}
         </Stack>
     );
