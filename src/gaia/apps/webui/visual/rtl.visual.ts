@@ -6791,7 +6791,7 @@ for (const locale of ['ar', 'en']) {
                 await page.setViewportSize({ width, height: 844 });
                 await open(page, '', locale, (p) => withSchedules(p));
                 if (width < 600) await page.getByRole('button', { name: locale === 'ar' ? /فتح الشريط الجانبي/ : 'Open sidebar' }).click();
-                await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المهام المجدولة/ : /Scheduled tasks/ }).click();
+                await page.locator('.sb').getByRole('button', { name: locale === 'ar' ? /المجدولة/ : /^Scheduled$/ }).click();
                 await expect(page.locator('.schedule-modal')).toBeVisible();
                 await page.locator('.schedule-card').first().getByRole('button', { name: locale === 'ar' ? /تشغيل الآن/ : /Run now/ }).click();
                 const error = page.locator('.schedule-action-error');
@@ -11999,8 +11999,6 @@ async function withAutoPermissions(page: Page): Promise<void> {
 for (const [width, label] of [[1200, 'desktop'], [390, 'phone']] as const) {
     for (const locale of ['en', 'ar']) {
         test(`Settings › Permissions with Auto as the default and saved grants (${label}, ${locale})`, async ({ page }) => {
-            // Bug: a long unbroken grant label pushes its Remove button off the 390 px window.
-            test.fail(width === 390);
             await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
             await open(page, '', locale, withAutoPermissions);
             if (width === 390) await page.getByRole('button', { name: /Open sidebar|فتح الشريط الجانبي/ }).click();
