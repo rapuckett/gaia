@@ -634,6 +634,36 @@ for (const [title, locale, name] of [
 }
 
 for (const locale of ['en', 'ar']) {
+    test(`a large paste offers to become a text file, and attaching it leaves the question (${locale})`, async ({ page }) => {
+        await open(page, '', locale);
+        await page.route((url) => url.pathname === '/api/files/upload', (route) =>
+            route.fulfill({ json: { filename: 'p.txt', original_name: 'pasted-text-205-lines.txt', url: '/api/files/uploads/p.txt', size: 1800, content_type: 'text/plain', is_image: false } }));
+        const box = page.locator('.new-chat textarea').first();
+        const pasted = Array.from({ length: 205 }, (_, i) => `2026-12-01 10:${String(i % 60).padStart(2, '0')} INFO worker ${i + 1} finished`).join('\n');
+        const question = 'Which workers took longest?';
+        await box.focus();
+        // A synthetic paste reaches the handler but inserts nothing, so type what the browser would have.
+        await box.evaluate((el, text) => {
+            const data = new DataTransfer();
+            data.setData('text/plain', text);
+            el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+        }, pasted);
+        await box.fill(`${pasted}\n${question}`);
+        const offer = page.locator('.composer-paste-offer');
+        await expect(offer).toContainText(translateBare(locale, 'composer.pasteLines', { n: 205 }));
+        await shot(page, `paste-offer-${locale}`);
+        expect(await audit(page)).toEqual([]);
+        await offer.getByRole('button', { name: translateBare(locale, 'composer.pasteAttach') }).click();
+        await expect(offer).toHaveCount(0);
+        await expect(box).toHaveValue(question);
+        await expect.poll(async () => (await box.boundingBox())!.height, { message: 'the box kept the paste height' }).toBeLessThan(80);
+        await expect(page.locator('.composer-attachment-name')).toHaveText('pasted-text-205-lines.txt');
+        await shot(page, `paste-attached-${locale}`);
+        expect(await audit(page)).toEqual([]);
+    });
+}
+
+for (const locale of ['en', 'ar']) {
     test(`a browser without the API token is told how to sign in (${locale})`, async ({ page }, info) => {
         await open(page, '', locale, async (p) => {
             await p.route('**/api/**', (route) =>
@@ -665,6 +695,18 @@ for (const locale of ['en', 'ar']) {
         const after = (await box.boundingBox())!;
         expect(Math.abs(after.y - before.y), 'the box jumped on the first keystroke').toBeLessThan(2);
         await expect(page.locator('.new-chat-greeting')).toBeVisible();
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    // The scenes run with reduced motion, which once left the box at its old height.
+    test(`the message box shrinks back when a long message is cut down (${locale})`, async ({ page }) => {
+        await open(page, '', locale);
+        const box = page.locator('.new-chat textarea').first();
+        await box.fill(Array.from({ length: 40 }, (_, i) => `line ${i + 1}`).join('\n'));
+        await expect.poll(async () => (await box.boundingBox())!.height).toBe(240);
+        await box.fill('short');
+        await expect.poll(async () => (await box.boundingBox())!.height, { message: 'the box kept its old height' }).toBeLessThan(80);
     });
 }
 
@@ -3708,6 +3750,17 @@ for (const [locale, theme] of [['ar', 'light'], ['ar', 'dark'], ['en', 'light'],
         // The notice hugs its two lines and button, never a stretched empty box.
         const { height } = (await notice.boundingBox())!;
         expect(height).toBeLessThan(160);
+        expect(await audit(page)).toEqual([]);
+    });
+
+    test(`image creation settings on Fast and light (${locale}, ${theme})`, async ({ page }) => {
+        await open(page, '', locale, (p) => withAgentPrograms(p, { current: 'gaiacpp' }), theme);
+        await page.getByRole('button', { name: /Settings/ }).first().click();
+        await page.getByRole('dialog').locator('[data-section="images"]').click();
+        await expect(page.locator('#vision-model')).toBeVisible();
+        await expect(page.locator('#image-model')).toHaveCount(0);
+        await expect(page.locator('.settings-notice')).toBeVisible();
+        await shot(page, `image-settings-fast-agent-${locale}-${theme}`);
         expect(await audit(page)).toEqual([]);
     });
 
@@ -7392,6 +7445,48 @@ for (const locale of ['ar', 'en']) {
         await expect(page.getByText(/Send again to retry/)).toHaveCount(0);
         await expectVisibleTryAgain(page, locale);
         await shot(page, `gaia-restarted-interrupted-${locale}`);
+        expect(await audit(page)).toEqual([]);
+    });
+}
+
+/** The chat after GAIA closed while a turn checked on a job it had started: its steps kept, and the server's record of its commands. */
+async function withInterruptedCommands(page: Page): Promise<void> {
+    const started = 'Started run 2026-12-12-code-hunt-u2sr\nDashboard: http://127.0.0.1:53770/#run=u2sr';
+    const shell = (id: number, command: string, over: Record<string, unknown> = {}) => ({
+        id, type: 'tool', tool: 'run_shell_command', label: 'Using run_shell_command', detail: `command: ${command}`,
+        command, success: true, active: false, timestamp: id, ...over,
+    });
+    const record = 'Before it stopped, it ran these commands, and what they started may still be running:\n\n'
+        + '```text\n$ armada code start .\n' + started + '\n\n$ armada answers u2sr --wait 60\n(still running when GAIA closed)\n```';
+    await page.route(new RegExp(`/api/sessions/${ANSWER_SESSION}/messages(\\?|$)`), (route) => route.fulfill({
+        json: {
+            messages: [
+                { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Hunt for bugs in the mobile connection with Armada.', created_at: '2026-06-10T00:00:00Z', rag_sources: null },
+                {
+                    id: 2, session_id: ANSWER_SESSION, role: 'assistant', created_at: '2026-06-10T00:00:05Z', rag_sources: null,
+                    content: `${record}\n\nBefore it stopped, it had started these tools: run_shell_command.\n\n${INTERRUPTED_NOTICE}`,
+                    agent_steps: [
+                        shell(1, 'armada code start .', {
+                            commandOutput: { command: 'armada code start .', stdout: started, stderr: '', return_code: 0, cwd: null, duration_seconds: 2.2, truncated: false },
+                        }),
+                        shell(2, 'armada answers u2sr --wait 60', { success: undefined }),
+                    ],
+                },
+            ],
+            total: 2,
+        },
+    }));
+}
+
+for (const locale of ['ar', 'en']) {
+    test(`a turn cut off after running commands keeps its steps and offers Continue (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, withInterruptedCommands);
+        await expectVisibleTryAgain(page, locale);
+        await expect(page.getByRole('button', { name: locale === 'ar' ? /متابعة/ : /Continue/ })).toBeVisible();
+        // The record is for the model; the steps already show the commands.
+        await expect(page.getByText('(still running when GAIA closed)')).toHaveCount(0);
+        if (locale === 'en') await expect(page.getByText(/What its commands started may still be running/)).toBeVisible();
+        await shot(page, `gaia-restarted-interrupted-commands-${locale}`);
         expect(await audit(page)).toEqual([]);
     });
 }

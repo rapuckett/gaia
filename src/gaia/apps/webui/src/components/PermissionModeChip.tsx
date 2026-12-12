@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, ShieldAlert, ShieldCheck, ShieldHalf } from 'lucide-react';
+import { Check, ChevronDown, FolderLock, ShieldAlert, ShieldCheck, ShieldHalf } from 'lucide-react';
 import { Popover } from './Popover';
 import * as api from '../services/api';
 import { useChatStore } from '../stores/chatStore';
 import { useNotificationStore, selectSessionPermissionPrompt } from '../stores/notificationStore';
-import type { PermissionMode } from '../types';
+import type { CommandsAskReason, PermissionMode, SessionPermissions } from '../types';
 import { ref, type MessageKey } from '../i18n/registry';
 import { useT } from '../i18n/useT';
 import { requestErrorParam, requestErrorText } from '../utils/requestErrors';
@@ -17,6 +17,7 @@ import { announcePermissionMode, usePermissionModeEvents } from '../utils/permis
 export const MODES: Array<{ mode: PermissionMode; label: MessageKey; note: MessageKey }> = [
     { mode: 'ask', label: 'perm.ask', note: 'perm.askNote' },
     { mode: 'auto', label: 'perm.auto', note: 'perm.autoNote' },
+    { mode: 'workspace', label: 'perm.workspace', note: 'perm.workspaceNote' },
     { mode: 'full_access', label: 'perm.full', note: 'perm.fullNote' },
 ];
 
@@ -27,8 +28,21 @@ export function pendingNoteKey(mode: PermissionMode | null): MessageKey | null {
     return null;
 }
 
+/** Why commands still ask in Workspace mode, in the person's words. */
+export const COMMANDS_ASK: Record<CommandsAskReason, MessageKey> = {
+    unsupported_os: 'perm.commandsAsk.unsupportedOs',
+    not_installed: 'perm.commandsAsk.notInstalled',
+    blocked: 'perm.commandsAsk.blocked',
+};
+
+/** The note a Workspace chat shows when its commands still ask; null when they don't. */
+export function commandsAskNote(p: Pick<SessionPermissions, 'mode' | 'commands_ask'>): MessageKey | null {
+    return p.mode === 'workspace' && p.commands_ask ? COMMANDS_ASK[p.commands_ask] ?? null : null;
+}
+
 /**
- * This chat's permission mode: ask, auto (GAIA decides what to ask about) or full access. With no chat yet
+ * This chat's permission mode: ask, auto (GAIA decides what to ask about), workspace
+ * (the chat's folders without asking) or full access. With no chat yet
  * (the new-chat screen) the choice is held and applied when the chat is made.
  */
 export function PermissionModeChip({ sessionId, disabled }: { sessionId: string | null; disabled?: boolean }) {
@@ -40,6 +54,7 @@ export function PermissionModeChip({ sessionId, disabled }: { sessionId: string 
     const [open, setOpen] = useState(false);
     const [confirming, setConfirming] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [commandsAsk, setCommandsAsk] = useState<MessageKey | null>(null);
     const anchor = useRef<HTMLButtonElement>(null);
     const promptWaiting = useNotificationStore((s) => sessionId !== null && selectSessionPermissionPrompt(sessionId)(s) !== null);
 
@@ -54,14 +69,19 @@ export function PermissionModeChip({ sessionId, disabled }: { sessionId: string 
         let cancelled = false;
         setMode(null);
         setError(null);
+        setCommandsAsk(null);
         api.getPermissions(sessionId)
-            .then((p) => { if (!cancelled) setMode(p.mode); })
+            .then((p) => { if (!cancelled) { setMode(p.mode); setCommandsAsk(commandsAskNote(p)); } })
             .catch((err) => { if (!cancelled) setError(requestErrorText(err)); });
         return () => { cancelled = true; };
     }, [sessionId]);
 
     // A mode announced from elsewhere is the current one, so an earlier failed read no longer applies.
-    usePermissionModeEvents(sessionId, useCallback((next: PermissionMode) => { setError(null); setMode(next); }, []));
+    usePermissionModeEvents(sessionId, useCallback((next: PermissionMode, reason: CommandsAskReason | null) => {
+        setError(null);
+        setMode(next);
+        setCommandsAsk(commandsAskNote({ mode: next, commands_ask: reason }));
+    }, []));
 
     const apply = useCallback(async (next: PermissionMode) => {
         if (next === 'full_access' && !confirming) {
@@ -71,11 +91,13 @@ export function PermissionModeChip({ sessionId, disabled }: { sessionId: string 
         setError(null);
         try {
             if (sessionId) {
-                const saved = (await api.setPermissionMode(sessionId, next)).mode;
+                const view = await api.setPermissionMode(sessionId, next);
+                const saved = view.mode;
                 setMode(saved);
-                announcePermissionMode(sessionId, saved);
-                // Keep the menu up so the note about the question already waiting is seen.
-                if (!(pendingNoteKey(saved) && promptWaiting)) setOpen(false);
+                setCommandsAsk(commandsAskNote(view));
+                announcePermissionMode(sessionId, saved, view.commands_ask ?? null);
+                // Keep the menu up so a note about what still asks is seen.
+                if (!(pendingNoteKey(saved) && promptWaiting) && !commandsAskNote(view)) setOpen(false);
             } else {
                 setDraftMode(next);
                 setMode(next);
@@ -96,8 +118,9 @@ export function PermissionModeChip({ sessionId, disabled }: { sessionId: string 
 
     const view = permissionChipView(mode, !!error);
     const auto = view.state === 'auto';
+    const workspace = view.state === 'workspace';
     const unread = view.unread;
-    const Icon = view.warning ? ShieldAlert : auto ? ShieldHalf : ShieldCheck;
+    const Icon = view.warning ? ShieldAlert : auto ? ShieldHalf : workspace ? FolderLock : ShieldCheck;
     const chipLabel = t(view.labelKey);
     const pendingNote = pendingNoteKey(mode);
     return (
@@ -140,6 +163,9 @@ export function PermissionModeChip({ sessionId, disabled }: { sessionId: string 
                 )}
                 {pendingNote && promptWaiting && !confirming && (
                     <div className="popover-message" role="status">{t(pendingNote)}</div>
+                )}
+                {workspace && commandsAsk && !confirming && (
+                    <div className="popover-message" role="status">{t(commandsAsk)}</div>
                 )}
                 {error && <div className="popover-message is-error" role="alert">{error}</div>}
             </Popover>
