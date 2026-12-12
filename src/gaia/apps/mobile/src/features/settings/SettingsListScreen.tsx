@@ -7,12 +7,13 @@ import { View, type ScrollView } from 'react-native';
 
 import { useT } from '@/i18n/useT';
 import { onHardwareKey, useHardwareKeyboard, type HardwareKey } from '@/platform/hardwareKeyboard';
-import { Icon, IconButton, ListRow, Screen } from '@/ui';
+import { Icon, IconButton, ListRow, Screen, SearchField, Stack, Text } from '@/ui';
 import { ChevronRight, X } from '@/ui/icons';
 
 import { openSettings } from './openSettings';
 import { SECTION_ORDER, SETTINGS_SECTIONS, type SectionId } from './sections';
 import { SettingsHeader } from './SettingsHeader';
+import { searchPhoneSettings, type SettingsHit } from './settingsSearch';
 
 // The current section outlives the screen, so the list comes back on it as the PC's dialog does.
 let current: SectionId | null = null;
@@ -48,7 +49,7 @@ function reveal(scroller: Scroller | null, row: RowView | undefined) {
  * The settings sections. With a hardware keyboard the current section (opened last) is filled, and the arrows, Home and End move
  * a focus outline over the rows; Enter or Space opens the outlined one, which becomes current. Touch-only use shows neither.
  */
-export function SettingsListScreen({ initialSection }: { initialSection?: SectionId } = {}) {
+export function SettingsListScreen({ initialSection, initialQuery = '' }: { initialSection?: SectionId; initialQuery?: string } = {}) {
     const t = useT();
     const router = useRouter();
     const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -56,12 +57,21 @@ export function SettingsListScreen({ initialSection }: { initialSection?: Sectio
     const focused = useIsFocused();
     const [selected, setSelected] = useState<SectionId>(() => initialSection ?? current ?? SECTION_ORDER[0]);
     const [outlined, setOutlined] = useState<SectionId | null>(null);
+    const [query, setQuery] = useState(initialQuery);
+    const searching = query.trim() !== '';
+    const hits = searching ? searchPhoneSettings(query, t.locale) : [];
     const scrollRef = useRef<Scroller>(null);
     const rows = useRef<Partial<Record<SectionId, RowView>>>({});
     const open = (id: SectionId) => {
         current = id;
         setSelected(id);
         openSettings(id);
+    };
+    const pick = (hit: SettingsHit) => {
+        setQuery('');
+        current = hit.section;
+        setSelected(hit.section);
+        openSettings(hit.section, hit.target, undefined, undefined, hit.provider);
     };
     const latest = useRef({ selected, outlined, open });
     useEffect(() => {
@@ -70,7 +80,8 @@ export function SettingsListScreen({ initialSection }: { initialSection?: Sectio
 
     // Only while this list shows and a hardware keyboard is in use; touch use never captures a key.
     useEffect(() => {
-        if (!keyboard || !focused) return;
+        // The arrows, Enter and Space belong to the search field while it is in use.
+        if (!keyboard || !focused || searching) return;
         return onHardwareKey((key) => {
             const at = SECTION_ORDER.indexOf(latest.current.outlined ?? latest.current.selected);
             if (key === 'enter' || key === 'space') {
@@ -86,15 +97,50 @@ export function SettingsListScreen({ initialSection }: { initialSection?: Sectio
             setOutlined(to);
             reveal(scrollRef.current, rows.current[to]);
         });
-    }, [keyboard, focused]);
+    }, [keyboard, focused, searching]);
 
     return (
         <Screen
             scroll
             scrollRef={scrollRef}
-            header={<SettingsHeader title={t('settings.title')} end={<IconButton icon={X} label={t('settings.close')} onPress={close} />} />}
+            keyboard="avoid"
+            header={
+                <>
+                    <SettingsHeader title={t('settings.title')} end={<IconButton icon={X} label={t('settings.close')} onPress={close} />} />
+                    <Stack paddingX="lg" paddingY="sm">
+                        <SearchField
+                            value={query}
+                            onChangeText={setQuery}
+                            onSubmitEditing={() => hits[0] && pick(hits[0])}
+                            placeholder={t.bare('settings.search.placeholder')}
+                            accessibilityLabel={t('settings.search')}
+                            testID="settings-search"
+                        />
+                    </Stack>
+                </>
+            }
         >
-            {SECTION_ORDER.map((id) => {
+            {searching ? (
+                hits.length === 0 ? (
+                    <Stack paddingX="lg" paddingY="md">
+                        <Text role="label" tone="secondary" accessibilityRole="alert" testID="settings-search-none">
+                            {t('settings.search.none', { query: query.trim() })}
+                        </Text>
+                    </Stack>
+                ) : (
+                    hits.map((hit) => (
+                        <ListRow
+                            key={`${hit.section}:${hit.label}`}
+                            testID={`settings-hit-${hit.label}`}
+                            title={t(hit.label, hit.params)}
+                            subtitle={hit.setting ? t(SETTINGS_SECTIONS[hit.section].titleKey) : undefined}
+                            trailing={<Icon icon={ChevronRight} size="sm" tone="muted" />}
+                            onPress={() => pick(hit)}
+                        />
+                    ))
+                )
+            ) : null}
+            {searching ? null : SECTION_ORDER.map((id) => {
                 const { titleKey, icon } = SETTINGS_SECTIONS[id];
                 return (
                     <View
