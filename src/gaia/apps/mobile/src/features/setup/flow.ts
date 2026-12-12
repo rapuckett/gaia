@@ -5,6 +5,8 @@ import type { MessageKey } from '@webui/i18n/registry';
 
 import type { SetupPlan, SetupRunStatus } from '@/api/client.types';
 
+import { localLeft } from './steps/localSearch';
+
 /** The five steps of the rail, in order. Download and Test are one run; the run's rows say which. */
 export const SETUP_STAGES = ['check', 'plan', 'download', 'test', 'ready'] as const;
 export type SetupStage = (typeof SETUP_STAGES)[number];
@@ -29,13 +31,14 @@ export function fullRun(run: SetupRunStatus | null | undefined): SetupRunStatus 
 }
 
 /** Where setup is, as the web UI's `liveStage`: the run decides once the download has started. */
-export function liveStageOf(phase: 'check' | 'plan' | 'download', run: SetupRunStatus | null | undefined): SetupStage {
+export function liveStageOf(phase: 'check' | 'plan' | 'download', run: SetupRunStatus | null | undefined, plan?: SetupPlan): SetupStage {
     const full = fullRun(run);
     if (full?.state === 'ready') return 'ready';
     if (phase !== 'download') return phase;
     const pulling = (full?.models ?? []).some((m) => m.state === 'downloading' || m.state === 'queued');
     const testing = !pulling && ((full?.tests?.length ?? 0) > 0 || full?.state === 'verifying');
-    return testing ? 'test' : 'download';
+    // What held back a cloud run's memory and search is on Download, with the way past it.
+    return testing && localLeft(full, plan, false).length === 0 ? 'test' : 'download';
 }
 
 export interface RailStep {

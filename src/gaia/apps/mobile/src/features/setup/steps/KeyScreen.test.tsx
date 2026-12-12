@@ -3,7 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import type { CloudPriceList } from '@webui/types';
+import type { CloudPriceList, SetupPlan } from '@webui/types';
 import type { ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ import { GaiaClientProvider } from '@/data';
 import { ThemeProvider } from '@/ui';
 
 import type { SetupStepContext } from '../SetupScreen';
+import { COMMON } from '../devScenes';
 import { KeyScreen } from './KeyScreen';
 
 const provider = (p: Partial<ProviderSummary>): ProviderSummary => ({ id: 'fireworks', name: 'Fireworks AI', remote: true, privacy_notice: '', configured: false, blocked: false, ...p });
@@ -27,7 +28,7 @@ const prices: CloudPriceList = {
     ],
 };
 
-async function mount(providers: ProviderSummary[], extra: FakeClientData = {}) {
+async function mount(providers: ProviderSummary[], extra: FakeClientData = {}, plan?: SetupPlan) {
     const client = createFakeClient({
         providers: { providers, lemonade_error: null },
         cloudPrices: { fireworks: prices },
@@ -36,7 +37,7 @@ async function mount(providers: ProviderSummary[], extra: FakeClientData = {}) {
         lemonadeTarget: { source: 'gaia', offer: false } as never,
         ...extra,
     });
-    const ctx = { locked: false, startedRun: jest.fn() } as unknown as SetupStepContext;
+    const ctx = { locked: false, plan, startedRun: jest.fn() } as unknown as SetupStepContext;
     const close = jest.fn();
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrap = ({ children }: { children: ReactNode }) => (
@@ -142,5 +143,29 @@ describe('KeyScreen', () => {
         const detail = screen.getByText(/no prices for fireworks/);
         expect(StyleSheet.flatten(detail.props.style)).toMatchObject({ writingDirection: 'ltr' });
     });
-});
 
+    describe('memory and document search on this PC (FR-DL-13)', () => {
+        const EMBED = 'user.embeddinggemma-300m-GGUF';
+        const box = () => screen.getByRole('checkbox', { name: 'Also set up memory and document search on this PC' });
+
+        it('is on by default and, turned off, is saved as a skip before the run starts', async () => {
+            const { client, ctx } = await mount([provider({ configured: true })], {}, COMMON.setupPlan);
+            await screen.findByText('Kimi · Default', { exact: false });
+            expect(box().props.accessibilityState?.checked ?? box().props['aria-checked']).toBe(true);
+            await fireEvent.press(box());
+            expect(screen.getByTestId('key-local-search-note')).toHaveTextContent(/Off: nothing runs on this PC/);
+            await fireEvent.press(screen.getByLabelText('Test and connect'));
+            await waitFor(() => expect(ctx.startedRun).toHaveBeenCalled());
+            expect(client.setupChoices).toEqual([{ kind: 'skip', modelId: EMBED, flag: true }]);
+            expect(client.setupStarts).toMatchObject([{ skipChatModel: true }]);
+        });
+
+        it('left on, skips nothing', async () => {
+            const { client, ctx } = await mount([provider({ configured: true })], {}, COMMON.setupPlan);
+            await screen.findByText('Kimi · Default', { exact: false });
+            await fireEvent.press(screen.getByLabelText('Test and connect'));
+            await waitFor(() => expect(ctx.startedRun).toHaveBeenCalled());
+            expect(client.setupChoices).toEqual([]);
+        });
+    });
+});

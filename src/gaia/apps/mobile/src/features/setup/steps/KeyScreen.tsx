@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { ltrIn } from '@webui/components/setup/format';
+import { formatSize, ltrIn } from '@webui/components/setup/format';
 import { FIREWORKS_KEYS_URL, GATEWAY_GUIDE_URL } from '@webui/components/setup/keyLinks';
 import { isolate, isolateUnit } from '@webui/i18n/registry';
 import type { CloudPriceList } from '@webui/types';
@@ -11,11 +11,13 @@ import { GaiaApiError } from '@/api/errors';
 import { useActiveModel, useCloudPrices, useCloudProviders, useConnectCloud, useLemonadeTarget, useSendProviderKey } from '@/data';
 import { describeHttpFailure, technicalDetail, useLocaleCode, useT, type Translate } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
-import { Button, Card, ChoiceList, Notice, Spinner, Stack, Row, Text, TextField, type ChoiceOption } from '@/ui';
+import { Button, Card, ChoiceList, Ltr, Notice, Spinner, Stack, Row, Text, TextField, type ChoiceOption } from '@/ui';
 
 import { shortModelName } from '../../new-chat/warmUp';
 import { SetupFooter } from '../SetupFooter';
 import { formatPrice } from './cloudPrice';
+import { localSearchModels, localSearchSize } from './localSearch';
+import { MarkedRow } from './ModelRows';
 import type { PlanScreen } from './planScreens';
 
 type Provider = 'fireworks' | 'amd';
@@ -126,6 +128,12 @@ export const KeyScreen: PlanScreen = ({ ctx, close }) => {
     const [chosen, setChosen] = useState<Provider | null>(null);
     const [picked, setPicked] = useState<string | null>(null);
 
+    // A cloud setup also sets up memory and document search here; null follows the saved skips.
+    const [localPick, setLocalPick] = useState<boolean | null>(null);
+    const localModels = localSearchModels(ctx.plan);
+    const localSearch = localPick ?? !(localModels.length > 0 && localModels.every((e) => e.skipped));
+    const localSize = localSearchSize(ctx.plan, localModels);
+
     const infoOf = (id: Provider) => providers.data?.providers.find((p) => p.id === id);
     const active = useActiveModel().data;
     const choice: Provider = chosen ?? (active?.provider === 'amd' ? 'amd' : 'fireworks');
@@ -166,7 +174,10 @@ export const KeyScreen: PlanScreen = ({ ctx, close }) => {
         connect.reset();
         const run = (keySent: boolean) =>
             connect.mutate(
-                { provider: choice, wanted: shownPick, wantedName: shownPick ? shortModelName(shownPick) : undefined, keySent },
+                {
+                    provider: choice, wanted: shownPick, wantedName: shownPick ? shortModelName(shownPick) : undefined, keySent,
+                    skips: localModels.filter((e) => e.skipped === localSearch).map((e) => ({ id: e.id, skipped: !localSearch })),
+                },
                 { onSuccess: () => ctx.startedRun() },
             );
         if (!typed) return run(false);
@@ -203,6 +214,20 @@ export const KeyScreen: PlanScreen = ({ ctx, close }) => {
                     {usersServer ? null : <GetAKey provider={choice} />}
                     <Text role="caption" tone="muted">{t('setup.models.cloudNote')}</Text>
                     <Prices provider={choice} picked={shownPick} onPick={setPicked} disabled={busy} inUse={inUse} />
+                    {localModels.length > 0 ? (
+                        <MarkedRow
+                            kind="checkbox"
+                            checked={localSearch}
+                            disabled={busy || ctx.locked}
+                            label={t('setup.key.localSearch')}
+                            description={t(localSearch ? 'setup.key.localSearchOn' : 'setup.key.localSearchOff')}
+                            name={<Text weight="medium">{t('setup.key.localSearch')}</Text>}
+                            chips={localSize != null ? <Ltr>{formatSize(localSize)}</Ltr> : undefined}
+                            onPress={() => setLocalPick(!localSearch)}
+                        >
+                            <Text role="caption" tone="secondary" testID="key-local-search-note">{t(localSearch ? 'setup.key.localSearchOn' : 'setup.key.localSearchOff')}</Text>
+                        </MarkedRow>
+                    ) : null}
                 </>
             )}
             {usersServer ? null : (

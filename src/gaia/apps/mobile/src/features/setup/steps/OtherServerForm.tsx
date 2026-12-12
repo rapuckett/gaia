@@ -1,0 +1,100 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { createContext, useContext, useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
+
+import { ENDPOINTS } from '@/api/constants';
+import { useDeviceRefused } from '@/api/routeAccess';
+import { useSwitchToYourServer } from '@/data';
+import { SwitchError } from '@/features/settings/panes/advanced/errors';
+import { OwnServerConfirm } from '@/features/settings/panes/advanced/OwnServerConfirm';
+import { useT } from '@/i18n/useT';
+import { Button, Disclosure, Stack, Text, TextField } from '@/ui';
+
+/** Dev gallery only: the form opens with this typed, its confirm sheet up when `confirming`. */
+export const SeedOtherServer = createContext<{ url?: string; key?: string; confirming?: boolean } | null>(null);
+
+/**
+ * webui's `OtherServerForm`: a Lemonade on another PC, or on a port setup doesn't look at, typed in. Connect asks on
+ * a sheet first, as the PC requires of a phone, and the key is cleared once sent, whether the switch worked or not.
+ */
+export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
+    const t = useT();
+    const seed = useContext(SeedOtherServer);
+    const refused = useDeviceRefused('POST', ENDPOINTS.lemonadeTarget);
+    const switcher = useSwitchToYourServer();
+    const keyRef = useRef<ComponentRef<typeof TextInput>>(null);
+    const [open, setOpen] = useState(seed != null);
+    const [url, setUrl] = useState(seed?.url ?? '');
+    const [key, setKey] = useState(seed?.key ?? '');
+    const [confirming, setConfirming] = useState(!!seed?.confirming);
+    const [error, setError] = useState<unknown>(null);
+    const busy = switcher.isPending;
+    const canConnect = !busy && !!url.trim();
+
+    const connect = () => {
+        setConfirming(false);
+        const typedKey = key;
+        setKey('');
+        setError(null);
+        switcher.send(url, typedKey).then(onChosen, (err: unknown) => setError(err));
+    };
+
+    return (
+        <Disclosure title={t('setup.offer.otherServer')} open={open} onToggle={() => setOpen((o) => !o)} headerTestID="other-server-toggle">
+            <Stack gap="sm" testID="other-server-form">
+                <Text role="caption" tone="secondary">{t('setup.offer.otherServerNote')}</Text>
+                {refused ? (
+                    <Text role="caption" tone="secondary">{t('setup.check.pcOnly')}</Text>
+                ) : (
+                    <>
+                        <TextField
+                            value={url}
+                            onChangeText={(v) => {
+                                setUrl(v);
+                                setError(null);
+                            }}
+                            label={t('settings.server.address')}
+                            placeholder={t.bare('setup.offer.addressExample')}
+                            literal
+                            url
+                            returnKeyType="next"
+                            onSubmitEditing={() => keyRef.current?.focus()}
+                            disabled={busy}
+                            testID="other-server-url"
+                        />
+                        <TextField
+                            value={key}
+                            onChangeText={(v) => {
+                                setKey(v);
+                                setError(null);
+                            }}
+                            label={t('settings.server.key')}
+                            placeholder={t.bare('settings.server.keyOptional')}
+                            accessibilityHint={t('settings.server.keyOptional')}
+                            secret
+                            returnKeyType="go"
+                            onSubmitEditing={() => {
+                                if (canConnect) setConfirming(true);
+                            }}
+                            inputRef={keyRef}
+                            disabled={busy}
+                            testID="other-server-key"
+                        />
+                        <Button
+                            label={t('setup.offer.connect')}
+                            variant="primary"
+                            busy={busy}
+                            disabled={!canConnect}
+                            onPress={() => setConfirming(true)}
+                            testID="other-server-connect"
+                        />
+                        {error ? <SwitchError error={error} /> : null}
+                    </>
+                )}
+            </Stack>
+            <OwnServerConfirm url={url} open={confirming} onClose={() => setConfirming(false)} onConfirm={connect} />
+        </Disclosure>
+    );
+}

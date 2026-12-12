@@ -11,13 +11,14 @@ import { AgentRecovery } from '@/features/new-chat/AgentRecovery';
 import { agentName, failureLine } from '@/features/settings/panes/model/agentText';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
-import { Button, Card, Disclosure, Icon, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
+import { Button, Card, Disclosure, Icon, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text, TextField } from '@/ui';
 import { Check, Clock, Minus, X } from '@/ui/icons';
 
 import { SetupFooter } from '../SetupFooter';
 import type { SetupStepContext } from '../SetupScreen';
 import { useConfirmSheet } from '../sheets/ConfirmSheet';
 import { SetupLogs } from '../sheets/SetupLogs';
+import { serverKeyFailure, useSaveServerKey } from './serverKey';
 import { onNative, redownloadBody, rerunOptions, testView, whyKey } from './testView';
 
 type Shown = SetupTest['state'] | 'waiting';
@@ -72,6 +73,34 @@ function ResultRow({ state, label, subject, value, why, said, error }: {
     );
 }
 
+/** The user's own server refused GAIA's key: its admin key, saved for that server, then the tests run again. */
+function AdminKeyForm({ busy, onSubmit }: { busy: boolean; onSubmit: (key: string) => void }) {
+    const t = useT();
+    const [key, setKey] = useState('');
+    const send = () => {
+        const typed = key.trim();
+        if (!typed) return;
+        setKey('');
+        onSubmit(typed);
+    };
+    return (
+        <Stack gap="sm" testID="setup-test-admin-key">
+            <TextField
+                value={key}
+                onChangeText={setKey}
+                label={t('setup.fail.adminKey')}
+                placeholder={t.bare('setup.fail.adminKey')}
+                secret
+                returnKeyType="go"
+                onSubmitEditing={send}
+                disabled={busy}
+                testID="setup-test-admin-key-field"
+            />
+            <Button label={t('setup.test.useAdminKey')} variant="primary" busy={busy} disabled={busy || !key.trim()} wrap onPress={send} testID="setup-test-admin-key-use" />
+        </Stack>
+    );
+}
+
 /** The fourth step: each job runs for real, and setup is ready only when they pass. */
 export function TestStep({ ctx }: { ctx: SetupStepContext }) {
     const t = useT();
@@ -87,6 +116,8 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
     const [recoveryBusy, setRecoveryBusy] = useState(false);
     const [switchError, setSwitchError] = useState<{ text: string; detail?: string } | null>(null);
     const [switchPcOnly, setSwitchPcOnly] = useState(false);
+    const saveKey = useSaveServerKey();
+    const [keyError, setKeyError] = useState<unknown>(null);
 
     if (!run) return <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.test.title')}</Text>;
 
@@ -95,7 +126,8 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
     const view = testView(run, catalog, canRedownload);
     const nameOf = (id: string) => catalog.find((e) => e.id === id)?.name ?? id;
     const actionError = [start, redownload, cancel].find((m) => m.isError)?.error;
-    const busy = start.isPending || redownload.isPending || switching;
+    const busy = start.isPending || redownload.isPending || switching || saveKey.isPending;
+    const askKey = view.refused && ctx.plan?.lemonade.mode === 'external';
     const rowErrors = view.rows.some((r) => r.error === run.error);
     const name = agentName('gaiacpp');
 
@@ -118,6 +150,16 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
             else setSwitchError(failureLine('newChat.agent.switchFailed', err, t));
         } finally {
             setSwitching(false);
+        }
+    };
+
+    const sendAdminKey = async (key: string) => {
+        setKeyError(null);
+        try {
+            await saveKey.save(key);
+            start.mutate({ options: rerunOptions(run, catalog) });
+        } catch (err) {
+            setKeyError(err);
         }
     };
 
@@ -217,6 +259,8 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
                 <AgentRecovery problem={view.recovery} answeredAt={0} onRetry={() => start.mutate({ options: rerunOptions(run, catalog) })} onBusy={setRecoveryBusy} nested />
             ) : null}
             {view.lead && !view.recovery ? <Notice tone={run.state === 'cancelled' ? 'info' : 'danger'} message={t(view.lead)} /> : null}
+            {askKey ? <AdminKeyForm busy={busy} onSubmit={(key) => void sendAdminKey(key)} /> : null}
+            {keyError ? <Notice tone="danger" message={serverKeyFailure(keyError, t).text} detail={serverKeyFailure(keyError, t).detail} testID="setup-test-admin-key-error" /> : null}
             {view.nativeFailed && !view.recovery ? <Text role="caption" tone="secondary">{t('setup.agent.hint')}</Text> : null}
             {switchError ? <Notice tone="danger" message={switchError.text} detail={switchError.detail} /> : null}
             {switchPcOnly ? <PcOnlyNotice testID="setup-test-switch-pc-only" /> : null}

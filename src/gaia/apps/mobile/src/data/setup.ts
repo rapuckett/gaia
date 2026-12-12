@@ -337,8 +337,9 @@ export function useCloudProviders(enabled = true) {
 export function useStartSetup() {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
-    return useMutation<SetupRunStatus, Error, { options?: SetupRunOptions }>({
-        mutationFn: ({ options }) => requireClient(client).startSetup(false, false, options),
+    // `skipChatModel` repeats a cloud-model run as one.
+    return useMutation<SetupRunStatus, Error, { options?: SetupRunOptions; skipChatModel?: boolean }>({
+        mutationFn: ({ options, skipChatModel = false }) => requireClient(client).startSetup(skipChatModel, false, options),
         onSuccess: (status) => {
             queryClient.setQueryData(queryKeys.setupStatus, status);
             void queryClient.invalidateQueries({ queryKey: queryKeys.setupStatus });
@@ -448,13 +449,14 @@ export function useSaveModelChoices() {
 /**
  * Connects a provider that already holds a key on the PC, selects the model and starts the cloud
  * setup run, as webui's SetupScreen `connect` does. No key is sent: `wanted` is the picked model id,
- * and `wantedName` the name an error says. `keySent` skips the connect when `useSendProviderKey` just did it.
+ * and `wantedName` the name an error says. `keySent` skips the connect when `useSendProviderKey` just did it;
+ * `skips` turns models on or off (memory and document search) before the run starts.
  */
 export function useConnectCloud() {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
-    return useMutation<SetupRunStatus, Error, { provider: string; wanted: string | null; wantedName?: string; keySent?: boolean }>({
-        mutationFn: async ({ provider, wanted, wantedName, keySent }) => {
+    return useMutation<SetupRunStatus, Error, { provider: string; wanted: string | null; wantedName?: string; keySent?: boolean; skips?: { id: string; skipped: boolean }[] }>({
+        mutationFn: async ({ provider, wanted, wantedName, keySent, skips = [] }) => {
             const api = requireClient(client);
             if (!keySent) await api.connectProvider(provider);
             const { models } = await api.listProviderModels(provider);
@@ -465,6 +467,8 @@ export function useConnectCloud() {
                     : new GaiaError('setup.key.noModels');
             }
             await api.selectModel(pick.id);
+            // Saved before the run, so it and any later one leave the memory model and its backend out.
+            for (const { id, skipped } of skips) queryClient.setQueryData(queryKeys.setupPlan, await api.skipSetupModel(id, skipped));
             return api.startSetup(true, false, {});
         },
         onSuccess: (status) => {
