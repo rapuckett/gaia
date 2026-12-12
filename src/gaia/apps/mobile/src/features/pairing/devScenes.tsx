@@ -78,6 +78,10 @@ const WAVE6: DeviceChange[] = [
     { id: 'x2', kind: 'permissionsDefault', params: { mode: 'full_access' }, at: ago(9) },
     { id: 'x3', kind: 'localOnlyOn', params: {}, at: ago(20) },
     { id: 'x4', kind: 'agentInstalled', params: {}, at: ago(40) },
+    { id: 'x5', kind: 'chatPermissionsAuto', params: {}, at: ago(50) },
+    { id: 'x6', kind: 'savedGrantAdded', params: { action: 'git push' }, at: ago(60) },
+    { id: 'x7', kind: 'savedGrantsRemoved', params: { count: 3 }, at: ago(70) },
+    { id: 'x8', kind: 'savedGrantsRemoved', params: { all: true }, at: ago(80) },
 ];
 const MANY: DeviceChange[] = Array.from({ length: 35 }, (_, i) => ({ ...CHANGES[i % CHANGES.length]!, id: `m${i}`, at: ago(10 + i * 90) }));
 
