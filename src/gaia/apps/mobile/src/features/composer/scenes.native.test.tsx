@@ -83,6 +83,7 @@ describeNative('composer and retry scenes', () => {
         ['private-menu', /Not saved to memory/],
         ['private-menu', /GAIA can learn from this chat/],
         ['private-memoryOff', 'Remember across chats: off'],
+        ['pasteOffer', /Pasted text · 205 lines/],
         ['spendOpen', 'Cloud spending'],
         ['spendOpen', /Not counted: 1 stopped answer/],
         ['folder-own', "GAIA's folder"],
