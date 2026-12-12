@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { CommandsAskReason } from '@/api/client.types';
+import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider, modelMenuKeys, usePermissionMode } from '@/data';
 import { ThemeProvider } from '@/ui';
@@ -102,8 +103,21 @@ describeNative('Workspace on the permission chip', () => {
         const queryClient = await renderChip(client);
         await fireEvent.press(screen.getByTestId('permission-workspace'));
         expect(await screen.findByText(/Add a folder to this chat first/)).toBeTruthy();
+        expect(screen.queryByText(/Something went wrong on your PC/)).toBeNull();
         expect(chipLabel()).toBe('Permission mode: ask before acting');
         expect((await client.getPermissions('s1')).mode).toBe('ask');
+        queryClient.clear();
+    });
+
+    it("keeps the heading, with the PC's words on a detail line, for a 500", async () => {
+        const client = createFakeClient({ sessions: [], workspaceFolders: { s1: ['/Users/me/proj'] } });
+        client.setPermissionMode = async () => {
+            throw new GaiaApiError(500, 'disk is read-only');
+        };
+        const queryClient = await renderChip(client);
+        await fireEvent.press(screen.getByTestId('permission-workspace'));
+        expect(await screen.findByText(/Something went wrong on your PC/)).toBeTruthy();
+        expect(screen.getByText('disk is read-only')).toBeTruthy();
         queryClient.clear();
     });
 });

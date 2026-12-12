@@ -19,7 +19,7 @@ import { commandsAskNote } from '@webui/utils/permissionChip.core';
 import { environmentOffline } from '@webui/utils/sessionPanelSummary.core';
 
 import { repoName } from '../changes/GitSheet';
-import { failureNoticeProps } from '../header/failureText';
+import { failureNoticeProps, permissionRefusal } from '../header/failureText';
 import { CompactRow, InlineSegment, MiniSwitch, RowText } from './compact';
 import { FolderPicker } from './FolderPicker';
 import { PanelSection } from './PanelSection';
@@ -389,7 +389,7 @@ function Permission({ sessionId, promptWaiting }: { sessionId: string; promptWai
                             </Row>
                         </Stack>
                     ) : null}
-                    {set.error ? (isPcRefusal(set.error) ? <PcOnlyNotice testID="environment-mode-pc-only" /> : <Notice tone="danger" {...failureNoticeProps(set.error, t, { withReason: 'mobileApp.env.modeFailed', noReason: 'mobileApp.env.modeFailedShort' })} testID="environment-mode-error" />) : null}
+                    {set.error ? (isPcRefusal(set.error) ? <PcOnlyNotice testID="environment-mode-pc-only" /> : permissionRefusal(set.error) ? <Notice tone="warning" message={permissionRefusal(set.error) ?? ''} testID="environment-mode-error" /> : <Notice tone="danger" {...failureNoticeProps(set.error, t, { withReason: 'mobileApp.env.modeFailed', noReason: 'mobileApp.env.modeFailedShort' })} testID="environment-mode-error" />) : null}
                 </>
             }
         >

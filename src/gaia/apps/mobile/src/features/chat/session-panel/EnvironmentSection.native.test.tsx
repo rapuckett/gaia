@@ -187,8 +187,24 @@ describeNative('Environment: Workspace', () => {
         const group = await screen.findByTestId('environment-permission-modes');
         await fireEvent.press(within(group).getByRole('radio', { name: 'Workspace' }));
         expect(await screen.findByTestId('environment-mode-error')).toHaveTextContent(/Add a folder to this chat first/);
+        expect(screen.queryByText(/Something went wrong on your PC/)).toBeNull();
         expect(within(group).getByRole('radio', { name: 'Ask' })).toBeChecked();
         expect((await client.getPermissions('s1')).mode).toBe('ask');
+    });
+});
+
+describeNative('Environment: a failed mode change that is not a refusal', () => {
+    it('keeps the generic heading for a 500', async () => {
+        const client = createFakeClient({ environments: { s1: ENV }, workspaceFolders: { s1: ['/Users/me/Reports'] } });
+        client.setPermissionMode = async () => {
+            throw new GaiaApiError(500, 'disk is read-only');
+        };
+        await render(<EnvironmentSection sessionId="s1" live={false} />, { wrapper: wrapper(client) });
+        const group = await screen.findByTestId('environment-permission-modes');
+        await fireEvent.press(within(group).getByRole('radio', { name: 'Workspace' }));
+        const notice = await screen.findByTestId('environment-mode-error');
+        expect(within(notice).getByText('disk is read-only')).toBeTruthy();
+        expect(within(notice).queryByText(/Add a folder/)).toBeNull();
     });
 });
 
