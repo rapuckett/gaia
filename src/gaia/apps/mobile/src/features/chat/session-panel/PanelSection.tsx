@@ -29,23 +29,21 @@ export function PanelSection({ id, title, summary, summaryTone = 'muted', divide
     const open = useSessionPanelStore((s) => s.sections[id]);
     const setSection = useSessionPanelStore((s) => s.setSection);
     const request = useSessionPanelStore((s) => (s.scrollRequest?.id === id ? s.scrollRequest.seq : 0));
+    const bodyHeight = useSessionPanelStore((s) => (s.scrollRequest?.id === id ? s.bodyHeight : 0));
     const sheet = useSheetScroll();
     const box = useRef<ComponentRef<typeof View>>(null);
-    const handled = useRef(0);
     const laidOut = useRef(false);
-    // A reveal can land before this section (or the sheet) is laid out; keep it pending until it has scrolled.
-    const settle = useCallback(() => {
-        if (request <= handled.current || !laidOut.current || !sheet) return;
-        handled.current = request;
-        sheet.scrollTo(box.current);
+    // The sections above load after the panel opens and push this one down: follow it until the user takes over.
+    const follow = useCallback(() => {
+        if (request && laidOut.current && sheet) sheet.scrollTo(box.current);
     }, [request, sheet]);
-    useEffect(settle, [settle]);
+    useEffect(() => follow(), [follow, bodyHeight]);
     const onLayout = useCallback(
         (e: LayoutChangeEvent) => {
             laidOut.current = e.nativeEvent.layout.height > 0;
-            settle();
+            follow();
         },
-        [settle],
+        [follow],
     );
     return (
         <View

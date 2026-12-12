@@ -579,4 +579,10 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
     );
 }
 
-export const SessionPanelGalleryData = { performance: PERFORMANCE, usage: USAGE };
+export const SessionPanelGalleryData = {
+    performance: PERFORMANCE,
+    usage: USAGE,
+    environment: ENVIRONMENT,
+    contexts: { [FIT_MODEL]: CTX_CHOICE },
+    contextFit: ctxFit(true),
+};

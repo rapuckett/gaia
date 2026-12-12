@@ -24,9 +24,14 @@ const DEFAULT_OPEN: Record<PanelSectionId, boolean> = {
 interface PanelState {
     sections: Record<PanelSectionId, boolean>;
     setSection(id: PanelSectionId, open: boolean): void;
-    /** Opens a section and asks the panel to scroll its header to the top; `seq` makes a repeat tap a new request. */
+    /** Opens a section and asks the panel to keep its header at the top while the panel fills in; `seq` makes a repeat tap a new request. */
     reveal(id: PanelSectionId): void;
     scrollRequest: { id: PanelSectionId; seq: number } | null;
+    /** The user touched the panel or closed it: a reveal stops following. */
+    endReveal(): void;
+    /** The panel body's height; each change moves a pending reveal's section back to the top. */
+    bodyHeight: number;
+    setBodyHeight(height: number): void;
     /** Which numbers Context & performance shows under the hood. */
     contextScope: 'turn' | 'chat';
     setContextScope(scope: 'turn' | 'chat'): void;
@@ -44,11 +49,16 @@ interface PanelState {
     setEnvConfirm(confirm: PanelState['envConfirm']): void;
 }
 
-export const useSessionPanelStore = create<PanelState>((set) => ({
+export const useSessionPanelStore = create<PanelState>((set, get) => ({
     sections: DEFAULT_OPEN,
     setSection: (id, open) => set((state) => ({ sections: { ...state.sections, [id]: open } })),
     scrollRequest: null,
     reveal: (id) => set((state) => ({ sections: { ...state.sections, [id]: true }, scrollRequest: { id, seq: (state.scrollRequest?.seq ?? 0) + 1 } })),
+    endReveal: () => {
+        if (get().scrollRequest) set({ scrollRequest: null });
+    },
+    bodyHeight: 0,
+    setBodyHeight: (bodyHeight) => set({ bodyHeight }),
     contextScope: 'turn',
     setContextScope: (contextScope) => set({ contextScope }),
     changesSeed: null,

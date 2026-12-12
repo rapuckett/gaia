@@ -15,6 +15,7 @@ import { failureOf, useComposerQueueStore } from '@/features/composer/composerQu
 import { ScreenBannerProvider, UIProvider, useAppearance } from '@/ui';
 
 import { ChatScreen } from './ChatScreen';
+import { SessionPanelGalleryData } from './session-panel/SessionPanelGallery';
 import { useResourceChoices } from './header/resourceChoices';
 import { RESOURCE_SCENES, sceneChoices } from './header/resourceScenes';
 import { KeyboardUpOverride } from './header/useKeyboardUp';
@@ -34,10 +35,11 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `code-card`, `code-card-keyboard`, `diff-card`, `code-card-short` (DP7 PRM-02/07/10): a 12-line script with a hidden character, the same above the keyboard, a long edit, the script on a screen too short for its details, which move to a sheet (`#tap=perm-show-details`), and `code-card-tiny`, too short even for that, where the buttons go compact. The pinned notices and strip are eligible and hide while the card waits.
  * `code-card-ax`: the script, with Always allow, where its heading, warnings and answers can't fit above the composer, as at the largest accessibility text sizes: it opens full screen, Deny and the timer fixed at the bottom (`#scroll=perm-modal-scroll:<px>`, `#tap=perm-show-details`). The web has no text size, so its scene is short instead.
  * `pinned-notices`, `pinned-notices-keyboard` (DP7 PRM-01): the lighter-mode notice, the resource strip and the live-stats hint all eligible with an approval card waiting, which hides them so the card gets the room; the second shows the keyboard up, which hides them too.
+ * `panel-from-meter` (CMP-37): an idle chat whose context meter shows; tap it, then Change context size: the panel opens at Context (`#tap=context-meter`, `#tap=context-change-size`).
  * `?queued=<model id>`: the chip shows a model switch waiting for the turn to end ("name → id").
  * `?model=none`: the PC reports no model, so the chip shows its fallback name. Otherwise it shows Gemma 4 E4B, running on the PC.
  */
-export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card'] as const;
+export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'panel-from-meter'] as const;
 export type ChatGalleryState = (typeof CHAT_STATES)[number];
 
 /** The web has no soft keyboard, so its scene shrinks the screen by a typical iPhone keyboard (844 - 336 pt). */
@@ -195,7 +197,7 @@ function seedScene(state: ChatGalleryState) {
             status: 'streaming',
             pendingPermission: (state === 'permission-room' ? ROOM_PERMISSION : state.startsWith('permission-tall') ? TALL_PERMISSION : PERMISSION) as typeof IDLE_TURN.pendingPermission,
         });
-    } else if (state.startsWith('agent-') || state.startsWith('empty')) writeTurn('dev', { ...IDLE_TURN });
+    } else if (state.startsWith('agent-') || state.startsWith('empty') || state === 'panel-from-meter') writeTurn('dev', { ...IDLE_TURN });
     else if (state === 'approval') writeTurn('dev', { ...IDLE_TURN, pendingConfirmation: CONFIRMATION as typeof IDLE_TURN.pendingConfirmation });
     else {
         writeTurn('dev', {
@@ -222,6 +224,16 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
                 ? { harness: harnessIn('balanced', { notice: true }), resources: RESOURCE_SCENES.hint!.usage }
                 : {}),
             environments: state === 'env-offline' ? { dev: { session_id: 'dev', folders: [], removed: [], internet: false, enforced: true, internet_enforced: true } } : undefined,
+            // Over half full, so the meter shows.
+            ...(state === 'panel-from-meter'
+                ? {
+                      contextUsage: { available: true as const, ...SessionPanelGalleryData.usage, used: 47180 },
+                      contexts: SessionPanelGalleryData.contexts,
+                      contextFit: SessionPanelGalleryData.contextFit,
+                      chatPerformance: SessionPanelGalleryData.performance,
+                      environments: { dev: SessionPanelGalleryData.environment },
+                  }
+                : {}),
         });
         if (state === 'env-offline') return base;
         // The turn never ends here, so the running state written below stays.
