@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
     BarChart3, Bell, Brain, Check, Clock, EyeOff, FileText, MoreHorizontal, PanelLeft,
-    Pencil, Pin, PinOff, Plug, Search, Settings, Smartphone, Sparkles, SquarePen, TabletSmartphone, Trash2, X,
+    Pencil, Pin, PinOff, Plug, Search, Settings, Smartphone, Sparkles, SquarePen, Trash2, X,
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useChatStore } from '../stores/chatStore';
@@ -334,6 +334,10 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
     // Shown whenever paired devices can reach this PC, so the open port is never a secret.
     const devicesListening = useDeviceStore((s) => s.available === true && s.status?.listening === true);
     const t = useT();
+    const phoneLabel = tunnelActive && devicesListening ? t('sidebar.mobileAccessAndDevicesOn')
+        : tunnelActive ? t('sidebar.mobileAccessOn')
+        : devicesListening ? t('sidebar.devicesOn')
+        : t('sidebar.mobileAccess');
     const sessions = useChatStore((s) => s.sessions);
     const currentSessionId = useChatStore((s) => s.currentSessionId);
     const runningSessionIds = useChatStore((s) => s.runningSessionIds);
@@ -796,26 +800,15 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
                         <Bell size={16} />
                         {unread > 0 && <span className="sb-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
                     </button>
-                    {onMobileAccess && (
+                    {(onMobileAccess || devicesListening) && (
                         <button
                             type="button"
-                            className={`sb-icon-btn${tunnelActive ? ' is-active' : ''}`}
-                            onClick={onMobileAccess}
-                            aria-label={tunnelActive ? t('sidebar.mobileAccessOn') : t('sidebar.mobileAccess')}
-                            title={t('sidebar.mobileAccess')}
+                            className={`sb-icon-btn${tunnelActive || devicesListening ? ' is-active' : ''}`}
+                            onClick={onMobileAccess ?? (() => openSettings('devices'))}
+                            aria-label={phoneLabel}
+                            title={phoneLabel}
                         >
                             <Smartphone size={16} />
-                        </button>
-                    )}
-                    {devicesListening && (
-                        <button
-                            type="button"
-                            className="sb-icon-btn is-active"
-                            onClick={() => openSettings('devices')}
-                            aria-label={t('sidebar.devicesOn')}
-                            title={t('sidebar.devicesOn')}
-                        >
-                            <TabletSmartphone size={16} />
                         </button>
                     )}
                     <button type="button" className="sb-icon-btn" onClick={() => openSettings()} aria-label={t('sidebar.settings')} title={t.hint(t('sidebar.settings'), formatShortcut('Mod+,'))}>

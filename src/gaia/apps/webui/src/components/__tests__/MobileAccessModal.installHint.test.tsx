@@ -106,4 +106,19 @@ describe('MobileAccessModal home-screen hint', () => {
         expect(await screen.findByText('Keep GAIA on your phone')).toBeInTheDocument();
         expect(screen.queryByText(/Have the GAIA app\?/)).toBeNull();
     });
+
+    it('points to Phones and tablets before the tunnel starts, next to the Start button', () => {
+        const openSettings = vi.fn();
+        useChatStore.setState({ openSettings });
+        render(<MobileAccessModal isOpen onClose={vi.fn()} awaitingStart onStart={vi.fn()} />);
+        const link = screen.getByRole('button', { name: 'Settings › Phones and tablets' });
+        fireEvent.click(link);
+        expect(openSettings).toHaveBeenCalledWith('devices');
+        expect(screen.getByRole('button', { name: tEn('mobile.start') })).toBeInTheDocument();
+    });
+
+    it('leaves the pointer out when the tunnel failed', () => {
+        render(<MobileAccessModal isOpen onClose={vi.fn()} error="ngrok is not installed." />);
+        expect(screen.queryByText(/Have the GAIA app\?/)).toBeNull();
+    });
 });

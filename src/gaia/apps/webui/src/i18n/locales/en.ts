@@ -3085,6 +3085,7 @@ export const enMessages = {
     'devices.promptAction.gpuMemoryRevert': 'undo the GPU memory change',
     'devices.promptAction.npuMemlockFix': 'raise the NPU locked-memory limit',
     'sidebar.devicesOn': 'Paired devices can connect',
+    'sidebar.mobileAccessAndDevicesOn': 'Mobile access is on, and paired devices can connect',
     'notifications.devices.pairedTitle': 'A device paired with this PC',
     'notifications.devices.pairedBody': '{name} ({platform}) is waiting for you to allow or deny it.',
     'notifications.devices.review': 'Review',

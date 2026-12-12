@@ -5204,6 +5204,40 @@ for (const locale of ['ar', 'en']) {
         expect(await audit(page)).toEqual([]);
     });
 
+    for (const [name, width, tunnelOn, sidebarW] of [['devices-only', 1280, false, 260], ['devices-only-narrow', 1280, false, 250], ['devices-only-narrowest', 1280, false, 200], ['both', 1280, true, 260]] as const) {
+        test(`sidebar footer: one phone button, ${name} (${locale})`, async ({ page }) => {
+            const active = { active: true, url: 'https://quiet-otter.ngrok.app', token: 'a1b2c3d4-0000-4000-8000-00000000beef', startedAt: NOW.toISOString(), error: null, reason: null, installCommands: [], device: null };
+            await page.setViewportSize({ width, height: 800 });
+            // 200 is SIDEBAR_MIN_WIDTH, the narrowest the resize handle allows.
+            if (sidebarW !== 260) await page.addInitScript((w) => localStorage.setItem('gaia-chat-sidebar-width', String(w)), sidebarW);
+            await open(page, '', locale, async (p) => {
+                await withDevices(p, DEVICE_STATES.empty);
+                if (tunnelOn) await p.route('**/api/tunnel/status', (route) => route.fulfill({ json: active }));
+            });
+            const actions = page.locator('.sb-bottom-actions');
+            await expect(actions.locator('.lucide-smartphone')).toHaveCount(1);
+            await expect(actions.locator('.lucide-tablet-smartphone')).toHaveCount(0);
+            await expect(actions.locator('.sb-icon-btn.is-active').filter({ has: page.locator('.lucide-smartphone') })).toHaveCount(1);
+            const spills = await page.locator('.sb-bottom .sb-location-name').evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+            // At 200 px even the bell, one phone button and settings leave the name about 35 of the 81 px it needs.
+            if (sidebarW >= 250) expect(spills, 'the footer model name is cut off').toBe(false);
+            await shot(page, `footer-phone-${name}-${locale}`);
+            expect(await audit(page)).toEqual([]);
+        });
+    }
+
+    test(`Mobile access with the tunnel off still points to Phones and tablets (${locale})`, async ({ page }) => {
+        await open(page, '', locale, async (p) => { await withDevices(p, DEVICE_STATES.empty); });
+        await page.locator('.sb-icon-btn').filter({ has: page.locator('.lucide-smartphone') }).click();
+        const dialog = page.locator('.mobile-modal');
+        await expect(dialog.getByRole('button', { name: /Start mobile access|ابدأ الوصول من الهاتف/ })).toBeVisible();
+        const hint = dialog.locator('.mobile-app-hint');
+        await expect(hint).toBeVisible();
+        await expect(hint.locator('.link-btn')).toBeVisible();
+        await shot(page, `mobile-access-idle-app-hint-${locale}`);
+        expect(await audit(page)).toEqual([]);
+    });
+
     test(`a Setup row lands on its setting, with a way back (${locale})`, async ({ page }) => {
         await open(page, '', locale, async (p) => {
             await withModelPage(p, MODEL_LIST, SETUP_PLAN);
