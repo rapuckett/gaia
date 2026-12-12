@@ -86,6 +86,17 @@ describeNative('Workspace on the permission chip', () => {
         queryClient.clear();
     });
 
+    it('puts the note right after the Workspace row, before Full access', async () => {
+        const client = createFakeClient({ sessions: [], workspaceFolders: { s1: ['/Users/me/proj'] }, commandsAsk: 'not_installed' });
+        const queryClient = await renderChip(client);
+        await fireEvent.press(screen.getByTestId('permission-workspace'));
+        await screen.findByTestId('permission-commands-ask');
+        const order = [...JSON.stringify(screen.toJSON()).matchAll(/"testID":"(permission-[a-z_-]+)"/g)].map((m) => m[1]);
+        const i = order.indexOf('permission-workspace');
+        expect(order.slice(i, i + 3)).toEqual(['permission-workspace', 'permission-commands-ask', 'permission-full_access']);
+        queryClient.clear();
+    });
+
     it("shows the PC's refusal for a chat with no folders and stays in Ask", async () => {
         const client = createFakeClient({ sessions: [] });
         const queryClient = await renderChip(client);

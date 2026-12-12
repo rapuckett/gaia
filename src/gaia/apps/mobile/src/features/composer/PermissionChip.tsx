@@ -92,16 +92,18 @@ export function PermissionChip({ mode, readFailed = false, commandsAsk = null, o
             <Sheet open={open} onClose={() => setOpen(false)} title={t('env.permission')}>
                 <Stack gap="sm">
                     {modes.map((m) => (
-                        <ListRow
-                            key={m.mode}
-                            title={m.label}
-                            subtitle={m.note}
-                            subtitleLines={3}
-                            checked={m.mode === mode}
-                            selected={m.mode === mode}
-                            onPress={() => void apply(m.mode)}
-                            testID={`permission-${m.mode}`}
-                        />
+                        <Stack key={m.mode} gap="sm">
+                            <ListRow
+                                title={m.label}
+                                subtitle={m.note}
+                                subtitleLines={3}
+                                checked={m.mode === mode}
+                                selected={m.mode === mode}
+                                onPress={() => void apply(m.mode)}
+                                testID={`permission-${m.mode}`}
+                            />
+                            {m.mode === 'workspace' && commandsNote && !confirming ? <Notice tone="info" role="status" message={t(commandsNote)} testID="permission-commands-ask" /> : null}
+                        </Stack>
                     ))}
                     {confirming ? (
                         <Notice
@@ -114,7 +116,6 @@ export function PermissionChip({ mode, readFailed = false, commandsAsk = null, o
                     {(full || view.state === 'auto') && promptWaiting && !confirming ? (
                         <Notice tone="info" role="note" message={t(full ? 'perm.fullPendingNote' : 'perm.autoPendingNote')} testID="permission-pending" />
                     ) : null}
-                    {commandsNote && !confirming ? <Notice tone="info" role="status" message={t(commandsNote)} testID="permission-commands-ask" /> : null}
                     {error ? <Notice tone="danger" message={error.text} detail={error.detail} testID="permission-error" /> : null}
                     <Button variant="secondary" label={t('modelMenu.cancel')} onPress={() => setOpen(false)} testID="permission-cancel" />
                 </Stack>
