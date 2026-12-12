@@ -10,7 +10,7 @@ import { createRoot } from 'test-renderer';
 import type { GaiaNotification } from '@webui/types/agent';
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
-import { PermissionPrompt } from './PermissionPrompt';
+import { PermissionPrompt, type PermissionPromptProps } from './PermissionPrompt';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -86,11 +86,11 @@ function prompt(fields: Partial<GaiaNotification>): GaiaNotification {
     };
 }
 
-async function mount(p: GaiaNotification, onAnswer = jest.fn(), onExpired = jest.fn()) {
+async function mount(p: GaiaNotification, onAnswer = jest.fn(), onExpired = jest.fn(), extra: Partial<PermissionPromptProps> = {}) {
     for (const k of Object.keys(buttons)) delete buttons[k];
     const r = createRoot({ textComponentTypes: ['Text', 'RCTText'] });
     await act(async () => {
-        r.render(<PermissionPrompt prompt={p} onAnswer={onAnswer} onExpired={onExpired} />);
+        r.render(<PermissionPrompt {...extra} prompt={p} onAnswer={onAnswer} onExpired={onExpired} />);
     });
     const scrolled = () => {
         const find = (node: unknown): unknown => {
@@ -373,14 +373,20 @@ describe('PermissionPrompt shows what code and commands really do', () => {
     const utf16Base64 = (text: string) => btoa([...text].map((c) => String.fromCharCode(c.charCodeAt(0), 0)).join(''));
     const shell = (command: string) => prompt({ tool: 'run_shell_command', toolLabel: undefined, alwaysScope: undefined, toolArgs: { command } });
 
-    it("shows the line an encoded PowerShell command runs, and cmd's reading of ^ escapes", async () => {
+    it("shows the line an encoded PowerShell command runs, and cmd's reading of ^ escapes on a Windows PC", async () => {
         const encoded = await mount(shell(`powershell -EncodedCommand ${utf16Base64('Remove-Item x')}`));
         expect(encoded.shown()).toContain('The encoded part runs this:');
         expect(encoded.shown()).toContain('Remove-Item x');
 
-        const escaped = await mount(shell('de^l x'));
+        const escaped = await mount(shell('de^l x'), jest.fn(), jest.fn(), { windowsPc: true });
         expect(escaped.shown()).toContain('Windows reads it as:');
         expect(escaped.shown()).toContain('del x');
+    });
+
+    it("says nothing of how Windows reads a ^ when the PC isn't Windows", async () => {
+        const { shown } = await mount(shell('de^l x'), jest.fn(), jest.fn(), { windowsPc: false });
+        expect(shown()).not.toContain('Windows reads it as:');
+        expect(shown()).not.toContain('perm-cmd-reading');
     });
 
     it('shows a long decoded command whole, with no Show all', async () => {
@@ -517,5 +523,95 @@ describe('PermissionPrompt says why Auto asked', () => {
     it('shows nothing for a call Auto did not stop on', async () => {
         const { shown } = await mount(prompt({}));
         expect(shown()).not.toContain('perm-auto-reason');
+    });
+});
+
+describe('PermissionPrompt keeps an Always allow for every chat', () => {
+    const KEEP = enMessages['prompt.everywhere'];
+    async function show(p: GaiaNotification, extra: { everywhere?: boolean; offer?: boolean; repeats?: number; errorPcOnly?: boolean } = {}) {
+        for (const k of Object.keys(buttons)) delete buttons[k];
+        const r = createRoot({ textComponentTypes: ['Text', 'RCTText'] });
+        await act(async () => {
+            r.render(
+                <PermissionPrompt
+                    prompt={p}
+                    repeats={extra.repeats}
+                    everywhere={extra.everywhere}
+                    errorPcOnly={extra.errorPcOnly}
+                    onEverywhere={extra.offer === false ? undefined : jest.fn()}
+                    onAnswer={jest.fn()}
+                />,
+            );
+        });
+        return () => JSON.stringify(r.container.toJSON());
+    }
+
+    it('offers the choice beside Always, which then says every chat, on the button and in the hint', async () => {
+        const shown = await show(prompt({}), { everywhere: true, repeats: 1 });
+        expect(shown()).toContain(KEEP);
+        expect(alwaysLabel()).toMatch(/ in every chat$/);
+        expect(shown()).toContain('stops asking about');
+        expect(shown()).toMatch(/stops asking about [^"]* in every chat\./);
+    });
+
+    it('unticked, Always stays in this chat', async () => {
+        const shown = await show(prompt({}), { everywhere: false, repeats: 1 });
+        expect(shown()).toContain(KEEP);
+        expect(alwaysLabel()).toMatch(/ in this chat$/);
+        expect(shown()).toMatch(/stops asking about [^"]* in this chat\./);
+    });
+
+    it.each<[string, Partial<GaiaNotification>]>([
+        ['a call that needs a person each time', { tool: 'share_engineering_context', toolArgs: { name: 'notes' }, alwaysScope: 'share_engineering_context' }],
+        ['a forwarded web read', { tool: 'fetch_page', toolArgs: { url: 'https://r.example.com/?u=https://in.example.org/x', _risk_note: 'This sends https://in.example.org/x to r.example.com, another site.' }, alwaysScope: 'fetch_page' }],
+        ['a call with no scope', { alwaysScope: undefined }],
+    ])('never offers it for %s, nor Always', async (_name, fields) => {
+        const shown = await show(prompt(fields), { everywhere: true });
+        expect(shown()).not.toContain(KEEP);
+        expect(alwaysLabel()).toBeUndefined();
+    });
+
+    it("isn't offered where the caller gives no way to choose it", async () => {
+        const shown = await show(prompt({}), { offer: false });
+        expect(shown()).not.toContain(KEEP);
+    });
+
+    it('shows the PC-only notice in place of an error the PC refused', async () => {
+        const shown = await show(prompt({}), { everywhere: true, errorPcOnly: true });
+        expect(shown()).toContain('perm-pc-only');
+        expect(shown()).toContain(enMessages['mobileApp.settings.pcOnly']);
+    });
+});
+
+describe('PermissionPrompt asks about a re-run of a declined call', () => {
+    // The backend's own layout (Agent._rerun_question): three paragraphs, the call set off by blank lines.
+    const QUESTION = [
+        'You declined `git fetch origin` earlier in this request. My next step runs `git fetch origin main` another way:',
+        'git fetch origin main',
+        'I stopped instead of running it. Allow it once?',
+    ].join('\n\n');
+    const rerun = (fields: Partial<GaiaNotification> = {}) =>
+        prompt({ tool: 'run_shell_command', toolLabel: 'running a shell command', toolArgs: { command: 'git fetch origin main' }, rerunQuestion: QUESTION, ...fields });
+
+    it('shows its question first, whole, above the command it asks about', async () => {
+        const { shown } = await mount(rerun({ alwaysScope: undefined }));
+        expect(shown()).toContain('perm-rerun-question');
+        expect(shown()).toContain(JSON.stringify(QUESTION).slice(1, -1));
+        expect(shown().indexOf('perm-rerun-question')).toBeLessThan(shown().lastIndexOf('git fetch origin main'));
+    });
+
+    it('offers only Allow once and Deny, and no every-chat choice, even if a scope arrives', async () => {
+        for (const k of Object.keys(buttons)) delete buttons[k];
+        const r = createRoot({ textComponentTypes: ['Text', 'RCTText'] });
+        await act(async () => {
+            r.render(<PermissionPrompt prompt={rerun({ alwaysScope: 'bash_execute:cmd:git fetch' })} everywhere onEverywhere={jest.fn()} onAnswer={jest.fn()} />);
+        });
+        expect(Object.keys(buttons).sort()).toEqual(['Allow once', 'Deny']);
+        expect(JSON.stringify(r.container.toJSON())).not.toContain(enMessages['prompt.everywhere']);
+    });
+
+    it('adds nothing to an ordinary prompt', async () => {
+        const { shown } = await mount(prompt({}));
+        expect(shown()).not.toContain('perm-rerun-question');
     });
 });

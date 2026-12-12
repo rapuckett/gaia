@@ -12,12 +12,13 @@ import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
 import type { ConnectorListEntry } from '@webui/types';
 
-import type { Message, StreamEvent } from '@/api/client.types';
+import type { Message, StreamEvent, SystemStatus } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { translator } from '@/i18n/useT';
 import { AX_FONT_SCALE, atFontScale } from '@/test-support/fontScale';
+import { useAlwaysEverywhere } from '@/state/alwaysEverywhere';
 import { useChatStreamStore } from '@/state/chatStreams';
 import { useResearchStore } from '@/state/research';
 import { ThemeProvider } from '@/ui';
@@ -401,6 +402,119 @@ describe('ChatScreen', () => {
             await waitFor(() => expect(useChatStreamStore.getState().resolved[CHAT]?.c1).toEqual({ state: 'expired' }));
             expect(screen.queryByTestId('perm-card')).toBeNull();
             expect(useChatStreamStore.getState().turns[CHAT]?.pendingPermission).toBeNull();
+        });
+
+        it.each<[string, SystemStatus['host_os'], boolean]>([
+            ['a Windows PC', 'windows', true],
+            ['a Mac', 'macos', false],
+        ])("says how cmd reads a ^ only when the PC is Windows: %s", async (_name, hostOs, shown) => {
+            const client = createFakeClient({
+                sessions: [SESSION],
+                messages: { [CHAT]: [message(1, 'user', 'Delete it')] },
+                status: { lemonade_running: true, model_loaded: 'm', host_os: hostOs } as unknown as SystemStatus,
+                replies: async function* (): AsyncGenerator<StreamEvent> {
+                    yield { type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c5', args: { command: 'de^l notes.txt' }, timeout_seconds: 60 };
+                    await hold.opened;
+                    yield { type: 'done', message_id: 2, content: '' };
+                },
+            });
+            await mount(client);
+            await sendText('Delete it');
+            await screen.findByTestId('perm-card');
+            await waitFor(() => expect(!!screen.queryByTestId('perm-cmd-reading')).toBe(shown));
+            expect(!!screen.queryByText(t('prompt.cmdReading'))).toBe(shown);
+            await act(async () => hold.open());
+        });
+
+        it('asks about a re-run of a declined call on the permission card: its question, then Allow once or Deny only', async () => {
+            useAlwaysEverywhere.setState({ on: true });
+            const QUESTION = 'You declined `git fetch origin` earlier in this request. My next step runs `git fetch origin main` another way:\n\ngit fetch origin main\n\nI stopped instead of running it. Allow it once?';
+            const client = permissionClient({
+                type: 'permission_request',
+                tool: 'run_shell_command',
+                tool_label: 'running a shell command',
+                confirm_id: 'c6',
+                args: { command: 'git fetch origin main' },
+                always_scope: 'bash_execute:cmd:git fetch',
+                rerun_question: QUESTION,
+                timeout_seconds: 60,
+            });
+            await mount(client);
+            await sendText('Save it');
+            expect(await screen.findByTestId('perm-rerun-question')).toHaveTextContent(QUESTION);
+            expect(screen.queryByLabelText(t('composer.sendAnswer'))).toBeNull();
+            expect(screen.getByTestId('perm-allow')).toBeTruthy();
+            expect(screen.getByTestId('perm-deny')).toBeTruthy();
+            expect(screen.queryByTestId('perm-always')).toBeNull();
+            expect(screen.queryByTestId('perm-everywhere')).toBeNull();
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50));
+            });
+            await fireEvent.press(screen.getByTestId('perm-allow'));
+            await waitFor(() => expect(client.confirmations).toEqual([{ session_id: CHAT, approved: true, always: false, confirm_id: 'c6' }]));
+            await act(async () => {
+                useAlwaysEverywhere.setState({ on: false });
+                hold.open();
+            });
+        });
+
+        describe('Keep for every chat', () => {
+            afterEach(() => act(() => useAlwaysEverywhere.setState({ on: false })));
+            const still = () =>
+                act(async () => {
+                    await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50));
+                });
+
+            it("ticked, Always allow says every chat and sends the PC's everywhere body", async () => {
+                const client = permissionClient(REQUEST);
+                await mount(client);
+                await sendText('Save it');
+                await fireEvent.press(await screen.findByTestId('perm-everywhere'));
+                expect(screen.getByRole('checkbox', { name: t('prompt.everywhere'), checked: true })).toBeTruthy();
+                expect(screen.getByTestId('perm-always')).toHaveTextContent(/in every chat/);
+                expect(useAlwaysEverywhere.getState().on).toBe(true);
+                await still();
+                await fireEvent.press(screen.getByTestId('perm-always'));
+                await waitFor(() =>
+                    expect(client.confirmations).toEqual([{ session_id: CHAT, approved: true, always: true, everywhere: true, confirm_id: 'c1' }]),
+                );
+                await act(async () => hold.open());
+            });
+
+            it('never carries every chat on Allow once or Deny', async () => {
+                useAlwaysEverywhere.setState({ on: true });
+                const client = permissionClient(REQUEST);
+                await mount(client);
+                await sendText('Save it');
+                await screen.findByTestId('perm-deny');
+                await still();
+                await fireEvent.press(screen.getByTestId('perm-deny'));
+                await waitFor(() => expect(client.confirmations).toEqual([{ session_id: CHAT, approved: false, always: false, confirm_id: 'c1' }]));
+                await act(async () => hold.open());
+            });
+
+            it("shows the PC-only notice where the PC refuses this device a grant for every chat, and the prompt stays", async () => {
+                useAlwaysEverywhere.setState({ on: true });
+                const client = createFakeClient({
+                    sessions: [SESSION],
+                    messages: { [CHAT]: [message(1, 'user', 'Save it')] },
+                    savedGrantsPcOnly: true,
+                    replies: async function* (): AsyncGenerator<StreamEvent> {
+                        yield REQUEST;
+                        await hold.opened;
+                        yield { type: 'done', message_id: 2, content: '' };
+                    },
+                });
+                await mount(client);
+                await sendText('Save it');
+                await screen.findByTestId('perm-always');
+                await still();
+                await fireEvent.press(screen.getByTestId('perm-always'));
+                expect(await screen.findByTestId('perm-pc-only')).toHaveTextContent(t('mobileApp.settings.pcOnly'));
+                expect(screen.getByTestId('perm-card')).toBeTruthy();
+                expect(client.confirmations).toEqual([]);
+                await act(async () => hold.open());
+            });
         });
 
         describe('a two-warning script card', () => {

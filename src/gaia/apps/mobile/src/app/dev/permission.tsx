@@ -226,6 +226,33 @@ function useFixtures(): Fixture[] {
                     }),
                 },
             },
+            // PRM-04: a re-run of a call declined earlier in the turn: the PC's question above the command, Allow once and Deny only.
+            {
+                id: 'rerun',
+                label: 'A re-run of a declined call',
+                props: {
+                    prompt: prompt('rerun', {
+                        tool: 'run_shell_command',
+                        toolLabel: 'running a shell command',
+                        toolArgs: { command: 'git fetch origin main', working_directory: '/Users/Shared/projects/gaia' },
+                        rerunQuestion: [
+                            'You declined `git fetch origin` earlier in this request. My next step to finish “tidy the repo” runs `git fetch origin main` another way:',
+                            'git fetch origin main',
+                            'I stopped instead of running it. Allow it once?',
+                        ].join('\n\n'),
+                        risk: 'write',
+                    }),
+                },
+            },
+            // PRM-25: cmd's reading of ^ escapes, said only when the PC is Windows.
+            ...[
+                ['cmd-reading-windows', 'A ^-escaped command on a Windows PC: how Windows reads it', true],
+                ['cmd-reading-mac', 'The same command on a Mac: no Windows reading', false],
+            ].map(([id, label, windowsPc]) => ({
+                id: id as string,
+                label: label as string,
+                props: { prompt: prompt(id as string, { tool: 'run_shell_command', toolArgs: { command: 'de^l /q notes^.txt' } }), windowsPc: windowsPc as boolean },
+            })),
             {
                 id: 'script',
                 label: 'Python file that cannot be read',
@@ -247,6 +274,9 @@ function useFixtures(): Fixture[] {
                 },
             },
             { id: 'repeats', label: 'Repeats 2', props: { prompt: WRITE, repeats: 2 } },
+            // PRM-33: "Keep for every chat" ticked: the button and the hint say every chat.
+            { id: 'always-everywhere', label: 'Always allow in every chat, ticked', props: { prompt: { ...SHELL, id: 'everywhere' }, repeats: 1, everywhere: true } },
+            { id: 'always-everywhere-pc-only', label: 'Always allow in every chat, refused by the PC', props: { prompt: { ...SHELL, id: 'everywhere-pc' }, everywhere: true, errorPcOnly: true } },
             { id: 'busy', label: 'Busy', props: { prompt: WRITE, busy: true } },
             { id: 'error', label: 'Error', props: { prompt: WRITE, error: 'GAIA could not reach the server. Check the connection and try again.' } },
             { id: 'ten', label: '10 seconds left', props: { prompt: { ...WRITE, id: 'ten', expiresAt: now + 10_000 } } },
@@ -292,6 +322,8 @@ export default function PermissionGalleryRoute() {
     const { only } = useLocalSearchParams<{ only?: string }>();
     const fixtures = useFixtures();
     const [last, setLast] = useState('none');
+    // Each card's "Keep for every chat", ticked where its fixture starts so.
+    const [everywhere, setEverywhere] = useState<Record<string, boolean>>({});
     if (!devGalleryEnabled()) return <Redirect href="/" />;
     if (only === 'undo') return <UndoScene />;
     const shown = only ? fixtures.filter((f) => f.id === only) : fixtures;
@@ -305,7 +337,9 @@ export default function PermissionGalleryRoute() {
                             <Text role="caption" tone="muted">{f.label}</Text>
                             <PermissionPrompt
                                 {...f.props}
-                                onAnswer={(choice) => setLast(`${f.id}: ${choice}`)}
+                                everywhere={everywhere[f.id] ?? f.props.everywhere ?? false}
+                                onEverywhere={(on) => setEverywhere((e) => ({ ...e, [f.id]: on }))}
+                                onAnswer={(choice) => setLast(`${f.id}: ${choice}${choice === 'always' && (everywhere[f.id] ?? f.props.everywhere) ? ' (every chat)' : ''}`)}
                                 onExpired={() => setLast(`${f.id}: expired`)}
                             />
                         </Stack>

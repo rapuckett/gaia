@@ -30,7 +30,9 @@ import { redownloadRequest, serverConfirmRequest, setupConfirmFrom } from '../sh
 import { SetupLogs } from '../sheets/SetupLogs';
 import { Details, DownloadContents, ModelRow } from './DownloadRows';
 import { downloadView, milestones } from './downloadState';
+import { contentsPlan, localLeft } from './localSearch';
 import { lostContactText } from './lostContactText';
+import { serverKeyFailure, useSaveServerKey } from './serverKey';
 import { useDownloadEstimates } from './useDownloadEstimates';
 
 /** The third step: everything coming to this PC, each model's progress, and what to do when one fails. */
@@ -43,6 +45,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
     const skip = useSkipSetupModel();
     const redownload = useRedownloadSetupModel();
     const start = useStartSetup();
+    const saveKey = useSaveServerKey();
     const { ask, sheet } = useConfirmSheet();
     const queued = useQueuedModels((s) => s.ids);
     const toggleQueued = useQueuedModels((s) => s.toggle);
@@ -53,7 +56,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
     const [actionError, setActionError] = useState<unknown>(null);
     const [skipped, setSkipped] = useState<ReadonlySet<string>>(() => new Set());
     const lost = status.isError ? lostContactText(t, status.error) : null;
-    const busy = [cancel, download, skip, redownload, start].some((m) => m.isPending) || lost != null;
+    const busy = [cancel, download, skip, redownload, start, saveKey].some((m) => m.isPending) || lost != null;
 
     const rows = useMemo(() => (view?.rows ?? []).filter((m) => !skipped.has(m.id)), [view, skipped]);
     const checking = view?.run.state === 'verifying' || (view?.run.state !== 'running' && rows.some((m) => m.state === 'verifying'));
@@ -105,8 +108,9 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
         }
     };
 
-    const retryModel = (m: SetupModelProgress) =>
+    const retryModel = (m: SetupModelProgress, key?: string) =>
         act(async () => {
+            if (key) await saveKey.save(key);
             if (m.error_kind === 'verify') {
                 const name = names[m.id] ?? m.id;
                 const confirmed = await ask(redownloadRequest(name, m.bytes_total, t));
@@ -140,6 +144,16 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
                 setSkipped((s) => new Set(s).add(id));
             }
             await startRun();
+        });
+
+    // A cloud run held back only by memory and search: leave the memory model out and finish it as the cloud run it is.
+    const finishWithoutLocal = (ids: string[]) =>
+        act(async () => {
+            for (const id of ids) {
+                await skip.mutateAsync({ modelId: id });
+                setSkipped((s) => new Set(s).add(id));
+            }
+            await start.mutateAsync({ options: {}, skipChatModel: true });
         });
 
     const stop = () =>
@@ -195,6 +209,16 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
         footer = finishWithout;
     }
 
+    const local = localLeft(run, plan, !!view?.active);
+    if (local.length > 0) {
+        footer = (
+            <>
+                {footer}
+                <Button label={t('setup.download.finishWithoutLocal')} disabled={busy} onPress={() => void finishWithoutLocal(local)} testID="download-finish-without-local" />
+            </>
+        );
+    }
+
     const chat = plan?.chat_model ? catalogOf(plan).find((e) => e.id === (run?.chat_model ?? plan.chat_model.id)) : undefined;
     const inRun = new Set((run?.models ?? []).map((m) => m.id));
     const optional = plan
@@ -225,7 +249,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
           )
         : '';
 
-    const failure = actionError != null ? describeHttpFailure(actionError, t) : flushError ? describeHttpFailure(flushError, t) : null;
+    const failure = actionError != null ? serverKeyFailure(actionError, t) : flushError ? describeHttpFailure(flushError, t) : null;
     const stoppedLead: MessageKey = run?.problem ? (run.problem.kind === 'server_too_old' ? 'setup.server.tooOld' : 'setup.server.unreachable') : 'setup.stopped';
 
     return (
@@ -240,7 +264,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
                 </Row>
             ) : (
                 <>
-                    {plan ? <DownloadContents plan={plan} run={view.run} onRetry={() => void act(() => startRun())} busy={busy} /> : null}
+                    {plan ? <DownloadContents plan={contentsPlan(plan, !!view.run.skip_chat_model)} run={view.run} onRetry={() => void act(() => startRun())} busy={busy} /> : null}
                     {rows.length > 0 ? (
                         <Stack gap="md">
                             <ProgressLine value={view.percent / 100} label={overallLine} />
@@ -259,7 +283,8 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
                                             retryLater={view.retryLater}
                                             idle={!view.active}
                                             busy={busy}
-                                            onRetry={(row) => void retryModel(row)}
+                                            askKey={plan?.lemonade.mode === 'external'}
+                                            onRetry={(row, key) => void retryModel(row, key)}
                                             onResume={(row) => void resumeModel(row)}
                                             onSkip={(row) => void skipModel(row)}
                                             onRestart={() => void restart()}
@@ -320,6 +345,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
                 </Text>
             ) : null}
 
+            {local.length > 0 ? <Text role="caption" tone="secondary">{t('setup.download.localOptionalNote')}</Text> : null}
             {failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} /> : null}
             {run ? <SetupLogs run={run} failed={!!view?.runFailed || rows.some((m) => m.state === 'failed')} /> : null}
             {footer ? <SetupFooter>{footer}</SetupFooter> : null}

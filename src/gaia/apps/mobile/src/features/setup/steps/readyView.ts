@@ -6,26 +6,34 @@ import { isEmbedding, isNpu, isVision, resolveVision } from '@webui/components/s
 import { extrasStillFetching } from '@webui/components/setup/setupExtras.core';
 import type { GpuMemoryStatus, SetupPlan, SetupRunStatus, SetupTest, StartCard } from '@webui/types';
 
+import { localTurnedOff } from './localSearch';
+
 export interface ReadyView {
     /** The model GAIA answers with, as the run set it up; null when the run named none. */
     answering: string | null;
     cloud: boolean;
     /** Jobs whose test failed on an extra that doesn't stop GAIA being ready. */
     failedJobs: SetupTest['job'][];
-    /** Models the run left on the server's list, not downloaded. */
+    /** Models the run left on the server's list, not downloaded; the memory model has its own line. */
     notDownloaded: string[];
+    /** A cloud setup without memory and document search: turned off, or left out when it failed. */
+    localMissing: boolean;
     /** Extras still downloading now that setup is ready; chat needn't wait for them. */
     stillFetching: string[];
 }
 
 export function readyView(run: SetupRunStatus | null, plan: SetupPlan | undefined): ReadyView {
     const names = new Map((plan?.catalog ?? []).map((e) => [e.id, e.name]));
+    const isLocal = (id: string) => (plan?.catalog ?? []).some((e) => e.id === id && isEmbedding(e));
+    const skipped = (run?.models ?? []).filter((m) => m.state === 'skipped').map((m) => m.id);
+    const localMissing = !!run?.skip_chat_model && (localTurnedOff(plan) || skipped.some(isLocal));
     return {
         answering: run?.chat_model ?? (plan && !plan.decided_after_server ? plan.chat_model.id : null),
         cloud: !!run?.skip_chat_model,
         failedJobs: (run?.tests ?? []).filter((r) => r.state === 'failed').map((r) => r.job),
         stillFetching: extrasStillFetching(run).map((id) => names.get(id) ?? id),
-        notDownloaded: (run?.models ?? []).filter((m) => m.state === 'skipped').map((m) => names.get(m.id) ?? m.id),
+        notDownloaded: (localMissing ? skipped.filter((id) => !isLocal(id)) : skipped).map((id) => names.get(id) ?? id),
+        localMissing,
     };
 }
 

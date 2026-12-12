@@ -19,10 +19,11 @@ import { SeedAgentCompare } from '@/features/settings/panes/model/AgentChoice';
 import { AgentWait } from './steps/AgentWait';
 import type { useAgentFirst } from './steps/useAgentFirst';
 import { SetupFooterBar, SetupFooterProvider } from './SetupFooter';
-import { SetupScrollContext } from './setupScroll';
+import { SETUP_KEYBOARD_CLEARANCE, SetupScrollContext } from './setupScroll';
 import { SetupScreen, type SetupStepContext } from './SetupScreen';
 import { SETUP_STEPS } from './steps';
 import { SeedOffer } from './steps/CheckOffer';
+import { SeedOtherServer } from './steps/OtherServerForm';
 import { usePlanScreenRequest } from './steps/planScreenRequest';
 import { usePlanSelection } from './steps/planSelection';
 
@@ -119,13 +120,15 @@ export function SetupSceneView({ found }: { found: SetupScene }) {
                         ) : (
                             <SetupFooterProvider>
                               <SetupScrollContext.Provider value={scrollRef}>
-                                <Screen width="flow" scroll scrollRef={scrollRef} scrollTestID="setup-scroll" footer={<SetupFooterBar />}>
+                                <Screen width="flow" scroll scrollRef={scrollRef} scrollTestID="setup-scroll" keyboard="avoid" keyboardOffset={SETUP_KEYBOARD_CLEARANCE} footer={<SetupFooterBar />}>
                                     <Stack gap="lg" padding="lg">
                                         {found.chip ? <DownloadChip onPress={noop} /> : null}
                                         <SeedOffer.Provider value={found.offer ?? null}>
+                                          <SeedOtherServer.Provider value={found.otherServer ?? null}>
                                             <SeedAgentCompare.Provider value={!!found.agentCompareOpen}>
                                                 {found.agentWait ? <SceneAgentWait kind={found.agentWait} /> : <SceneStep stage={found.stage} />}
                                             </SeedAgentCompare.Provider>
+                                          </SeedOtherServer.Provider>
                                         </SeedOffer.Provider>
                                         {found.confirm ? <ConfirmOpen kind={found.confirm} /> : null}
                                     </Stack>

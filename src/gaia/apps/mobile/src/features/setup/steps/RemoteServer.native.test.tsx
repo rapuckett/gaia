@@ -1,0 +1,124 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
+import { Platform } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { createFakeClient, type FakeClientData } from '@/api/fake';
+import { GaiaClientProvider, useSetupPlan, useSetupStatus } from '@/data';
+import { translator } from '@/i18n/useT';
+import { ThemeProvider } from '@/ui';
+import { SheetHost } from '@/ui/overlays/SheetHost';
+import { sheetStore } from '@/ui/overlays/sheetStore';
+
+import { COMMON } from '../devScenes';
+import { SETUP_SCENES_B } from '../devScenesB';
+import { SetupFooterBar, SetupFooterProvider } from '../SetupFooter';
+import type { SetupStepContext } from '../SetupScreen';
+import { SETUP_STEPS } from '.';
+
+jest.mock('expo-router', () => ({ router: { replace: jest.fn() } }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn().mockResolvedValue(true) }));
+jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
+
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+const t = translator('en');
+// Typed into the fields only; never a real key.
+const TYPED = 'typed-in-test';
+
+function Step({ stage }: { stage: keyof typeof SETUP_STEPS }) {
+    const run = useSetupStatus().data ?? null;
+    const plan = useSetupPlan().data;
+    const Body = SETUP_STEPS[stage]!;
+    const ctx: SetupStepContext = { stage, run, plan, locked: false, again: false, goTo: () => undefined, startedRun: () => undefined, finish: () => undefined };
+    return <Body ctx={ctx} />;
+}
+
+let queryClient: QueryClient;
+
+async function mount(scene: string, patch: FakeClientData = {}) {
+    const found = SETUP_SCENES_B[scene]!;
+    const client = createFakeClient({ ...COMMON, ...found.data, ...patch });
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrap = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>
+            <GaiaClientProvider client={client}>
+                <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                    <ThemeProvider>
+                        <SheetHost>{children}</SheetHost>
+                    </ThemeProvider>
+                </SafeAreaProvider>
+            </GaiaClientProvider>
+        </QueryClientProvider>
+    );
+    await render(<SetupFooterProvider><Step stage={found.stage} /><SetupFooterBar /></SetupFooterProvider>, { wrapper: wrap });
+    return client;
+}
+
+describeNative('Setup: a model server on another PC (FR-PLAN-11)', () => {
+    afterEach(async () => {
+        await act(() => sheetStore.reset());
+        queryClient.clear();
+    });
+
+    it('offers the form while GAIA’s own server is still getting ready, and sends the PC’s body only from the sheet', async () => {
+        const client = await mount('check/other-server');
+        await fireEvent.press(await screen.findByTestId('other-server-toggle'));
+        expect(screen.getByText(t('setup.offer.otherServerNote'))).toBeTruthy();
+        expect(screen.getByTestId('other-server-connect')).toBeDisabled();
+
+        await fireEvent.changeText(screen.getByTestId('other-server-url'), 'http://192.168.1.50:8000');
+        await fireEvent.changeText(screen.getByTestId('other-server-key'), TYPED);
+        expect(screen.getByTestId('other-server-key').props.secureTextEntry).toBe(true);
+        await fireEvent.press(screen.getByTestId('other-server-connect'));
+        expect(await screen.findByText(t('mobileApp.server.confirm.title'))).toBeTruthy();
+        expect(client.targetSets).toEqual([]);
+
+        await fireEvent.press(screen.getByTestId('own-server-confirm'));
+        await waitFor(() => expect(client.targetSets).toHaveLength(1));
+        expect(client.targetSets[0]).toEqual({ mode: 'external', base_url: 'http://192.168.1.50:8000', api_key: TYPED, confirm: true });
+        expect(screen.getByTestId('other-server-key').props.value).toBe('');
+        expect(screen.queryByText(TYPED)).toBeNull();
+    });
+
+    it('asks the Test step for the admin key, never calls the model damaged, and tests again with it', async () => {
+        const client = await mount('test/admin-key');
+        expect(await screen.findByText(t('setup.test.why.refused'))).toBeTruthy();
+        expect(screen.queryByText(t('setup.test.downloadItAgain'))).toBeNull();
+        expect(screen.getByTestId('setup-test-admin-key-field').props.secureTextEntry).toBe(true);
+        expect(screen.getByTestId('setup-test-admin-key-use')).toBeDisabled();
+
+        await fireEvent.changeText(screen.getByTestId('setup-test-admin-key-field'), ` ${TYPED} `);
+        await fireEvent.press(screen.getByTestId('setup-test-admin-key-use'));
+        await waitFor(() => expect(client.setupStarts).toHaveLength(1));
+        expect(client.targetSets).toEqual([{ mode: 'external', base_url: 'http://192.168.1.40:13305', api_key: TYPED, confirm: true }]);
+        expect(screen.getByTestId('setup-test-admin-key-field').props.value).toBe('');
+        expect(screen.queryByText(TYPED)).toBeNull();
+    });
+
+    it('says GAIA doesn’t know the server’s address when the PC has none, and sends nothing', async () => {
+        const client = await mount('test/admin-key', { lemonadeTarget: { ...COMMON.lemonadeTarget!, mode: 'external', base_url: null, saved_base_url: null } as never });
+        await fireEvent.changeText(await screen.findByTestId('setup-test-admin-key-field'), TYPED);
+        await fireEvent.press(screen.getByTestId('setup-test-admin-key-use'));
+        expect(await screen.findByText(t('setup.fail.noServerUrl'))).toBeTruthy();
+        expect(client.targetSets).toEqual([]);
+        expect(client.setupStarts).toEqual([]);
+    });
+
+    it('takes the admin key on a refused download row and retries it, deleting nothing', async () => {
+        const client = await mount('download/admin-key');
+        expect(await screen.findByText(/refused GAIA's key/)).toBeTruthy();
+        expect(screen.getByTestId('download-admin-key').props.secureTextEntry).toBe(true);
+        expect(screen.getByTestId('download-retry')).toBeDisabled();
+
+        await fireEvent.changeText(screen.getByTestId('download-admin-key'), TYPED);
+        await fireEvent.press(screen.getByTestId('download-retry'));
+        await waitFor(() => expect(client.downloads).toHaveLength(1));
+        expect(client.targetSets).toEqual([{ mode: 'external', base_url: 'http://192.168.1.40:13305', api_key: TYPED, confirm: true }]);
+        expect(client.removals).toEqual([]);
+        expect(screen.queryByText(TYPED)).toBeNull();
+    });
+});
