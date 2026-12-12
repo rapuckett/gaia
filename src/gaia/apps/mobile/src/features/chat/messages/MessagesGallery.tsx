@@ -108,6 +108,7 @@ export function MessagesGallery({ state }: { state: MessagesGalleryState }) {
         <Screen>
             <MessageListView
                 messages={fixture.messages}
+                continueShownId={tail?.canContinue ? tail.replyId : null}
                 loading={state === 'loading'}
                 live={tail ? <TurnTail tail={state.startsWith('failed-') ? { ...tail, canTryAgain: false } : tail} line={null} onTryAgain={noop} onContinue={noop} /> : state === 'policy' || state === 'policy-receipt' ? <TailIssues tail={policyTail} local={false} /> : fixture.live ? <AssistantBubble message={fixture.live} streaming /> : fixture.events ? (
                           <Stack paddingX="gutter">
