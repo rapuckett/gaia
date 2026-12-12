@@ -19,6 +19,7 @@ import { SETUP_SCENES_B } from '../devScenesB';
 import { SetupFooterBar, SetupFooterProvider } from '../SetupFooter';
 import type { SetupStepContext } from '../SetupScreen';
 import { SETUP_STEPS } from '.';
+import { SeedOtherServer } from './OtherServerForm';
 
 jest.mock('expo-router', () => ({ router: { replace: jest.fn() } }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn().mockResolvedValue(true) }));
@@ -39,7 +40,7 @@ function Step({ stage }: { stage: keyof typeof SETUP_STEPS }) {
 
 let queryClient: QueryClient;
 
-async function mount(scene: string, patch: FakeClientData = {}) {
+async function mount(scene: string, patch: FakeClientData = {}, seeded = false) {
     const found = SETUP_SCENES_B[scene]!;
     const client = createFakeClient({ ...COMMON, ...found.data, ...patch });
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -54,7 +55,7 @@ async function mount(scene: string, patch: FakeClientData = {}) {
             </GaiaClientProvider>
         </QueryClientProvider>
     );
-    await render(<SetupFooterProvider><Step stage={found.stage} /><SetupFooterBar /></SetupFooterProvider>, { wrapper: wrap });
+    await render(<SetupFooterProvider><SeedOtherServer.Provider value={seeded ? (found.otherServer ?? null) : null}><Step stage={found.stage} /></SeedOtherServer.Provider><SetupFooterBar /></SetupFooterProvider>, { wrapper: wrap });
     return client;
 }
 
@@ -82,6 +83,12 @@ describeNative('Setup: a model server on another PC (FR-PLAN-11)', () => {
         expect(client.targetSets[0]).toEqual({ mode: 'external', base_url: 'http://192.168.1.50:8000', api_key: TYPED, confirm: true });
         expect(screen.getByTestId('other-server-key').props.value).toBe('');
         expect(screen.queryByText(TYPED)).toBeNull();
+    });
+
+    it('says why a failed server check did not switch, once the sheet is confirmed', async () => {
+        await mount('check/other-server-refused', {}, true);
+        await fireEvent.press(await screen.findByTestId('own-server-confirm'));
+        expect(await screen.findByTestId('advanced-server-probe-failed')).toBeTruthy();
     });
 
     it('asks the Test step for the admin key, never calls the model damaged, and tests again with it', async () => {
