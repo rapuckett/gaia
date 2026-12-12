@@ -109,7 +109,8 @@ describeNative('a chip tap', () => {
         });
         await screen.findByTestId('panel-section-documents');
         expect(screen.queryByText('permit.pdf')).toBeNull();
-        fireEvent.press(await screen.findByLabelText('Documents 1'));
+        await fireEvent.press(await screen.findByLabelText('Documents 1'));
+        await fireEvent(screen.getByTestId('panel-section-documents'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 120 } } });
         await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(1));
         expect(scrollTo.mock.calls[0]![0]).not.toBeNull();
         expect(await screen.findByText(/permit\.pdf/)).toBeTruthy();
