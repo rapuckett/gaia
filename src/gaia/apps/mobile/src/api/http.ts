@@ -132,6 +132,7 @@ import type {
     DocumentContent,
     DocumentEvent,
     DocumentList,
+    SavedGrant,
     SessionPermissions,
     SessionSearchResponse,
     SetupCheck,
@@ -201,6 +202,7 @@ import {
     chatContextFitPath,
     chatContextPath,
     chatPermissionGrantsPath,
+    chatPermissionsSavedPath,
     chatPerformancePath,
     chatPermissionsPath,
     providerConnectPath,
@@ -845,6 +847,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             return deleteJson<SessionPermissions>(chatPermissionGrantsPath(sessionId, key), options?.signal);
         },
 
+        removeSavedGrants(key, options) {
+            return deleteJson<{ saved: SavedGrant[] }>(chatPermissionsSavedPath(key), options?.signal);
+        },
+
         setPermissionMode(sessionId, mode, options) {
             return putJson<SessionPermissions>(chatPermissionsPath(sessionId), { mode }, options?.signal);
         },
@@ -1036,6 +1042,7 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
                 session_id: request.session_id,
                 approved: request.approved,
                 always: request.always ?? false,
+                ...(request.always && request.everywhere ? { everywhere: true } : {}),
                 ...(request.confirm_id ? { confirm_id: request.confirm_id } : {}),
             };
             return postJson<ConfirmToolResult>(ENDPOINTS.chatConfirmTool, body, options?.signal);
