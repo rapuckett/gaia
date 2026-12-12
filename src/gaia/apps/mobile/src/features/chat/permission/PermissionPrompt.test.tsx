@@ -499,3 +499,22 @@ describe('PermissionPrompt shows what code and commands really do', () => {
         expect(shown().split('/x/notes').length - 1).toBeGreaterThanOrEqual(2);
     });
 });
+
+describe('PermissionPrompt says why Auto asked', () => {
+    it('shows the fixed reason in the UI language, with the check failure inside it', async () => {
+        const { shown } = await mount(prompt({ autoReasonCode: 'check_failed', autoReasonDetail: 'model busy' }));
+        expect(shown()).toContain('perm-auto-reason');
+        expect(shown()).toContain('Auto mode stopped to ask:');
+        expect(shown()).toContain("Auto mode couldn't check this action (model busy).");
+    });
+
+    it("shows the model's own reason as written when there is no code", async () => {
+        const { shown } = await mount(prompt({ autoReason: 'This deletes files outside the chat folder.' }));
+        expect(shown()).toContain('This deletes files outside the chat folder.');
+    });
+
+    it('shows nothing for a call Auto did not stop on', async () => {
+        const { shown } = await mount(prompt({}));
+        expect(shown()).not.toContain('perm-auto-reason');
+    });
+});
