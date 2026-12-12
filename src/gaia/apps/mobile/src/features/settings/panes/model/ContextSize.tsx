@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 
 import { isServerDown } from '@webui/utils/serverDown';
 
@@ -14,6 +14,9 @@ import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { SettingsAnchor } from '../../targets';
 import { AUTOMATIC, contextOutcome, ctxLabel, errorText, isolate } from './modelText';
 
+/** Dev scenes only: opens as a reload to this size left it after GAIA stopped waiting for the model to report back. */
+export const SeedReloadUnconfirmed = createContext<number | null>(null);
+
 /** Context size for one local model: Automatic, or a size up to the most that fits this PC. */
 export function ContextSize({ model }: { model: string }) {
     const t = useT();
@@ -21,6 +24,8 @@ export function ContextSize({ model }: { model: string }) {
     const choice = useContextChoice(model, true, reloadTarget != null ? RELOAD_POLL_MS : undefined);
     const save = useSetContextChoice();
     const [notice, setNotice] = useState<string | null>(null);
+    const seededReload = useContext(SeedReloadUnconfirmed);
+    const [seedUsed, setSeedUsed] = useState(false);
     const [aboutOpen, setAboutOpen] = useState(false);
     const view = choice.data;
     const reloading = reloadTarget != null && view?.loaded_ctx !== reloadTarget;
@@ -39,6 +44,7 @@ export function ContextSize({ model }: { model: string }) {
     }, [reloading]);
 
     const apply = (value: string) => {
+        setSeedUsed(true);
         setNotice(null);
         setReloadTarget(null);
         save.mutate(
@@ -83,6 +89,7 @@ export function ContextSize({ model }: { model: string }) {
         },
         ...view.options.map((o) => ({ value: String(o), label: t.bare('settings.ctx.tokens', { size: isolate(ctxLabel(o)) }) })),
     ];
+    const shownNotice = notice ?? (seededReload != null && !seedUsed ? t('settings.ctx.reloadUnconfirmed', { name: view.display_name, size: isolate(ctxLabel(seededReload)) }) : null);
     const loadedDiffers = view.chosen != null && view.loaded_ctx != null && view.loaded_ctx !== view.chosen;
 
     return (
@@ -117,7 +124,7 @@ export function ContextSize({ model }: { model: string }) {
                         <Text role="caption" tone="muted">{t('settings.ctx.applying')}</Text>
                     </Row>
                 ) : null}
-                {notice ? <Notice tone="success" message={notice} testID="ctx-size-notice" /> : null}
+                {shownNotice ? <Notice tone="success" message={shownNotice} testID="ctx-size-notice" /> : null}
                 {isPcRefusal(save.error) ? <PcOnlyNotice testID="ctx-size-pc-only" /> : save.error ? <Notice tone="danger" message={errorText(save.error, t)} /> : null}
             </Stack>
         </SettingsAnchor>

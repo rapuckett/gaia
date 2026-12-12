@@ -9,7 +9,7 @@ import type { DocumentContent, StreamEvent } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
-import { IDLE_TURN, writeTurn } from '@/state/chatStreams';
+import { IDLE_TURN, useChatStreamStore, writeTurn } from '@/state/chatStreams';
 import { ScreenBannerProvider, Screen, Stack, Text, UIProvider } from '@/ui';
 
 import { LiveDocumentCards, SavedDocumentCards } from './DocumentCards';
@@ -136,12 +136,13 @@ function Cards() {
 export function DocumentScenes({ state }: { state: DocScene }) {
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     const [client] = useState(() => clientFor(state));
-    const [seeded] = useState(() => {
+    // Seeded after mounting and shown once seeded: a store write while rendering would update the drawer mid-render.
+    const seeded = useChatStreamStore((s) => !TURN_EVENTS[state] || s.turns[CHAT] !== undefined);
+    useEffect(() => {
         const events = TURN_EVENTS[state];
         if (events) writeTurn(CHAT, { ...IDLE_TURN, status: 'streaming', events });
-        return true;
-    });
-    useEffect(() => () => writeTurn(CHAT, null), []);
+        return () => writeTurn(CHAT, null);
+    }, [state]);
     // The browser focuses the first control of a modal, again when an error state lands; a shot shouldn't show its ring.
     useEffect(() => {
         if (Platform.OS !== 'web') return;
@@ -159,7 +160,7 @@ export function DocumentScenes({ state }: { state: DocScene }) {
             <GaiaClientProvider client={client}>
                 <UIProvider>
                     <ScreenBannerProvider banner={null}>
-                        {seeded && state === 'cards' ? <Cards /> : <DocumentView sessionId={CHAT} path={path} onClose={() => {}} />}
+                        {!seeded ? null : state === 'cards' ? <Cards /> : <DocumentView sessionId={CHAT} path={path} onClose={() => {}} />}
                     </ScreenBannerProvider>
                 </UIProvider>
             </GaiaClientProvider>
