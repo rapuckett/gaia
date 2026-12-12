@@ -8,12 +8,15 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { UIProvider } from '@/ui';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
+import { ChatGallery } from '../ChatGallery';
 import { useSessionPanelStore } from './panelStore';
 import { SessionPanelGallery } from './SessionPanelGallery';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }), usePathname: () => '/dev/messages' }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
+jest.mock('../header', () => ({ ChatHeader: () => null }));
 
 // Where each view sits in the sheet's scroll content, as the device would measure it; Jest's views measure nothing.
 const at: Record<string, number> = {};
@@ -95,4 +98,21 @@ const layout = (y: number, height: number) => ({ nativeEvent: { layout: { x: 0, 
         expect(useSessionPanelStore.getState().scrollRequest).toBeNull();
     });
 
+    it("/dev/chat?state=panel-from-meter: the meter's Change context size opens the panel and keeps Context at the top", async () => {
+        await render(
+            <SafeAreaProvider initialMetrics={metrics}>
+                <ChatGallery state="panel-from-meter" />
+            </SafeAreaProvider>,
+        );
+        await fireEvent.press(await screen.findByTestId('context-meter'));
+        await fireEvent.press(await screen.findByTestId('context-change-size'));
+        const context = await screen.findByTestId('panel-section-context');
+        at['panel-section-context'] = 260;
+        await fireEvent(context, 'layout', layout(260, 40));
+        await waitFor(() => expect(lastY()).toBe(260));
+
+        at['panel-section-context'] = 980;
+        await fireEvent(screen.getByTestId('session-panel-body'), 'layout', layout(0, 1600));
+        await waitFor(() => expect(lastY()).toBe(980));
+    });
 });
