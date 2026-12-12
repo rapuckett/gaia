@@ -80,6 +80,8 @@ export interface PermissionPromptProps {
     everywhere?: boolean;
     /** Offers "Keep for every chat" beside Always allow; unset, the choice isn't shown. */
     onEverywhere?(on: boolean): void;
+    /** The PC runs Windows, so a command's cmd `^` escapes are read out; cmd isn't what runs it anywhere else. */
+    windowsPc?: boolean;
     /** The mode just chosen starts from the next step: the question already waiting still needs an answer. */
     fullAccessPending?: boolean;
     autoPending?: boolean;
@@ -325,7 +327,7 @@ function MailFacts({ header }: { header: MailHeader }) {
 type CallWarning = { key: string; testID?: string; text: string; pc?: boolean };
 
 /** What a call is, worked out once: the body shows it and the card pins its warnings above the buttons. */
-function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>) {
+function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, windowsPc: boolean) {
     const tool = prompt.tool ?? '';
     const args = prompt.toolArgs ?? {};
     const automationFacts = AUTOMATION_WRITE_TOOLS.has(tool) && hasAutomationFacts(args);
@@ -361,7 +363,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>) {
     const command = typeof args.command === 'string' ? args.command : relayed?.command ?? '';
     // What the command runs when its own text hides it: base64 PowerShell, cmd's ^ escapes.
     const decoded = command ? decodedPowerShell(command) : '';
-    const reading = command.includes('^') ? cmdReading(command) : '';
+    const reading = windowsPc && command.includes('^') ? cmdReading(command) : '';
     const automationHidden =
         automationFacts &&
         ([args.name, args.ref, args.say, args.prompt, args.days, args.at].some(unseen) ||
@@ -567,6 +569,7 @@ export function PermissionPrompt({
     errorPcOnly = false,
     everywhere = false,
     onEverywhere,
+    windowsPc = false,
     fullAccessPending = false,
     autoPending = false,
     onAnswer,
@@ -615,7 +618,7 @@ export function PermissionPrompt({
     }, [prompt.id]);
 
     const { heading, question } = permissionPromptText(prompt, t, markName);
-    const facts = describeCall(prompt, t);
+    const facts = describeCall(prompt, t, windowsPc);
     const autoKey = prompt.autoReasonCode ? AUTO_REASONS[prompt.autoReasonCode] : undefined;
     const autoReason = autoKey ? t(autoKey, { detail: prompt.autoReasonDetail ?? '' }) : prompt.autoReason;
 

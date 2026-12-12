@@ -12,7 +12,7 @@ import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
 import type { ConnectorListEntry } from '@webui/types';
 
-import type { Message, StreamEvent } from '@/api/client.types';
+import type { Message, StreamEvent, SystemStatus } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { useComposerQueueStore } from '@/features/composer/composerQueue';
@@ -402,6 +402,28 @@ describe('ChatScreen', () => {
             await waitFor(() => expect(useChatStreamStore.getState().resolved[CHAT]?.c1).toEqual({ state: 'expired' }));
             expect(screen.queryByTestId('perm-card')).toBeNull();
             expect(useChatStreamStore.getState().turns[CHAT]?.pendingPermission).toBeNull();
+        });
+
+        it.each<[string, SystemStatus['host_os'], boolean]>([
+            ['a Windows PC', 'windows', true],
+            ['a Mac', 'macos', false],
+        ])("says how cmd reads a ^ only when the PC is Windows: %s", async (_name, hostOs, shown) => {
+            const client = createFakeClient({
+                sessions: [SESSION],
+                messages: { [CHAT]: [message(1, 'user', 'Delete it')] },
+                status: { lemonade_running: true, model_loaded: 'm', host_os: hostOs } as unknown as SystemStatus,
+                replies: async function* (): AsyncGenerator<StreamEvent> {
+                    yield { type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c5', args: { command: 'de^l notes.txt' }, timeout_seconds: 60 };
+                    await hold.opened;
+                    yield { type: 'done', message_id: 2, content: '' };
+                },
+            });
+            await mount(client);
+            await sendText('Delete it');
+            await screen.findByTestId('perm-card');
+            await waitFor(() => expect(!!screen.queryByTestId('perm-cmd-reading')).toBe(shown));
+            expect(!!screen.queryByText(t('prompt.cmdReading'))).toBe(shown);
+            await act(async () => hold.open());
         });
 
         describe('Keep for every chat', () => {

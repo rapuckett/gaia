@@ -10,7 +10,7 @@ import { createRoot } from 'test-renderer';
 import type { GaiaNotification } from '@webui/types/agent';
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
-import { PermissionPrompt } from './PermissionPrompt';
+import { PermissionPrompt, type PermissionPromptProps } from './PermissionPrompt';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -86,11 +86,11 @@ function prompt(fields: Partial<GaiaNotification>): GaiaNotification {
     };
 }
 
-async function mount(p: GaiaNotification, onAnswer = jest.fn(), onExpired = jest.fn()) {
+async function mount(p: GaiaNotification, onAnswer = jest.fn(), onExpired = jest.fn(), extra: Partial<PermissionPromptProps> = {}) {
     for (const k of Object.keys(buttons)) delete buttons[k];
     const r = createRoot({ textComponentTypes: ['Text', 'RCTText'] });
     await act(async () => {
-        r.render(<PermissionPrompt prompt={p} onAnswer={onAnswer} onExpired={onExpired} />);
+        r.render(<PermissionPrompt {...extra} prompt={p} onAnswer={onAnswer} onExpired={onExpired} />);
     });
     const scrolled = () => {
         const find = (node: unknown): unknown => {
@@ -373,14 +373,20 @@ describe('PermissionPrompt shows what code and commands really do', () => {
     const utf16Base64 = (text: string) => btoa([...text].map((c) => String.fromCharCode(c.charCodeAt(0), 0)).join(''));
     const shell = (command: string) => prompt({ tool: 'run_shell_command', toolLabel: undefined, alwaysScope: undefined, toolArgs: { command } });
 
-    it("shows the line an encoded PowerShell command runs, and cmd's reading of ^ escapes", async () => {
+    it("shows the line an encoded PowerShell command runs, and cmd's reading of ^ escapes on a Windows PC", async () => {
         const encoded = await mount(shell(`powershell -EncodedCommand ${utf16Base64('Remove-Item x')}`));
         expect(encoded.shown()).toContain('The encoded part runs this:');
         expect(encoded.shown()).toContain('Remove-Item x');
 
-        const escaped = await mount(shell('de^l x'));
+        const escaped = await mount(shell('de^l x'), jest.fn(), jest.fn(), { windowsPc: true });
         expect(escaped.shown()).toContain('Windows reads it as:');
         expect(escaped.shown()).toContain('del x');
+    });
+
+    it("says nothing of how Windows reads a ^ when the PC isn't Windows", async () => {
+        const { shown } = await mount(shell('de^l x'), jest.fn(), jest.fn(), { windowsPc: false });
+        expect(shown()).not.toContain('Windows reads it as:');
+        expect(shown()).not.toContain('perm-cmd-reading');
     });
 
     it('shows a long decoded command whole, with no Show all', async () => {

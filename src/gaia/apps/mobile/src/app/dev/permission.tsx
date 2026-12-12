@@ -226,6 +226,15 @@ function useFixtures(): Fixture[] {
                     }),
                 },
             },
+            // PRM-25: cmd's reading of ^ escapes, said only when the PC is Windows.
+            ...[
+                ['cmd-reading-windows', 'A ^-escaped command on a Windows PC: how Windows reads it', true],
+                ['cmd-reading-mac', 'The same command on a Mac: no Windows reading', false],
+            ].map(([id, label, windowsPc]) => ({
+                id: id as string,
+                label: label as string,
+                props: { prompt: prompt(id as string, { tool: 'run_shell_command', toolArgs: { command: 'de^l /q notes^.txt' } }), windowsPc: windowsPc as boolean },
+            })),
             {
                 id: 'script',
                 label: 'Python file that cannot be read',
