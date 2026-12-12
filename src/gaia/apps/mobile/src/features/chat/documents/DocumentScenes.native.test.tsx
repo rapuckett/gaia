@@ -1,10 +1,14 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react-native';
+import type { ComponentProps } from 'react';
 import { Platform } from 'react-native';
 
+import { AppDrawer } from '@/features/nav/AppDrawer';
 import { translator } from '@/i18n/useT';
+import { ThemeProvider } from '@/ui';
 
 import { DocumentScenes } from './DocumentScenes';
 
@@ -13,6 +17,9 @@ jest.mock('react-native-safe-area-context', () => ({
     SafeAreaProvider: ({ children }: { children: unknown }) => children,
     useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
+jest.mock('expo-router/drawer', () => ({ useDrawerStatus: () => 'closed' }));
+jest.mock('expo-router', () => ({ usePathname: () => '/dev/doc-view', useRouter: () => ({ push: jest.fn() }), useNavigation: () => ({}) }));
+jest.mock('@/features/chats/ChatDrawerContent', () => ({ ChatDrawerContent: () => null }));
 
 const t = translator('en');
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
@@ -48,5 +55,26 @@ describeNative('document view', () => {
     it('shows the last text and a note when the file was deleted', async () => {
         await render(<DocumentScenes state="deleted" />);
         expect(await screen.findByText(t('docPane.deletedNote'))).toBeTruthy();
+    });
+
+    it('seeds its turn without updating the drawer while it renders', async () => {
+        const errors = jest.spyOn(console, 'error');
+        const drawerProps = { navigation: { closeDrawer: jest.fn() }, state: { routeNames: [] } } as unknown as ComponentProps<typeof AppDrawer>;
+        const queryClient = new QueryClient();
+        const app = (scene: boolean) => (
+            <QueryClientProvider client={queryClient}>
+                <ThemeProvider>
+                    <AppDrawer {...drawerProps} />
+                    {scene ? <DocumentScenes state="declined" /> : null}
+                </ThemeProvider>
+            </QueryClientProvider>
+        );
+        // The drawer is already up when a scene opens, as in the app.
+        await render(app(false));
+        await screen.rerender(app(true));
+        expect(await screen.findByText(t('docPane.declinedNote'))).toBeTruthy();
+        expect(errors.mock.calls.filter(([message]) => String(message).includes('Cannot update a component'))).toEqual([]);
+        errors.mockRestore();
+        queryClient.clear();
     });
 });
