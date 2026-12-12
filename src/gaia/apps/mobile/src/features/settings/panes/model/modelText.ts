@@ -42,8 +42,10 @@ export function isolate(text: string): string {
 
 export const AUTOMATIC = 'auto';
 
-/** The line that says what saving a context size did, as the web's ModelContextSize words it. */
-export function contextOutcome(next: ContextChoice, t: Translate): string {
+export type NoticeTone = 'ok' | 'info';
+
+/** What saving a context size did: its words, and info (not a success) while a reload is still under way. */
+export function contextNotice(next: ContextChoice, t: Translate): { text: string; noticeTone: NoticeTone } {
     const params = {
         name: next.display_name,
         size: next.chosen ? isolate(ctxLabel(next.chosen)) : ref('settings.ctx.automaticSize'),
@@ -56,7 +58,12 @@ export function contextOutcome(next: ContextChoice, t: Translate): string {
         : reason === 'not_gaias_server' ? 'settings.ctx.ownServer'
         : reason === 'restarting' ? 'settings.ctx.restarting'
         : 'settings.ctx.nextLoad';
-    return t(key, params);
+    return { text: t(key, params), noticeTone: next.reload?.started ? 'info' : 'ok' };
+}
+
+/** The line that says what saving a context size did, as the web's ModelContextSize words it. */
+export function contextOutcome(next: ContextChoice, t: Translate): string {
+    return contextNotice(next, t).text;
 }
 
 /** "$0.15 in · $0.50 out per 1M tokens", each price kept whole inside right-to-left text. */
