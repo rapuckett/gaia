@@ -18,7 +18,7 @@ import type { SetupStepContext } from './SetupScreen';
 import { usePlanScreenRequest } from './steps/planScreenRequest';
 import { SETUP_STEPS } from './steps';
 
-jest.mock('expo-router', () => ({ router: { replace: jest.fn() } }));
+jest.mock('expo-router', () => ({ router: { replace: jest.fn() }, useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }) }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn().mockResolvedValue(true) }));
 
 function Step({ stage }: { stage: keyof typeof SETUP_STEPS }) {
@@ -63,6 +63,8 @@ const SHOWS: Record<string, RegExp> = {
     'key/gateway': /How to get an AMD LLM Gateway key/,
     'key/gateway-down': /Check the AMD gateway again/,
     'key/local-search-off': /Off: nothing runs on your PC/,
+    'models/experimental-off': /Experimental backends/,
+    'models/experimental-on': /Untested backend/,
     'plan/blocked': /can't run GAIA's models/,
     'ready/extra-downloading': /Still downloading: Whisper Large v3 Turbo/,
     'ready/gpu-now': /GPU memory is now/,

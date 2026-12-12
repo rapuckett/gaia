@@ -143,7 +143,13 @@ const withProviders = (changes: Record<string, object>): NonNullable<FakeClientD
 });
 
 /** Setup states the first-run rows in batch B need: the blocked PC, GPU steps and results, logs, server install, gateway key and Ready notes. */
+const UNTESTED_ENTRY = { ...COMMON.setupPlan!.catalog![0]!, id: 'user.loom-chat-GGUF', name: 'Loom chat model', recipe: 'loom', downloaded: true, planned: false, selected: false, recommended: false, gaia_model: false, backend_untested: true, size_gb: 0 };
+const EXPERIMENTAL_ON_PLAN: SetupPlan = { ...COMMON.setupPlan!, experimental_backends: true, catalog: [...(COMMON.setupPlan!.catalog ?? []), UNTESTED_ENTRY] };
+
 export const SETUP_SCENES_B: Record<string, SetupScene> = {
+    // SET-ADV-25: Customize's Experimental backends switch off, and on with an untested-backend model tagged in the list.
+    'models/experimental-off': { stage: 'plan', screen: 'models', data: { ...COMMON, setupPlan: { ...COMMON.setupPlan!, experimental_backends: false } } },
+    'models/experimental-on': { stage: 'plan', screen: 'models', data: { ...COMMON, setupPlan: EXPERIMENTAL_ON_PLAN } },
     'check/installing': { stage: 'check', data: { ...CHECK_COLD, setupStatus: SERVER_INSTALLING } },
     // FR-PLAN-11: "Use a model server on another PC" from the start, while GAIA's own installs: open and empty; typed in;
     // and Connect's sheet up, where `#tap=own-server-confirm` shows the one sentence a phone gets for a failed check.
