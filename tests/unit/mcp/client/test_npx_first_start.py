@@ -18,6 +18,7 @@ import time
 import pytest
 
 from gaia.mcp.client.mcp_client import MCPClient
+from gaia.mcp.client.transports import stdio as stdio_transport
 from gaia.mcp.client.transports.stdio import (
     StdioTransport,
     _npx_lock_target,
@@ -155,6 +156,8 @@ def _client_for(npx):
 def test_a_first_npx_start_dead_before_initialize_is_started_once_more(
     npx, monkeypatch
 ):
+    # The first start must outlive the startup check, or the retry starts before the hook runs.
+    monkeypatch.setattr(stdio_transport, "_STARTUP_CHECK_S", 0.0)
     (npx.parent / "broken").write_text("")
     original = StdioTransport.send_request
     calls = []
@@ -177,6 +180,8 @@ def test_a_first_npx_start_dead_before_initialize_is_started_once_more(
 def test_a_first_npx_start_that_dies_before_the_write_is_started_once_more(
     npx, monkeypatch
 ):
+    # The first start must outlive the startup check, or the retry starts before the hook runs.
+    monkeypatch.setattr(stdio_transport, "_STARTUP_CHECK_S", 0.0)
     (npx.parent / "broken").write_text("")
     original = StdioTransport._write
     calls = []

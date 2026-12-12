@@ -227,7 +227,8 @@ def ui(monkeypatch, config_file):
 
     monkeypatch.setattr(lemonade_client, "LemonadeClient", lambda **_: _Server())
     monkeypatch.setattr(lemonade_client, "_read_embedded_lemonade_state", lambda: None)
-    return TestClient(create_app(db_path=":memory:"))
+    # As the PC: changing the backend is refused to a caller that is neither the PC nor an allowed device.
+    return TestClient(create_app(db_path=":memory:"), client=("127.0.0.1", 50000))
 
 
 @pytest.mark.allow_network

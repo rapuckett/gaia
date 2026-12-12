@@ -260,7 +260,9 @@ def _gaia(argv, monkeypatch):
     main()
 
 
-def test_cli_set_below_the_floor_says_which_models_keep_it(monkeypatch, capsys):
+def test_cli_set_below_the_floor_says_which_models_keep_it(
+    monkeypatch, capsys, restore_gaia_logging
+):
     _gaia(["config", "set", "max_context_tokens", "16384"], monkeypatch)
     out = capsys.readouterr().out
     assert "max_context_tokens = 16384" in out
@@ -268,7 +270,7 @@ def test_cli_set_below_the_floor_says_which_models_keep_it(monkeypatch, capsys):
     assert GaiaConfig.load().max_context_tokens == 16384
 
 
-def test_cli_set_zero_removes_the_cap(monkeypatch, capsys):
+def test_cli_set_zero_removes_the_cap(monkeypatch, capsys, restore_gaia_logging):
     _cap(65536)
     _gaia(["config", "set", "max_context_tokens", "0"], monkeypatch)
     assert "No cap" in capsys.readouterr().out
@@ -276,7 +278,7 @@ def test_cli_set_zero_removes_the_cap(monkeypatch, capsys):
 
 
 @pytest.mark.parametrize("value", ["-1", "lots", "100"])
-def test_cli_refuses_an_invalid_cap(value, monkeypatch, capsys):
+def test_cli_refuses_an_invalid_cap(value, monkeypatch, capsys, restore_gaia_logging):
     with pytest.raises(SystemExit) as exc:
         _gaia(["config", "set", "max_context_tokens", value], monkeypatch)
     assert exc.value.code != 0
