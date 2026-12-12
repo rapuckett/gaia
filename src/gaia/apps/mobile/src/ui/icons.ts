@@ -12,6 +12,7 @@ export {
   AudioLines,
   Ban,
   Bell,
+  Bot,
   Brain,
   Calculator,
   CalendarClock,

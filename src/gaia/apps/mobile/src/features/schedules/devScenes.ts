@@ -4,7 +4,7 @@
 import { createFakeClient, type FakeClientData } from '@/api/fake';
 import type { ScheduleDescription } from '@webui/types';
 
-import type { GaiaClient, Schedule, ScheduleResult } from '@/api/client.types';
+import type { Automation, GaiaClient, Schedule, ScheduleResult } from '@/api/client.types';
 
 import type { SchedulesDevStart } from './SchedulesScreen';
 
@@ -43,7 +43,16 @@ const RESULTS: Record<string, ScheduleResult[]> = {
     'weekly-backup-check': [],
 };
 
-const COMMON: FakeClientData = { schedules: [DAILY, WEEKDAYS, PAUSED], scheduleResults: RESULTS };
+const secondsFromNow = (h: number) => Math.round((Date.now() + h * 3_600_000) / 1000);
+const chatMade = (id: string, name: string, over: Partial<Automation>): Automation => ({
+    id, name, kind: 'reminder', heartbeat: false, paused: false, every_seconds: 0, next_at: secondsFromNow(3), last_run_at: 0, runs: 0,
+    prompt: '', say: '', check: '', quiet: '', days: '', failures: 0, ...over,
+});
+const STRETCH = chatMade('a1b2c3d4', 'Stretch break', { say: 'Time to stretch.', every_seconds: 86400, days: 'mon,tue,wed,thu,fri', runs: 6, last_run_at: secondsFromNow(-20) });
+const INBOX = chatMade('b2c3d4e5', 'Inbox digest', { kind: 'summary', every_seconds: 86400, prompt: 'Summarize what came into my inbox today.', runs: 12, last_run_at: secondsFromNow(-9) });
+const CHAT_PAUSED = chatMade('e5f6a7b8', 'Rainier weather', { kind: 'alert', every_seconds: 3600, prompt: 'Tell me if the Rainier forecast drops below freezing.', paused: true });
+
+const COMMON: FakeClientData = { schedules: [DAILY, WEEKDAYS, PAUSED], scheduleResults: RESULTS, automations: { automations: [], delivers: true } };
 
 const scene = (over: Partial<SchedulesScene> = {}): SchedulesScene => ({ ...over, data: { ...COMMON, ...over.data } });
 
@@ -55,6 +64,12 @@ export const SCHEDULE_SCENES = {
     running: scene({ data: { schedules: [RUNNING, DAILY] } }),
     countdown: scene({ data: { schedules: [SOON, DAILY] } }),
     'long-text': scene({ data: { schedules: [LONG, DAILY] } }),
+    // Made in chat (schedules.fromChat): a reminder and a summary beside the schedules, a paused one, only chat-made rows, the delete confirmation, and Discord not paired.
+    'chat-made': scene({ data: { schedules: [DAILY, PAUSED], automations: { automations: [STRETCH, INBOX], delivers: true } } }),
+    'chat-made-paused': scene({ data: { schedules: [DAILY], automations: { automations: [CHAT_PAUSED, STRETCH], delivers: true } } }),
+    'chat-made-only': scene({ data: { schedules: [], automations: { automations: [STRETCH], delivers: true } } }),
+    'chat-made-delete': scene({ data: { schedules: [DAILY], automations: { automations: [STRETCH, INBOX], delivers: true } }, dev: { confirmChat: 'a1b2c3d4' } }),
+    'chat-made-no-delivery': scene({ data: { schedules: [DAILY], automations: { automations: [STRETCH], delivers: false } } }),
     'new-empty': scene({ dev: { form: { when: '', name: '', prompt: '' } } }),
     'new-valid': scene({ dev: { form: { when: 'every weekday at 8am', name: 'standup-notes', prompt: 'Write the standup note from yesterday\'s commits.' } } }),
     'new-invalid': scene({ dev: { form: { when: 'whenever', name: 'standup-notes', prompt: 'Write the standup note.' } } }),

@@ -3,16 +3,23 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { Schedule } from '@/api/client.types';
-import { useDeleteSchedule, useRunSchedule, useQueryFailure, useSchedules, useUpdateScheduleStatus } from '@/data';
+import type { Automation, Schedule } from '@/api/client.types';
+import { useAutomationAction, useAutomations, useDeleteAutomation, useDeleteSchedule, useRunSchedule, useQueryFailure, useSchedules, useUpdateScheduleStatus } from '@/data';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
+import { SCHEDULES_POLL_MS } from '@/api/constants';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, ErrorState, Icon, IconButton, List, ListSkeleton, Notice, Row, Screen, Stack, Text, useTheme } from '@/ui';
 import { Clock, Plus, X } from '@/ui/icons';
 
+import { ConfirmSheet } from '../setup/sheets/ConfirmSheet';
+import { isPcRefusal, PcOnlyNotice } from '../settings/PcOnlyNotice';
+import { ChatScheduleCard } from './ChatScheduleCard';
 import { ChipButton } from './ChipButton';
+import { usePendingStates, type Observed, type PendingState } from './pendingStates';
 import { NewScheduleSheet } from './NewScheduleSheet';
 import { ScheduleCard } from './ScheduleCard';
+import { isolateUnit } from '@webui/i18n/registry';
+import { openSettings } from '../settings/openSettings';
 import { isCountdownRange } from '@webui/utils/scheduleText.core';
 import { REMOVE_UNDO_MS } from '@webui/utils/undo';
 
@@ -24,6 +31,8 @@ function ListHeading({ title }: { title: string }) {
         </Text>
     );
 }
+
+type ListRow = { kind: 'schedule'; schedule: Schedule } | { kind: 'chat'; item: Automation };
 
 const IDLE_TICK_MS = 30_000;
 
@@ -60,6 +69,8 @@ export interface SchedulesDevStart {
     /** Opens with this schedule just deleted and its Undo showing (no timer). */
     deleted?: string;
     historyOpen?: string;
+    /** Opens with the delete confirmation up for the chat-made schedule with this id. */
+    confirmChat?: string;
 }
 
 export interface SchedulesScreenProps {
@@ -77,6 +88,13 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
     const update = useUpdateScheduleStatus();
     const run = useRunSchedule();
     const remove = useDeleteSchedule();
+    const automationsQuery = useAutomations(SCHEDULES_POLL_MS);
+    const automationsFailure = useQueryFailure(automationsQuery);
+    const automationAction = useAutomationAction();
+    const removeAutomation = useDeleteAutomation();
+    // The item stays while the sheet slides out, so its title doesn't blank.
+    const [confirmItem, setConfirmItem] = useState<Automation | null>(null);
+    const [confirmOpen, setConfirmOpen] = useState(dev?.confirmChat !== undefined);
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(dev?.error ? { text: dev.error } : null);
     const [creating, setCreating] = useState(dev?.form !== undefined);
     const [editingName, setEditingName] = useState<string | null>(dev?.editing ?? null);
@@ -86,6 +104,10 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
     const pendingRef = useRef<string | null>(null);
     const deleteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const removeRef = useRef(remove.mutate);
+    const setPendingRef = useRef<(id: string, state: PendingState) => void>(() => undefined);
+    const clearPendingRef = useRef<(id: string) => void>(() => undefined);
+    const settlePendingRef = useRef<(id: string) => void>(() => undefined);
+    const refetchRef = useRef<() => void>(() => undefined);
     const callbacksRef = useRef<Parameters<typeof remove.mutate>[1]>(undefined);
     const commitDelete = useCallback(() => {
         if (deleteTimer.current !== null) clearTimeout(deleteTimer.current);
@@ -93,7 +115,20 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
         const name = pendingRef.current;
         pendingRef.current = null;
         setPendingDelete(null);
-        if (name) removeRef.current(name, callbacksRef.current);
+        if (!name) return;
+        const key = `schedule:${name}`;
+        setPendingRef.current(key, 'deleted');
+        removeRef.current(name, {
+            onSuccess: (...args) => {
+                settlePendingRef.current(key);
+                refetchRef.current();
+                callbacksRef.current?.onSuccess?.(...args);
+            },
+            onError: (...args) => {
+                clearPendingRef.current(key);
+                callbacksRef.current?.onError?.(...args);
+            },
+        });
     }, []);
     const askDelete = useCallback((name: string) => {
         commitDelete();
@@ -108,17 +143,54 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
         setPendingDelete(null);
     }, []);
     useEffect(() => commitDelete, [commitDelete]);
-    const schedules = (query.data?.schedules ?? []).filter((s) => s.name !== pendingDelete);
+    const observe = (id: string): Observed => {
+        if (id.startsWith('schedule:')) {
+            const found = query.data?.schedules.find((s) => `schedule:${s.name}` === id);
+            return { state: found ? (found.status === 'paused' ? 'paused' : 'active') : undefined, readAt: query.dataUpdatedAt };
+        }
+        const found = automationsQuery.data?.automations.find((a) => `chat:${a.id}` === id);
+        return { state: found ? (found.paused ? 'paused' : 'active') : undefined, readAt: automationsQuery.dataUpdatedAt };
+    };
+    const { pending, set: setPending, settle: settlePending, clear: clearPending } = usePendingStates(observe, query.dataUpdatedAt + automationsQuery.dataUpdatedAt);
+    const schedules = (query.data?.schedules ?? [])
+        .filter((s) => s.name !== pendingDelete && pending[`schedule:${s.name}`]?.state !== 'deleted')
+        .map((s) => {
+            const state = pending[`schedule:${s.name}`]?.state;
+            return state === 'active' || state === 'paused' ? { ...s, status: state } : s;
+        });
     const editing = schedules.find((s) => s.name === editingName);
+    const chatMade = (automationsQuery.data?.automations ?? [])
+        .filter((a) => pending[`chat:${a.id}`]?.state !== 'deleted')
+        .map((a) => {
+            const state = pending[`chat:${a.id}`]?.state;
+            return state === 'active' || state === 'paused' ? { ...a, paused: state === 'paused' } : a;
+        });
+    const shownConfirm = confirmItem ?? (dev?.confirmChat ? (chatMade.find((a) => a.id === dev.confirmChat) ?? null) : null);
+    const rows: ListRow[] = [...schedules.map((schedule): ListRow => ({ kind: 'schedule', schedule })), ...chatMade.map((item): ListRow => ({ kind: 'chat', item }))];
+    // The Undo notice lives in the list header, so the list stays up while the only row is pending delete.
+    const hasRows = rows.length > 0;
+    const showList = hasRows || pendingDelete !== null;
     const now = useClock(schedules);
     useRefreshWhenDue(schedules, now, () => void query.refetch());
 
+    const confirmDelete = () => {
+        if (!shownConfirm) return;
+        setConfirmItem(shownConfirm);
+        setConfirmOpen(false);
+        const key = `chat:${shownConfirm.id}`;
+        setPending(key, 'deleted');
+        removeAutomation.mutate(shownConfirm.id, { onSuccess: () => { settlePending(key); callbacks.onSuccess(); }, onError: (error) => { clearPending(key); callbacks.onError(error); } });
+    };
     const callbacks = {
         onSuccess: () => setActionError(null),
         onError: (error: Error) => setActionError(describeHttpFailure(error, t)),
     };
     useEffect(() => {
         removeRef.current = remove.mutate;
+        setPendingRef.current = setPending;
+        clearPendingRef.current = clearPending;
+        settlePendingRef.current = settlePending;
+        refetchRef.current = () => void query.refetch();
         callbacksRef.current = callbacks;
     });
 
@@ -126,9 +198,19 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
         <Screen header={<ScreenHeader title={t('schedules.title')} />}>
             <NewScheduleSheet open={creating} onClose={() => setCreating(false)} initial={dev?.form} />
             {editing ? <NewScheduleSheet key={editing.id} open editing={editing} onClose={() => setEditingName(null)} /> : null}
+            <ConfirmSheet
+                open={confirmOpen && shownConfirm !== null}
+                title={t('settings.automations.removeTitle', { name: isolateUnit(shownConfirm?.name ?? '') })}
+                body={[t('settings.automations.removeBody')]}
+                confirmLabel={t('schedules.card.delete')}
+                cancelLabel={t('settings.automations.cancel')}
+                danger
+                onConfirm={confirmDelete}
+                onCancel={() => setConfirmOpen(false)}
+            />
             <Stack paddingX="lg" paddingY="sm">
                 <Row gap="sm" wrap>
-                    {schedules.length > 0 ? (
+                    {hasRows ? (
                         <ChipButton label={t.bare('schedules.new')} accessibilityLabel={t('schedules.new')} icon={Plus} variant="accent" onPress={() => setCreating(true)} testID="schedules-new" />
                     ) : null}
                     <ChipButton
@@ -144,7 +226,7 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
             {failure.failed ? (
                 <ErrorState title={t('schedules.loadFailed')} message={describeHttpFailure(failure.error, t).text} detail={describeHttpFailure(failure.error, t).detail} onRetry={() => void query.refetch()} />
             ) : null}
-            {query.data && schedules.length === 0 ? (
+            {query.data && !showList ? (
                 <Stack flex={1} align="center" justify="center" gap="md" padding="xl" testID="schedules-empty">
                     <Icon icon={Clock} size="lg" tone="muted" />
                     <Text role="title" weight="semibold" align="center">
@@ -158,10 +240,10 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
                     </Row>
                 </Stack>
             ) : null}
-            {schedules.length > 0 ? (
-                <List<Schedule>
-                    data={schedules}
-                    keyExtractor={(s) => s.id}
+            {showList ? (
+                <List<ListRow>
+                    data={rows}
+                    keyExtractor={(row) => (row.kind === 'schedule' ? row.schedule.id : `chat-${row.item.id}`)}
                     accessibilityLabel={t('schedules.list')}
                     contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.sm }}
                     ListHeaderComponent={
@@ -182,24 +264,66 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
                                     <IconButton icon={X} label={t('schedules.dismissError')} onPress={() => setActionError(null)} />
                                 </Row>
                             ) : null}
+                            {automationsQuery.data && automationsQuery.data.delivers === false && chatMade.length > 0 ? (
+                                <Notice
+                                    tone="warning"
+                                    message={t('settings.automations.noDelivery')}
+                                    action={{ label: t('settings.automations.openMessaging'), onPress: () => openSettings('messaging', undefined, 'automations') }}
+                                    testID="schedules-no-delivery"
+                                />
+                            ) : null}
+                            {automationsFailure.failed && isPcRefusal(automationsFailure.error) ? <PcOnlyNotice testID="schedules-chat-pc-only" /> : null}
+                            {automationsFailure.failed && !isPcRefusal(automationsFailure.error) ? (
+                                <Notice
+                                    tone="danger"
+                                    message={t('mobileApp.settings.automations.loadFailed')}
+                                    detail={describeHttpFailure(automationsFailure.error, t).text}
+                                    testID="schedules-chat-load-failed"
+                                />
+                            ) : null}
                             <ListHeading title={t('schedules.list')} />
                         </Stack>
                     }
-                    renderItem={({ item }) => (
+                    renderItem={({ item: row }) =>
+                        row.kind === 'chat' ? (
+                            <ChatScheduleCard
+                                item={row.item}
+                                now={now}
+                                onTogglePaused={() => {
+                                    const key = `chat:${row.item.id}`;
+                                    setPending(key, row.item.paused ? 'active' : 'paused');
+                                    automationAction.mutate(
+                                        { ref: row.item.id, action: row.item.paused ? 'resume' : 'pause' },
+                                        { onSuccess: () => { settlePending(key); callbacks.onSuccess(); }, onError: (error) => { clearPending(key); callbacks.onError(error); } },
+                                    );
+                                }}
+                                onDelete={() => {
+                                    setConfirmItem(row.item);
+                                    setConfirmOpen(true);
+                                }}
+                            />
+                        ) : (
                         <ScheduleCard
-                            schedule={item}
+                            schedule={row.schedule}
                             now={now}
-                            runPending={run.isPending && run.variables === item.name}
+                            runPending={run.isPending && run.variables === row.schedule.name}
                             onOpenChat={onOpenChat}
-                            onRunNow={() => run.mutate(item.name, callbacks)}
-                            onToggleStatus={() =>
-                                update.mutate({ name: item.name, status: item.status === 'active' ? 'paused' : 'active' }, callbacks)
-                            }
-                            onDelete={() => askDelete(item.name)}
-                            onEdit={() => setEditingName(item.name)}
-                            initialHistoryOpen={dev?.historyOpen === item.name}
+                            onRunNow={() => run.mutate(row.schedule.name, callbacks)}
+                            onToggleStatus={() => {
+                                const key = `schedule:${row.schedule.name}`;
+                                const status = row.schedule.status === 'active' ? 'paused' : 'active';
+                                setPending(key, status);
+                                update.mutate(
+                                    { name: row.schedule.name, status },
+                                    { onSuccess: () => { settlePending(key); void query.refetch(); callbacks.onSuccess(); }, onError: (error) => { clearPending(key); callbacks.onError(error); } },
+                                );
+                            }}
+                            onDelete={() => askDelete(row.schedule.name)}
+                            onEdit={() => setEditingName(row.schedule.name)}
+                            initialHistoryOpen={dev?.historyOpen === row.schedule.name}
                         />
-                    )}
+                        )
+                    }
                 />
             ) : null}
         </Screen>
