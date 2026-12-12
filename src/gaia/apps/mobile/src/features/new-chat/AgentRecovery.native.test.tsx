@@ -58,7 +58,7 @@ function wrapper(data: FakeClientData) {
 describeNative('the new chat when the chosen agent cannot start', () => {
     it.each([
         [MISSING, /the agent you chose, isn't on (this|your) PC/],
-        [INVALID, /the agent you chose, failed its check/],
+        [INVALID, /your GAIA agent, failed its check/],
     ] as const)('shows the card in place of "assistant unavailable" (%#)', async (problem, title) => {
         const { wrap } = wrapper({ status: READY, start: { ...START, skills_error: 'agent exited', agent_problem: problem }, agentPrograms: listing() });
         await render(<NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} />, { wrapper: wrap });

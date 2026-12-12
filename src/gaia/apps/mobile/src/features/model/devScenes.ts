@@ -6,6 +6,7 @@ import type { ActiveModel, AgentInfo, LemonadeTarget, LocalModelStatus, ModelNee
 import { GaiaApiError } from '@/api/errors';
 import { createFakeClient, type FakeClientData } from '@/api/fake';
 import type { GaiaClient, WhatsNewHighlights } from '@/api/client.types';
+import type { WhatsNewNote } from '@/features/whatsnew';
 import type { FlagshipInstallState } from '@/data';
 
 import type { NeedPromptInitial } from './ModelNeededHost';
@@ -14,7 +15,7 @@ import type { NeedPromptInitial } from './ModelNeededHost';
 export interface ModelScene {
     view: 'sheet' | 'need' | 'down' | 'resources' | 'agent' | 'error' | 'restore' | 'whatsnew';
     /** The list the What's new sheet shows. */
-    whatsNew?: WhatsNewHighlights;
+    whatsNew?: WhatsNewNote;
     data?: FakeClientData;
     sheet?: { confirming?: boolean; logRefused?: boolean };
     need?: ModelNeed;
@@ -77,6 +78,21 @@ const WHATS_NEW: WhatsNewHighlights = {
     more: 6,
 };
 
+const WHATS_NEW_EARLIER: WhatsNewHighlights = {
+    version: '0.25.4',
+    url: 'https://github.com/amd/gaia/releases/tag/v0.25.4',
+    new: ['Pick the interface language in Settings'],
+    fixed: ['Long model names no longer cut off in the picker'],
+    more: 0,
+};
+
+const note = (releases: WhatsNewHighlights[], earlier = 0): WhatsNewNote => ({
+    version: releases[0].version,
+    releases,
+    earlier,
+    releases_url: 'https://github.com/amd/gaia/releases',
+});
+
 export const MODEL_SCENES: Record<string, ModelScene> = {
     'agent-failed': { view: 'agent', data: NO_FLAGSHIP, agentState: { kind: 'failed', error: new Error('Not enough disk space to install the GAIA agent.') } },
     'agent-installing': { view: 'agent', data: NO_FLAGSHIP, agentState: { kind: 'installing', percent: 40 } },
@@ -105,8 +121,9 @@ export const MODEL_SCENES: Record<string, ModelScene> = {
     'need-low-disk': { view: 'need', need: { ...NEED_CHAT, job: 'vision', model: { ...NEED_CHAT.model!, name: 'Gemma 4 E4B (vision)', size_gb: 9.1 }, disk_free_gb: 4.2 } },
     'need-npu-images-off': { view: 'need', need: { job: 'vision', needed: false, model: null, disk_free_gb: null, off: 'npu' } },
     'need-starting': { view: 'need', need: NEED_CHAT, needInitial: { downloading: true, percent: null } },
-    'whats-new': { view: 'whatsnew', whatsNew: WHATS_NEW },
-    'whats-new-short': { view: 'whatsnew', whatsNew: { ...WHATS_NEW, fixed: [], more: 0 } },
+    'whats-new': { view: 'whatsnew', whatsNew: note([WHATS_NEW]) },
+    'whats-new-short': { view: 'whatsnew', whatsNew: note([{ ...WHATS_NEW, fixed: [], more: 0 }]) },
+    'whats-new-several': { view: 'whatsnew', whatsNew: note([WHATS_NEW, WHATS_NEW_EARLIER], 3) },
     'restore-failed': { view: 'restore', data: { activeModel: ACTIVE_RESTORE({ status: 'failed', message: 'The saved model Claude Sonnet could not be restored: its API key is missing.' }) } },
     'restore-ok': { view: 'restore', data: { activeModel: ACTIVE_RESTORE({ status: 'restored', message: 'Restored your saved model, Gemma 4 E4B.' }) } },
     'resources-full': { view: 'resources', data: { resources: RESOURCES } },

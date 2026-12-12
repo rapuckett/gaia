@@ -8,7 +8,7 @@ import { useKeyboardState } from 'react-native-keyboard-controller';
 
 import { isolate } from '@webui/i18n/registry';
 
-import type { WhatsNewHighlights } from '@/api/client.types';
+import type { WhatsNewHighlights, WhatsNewStatus } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { useGaiaClient } from '@/data';
 import { useT } from '@/i18n/useT';
@@ -21,8 +21,11 @@ import { sheetStore } from '@/ui/overlays/sheetStore';
 import { launchedFromOutside } from './launchOrigin';
 import { isQuietNow, QUIET_MS } from './quietMoment';
 
+/** What a due status shows: each release since the last version run, newest first. */
+export type WhatsNewNote = Pick<WhatsNewStatus, 'version' | 'earlier' | 'releases_url'> & { releases: WhatsNewHighlights[] };
+
 /**
- * The few things new and fixed in the release the PC just updated to, once, at a quiet moment (`isQuietNow` for
+ * The few things new and fixed in the release the PC just updated to (and any releases the update skipped), once, at a quiet moment (`isQuietNow` for
  * 5 s running, as the PC waits). The PC keeps the shown flag: it is recorded only when the sheet opens, and a 409
  * means the other app showed it first. Backgrounding before a quiet moment drops it until the next launch. Once
  * recorded, a list that has not opened yet (quiet ended mid-request) waits in memory for the next quiet moment,
@@ -31,9 +34,9 @@ import { isQuietNow, QUIET_MS } from './quietMoment';
  */
 export function WhatsNewHost() {
     const client = useGaiaClient();
-    const [pending, setPending] = useState<WhatsNewHighlights | null>(null);
-    const [list, setList] = useState<WhatsNewHighlights | null>(null);
-    const [marked, setMarked] = useState<WhatsNewHighlights | null>(null);
+    const [pending, setPending] = useState<WhatsNewNote | null>(null);
+    const [list, setList] = useState<WhatsNewNote | null>(null);
+    const [marked, setMarked] = useState<WhatsNewNote | null>(null);
     const asked = useRef<unknown>(null);
     const posting = useRef(false);
     const quietNow = useRef(false);
@@ -59,8 +62,8 @@ export function WhatsNewHost() {
         (async () => {
             if (await launchedFromOutside()) return;
             const status = await client.getWhatsNew();
-            if (stopped || !status.due || !status.highlights) return;
-            setPending(status.highlights);
+            if (stopped || !status.due || !status.releases?.length) return;
+            setPending({ ...status, releases: status.releases });
         })().catch((err) => console.warn("Could not check for a What's new list; not showing it this session", err));
         return () => {
             stopped = true;
@@ -110,9 +113,11 @@ export function WhatsNewHost() {
 }
 
 /** The sheet itself; the dev gallery mounts it directly. */
-export function WhatsNewSheet({ list, onClose }: { list: WhatsNewHighlights; onClose: () => void }) {
+export function WhatsNewSheet({ list, onClose }: { list: WhatsNewNote; onClose: () => void }) {
     const t = useT();
     const notEnglish = t.locale !== 'en';
+    const grouped = list.releases.length > 1;
+    const more = list.earlier > 0 || list.releases.some((r) => r.more > 0);
     return (
         <Sheet
             open
@@ -120,15 +125,23 @@ export function WhatsNewSheet({ list, onClose }: { list: WhatsNewHighlights; onC
             title={t('whatsNew.title')}
             footer={
                 <Stack gap="sm">
-                    <Button full label={list.more > 0 ? t('whatsNew.moreNotes') : t('whatsNew.notes')} onPress={() => openLinkFromPress(list.url, { inApp: true })} />
+                    <Button full label={more ? t('whatsNew.moreNotes') : t('whatsNew.notes')} onPress={() => openLinkFromPress(list.releases[0].url, { inApp: true })} />
                     <Button full variant="primary" label={t('whatsNew.close')} onPress={onClose} />
                 </Stack>
             }
         >
             <Stack gap="md">
                 <Text role="label" tone="muted">{isolate(`GAIA ${list.version}`, 'ltr')}</Text>
-                <Items heading={t('whatsNew.new')} items={list.new} />
-                <Items heading={t('whatsNew.fixed')} items={list.fixed} />
+                {list.releases.map((release) => (
+                    <Stack key={release.version} gap="sm">
+                        {grouped ? <Text role="ui" weight="semibold">{isolate(`GAIA ${release.version}`, 'ltr')}</Text> : null}
+                        <Items heading={t('whatsNew.new')} items={release.new} />
+                        <Items heading={t('whatsNew.fixed')} items={release.fixed} />
+                    </Stack>
+                ))}
+                {list.earlier > 0 ? (
+                    <Button variant="ghost" label={t.plural('whatsNew.earlier', list.earlier, { n: isolate(String(list.earlier), 'ltr') })} onPress={() => openLinkFromPress(list.releases_url, { inApp: true })} testID="whats-new-earlier" />
+                ) : null}
                 {notEnglish ? <Text role="caption" tone="muted">{t('whatsNew.inEnglish')}</Text> : null}
             </Stack>
         </Sheet>

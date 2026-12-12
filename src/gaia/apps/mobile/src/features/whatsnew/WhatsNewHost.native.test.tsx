@@ -28,7 +28,9 @@ const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const DUE: WhatsNewStatus = {
     due: true,
     version: '0.26.0',
-    highlights: { version: '0.26.0', url: 'https://github.com/amd/gaia/releases/tag/v0.26.0', new: ['A new thing'], fixed: ['A fixed thing'], more: 2 },
+    releases: [{ version: '0.26.0', url: 'https://github.com/amd/gaia/releases/tag/v0.26.0', new: ['A new thing'], fixed: ['A fixed thing'], more: 2 }],
+    earlier: 0,
+    releases_url: 'https://github.com/amd/gaia/releases',
 };
 
 function mount(client: ReturnType<typeof createFakeClient>) {
@@ -132,7 +134,7 @@ describeNative('WhatsNewHost', () => {
     });
 
     it('shows nothing when no list is due, and never marks one shown', async () => {
-        const client = createFakeClient({ whatsNew: { due: false, version: '0.26.0', highlights: null } });
+        const client = createFakeClient({ whatsNew: { due: false, version: '0.26.0', releases: null, earlier: 0, releases_url: 'https://github.com/amd/gaia/releases' } });
         await mount(client);
         await flush();
         await advance(QUIET_MS * 2);

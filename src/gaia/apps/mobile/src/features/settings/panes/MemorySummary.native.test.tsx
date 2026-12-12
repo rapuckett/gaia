@@ -18,7 +18,7 @@ import MemorySummary from './MemorySummary';
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const t = translator('en');
 
-const SETTINGS = { history_compaction: true, history_compaction_locked: false, history_compaction_light: false };
+const SETTINGS = { history_compaction: true, history_compaction_locked: false };
 
 const mount = async (settings: typeof SETTINGS) => {
     const { fetch, calls } = createRecordingFetch((call) =>

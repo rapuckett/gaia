@@ -315,6 +315,7 @@ function PhoneAccess() {
 
 const MODE_NOTE: Record<PermissionMode, MessageKey> = {
     ask: 'perm.askNote',
+    auto: 'perm.autoNote',
     full_access: 'perm.fullNote',
 };
 

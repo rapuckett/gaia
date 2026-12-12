@@ -86,7 +86,6 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
     const pendingRef = useRef<string | null>(null);
     const deleteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const removeRef = useRef(remove.mutate);
-    removeRef.current = remove.mutate;
     const callbacksRef = useRef<Parameters<typeof remove.mutate>[1]>(undefined);
     const commitDelete = useCallback(() => {
         if (deleteTimer.current !== null) clearTimeout(deleteTimer.current);
@@ -118,7 +117,10 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
         onSuccess: () => setActionError(null),
         onError: (error: Error) => setActionError(describeHttpFailure(error, t)),
     };
-    callbacksRef.current = callbacks;
+    useEffect(() => {
+        removeRef.current = remove.mutate;
+        callbacksRef.current = callbacks;
+    });
 
     return (
         <Screen header={<ScreenHeader title={t('schedules.title')} />}>

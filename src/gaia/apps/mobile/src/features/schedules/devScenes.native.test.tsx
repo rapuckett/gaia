@@ -39,7 +39,7 @@ describeNative('schedules gallery route', () => {
     it.each(Object.keys(SCHEDULE_SCENES))('renders %s', async (name) => {
         mockState = name;
         await render(<SchedulesGalleryRoute />);
-        expect(await screen.findByText('Scheduled tasks', hidden)).toBeTruthy();
+        expect(await screen.findByText('Scheduled', hidden)).toBeTruthy();
     });
 
     it('delete-undo hides the deleted schedule and offers Undo', async () => {

@@ -55,7 +55,7 @@ describeNative('AgentChoice accessibility', () => {
         expect(unnamed(list)).toEqual([]);
         expect(tooSmall(list)).toEqual([]);
         const radios = list.filter((t) => t.role === 'radio');
-        expect(radios.map((r) => r.checked)).toEqual([true, false]);
+        expect(radios.map((r) => r.checked)).toEqual([false, true]);
         expect(walk().some((n) => n.props.accessibilityRole === 'radiogroup')).toBe(true);
         const download = list.find((t) => t.testID === 'agent-choice-download');
         expect(download?.role).toBe('button');
