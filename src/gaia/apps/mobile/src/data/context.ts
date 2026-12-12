@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, useRef } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { ChatPerformance, ContextUsage, StreamEvent } from '@/api/client.types';
+import type { ChatCompacted, ChatPerformance, ContextFit, ContextUsage, StreamEvent } from '@/api/client.types';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { requireClient } from './queries';
@@ -12,6 +12,7 @@ import { requireClient } from './queries';
 export const contextKeys = {
     usage: (sessionId: string) => ['contextUsage', sessionId] as const,
     performance: (sessionId: string) => ['chatPerformance', sessionId] as const,
+    fit: (sessionId: string) => ['contextFit', sessionId] as const,
 };
 
 export interface ContextReading {
@@ -85,5 +86,46 @@ export function useChatPerformance(sessionId: string, { enabled, live }: { enabl
         enabled: enabled && client !== null,
         queryFn: ({ signal }) => requireClient(client).getChatPerformance(sessionId, { signal }),
         retry: false,
+    });
+}
+
+/** How much history the chat replays against its model's window; read only while `enabled`, and again once a turn ends. */
+export function useContextFit(sessionId: string, { enabled, live }: { enabled: boolean; live: boolean }) {
+    const client = useGaiaClient();
+    const queryClient = useQueryClient();
+    const key = contextKeys.fit(sessionId);
+    const wasLive = useRef(live);
+    useEffect(() => {
+        if (wasLive.current && !live && enabled) void queryClient.invalidateQueries({ queryKey: key });
+        wasLive.current = live;
+    }, [live, enabled, queryClient, key]);
+    return useQuery<ContextFit>({
+        queryKey: key,
+        enabled: enabled && client !== null,
+        queryFn: ({ signal }) => requireClient(client).getContextFit(sessionId, undefined, { signal }),
+        retry: false,
+    });
+}
+
+/** `mutateAsync({ sessionId, ctxSize })`: whether that window holds the chat's history. Keeps the answer as the chat's fit. */
+export function useCheckContextFit() {
+    const client = useGaiaClient();
+    const queryClient = useQueryClient();
+    return useMutation<ContextFit, Error, { sessionId: string; ctxSize: number }>({
+        mutationFn: ({ sessionId, ctxSize }) => requireClient(client).getContextFit(sessionId, ctxSize),
+        onSuccess: (fit, { sessionId }) => queryClient.setQueryData(contextKeys.fit(sessionId), fit),
+    });
+}
+
+/** `mutateAsync({ sessionId, ctxSize })`: folds the chat's older turns into its summary so its history fits that window. */
+export function useCompactChat() {
+    const client = useGaiaClient();
+    const queryClient = useQueryClient();
+    return useMutation<ChatCompacted, Error, { sessionId: string; ctxSize: number }>({
+        mutationFn: ({ sessionId, ctxSize }) => requireClient(client).compactChat(sessionId, ctxSize),
+        onSuccess: (_done, { sessionId }) => {
+            void queryClient.invalidateQueries({ queryKey: contextKeys.usage(sessionId) });
+            void queryClient.invalidateQueries({ queryKey: contextKeys.fit(sessionId) });
+        },
     });
 }

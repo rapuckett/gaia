@@ -40,6 +40,7 @@ import { MessageList } from './messages/MessageList';
 import { ownsTryAgain, TailIssues } from './ReplyErrors';
 import { registerOpenChat } from './sendToOpenChat';
 import { OfflineNotice, SessionPanel } from './session-panel';
+import { useSessionPanelStore } from './session-panel/panelStore';
 import { markReplyDone } from './eyes/replyDone';
 import { buildTail, serverDownReplyId } from './tailState';
 import { DocumentViewHost } from './documents/DocumentView';
@@ -83,6 +84,11 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
     const [voiceOpen, setVoiceOpen] = useState(false);
     const composerInput = useRef<ComponentRef<typeof TextInput>>(null);
     const showEnvironment = () => setPanelOpen(true);
+    const revealPanelSection = useSessionPanelStore((s) => s.reveal);
+    const changeContextSize = () => {
+        revealPanelSection('context');
+        setPanelOpen(true);
+    };
     const busy = stream.status !== 'idle';
     // A comparison waiting on its model holds new messages like a running reply does.
     const { comparing } = useAnswerComparison(sessionId);
@@ -272,7 +278,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                         onSteer={steerable && !queue.returning ? queue.steer : undefined}
                     />
                     <OfflineNotice sessionId={sessionId} live={busy} />
-                    <ContextWarning usage={context.usage} />
+                    <ContextWarning usage={context.usage} sessionId={sessionId} />
                     <Composer
                         value={queue.draft}
                         onChange={queue.setDraft}
@@ -303,7 +309,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                         rightControls={
                             <>
                                 <SpendMeter sessionId={sessionId} busy={busy} />
-                                <ContextMeter usage={context.usage} onDetails={() => setPanelOpen(true)} />
+                                <ContextMeter usage={context.usage} onDetails={() => setPanelOpen(true)} onChangeSize={changeContextSize} />
                                 <SessionFolderChip sessionId={sessionId} live={busy} onOpen={showEnvironment} />
                                 <AgentChip />
                                 <RunModeChip sessionId={sessionId} turnRunning={busy} initialQueued={initialQueuedModel} />

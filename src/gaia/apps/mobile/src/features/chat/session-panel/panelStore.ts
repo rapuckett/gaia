@@ -33,6 +33,9 @@ interface PanelState {
     /** Dev gallery only: where the Changes section starts, so its confirm, conflict and review states can be shot. */
     changesSeed: { phase: 'confirm' | 'conflict'; detail?: string } | null;
     setChangesSeed(seed: PanelState['changesSeed']): void;
+    /** Dev gallery only: the size picker starts at its warning for a smaller size, or on the reload line. */
+    contextSeed: { phase: 'warn' | 'reloading'; size: number } | null;
+    setContextSeed(seed: PanelState['contextSeed']): void;
     /** The Environment confirmation showing: removing a folder, or turning on full access. */
     /** The folder picker is open inside Environment. */
     envPicking: boolean;
@@ -50,6 +53,8 @@ export const useSessionPanelStore = create<PanelState>((set) => ({
     setContextScope: (contextScope) => set({ contextScope }),
     changesSeed: null,
     setChangesSeed: (changesSeed) => set({ changesSeed }),
+    contextSeed: null,
+    setContextSeed: (contextSeed) => set({ contextSeed }),
     envPicking: false,
     setEnvPicking: (envPicking) => set({ envPicking }),
     envConfirm: null,

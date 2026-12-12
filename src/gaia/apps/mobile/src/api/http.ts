@@ -36,7 +36,9 @@ import type {
     ChatPerformance,
     CloudPriceList,
     ConfirmToolResult,
+    ChatCompacted,
     ContextChoice,
+    ContextFit,
     ThinkingChoice,
     ConnectorActivations,
     ConnectorAuthorizeResponse,
@@ -194,6 +196,8 @@ import {
     filePath,
     generatedAudioPath,
     GENERATED_AUDIO_TYPES,
+    chatCompactPath,
+    chatContextFitPath,
     chatContextPath,
     chatPermissionGrantsPath,
     chatPerformancePath,
@@ -838,6 +842,14 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         getContextUsage(sessionId, options) {
             return getJson<ContextUsageResult>(chatContextPath(sessionId), options?.signal);
+        },
+
+        getContextFit(sessionId, ctxSize, options) {
+            return getJson<ContextFit>(chatContextFitPath(sessionId, ctxSize), options?.signal);
+        },
+
+        compactChat(sessionId, ctxSize, options) {
+            return postJson<ChatCompacted>(chatCompactPath(sessionId), { ctx_size: ctxSize }, options?.signal);
         },
 
         retryWith(sessionId, messageId, model, options) {
