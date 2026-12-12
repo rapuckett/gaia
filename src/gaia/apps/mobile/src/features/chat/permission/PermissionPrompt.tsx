@@ -49,10 +49,11 @@ import {
 import { CHANGE_PREVIEW_LINES, fileChange, fileText, fileUnseen } from '@webui/utils/permissionChange.core';
 
 import { automationArgsPhrase } from '@webui/utils/automationSchedule.core';
+import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
 import { Button, Disclosure, FirstLine, HScroll, Icon, Notice, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Text, useTheme, VScrollFade, type ButtonProps } from '@/ui';
-import { ChevronRight, ShieldQuestion } from '@/ui/icons';
+import { ChevronRight, Circle, CircleCheck, ShieldQuestion } from '@/ui/icons';
 
 import { useKeyboardUp } from '../header/useKeyboardUp';
 import { useApprovalArm } from './useApprovalArm';
@@ -73,6 +74,12 @@ export interface PermissionPromptProps {
     busy?: boolean;
     error?: string | null;
     errorDetail?: string | null;
+    /** The PC refused an allow kept for every chat from this device; shown as the PC-only notice. */
+    errorPcOnly?: boolean;
+    /** Whether Always allow keeps the grant for every chat. */
+    everywhere?: boolean;
+    /** Offers "Keep for every chat" beside Always allow; unset, the choice isn't shown. */
+    onEverywhere?(on: boolean): void;
     /** The mode just chosen starts from the next step: the question already waiting still needs an answer. */
     fullAccessPending?: boolean;
     autoPending?: boolean;
@@ -557,6 +564,9 @@ export function PermissionPrompt({
     busy = false,
     error = null,
     errorDetail = null,
+    errorPcOnly = false,
+    everywhere = false,
+    onEverywhere,
     fullAccessPending = false,
     autoPending = false,
     onAnswer,
@@ -659,7 +669,9 @@ export function PermissionPrompt({
     const choices: PermissionChoice[] = scope ? ['once', 'always', 'deny'] : ['once', 'deny'];
     const labels: Record<PermissionChoice, string> = {
         once: allowLabel,
-        always: scope ? t.compose((say) => say('prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : shortScope(scopeIn(say)) })) : '',
+        always: scope
+            ? t.compose((say) => say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : shortScope(scopeIn(say)) }))
+            : '',
         deny: t('prompt.deny'),
     };
     const answerButton = (choice: PermissionChoice, look: Pick<ButtonProps, 'size' | 'full' | 'wrap' | 'shrink' | 'ref'>) => (
@@ -678,7 +690,7 @@ export function PermissionPrompt({
     // In the footer only the details scroll, between the fixed heading and answers. They get what's left of maxHeight,
     // less keepClear when that still leaves MIN_BODY_HEIGHT; with less than that they move to a sheet. Sized by the
     // full-size answers, so the compact ones below can't flip the choice back.
-    const errorRoom = error ? fixedH.error + space.md : 0;
+    const errorRoom = error || errorPcOnly ? fixedH.error + space.md : 0;
     const room = maxHeight === undefined ? Infinity : maxHeight - 2 * space.lg - 2 - 2 * space.md - fixedH.head - fixedH.answers - errorRoom;
     const inSheet = room < MIN_BODY_HEIGHT;
     const detailsMax = Math.max(MIN_BODY_HEIGHT, room - keepClear);
@@ -766,7 +778,8 @@ export function PermissionPrompt({
                 {suggestAlways && !expired ? (
                     <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                         {t.compose(
-                            (say) => `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${say('prompt.alwaysHint', { scope: scopeIn(say) })}`,
+                            (say) =>
+                                `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${say(everywhere ? 'prompt.alwaysHintEverywhere' : 'prompt.alwaysHint', { scope: scopeIn(say) })}`,
                         )}
                     </Text>
                 ) : null}
@@ -779,6 +792,33 @@ export function PermissionPrompt({
                 {t('countdown.left', { time: mark(formatCountdown(left)) })} {'·'} {t('prompt.timer')}
             </Text>
         ) : null;
+    // Where Always allow reaches, as the desktop's checkbox; never for a call it can't always allow.
+    const everywhereChoice =
+        scope && onEverywhere && !expired ? (
+            <Pressable
+                onPress={() => onEverywhere(!everywhere)}
+                disabled={busy}
+                accessibilityRole="checkbox"
+                aria-checked={everywhere}
+                accessibilityLabel={t('prompt.everywhere')}
+                testID="perm-everywhere"
+            >
+                <Row gap="sm">
+                    <Icon icon={everywhere ? CircleCheck : Circle} size="sm" tone={everywhere ? 'accent' : 'muted'} />
+                    <Stack flex={1}>
+                        <Text role="caption" tone="secondary" maxScale={CARD_MAX_SCALE}>
+                            {t('prompt.everywhere')}
+                        </Text>
+                    </Stack>
+                </Row>
+            </Pressable>
+        ) : null;
+    const failure = errorPcOnly ? (
+        <PcOnlyNotice testID="perm-pc-only" />
+    ) : error ? (
+        <Notice tone="danger" message={error} detail={errorDetail ?? undefined} />
+    ) : null;
+
     // The warnings, then the buttons, then the timer: always at the card's foot, never inside what scrolls.
     const answers = expired ? (
         <Text role="label" tone="secondary" testID="perm-expired">
@@ -787,6 +827,7 @@ export function PermissionPrompt({
     ) : (
         <Stack gap="sm">
             <CallWarnings warnings={facts.warnings} />
+            {compact ? null : everywhereChoice}
             {compact ? (
                 compactButtons
             ) : wide ? (
@@ -872,8 +913,9 @@ export function PermissionPrompt({
                                     </View>
                                     <CallWarnings warnings={facts.warnings} />
                                     {showDetails(guarded(() => setSheetOpen(true)))}
+                                    {everywhereChoice}
                                     <Stack gap="sm">{choices.filter((c) => c !== 'deny').map((choice) => answerButton(choice, { full: true, wrap: true }))}</Stack>
-                                    {error ? <Notice tone="danger" message={error} detail={errorDetail ?? undefined} /> : null}
+                                    {failure}
                                 </Stack>
                             </ApprovalPage>
                             {detailsSheet}
@@ -917,11 +959,7 @@ export function PermissionPrompt({
                     >
                         {answers}
                     </View>
-                    {error ? (
-                        <View onLayout={(e) => setFixedH((f) => ({ ...f, error: Math.round(e.nativeEvent.layout.height) }))}>
-                            <Notice tone="danger" message={error} detail={errorDetail ?? undefined} />
-                        </View>
-                    ) : null}
+                    {failure ? <View onLayout={(e) => setFixedH((f) => ({ ...f, error: Math.round(e.nativeEvent.layout.height) }))}>{failure}</View> : null}
                 </Stack>
             </Surface>
             {inSheet && !typing ? detailsSheet : null}

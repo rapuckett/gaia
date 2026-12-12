@@ -18,6 +18,7 @@ import { GaiaClientProvider } from '@/data';
 import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { translator } from '@/i18n/useT';
 import { AX_FONT_SCALE, atFontScale } from '@/test-support/fontScale';
+import { useAlwaysEverywhere } from '@/state/alwaysEverywhere';
 import { useChatStreamStore } from '@/state/chatStreams';
 import { useResearchStore } from '@/state/research';
 import { ThemeProvider } from '@/ui';
@@ -401,6 +402,65 @@ describe('ChatScreen', () => {
             await waitFor(() => expect(useChatStreamStore.getState().resolved[CHAT]?.c1).toEqual({ state: 'expired' }));
             expect(screen.queryByTestId('perm-card')).toBeNull();
             expect(useChatStreamStore.getState().turns[CHAT]?.pendingPermission).toBeNull();
+        });
+
+        describe('Keep for every chat', () => {
+            afterEach(() => act(() => useAlwaysEverywhere.setState({ on: false })));
+            const still = () =>
+                act(async () => {
+                    await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50));
+                });
+
+            it("ticked, Always allow says every chat and sends the PC's everywhere body", async () => {
+                const client = permissionClient(REQUEST);
+                await mount(client);
+                await sendText('Save it');
+                await fireEvent.press(await screen.findByTestId('perm-everywhere'));
+                expect(screen.getByRole('checkbox', { name: t('prompt.everywhere'), checked: true })).toBeTruthy();
+                expect(screen.getByTestId('perm-always')).toHaveTextContent(/in every chat/);
+                expect(useAlwaysEverywhere.getState().on).toBe(true);
+                await still();
+                await fireEvent.press(screen.getByTestId('perm-always'));
+                await waitFor(() =>
+                    expect(client.confirmations).toEqual([{ session_id: CHAT, approved: true, always: true, everywhere: true, confirm_id: 'c1' }]),
+                );
+                await act(async () => hold.open());
+            });
+
+            it('never carries every chat on Allow once or Deny', async () => {
+                useAlwaysEverywhere.setState({ on: true });
+                const client = permissionClient(REQUEST);
+                await mount(client);
+                await sendText('Save it');
+                await screen.findByTestId('perm-deny');
+                await still();
+                await fireEvent.press(screen.getByTestId('perm-deny'));
+                await waitFor(() => expect(client.confirmations).toEqual([{ session_id: CHAT, approved: false, always: false, confirm_id: 'c1' }]));
+                await act(async () => hold.open());
+            });
+
+            it("shows the PC-only notice where the PC refuses this device a grant for every chat, and the prompt stays", async () => {
+                useAlwaysEverywhere.setState({ on: true });
+                const client = createFakeClient({
+                    sessions: [SESSION],
+                    messages: { [CHAT]: [message(1, 'user', 'Save it')] },
+                    savedGrantsPcOnly: true,
+                    replies: async function* (): AsyncGenerator<StreamEvent> {
+                        yield REQUEST;
+                        await hold.opened;
+                        yield { type: 'done', message_id: 2, content: '' };
+                    },
+                });
+                await mount(client);
+                await sendText('Save it');
+                await screen.findByTestId('perm-always');
+                await still();
+                await fireEvent.press(screen.getByTestId('perm-always'));
+                expect(await screen.findByTestId('perm-pc-only')).toHaveTextContent(t('mobileApp.settings.pcOnly'));
+                expect(screen.getByTestId('perm-card')).toBeTruthy();
+                expect(client.confirmations).toEqual([]);
+                await act(async () => hold.open());
+            });
         });
 
         describe('a two-warning script card', () => {

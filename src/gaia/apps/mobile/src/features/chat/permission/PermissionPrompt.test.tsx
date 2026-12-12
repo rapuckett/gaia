@@ -519,3 +519,60 @@ describe('PermissionPrompt says why Auto asked', () => {
         expect(shown()).not.toContain('perm-auto-reason');
     });
 });
+
+describe('PermissionPrompt keeps an Always allow for every chat', () => {
+    const KEEP = enMessages['prompt.everywhere'];
+    async function show(p: GaiaNotification, extra: { everywhere?: boolean; offer?: boolean; repeats?: number; errorPcOnly?: boolean } = {}) {
+        for (const k of Object.keys(buttons)) delete buttons[k];
+        const r = createRoot({ textComponentTypes: ['Text', 'RCTText'] });
+        await act(async () => {
+            r.render(
+                <PermissionPrompt
+                    prompt={p}
+                    repeats={extra.repeats}
+                    everywhere={extra.everywhere}
+                    errorPcOnly={extra.errorPcOnly}
+                    onEverywhere={extra.offer === false ? undefined : jest.fn()}
+                    onAnswer={jest.fn()}
+                />,
+            );
+        });
+        return () => JSON.stringify(r.container.toJSON());
+    }
+
+    it('offers the choice beside Always, which then says every chat, on the button and in the hint', async () => {
+        const shown = await show(prompt({}), { everywhere: true, repeats: 1 });
+        expect(shown()).toContain(KEEP);
+        expect(alwaysLabel()).toMatch(/ in every chat$/);
+        expect(shown()).toContain('stops asking about');
+        expect(shown()).toMatch(/stops asking about [^"]* in every chat\./);
+    });
+
+    it('unticked, Always stays in this chat', async () => {
+        const shown = await show(prompt({}), { everywhere: false, repeats: 1 });
+        expect(shown()).toContain(KEEP);
+        expect(alwaysLabel()).toMatch(/ in this chat$/);
+        expect(shown()).toMatch(/stops asking about [^"]* in this chat\./);
+    });
+
+    it.each<[string, Partial<GaiaNotification>]>([
+        ['a call that needs a person each time', { tool: 'share_engineering_context', toolArgs: { name: 'notes' }, alwaysScope: 'share_engineering_context' }],
+        ['a forwarded web read', { tool: 'fetch_page', toolArgs: { url: 'https://r.example.com/?u=https://in.example.org/x', _risk_note: 'This sends https://in.example.org/x to r.example.com, another site.' }, alwaysScope: 'fetch_page' }],
+        ['a call with no scope', { alwaysScope: undefined }],
+    ])('never offers it for %s, nor Always', async (_name, fields) => {
+        const shown = await show(prompt(fields), { everywhere: true });
+        expect(shown()).not.toContain(KEEP);
+        expect(alwaysLabel()).toBeUndefined();
+    });
+
+    it("isn't offered where the caller gives no way to choose it", async () => {
+        const shown = await show(prompt({}), { offer: false });
+        expect(shown()).not.toContain(KEEP);
+    });
+
+    it('shows the PC-only notice in place of an error the PC refused', async () => {
+        const shown = await show(prompt({}), { everywhere: true, errorPcOnly: true });
+        expect(shown()).toContain('perm-pc-only');
+        expect(shown()).toContain(enMessages['mobileApp.settings.pcOnly']);
+    });
+});

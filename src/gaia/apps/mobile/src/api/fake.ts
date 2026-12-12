@@ -98,6 +98,7 @@ import type {
     DocumentEvent,
     DocumentList,
     SessionList,
+    SavedGrant,
     SessionPermissions,
     SessionSearchResponse,
     SessionSearchResult,
@@ -152,6 +153,8 @@ function reportProgress(total: number, onUploadProgress?: (sent: number, total: 
 }
 
 const FULL_FEATURED_STORE: MemoryStore = { agent: 'gaiapy', supports: { goals: true } };
+// The PC's words for a pc_or_device route a device it didn't allow calls (ui/security.py).
+const SAVED_PC_ONLY = "Do this on the PC running GAIA or on a paired device the PC allowed. It isn't allowed over mobile access or from another computer.";
 const ZERO_TOKENS = { answers: 0, tokens_in: 0, tokens_cached: 0, tokens_reuse_unknown: 0, tokens_out: 0, uncounted: 0 };
 
 const EMPTY_PERFORMANCE: ChatPerformance = {
@@ -240,6 +243,10 @@ export interface FakeClientData {
     defaultPermissionMode?: PermissionMode;
     /** Answers the default-mode PUT with the 403 the PC gives a phone. */
     defaultModePcOnly?: boolean;
+    /** The "always allow" answers kept for every chat. */
+    savedGrants?: SavedGrant[];
+    /** Answers a removal of a saved grant, and an allow kept for every chat, with the 403 the PC gives a device it didn't allow. */
+    savedGrantsPcOnly?: boolean;
     /** Answers downloadModel and loadModel with that error, as a PC that refuses the phone does. */
     modelActionError?: GaiaApiError;
     /** What getContextUsage answers. */
@@ -1175,7 +1182,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         async listAllPermissions(): Promise<AllPermissions> {
             const ids = new Set([...Object.keys(data.permissions ?? {}), ...Object.keys(data.permissionGrants ?? {})]);
             const sessions = [...ids].map(permissionsOf).filter((p) => p.mode !== 'ask' || p.grants.length > 0);
-            return { default_mode: data.defaultPermissionMode ?? 'ask', sessions };
+            return { default_mode: data.defaultPermissionMode ?? 'ask', sessions, ...(data.savedGrants ? { saved: [...data.savedGrants] } : {}) };
         },
         async setDefaultPermissionMode(mode) {
             if (data.defaultModePcOnly) throw new GaiaApiError(403, 'Change this on the PC running GAIA.');
@@ -1187,6 +1194,13 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             if (key !== undefined && !held.some((g) => g.key === key)) throw new GaiaApiError(404, `No grant '${key}' in this chat.`);
             data.permissionGrants = { ...data.permissionGrants, [sessionId]: key === undefined ? [] : held.filter((g) => g.key !== key) };
             return permissionsOf(sessionId);
+        },
+        async removeSavedGrants(key) {
+            if (data.savedGrantsPcOnly) throw new GaiaApiError(403, SAVED_PC_ONLY);
+            const held = data.savedGrants ?? [];
+            if (key !== undefined && !held.some((g) => g.key === key)) throw new GaiaApiError(404, `Nothing saved as '${key}'.`);
+            data.savedGrants = key === undefined ? [] : held.filter((g) => g.key !== key);
+            return { saved: [...data.savedGrants] };
         },
         async setPermissionMode(sessionId, mode): Promise<SessionPermissions> {
             data.permissions = { ...data.permissions, [sessionId]: mode };
@@ -1359,6 +1373,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             return { status: 'ok', cancelled: true };
         },
         async confirmTool(request) {
+            if (request.everywhere && request.always && request.approved && data.savedGrantsPcOnly) throw new GaiaApiError(403, SAVED_PC_ONLY);
             confirmations.push(request);
             return { status: 'ok', approved: request.approved, granted: null };
         },

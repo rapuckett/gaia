@@ -257,6 +257,7 @@ describe('endpoints', () => {
         chatPermissionGrants: ['DELETE'],
         chatPermissions: ['GET', 'PUT'],
         chatPermissionsDefault: ['GET', 'PUT'],
+        chatPermissionsSaved: ['DELETE'],
         chatFollowup: ['POST'],
         chatFollowupOutcome: ['GET'],
         chatPerformance: ['GET'],

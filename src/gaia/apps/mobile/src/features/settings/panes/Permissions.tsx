@@ -5,10 +5,11 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
 
 import { isMessageKey, type MessageKey } from '@webui/i18n/registry';
+import { visibleStrict } from '@webui/utils/calendarApproval.core';
 import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
-import type { PermissionMode, SessionPermissions } from '@/api/client.types';
+import type { PermissionMode, SavedGrant, SessionPermissions } from '@/api/client.types';
 import { useAllPermissions, usePermissionActions, useSessions } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import {
@@ -38,13 +39,54 @@ function grantKindKey(key: string) {
     return isMessageKey(kind) ? kind : null;
 }
 
-/** Settings > Permissions: the default mode for new chats, and every chat holding full access or "always allow" grants. */
+/** "Allowed in every chat": each saved answer with its Remove, and Remove all past one, as on the PC. */
+function SavedGrants({ saved, refused, onRemove }: { saved: SavedGrant[]; refused: boolean; onRemove(key?: string): void }) {
+    const t = useT();
+    return (
+        <Card padding="lg" testID="saved-grants">
+            <Stack gap="sm">
+                <Text role="ui" weight="medium" accessibilityRole="header">{t('settings.permissions.saved')}</Text>
+                <Text role="caption" tone="muted">{t(saved.length ? 'settings.permissions.savedLede' : 'settings.permissions.savedNone')}</Text>
+                {saved.map((g, i) => (
+                    <Stack key={g.key} gap="xs">
+                        <Divider />
+                        <Row gap="sm" align="start">
+                            {/* A long path wraps anywhere inside this column; Remove keeps its width beside it. */}
+                            <View style={{ flex: 1, minWidth: 0 }} testID={`saved-grant-label-${i}`}>
+                                <Text role="caption" mono><Ltr>{visibleStrict(g.label)}</Ltr></Text>
+                            </View>
+                            {refused ? null : (
+                                <View style={{ flexShrink: 0 }} testID={`saved-grant-remove-slot-${i}`}>
+                                    <SmallButton
+                                        label={t.bare('settings.permissions.remove')}
+                                        accessibilityLabel={t('settings.permissions.removeAria', { name: visibleStrict(g.label) })}
+                                        onPress={() => onRemove(g.key)}
+                                        testID={`saved-grant-remove-${i}`}
+                                    />
+                                </View>
+                            )}
+                        </Row>
+                    </Stack>
+                ))}
+                {refused ? (
+                    saved.length ? <PcOnlyNotice testID="saved-grants-pc-only" /> : null
+                ) : saved.length > 1 ? (
+                    <SmallButton label={t.bare('settings.permissions.removeAll')} accessibilityLabel={t('settings.permissions.removeAll')} onPress={() => onRemove()} testID="saved-grants-remove-all" />
+                ) : null}
+            </Stack>
+        </Card>
+    );
+}
+
+/** Settings > Permissions: the default mode for new chats, the answers allowed in every chat, and every chat holding full access or "always allow" grants. */
 export default function Permissions() {
     const t = useT();
     const all = useAllPermissions();
     const sessions = useSessions();
-    const { setDefault, setChatMode, revoke } = usePermissionActions();
+    const { setDefault, setChatMode, revoke, removeSaved } = usePermissionActions();
     const defaultRefused = useDeviceRefused('PUT', ENDPOINTS.chatPermissionsDefault);
+    const savedRouteRefused = useDeviceRefused('DELETE', ENDPOINTS.chatPermissionsSaved);
+    const [savedPcOnly, setSavedPcOnly] = useState(false);
     const [confirming, setConfirming] = useState(useContext(SeedConfirmFullAccess));
     const [error, setError] = useState<{ text: string; detail?: string; info?: boolean } | null>(null);
     const [howOpen, setHowOpen] = useState(false);
@@ -77,6 +119,13 @@ export default function Permissions() {
     const titleOf = (id: string) => sessions.data?.sessions.find((s) => s.id === id)?.title ?? id;
     const defaultMode = all.data?.default_mode ?? null;
     const rows = all.data?.sessions ?? [];
+    const saved = all.data?.saved ?? [];
+    // The PC takes a removal only from itself or a device it allowed; refused, the list stays and says so.
+    const removeSavedGrant = (key?: string) => {
+        setError(null);
+        setRevokedAll(false);
+        removeSaved.mutateAsync({ key }).then(undefined, (err: unknown) => (isPcRefusal(err) ? setSavedPcOnly(true) : fail(err)));
+    };
 
     return (
         <SettingsAnchor name="pane">
@@ -111,6 +160,8 @@ export default function Permissions() {
                     </Stack>
                 </Card>
 
+                {all.data ? <SavedGrants saved={saved} refused={savedRouteRefused || savedPcOnly} onRemove={removeSavedGrant} /> : null}
+
                 {error ? <Notice tone={error.info ? 'info' : 'danger'} message={error.text} detail={error.detail} testID="permissions-error" /> : null}
                 {revokedAll ? <Notice tone="success" message={t('settings.permissions.revokedAll')} testID="permissions-revoked-all" /> : null}
 
@@ -121,7 +172,8 @@ export default function Permissions() {
                 ) : all.isPending ? (
                     <ListSkeleton rows={2} />
                 ) : rows.length === 0 ? (
-                    <Text role="caption" tone="muted">{t('settings.permissions.none')}</Text>
+                    // Said only when it is true: an answer kept for every chat is allowed without asking too.
+                    saved.length === 0 ? <Text role="caption" tone="muted">{t('settings.permissions.none')}</Text> : null
                 ) : (
                     <Disclosure
                         title={t('settings.permissions.chats')}

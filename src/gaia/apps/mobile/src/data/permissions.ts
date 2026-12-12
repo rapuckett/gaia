@@ -40,5 +40,9 @@ export function usePermissionActions() {
         mutationFn: ({ sessionId, key }) => requireClient(client).revokeGrants(sessionId, key),
         onSettled: settled,
     });
-    return { setDefault, setChatMode, revoke };
+    const removeSaved = useMutation<unknown, Error, { key?: string }>({
+        mutationFn: ({ key }) => requireClient(client).removeSavedGrants(key),
+        onSettled: settled,
+    });
+    return { setDefault, setChatMode, revoke, removeSaved };
 }

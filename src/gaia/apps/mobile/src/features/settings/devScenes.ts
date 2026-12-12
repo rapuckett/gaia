@@ -408,6 +408,15 @@ const PERM_CHATS: FakeClientData = {
     },
     defaultPermissionMode: 'ask',
 };
+const SAVED_GRANTS = [
+    { key: 'run_shell_command:git status', label: 'git status', at: 1_765_400_000 },
+    { key: 'run_shell_command:gh issue list', label: 'gh issue list', at: 1_765_400_100 },
+    {
+        key: 'write_file:/Users/Shared/projects/gaia/src/gaia/apps/mobile/src/features/settings/panes/PermissionsSavedGrantsFixtureWithAVeryLongName.tsx',
+        label: 'changing files in /Users/Shared/projects/gaia/src/gaia/apps/mobile/src/features/settings/panes/PermissionsSavedGrantsFixtureWithAVeryLongName.tsx',
+        at: 1_765_400_200,
+    },
+];
 // SD: the model server isn't answering; the Model pane carries it as one notice at its top, with the server's own words on a muted line.
 const DOWN_STATUS = { ...RUNNING, lemonade_running: false, lemonade_error: null, model_loaded: null, start_command: null, start_instruction: null } as unknown as SystemStatus;
 const DOWN_LOCAL: LocalModelStatus = {
@@ -731,6 +740,10 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-PERM-06: `#tap=perm-chat-menu-a,perm-chat-turn-off-full`. SET-PERM-07: `#tap=perm-grant-revoke-a-0` (grant index within the chat; Chat b's second is `perm-grant-revoke-b-1`).
     // SET-PERM-08: `#tap=perm-chat-menu-b,perm-chat-revoke-all`.
     'perm-chats': { section: 'permissions', gpuMemory: GPU, data: PERM_CHATS },
+    // PRM-33: Allowed in every chat, three saved answers (one a long unbroken path that wraps beside its Remove), Remove all under them. `#tap=saved-grant-remove-0` takes one out.
+    'perm-saved': { section: 'permissions', gpuMemory: GPU, data: { ...PERM_CHATS, savedGrants: SAVED_GRANTS } },
+    // PRM-33: the same list on a device the PC didn't allow: `#tap=saved-grant-remove-0`, the PC refuses, Remove goes and the PC-only notice shows.
+    'perm-saved-pc-only': { section: 'permissions', gpuMemory: GPU, data: { sessions: [], defaultPermissionMode: 'ask', savedGrants: SAVED_GRANTS, savedGrantsPcOnly: true } },
     // PRM-32: new chats start in Auto (three-way picker with Auto chosen); a chat in Auto in the list, with its Turn off Auto button.
     'perm-default-auto': { section: 'permissions', gpuMemory: GPU, data: { ...PERM_CHATS, permissions: { a: 'auto', b: 'ask', c: 'full_access' }, defaultPermissionMode: 'auto' } },
     // SET-IMAGE-01: the normal pane; the chat model can't make images; no image model; the saved one gone (with others, and with none).
