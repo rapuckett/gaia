@@ -7,6 +7,7 @@ import { commandsAskNote, permissionChipView } from '@webui/utils/permissionChip
 
 import type { CommandsAskReason, PermissionMode, SessionPermissions } from '@/api/client.types';
 import { describeHttpFailure, plainOr, useT } from '@/i18n/useT';
+import { permissionRefusal } from '@/features/chat/header/failureText';
 import { Button, ListRow, Notice, Sheet, Stack } from '@/ui';
 import { FolderLock, ShieldAlert, ShieldCheck, ShieldHalf } from '@/ui/icons';
 
@@ -32,12 +33,17 @@ export interface PermissionChipProps {
     initialError?: unknown;
 }
 
+function failureOf(err: unknown, t: Parameters<typeof describeHttpFailure>[1]): { text: string; detail?: string; refused?: boolean } {
+    const refusal = permissionRefusal(err);
+    return refusal ? { text: refusal, refused: true } : describeHttpFailure(err, t);
+}
+
 /** The chat's permission mode: ask, Auto (GAIA decides what to ask about), Workspace (the chat's folders without asking) or full access. Full access asks once more before it turns on. */
 export function PermissionChip({ mode, readFailed = false, commandsAsk = null, onChange, onReread, promptWaiting, disabled, initialOpen = false, initialError }: PermissionChipProps) {
     const t = useT();
     const [open, setOpen] = useState(initialOpen);
     const [confirming, setConfirming] = useState(false);
-    const [error, setError] = useState<{ text: string; detail?: string } | null>(() => (initialError ? describeHttpFailure(initialError, t) : null));
+    const [error, setError] = useState<{ text: string; detail?: string; refused?: boolean } | null>(() => (initialError ? failureOf(initialError, t) : null));
     const view = permissionChipView(mode, readFailed);
     const full = view.state === 'full_access';
     const commandsNote = mode ? commandsAskNote({ mode, commands_ask: commandsAsk }) : null;
@@ -60,7 +66,7 @@ export function PermissionChip({ mode, readFailed = false, commandsAsk = null, o
             const stillAsks = saved ? commandsAskNote(saved) !== null : false;
             if (!((next === 'full_access' || next === 'auto') && promptWaiting) && !stillAsks) setOpen(false);
         } catch (err) {
-            const failed = describeHttpFailure(err, t);
+            const failed = failureOf(err, t);
             let message = failed.text;
             if (onReread) {
                 try {
@@ -69,7 +75,7 @@ export function PermissionChip({ mode, readFailed = false, commandsAsk = null, o
                     message = `${message} ${plainOr(t, 'perm.rereadFailed', {}, e)}`;
                 }
             }
-            setError({ text: message, detail: failed.detail });
+            setError({ text: message, detail: failed.detail, refused: failed.refused });
         }
     };
     return (
@@ -116,7 +122,7 @@ export function PermissionChip({ mode, readFailed = false, commandsAsk = null, o
                     {(full || view.state === 'auto') && promptWaiting && !confirming ? (
                         <Notice tone="info" role="note" message={t(full ? 'perm.fullPendingNote' : 'perm.autoPendingNote')} testID="permission-pending" />
                     ) : null}
-                    {error ? <Notice tone="danger" message={error.text} detail={error.detail} testID="permission-error" /> : null}
+                    {error ? <Notice tone={error.refused ? 'warning' : 'danger'} message={error.text} detail={error.detail} testID="permission-error" /> : null}
                     <Button variant="secondary" label={t('modelMenu.cancel')} onPress={() => setOpen(false)} testID="permission-cancel" />
                 </Stack>
             </Sheet>

@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { GaiaError } from '@/api/errors';
+import { GaiaApiError, GaiaError } from '@/api/errors';
 import { requestFailureServerText, requestFailureText, requestFailureWith } from '@/features/chat/chatErrors';
 import type { MessageKey, Params, Say } from '@webui/i18n/registry';
 import type { Translate } from '@/i18n/useT';
@@ -38,4 +38,9 @@ export function failureNoticeProps(
 ): { message: string; detail?: string } {
     const { text, detail } = failureNotice(error, t, keys);
     return { message: text, detail };
+}
+
+/** The PC's own sentence for a refused permission-mode change (409, e.g. Workspace with no folders), alone as the PC's popover shows it: the chat needs something first, nothing went wrong. */
+export function permissionRefusal(error: unknown): string | null {
+    return error instanceof GaiaApiError && error.status === 409 && !error.body && error.detail ? error.detail : null;
 }
