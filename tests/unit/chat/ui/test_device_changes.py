@@ -304,6 +304,25 @@ def test_chat_retention_is_gated_and_listed(paired):
     ]
 
 
+def test_removing_saved_grants_is_gated_and_listed(paired, tmp_path, monkeypatch):
+    from gaia.ui import permissions, saved_grants
+
+    monkeypatch.setenv(saved_grants.STORE_ENV, str(tmp_path / "always_allow.json"))
+    permissions.reset_all()
+    _, _, clients, phone, _ = paired
+    saved_grants.save("run_shell_command", "gh issue list", "gh issue list")
+    route = "/api/chat/permissions/saved"
+
+    assert clients["tunnel"].delete(route, headers=UI).status_code == 403
+    assert len(saved_grants.saved()) == 1
+
+    resp = clients["phone"].delete(route, headers=UI)
+    assert resp.status_code == 200
+    assert resp.json() == {"saved": []}
+    assert _kinds(clients, phone) == [("savedGrantsRemoved", {"count": 1, "all": True})]
+    permissions.reset_all()
+
+
 def test_memory_prune_is_gated_and_listed(paired, monkeypatch):
     from gaia.ui.routers import memory as memory_router
 
