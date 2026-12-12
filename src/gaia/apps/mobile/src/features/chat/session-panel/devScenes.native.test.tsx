@@ -40,3 +40,25 @@ const mount = (state: SessionPanelGalleryState) =>
         expect(screen.queryByText(/Session not found/)).toBeNull();
     });
 });
+
+(Platform.OS === 'web' ? describe.skip : describe)('/dev/messages context size scenes', () => {
+    it('ctxSizePicker shows the picker with no warning', async () => {
+        await mount('ctxSizePicker');
+        await screen.findByTestId('ctx-size-select');
+        expect(screen.queryByTestId('ctx-size-warning')).toBeNull();
+    });
+
+    it('ctxSizeWarn offers Summarize; ctxSizeWarnNoSummaries offers turn on and switch anyway', async () => {
+        await mount('ctxSizeWarn');
+        await screen.findByTestId('ctx-size-summarize');
+        await screen.unmount();
+        await mount('ctxSizeWarnNoSummaries');
+        await screen.findByTestId('ctx-size-turn-on');
+        expect(screen.getByTestId('ctx-size-switch-anyway')).toBeTruthy();
+    });
+
+    it('ctxSizeReloading shows the reload line', async () => {
+        await mount('ctxSizeReloading');
+        expect(await screen.findByTestId('ctx-size-notice')).toBeTruthy();
+    });
+});

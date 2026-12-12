@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { createFakeClient, FULL_HARNESS, harnessIn, type FakeClientData } from '@/api/fake';
-import type { SystemStatus } from '@webui/types';
+import type { SetupPlan, SystemStatus } from '@webui/types';
 import { tEn } from '@webui/i18n/translator';
 
 import type { SkillsAddSeed } from '@/features/skills';
@@ -11,6 +11,7 @@ import { PC_ONLY_REFUSAL } from '@/api/constants';
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import type { DevicePromptKind, DevicePromptNote, DevicePromptState } from '@/features/devices/devicePrompts';
 import type { OwnServerSeed } from '@/features/settings/panes/advanced/LemonadeTarget';
+import type { ContextCap } from '@webui/types/contextCap';
 import { AGENT_PROGRAMS, COMMON, GPU, RUN } from '@/features/setup/devScenes';
 
 import type { SectionId } from './sections';
@@ -87,6 +88,14 @@ const CONTEXT: ContextChoice = {
 const NO_LEVELS: ThinkingChoice = { model: CHAT_MODEL, display_name: 'Gemma 4 E4B', chosen: null, options: [] };
 const THINK: ThinkingChoice = { model: CHAT_MODEL, display_name: 'Gemma 4 E4B', chosen: null, options: ['low', 'medium', 'high'] };
 const thinkingScene = (choice: ThinkingChoice): SettingsScene => ({ section: 'model', gpuMemory: GPU, data: { thinking: { [CHAT_MODEL]: choice } } });
+const CAP: ContextCap = { max_context_tokens: null, min: 4096, max: 1048576, options: [8192, 16384, 32768, 65536, 131072, 262144], note: null };
+const capScene = (cap: Partial<ContextCap>, over: Partial<SettingsScene> = {}): SettingsScene => ({ section: 'model', gpuMemory: GPU, data: { contextCap: { ...CAP, ...cap } }, ...over });
+const rejectCap = () => Promise.reject(new GaiaApiError(422, 'The context cap must be between 4,096 and 1,048,576 tokens.'));
+const visionPlan = (vision: string | null): SetupPlan => ({
+    ...COMMON.setupPlan!, vision_model: vision,
+    catalog: (COMMON.setupPlan!.catalog ?? []).map((e) => (e.id === CHAT_MODEL || e.id === 'Qwen3.6-35B-A3B-GGUF' ? { ...e, downloaded: true } : e)),
+});
+const visionScene = (vision: string | null, over: Partial<SettingsScene> = {}): SettingsScene => ({ section: 'images', gpuMemory: GPU, data: { imageSettings: IMAGES, providerModels: CHAT_NAMES, setupPlan: visionPlan(vision) }, ...over });
 const READ_ERROR = new GaiaApiError(500, 'GAIA could not read this PC’s graphics memory setting.');
 
 const NOT_INSTALLED = {
@@ -886,6 +895,14 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'memory-summarize': embedderScene(EMBEDDER),
     'memory-summarize-off': embedderScene(EMBEDDER, { data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: { ...SETTINGS, history_compaction: false } } }),
     'memory-summarize-locked': embedderScene(EMBEDDER, { data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: { ...SETTINGS, history_compaction_locked: true } } }),
+    // SET-MODEL-45: the context cap: none, a saved one, and a rejected one (`#tap=ctx-cap`, pick 8K).
+    'cap-empty': capScene({}),
+    'cap-set': capScene({ max_context_tokens: 32768, note: 'The cap is below Gemma 4 E4B’s smallest window, so it loads at 32K.' }),
+    'cap-invalid': capScene({}, { override: { setContextCap: rejectCap } }),
+    // SET-MODEL-46: Reading images in Image creation: chosen by GAIA, one picked, and a PC that refuses this phone (`#tap=vision-model`, pick a model).
+    'vision-auto': visionScene(null),
+    'vision-chosen': visionScene('Qwen3.6-35B-A3B-GGUF'),
+    'vision-refused': visionScene(null, { override: { chooseSetupVisionModel: refused } }),
     // SET-MODEL-44: the thinking level with levels, a saved level, a stale one the model no longer takes, and none (hidden).
     'thinking-levels': thinkingScene(THINK),
     'thinking-saved': thinkingScene({ ...THINK, chosen: 'high' }),
@@ -951,7 +968,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
 
 export function settingsSceneClient(scene: SettingsScene): GaiaClient {
     const client = createFakeClient({
-        ...COMMON, spending: spent({}), contexts: { [CHAT_MODEL]: CONTEXT }, thinking: { [CHAT_MODEL]: NO_LEVELS }, gpuMemory: scene.gpuMemory, ...(scene.status ? { status: scene.status } : {}), ...scene.data,
+        ...COMMON, spending: spent({}), contexts: { [CHAT_MODEL]: CONTEXT }, contextCap: CAP, thinking: { [CHAT_MODEL]: NO_LEVELS }, gpuMemory: scene.gpuMemory, ...(scene.status ? { status: scene.status } : {}), ...scene.data,
     });
     const hung = scene.hang ? (scene.hang === 'download' ? { downloadModel: never } : { selectModel: never }) : {};
     return { ...client, ...hung, ...scene.override };

@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import type { ContextCap } from '@webui/types/contextCap';
 import type { AgentDownload, AgentPrograms, Message, ResourceUsage, Session, StartScreen, StreamEvent, SystemStatus, WarmUpStatus } from '@webui/types';
 import { fromApiMessages } from '@webui/utils/chatStream';
 import { isMediaFile } from '@webui/utils/mediaFiles';
@@ -36,7 +37,9 @@ import type {
     ChatPerformance,
     CloudPriceList,
     ConfirmToolResult,
+    ChatCompacted,
     ContextChoice,
+    ContextFit,
     ThinkingChoice,
     ConnectorActivations,
     ConnectorAuthorizeResponse,
@@ -195,6 +198,8 @@ import {
     filePath,
     generatedAudioPath,
     GENERATED_AUDIO_TYPES,
+    chatCompactPath,
+    chatContextFitPath,
     chatContextPath,
     chatPermissionGrantsPath,
     chatPermissionsSavedPath,
@@ -722,6 +727,14 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             return postJson<{ shown: boolean }>(ENDPOINTS.whatsNewShown, undefined, options?.signal);
         },
 
+        getContextCap(model, options) {
+            return getJson<ContextCap>(`${ENDPOINTS.contextCap}${model ? `?model=${encodeURIComponent(model)}` : ''}`, options?.signal);
+        },
+
+        setContextCap(maxContextTokens, model, options) {
+            return putJson<ContextCap>(ENDPOINTS.contextCap, { max_context_tokens: maxContextTokens, model }, options?.signal);
+        },
+
         getContextChoice(model, options) {
             return getJson<ContextChoice>(`${ENDPOINTS.localModelContext}?model=${encodeURIComponent(model)}`, options?.signal);
         },
@@ -844,6 +857,14 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         getContextUsage(sessionId, options) {
             return getJson<ContextUsageResult>(chatContextPath(sessionId), options?.signal);
+        },
+
+        getContextFit(sessionId, ctxSize, options) {
+            return getJson<ContextFit>(chatContextFitPath(sessionId, ctxSize), options?.signal);
+        },
+
+        compactChat(sessionId, ctxSize, options) {
+            return postJson<ChatCompacted>(chatCompactPath(sessionId), { ctx_size: ctxSize }, options?.signal);
         },
 
         retryWith(sessionId, messageId, model, options) {

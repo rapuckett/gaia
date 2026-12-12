@@ -3,6 +3,7 @@
 
 import type { AgentInstallStatus } from '@webui/services/api';
 import type { SavedGrant } from '@webui/services/chatTurnApi';
+import type { ContextCap } from '@webui/types/contextCap';
 import type { WhatsNewStatus } from '@webui/services/whatsNewApi';
 import type { IndexProgress } from '@webui/utils/documentLibrary.core';
 import type { FollowUpOutcome } from '@webui/utils/messageQueue';
@@ -18,7 +19,9 @@ import type {
     ConnectorListEntry,
     ConnectorAccount,
     ConnectorRow,
+    ChatCompacted,
     ContextChoice,
+    ContextFit,
     ThinkingChoice,
     ContextUsageResult,
     CustomModelRemoved,
@@ -123,7 +126,9 @@ export type {
     ConnectorListEntry,
     ConnectorAccount,
     ConnectorRow,
+    ChatCompacted,
     ContextChoice,
+    ContextFit,
     ThinkingChoice,
     ContextUsage,
     ContextUsageResult,
@@ -617,6 +622,10 @@ export interface GaiaClient {
     getWhatsNew(options?: RequestOptions): Promise<WhatsNewStatus>;
     /** Records the list as shown, before it is shown. A 409 means another app already showed it. */
     markWhatsNewShown(options?: RequestOptions): Promise<{ shown: boolean }>;
+    /** The largest window GAIA gives any model; `model` is the one shown, so the reply can say whether the cap reaches it. */
+    getContextCap(model: string | null, options?: RequestOptions): Promise<ContextCap>;
+    /** Saves the context cap; null removes it. */
+    setContextCap(maxContextTokens: number | null, model: string | null, options?: RequestOptions): Promise<ContextCap>;
     getContextChoice(model: string, options?: RequestOptions): Promise<ContextChoice>;
     /** Remembers a context size for a local model; null returns it to Automatic. */
     setContextChoice(model: string, ctxSize: number | null, options?: RequestOptions): Promise<ContextChoice>;
@@ -662,6 +671,10 @@ export interface GaiaClient {
     setPermissionMode(sessionId: string, mode: PermissionMode, options?: RequestOptions): Promise<SessionPermissions>;
     /** How full the model's context window is for the chat's next message, or why there is no reading yet. */
     getContextUsage(sessionId: string, options?: RequestOptions): Promise<ContextUsageResult>;
+    /** How much history the chat replays against its model's window; with `ctxSize`, whether that window holds it. */
+    getContextFit(sessionId: string, ctxSize?: number, options?: RequestOptions): Promise<ContextFit>;
+    /** Summarizes the chat's older turns so its history fits a `ctxSize` window. The PC answers 409 while the chat is answering. */
+    compactChat(sessionId: string, ctxSize: number, options?: RequestOptions): Promise<ChatCompacted>;
     /** Answers the message again with another model, without touching the chat; keeping it is chooseRetry. A local model loads first, which can take a minute. */
     retryWith(sessionId: string, messageId: number, model: string, options?: RequestOptions): Promise<RetryResult>;
     /** Keeps the original answer or the retry's; the PC saves the retry over the original only for 'retry'. */

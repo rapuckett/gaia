@@ -43,6 +43,7 @@ export const ENDPOINTS = {
     localCustomModel: '/api/providers/local/custom',
     localCustomModelCheck: '/api/providers/local/custom/check',
     localCustomModelItem: '/api/providers/local/custom/{model_id}',
+    contextCap: '/api/providers/context-cap',
     localModelContext: '/api/providers/local/context',
     localModelThinking: '/api/providers/local/thinking',
     localModelRestart: '/api/providers/local/restart',
@@ -165,7 +166,9 @@ export const ENDPOINTS = {
     chatAttach: '/api/chat/attach',
     chatCancel: '/api/chat/cancel',
     chatConfirmTool: '/api/chat/confirm-tool',
+    chatCompact: '/api/chat/compact/{session_id}',
     chatContext: '/api/chat/context/{session_id}',
+    chatContextFit: '/api/chat/context-fit/{session_id}',
     chatPermissionGrants: '/api/chat/permissions/{session_id}/grants',
     chatPermissions: '/api/chat/permissions/{session_id}',
     chatPermissionsDefault: '/api/chat/permissions',
@@ -429,6 +432,15 @@ export function localCustomModelPath(model: string): string {
 
 export function chatContextPath(sessionId: string): string {
     return ENDPOINTS.chatContext.replace('{session_id}', encodeURIComponent(sessionId));
+}
+
+export function chatContextFitPath(sessionId: string, ctxSize?: number): string {
+    const path = ENDPOINTS.chatContextFit.replace('{session_id}', encodeURIComponent(sessionId));
+    return ctxSize != null ? `${path}?ctx_size=${encodeURIComponent(String(ctxSize))}` : path;
+}
+
+export function chatCompactPath(sessionId: string): string {
+    return ENDPOINTS.chatCompact.replace('{session_id}', encodeURIComponent(sessionId));
 }
 
 export function followupOutcomePath(sessionId: string): string {

@@ -9,6 +9,7 @@ import { contextPct, meterVisible } from '@webui/utils/contextMeter.core';
 import { formatTokens } from '@webui/utils/format';
 
 import type { ContextUsage } from '@/api/client.types';
+import { useContextFit } from '@/data';
 import { useT } from '@/i18n/useT';
 import { Button, Ltr, Notice, Pressable, Row, Sheet, Stack, Text, useTheme } from '@/ui';
 
@@ -26,12 +27,14 @@ export interface ContextMeterProps {
     usage: ContextUsage | null;
     /** Opens the chat's panel, where the context and performance details are. */
     onDetails?: () => void;
+    /** Opens the chat's panel at its context size picker. */
+    onChangeSize?: () => void;
     /** Starts with the breakdown sheet open (developer gallery). */
     initialOpen?: boolean;
 }
 
 /** How full the model's context window is; tap for what fills it. */
-export function ContextMeter({ usage, onDetails, initialOpen = false }: ContextMeterProps) {
+export function ContextMeter({ usage, onDetails, onChangeSize, initialOpen = false }: ContextMeterProps) {
     const t = useT();
     const { colors, radius } = useTheme();
     const [open, setOpen] = useState(initialOpen);
@@ -102,13 +105,18 @@ export function ContextMeter({ usage, onDetails, initialOpen = false }: ContextM
                 {reading(barless)}
             </Pressable>
             <Sheet open={open} onClose={() => setOpen(false)} title={t('ctx.meter.window')}>
-                <Breakdown usage={usage} colors={partColor} onDetails={onDetails ? () => { setOpen(false); onDetails(); } : undefined} />
+                <Breakdown
+                    usage={usage}
+                    colors={partColor}
+                    onDetails={onDetails ? () => { setOpen(false); onDetails(); } : undefined}
+                    onChangeSize={onChangeSize ? () => { setOpen(false); onChangeSize(); } : undefined}
+                />
             </Sheet>
         </>
     );
 }
 
-function Breakdown({ usage, colors: partColor, onDetails }: { usage: ContextUsage; colors: Record<(typeof PARTS)[number]['key'], string>; onDetails?: () => void }) {
+function Breakdown({ usage, colors: partColor, onDetails, onChangeSize }: { usage: ContextUsage; colors: Record<(typeof PARTS)[number]['key'], string>; onDetails?: () => void; onChangeSize?: () => void }) {
     const t = useT();
     const { colors, radius } = useTheme();
     const free = Math.max(0, usage.window - usage.used - usage.reply_reserve);
@@ -197,6 +205,11 @@ function Breakdown({ usage, colors: partColor, onDetails }: { usage: ContextUsag
                         say(pluralKey('ctx.meter.inView', usage.turns_in_view), {
                             n: usage.turns_in_view,
                         }),
+                        usage.turns_summarized
+                            ? say(pluralKey('ctx.meter.summarized', usage.turns_summarized), {
+                                  n: usage.turns_summarized,
+                              })
+                            : '',
                         usage.turns_hidden > 0
                             ? say(pluralKey('ctx.meter.hidden', usage.turns_hidden), {
                                   n: usage.turns_hidden,
@@ -210,27 +223,31 @@ function Breakdown({ usage, colors: partColor, onDetails }: { usage: ContextUsag
                 )}
             </Text>
             {onDetails ? <Button variant="secondary" label={t('ctx.meter.details')} onPress={onDetails} testID="context-details" /> : null}
+            {onChangeSize ? <Button variant="secondary" label={t('ctx.meter.changeSize')} onPress={onChangeSize} testID="context-change-size" /> : null}
         </Stack>
     );
 }
 
-/** One line above the box when older turns are about to leave the model's view; details on request. */
-export function ContextWarning({ usage }: { usage: ContextUsage | null }) {
+/** One line above the box when older turns are about to leave the model's view; details on request. Where the chat summarizes, it says they fold into a summary instead. */
+export function ContextWarning({ usage, sessionId }: { usage: ContextUsage | null; sessionId: string }) {
     const t = useT();
     const [open, setOpen] = useState(false);
     // Dismissed for these turns only; another turn coming up to the edge shows it again.
     const [dismissed, setDismissed] = useState<string | null>(null);
+    const atRisk = !!usage && usage.at_risk.length > 0;
+    const fit = useContextFit(sessionId, { enabled: atRisk, live: false });
     if (!usage || usage.at_risk.length === 0) return null;
     const key = usage.at_risk.join('\n');
     if (dismissed === key) return null;
+    const summarized = fit.data?.summaries.available === true;
     return (
         <Stack paddingX="lg">
             <Notice
                 tone="warning"
                 message={
                     open
-                        ? `${t.plural('ctx.meter.warning', usage.at_risk.length)} ${usage.at_risk.map((q) => `“${q}”`).join(', ')}. ${t('ctx.meter.warningSaved')}`
-                        : t('ctx.warning.short')
+                        ? `${t.plural(summarized ? 'ctx.meter.warningSummarized' : 'ctx.meter.warning', usage.at_risk.length)} ${usage.at_risk.map((q) => `“${q}”`).join(', ')}. ${t('ctx.meter.warningSaved')}`
+                        : t(summarized ? 'ctx.warning.shortSummarized' : 'ctx.warning.short')
                 }
                 action={{
                     label: open ? t('ctx.warning.hideDetails') : t('ctx.warning.details'),

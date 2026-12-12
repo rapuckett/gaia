@@ -6,6 +6,7 @@ import { useState } from 'react';
 
 import { isKeyStoreWait } from '@webui/utils/keyStore';
 
+import type { ContextCap } from '@webui/types/contextCap';
 import type { CloudPriceList, ContextChoice, GatewayFields, ProviderConnected, ProviderId, ProviderSummary, ProviderSummaryList, ThinkingChoice } from '@/api/client.types';
 import { CONNECT_RETRY_MS } from '@/api/constants';
 import { GaiaApiError, GaiaError } from '@/api/errors';
@@ -18,6 +19,7 @@ import { requireClient } from './queries';
 export const providerKeys = {
     // Shared with setup's useCloudProviders, so a Local-only change refreshes both.
     all: ['cloudProviders'] as const,
+    contextCap: (model: string | null) => ['contextCap', model] as const,
     context: (model: string) => ['contextChoice', model] as const,
     thinking: (model: string) => ['thinkingChoice', model] as const,
     prices: (provider: string) => ['cloudPrices', provider] as const,
@@ -51,11 +53,37 @@ export function useProviders() {
     });
 }
 
-export function useContextChoice(model: string, enabled: boolean) {
+/** The context cap, read for the model shown so the note can say whether the cap reaches it. */
+export function useContextCap(model: string | null) {
+    const client = useGaiaClient();
+    return useQuery<ContextCap>({
+        queryKey: providerKeys.contextCap(model),
+        enabled: client !== null,
+        queryFn: ({ signal }) => requireClient(client).getContextCap(model, { signal }),
+    });
+}
+
+/** `mutate({ maxContextTokens, model })`; null removes the cap. */
+export function useSetContextCap() {
+    const client = useGaiaClient();
+    const queryClient = useQueryClient();
+    return useMutation<ContextCap, Error, { maxContextTokens: number | null; model: string | null }>({
+        mutationFn: ({ maxContextTokens, model }) => requireClient(client).setContextCap(maxContextTokens, model),
+        onSuccess: (cap, { model }) => {
+            queryClient.setQueryData(providerKeys.contextCap(model), cap);
+            void queryClient.invalidateQueries({ queryKey: ['contextChoice'] });
+            void queryClient.invalidateQueries({ queryKey: modelKeys.local });
+        },
+    });
+}
+
+/** `pollMs` re-reads the sizes on that interval, e.g. while the model reloads. */
+export function useContextChoice(model: string, enabled: boolean, pollMs?: number) {
     const client = useGaiaClient();
     return useQuery<ContextChoice>({
         queryKey: providerKeys.context(model),
         enabled: client !== null && enabled,
+        refetchInterval: pollMs ?? false,
         queryFn: ({ signal }) => requireClient(client).getContextChoice(model, { signal }),
     });
 }
