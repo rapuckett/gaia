@@ -47,6 +47,10 @@ async function mount(key: string, withClient?: ReturnType<typeof createFakeClien
 
 const SHOWS: Record<string, RegExp> = {
     'check/installing': /Now: /,
+    'check/other-server': /Use a model server on another PC/,
+    'check/other-server-filled': /Use a model server on another PC/,
+    'check/other-server-refused': /Use a model server on another PC/,
+    'download/admin-key': /refused GAIA's key/,
     'download/extras-left': /Skip the extras/,
     'download/logs': /Having trouble\?/,
     'gpu/guided-linux': /Show me how/,
@@ -63,6 +67,7 @@ const SHOWS: Record<string, RegExp> = {
     'ready/gpu-restart': /Restart your PC to use/,
     'ready/not-installed': /Not installed \(add later in Settings\)/,
     'ready/test-failed': /Failed its test/,
+    'test/admin-key': /Use this key and test again/,
 };
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;

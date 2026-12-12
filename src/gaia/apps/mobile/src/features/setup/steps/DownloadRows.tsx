@@ -8,7 +8,7 @@ import type { SetupComponent, SetupModelProgress, SetupPlan, SetupRunStatus } fr
 import { useState } from 'react';
 
 import { useT } from '@/i18n/useT';
-import { Button, Card, Disclosure, Icon, IconButton, Ltr, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
+import { Button, Card, Disclosure, Icon, IconButton, Ltr, ProgressLine, Row, Spinner, Stack, Text, TextField } from '@/ui';
 import { Check, ChevronDown, ChevronUp, CircleAlert, Circle, Pause, RotateCw, X } from '@/ui/icons';
 
 import { collapseProgress } from '../sheets/logLines';
@@ -38,15 +38,26 @@ export interface ModelRowProps {
     /** Nothing is moving, so a cancelled row offers Resume. */
     idle: boolean;
     busy: boolean;
-    onRetry(m: SetupModelProgress): void;
+    /** The user's own server: a row its key refused asks for the admin key. */
+    askKey?: boolean;
+    /** `key`, the admin key, only for a row its server refused. */
+    onRetry(m: SetupModelProgress, key?: string): void;
     onResume(m: SetupModelProgress): void;
     onSkip(m: SetupModelProgress): void;
     onRestart(): void;
 }
 
-export function ModelRow({ model: m, name, estimate, now, freeGb, checking, checkingFor, retryLater, idle, busy, onRetry, onResume, onSkip, onRestart }: ModelRowProps) {
+export function ModelRow({ model: m, name, estimate, now, freeGb, checking, checkingFor, retryLater, idle, busy, askKey = false, onRetry, onResume, onSkip, onRestart }: ModelRowProps) {
     const t = useT();
     const [showLog, setShowLog] = useState(false);
+    const [key, setKey] = useState('');
+    const refused = askKey && m.error_kind === 'refused';
+    const retry = () => {
+        if (!refused) return onRetry(m);
+        const typed = key.trim();
+        setKey('');
+        onRetry(m, typed);
+    };
     const lines = m.log ?? [];
     const pct = m.bytes_total > 0 ? Math.min(100, (m.bytes_done / m.bytes_total) * 100) : m.state === 'ready' ? 100 : 0;
     const retryingFor = retryingSeconds(m, now);
@@ -89,10 +100,23 @@ export function ModelRow({ model: m, name, estimate, now, freeGb, checking, chec
                     {retryLater ? (
                         <Text role="caption" tone="secondary">{t('setup.progress.retryLater')}</Text>
                     ) : (
-                        <Row gap="sm" wrap stack>
-                            <Button label={t('setup.progress.retry')} icon={RotateCw} variant="primary" size="sm" disabled={busy} onPress={() => onRetry(m)} testID="download-retry" />
-                            <Button label={t('setup.progress.skipModel')} variant="secondary" size="sm" disabled={busy} onPress={() => onSkip(m)} />
-                        </Row>
+                        <Stack gap="sm">
+                            {refused ? (
+                                <TextField
+                                    value={key}
+                                    onChangeText={setKey}
+                                    label={t('setup.fail.adminKey')}
+                                    placeholder={t.bare('setup.fail.adminKey')}
+                                    secret
+                                    disabled={busy}
+                                    testID="download-admin-key"
+                                />
+                            ) : null}
+                            <Row gap="sm" wrap stack>
+                                <Button label={t('setup.progress.retry')} icon={RotateCw} variant="primary" size="sm" disabled={busy || (refused && !key.trim())} onPress={retry} testID="download-retry" />
+                                <Button label={t('setup.progress.skipModel')} variant="secondary" size="sm" disabled={busy} onPress={() => onSkip(m)} />
+                            </Row>
+                        </Stack>
                     )}
                 </Stack>
             ) : null}

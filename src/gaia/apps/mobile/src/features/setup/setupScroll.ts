@@ -4,6 +4,9 @@
 import { createContext, type ComponentRef, type RefObject } from 'react';
 import { AccessibilityInfo, findNodeHandle, type ScrollView, type View } from 'react-native';
 
+/** Kept between a focused field and the keyboard: room for the button under it (8 gap, 44 tall, 16 spare). */
+export const SETUP_KEYBOARD_CLEARANCE = 8 + 44 + 16;
+
 /** The setup screen's scroller, so a step can scroll one of its own views into place. */
 export const SetupScrollContext = createContext<RefObject<ComponentRef<typeof ScrollView> | null> | null>(null);
 

@@ -3,6 +3,7 @@
 
 import type { GpuMemoryPending, SetupRunStatus } from '@webui/types';
 
+import { GaiaApiError } from '@/api/errors';
 import type { FakeClientData } from '@/api/fake';
 import type { GpuMemoryStatus, SetupPlan } from '@/api/client.types';
 
@@ -114,6 +115,16 @@ const SERVER_INSTALLING: SetupRunStatus = {
 };
 const CHECK_COLD = fromScene('check/running');
 
+// FR-PLAN-11: GAIA's usual plan on a server elsewhere that lets only its admin key start models with GAIA's settings.
+const REMOTE_PLAN: SetupPlan = { ...COMMON.setupPlan!, lemonade: plan(fromScene('plan/remote')).lemonade };
+const REMOTE_TARGET = { ...COMMON.lemonadeTarget!, mode: 'external' as const, saved_mode: 'external' as const, base_url: 'http://192.168.1.40:13305', saved_base_url: 'http://192.168.1.40:13305', api_key_stored: true };
+const REFUSED = 'HTTP 403: admin_required';
+const TEST_REFUSED = run(fromScene('test/failed-broken'));
+const DOWNLOAD_REFUSED = run(fromScene('download/verify-failed'));
+const OTHER_URL = 'http://192.168.1.20:8000';
+// Never a key-shaped string: the field masks it, and scenes are published.
+const FAKE_KEY = '\u2022\u2022\u2022\u2022';
+
 const blockedPc = (): FakeClientData => ({ preflight: fromScene('check/blocked').preflight });
 
 const withProviders = (changes: Record<string, object>): NonNullable<FakeClientData['providers']> => ({
@@ -124,6 +135,30 @@ const withProviders = (changes: Record<string, object>): NonNullable<FakeClientD
 /** Setup states the first-run rows in batch B need: the blocked PC, GPU steps and results, logs, server install, gateway key and Ready notes. */
 export const SETUP_SCENES_B: Record<string, SetupScene> = {
     'check/installing': { stage: 'check', data: { ...CHECK_COLD, setupStatus: SERVER_INSTALLING } },
+    // FR-PLAN-11: "Use a model server on another PC" from the start, while GAIA's own installs: open and empty; typed in;
+    // and Connect's sheet up, where `#tap=own-server-confirm` shows the one sentence a phone gets for a failed check.
+    'check/other-server': { stage: 'check', data: { ...CHECK_COLD, setupStatus: SERVER_INSTALLING }, otherServer: {} },
+    'check/other-server-filled': { stage: 'check', data: { ...CHECK_COLD, setupStatus: SERVER_INSTALLING }, otherServer: { url: OTHER_URL, key: FAKE_KEY } },
+    'check/other-server-refused': {
+        stage: 'check',
+        data: { ...CHECK_COLD, setupStatus: SERVER_INSTALLING, serverChangeError: new GaiaApiError(422, "GAIA couldn't use a Lemonade Server at that address.") },
+        otherServer: { url: OTHER_URL, key: FAKE_KEY, confirming: true },
+    },
+    // FR-PLAN-11: the server refused GAIA's key; the Test step and the download row ask for its admin key.
+    'test/admin-key': {
+        stage: 'test',
+        data: {
+            setupPlan: REMOTE_PLAN, lemonadeTarget: REMOTE_TARGET,
+            setupStatus: { ...TEST_REFUSED, error: REFUSED, tests: (TEST_REFUSED.tests ?? []).map((r) => (r.state === 'failed' ? { ...r, kind: 'refused' as const, error: REFUSED } : r)) },
+        },
+    },
+    'download/admin-key': {
+        stage: 'download',
+        data: {
+            setupPlan: REMOTE_PLAN, lemonadeTarget: REMOTE_TARGET,
+            setupStatus: { ...DOWNLOAD_REFUSED, models: (DOWNLOAD_REFUSED.models ?? []).map((m) => (m.state === 'failed' ? { ...m, error_kind: 'refused' as const, error: REFUSED } : m)) },
+        },
+    },
     'download/logs': { stage: 'download', data: { ...DOWNLOAD_FAILED, setupStatus: DOWNLOAD_LOGS } },
     'gpu/guided-linux': { stage: 'plan', screen: 'gpu', data: { gpuMemory: GPU_LINUX } },
     'gpu/not-applied': { stage: 'plan', screen: 'gpu', data: { gpuMemory: GPU_NOT_APPLIED } },

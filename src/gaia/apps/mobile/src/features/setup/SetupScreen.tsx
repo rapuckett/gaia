@@ -19,7 +19,7 @@ import { LanguagePicker } from './LanguagePicker';
 import { Reveal } from './Reveal';
 import { SetupFooterBar, SetupFooterProvider } from './SetupFooter';
 import { SetupRail } from './SetupRail';
-import { SetupScrollContext } from './setupScroll';
+import { SETUP_KEYBOARD_CLEARANCE, SetupScrollContext } from './setupScroll';
 import { SETUP_STEPS } from './steps';
 
 /** What a step's body is given: where setup is, and the way to move it. */
@@ -134,7 +134,7 @@ export function SetupScreen({ onReady, onClose, renderStep, initialViewing }: Se
     return (
         <SetupFooterProvider>
           <SetupScrollContext.Provider value={scrollRef}>
-            <Screen width="flow" scroll scrollRef={scrollRef} footer={<SetupFooterBar />} footerDivider>
+            <Screen width="flow" scroll scrollRef={scrollRef} keyboard="avoid" keyboardOffset={SETUP_KEYBOARD_CLEARANCE} footer={<SetupFooterBar />} footerDivider>
                 <Stack gap="lg" padding="lg">
                     <DirectionNotice />
                     <SetupRail steps={steps} onOpen={goTo} />
