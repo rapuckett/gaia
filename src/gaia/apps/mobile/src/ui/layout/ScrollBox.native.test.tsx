@@ -94,3 +94,23 @@ describeNative('ScrollBox bordered', () => {
         expect(screen.getByTestId('box').props.contentContainerStyle).toMatchObject({ padding: expect.any(Number) });
     });
 });
+
+describeNative('ScrollBox accessibilityLabel', () => {
+    it('names the ScrollView only, and adds nothing when unset', async () => {
+        const { rerender } = await render(
+            <ScrollBox maxHeight={100} accessibilityLabel="Steps so far" testID="box">
+                <Text>Line</Text>
+            </ScrollBox>,
+            { wrapper: wrap },
+        );
+        expect(screen.getByTestId('box').props.accessibilityLabel).toBe('Steps so far');
+        expect(screen.getByTestId('box').props.accessible).toBeUndefined();
+        expect(screen.getByText('Line')).toBeTruthy();
+        await rerender(
+            <ScrollBox maxHeight={100} testID="box">
+                <Text>Line</Text>
+            </ScrollBox>,
+        );
+        expect(screen.getByTestId('box').props.accessibilityLabel).toBeUndefined();
+    });
+});

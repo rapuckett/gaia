@@ -224,7 +224,7 @@ export function ActivityTimeline({ steps, running = false, awaitingUser = false,
                         {open ? (
                             live || shown.length >= STEPS_WINDOW_MIN_ROWS ? (
                                 <Stack gap="xs" paddingX="md">
-                                    <ScrollBox bordered={false} maxHeight={STEPS_WINDOW_HEIGHT} stickToEnd={live} hint testID="steps-window">
+                                    <ScrollBox bordered={false} maxHeight={STEPS_WINDOW_HEIGHT} stickToEnd={live} hint accessibilityLabel={t('activity.stepsWindow')} testID="steps-window">
                                         <Stack gap="xs">{shown.filter((r) => !isTurnError(r)).map(renderRow)}</Stack>
                                     </ScrollBox>
                                     {shown.filter(isTurnError).map(renderRow)}

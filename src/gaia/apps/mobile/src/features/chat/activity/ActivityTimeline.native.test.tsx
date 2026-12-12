@@ -148,6 +148,8 @@ describeNative('a long run of steps', () => {
     it('scrolls in a window while running, with every step still in the tree', async () => {
         await render(<ActivityTimeline steps={many(12, true)} running />, { wrapper: ThemeProvider });
         expect(screen.getByTestId('steps-window')).toBeTruthy();
+        expect(screen.getByTestId('steps-window').props.accessibilityLabel).toBe('Steps so far');
+        expect(screen.getByTestId('steps-window').props.accessible).toBeUndefined();
         expect(screen.getByText('Step 1')).toBeTruthy();
         expect(screen.getByText('Step 12', { exact: false })).toBeTruthy();
     });

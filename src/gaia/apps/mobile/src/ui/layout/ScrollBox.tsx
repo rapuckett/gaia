@@ -27,10 +27,12 @@ export interface ScrollBoxProps {
     anchorKey?: number;
     /** Set false to drop the border, fill and padding, so the content sits flush as in a plain list. */
     bordered?: boolean;
+    /** Names the scrolling region for screen readers; set on the ScrollView only, so the content stays separately reachable. */
+    accessibilityLabel?: string;
 }
 
 /** A bounded region that scrolls vertically (a tool step's output); never sideways, so long lines wrap unless the child is an `HScroll`. */
-export function ScrollBox({ maxHeight, children, testID, hint = false, stickToEnd = false, settleKey, anchorKey, bordered = true }: ScrollBoxProps) {
+export function ScrollBox({ maxHeight, children, testID, hint = false, stickToEnd = false, settleKey, anchorKey, bordered = true, accessibilityLabel }: ScrollBoxProps) {
     const { colors, radius, space } = useTheme();
     const [box, setBox] = useState({ view: 0, content: 0 });
     const [offset, setOffset] = useState(0);
@@ -101,6 +103,7 @@ export function ScrollBox({ maxHeight, children, testID, hint = false, stickToEn
                 }}
                 scrollEventThrottle={64}
                 testID={testID}
+                accessibilityLabel={accessibilityLabel}
             >
                 {children}
             </ScrollView>
