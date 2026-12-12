@@ -54,6 +54,19 @@ describeNative('the composer skill menu', () => {
         expect(screen.queryByTestId('skill-menu', opts)).toBeNull();
     });
 
+    it('finds plugin and hyphenated skills by a partial name, best match first, and a pick fills the full command', async () => {
+        const list = [skill('subbro', 'x'), skill('pstack:bro-mode', 'x'), skill('pstack:bro', 'Restate it.'), skill('research-report', 'Reports.')];
+        await mount(createFakeClient({ skills: { skills: list, invalid: {} } }));
+        await type('/bro');
+        await screen.findByTestId('skill-menu-pstack:bro', opts);
+        const ids = screen.getAllByTestId(/^skill-menu-/, opts).map((n) => n.props.testID);
+        expect(ids).toEqual(['skill-menu-pstack:bro', 'skill-menu-pstack:bro-mode', 'skill-menu-subbro']);
+        await fireEvent.press(screen.getByTestId('skill-menu-pstack:bro', opts));
+        expect(screen.getByTestId('composer-input', opts).props.value).toBe('/pstack:bro ');
+        await type('/report');
+        expect(await screen.findByTestId('skill-menu-research-report', opts)).toBeTruthy();
+    });
+
     it('opens for a "/" word later in a message, and a pick replaces only that word', async () => {
         await mount(createFakeClient({ skills: { skills: SKILLS, invalid: {} } }));
         await type('write it with /co');

@@ -90,10 +90,36 @@ const turn: Turn = {
             </QueryClientProvider>,
         );
 
+        await fireEvent.press(await screen.findByTestId('turn-changes-untracked-chip'));
         const detail = await screen.findByText('save totals to totals.csv; write the chart \u00d72');
         expect(StyleSheet.flatten(detail.props.style)).toMatchObject({ writingDirection: 'ltr' });
         expect(screen.queryByText(/write the chart/, { exact: false })).toBe(detail);
         expect(screen.queryByText(/No description/)).toBeNull();
+    });
+
+    it('folds the warning into one chip that opens to the sentence and the grouped list', async () => {
+        const incomplete: Turn = {
+            ...turn,
+            incomplete: true,
+            untracked: [
+                { kind: 'shell', detail: 'rm -rf build', paths: [] },
+                { kind: 'shell', detail: 'ls', paths: [] },
+            ],
+        };
+        await render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={createFakeClient({ turnChanges: { s1: [incomplete] } })}>
+                    <ThemeProvider>
+                        <TurnChanges sessionId="s1" messageId={7} />
+                    </ThemeProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        await screen.findByText(/outside Undo/);
+        expect(screen.queryByText(/Undo only restores files/)).toBeNull();
+        await fireEvent.press(screen.getByTestId('turn-changes-untracked-chip'));
+        expect(await screen.findByText(/Undo only restores files/)).toBeTruthy();
+        expect(screen.getByText(/rm -rf build/)).toBeTruthy();
     });
 });
 
@@ -111,16 +137,19 @@ const turn: Turn = {
 
     it('says so under a turn that ran a changing tool on gaiacpp, from the saved program', async () => {
         await show({ ranChangingTool: true, agentProgram: 'gaiacpp' });
+        expect(await screen.findByText(t('turnChanges.nativeNoUndoShort'))).toBeTruthy();
+        expect(screen.queryByText(t('turnChanges.nativeNoUndo'))).toBeNull();
+        await fireEvent.press(screen.getByTestId('turn-changes-native-no-undo-chip'));
         expect(await screen.findByText(t('turnChanges.nativeNoUndo'))).toBeTruthy();
     });
 
     it('says nothing when the turn ran no changing tool, or ran on the full agent', async () => {
         const { unmount } = await show({ ranChangingTool: false, agentProgram: 'gaiacpp' });
         await new Promise((r) => setTimeout(r, 50));
-        expect(screen.queryByText(t('turnChanges.nativeNoUndo'))).toBeNull();
+        expect(screen.queryByText(t('turnChanges.nativeNoUndoShort'))).toBeNull();
         unmount();
         await show({ ranChangingTool: true, agentProgram: 'gaiapy' });
         await new Promise((r) => setTimeout(r, 50));
-        expect(screen.queryByText(t('turnChanges.nativeNoUndo'))).toBeNull();
+        expect(screen.queryByText(t('turnChanges.nativeNoUndoShort'))).toBeNull();
     });
 });
