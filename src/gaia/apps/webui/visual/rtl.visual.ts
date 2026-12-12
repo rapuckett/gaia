@@ -5744,6 +5744,8 @@ for (const locale of ['en', 'ar']) {
 async function openRunModes(page: Page, locale: string, before: (page: Page) => Promise<void>, theme: 'light' | 'dark' = 'light'): Promise<void> {
     await open(page, '', locale, before, theme);
     await modeChip(page).click();
+    // The menu re-places itself once its modes load, so wait for them before Customize stops moving.
+    await expect(page.getByRole('dialog').getByRole('option')).toHaveCount(2);
     await page.getByRole('dialog').locator('.popover-item').last().click();
     await expect(page.locator('.run-mode-card')).toHaveCount(2);
 }

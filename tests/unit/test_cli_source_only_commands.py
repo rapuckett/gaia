@@ -90,3 +90,12 @@ def test_agent_init_names_no_pip_in_the_installed_gaia(frozen, tmp_path, capsys)
 
     assert "pip install" not in out
     assert "/docs/guides/custom-agent" in out
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="BROWSER no-op is POSIX-only")
+def test_smoke_walk_never_opens_a_real_browser(tmp_path):
+    from installer.core.smoke_test import throwaway_env
+
+    env = throwaway_env(tmp_path)
+    # `gaia slack` and `gaia discord` call webbrowser.open, and BROWSER wins over the OS default.
+    assert env["BROWSER"] == "true"
