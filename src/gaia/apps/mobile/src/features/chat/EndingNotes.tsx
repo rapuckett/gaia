@@ -45,12 +45,19 @@ export function StoppedNote({ stop }: { stop: Stop }) {
 }
 
 /** The notice the server closed a cut-off reply with, in the app's language. */
-export function CutOffNote({ cutOff }: { cutOff: CutOff }) {
+export function CutOffNote({ cutOff, continueShown = false }: { cutOff: CutOff; continueShown?: boolean }) {
     const t = useT();
     return (
         <Text role="label" tone="secondary">
             {t.compose((say) =>
-                cutOff.tools ? `${say('msg.cutOff.toolsRan', { tools: formatCutOffTools(cutOff.tools, say) })} ${say(cutOff.notice)}` : say(cutOff.notice),
+                [
+                    cutOff.tools ? say('msg.cutOff.toolsRan', { tools: formatCutOffTools(cutOff.tools, say) }) : '',
+                    say(cutOff.notice),
+                    // It names the buttons, so only beside them.
+                    cutOff.ranCommands && continueShown ? say('msg.cutOff.ranCommands') : '',
+                ]
+                    .filter(Boolean)
+                    .join(' '),
             )}
         </Text>
     );

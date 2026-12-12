@@ -103,7 +103,8 @@ export function buildTail(messages: readonly Message[], turn: Turn): TurnTail | 
     }
     // A failed reply read back from GAIA keeps its Try again, as on the desktop.
     if (lastReply && (cutOff || cancelled || lastReply.failed === true)) {
-        return { live: false, text: '', events: [], replyId: lastReply.id, canTryAgain: true, canContinue: false };
+        // Cut off after it ran tools: picking up beats running them all again, as on the PC.
+        return { live: false, text: '', events: [], replyId: lastReply.id, canTryAgain: true, canContinue: !!cutOff?.tools };
     }
     return null;
 }
