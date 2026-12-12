@@ -70,6 +70,28 @@ describeNative('Permissions pane', () => {
         queryClient.clear();
     });
 
+    it('shows no default-mode picker while the saved default is still loading', async () => {
+        const client = { ...createFakeClient(), listAllPermissions: () => new Promise<never>(() => undefined) };
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(<Permissions />, {
+            wrapper: ({ children }: { children: ReactNode }) => (
+                <QueryClientProvider client={queryClient}>
+                    <GaiaClientProvider client={client}>
+                        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                            <ThemeProvider>
+                                <SheetHost>{children}</SheetHost>
+                            </ThemeProvider>
+                        </SafeAreaProvider>
+                    </GaiaClientProvider>
+                </QueryClientProvider>
+            ),
+        });
+        await screen.findByText('New chats start in');
+        expect(screen.queryByTestId('permissions-default-mode')).toBeNull();
+        expect(screen.queryAllByRole('radio')).toHaveLength(0);
+        queryClient.clear();
+    });
+
     it('renders the tap targets the screenshot harness uses', async () => {
         const client = createFakeClient({
             sessions: [{ id: 'a', title: 'Chat a', created_at: '2026-11-13T00:00:00Z', updated_at: '2026-11-13T00:00:00Z' }] as never,

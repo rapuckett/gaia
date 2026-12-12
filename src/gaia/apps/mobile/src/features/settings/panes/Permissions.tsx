@@ -69,7 +69,7 @@ export default function Permissions() {
 
     // Full access turns on only from the confirm sheet; Auto and Ask save at once, as on the PC.
     const choose = (mode: PermissionMode) => {
-        if (mode === defaultMode) return;
+        if (mode === defaultMode || setDefault.isPending) return;
         if (mode === 'full_access') setConfirming(true);
         else run(setDefault.mutateAsync(mode));
     };
@@ -95,16 +95,18 @@ export default function Permissions() {
                                 <PcOnlyNotice testID="permissions-default-pc-only" />
                             </>
                         ) : (
-                            <>
-                                <SegmentedControl
-                                    options={DEFAULT_MODES.map((m) => ({ value: m.mode, label: t.bare(m.label), accessibilityLabel: t(m.label) }))}
-                                    value={defaultMode ?? 'ask'}
-                                    onChange={(v) => choose(v as PermissionMode)}
-                                    accessibilityLabel={t('settings.permissions.startIn')}
-                                    testID="permissions-default-mode"
-                                />
-                                {defaultMode === null ? null : <Text role="caption" tone="muted">{t(DEFAULT_MODES.find((m) => m.mode === defaultMode)!.hint)}</Text>}
-                            </>
+                            defaultMode === null ? null : (
+                                <>
+                                    <SegmentedControl
+                                        options={DEFAULT_MODES.map((m) => ({ value: m.mode, label: t.bare(m.label), accessibilityLabel: t(m.label) }))}
+                                        value={defaultMode}
+                                        onChange={(v) => choose(v as PermissionMode)}
+                                        accessibilityLabel={t('settings.permissions.startIn')}
+                                        testID="permissions-default-mode"
+                                    />
+                                    <Text role="caption" tone="muted">{t(DEFAULT_MODES.find((m) => m.mode === defaultMode)!.hint)}</Text>
+                                </>
+                            )
                         )}
                     </Stack>
                 </Card>
