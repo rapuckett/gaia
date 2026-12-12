@@ -113,7 +113,7 @@ const SKILLS = [
     skill('inbox-triage', 'Sort new mail by what needs a reply.'),
 ];
 
-const OWN_FOLDER = { path: '/Users/avery/.gaia/documents', name: 'documents', gaia_folder: true, choosable: false };
+const OWN_FOLDER = { path: '/Users/Shared/GAIA demo/.gaia/documents', name: 'documents', gaia_folder: true, choosable: false };
 
 /** Why commands still ask, by scene; the PC's words for each come from its catalog. */
 const WORKSPACE_REASON: Partial<Record<ComposerMenuState, CommandsAskReason>> = {

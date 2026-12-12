@@ -14,7 +14,7 @@ import { PrivacyUndo } from './PrivacyUndo';
 export function UndoScene() {
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     const [client] = useState(() =>
-        createFakeClient({ undoSettings: { retention_days: 7, max_mb: 500, used_bytes: 38_400_000, turns: 42, path: '/Users/avery/.gaia/undo' } }),
+        createFakeClient({ undoSettings: { retention_days: 7, max_mb: 500, used_bytes: 38_400_000, turns: 42, path: '/Users/Shared/GAIA demo/.gaia/undo' } }),
     );
     return (
         <QueryClientProvider client={queryClient}>
