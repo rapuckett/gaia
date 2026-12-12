@@ -82,6 +82,8 @@ import type {
     GoalStats,
     ParsedSchedule,
     AllPermissions,
+    CommandsAskReason,
+    DefaultPermissionMode,
     PermissionMode,
     PickedFile,
     ProviderModelsResponse,
@@ -158,6 +160,9 @@ function reportProgress(total: number, onUploadProgress?: (sent: number, total: 
 const FULL_FEATURED_STORE: MemoryStore = { agent: 'gaiapy', supports: { goals: true } };
 // The PC's words for a pc_or_device route a device it didn't allow calls (ui/security.py).
 const SAVED_PC_ONLY = "Do this on the PC running GAIA or on a paired device the PC allowed. It isn't allowed over mobile access or from another computer.";
+// The PC's refusals for Workspace (ui/routers/chat.py): a chat with no folders, and as the default for new chats.
+const WORKSPACE_NO_FOLDERS = "Add a folder to this chat first: Workspace access covers only the chat's folders.";
+const WORKSPACE_NOT_DEFAULT = "Workspace access is set per chat, because it covers that chat's folders. New chats can start in Ask, Auto or Full access.";
 const ZERO_TOKENS = { answers: 0, tokens_in: 0, tokens_cached: 0, tokens_reuse_unknown: 0, tokens_out: 0, uncounted: 0 };
 
 const EMPTY_PERFORMANCE: ChatPerformance = {
@@ -244,8 +249,12 @@ export interface FakeClientData {
     permissions?: Record<string, PermissionMode>;
     /** The "always allow" grants by chat. */
     permissionGrants?: Record<string, { key: string; label: string }[]>;
+    /** The chat's folders Workspace covers, by chat; a chat not listed has none, so Workspace is refused as on the PC. */
+    workspaceFolders?: Record<string, string[]>;
+    /** Why commands still ask in Workspace (the PC has no sandbox for them); unset, they run sandboxed. */
+    commandsAsk?: CommandsAskReason;
     /** The mode new chats start in. */
-    defaultPermissionMode?: PermissionMode;
+    defaultPermissionMode?: DefaultPermissionMode;
     /** Answers the default-mode PUT with the 403 the PC gives a phone. */
     defaultModePcOnly?: boolean;
     /** The "always allow" answers kept for every chat. */
@@ -713,7 +722,10 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     }
 
     function permissionsOf(sessionId: string): SessionPermissions {
-        return { session_id: sessionId, mode: data.permissions?.[sessionId] ?? 'ask', grants: [...(data.permissionGrants?.[sessionId] ?? [])] };
+        const mode = data.permissions?.[sessionId] ?? 'ask';
+        const view: SessionPermissions = { session_id: sessionId, mode, grants: [...(data.permissionGrants?.[sessionId] ?? [])] };
+        // As the PC: only a Workspace chat carries its folders and why commands still ask.
+        return mode === 'workspace' ? { ...view, workspace_folders: [...(data.workspaceFolders?.[sessionId] ?? [])], commands_ask: data.commandsAsk ?? null } : view;
     }
 
     function automationList(): AutomationList {
@@ -1219,6 +1231,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         },
         async setDefaultPermissionMode(mode) {
             if (data.defaultModePcOnly) throw new GaiaApiError(403, 'Change this on the PC running GAIA.');
+            if ((mode as string) === 'workspace') throw new GaiaApiError(422, WORKSPACE_NOT_DEFAULT);
             data.defaultPermissionMode = mode;
             return { default_mode: mode };
         },
@@ -1236,6 +1249,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             return { saved: [...data.savedGrants] };
         },
         async setPermissionMode(sessionId, mode): Promise<SessionPermissions> {
+            if (mode === 'workspace' && !data.workspaceFolders?.[sessionId]?.length) throw new GaiaApiError(409, WORKSPACE_NO_FOLDERS);
             data.permissions = { ...data.permissions, [sessionId]: mode };
             return permissionsOf(sessionId);
         },

@@ -7,7 +7,8 @@
  * No DOM, so the phone derives the same states.
  */
 
-import type { PermissionMode } from '../types';
+import type { MessageKey } from '../i18n/registry';
+import type { CommandsAskReason, PermissionMode, SessionPermissions } from '../types';
 
 export type PermissionChipState = 'checking' | 'unknown' | 'ask' | 'auto' | 'workspace' | 'full_access';
 
@@ -33,4 +34,16 @@ export function permissionChipView(mode: PermissionMode | null, error: boolean):
     const labelKey = full ? 'perm.full' : auto ? 'env.auto' : workspace ? 'perm.workspace' : unread ? (error ? 'perm.unknown' : 'perm.checking') : 'env.ask';
     const modeKey = full ? 'perm.fullLower' : auto ? 'perm.autoLower' : workspace ? 'perm.workspaceLower' : 'perm.askLower';
     return { state, labelKey, warning: full || (unread && error), unread, modeKey };
+}
+
+/** Why commands still ask in Workspace mode, in the person's words (the PC's COMMANDS_ASK). */
+export const COMMANDS_ASK: Record<CommandsAskReason, MessageKey> = {
+    unsupported_os: 'perm.commandsAsk.unsupportedOs',
+    not_installed: 'perm.commandsAsk.notInstalled',
+    blocked: 'perm.commandsAsk.blocked',
+};
+
+/** The note a Workspace chat shows when its commands still ask; null when they don't. */
+export function commandsAskNote(p: Pick<SessionPermissions, 'mode' | 'commands_ask'>): MessageKey | null {
+    return p.mode === 'workspace' && p.commands_ask ? COMMANDS_ASK[p.commands_ask] ?? null : null;
 }

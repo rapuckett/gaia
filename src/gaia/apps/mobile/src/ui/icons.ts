@@ -46,6 +46,7 @@ export {
   FileOutput,
   FileText,
   Folder,
+  FolderLock,
   FolderOpen,
   FolderPlus,
   GitBranch,
