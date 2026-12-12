@@ -235,12 +235,12 @@ const USAGE: ContextUsage = {
     reply_reserve: 4096,
     system: 9000,
     tools: 6200,
-    documents: 3100,
-    history: 8400,
+    documents: 9860,
+    history: 22000,
     query: 120,
-    used: 26820,
+    used: 47180,
     history_budget: 40000,
-    history_used: 8400,
+    history_used: 22000,
     turns_in_view: 6,
     turns_hidden: 0,
     at_risk: [],
@@ -249,8 +249,8 @@ const USAGE: ContextUsage = {
     categories: [
         { key: 'system', label: 'System prompt', tokens: 9000 },
         { key: 'tools', label: 'Tools', tokens: 6200 },
-        { key: 'documents', label: 'Documents', tokens: 3100 },
-        { key: 'history', label: 'Conversation', tokens: 8400 },
+        { key: 'documents', label: 'Documents', tokens: 9860 },
+        { key: 'history', label: 'Conversation', tokens: 22000 },
         { key: 'query', label: 'Your message', tokens: 120 },
     ],
     tool_loading: { loaded: ['search_web', 'read_file'], on_demand: ['gmail_search', 'calendar_list', 'drive_find'] },
@@ -265,7 +265,7 @@ const CTX_CHOICE: ContextChoice = {
     options: [8192, 16384, 32768, 65536, 131072], loaded_ctx: 131072, memory_source: 'gpu', note: null,
 };
 const ctxFit = (available: boolean): ContextFit => ({
-    model: FIT_MODEL, local: true, window: 131072, turns: 14, history_tokens: 56000, history_budget: 110000, overhead_measured: true,
+    model: FIT_MODEL, local: true, window: 131072, turns: 14, history_tokens: 22120, history_budget: 110000, overhead_measured: true,
     summaries: { available, blocker: available ? null : 'off' },
 });
 
@@ -285,7 +285,7 @@ const TURN: TurnPerformance = {
     tokens_new: 4200,
     tokens_cached: 22620,
     tokens_out: 640,
-    last_prompt_tokens: 27011,
+    last_prompt_tokens: 47180,
     tool_calls: 2,
     tool_seconds_total: 3.1,
     tools: [{ name: 'search_web', seconds: 2.4 }, { name: null, seconds: 0.7 }],

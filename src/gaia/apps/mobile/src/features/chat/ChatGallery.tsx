@@ -227,7 +227,7 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
             // Over half full, so the meter shows.
             ...(state === 'panel-from-meter'
                 ? {
-                      contextUsage: { available: true as const, ...SessionPanelGalleryData.usage, used: 47180 },
+                      contextUsage: { available: true as const, ...SessionPanelGalleryData.usage },
                       contexts: SessionPanelGalleryData.contexts,
                       contextFit: SessionPanelGalleryData.contextFit,
                       chatPerformance: SessionPanelGalleryData.performance,
