@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -27,7 +27,7 @@ const DAILY: Schedule = SCHEDULE_SCENES.list.data.schedules![0]!;
 const RUNS = [{ id: 'r1', task_id: 'x', executed_at: '2026-11-23T08:00:00Z', result: 'Four unread emails', error: null }];
 
 /** The real HTTP client against a fake PC that keeps one schedule's status and the reminders made in chat. */
-async function mountScreen(onOpenChat: (id: string) => void = () => {}, chat: Automation[] = []) {
+async function mountScreen(onOpenChat: (id: string) => void = () => {}, chat: Automation[] = [], staleSchedules = false) {
     let status: Schedule['status'] = DAILY.status;
     const { fetch, calls } = createRecordingFetch((call) => {
         const url = call.url.slice(BASE.length);
@@ -38,11 +38,12 @@ async function mountScreen(onOpenChat: (id: string) => void = () => {}, chat: Au
         }
         if (url.endsWith('/run')) return jsonResponse({ ...DAILY, running: true });
         if (url.includes('/results')) return jsonResponse({ results: RUNS, total: 1 });
-        return jsonResponse({ schedules: [{ ...DAILY, status }], total: 1 });
+        return jsonResponse({ schedules: [{ ...DAILY, status: staleSchedules ? DAILY.status : status }], total: 1 });
     });
     const client = createHttpClient({ baseUrl: BASE, token: null, fetch });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     await render(
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>
                 <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
                     <ThemeProvider>
@@ -54,7 +55,7 @@ async function mountScreen(onOpenChat: (id: string) => void = () => {}, chat: Au
             </GaiaClientProvider>
         </QueryClientProvider>,
     );
-    return { calls };
+    return { calls, queryClient };
 }
 
 describeNative('SCH-06 tapping a schedule card opens its chat', () => {
@@ -157,5 +158,76 @@ describeNative('SCH-15 schedules made in chat', () => {
         expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
         await fireEvent.press(screen.getByTestId('confirm-ok'));
         await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url === `${BASE}/api/automations/${STRETCH.id}`)).toBe(true));
+    });
+});
+
+// A landing runner is loaded: every wait here is on state, with a long limit.
+jest.setTimeout(90_000);
+const WAIT = { timeout: 45_000 };
+const reads = (calls: { method?: string; url: string }[], path: string) => calls.filter((c) => c.method === 'GET' && c.url === `${BASE}${path}`).length;
+
+describeNative('SCH-15 a change survives a list read that predates it', () => {
+    it('SCH-15: a paused chat reminder stays paused when the next list still says active', async () => {
+        const { calls } = await mountScreen(() => {}, [STRETCH]);
+        const toggle = await screen.findByTestId(`chat-schedule-toggle-${STRETCH.id}`);
+        const before = reads(calls, '/api/automations');
+        await fireEvent.press(toggle);
+        await waitFor(() => expect(reads(calls, '/api/automations')).toBeGreaterThan(before), WAIT);
+        await waitFor(() => expect(calls.some((c) => c.url.endsWith('/pause'))).toBe(true), WAIT);
+        expect(screen.getByText('Resume')).toBeTruthy();
+        expect(screen.getByTestId(`chat-schedule-toggle-${STRETCH.id}`)).toBeTruthy();
+        expect(screen.queryAllByText('Pause').length).toBe(1);
+    });
+
+    it('SCH-15: a paused schedule stays paused when the next list still says active', async () => {
+        const { calls, queryClient } = await mountScreen(() => {}, [], true);
+        const pause = await screen.findByText('Pause');
+        const before = reads(calls, '/api/schedules');
+        await fireEvent.press(pause);
+        await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true), WAIT);
+        await waitFor(() => expect(reads(calls, '/api/schedules')).toBeGreaterThan(before), WAIT);
+        await act(() => queryClient.refetchQueries({ queryKey: ['schedules'] }));
+        expect(screen.getByText('Resume')).toBeTruthy();
+        expect(screen.getByText('Paused')).toBeTruthy();
+    });
+
+    it('SCH-15: a deleted chat reminder stays gone when the next list still has it', async () => {
+        const { calls, queryClient } = await mountScreen(() => {}, [STRETCH]);
+        await fireEvent.press(await screen.findByTestId(`chat-schedule-delete-${STRETCH.id}`));
+        const before = reads(calls, '/api/automations');
+        await fireEvent.press(await screen.findByTestId('confirm-ok'));
+        await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true), WAIT);
+        await waitFor(() => expect(reads(calls, '/api/automations')).toBeGreaterThan(before), WAIT);
+        await act(() => queryClient.refetchQueries({ queryKey: ['automations'] }));
+        expect(screen.queryByTestId(`chat-schedule-${STRETCH.id}`)).toBeNull();
+    });
+
+    it('SCH-15: a deleted schedule stays gone after its Undo runs out, and Undo before that restores it', async () => {
+        const { calls, queryClient } = await mountScreen(() => {}, [], true);
+        await fireEvent.press(await screen.findByTestId(`schedule-more-${DAILY.name}`));
+        await fireEvent.press(await screen.findByTestId(`schedule-delete-${DAILY.name}`));
+        expect(await screen.findByText('Undo')).toBeTruthy();
+        expect(screen.queryByTestId(`schedule-card-${DAILY.name}`)).toBeNull();
+        await fireEvent.press(screen.getByText('Undo'));
+        expect(await screen.findByTestId(`schedule-card-${DAILY.name}`)).toBeTruthy();
+        expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+
+        await fireEvent.press(screen.getByTestId(`schedule-more-${DAILY.name}`));
+        await fireEvent.press(await screen.findByTestId(`schedule-delete-${DAILY.name}`));
+        await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true), { timeout: 45_000 });
+        await act(() => queryClient.refetchQueries({ queryKey: ['schedules'] }));
+        expect(screen.queryByTestId(`schedule-card-${DAILY.name}`)).toBeNull();
+    });
+});
+
+describeNative('SCH-15 the delete confirmation', () => {
+    it('SCH-15: stays open when the list is read again', async () => {
+        const { queryClient } = await mountScreen(() => {}, [STRETCH]);
+        await fireEvent.press(await screen.findByTestId(`chat-schedule-delete-${STRETCH.id}`));
+        expect(await screen.findByText(/Remove .*Stretch break.*\?/)).toBeTruthy();
+        await act(() => queryClient.refetchQueries({ queryKey: ['automations'] }));
+        await act(() => queryClient.refetchQueries({ queryKey: ['schedules'] }));
+        expect(screen.getByText(/Remove .*Stretch break.*\?/)).toBeTruthy();
+        expect(screen.getByTestId('confirm-ok')).toBeTruthy();
     });
 });
