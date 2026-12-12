@@ -1,8 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import { Icon, Pressable, Row, Text, useSheetScroll, useTheme, type Tone } from '@/ui';
 import { ChevronDown, ChevronRight } from '@/ui/icons';
@@ -31,13 +31,27 @@ export function PanelSection({ id, title, summary, summaryTone = 'muted', divide
     const request = useSessionPanelStore((s) => (s.scrollRequest?.id === id ? s.scrollRequest.seq : 0));
     const sheet = useSheetScroll();
     const box = useRef<ComponentRef<typeof View>>(null);
-    useEffect(() => {
-        if (request > 0) sheet?.scrollTo(box.current);
+    const handled = useRef(0);
+    const laidOut = useRef(false);
+    // A reveal can land before this section (or the sheet) is laid out; keep it pending until it has scrolled.
+    const settle = useCallback(() => {
+        if (request <= handled.current || !laidOut.current || !sheet) return;
+        handled.current = request;
+        sheet.scrollTo(box.current);
     }, [request, sheet]);
+    useEffect(settle, [settle]);
+    const onLayout = useCallback(
+        (e: LayoutChangeEvent) => {
+            laidOut.current = e.nativeEvent.layout.height > 0;
+            settle();
+        },
+        [settle],
+    );
     return (
         <View
             ref={box}
             collapsable={false}
+            onLayout={onLayout}
             testID={`panel-section-${id}`}
             style={divider ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderLight, paddingTop: space.xs } : undefined}
         >
