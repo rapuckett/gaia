@@ -96,7 +96,7 @@ describe('app config', () => {
         expect(() => readAppEnv('staging')).toThrow(/"staging"/);
     });
 
-    it('allows plain HTTP only in development', () => {
+    it('relaxes ATS for local networking and embeds the dev client only in development', () => {
         const dev = configFor('development');
         const prod = configFor('production');
 
@@ -105,10 +105,12 @@ describe('app config', () => {
             NSAllowsLocalNetworking: true,
         });
         expect(pluginOptions(dev, './plugins/withCleartextHosts').hosts).toEqual(['10.0.2.2', '127.0.0.1', 'localhost']);
+        expect(dev.plugins).toContain('expo-dev-client');
 
         // Production reaches the paired PC only over pinned https, which needs no ATS exception.
         expect(prod.ios?.infoPlist?.NSAppTransportSecurity).toEqual({ NSAllowsArbitraryLoads: false });
         expect(pluginOptions(prod, './plugins/withCleartextHosts').hosts).toEqual([]);
+        expect(prod.plugins).not.toContain('expo-dev-client');
     });
 
     it('trusts only system CAs on Android and turns off cloud backup', () => {
