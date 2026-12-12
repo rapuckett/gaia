@@ -1,10 +1,12 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ThemeProvider } from '@/ui';
+import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { PermissionChip } from './PermissionChip';
 
@@ -21,7 +23,7 @@ describeNative('PermissionChip', () => {
         expect(chip.props['aria-haspopup']).toBe('menu');
     });
 
-    const chipOf = async (props: { mode: 'ask' | 'full_access' | null; readFailed?: boolean }) => {
+    const chipOf = async (props: { mode: 'ask' | 'auto' | 'full_access' | null; readFailed?: boolean }) => {
         await render(
             <ThemeProvider>
                 <PermissionChip {...props} onChange={() => undefined} />
@@ -51,5 +53,41 @@ describeNative('PermissionChip', () => {
         const full = await chipOf({ mode: 'full_access' });
         expect(screen.getByText('Full access')).toBeTruthy();
         expect(full.props['aria-label'] ?? full.props.accessibilityLabel).not.toBe(askLabel);
+    });
+
+    it('shows Auto by name, apart from Ask', async () => {
+        const chip = await chipOf({ mode: 'auto' });
+        expect(screen.getByText('Auto')).toBeTruthy();
+        expect(chip.props['aria-label'] ?? chip.props.accessibilityLabel).toBe('Permission mode: auto');
+    });
+
+    it('lists Ask, Auto and Full access in that order with Auto selected, and choosing Auto sends it without a confirm', async () => {
+        const onChange = jest.fn();
+        await render(
+            <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+              <ThemeProvider>
+                <SheetHost><PermissionChip mode="auto" onChange={onChange} initialOpen /></SheetHost>
+              </ThemeProvider>
+            </SafeAreaProvider>,
+        );
+        const rows = ['permission-ask', 'permission-auto', 'permission-full_access'].map((id) => screen.getByTestId(id));
+        expect(rows).toHaveLength(3);
+        expect(screen.getByTestId('permission-auto').props.accessibilityState?.selected ?? screen.getByTestId('permission-auto').props['aria-selected']).toBe(true);
+        await fireEvent.press(screen.getByTestId('permission-ask'));
+        expect(onChange).toHaveBeenLastCalledWith('ask');
+        await fireEvent.press(screen.getByTestId('permission-auto'));
+        expect(onChange).toHaveBeenLastCalledWith('auto');
+        expect(screen.queryByTestId('permission-confirm')).toBeNull();
+    });
+
+    it('says Auto starts from the next step while a question waits', async () => {
+        await render(
+            <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+              <ThemeProvider>
+                <SheetHost><PermissionChip mode="auto" onChange={() => undefined} initialOpen promptWaiting /></SheetHost>
+              </ThemeProvider>
+            </SafeAreaProvider>,
+        );
+        expect(screen.getByTestId('permission-pending')).toHaveTextContent(/Auto starts from the next step/);
     });
 });

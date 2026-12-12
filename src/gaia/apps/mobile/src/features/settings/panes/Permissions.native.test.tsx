@@ -19,7 +19,7 @@ import Permissions from './Permissions';
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
 describeNative('Permissions pane', () => {
-    it('a 403 on the default-mode switch leaves it off and shows the translated PC-only notice', async () => {
+    it('a 403 on the default-mode picker leaves Ask chosen and shows the translated PC-only notice', async () => {
         const client = createFakeClient({ defaultPermissionMode: 'ask', defaultModePcOnly: true });
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         const wrap = ({ children }: { children: ReactNode }) => (
@@ -36,12 +36,59 @@ describeNative('Permissions pane', () => {
         await render(<Permissions />, { wrapper: wrap });
         await screen.findByText(/^New chats ask/);
 
-        fireEvent.press(screen.getByTestId('permissions-default-switch'));
+        fireEvent.press(screen.getByTestId('permissions-default-mode-full_access'));
         fireEvent.press(await screen.findByText('Turn on full access for new chats'));
 
         await screen.findByText('Change this on the PC running GAIA.');
-        expect(screen.getByRole('switch', { checked: false })).toBe(screen.getByTestId('permissions-default-switch'));
+        expect(screen.getByRole('radio', { checked: true })).toBe(screen.getByTestId('permissions-default-mode-ask'));
         expect((await client.listAllPermissions()).default_mode).toBe('ask');
+        queryClient.clear();
+    });
+
+    it('lists Ask, Auto and Full access, and choosing Auto saves it at once, without the full-access confirm', async () => {
+        const client = createFakeClient({ defaultPermissionMode: 'ask' });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(<Permissions />, {
+            wrapper: ({ children }: { children: ReactNode }) => (
+                <QueryClientProvider client={queryClient}>
+                    <GaiaClientProvider client={client}>
+                        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                            <ThemeProvider>
+                                <SheetHost>{children}</SheetHost>
+                            </ThemeProvider>
+                        </SafeAreaProvider>
+                    </GaiaClientProvider>
+                </QueryClientProvider>
+            ),
+        });
+        await screen.findByText(/^New chats ask/);
+        expect(screen.getAllByRole('radio').map((r) => r.props.accessibilityLabel ?? r.props['aria-label'])).toEqual(['Ask', 'Auto', 'Full access']);
+        fireEvent.press(screen.getByTestId('permissions-default-mode-auto'));
+        await screen.findByText(/^New chats run routine work/);
+        expect(screen.queryByTestId('perm-confirm')).toBeNull();
+        expect((await client.listAllPermissions()).default_mode).toBe('auto');
+        queryClient.clear();
+    });
+
+    it('shows no default-mode picker while the saved default is still loading', async () => {
+        const client = { ...createFakeClient(), listAllPermissions: () => new Promise<never>(() => undefined) };
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(<Permissions />, {
+            wrapper: ({ children }: { children: ReactNode }) => (
+                <QueryClientProvider client={queryClient}>
+                    <GaiaClientProvider client={client}>
+                        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                            <ThemeProvider>
+                                <SheetHost>{children}</SheetHost>
+                            </ThemeProvider>
+                        </SafeAreaProvider>
+                    </GaiaClientProvider>
+                </QueryClientProvider>
+            ),
+        });
+        await screen.findByText('New chats start in');
+        expect(screen.queryByTestId('permissions-default-mode')).toBeNull();
+        expect(screen.queryAllByRole('radio')).toHaveLength(0);
         queryClient.clear();
     });
 
@@ -67,7 +114,7 @@ describeNative('Permissions pane', () => {
         await render(<Permissions />, { wrapper: wrap });
         expect(await screen.findByTestId('perm-grant-revoke-a-0')).toBeTruthy();
         expect(screen.getByTestId('perm-grant-revoke-a-1')).toBeTruthy();
-        fireEvent.press(screen.getByTestId('permissions-default-switch'));
+        fireEvent.press(screen.getByTestId('permissions-default-mode-full_access'));
         expect(await screen.findByTestId('perm-confirm')).toBeTruthy();
         fireEvent.press(screen.getByTestId('perm-confirm'));
         fireEvent.press(await screen.findByTestId('perm-chat-menu-a'));

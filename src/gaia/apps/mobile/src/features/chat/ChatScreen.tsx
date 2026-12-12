@@ -260,6 +260,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                                     key={permission.prompt.id}
                                     {...permission}
                                     fullAccessPending={permissionMode.mode === 'full_access'}
+                                    autoPending={permissionMode.mode === 'auto'}
                                     rearmRef={promptRearm}
                                     maxHeight={approvalMax}
                                     fit={approvalFit}

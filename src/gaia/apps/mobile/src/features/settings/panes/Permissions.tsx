@@ -4,15 +4,15 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
 
-import { isMessageKey } from '@webui/i18n/registry';
+import { isMessageKey, type MessageKey } from '@webui/i18n/registry';
 import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
-import type { SessionPermissions } from '@/api/client.types';
+import type { PermissionMode, SessionPermissions } from '@/api/client.types';
 import { useAllPermissions, usePermissionActions, useSessions } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import {
-    ActionSheet, Badge, Button, Card, Disclosure, Divider, ErrorState, IconButton, ListSkeleton, Ltr, Notice, PRESSABLE_MIN_SIZE, Pressable, Row, Sheet, SmallButton, Stack, Switch, Text,
+    ActionSheet, Badge, Button, Card, Disclosure, Divider, ErrorState, IconButton, ListSkeleton, Ltr, Notice, PRESSABLE_MIN_SIZE, Pressable, Row, SegmentedControl, Sheet, SmallButton, Stack, Text,
 } from '@/ui';
 import { Ellipsis } from '@/ui/icons';
 
@@ -21,6 +21,16 @@ import { SettingsAnchor } from '../targets';
 
 /** Dev scenes only: opens the full-access confirm sheet on arrival. */
 export const SeedConfirmFullAccess = createContext(false);
+
+/** The mode new chats start in, each with what it means for them. */
+const DEFAULT_MODES: { mode: PermissionMode; label: MessageKey; hint: MessageKey }[] = [
+    { mode: 'ask', label: 'env.ask', hint: 'settings.permissions.off' },
+    { mode: 'auto', label: 'env.auto', hint: 'settings.permissions.autoOn' },
+    { mode: 'full_access', label: 'perm.full', hint: 'settings.permissions.on' },
+];
+
+const MODE_LABEL: Record<PermissionMode, MessageKey> = { ask: 'perm.ask', auto: 'perm.auto', full_access: 'perm.full' };
+const TURN_OFF: Record<PermissionMode, MessageKey> = { ask: 'settings.permissions.turnOff', auto: 'settings.permissions.turnOffAuto', full_access: 'settings.permissions.turnOff' };
 
 /** A grant's key starts with its tool (`run_shell_command:ls`, `run_python`); no key for that tool means no kind line. */
 function grantKindKey(key: string) {
@@ -57,6 +67,13 @@ export default function Permissions() {
         pending.then(() => onDone?.(), fail);
     };
 
+    // Full access turns on only from the confirm sheet; Auto and Ask save at once, as on the PC.
+    const choose = (mode: PermissionMode) => {
+        if (mode === defaultMode || setDefault.isPending) return;
+        if (mode === 'full_access') setConfirming(true);
+        else run(setDefault.mutateAsync(mode));
+    };
+
     const titleOf = (id: string) => sessions.data?.sessions.find((s) => s.id === id)?.title ?? id;
     const defaultMode = all.data?.default_mode ?? null;
     const rows = all.data?.sessions ?? [];
@@ -71,23 +88,25 @@ export default function Permissions() {
 
                 <Card padding="lg">
                     <Stack gap="sm">
+                        <Text role="ui" weight="medium">{t('settings.permissions.startIn')}</Text>
                         {defaultRefused ? (
                             <>
-                                <Text role="ui" weight="medium">{t('settings.permissions.fullAccess')}</Text>
-                                {defaultMode === null ? null : (
-                                    <Text role="caption" tone="muted">{defaultMode === 'full_access' ? t('settings.permissions.on') : t('settings.permissions.off')}</Text>
-                                )}
+                                {defaultMode === null ? null : <Text role="caption" tone="muted">{t(DEFAULT_MODES.find((m) => m.mode === defaultMode)!.hint)}</Text>}
                                 <PcOnlyNotice testID="permissions-default-pc-only" />
                             </>
                         ) : (
-                            <Switch
-                                label={t('settings.permissions.fullAccess')}
-                                description={defaultMode === null ? undefined : defaultMode === 'full_access' ? t('settings.permissions.on') : t('settings.permissions.off')}
-                                value={defaultMode === 'full_access'}
-                                disabled={defaultMode === null || setDefault.isPending}
-                                onValueChange={(on) => (on ? setConfirming(true) : run(setDefault.mutateAsync('ask')))}
-                                testID="permissions-default-switch"
-                            />
+                            defaultMode === null ? null : (
+                                <>
+                                    <SegmentedControl
+                                        options={DEFAULT_MODES.map((m) => ({ value: m.mode, label: t.bare(m.label), accessibilityLabel: t(m.label) }))}
+                                        value={defaultMode}
+                                        onChange={(v) => choose(v as PermissionMode)}
+                                        accessibilityLabel={t('settings.permissions.startIn')}
+                                        testID="permissions-default-mode"
+                                    />
+                                    <Text role="caption" tone="muted">{t(DEFAULT_MODES.find((m) => m.mode === defaultMode)!.hint)}</Text>
+                                </>
+                            )
                         )}
                     </Stack>
                 </Card>
@@ -118,18 +137,18 @@ export default function Permissions() {
                                             <Stack flex={1} gap="xs">
                                                 <Text role="label" weight="medium" dir="auto" numberOfLines={2}>{titleOf(r.session_id)}</Text>
                                                 <Row gap="sm" wrap>
-                                                    <Badge label={t.bare(r.mode === 'full_access' ? 'perm.full' : 'perm.ask')} accessibilityLabel={t(r.mode === 'full_access' ? 'perm.full' : 'perm.ask')} tone={r.mode === 'full_access' ? 'warning' : 'neutral'} />
-                                                    {r.mode === 'full_access' ? (
+                                                    <Badge label={t.bare(MODE_LABEL[r.mode])} accessibilityLabel={t(MODE_LABEL[r.mode])} tone={r.mode === 'full_access' ? 'warning' : 'neutral'} />
+                                                    {r.mode !== 'ask' ? (
                                                         <SmallButton
-                                                            label={t.bare('settings.permissions.turnOff')}
-                                                            accessibilityLabel={t('settings.permissions.turnOff')}
+                                                            label={t.bare(TURN_OFF[r.mode])}
+                                                            accessibilityLabel={t(TURN_OFF[r.mode])}
                                                             testID={`perm-chat-turn-off-${r.session_id}`}
                                                             onPress={() => run(setChatMode.mutateAsync({ sessionId: r.session_id, mode: 'ask' }))}
                                                         />
                                                     ) : null}
                                                 </Row>
                                             </Stack>
-                                            {r.mode === 'full_access' || r.grants.length > 1 ? (
+                                            {r.mode !== 'ask' || r.grants.length > 1 ? (
                                                 <IconButton
                                                     icon={Ellipsis}
                                                     variant="ghost"
@@ -198,8 +217,8 @@ export default function Permissions() {
                 onClose={() => setMenuFor(null)}
                 title={menuFor ? titleOf(menuFor.session_id) : undefined}
                 actions={[
-                    ...(menuFor?.mode === 'full_access'
-                        ? [{ label: t('settings.permissions.turnOff'), testID: 'perm-chat-turn-off-full', onPress: () => run(setChatMode.mutateAsync({ sessionId: menuFor.session_id, mode: 'ask' })) }]
+                    ...(menuFor && menuFor.mode !== 'ask'
+                        ? [{ label: t(TURN_OFF[menuFor.mode]), testID: menuFor.mode === 'auto' ? 'perm-chat-turn-off-auto' : 'perm-chat-turn-off-full', onPress: () => run(setChatMode.mutateAsync({ sessionId: menuFor.session_id, mode: 'ask' })) }]
                         : []),
                     ...(menuFor && menuFor.grants.length > 1
                         ? [{ label: t('settings.permissions.revokeAll'), testID: 'perm-chat-revoke-all', destructive: true, onPress: () => run(revoke.mutateAsync({ sessionId: menuFor.session_id }), () => setRevokedAll(true)) }]

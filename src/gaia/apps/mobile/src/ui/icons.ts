@@ -94,6 +94,7 @@ export {
   Shield,
   ShieldAlert,
   ShieldCheck,
+  ShieldHalf,
   ShieldOff,
   ShieldQuestion,
   Shuffle,

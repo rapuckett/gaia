@@ -73,7 +73,9 @@ export interface PermissionPromptProps {
     busy?: boolean;
     error?: string | null;
     errorDetail?: string | null;
+    /** The mode just chosen starts from the next step: the question already waiting still needs an answer. */
     fullAccessPending?: boolean;
+    autoPending?: boolean;
     onAnswer(choice: PermissionChoice): void;
     onExpired?(): void;
     /** Set to the card's restart of its arm wait, for a parent whose layout can move the card (the chat's footer). */
@@ -105,6 +107,15 @@ const NOTE_MAX_SCALE = 2;
 const CARD_TITLE_LINES = 2;
 /** How long the card must stay too tall before it opens full screen, so a relayout in passing (the keyboard going) opens nothing. */
 export const FULL_SCREEN_SETTLE_MS = 300;
+
+/** Auto's fixed reasons, shown in the user's language; the model's own is shown as written. */
+const AUTO_REASONS: Record<string, MessageKey> = {
+    always_asked: 'prompt.autoWhy.alwaysAsked',
+    too_long: 'prompt.autoWhy.tooLong',
+    no_model: 'prompt.autoWhy.noModel',
+    check_failed: 'prompt.autoWhy.checkFailed',
+    flagged_blank: 'prompt.autoWhy.flagged',
+};
 
 const ANSWER_IDS: Record<PermissionChoice, string> = { once: 'perm-allow', always: 'perm-always', deny: 'perm-deny' };
 
@@ -415,7 +426,7 @@ function CallWarnings({ warnings, sheet }: { warnings: CallWarning[]; sheet?: bo
 }
 
 /** What the call does, in the order the web card shows it; `whole` shows every line of code and change, for the details sheet. */
-function CallDetails({ facts, question, whole }: { facts: CallFacts; question: string; whole?: boolean }) {
+function CallDetails({ facts, question, whole, autoReason }: { facts: CallFacts; question: string; whole?: boolean; autoReason?: string }) {
     const t = useT();
     const { tool, args, detail, riskNote, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, shownDetail, command, decoded, reading, mail, summary } = facts;
     const [showArgs, setShowArgs] = useState(false);
@@ -427,6 +438,11 @@ function CallDetails({ facts, question, whole }: { facts: CallFacts; question: s
 
     return (
         <Stack gap="sm">
+            {autoReason ? (
+                <Text role="caption" tone="secondary" testID="perm-auto-reason" accessibilityRole="text" maxScale={NOTE_MAX_SCALE}>
+                    {t('prompt.autoReason')} <Text dir="auto">{visibleText(autoReason, false)}</Text>
+                </Text>
+            ) : null}
             {shownDetail && riskNote ? <Collapsible text={shownDetail} whole /> : null}
             {shownDetail && !riskNote ? (
                 <View style={{ direction: 'ltr' }} {...dirProp('ltr')}>
@@ -542,6 +558,7 @@ export function PermissionPrompt({
     error = null,
     errorDetail = null,
     fullAccessPending = false,
+    autoPending = false,
     onAnswer,
     onExpired,
     rearmRef,
@@ -589,6 +606,8 @@ export function PermissionPrompt({
 
     const { heading, question } = permissionPromptText(prompt, t, markName);
     const facts = describeCall(prompt, t);
+    const autoKey = prompt.autoReasonCode ? AUTO_REASONS[prompt.autoReasonCode] : undefined;
+    const autoReason = autoKey ? t(autoKey, { detail: prompt.autoReasonDetail ?? '' }) : prompt.autoReason;
 
     // A forwarded address asks every time, as on the PC.
     const scope = requiresFreshConsent(prompt.tool) || facts.forwarded ? undefined : prompt.alwaysScope;
@@ -741,8 +760,9 @@ export function PermissionPrompt({
         <View testID={whole ? 'perm-details-sheet' : 'perm-details-body'} style={whole ? { paddingBottom: sheetFooterH + space.lg } : undefined}>
             <Stack gap="md">
                 {fullAccessPending ? <Notice tone="info" message={t('perm.fullPendingNote')} testID={whole ? undefined : 'perm-full-pending'} /> : null}
+                {autoPending && !autoReason ? <Notice tone="info" message={t('perm.autoPendingNote')} testID={whole ? undefined : 'perm-auto-pending'} /> : null}
                 {whole ? <CallWarnings warnings={facts.warnings} sheet /> : null}
-                <CallDetails facts={facts} question={question} whole={whole} />
+                <CallDetails facts={facts} question={question} whole={whole} autoReason={autoReason} />
                 {suggestAlways && !expired ? (
                     <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                         {t.compose(

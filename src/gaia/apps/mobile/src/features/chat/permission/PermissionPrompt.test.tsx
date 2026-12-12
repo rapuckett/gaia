@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { enMessages } from '@webui/i18n/locales/en';
 import { act } from 'react';
 import { Platform, type AccessibilityActionEvent } from 'react-native';
 import { KeyboardEvents } from 'react-native-keyboard-controller';
@@ -497,5 +498,24 @@ describe('PermissionPrompt shows what code and commands really do', () => {
     it('shows the path of a path-access prompt as a line of its own', async () => {
         const { shown } = await mount(prompt({ tool: 'allow_path_access', toolArgs: { path: '/x/notes', kind: 'folder' } }));
         expect(shown().split('/x/notes').length - 1).toBeGreaterThanOrEqual(2);
+    });
+});
+
+describe('PermissionPrompt says why Auto asked', () => {
+    it('shows the fixed reason in the UI language, with the check failure inside it', async () => {
+        const { shown } = await mount(prompt({ autoReasonCode: 'check_failed', autoReasonDetail: 'model busy' }));
+        expect(shown()).toContain('perm-auto-reason');
+        expect(shown()).toContain(enMessages['prompt.autoReason']);
+        expect(shown()).toContain(enMessages['prompt.autoWhy.checkFailed'].replace('{detail}', 'model busy'));
+    });
+
+    it("shows the model's own reason as written when there is no code", async () => {
+        const { shown } = await mount(prompt({ autoReason: 'This deletes files outside the chat folder.' }));
+        expect(shown()).toContain('This deletes files outside the chat folder.');
+    });
+
+    it('shows nothing for a call Auto did not stop on', async () => {
+        const { shown } = await mount(prompt({}));
+        expect(shown()).not.toContain('perm-auto-reason');
     });
 });
