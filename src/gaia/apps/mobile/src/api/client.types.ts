@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { AgentInstallStatus } from '@webui/services/api';
+import type { ContextCap } from '@webui/types/contextCap';
 import type { WhatsNewStatus } from '@webui/services/whatsNewApi';
 import type { IndexProgress } from '@webui/utils/documentLibrary.core';
 import type { FollowUpOutcome } from '@webui/utils/messageQueue';
@@ -612,6 +613,10 @@ export interface GaiaClient {
     getWhatsNew(options?: RequestOptions): Promise<WhatsNewStatus>;
     /** Records the list as shown, before it is shown. A 409 means another app already showed it. */
     markWhatsNewShown(options?: RequestOptions): Promise<{ shown: boolean }>;
+    /** The largest window GAIA gives any model; `model` is the one shown, so the reply can say whether the cap reaches it. */
+    getContextCap(model: string | null, options?: RequestOptions): Promise<ContextCap>;
+    /** Saves the context cap; null removes it. */
+    setContextCap(maxContextTokens: number | null, model: string | null, options?: RequestOptions): Promise<ContextCap>;
     getContextChoice(model: string, options?: RequestOptions): Promise<ContextChoice>;
     /** Remembers a context size for a local model; null returns it to Automatic. */
     setContextChoice(model: string, ctxSize: number | null, options?: RequestOptions): Promise<ContextChoice>;

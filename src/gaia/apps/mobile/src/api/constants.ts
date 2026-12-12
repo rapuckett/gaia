@@ -43,6 +43,7 @@ export const ENDPOINTS = {
     localCustomModel: '/api/providers/local/custom',
     localCustomModelCheck: '/api/providers/local/custom/check',
     localCustomModelItem: '/api/providers/local/custom/{model_id}',
+    contextCap: '/api/providers/context-cap',
     localModelContext: '/api/providers/local/context',
     localModelThinking: '/api/providers/local/thinking',
     localModelRestart: '/api/providers/local/restart',
