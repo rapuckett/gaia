@@ -402,6 +402,7 @@ const SP34_STATUS = { lemonade_running: true, lemonade_version: '10.8.1', versio
 
 export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState }) {
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    const [panelOpen, setPanelOpen] = useState(true);
     const client = useMemo(() => {
         const ctx = CONTEXT_STATES.includes(state);
         const env = ENV_STATES.includes(state);
@@ -560,8 +561,8 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
             </QueryClientProvider>
             <SessionPanel
                 sessionId="dev"
-                open={state !== 'chgReview'}
-                onClose={() => undefined}
+                open={panelOpen && state !== 'chgReview'}
+                onClose={() => setPanelOpen(false)}
                 wrap={(body) => (
                     <QueryClientProvider client={queryClient}>
                         <GaiaClientProvider client={client}>{body}</GaiaClientProvider>
