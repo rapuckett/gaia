@@ -5487,6 +5487,7 @@ const messages: Messages = {
     'devices.promptAction.gpuMemoryRevert': 'deshacer el cambio de la memoria de la GPU',
     'devices.promptAction.npuMemlockFix': 'aumentar el límite de memoria bloqueada de la NPU',
     'sidebar.devicesOn': 'Los dispositivos vinculados pueden conectarse',
+    'sidebar.mobileAccessAndDevicesOn': 'El acceso desde el celular está activado y los dispositivos vinculados pueden conectarse',
     'notifications.devices.pairedTitle': 'Un dispositivo vinculado con esta PC',
     'notifications.devices.pairedBody': '{name} ({platform}) está esperando que lo permitas o lo deniegues.',
     'notifications.devices.review': 'Revisar',

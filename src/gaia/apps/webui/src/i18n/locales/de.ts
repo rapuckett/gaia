@@ -2959,6 +2959,7 @@ const messages: Messages = {
     'devices.promptAction.gpuMemoryRevert': 'die Änderung des GPU-Speichers rückgängig zu machen',
     'devices.promptAction.npuMemlockFix': 'das Limit für gesperrten NPU-Speicher zu erhöhen',
     'sidebar.devicesOn': 'Gekoppelte Geräte können sich verbinden',
+    'sidebar.mobileAccessAndDevicesOn': 'Mobiler Zugriff ist aktiv, und gekoppelte Geräte können sich verbinden',
     'notifications.devices.pairedTitle': 'Ein Gerät hat sich mit diesem PC gekoppelt',
     'notifications.devices.pairedBody': '{name} ({platform}) wartet darauf, dass du es erlaubst oder ablehnst.',
     'notifications.devices.review': 'Ansehen',

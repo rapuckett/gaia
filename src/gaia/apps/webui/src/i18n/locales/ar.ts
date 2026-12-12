@@ -3084,6 +3084,7 @@ const messages: Messages = {
     'devices.promptAction.gpuMemoryRevert': 'التراجع عن تغيير ذاكرة GPU',
     'devices.promptAction.npuMemlockFix': 'رفع حد الذاكرة المقفلة لوحدة NPU',
     'sidebar.devicesOn': 'يمكن للأجهزة المقترنة الاتصال',
+    'sidebar.mobileAccessAndDevicesOn': 'الوصول من الهاتف مفعّل، ويمكن للأجهزة المقترنة الاتصال',
     'notifications.devices.pairedTitle': 'اقترن جهاز بهذا الحاسوب',
     'notifications.devices.pairedBody': '{name} ({platform}) ينتظر أن تسمح له أو ترفضه.',
     'notifications.devices.review': 'مراجعة',
