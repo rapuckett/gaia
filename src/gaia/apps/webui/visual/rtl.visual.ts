@@ -3753,13 +3753,13 @@ for (const [locale, theme] of [['ar', 'light'], ['ar', 'dark'], ['en', 'light'],
         expect(await audit(page)).toEqual([]);
     });
 
-    test(`image creation settings on Fast and light (${locale}, ${theme})`, async ({ page }) => {
+    test(`image creation settings on Fast and light match Full-featured (${locale}, ${theme})`, async ({ page }) => {
         await open(page, '', locale, (p) => withAgentPrograms(p, { current: 'gaiacpp' }), theme);
         await page.getByRole('button', { name: /Settings/ }).first().click();
         await page.getByRole('dialog').locator('[data-section="images"]').click();
         await expect(page.locator('#vision-model')).toBeVisible();
-        await expect(page.locator('#image-model')).toHaveCount(0);
-        await expect(page.locator('.settings-notice')).toBeVisible();
+        await expect(page.locator('#image-model')).toBeVisible();
+        await expect(page.locator('.settings-notice').filter({ hasText: /fast/i })).toHaveCount(0);
         await shot(page, `image-settings-fast-agent-${locale}-${theme}`);
         expect(await audit(page)).toEqual([]);
     });
@@ -12192,8 +12192,8 @@ const COMMANDS_ASK_NOTES: Array<[string, RegExp]> = [
 for (const locale of ['en', 'ar']) {
     for (const [reason, text] of COMMANDS_ASK_NOTES) {
         test(`the Workspace menu says why commands still ask: ${reason} (${locale})`, async ({ page }) => {
-            // The note sits below the four modes and is cut off by the popover's bottom edge.
-            test.fail();
+            // Arabic's bilingual rows fill the 420 px menu, so the note under Workspace still scrolls out of view.
+            test.fail(locale === 'ar');
             await openWorkspaceChip(page, locale, reason);
             const note = page.locator('.popover .popover-message[role="status"]');
             await expect(note).toBeVisible();
