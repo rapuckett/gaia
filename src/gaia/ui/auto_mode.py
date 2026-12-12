@@ -389,7 +389,7 @@ def model_asker(model_id: str) -> AskModel:
 
 def user_messages_of(messages: List[Dict[str, Any]], latest: str = "") -> List[str]:
     """The user's own messages in a chat, oldest first, with *latest* last."""
-    from gaia.ui.session_environment import without_folder_note
+    from gaia.agents.base.look_first import without_folder_note
 
     said = [
         without_folder_note(str(m.get("content") or ""))
