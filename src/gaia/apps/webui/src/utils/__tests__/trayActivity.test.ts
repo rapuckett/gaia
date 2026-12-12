@@ -36,6 +36,7 @@ function input(overrides: Partial<TrayActivityInput> = {}): TrayActivityInput {
         livePhase: null,
         notifications: [],
         untitledChat: 'Untitled chat',
+        setupRunning: false,
         ...overrides,
     };
 }

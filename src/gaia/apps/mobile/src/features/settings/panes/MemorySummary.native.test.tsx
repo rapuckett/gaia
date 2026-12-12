@@ -18,7 +18,7 @@ import MemorySummary from './MemorySummary';
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const t = translator('en');
 
-const SETTINGS = { history_compaction: true, history_compaction_locked: false, history_compaction_light: false };
+const SETTINGS = { history_compaction: true, history_compaction_locked: false };
 
 const mount = async (settings: typeof SETTINGS) => {
     const { fetch, calls } = createRecordingFetch((call) =>
@@ -49,13 +49,6 @@ describeNative('Settings > Memory > Summarize long chats', () => {
         await fireEvent.press(screen.getByTestId('memory-summarize'));
         await waitFor(() => expect(puts(calls)).toHaveLength(1));
         expect(puts(calls)[0]).toEqual({ url: 'http://192.168.1.20:4200/api/settings', body: { history_compaction: false } });
-    });
-
-    it('Light mode shows the note', async () => {
-        await mount({ ...SETTINGS, history_compaction_light: true });
-        expect(await screen.findByTestId('memory-summarize-light')).toBeTruthy();
-        expect(screen.getByText(t('settings.memory.summarizeLight'))).toBeTruthy();
-        expect(screen.queryByTestId('memory-summarize-locked')).toBeNull();
     });
 
     it('locked by the environment variable: disabled, shows the note, sends nothing', async () => {

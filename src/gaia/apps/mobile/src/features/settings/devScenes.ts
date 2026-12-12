@@ -340,7 +340,7 @@ const SETTINGS: Settings = {
     developer_mode: false, developer_mode_locked: false, developer_mode_blocked_by: '', developer_mode_chat_model: null,
     developer_mode_recommended_model: 'deepseek-v4p1-flash', developer_settings_error: '', feature_tier: '', feature_tier_locked: false,
     developer_coder: 'gaia', developer_coder_model: '', developer_coder_models: [], developer_coder_claude_code_installed: false,
-    history_compaction: true, history_compaction_locked: false, history_compaction_light: false,
+    history_compaction: true, history_compaction_locked: false,
 };
 const advanced = (settings: Partial<Settings>, mcp?: MCPServerStatus[]): SettingsScene => ({
     section: 'advanced', gpuMemory: GPU, data: { settings: { ...SETTINGS, ...settings }, ...(mcp ? { mcpServers: mcp } : {}) },
@@ -870,7 +870,6 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-MEM-05: summarize long chats on, off, in Light mode and locked by the environment variable.
     'memory-summarize': embedderScene(EMBEDDER),
     'memory-summarize-off': embedderScene(EMBEDDER, { data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: { ...SETTINGS, history_compaction: false } } }),
-    'memory-summarize-light': embedderScene(EMBEDDER, { data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: { ...SETTINGS, history_compaction_light: true } } }),
     'memory-summarize-locked': embedderScene(EMBEDDER, { data: { memorySettings: { memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false }, memoryEmbedder: EMBEDDER, settings: { ...SETTINGS, history_compaction_locked: true } } }),
     // SET-MODEL-44: the thinking level with levels, a saved level, a stale one the model no longer takes, and none (hidden).
     'thinking-levels': thinkingScene(THINK),

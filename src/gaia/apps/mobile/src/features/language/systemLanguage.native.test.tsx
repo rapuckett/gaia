@@ -106,12 +106,12 @@ describeNative('system language change', () => {
         it('keeps the in-app pick when the phone moves to a language GAIA does not ship', async () => {
             await AsyncStorage.setItem('gaia.deviceLocale', 'ar');
             useLocaleStore.setState({ locale: 'ar' });
-            jest.mocked(deviceLanguageCode).mockReturnValue('de');
+            jest.mocked(deviceLanguageCode).mockReturnValue('fr');
             jest.mocked(deviceLocaleCode).mockReturnValue('en');
             jest.mocked(layoutDirection).mockReturnValue('rtl');
             await act(async () => checkSystemLanguage());
             expect(useLocaleStore.getState().locale).toBe('ar');
-            expect(await AsyncStorage.getItem('gaia.deviceLocale')).toBe('de');
+            expect(await AsyncStorage.getItem('gaia.deviceLocale')).toBe('fr');
         });
 
         it('keeps the in-app pick when the phone did not change', async () => {

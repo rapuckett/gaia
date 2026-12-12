@@ -23,6 +23,7 @@ import {
     type ActivityDay, type ConvSession, type ConvTurn, type EntityInfo, type KnowledgeEntry, type TemporalItem, type ToolStat,
 } from '../utils/memoryFormat.core';
 import { MEMORY_SOURCE_KEYS, MemoryDashboardAboutYou } from './MemoryDashboardAboutYou';
+import { ConfirmSheet } from './setup/ConfirmSheet';
 import './MemoryDashboard.css';
 
 // ── Type definitions ─────────────────────────────────────────────────────
@@ -323,10 +324,6 @@ export function MemoryDashboard() {
     useEscapeToClose(true, () => {
         if (betaConfirm) {
             setBetaConfirm(null);
-        } else if (deleteConfirm) {
-            setDeleteConfirm(false);
-        } else if (reinitConfirm) {
-            setReinitConfirm(false);
         } else if (convDetail) {
             setConvDetail(null);
         } else if (showMaintenanceMenu) {
@@ -2237,55 +2234,48 @@ export function MemoryDashboard() {
                                         <span className="mem-setting-label">{t('mem.settings.reinit')}</span>
                                         <span className="mem-setting-desc">{t('mem.settings.reinitDesc')}</span>
                                     </div>
-                                    {reinitConfirm ? (
-                                        <div className="mem-delete-confirm">
-                                            <span className="mem-delete-confirm-label">{t('mem.settings.sure')}</span>
-                                            <button
-                                                className="mem-btn-danger"
-                                                disabled={settingsLoading}
-                                                onClick={async () => {
-                                                    setSettingsLoading(true);
-                                                    try {
-                                                        const result = await memoryApi.reinitializeMemory();
-                                                        if (result.system_context.error) {
-                                                            showToast(t('mem.toast.server', { message: result.system_context.error }), 'error');
-                                                        } else {
-                                                            showToast(
-                                                                t('mem.toast.reinitialized', { cleared: result.cleared.knowledge, stored: result.system_context.stored }),
-                                                                'info'
-                                                            );
-                                                        }
-                                                        loadAll();
-                                                    } catch (err) {
-                                                        log.system.warn('Failed to reinitialize memory', err);
-                                                        if (memoryApi.isPcOnlyRefusal(err)) {
-                                                            setPcOnly(true);
-                                                            showToast(t('mem.toast.pcOnly'), 'error');
-                                                        } else showToast(t('mem.toast.reinitFailed', { error: errorText(err) }), 'error');
-                                                    } finally {
-                                                        setSettingsLoading(false);
-                                                        setReinitConfirm(false);
+                                    <button
+                                        className="mem-btn-danger"
+                                        disabled={settingsLoading || pcOnly}
+                                        onClick={() => setReinitConfirm(true)}
+                                    >
+                                        {t('mem.settings.reinitButton')}
+                                    </button>
+                                    {reinitConfirm && (
+                                        <ConfirmSheet
+                                            title={t('mem.settings.reinit')}
+                                            confirmLabel={t('mem.settings.reinitConfirm')}
+                                            cancelLabel={t('mem.cancel')}
+                                            danger
+                                            busy={settingsLoading}
+                                            onConfirm={async () => {
+                                                setSettingsLoading(true);
+                                                try {
+                                                    const result = await memoryApi.reinitializeMemory();
+                                                    if (result.system_context.error) {
+                                                        showToast(t('mem.toast.server', { message: result.system_context.error }), 'error');
+                                                    } else {
+                                                        showToast(
+                                                            t('mem.toast.reinitialized', { cleared: result.cleared.knowledge, stored: result.system_context.stored }),
+                                                            'info'
+                                                        );
                                                     }
-                                                }}
-                                            >
-                                                {t('mem.settings.reinitConfirm')}
-                                            </button>
-                                            <button
-                                                className="btn-secondary"
-                                                onClick={() => setReinitConfirm(false)}
-                                                style={{ padding: '6px 14px', fontSize: 12 }}
-                                            >
-                                                {t('mem.cancel')}
-                                            </button>
-                                        </div>
-                                    ) : (
-                                        <button
-                                            className="mem-btn-danger"
-                                            disabled={settingsLoading || pcOnly}
-                                            onClick={() => setReinitConfirm(true)}
+                                                    loadAll();
+                                                } catch (err) {
+                                                    log.system.warn('Failed to reinitialize memory', err);
+                                                    if (memoryApi.isPcOnlyRefusal(err)) {
+                                                        setPcOnly(true);
+                                                        showToast(t('mem.toast.pcOnly'), 'error');
+                                                    } else showToast(t('mem.toast.reinitFailed', { error: errorText(err) }), 'error');
+                                                } finally {
+                                                    setSettingsLoading(false);
+                                                    setReinitConfirm(false);
+                                                }
+                                            }}
+                                            onCancel={() => setReinitConfirm(false)}
                                         >
-                                            {t('mem.settings.reinitButton')}
-                                        </button>
+                                            <p>{t('mem.settings.reinitDesc')}</p>
+                                        </ConfirmSheet>
                                     )}
                                 </div>
                                 <div className="mem-setting-row mem-setting-row-danger">
@@ -2293,45 +2283,38 @@ export function MemoryDashboard() {
                                         <span className="mem-setting-label">{t('mem.settings.deleteAll')}</span>
                                         <span className="mem-setting-desc">{t('mem.settings.deleteAllDesc')}</span>
                                     </div>
-                                    {deleteConfirm ? (
-                                        <div className="mem-delete-confirm">
-                                            <span className="mem-delete-confirm-label">{t('mem.settings.sure')}</span>
-                                            <button
-                                                className="mem-btn-danger"
-                                                disabled={settingsLoading}
-                                                onClick={async () => {
-                                                    setSettingsLoading(true);
-                                                    try {
-                                                        const result = await memoryApi.clearAllMemory();
-                                                        showToast(t('mem.toast.cleared', { knowledge: result.knowledge, conversations: result.conversations }), 'info');
-                                                        loadAll();
-                                                    } catch (err) {
-                                                        log.system.warn('Failed to clear memory', err);
-                                                        showToast(t('mem.toast.clearFailed', { error: errorText(err) }), 'error');
-                                                    } finally {
-                                                        setSettingsLoading(false);
-                                                        setDeleteConfirm(false);
-                                                    }
-                                                }}
-                                            >
-                                                {t('mem.settings.deleteConfirm')}
-                                            </button>
-                                            <button
-                                                className="btn-secondary"
-                                                onClick={() => setDeleteConfirm(false)}
-                                                style={{ padding: '6px 14px', fontSize: 12 }}
-                                            >
-                                                {t('mem.cancel')}
-                                            </button>
-                                        </div>
-                                    ) : (
-                                        <button
-                                            className="mem-btn-danger"
-                                            disabled={settingsLoading}
-                                            onClick={() => setDeleteConfirm(true)}
+                                    <button
+                                        className="mem-btn-danger"
+                                        disabled={settingsLoading}
+                                        onClick={() => setDeleteConfirm(true)}
+                                    >
+                                        {t('mem.settings.deleteButton')}
+                                    </button>
+                                    {deleteConfirm && (
+                                        <ConfirmSheet
+                                            title={t('mem.settings.deleteAll')}
+                                            confirmLabel={t('mem.settings.deleteConfirm')}
+                                            cancelLabel={t('mem.cancel')}
+                                            danger
+                                            busy={settingsLoading}
+                                            onConfirm={async () => {
+                                                setSettingsLoading(true);
+                                                try {
+                                                    const result = await memoryApi.clearAllMemory();
+                                                    showToast(t('mem.toast.cleared', { knowledge: result.knowledge, conversations: result.conversations }), 'info');
+                                                    loadAll();
+                                                } catch (err) {
+                                                    log.system.warn('Failed to clear memory', err);
+                                                    showToast(t('mem.toast.clearFailed', { error: errorText(err) }), 'error');
+                                                } finally {
+                                                    setSettingsLoading(false);
+                                                    setDeleteConfirm(false);
+                                                }
+                                            }}
+                                            onCancel={() => setDeleteConfirm(false)}
                                         >
-                                            {t('mem.settings.deleteButton')}
-                                        </button>
+                                            <p>{t('mem.settings.deleteAllDesc')}</p>
+                                        </ConfirmSheet>
                                     )}
                                 </div>
                             </div>

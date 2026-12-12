@@ -78,6 +78,7 @@ PC_ONLY = {
     "POST /api/memory/admin/clear",
     "POST /api/memory/admin/seed",
     "POST /api/providers",
+    "POST /api/setup/models-folder",
     "POST /api/spending/allow-month",
     "POST /api/system/window-visibility",
     "POST /api/tunnel/start",
@@ -88,6 +89,7 @@ PC_ONLY = {
 
 PC_OR_DEVICE = {
     "DELETE /api/automations/{ref}",
+    "DELETE /api/chat/permissions/saved",
     "DELETE /api/connectors/_flows/{flow_id}",
     "DELETE /api/connectors/{connector_id}",
     "DELETE /api/connectors/{connector_id}/accounts/{account_id}",
@@ -171,6 +173,7 @@ PC_OR_DEVICE = {
     "PUT /api/schedules/{name:path}",
     "PUT /api/settings/chat-retention",
     "PUT /api/system/model-server/backend",
+    "PUT /api/system/model-server/experimental",
 }
 
 NOT_ON_LISTENER = {
@@ -224,6 +227,7 @@ REMOTE = {
     "GET /api/agents/{agent_id}/install-status",
     "GET /api/chat/active",
     "GET /api/chat/attach",
+    "GET /api/chat/context-fit/{session_id}",
     "GET /api/chat/context/{session_id}",
     "GET /api/chat/followup/{session_id}",
     "GET /api/chat/performance/{session_id}",
@@ -276,6 +280,7 @@ REMOTE = {
     "GET /api/onboarding/preflight",
     "GET /api/onboarding/start",
     "GET /api/providers/active",
+    "GET /api/providers/context-cap",
     "GET /api/providers/list",
     "GET /api/providers/local/context",
     "GET /api/providers/local/thinking",
@@ -333,6 +338,7 @@ REMOTE = {
     "PATCH /api/connectors/{connector_id}/accounts/{account_id}",
     "PATCH /api/sessions/{session_id}/private",
     "POST /api/chat/cancel",
+    "POST /api/chat/compact/{session_id}",
     "POST /api/chat/confirm-tool",
     "POST /api/chat/followup",
     "POST /api/chat/retry-with",
@@ -384,6 +390,7 @@ REMOTE = {
     "PUT /api/memory/embedder",
     "PUT /api/memory/knowledge/{knowledge_id}",
     "PUT /api/memory/settings",
+    "PUT /api/providers/context-cap",
     "PUT /api/providers/local/context",
     "PUT /api/providers/local/thinking",
     "PUT /api/run-modes/{mode}",

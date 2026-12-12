@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
     ChevronRight,
     Wrench,
@@ -23,6 +23,7 @@ import {
     Check,
     File,
     ShieldAlert,
+    ShieldHalf,
     Brain,
     MessageCircleQuestionMark,
     Circle,
@@ -45,12 +46,14 @@ import * as api from '../services/api';
 import { CodeBlock } from './PermissionPrompt';
 import { log } from '../utils/logger';
 import { useCopyFeedback } from '../hooks/useCopyFeedback';
+import { useFollowScroll } from '../hooks/useFollowScroll';
 import { StepResult } from './LongContent';
+import { QuietNote } from './QuietNote';
 import { isMessageKey, ref, type MessageKey } from '../i18n/registry';
 import {
     durationWordsFor, FILTER_MIN_TOOL_ROWS, matchesStepFilter, MCP_OUTPUT_PREVIEW_LINES, SKILL_USE_TOOLS, consolidateSteps, failureText, foldThoughts, thoughtLabel,
     formatElapsed, formatToolLatency, compactNarration, allCallsFailed, argRows, getToolLabels, isKept, isTurnError, isWarning, say, shownWhenDone, stepsSummary, thoughtDurations,
-    finalGlyphSpot, toTimeline, toolRowText,
+    finalGlyphSpot, toTimeline, toolRowText, autoApprovalMode, AUTO_APPROVAL,
     type ActivityRow, type PlanItemStatus, type TimelineItem, type ToolLabels,
 } from '../utils/agentActivity.core';
 import { tEn, useT, type Translate } from '../i18n/useT';
@@ -169,7 +172,7 @@ function getToolMeta(toolName?: string, mcp?: Pick<AgentStep, 'mcpServerLabel' |
 }
 
 export {
-    argRows, compactNarration, formatToolLatency, readableListValue, thoughtLabel, consolidateSteps, failureText, foldThoughts, finalGlyphSpot, formatElapsed, planStatuses, stepsSummary,
+    argRows, autoApprovalMode, compactNarration, formatToolLatency, readableListValue, thoughtLabel, consolidateSteps, failureText, foldThoughts, finalGlyphSpot, formatElapsed, planStatuses, stepsSummary,
     thoughtDurations, timelineShowsFinalGlyph, toTimeline, toolActionLabel, toolRowText,
 } from '../utils/agentActivity.core';
 export type { ActivityRow, PlanItemStatus, TimelineItem } from '../utils/agentActivity.core';
@@ -184,6 +187,35 @@ function useNow(ticking: boolean): number {
         return () => clearInterval(timer);
     }, [ticking]);
     return now;
+}
+
+/** One chip for a group's calls Full access or Auto ran without asking, instead of a line before each. */
+function AutoApprovedNote({ rows }: { rows: ActivityRow[] }) {
+    return (
+        <>
+            <AutoApprovedChip rows={rows} mode="full" />
+            <AutoApprovedChip rows={rows} mode="auto" />
+        </>
+    );
+}
+
+function AutoApprovedChip({ rows, mode }: { rows: ActivityRow[]; mode: 'full' | 'auto' }) {
+    const t = useT();
+    const ran = rows.filter((r) => autoApprovalMode(r) === mode);
+    if (ran.length === 0) return null;
+    const full = mode === 'full';
+    return (
+        <QuietNote
+            className="flow-auto-approved"
+            icon={full ? <ShieldAlert size={12} aria-hidden="true" /> : <ShieldHalf size={12} aria-hidden="true" />}
+            label={t.plural(full ? 'activity.autoApproved' : 'activity.autoModeApproved', ran.length)}
+            text={t(full ? 'live.fullAccessAuto' : 'live.autoModeAuto', { action: '' }).trim()}
+        >
+            <ul>
+                {ran.map((r) => <li key={r.id}>{localizeNarration(t, AUTO_APPROVAL.exec(r.label)?.[2] ?? '')}</li>)}
+            </ul>
+        </QuietNote>
+    );
 }
 
 // ── Component ─────────────────────────────────────────────────────────────
@@ -281,7 +313,10 @@ export function AgentActivity({ steps, isActive, running = isActive, awaitingUse
             // While the turn runs, the live checklist below stands in for it.
             return step === livePlan ? null : <PlanChecklist key={step.id} step={step} />;
         }
-        if (step.type === 'status') return step.kept ? <FlowDone key={step.id} step={step} /> : <FlowWarning key={step.id} step={step} />;
+        if (step.type === 'status') {
+            if (autoApprovalMode(step)) return null;
+            return step.kept ? <FlowDone key={step.id} step={step} /> : <FlowWarning key={step.id} step={step} />;
+        }
         if (step.type === 'error') return <FlowError key={step.id} step={step} />;
         if (step.type === 'policy_alert') return <FlowPolicyAlert key={step.id} step={step} />;
         return null;
@@ -320,7 +355,7 @@ export function AgentActivity({ steps, isActive, running = isActive, awaitingUse
                     // A lone row is already one line; folding it would only add a click.
                     if (visible.length === 1 && !live) {
                         return keep(visible[0])
-                            ? <div key={item.id} className="flow-steps single">{renderRow(visible[0])}</div>
+                            ? <div key={item.id} className="flow-steps single">{renderRow(visible[0])}<AutoApprovedNote rows={item.rows} /></div>
                             : null;
                     }
                     const open = openGroups.get(item.id) ?? (live || failed);
@@ -351,9 +386,20 @@ export function AgentActivity({ steps, isActive, running = isActive, awaitingUse
                                     <ChevronRight size={12} className={`flow-tool-chevron ${open ? 'expanded' : ''}`} />
                                 </button>
                             )}
-                            {open && <div className="flow-steps-rows">{shown.map(renderRow)}</div>}
+                            {open && (live || shown.length >= STEPS_WINDOW_MIN_ROWS
+                                ? (
+                                    <>
+                                        <StepsWindow rows={shown.length} follow={live} label={t('activity.stepsWindow')}>
+                                            {shown.filter((r) => !isTurnError(r)).map(renderRow)}
+                                        </StepsWindow>
+                                        {/* A turn error never scrolls out of view. */}
+                                        {shown.filter(isTurnError).map(renderRow)}
+                                    </>
+                                )
+                                : <div className="flow-steps-rows">{shown.map(renderRow)}</div>)}
                             {/* A warning never hides behind the fold. */}
                             {!open && visible.filter(isWarning).map(renderRow)}
+                            <AutoApprovedNote rows={item.rows} />
                             {/* Nor does the download an image step asked for. */}
                             {!open && !live && visible.some(needsVision) && <VisionOffer />}
                         </div>
@@ -389,6 +435,34 @@ export function AgentActivity({ steps, isActive, running = isActive, awaitingUse
             )}
         </div>
         </MoodHostContext.Provider>
+    );
+}
+
+/** A finished run this long opens in a capped window; a live run always uses one, so it never remounts. */
+const STEPS_WINDOW_MIN_ROWS = 8;
+
+/** A capped, scrollable run of steps; a live one sticks to its newest row until the user scrolls up. */
+function StepsWindow({ rows, follow, label, children }: { rows: number; follow: boolean; label: string; children: React.ReactNode }) {
+    const scrollRef = useRef<HTMLDivElement>(null);
+    const followRef = useRef(follow);
+    // An edge fades only while rows sit past it, so the first and newest rows are never dimmed.
+    const markFade = useCallback(() => {
+        const el = scrollRef.current;
+        if (!el) return;
+        el.classList.toggle('scrolled', el.scrollTop > 0);
+        el.classList.toggle('more', el.scrollHeight - el.scrollTop - el.clientHeight > 1);
+    }, []);
+    const { userScrolling, listProps } = useFollowScroll(scrollRef, followRef, markFade);
+    useLayoutEffect(() => {
+        const el = scrollRef.current;
+        if (el && follow && followRef.current && !userScrolling()) el.scrollTop = el.scrollHeight;
+        markFade();
+    }, [rows, follow, userScrolling, markFade]);
+    return (
+        // Focusable so the keyboard can scroll it.
+        <div ref={scrollRef} className="flow-steps-rows flow-steps-window" role="region" aria-label={label} tabIndex={0} {...listProps}>
+            {children}
+        </div>
     );
 }
 

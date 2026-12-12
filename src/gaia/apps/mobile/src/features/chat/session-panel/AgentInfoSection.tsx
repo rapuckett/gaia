@@ -53,13 +53,12 @@ export function AgentInfoSection({ sessionId, live }: SectionProps) {
     );
 }
 
-/** "Runs on gaiacpp", tagged Beta: said only for the native agent. */
+/** "Runs on gaiacpp": said only for the native agent. */
 function ProgramLine() {
     const t = useT();
     return (
         <Row gap="sm" align="center" wrap>
             <Text role="caption" tone="secondary">{t('tools.program', { name: t('setup.agent.gaiacpp'), id: isolate('gaiacpp', 'ltr') })}</Text>
-            <Badge label={t.bare('setup.agent.beta')} accessibilityLabel={t('setup.agent.beta')} />
         </Row>
     );
 }

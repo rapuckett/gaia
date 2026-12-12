@@ -1018,12 +1018,12 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             return { filename: name, original_name: name, url: `/api/files/uploads/${name}`, size: file.size, content_type: file.type, is_image: file.type.startsWith('image/') };
         },
         async getWhatsNew() {
-            return data.whatsNew ?? { due: false, version: '', highlights: null };
+            return data.whatsNew ?? { due: false, version: '', releases: null, earlier: 0, releases_url: '' };
         },
         async markWhatsNewShown() {
             if (data.whatsNewShownError) throw data.whatsNewShownError;
             whatsNewMarks.count += 1;
-            data.whatsNew = { due: false, version: data.whatsNew?.version ?? '', highlights: null };
+            data.whatsNew = { due: false, version: data.whatsNew?.version ?? '', releases: null, earlier: 0, releases_url: data.whatsNew?.releases_url ?? '' };
             return { shown: true };
         },
         async getContextChoice(model) {

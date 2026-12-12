@@ -38,7 +38,7 @@ describeNative('MemoryAdmin', () => {
         await render(<MemoryAdmin settings={settings} notify={notify} />, { wrapper: wrap });
 
         fireEvent.press(screen.getByTestId('memory-delete'));
-        await screen.findByText('Are you sure?');
+        await screen.findByTestId('memory-wipe-confirm');
         expect(client.memoryWipes.clears).toBe(0);
 
         fireEvent.press(screen.getByTestId('memory-wipe-confirm'));
@@ -72,7 +72,7 @@ describeNative('MemoryAdmin', () => {
             expect(screen.getByTestId('memory-reinit')).toBeEnabled();
 
             fireEvent.press(screen.getByTestId('memory-reinit'));
-            await screen.findByText('Are you sure?');
+            await screen.findByTestId('memory-wipe-confirm');
             expect(client.memoryWipes.reinitializes).toBe(0);
             fireEvent.press(screen.getByTestId('memory-wipe-confirm'));
             await waitFor(() => expect(client.memoryWipes.reinitializes).toBe(1));

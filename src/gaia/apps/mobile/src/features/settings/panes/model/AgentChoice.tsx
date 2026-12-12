@@ -51,6 +51,8 @@ interface RowProps {
     pickable: boolean;
     /** Why the row can't be picked, or what picking it does: read with the row. */
     hint?: string;
+    /** The agent this release recommends: gaiacpp, or gaiapy where gaiacpp can't be had. */
+    recommended: boolean;
     /** A gaiacpp that can be had says it isn't downloaded yet. */
     showNotDownloaded: boolean;
     /** A copy from another GAIA release: still runs, and Update replaces it. */
@@ -63,7 +65,7 @@ interface RowProps {
 }
 
 /** One full-width radio row: the program's name, what it is, its size and tags. */
-function AgentRow({ option, program, selected, pickable, dimmed, hint, showNotDownloaded, outOfDate, action, onPress }: RowProps) {
+function AgentRow({ option, program, selected, pickable, dimmed, hint, recommended, showNotDownloaded, outOfDate, action, onPress }: RowProps) {
     const t = useT();
     const off = agentOff(program);
     const size = program?.size_bytes ?? null;
@@ -89,7 +91,7 @@ function AgentRow({ option, program, selected, pickable, dimmed, hint, showNotDo
                                 {size != null ? <Text role="caption" tone="muted">{isolate(formatBytes(size), 'ltr')}</Text> : null}
                             </Row>
                             <Row gap="sm" wrap>
-                                <Badge tone="accent" label={t.bare(option.tag)} accessibilityLabel={t(option.tag)} />
+                                {recommended ? <Badge tone="accent" label={t.bare('setup.offer.recommended')} accessibilityLabel={t('setup.offer.recommended')} /> : null}
                                 {off ? <Badge label={t.bare('setup.agent.notInstalled')} accessibilityLabel={t('setup.agent.notInstalled')} /> : null}
                                 {outOfDate ? <Badge label={t.bare('setup.agent.outOfDate')} accessibilityLabel={t('setup.agent.outOfDate')} /> : null}
                                 {showNotDownloaded ? <Badge label={t.bare('settings.model.notDownloaded')} accessibilityLabel={t('settings.model.notDownloaded')} /> : null}
@@ -191,6 +193,8 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
           ? t('setup.agent.outdated', { name: agentName('gaiacpp'), found: isolate(cpp.version, 'ltr'), expected: isolate(cpp.release_version, 'ltr') })
           : t('setup.agent.outdatedNoVersion', { name: agentName('gaiacpp') });
     const blocked = cpp && agentOff(cpp) ? blockedLine(cpp, t) : null;
+    // Where this release has no gaiacpp to offer, the default is gaiapy, so that one is recommended.
+    const recommended: FlagshipAgent = agentOff(cpp) ? 'gaiapy' : 'gaiacpp';
     const busy = inSettings && (save.isPending || downloading);
 
     const choose = (id: FlagshipAgent) => {
@@ -198,7 +202,7 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
         if (!p || disabled || agentOff(p)) return;
         // Setup saves nothing here: Continue gets the agent and saves it before setup's own test runs.
         if (!inSettings) {
-            onPending?.(id === listing.current ? null : { id, download: !agentInstalled(p), current: listing.current });
+            onPending?.(id === listing.current ? null : { id, download: !agentInstalled(p), current: listing.current, sizeBytes: p.size_bytes });
             return;
         }
         if (busy || agentNeedsDownload(p, true)) return;
@@ -225,6 +229,7 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
                             pickable={!!p && !off && !getIt && !disabled && !busy}
                             dimmed={!p || off || disabled || busy}
                             hint={off ? blocked?.text : o.id === 'gaiacpp' ? (note ?? undefined) : undefined}
+                            recommended={o.id === recommended}
                             showNotDownloaded={!!p && !agentInstalled(p) && !off}
                             outOfDate={old && !showDownload}
                             action={showDownload ? (

@@ -82,6 +82,8 @@ export function failureText(m: SetupModelProgress, name: string, freeGb: number 
             return t('setup.fail.testAnswer', { name });
         case 'window':
             return t('setup.fail.testWindow', { name });
+        case 'refused':
+            return t('setup.fail.testRefused', { name });
         case 'path_too_long':
             return t('setup.fail.pathTooLong', { name });
         default:

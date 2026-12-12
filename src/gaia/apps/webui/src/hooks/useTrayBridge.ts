@@ -9,19 +9,22 @@ import { log } from '../utils/logger';
 import { getT } from '../i18n/useT';
 import type { TrayCommand } from '../types/agent';
 
-interface TrayBridgeActions {
+interface TrayBridgeOptions {
     openChat: (sessionId: string) => void;
     newChat: () => void;
     refreshStatus: () => void;
+    /** Setup is on screen, so the tray greys out what it can't show yet. */
+    setupRunning: boolean;
 }
 
 /**
  * Keep the desktop tray in step with this window, and run its menu actions.
  * A no-op outside Electron. Sends only when what the tray shows changes.
  */
-export function useTrayBridge(actions: TrayBridgeActions): void {
+export function useTrayBridge(actions: TrayBridgeOptions): void {
     const actionsRef = useRef(actions);
     actionsRef.current = actions;
+    const pushRef = useRef<(() => void) | null>(null);
 
     useEffect(() => {
         const tray = window.gaiaAPI?.tray;
@@ -44,6 +47,7 @@ export function useTrayBridge(actions: TrayBridgeActions): void {
                 livePhase: chat.livePhase,
                 notifications: useNotificationStore.getState().notifications,
                 untitledChat: getT()('docs.untitledChat'),
+                setupRunning: actionsRef.current.setupRunning,
             };
             // Streamed text changes the store every frame; skip when nothing the tray reads moved.
             const prev = lastInput;
@@ -59,6 +63,7 @@ export function useTrayBridge(actions: TrayBridgeActions): void {
             });
         };
 
+        pushRef.current = push;
         push();
         const unsubChat = useChatStore.subscribe(push);
         const unsubNotifications = useNotificationStore.subscribe(push);
@@ -81,9 +86,13 @@ export function useTrayBridge(actions: TrayBridgeActions): void {
             }
         });
         return () => {
+            pushRef.current = null;
             unsubChat();
             unsubNotifications();
             unsubCommands();
         };
     }, []);
+
+    const { setupRunning } = actions;
+    useEffect(() => { pushRef.current?.(); }, [setupRunning]);
 }

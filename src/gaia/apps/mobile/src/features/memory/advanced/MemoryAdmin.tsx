@@ -195,7 +195,7 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
             <Sheet
                 open={danger !== null}
                 onClose={() => setDanger(null)}
-                title={t('mem.settings.sure')}
+                title={t(dangerConfig?.title ?? 'mem.settings.deleteAll')}
                 footer={
                     <Stack gap="sm">
                         <Button
@@ -211,7 +211,6 @@ export function MemoryAdmin({ settings, notify }: { settings: MemorySettings; no
                 }
             >
                 <Stack gap="sm">
-                    <Text role="body" weight="medium">{t(dangerConfig?.title ?? 'mem.settings.deleteAll')}</Text>
                     <Text role="body">{t(dangerConfig?.description ?? 'mem.settings.deleteAllDesc')}</Text>
                 </Stack>
             </Sheet>

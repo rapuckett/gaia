@@ -58,6 +58,14 @@ on:
       - 'cpp/include/gaia/mcp_registry.h'
       - 'cpp/tests/fixtures/thinking_probes.json'
       - 'cpp/tests/chaos/chaos_gaiacpp.py'
+      # test_gen_cpp_doc_tables.py scans the shipped C++ and checks the docs it generates.
+      - 'cpp/src/**'
+      - 'cpp/include/**'
+      - 'cpp/agents/gaiacpp/**'
+      - 'cpp/examples/**'
+      - 'cpp/README.md'
+      - 'docs/cpp/gaiacpp-reference.mdx'
+      - 'docs/cpp/integration.mdx'
       # Hub agent code, skills and component manifests that tests/unit imports or reads.
       - 'hub/agents/*/python/**'
       # The flagship's npm package files and lock, read by the installer and version tests.
@@ -153,6 +161,14 @@ on:
       - 'cpp/include/gaia/mcp_registry.h'
       - 'cpp/tests/fixtures/thinking_probes.json'
       - 'cpp/tests/chaos/chaos_gaiacpp.py'
+      # test_gen_cpp_doc_tables.py scans the shipped C++ and checks the docs it generates.
+      - 'cpp/src/**'
+      - 'cpp/include/**'
+      - 'cpp/agents/gaiacpp/**'
+      - 'cpp/examples/**'
+      - 'cpp/README.md'
+      - 'docs/cpp/gaiacpp-reference.mdx'
+      - 'docs/cpp/integration.mdx'
       # Hub agent code, skills and component manifests that tests/unit imports or reads.
       - 'hub/agents/*/python/**'
       # The flagship's npm package files and lock, read by the installer and version tests.
@@ -368,6 +384,8 @@ jobs:
     env:
       # Fail any session that changes ~/.gaia (tests/unit/real_home_guard.py).
       GAIA_ENFORCE_REAL_HOME_GUARD: "1"
+      # A quarantined test (tests/quarantine.py) still runs but never blocks a PR.
+      GAIA_QUARANTINE_NONBLOCKING: ${{ github.event_name == 'pull_request' && '1' || '' }}
     steps:
       - uses: actions/checkout@v7
         with:

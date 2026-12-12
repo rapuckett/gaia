@@ -10,12 +10,11 @@ export interface AgentOption {
     id: FlagshipAgent;
     label: MessageKey;
     more: MessageKey;
-    tag: MessageKey;
 }
 
 export const AGENT_OPTIONS: AgentOption[] = [
-    { id: 'gaiapy', label: 'setup.agent.gaiapy', more: 'setup.agent.gaiapyMore', tag: 'setup.offer.recommended' },
-    { id: 'gaiacpp', label: 'setup.agent.gaiacpp', more: 'setup.agent.gaiacppMore', tag: 'setup.agent.beta' },
+    { id: 'gaiacpp', label: 'setup.agent.gaiacpp', more: 'setup.agent.gaiacppMore' },
+    { id: 'gaiapy', label: 'setup.agent.gaiapy', more: 'setup.agent.gaiapyMore' },
 ];
 
 export const AGENT_WHY: Record<NonNullable<AgentProgram['unavailable_code']>, MessageKey> = {
@@ -30,6 +29,8 @@ export interface AgentPick {
     download: boolean;
     /** The agent saved now (possibly one this version can't run), which setup carries on with if the pick can't be had. */
     current: string;
+    /** The pick's size, for setup's download total; null when it couldn't be read. */
+    sizeBytes?: number | null;
 }
 
 /** Where setup keeps the pick across a reload. */

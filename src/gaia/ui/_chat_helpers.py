@@ -41,6 +41,7 @@ from gaia.daemon.broker_client import BrokerUnavailableError, LeaseWaitCancelled
 from gaia.llm import lemonade_client as _lemonade_client_mod
 from gaia.llm.hybrid import HybridConfigError, candidate_models, is_hybrid_model
 from gaia.llm.inference_location import InferenceLocation, resolve_inference_location
+from gaia.llm.model_server_info import entry_ctx_size
 from gaia.llm.providers.lemonade import (
     MODEL_SERVER_DOWN,
     LemonadeModelUnavailableError,
@@ -141,6 +142,10 @@ def _register_agent_memory_ops(agent) -> None:
 # endpoint looks up the handler here to resolve a pending confirmation.
 _active_sse_handlers: dict = {}  # session_id -> SSEOutputHandler
 
+# The handler whose turn runs on this thread, so a daemon check made from
+# inside a starting turn does not count that turn against itself (#6002).
+_turn_tls = threading.local()
+
 
 def active_turn_written_files(session_id: str) -> list[str]:
     """Absolute paths written so far in *session_id*'s running turn."""
@@ -158,15 +163,23 @@ def active_turns_in_flight() -> Optional[str]:
     """Why restarting the daemon now would cut off an Agent UI turn, or None.
 
     The daemon cannot see turns this backend runs in-process or relays straight
-    to an agent. A chat still starting its turn, such as the one asking the
-    daemon whether it may restart, has neither and does not count.
+    to an agent, so they count here: a turn executing its query, a relayed run
+    parked on a tool or approval, a turn still starting (counted for every
+    caller but its own), and a stopped turn whose agent thread is still
+    running. None of these expire with the recent-traffic window.
     """
-    running = sum(
-        1
-        for handler in list(_active_sse_handlers.values())
-        if getattr(handler, "in_process_turn_active", False)
-        or getattr(handler, "active_relay_run_id", None) is not None
-    )
+    mine = getattr(_turn_tls, "handler", None)
+    running = 0
+    for handler in list(_active_sse_handlers.values()):
+        if getattr(handler, "in_process_turn_active", False) or (
+            getattr(handler, "active_relay_run_id", None) is not None
+        ):
+            running += 1
+        elif handler is not mine and getattr(handler, "turn_starting", False):
+            running += 1
+    for session_id in list(_stopping_sessions):
+        if stuck_producer(session_id) is not None:
+            running += 1
     if not running:
         return None
     return f"{running} Agent UI chat(s) are still answering"
@@ -784,6 +797,35 @@ def _title_model_for(session_model: str) -> Optional[str]:
     return title_model
 
 
+def _auto_reviewer(
+    db: ChatDatabase, session_id: str, latest_msg: str, model_id: Optional[str]
+):
+    """What decides this turn's gated calls while the chat is in Auto.
+
+    It checks with the model that would title the chat: the chat's own, never a
+    cloud model standing in for a local one.
+    """
+    from gaia.ui import session_environment
+    from gaia.ui.auto_mode import AutoReviewer, model_asker, user_messages_of
+
+    folders = session_environment.load(db, session_id)["folders"] or [
+        str(default_working_dir())
+    ]
+    check_model = _title_model_for(model_id) if model_id else None
+    return AutoReviewer(
+        folders=folders,
+        user_messages=user_messages_of(
+            db.get_messages(session_id, limit=-1), latest_msg
+        ),
+        ask_model=model_asker(check_model) if check_model else None,
+        no_model_reason=(
+            "Auto mode has no model it may use for this chat's checks: its model "
+            "is a safety classifier, and a local chat is never sent to a cloud "
+            "model to check it."
+        ),
+    )
+
+
 def _echoes_title_instruction(title: str) -> bool:
     """True when *title* is the title prompt's own instruction, not a title."""
     words = _WORD_RE.findall(title.lower())
@@ -1017,20 +1059,12 @@ async def _generate_session_title(
     wait, and :class:`_NoTopicYet` when the user
     has asked for nothing yet. The request itself times out at 30 s.
     """
-    from contextlib import nullcontext
-
-    from gaia.daemon.broker_client import lease_wait_limit, model_lease
     from gaia.llm.lemonade_client import (
         OWN_KEY_REFUSED,
-        SIDE_SLOT,
         LemonadeAuthError,
-        LemonadeClient,
         LemonadeClientError,
-        _model_ids_match,
-        no_thinking_kwargs,
-        reasoning_headroom,
     )
-    from gaia.llm.retry import RetryPolicy
+    from gaia.ui.side_call import ask_resident_model
 
     def _fenced(text: str) -> str:
         # A pasted closing tag must not end the fence early.
@@ -1059,47 +1093,20 @@ async def _generate_session_title(
     )
 
     def _ask() -> Optional[dict]:
-        client = LemonadeClient(
-            base_url=base_url, verbose=False, model_lease_priority="background"
+        # A failed title just keeps the current one: one attempt, never loads.
+        return ask_resident_model(
+            model_id,
+            prompt,
+            base_url=base_url,
+            local=not _ui_cloud_provider(model_id),
+            max_tokens=24,
+            cloud_max_tokens=_CLOUD_TITLE_MAX_TOKENS,
+            # Low temperature: titles should be deterministic-ish.
+            temperature=0.3,
+            # Give up rather than hold a default-pool thread behind a long queue.
+            timeout=30,
+            priority="background",
         )
-        # A failed title just keeps the current one: never retry it.
-        client.retry_policy = RetryPolicy(max_attempts=1)
-        # A thinking model would spend all 24 tokens reasoning and title nothing.
-        kwargs = dict(no_thinking_kwargs(model_id))
-        local = not _ui_cloud_provider(model_id)
-        if local and not kwargs and model_id.upper().endswith("GGUF"):
-            # Gemma 4 registers no switch, yet reasons on a short question ("hi");
-            # llama.cpp ignores the field in a template that has no such switch.
-            kwargs = {"chat_template_kwargs": {"enable_thinking": False}}
-        if not local:
-            max_tokens = _CLOUD_TITLE_MAX_TOKENS
-        else:
-            # A model that reasons even at its least needs room for the title after it.
-            max_tokens = 24 + reasoning_headroom(model_id)
-        # One lease over the residency check and the call, so the model can't
-        # be swapped out between them; the call's own lease folds into it.
-        lease = model_lease(model_id, priority="background") if local else nullcontext()
-        # Give up rather than hold a default-pool thread behind a long queue.
-        with lease_wait_limit(30), lease:
-            if local:
-                loaded = client.health_check().get("all_models_loaded", [])
-                if not any(
-                    _model_ids_match(m.get("model_name"), model_id) for m in loaded
-                ):
-                    return None
-                if client.slot_count(model_id) > SIDE_SLOT:
-                    kwargs["id_slot"] = SIDE_SLOT
-            return client.chat_completions(
-                model_id,
-                [{"role": "user", "content": prompt}],
-                max_tokens=max_tokens,
-                # Low temperature: titles should be deterministic-ish
-                # for the same conversation.
-                temperature=0.3,
-                timeout=30,
-                auto_download=False,
-                **kwargs,
-            )
 
     try:
         try:
@@ -3686,7 +3693,10 @@ def _dispatch_sidecar_query(
         relayed_turns is not None
         and bool(session_id)
         and session_id_supported(profile, handle.api_version)
-        and complete_turns_supported(profile, handle.api_version)
+        and (
+            complete_turns_supported(profile, handle.api_version)
+            or proxy.capabilities().get("turns_complete") is True
+        )
         and compaction_enabled()
     )
     context: list = []
@@ -4807,7 +4817,7 @@ def _preflight_load(
         active_ctx = 0
         for m in chat_models:
             if _model_ids_match(m.get("model_name"), model_id):
-                active_ctx = m.get("recipe_options", {}).get("ctx_size") or 0
+                active_ctx = entry_ctx_size(m) or 0
                 break
         # Reload conditions:
         #   - no chat model active
@@ -4816,8 +4826,12 @@ def _preflight_load(
         # The previous guard ``active_ctx and active_ctx < required``
         # let a 0-ctx state pass through, which is exactly the broken-model
         # state where reload is most needed.
-        ctx_too_small = active_is_expected and (
-            active_ctx == 0 or active_ctx < required_ctx
+        # A server the user runs keeps the window its owner loaded the model at.
+        users_server = is_users_server(base_url)
+        ctx_too_small = (
+            active_is_expected
+            and not users_server
+            and (active_ctx == 0 or active_ctx < required_ctx)
         )
         needs_load = not chat_models or not active_is_expected or ctx_too_small
         if not needs_load:
@@ -4880,8 +4894,7 @@ def _preflight_load(
                     _forget_models_not_loaded(resident_chat_models)
                     if any(
                         _model_ids_match(m.get("model_name"), model_id)
-                        and (m.get("recipe_options", {}).get("ctx_size") or 0)
-                        >= required_ctx
+                        and (users_server or (entry_ctx_size(m) or 0) >= required_ctx)
                         for m in resident_chat_models
                     ):
                         logger.debug(
@@ -4894,7 +4907,7 @@ def _preflight_load(
                 load_started = _time.monotonic()
                 replaced = []
                 # A server the user runs keeps its models: GAIA only loads there.
-                may_unload = not is_users_server(base_url)
+                may_unload = not users_server
                 if may_unload:
                     # The same model at too small a window is reloaded, not
                     # loaded twice: a copy this UI loaded, or one Lemonade
@@ -4904,7 +4917,7 @@ def _preflight_load(
                     for m in resident_chat_models:
                         if not _model_ids_match(m.get("model_name"), model_id):
                             continue
-                        window = (m.get("recipe_options") or {}).get("ctx_size") or 0
+                        window = entry_ctx_size(m) or 0
                         # No window reported is the broken state #1030 needs
                         # a reload for, whoever loaded it.
                         nobody_chose = window == 0 or window in _auto_load_windows()
@@ -5434,6 +5447,8 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
             # #2109: force a blocked email-relay socket read to error out —
             # the orphan-cleanup mirror of the explicit /api/chat/cancel path.
             sse_handler.close_active_relay_response()
+        if sse_handler is not None:
+            sse_handler.turn_starting = False
         _active_sse_handlers.pop(session_id, None)
         if sse_handler is not None:
             session_permissions.for_session(session_id).detach(sse_handler)
@@ -5469,6 +5484,7 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
         run.handler = sse_handler
         sse_handler.turn_slot = getattr(run, "slot", None)
         # Register so /api/chat/confirm-tool can find this handler.
+        sse_handler.turn_starting = True
         _active_sse_handlers[session_id] = sse_handler
 
         # ── Immediate browser feedback ────────────────────────────────────
@@ -5575,6 +5591,9 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
         model_id, device_ctx = resolve_session_model(
             session, agent_type, custom_model, registry
         )
+        sse_handler.auto_reviewer = await asyncio.to_thread(
+            _auto_reviewer, db, session_id, request.message, model_id
+        )
         # Stop before a cloud turn once this month's spending reached the limit.
         refusal = spending.limit_refusal(db, model_id)
         if refusal:
@@ -5601,6 +5620,7 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
         inbox_holder: dict = {}
 
         def _run_agent():
+            _turn_tls.handler = sse_handler
             recording = TurnRecording(session_id)
             turn_box["recording"] = recording
             try:
@@ -5884,6 +5904,22 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
                 # and the next turn's pre-flight reloads an evicted model.
                 t_query = _time.monotonic()
                 result_holder["agent"] = agent
+                # An update is installed but the daemon waits for other work
+                # to finish; say so on this chat too, as the relay path does.
+                # Re-check first: another process may have restarted the
+                # daemon since this backend last remembered the deferral.
+                from gaia.daemon.client import (
+                    deferred_notice_still_current,
+                    deferred_restart_notice,
+                )
+
+                _notice = deferred_restart_notice()
+                if _notice and not deferred_notice_still_current():
+                    _notice = None
+                if _notice:
+                    sse_handler._emit(
+                        {"type": "status", "status": "info", "message": _notice}
+                    )
                 sse_handler.in_process_turn_active = True
                 try:
                     result = agent.process_query(query)
@@ -5921,6 +5957,7 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
                 else:
                     result_holder["error"] = _agent_ui_wording(str(e))
             finally:
+                _turn_tls.handler = None
                 if "inbox" in inbox_holder:
                     untaken = followups.close_inbox(
                         session_id, inbox_holder["agent"], inbox_holder["inbox"]

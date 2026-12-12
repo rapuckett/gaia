@@ -34,7 +34,7 @@ describeNative('Permissions pane', () => {
             </QueryClientProvider>
         );
         await render(<Permissions />, { wrapper: wrap });
-        await screen.findByText(/^Off\. New chats ask/);
+        await screen.findByText(/^New chats ask/);
 
         fireEvent.press(screen.getByTestId('permissions-default-switch'));
         fireEvent.press(await screen.findByText('Turn on full access for new chats'));

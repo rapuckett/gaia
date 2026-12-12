@@ -114,6 +114,44 @@ def _process_started(pid: int) -> Optional[float]:
         return None
 
 
+def restore_cloud_keys() -> None:
+    """Hand GAIA's freshly started Lemonade every cloud key GAIA keeps.
+
+    A provider that can't be restored is logged by name; the client's own
+    request then fails on that provider with its own error.
+    """
+    import requests
+
+    from gaia.llm.cloud_keys import (
+        CloudKeyError,
+        known_providers,
+        reconnect_provider,
+    )
+    from gaia.llm.gateway import GatewayError
+    from gaia.llm.lemonade_client import LemonadeClientError
+    from gaia.llm.local_only import cloud_blocked
+
+    if cloud_blocked():
+        return
+    for provider in known_providers():
+        try:
+            usable = reconnect_provider(provider)
+        except (
+            CloudKeyError,
+            GatewayError,
+            LemonadeClientError,
+            requests.RequestException,
+        ) as e:
+            logger.warning(
+                "daemon: could not give the restarted Lemonade the kept %s key: %s",
+                provider,
+                e,
+            )
+            continue
+        if usable:
+            logger.info("daemon: restored %s on the restarted Lemonade", provider)
+
+
 class EmbeddedLemonadeOwner:
     """Starts GAIA's embedded Lemonade on demand and stops it with the daemon.
 
@@ -134,8 +172,10 @@ class EmbeddedLemonadeOwner:
         factory: Callable = _embedded_factory,
         owner_pid: Optional[int] = None,
         owner_alive: Optional[Callable[[int, Optional[float]], bool]] = None,
+        restore_keys: Callable[[], None] = lambda: None,
     ):
         self._factory = factory
+        self._restore_keys = restore_keys
         self._lock = threading.Lock()
         self._owner_pid = owner_pid if owner_pid is not None else os.getpid()
         self._owner_started = _process_started(self._owner_pid)
@@ -168,6 +208,20 @@ class EmbeddedLemonadeOwner:
         return owner not in (None, self._owner_pid) and not self._orphaned(current)
 
     def ensure(self) -> EnsuredLemonade:
+        """Return the running embedded server, starting it if it is stopped.
+
+        A server this call started gets the cloud keys GAIA keeps before it is
+        returned: Lemonade holds them in memory only, so without this every
+        cloud model is missing after the idle stop. See :meth:`_ensure_running`
+        for what is raised.
+        """
+        ensured = self._ensure_running()
+        if ensured.started:
+            # Outside the lock: the replay finds the server through this daemon.
+            self._restore_keys()
+        return ensured
+
+    def _ensure_running(self) -> EnsuredLemonade:
         """Return the running embedded server, starting it if it is stopped.
 
         A healthy server nobody owns, or whose owner has exited, is claimed, so

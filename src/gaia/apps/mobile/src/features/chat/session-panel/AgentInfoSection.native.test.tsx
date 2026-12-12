@@ -45,11 +45,10 @@ describeNative('the agent info section', () => {
     it.each([
         ['with tools', [TOOL], /read_file/],
         ['with no tools', [], new RegExp(t('tools.empty'))],
-    ])('says gaiacpp runs it, tagged Beta, %s', async (_label, tools, shown) => {
+    ])('says gaiacpp runs it, %s', async (_label, tools, shown) => {
         await mount(caps('gaiacpp', tools));
         expect(await screen.findByText(shown)).toBeTruthy();
         expect(screen.getByText(/Runs on Fast and light \(.?gaiacpp/)).toBeTruthy();
-        expect(screen.getByText(t.bare('setup.agent.beta'))).toBeTruthy();
     });
 
     it('says nothing of the program for gaiapy', async () => {
