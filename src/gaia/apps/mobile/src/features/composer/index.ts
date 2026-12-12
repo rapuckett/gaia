@@ -12,5 +12,5 @@ export { PermissionChip } from './PermissionChip';
 export { PrivateChip } from './PrivateChip';
 export { InternetChip } from './InternetChip';
 export { ResearchChip, useResearch } from './ResearchChip';
-export { Composer, type ComposerProps } from './Composer';
+export { Composer, type ComposerControl, type ComposerProps } from './Composer';
 export { useComposerQueue, useFollowUpEvents, type ComposerQueue } from './composerQueue';
