@@ -670,14 +670,28 @@ html[dir='rtl'] .sb-row-menu-id {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 4px;
     padding: 8px;
     border-top: 1px solid var(--border-light);
+    container-type: inline-size;
+}
+
+/* 234px content = 250px sidebar less padding; the name starts to cut at ~246px. */
+@container (max-inline-size: 234px) {
+    .sb-bottom .sb-location-wrap {
+        flex-basis: 100%;
+    }
+
+    .sb-bottom .sb-bottom-actions {
+        margin-inline-start: auto;
+    }
 }
 
 /* Collapsed hides the chat list, so nothing else pushes the footer down. */
 .sb.is-collapsed .sb-bottom {
     flex-direction: column;
+    flex-wrap: nowrap;
     margin-top: auto;
 }
 
