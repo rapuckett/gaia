@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { ContextChoice, ContextFit } from '@/api/client.types';
@@ -55,6 +55,9 @@ const pickSize = async (size: number) => {
     await fireEvent.press(await screen.findByTestId(`ctx-size-select-option-${size}`));
 };
 
+// The success tone tints the notice green; info does not.
+const isSuccess = () => /rgba\((41, 109, 50|92, 201, 110),/.test(String(StyleSheet.flatten(screen.getByTestId('ctx-size-notice').props.style).backgroundColor));
+
 describeNative('chat context size picker', () => {
     it('shows the current size selected and how much history the chat holds', async () => {
         await open(fit(true));
@@ -90,5 +93,23 @@ describeNative('chat context size picker', () => {
         await fireEvent.press(screen.getByTestId('ctx-size-switch-anyway'));
         await waitFor(() => expect(client.contextSets).toEqual([{ model: MODEL, ctxSize: 32768 }]));
         expect(client.compactions).toEqual([]);
+    });
+
+    it('a saved size shows as success', async () => {
+        const client = await open(fit(true), { ...CHOICE, chosen: 32768, loaded_ctx: 32768 });
+        await pickSize(65536);
+        await waitFor(() => expect(client.contextSets.length).toBe(1));
+        await screen.findByTestId('ctx-size-notice');
+        // The fake reports the size loaded already, so the outcome is a saved line, not a reload.
+        expect(isSuccess()).toBe(true);
+    });
+
+    it('a reload under way shows as info', async () => {
+        const client = await open(fit(true), { ...CHOICE, chosen: 32768, loaded_ctx: 32768 });
+        const saved = client.setContextChoice.bind(client);
+        client.setContextChoice = async (model, ctxSize) => ({ ...(await saved(model, ctxSize)), reload: { started: true, reason: null } });
+        await pickSize(65536);
+        await screen.findByTestId('ctx-size-notice');
+        expect(isSuccess()).toBe(false);
     });
 });
