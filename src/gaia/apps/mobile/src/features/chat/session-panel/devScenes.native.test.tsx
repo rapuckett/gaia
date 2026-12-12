@@ -1,11 +1,13 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { render, screen } from '@testing-library/react-native';
+import { act, render, screen } from '@testing-library/react-native';
+import { NavigationContext } from 'expo-router/build/react-navigation/native/index';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { UIProvider } from '@/ui';
+import { sheetStore } from '@/ui/overlays/sheetStore';
 
 import { SessionPanelGallery, type SessionPanelGalleryState } from './SessionPanelGallery';
 
@@ -46,6 +48,7 @@ const mount = (state: SessionPanelGalleryState) =>
         await mount('ctxSizePicker');
         await screen.findByTestId('ctx-size-select');
         expect(screen.queryByTestId('ctx-size-warning')).toBeNull();
+        expect(screen.queryByText(/Session not found/)).toBeNull();
     });
 
     it('ctxSizeWarn offers Summarize; ctxSizeWarnNoSummaries offers turn on and switch anyway', async () => {
@@ -60,5 +63,27 @@ const mount = (state: SessionPanelGalleryState) =>
     it('ctxSizeReloading shows the reload line', async () => {
         await mount('ctxSizeReloading');
         expect(await screen.findByTestId('ctx-size-notice')).toBeTruthy();
+    });
+});
+
+(Platform.OS === 'web' ? describe.skip : describe)('/dev/messages panel and navigation', () => {
+    it('the panel closes when its screen loses focus, and stays open until then', async () => {
+        const listeners = new Set<() => void>();
+        const navigation = { addListener: (type: string, fn: () => void) => (type === 'blur' && listeners.add(fn), () => listeners.delete(fn)) };
+        await render(
+            <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                <UIProvider>
+                    <NavigationContext.Provider value={navigation as never}>
+                        <SessionPanelGallery state="ctxSizePicker" />
+                    </NavigationContext.Provider>
+                </UIProvider>
+            </SafeAreaProvider>,
+        );
+        await screen.findByTestId('ctx-size-select');
+        await act(async () => undefined);
+        const openSheets = () => Object.values(sheetStore.getState().entries).filter((e) => e.open).length;
+        expect(openSheets()).toBe(1);
+        await act(async () => listeners.forEach((fn) => fn()));
+        expect(openSheets()).toBe(0);
     });
 });

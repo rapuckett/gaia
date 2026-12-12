@@ -402,6 +402,7 @@ const SP34_STATUS = { lemonade_running: true, lemonade_version: '10.8.1', versio
 
 export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState }) {
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    const [panelOpen, setPanelOpen] = useState(true);
     const client = useMemo(() => {
         const ctx = CONTEXT_STATES.includes(state);
         const env = ENV_STATES.includes(state);
@@ -436,11 +437,11 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
             status: sp34 ? SP34_STATUS : undefined,
             outputs: state === 'outItems' ? { dev: { session_id: 'dev', items: OUTPUTS } } : undefined,
             fileStatus: answerState ? { '/Users/avery/Documents/packing-list.md': { path: '/Users/avery/Documents/packing-list.md', exists: true, mtime: 200 }, '/Users/avery/Documents/old-plan.md': { path: '/Users/avery/Documents/old-plan.md', exists: false } } : undefined,
-            sessions: seeded ? [sp34 ? SP34_SESSION : SESSION] : undefined,
+            sessions: seeded || ctx ? [sp34 ? SP34_SESSION : SESSION] : undefined,
             sessionChanges: chg && state !== 'chgError' ? { dev: { ...CHANGES, pending: state === 'chgPending' } } : undefined,
             sessionGit: state === 'chgGitPr' ? { dev: GIT_PR } : state === 'chgGitUnchecked' ? { dev: GIT_UNCHECKED } : state === 'chgGit' || state === 'chgConfirm' || state === 'envFolders' ? { dev: GIT } : undefined,
             undoConflict: state === 'chgConflict' ? new GaiaApiError(409, UNDO_CONFLICT, undefined, undefined, { status: 'conflict' }) : undefined,
-            environments: seeded ? { dev: environment } : undefined,
+            environments: seeded || ctx ? { dev: environment } : undefined,
             fileFolders: env ? (state === 'envPickRefused' ? { ...BROWSE_FOLDERS, '': BROWSE_FOLDERS['/Users/avery']! } : BROWSE_FOLDERS) : undefined,
             permissions: state === 'envOffline' || state === 'envFullWaiting' ? { dev: 'full_access' } : undefined,
             providerModels: state === 'ansLocal' ? { local: { provider: 'local', models: [LOCAL_LIST_ENTRY] } } : undefined,
@@ -560,8 +561,8 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
             </QueryClientProvider>
             <SessionPanel
                 sessionId="dev"
-                open={state !== 'chgReview'}
-                onClose={() => undefined}
+                open={panelOpen && state !== 'chgReview'}
+                onClose={() => setPanelOpen(false)}
                 wrap={(body) => (
                     <QueryClientProvider client={queryClient}>
                         <GaiaClientProvider client={client}>{body}</GaiaClientProvider>
