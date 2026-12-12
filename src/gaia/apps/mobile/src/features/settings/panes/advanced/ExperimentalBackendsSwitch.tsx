@@ -15,7 +15,7 @@ import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 export const SeedExperimental = createContext<'confirm' | 'refused' | null>(null);
 
 /** Offers Lemonade backends GAIA hasn't tested. Turning it on asks first; turning it off doesn't, since a choice already made keeps working. */
-export function ExperimentalBackendsSwitch({ enabled, disabled = false }: { enabled: boolean; disabled?: boolean }) {
+export function ExperimentalBackendsSwitch({ enabled, disabled = false, onChanged }: { enabled: boolean; disabled?: boolean; onChanged?: () => void }) {
     const t = useT();
     const save = useSetExperimentalBackends();
     const refused = useDeviceRefused('PUT', ENDPOINTS.modelServerExperimental);
@@ -33,7 +33,7 @@ export function ExperimentalBackendsSwitch({ enabled, disabled = false }: { enab
 
     const change = (on: boolean) => {
         setAsking(false);
-        save.mutate(on);
+        save.mutate(on, { onSuccess: onChanged });
     };
 
     return (

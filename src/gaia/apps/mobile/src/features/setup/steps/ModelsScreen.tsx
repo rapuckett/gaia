@@ -12,6 +12,7 @@ import type { SetupModelProgress } from '@webui/types';
 
 import { GaiaApiError } from '@/api/errors';
 import { useGpuMemory, useSaveModelChoices, useSetupPlan } from '@/data';
+import { ExperimentalBackendsSwitch } from '@/features/settings/panes/advanced/ExperimentalBackendsSwitch';
 import { AgentChoice } from '@/features/settings/panes/model/AgentChoice';
 import { describeHttpFailure, technicalDetail, useLocaleCode, useT } from '@/i18n/useT';
 import { Button, Notice, Pressable, Row, Spinner, Stack, Text } from '@/ui';
@@ -167,6 +168,9 @@ export function ModelsScreen({ ctx, close, toAgent = false }: { ctx: SetupStepCo
             <Text tone="secondary">{t('setup.job.lede')}</Text>
 
             <BackendChoice view={view} disabled={locked} onPick={(which) => setSelection(chooseBackend(plan, selection, which))} />
+            {plan.lemonade.reachable ? (
+                <ExperimentalBackendsSwitch enabled={!!plan.experimental_backends} disabled={locked} onChanged={() => void planQuery.refetch()} />
+            ) : null}
             {showGpu ? (
                 <Stack gap="xs">
                     <Text role="caption" tone="secondary">
