@@ -17,7 +17,7 @@ import { ChatHeader } from '../header/ChatHeader';
 import { DocsBar } from '../header/DocsBar';
 
 /**
- * Developer scenes (`/dev/messages?state=`) for what a turn changed (PRM-13 to 16, CV-60; `turn-changes-untracked` is PRM-18, the untracked-work warning), the export-chat error (CV-05) and the documents bar limit notices (CV-63); `docs-waiting` is DOC-41 (a document waiting on the model server).
+ * Developer scenes (`/dev/messages?state=`) for what a turn changed (PRM-13 to 16, CV-60; `turn-changes-untracked` is PRM-18, the untracked-work warning as a chip, opened with `#tap=turn-changes-untracked-chip`; `turn-changes-no-undo` is the Fast and light no-undo chip, `#tap=turn-changes-native-no-undo-chip`), the export-chat error (CV-05) and the documents bar limit notices (CV-63); `docs-waiting` is DOC-41 (a document waiting on the model server).
  * CMP-27: `#tap=docs-manage` on `docs-past-cap` opens the document library for the chat.
  * Taps: `turn-changes` and `turn-changes-undone` open the review with `#tap=turn-changes-review`; `turn-changes` shows the undo confirm after `#tap=turn-changes-undo`;
  * `turn-undo-conflict` shows the conflict (Undo anyway, Keep) after the same two taps; `turn-undo-hang` shows "Undoing…" after `#tap=turn-changes-undo` then `#tap=turn-changes-confirm`; the export errors show after `#tap=export-chat`.
@@ -26,6 +26,7 @@ export const TURN_SCENES = [
     'turn-changes',
     'turn-changes-undone',
     'turn-changes-untracked',
+    'turn-changes-no-undo',
     'turn-changes-error',
     'turn-review',
     'turn-review-loading',
@@ -111,6 +112,7 @@ function clientFor(state: TurnScene) {
         const { session, documents } = libraryOf(state === 'docs-past-cap' ? 101 : 3, state === 'docs-past-cap' ? 5 : 4000);
         return createFakeClient({ sessions: [session], documents });
     }
+    if (state === 'turn-changes-no-undo') return createFakeClient({ sessions: [SESSION()], turnChanges: { s1: [] } });
     const fake = createFakeClient({ sessions: [SESSION()], turnChanges: { s1: [TURN(state === 'turn-changes-undone', state === 'turn-changes-untracked' ? UNTRACKED : [])] }, turnDiffs: { t1: DIFFS } });
     if (state === 'turn-changes-error') return { ...fake, listTurnChanges: () => Promise.reject(new GaiaApiError(500, 'database is locked')) };
     if (state === 'turn-review-loading') return { ...fake, getTurnDiff: never };
@@ -132,6 +134,7 @@ function Body({ state }: { state: TurnScene }) {
     }
     if (state === 'export-error-http' || state === 'export-error-unreachable') return <ChatHeader sessionId="s1" />;
     if (state === 'turn-review' || state === 'turn-review-loading' || state === 'turn-review-error') return <ChangesReview sessionId="s1" turn={TURN(false)} onClose={() => undefined} />;
+    if (state === 'turn-changes-no-undo') return <TurnChangesRow sessionId="s1" messageId={7} ranChangingTool agentProgram="gaiacpp" />;
     return <TurnChangesRow sessionId="s1" messageId={7} />;
 }
 
