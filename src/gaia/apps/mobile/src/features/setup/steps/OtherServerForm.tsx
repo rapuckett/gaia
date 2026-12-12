@@ -1,19 +1,41 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, useContext, useRef, useState, type ComponentRef } from 'react';
-import type { TextInput } from 'react-native';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { View, type TextInput } from 'react-native';
 
 import { ENDPOINTS } from '@/api/constants';
+import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useSwitchToYourServer } from '@/data';
 import { SwitchError } from '@/features/settings/panes/advanced/errors';
 import { OwnServerConfirm } from '@/features/settings/panes/advanced/OwnServerConfirm';
 import { useT } from '@/i18n/useT';
+import { useAnnounce } from '@/platform/useAnnounce';
 import { Button, Disclosure, Stack, Text, TextField } from '@/ui';
+
+import { SetupScrollContext, scrollNodeToTop } from '../setupScroll';
 
 /** Dev gallery only: the form opens with this typed, its confirm sheet up when `confirming`. */
 export const SeedOtherServer = createContext<{ url?: string; key?: string; confirming?: boolean } | null>(null);
+
+/** A failed connect, scrolled into view and spoken, since the confirm sheet closing leaves the form's bottom off screen. */
+function ConnectError({ error }: { error: unknown }) {
+    const t = useT();
+    const scroll = useContext(SetupScrollContext);
+    const ref = useRef<ComponentRef<typeof View>>(null);
+    useEffect(() => {
+        const id = requestAnimationFrame(() => scrollNodeToTop(scroll, ref.current));
+        return () => cancelAnimationFrame(id);
+    }, [error, scroll]);
+    const status = error instanceof GaiaApiError ? error.status : 0;
+    useAnnounce(status === 429 ? t('mobileApp.approveOnPc.tooSoon') : status === 403 ? t('mobileApp.settings.pcOnly') : `${t('settings.server.notSwitched')}. ${status === 422 ? t('mobileApp.settings.serverProbeFailed') : t('mobileApp.settings.modelActionFailed')}`);
+    return (
+        <View ref={ref} accessibilityLiveRegion="polite">
+            <SwitchError error={error} />
+        </View>
+    );
+}
 
 /**
  * webui's `OtherServerForm`: a Lemonade on another PC, or on a port setup doesn't look at, typed in. Connect asks on
@@ -90,7 +112,7 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
                             onPress={() => setConfirming(true)}
                             testID="other-server-connect"
                         />
-                        {error ? <SwitchError error={error} /> : null}
+                        {error ? <ConnectError error={error} /> : null}
                     </>
                 )}
             </Stack>
