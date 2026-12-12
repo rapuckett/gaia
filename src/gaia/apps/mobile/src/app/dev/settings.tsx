@@ -3,13 +3,13 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams } from 'expo-router';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import type { ScrollView } from 'react-native';
 
 import { GaiaClientProvider } from '@/data';
 import { devGalleryEnabled } from '@/features/dev/devGallery';
-import { seedDevicePrompt } from '@/features/devices/devicePrompts';
+import { seedDevicePrompt, useDevicePromptStore } from '@/features/devices/devicePrompts';
 import { KeyedScene } from '@/features/dev/KeyedScene';
 import { LanguageSwitchHost, SeedLanguageSwitch } from '@/features/language/LanguageSwitchCover';
 import { SeedSkillsAdd } from '@/features/skills';
@@ -39,9 +39,10 @@ function Thrower(): never {
 function SettingsView({ found }: { found: SettingsScene }) {
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     const [client] = useState(() => settingsSceneClient(found));
-    useState(() => {
+    const prompted = useDevicePromptStore((s) => !found.prompt || Object.values(s.states).includes(found.prompt.state));
+    useEffect(() => {
         if (found.prompt) seedDevicePrompt(found.prompt.kind, found.prompt.action, found.prompt.state, found.prompt.note);
-    });
+    }, [found]);
     // Palette only, so a scene that saved a custom one doesn't leak into the next; the color scheme stays as it was.
     const wanted = useMemo(() => found.appearance ?? { palette: 'default' as const, custom: DEFAULT_CUSTOM }, [found]);
     const seeded = useAppearance(
@@ -52,7 +53,7 @@ function SettingsView({ found }: { found: SettingsScene }) {
     }, [wanted]);
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
     const Pane = SETTINGS_SECTIONS[found.section].pane;
-    if (!seeded) return null;
+    if (!seeded || !prompted) return null;
     return (
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>

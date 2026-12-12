@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 import { act, render, screen } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { Platform, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { translator } from '@/i18n/useT';
+import { useConnectionStore } from '@/state/connection';
 
 import { PAIRING_SCENES, PairingSceneView } from './devScenes';
 import { setPairingService } from './registry';
@@ -67,5 +68,22 @@ describeNative('pairing dev scenes', () => {
         );
         await until(`showing "${EXPECTED[name]}"`, () => screen.queryAllByText(EXPECTED[name]!, hidden).length > 0);
         expect(screen.getAllByText(EXPECTED[name]!, hidden).length).toBeGreaterThan(0);
+    });
+
+    it.each(['browsing-home', 'pair-again-forgotten'])('seeds %s without updating the app while it renders', async (name) => {
+        const errors = jest.spyOn(console, 'error');
+        // Stands in for RootLayout and the gate: already mounted, reading the store the scene writes.
+        const Watcher = () => <Text>{useConnectionStore((s) => `${s.browsing}-${s.forgottenPc?.id ?? ''}`)}</Text>;
+        const app = (scene: boolean) => (
+            <SafeAreaProvider initialMetrics={METRICS}>
+                <Watcher />
+                {scene ? <PairingSceneView scene={PAIRING_SCENES[name]} /> : null}
+            </SafeAreaProvider>
+        );
+        await render(app(false));
+        await screen.rerender(app(true));
+        await until(`showing "${EXPECTED[name]}"`, () => screen.queryAllByText(EXPECTED[name]!, hidden).length > 0);
+        expect(errors.mock.calls.filter(([message]) => String(message).includes('Cannot update a component'))).toEqual([]);
+        errors.mockRestore();
     });
 });

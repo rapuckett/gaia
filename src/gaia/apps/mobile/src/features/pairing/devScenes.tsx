@@ -169,12 +169,14 @@ const EXPIRED_CODE = JSON.stringify({
 function BrowsingSceneView({ screen }: { screen: 'home' | 'needs-pc' }) {
     const t = useT();
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
-    const [wasBrowsing] = useState(() => {
+    // Mounts once seeded: a store write while rendering would update RootLayout and the gate mid-render.
+    const seeded = useConnectionStore((s) => s.browsing);
+    useEffect(() => {
         const was = useConnectionStore.getState().browsing;
         useConnectionStore.setState({ browsing: true });
-        return was;
-    });
-    useEffect(() => () => useConnectionStore.setState({ browsing: wasBrowsing }), [wasBrowsing]);
+        return () => useConnectionStore.setState({ browsing: was });
+    }, []);
+    if (!seeded) return null;
     return (
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={null}>
@@ -203,12 +205,14 @@ function PasteCodeSceneView({ scene }: { scene: PairingScene }) {
 
 /** How to pair after "Pair again" found the PC no longer knows this phone, with another PC still paired here. */
 function ForgottenSceneView({ scene }: { scene: PairingScene }) {
-    useState(() => {
+    const seeded = useConnectionStore((s) => s.forgottenPc?.id === 'scene-pc');
+    useEffect(() => {
         const other: PairedPc = { id: 'scene-pc-2', name: 'Living room PC', connection: { baseUrl: TAILNET.origin, pcId: 'scene-pc-2', pinned: true } };
         setPairingService(createFakePairingService({ paired: [other] }));
         useConnectionStore.setState({ connection: null, removedFrom: null, forgottenPc: { id: 'scene-pc', name: scene.name } });
-        return null;
-    });
+        return () => useConnectionStore.setState({ forgottenPc: null });
+    }, [scene.name]);
+    if (!seeded) return null;
     return (
         <UIProvider>
             <PairingFlow />
