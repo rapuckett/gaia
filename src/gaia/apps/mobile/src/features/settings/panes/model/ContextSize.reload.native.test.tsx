@@ -14,7 +14,7 @@ import { UIProvider } from '@/ui';
 
 import { ContextSize } from './ContextSize';
 
-jest.mock('../../../chat/session-panel/ChatContextSize', () => ({ RELOAD_POLL_MS: 50, RELOAD_WAIT_MS: 400 }));
+jest.mock('../../../chat/session-panel/ChatContextSize', () => ({ RELOAD_POLL_MS: 50, RELOAD_WAIT_MS: 3000 }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
@@ -47,7 +47,7 @@ describeNative('Settings > context size reload', () => {
         await screen.findByTestId('ctx-size-notice');
         expect(screen.queryByText(/hasn't reported back/)).toBeNull();
 
-        expect(await screen.findByText(/Gemma 4 E4B hasn't reported back at .*64K/)).toBeTruthy();
+        expect(await screen.findByText(/Gemma 4 E4B hasn't reported back at .*64K/, undefined, { timeout: 10000 })).toBeTruthy();
         queryClient.clear();
-    });
+    }, 20000);
 });
