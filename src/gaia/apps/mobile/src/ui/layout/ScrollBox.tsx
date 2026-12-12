@@ -25,10 +25,12 @@ export interface ScrollBoxProps {
     settleKey?: string | number;
     /** Raise it each time content is added above the first block and the line being read stays put; each rise also pauses `stickToEnd` until the end is reached again. Keep the content in separate blocks so the first one stays the same view. */
     anchorKey?: number;
+    /** Set false to drop the border, fill and padding, so the content sits flush as in a plain list. */
+    bordered?: boolean;
 }
 
 /** A bounded region that scrolls vertically (a tool step's output); never sideways, so long lines wrap unless the child is an `HScroll`. */
-export function ScrollBox({ maxHeight, children, testID, hint = false, stickToEnd = false, settleKey, anchorKey }: ScrollBoxProps) {
+export function ScrollBox({ maxHeight, children, testID, hint = false, stickToEnd = false, settleKey, anchorKey, bordered = true }: ScrollBoxProps) {
     const { colors, radius, space } = useTheme();
     const [box, setBox] = useState({ view: 0, content: 0 });
     const [offset, setOffset] = useState(0);
@@ -54,25 +56,30 @@ export function ScrollBox({ maxHeight, children, testID, hint = false, stickToEn
         if (grew) atEnd.current = false;
     }, [anchorKey]);
     // Past maxHeight (less the 1 pt border each side) the box reserves a hint strip, so the chevron never covers text.
-    const overflows = hint && box.content > maxHeight - 2;
+    const frame = bordered ? 2 : 0;
+    const overflows = hint && box.content > maxHeight - frame;
     const more = overflows && box.content > box.view + 1 && offset < box.content - box.view - 1;
     return (
         <View
-            style={{
-                borderRadius: radius.md,
-                borderWidth: 1,
-                borderColor: colors.border,
-                backgroundColor: colors.bgSecondary,
-                overflow: 'hidden',
-            }}
+            style={
+                bordered
+                    ? {
+                          borderRadius: radius.md,
+                          borderWidth: 1,
+                          borderColor: colors.border,
+                          backgroundColor: colors.bgSecondary,
+                          overflow: 'hidden',
+                      }
+                    : { overflow: 'hidden' }
+            }
         >
             <ScrollView
                 ref={scroller}
                 nestedScrollEnabled
                 maintainVisibleContentPosition={anchorKey === undefined ? undefined : { minIndexForVisible: 0 }}
                 showsVerticalScrollIndicator
-                style={{ maxHeight: maxHeight - 2 - (overflows ? HINT_STRIP : 0) }}
-                contentContainerStyle={{ padding: space.md }}
+                style={{ maxHeight: maxHeight - frame - (overflows ? HINT_STRIP : 0) }}
+                contentContainerStyle={bordered ? { padding: space.md } : undefined}
                 onLayout={(e) => {
                     if (hint) setBox((b) => ({ ...b, view: e.nativeEvent.layout.height }));
                     follow();
