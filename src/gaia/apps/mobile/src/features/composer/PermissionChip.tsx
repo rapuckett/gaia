@@ -3,12 +3,12 @@
 
 import { useState } from 'react';
 
-import { permissionChipView } from '@webui/utils/permissionChip.core';
+import { commandsAskNote, permissionChipView } from '@webui/utils/permissionChip.core';
 
-import type { PermissionMode } from '@/api/client.types';
+import type { CommandsAskReason, PermissionMode, SessionPermissions } from '@/api/client.types';
 import { describeHttpFailure, plainOr, useT } from '@/i18n/useT';
 import { Button, ListRow, Notice, Sheet, Stack } from '@/ui';
-import { ShieldAlert, ShieldCheck, ShieldHalf } from '@/ui/icons';
+import { FolderLock, ShieldAlert, ShieldCheck, ShieldHalf } from '@/ui/icons';
 
 import { ControlChip } from './ControlChip';
 
@@ -17,8 +17,10 @@ export interface PermissionChipProps {
     mode: PermissionMode | null;
     /** The read of the saved mode failed. */
     readFailed?: boolean;
-    /** Saves the mode; a rejection shows in the menu as an alert. */
-    onChange: (mode: PermissionMode) => void | Promise<unknown>;
+    /** Workspace mode: why commands still ask (this PC has no sandbox for them); null when they run sandboxed. */
+    commandsAsk?: CommandsAskReason | null;
+    /** Saves the mode, resolving to the saved view; a rejection shows in the menu as an alert. */
+    onChange: (mode: PermissionMode) => void | Promise<Pick<SessionPermissions, 'mode' | 'commands_ask'> | void>;
     /** Reads the saved mode again after a failed save, which may still have been stored. */
     onReread?: () => Promise<unknown>;
     /** A tool question is waiting in this chat: full access or Auto starts from the next step. */
@@ -26,19 +28,23 @@ export interface PermissionChipProps {
     disabled?: boolean;
     /** Starts with the menu open (developer gallery). */
     initialOpen?: boolean;
+    /** Starts showing this failed save (developer gallery). */
+    initialError?: unknown;
 }
 
-/** The chat's permission mode: ask, Auto (GAIA decides what to ask about) or full access. Full access asks once more before it turns on. */
-export function PermissionChip({ mode, readFailed = false, onChange, onReread, promptWaiting, disabled, initialOpen = false }: PermissionChipProps) {
+/** The chat's permission mode: ask, Auto (GAIA decides what to ask about), Workspace (the chat's folders without asking) or full access. Full access asks once more before it turns on. */
+export function PermissionChip({ mode, readFailed = false, commandsAsk = null, onChange, onReread, promptWaiting, disabled, initialOpen = false, initialError }: PermissionChipProps) {
     const t = useT();
     const [open, setOpen] = useState(initialOpen);
     const [confirming, setConfirming] = useState(false);
-    const [error, setError] = useState<{ text: string; detail?: string } | null>(null);
+    const [error, setError] = useState<{ text: string; detail?: string } | null>(() => (initialError ? describeHttpFailure(initialError, t) : null));
     const view = permissionChipView(mode, readFailed);
     const full = view.state === 'full_access';
+    const commandsNote = mode ? commandsAskNote({ mode, commands_ask: commandsAsk }) : null;
     const modes = [
         { mode: 'ask' as const, label: t('perm.ask'), note: t('perm.askNote') },
         { mode: 'auto' as const, label: t('perm.auto'), note: t('perm.autoNote') },
+        { mode: 'workspace' as const, label: t('perm.workspace'), note: t('perm.workspaceNote') },
         { mode: 'full_access' as const, label: t('perm.full'), note: t('perm.fullNote') },
     ];
     const apply = async (next: PermissionMode) => {
@@ -49,9 +55,10 @@ export function PermissionChip({ mode, readFailed = false, onChange, onReread, p
         setConfirming(false);
         setError(null);
         try {
-            await onChange(next);
-            // Keep the menu up so the note about the question already waiting is seen.
-            if (!((next === 'full_access' || next === 'auto') && promptWaiting)) setOpen(false);
+            const saved = await onChange(next);
+            // Keep the menu up so a note about what still asks is seen.
+            const stillAsks = saved ? commandsAskNote(saved) !== null : false;
+            if (!((next === 'full_access' || next === 'auto') && promptWaiting) && !stillAsks) setOpen(false);
         } catch (err) {
             const failed = describeHttpFailure(err, t);
             let message = failed.text;
@@ -69,7 +76,7 @@ export function PermissionChip({ mode, readFailed = false, onChange, onReread, p
         <>
             <ControlChip
                 label={t.bare(view.labelKey)}
-                icon={view.warning ? ShieldAlert : view.state === 'auto' ? ShieldHalf : ShieldCheck}
+                icon={view.warning ? ShieldAlert : view.state === 'auto' ? ShieldHalf : view.state === 'workspace' ? FolderLock : ShieldCheck}
                 chip="permission"
                 menu
                 warning={view.warning}
@@ -85,16 +92,18 @@ export function PermissionChip({ mode, readFailed = false, onChange, onReread, p
             <Sheet open={open} onClose={() => setOpen(false)} title={t('env.permission')}>
                 <Stack gap="sm">
                     {modes.map((m) => (
-                        <ListRow
-                            key={m.mode}
-                            title={m.label}
-                            subtitle={m.note}
-                            subtitleLines={3}
-                            checked={m.mode === mode}
-                            selected={m.mode === mode}
-                            onPress={() => void apply(m.mode)}
-                            testID={`permission-${m.mode}`}
-                        />
+                        <Stack key={m.mode} gap="sm">
+                            <ListRow
+                                title={m.label}
+                                subtitle={m.note}
+                                subtitleLines={3}
+                                checked={m.mode === mode}
+                                selected={m.mode === mode}
+                                onPress={() => void apply(m.mode)}
+                                testID={`permission-${m.mode}`}
+                            />
+                            {m.mode === 'workspace' && commandsNote && !confirming ? <Notice tone="info" role="status" message={t(commandsNote)} testID="permission-commands-ask" /> : null}
+                        </Stack>
                     ))}
                     {confirming ? (
                         <Notice

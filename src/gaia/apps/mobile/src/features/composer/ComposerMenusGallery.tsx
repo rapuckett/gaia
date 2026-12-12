@@ -4,7 +4,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
-import type { ActiveModel, SkillInfo, ChatSpending, PermissionMode, ContextUsage, LocalModelStatus, ProviderModel, RunModesView } from '@/api/client.types';
+import type { ActiveModel, SkillInfo, ChatSpending, CommandsAskReason, PermissionMode, ContextUsage, LocalModelStatus, ProviderModel, RunModesView } from '@/api/client.types';
+import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { ConnectionBanner } from '@/features/banners/ConnectionBanner';
@@ -27,7 +28,7 @@ import { ResearchChip, useResearch } from './ResearchChip';
 import { useResearchStore } from '@/state/research';
 
 /** Developer gallery (`/dev/composer?state=`): the context meter, spend meter, run mode menu and picked-model load banner in each state. */
-export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'cloudRow', 'cloudRowLong', 'cloudRowAr', 'cloudRowSheet', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionAuto', 'permissionAutoMenu', 'permissionAutoWaiting', 'permissionChecking', 'permissionUnknown', 'private-off', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills'] as const;
+export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'cloudRow', 'cloudRowLong', 'cloudRowAr', 'cloudRowSheet', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionAuto', 'permissionAutoMenu', 'permissionAutoWaiting', 'permissionChecking', 'permissionUnknown', 'permissionWorkspaceMenu', 'permissionWorkspaceNotInstalled', 'permissionWorkspaceUnsupportedOs', 'permissionWorkspaceBlocked', 'permissionWorkspaceNoFolders', 'private-off', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills'] as const;
 export type ComposerMenuState = (typeof COMPOSER_MENU_STATES)[number];
 
 const USAGE: ContextUsage = {
@@ -114,12 +115,29 @@ const SKILLS = [
 
 const OWN_FOLDER = { path: '/Users/avery/.gaia/documents', name: 'documents', gaia_folder: true, choosable: false };
 
+/** Why commands still ask, by scene; the PC's words for each come from its catalog. */
+const WORKSPACE_REASON: Partial<Record<ComposerMenuState, CommandsAskReason>> = {
+    permissionWorkspaceNotInstalled: 'not_installed',
+    permissionWorkspaceUnsupportedOs: 'unsupported_os',
+    permissionWorkspaceBlocked: 'blocked',
+};
+// The PC's refusal for a chat with no folders (ui/routers/chat.py).
+const WORKSPACE_NO_FOLDERS = "Add a folder to this chat first: Workspace access covers only the chat's folders.";
+
 /** The left-hand chip under test; the private and permission chips keep their own state so a tap flips them. */
 function LeftChip({ state }: { state: ComposerMenuState }) {
     const [priv, setPriv] = useState(state === 'private-on' || state === 'private-menu');
     const [mode, setMode] = useState<PermissionMode>(
         state === 'permissionFull' || state === 'permissionFullWaiting' ? 'full_access' : state.startsWith('permissionAuto') ? 'auto' : 'ask',
     );
+    if (state.startsWith('permissionWorkspace')) {
+        const reason = WORKSPACE_REASON[state];
+        if (state === 'permissionWorkspaceNoFolders') {
+            const refusal = new GaiaApiError(409, WORKSPACE_NO_FOLDERS);
+            return <PermissionChip mode="ask" onChange={() => Promise.reject(refusal)} initialOpen initialError={refusal} />;
+        }
+        return <PermissionChip mode="workspace" commandsAsk={reason ?? null} onChange={setMode} initialOpen />;
+    }
     if (state === 'permissionChecking' || state === 'permissionUnknown') {
         return <PermissionChip mode={null} readFailed={state === 'permissionUnknown'} onChange={setMode} />;
     }
@@ -223,8 +241,12 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
             <GaiaClientProvider client={client}>
                 <UIProvider>
                   <SheetScope>
-                    <Screen>
-                        <Stack gap="md" justify="end" flex={1}>
+                    {/* Docked in the footer above the keyboard, as ChatScreen does. */}
+                    <Screen
+                        keyboard="avoid"
+                        footerBleed
+                        footer={
+                        <Stack gap="md">
                             {state === 'warning' ? <HistoryNotice text="Older messages are now out of the model's view (6 turns). Ask me to recall them if you need them." /> : null}
                             {state === 'pickLoading' || state === 'pickFailed' ? (
                                 <Stack paddingX="gutter">
@@ -274,7 +296,8 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
                             />
                             )}
                         </Stack>
-                    </Screen>
+                        }
+                    />
                   </SheetScope>
                 </UIProvider>
             </GaiaClientProvider>

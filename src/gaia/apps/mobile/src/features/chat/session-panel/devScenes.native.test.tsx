@@ -44,6 +44,14 @@ const mount = (state: SessionPanelGalleryState) =>
 });
 
 (Platform.OS === 'web' ? describe.skip : describe)('/dev/messages context size scenes', () => {
+    it.each(['ctxSizePicker', 'ctxSizeWarn', 'ctxSizeWarnNoSummaries', 'ctxSizeReloading'] as const)('%s: Environment loads its model status with no read errors', async (state) => {
+        await mount(state);
+        // The model row is Environment's loaded state; the error text can only appear before it.
+        expect((await screen.findAllByText(/Gemma 4 E4B/)).length).toBeGreaterThan(0);
+        expect(screen.queryByTestId('environment-status-error')).toBeNull();
+        expect(screen.queryByText(/Session not found|Couldn.t read the model.s status|no model status/)).toBeNull();
+    });
+
     it('ctxSizePicker shows the picker with no warning', async () => {
         await mount('ctxSizePicker');
         await screen.findByTestId('ctx-size-select');

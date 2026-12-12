@@ -40,6 +40,7 @@ import type {
     Message,
     ModelNeed,
     ModelNeedJob,
+    DefaultPermissionMode,
     PermissionMode,
     PreflightReport,
     ParsedSchedule,
@@ -149,6 +150,8 @@ export type {
     Message,
     ModelNeed,
     ModelNeedJob,
+    CommandsAskReason,
+    DefaultPermissionMode,
     PermissionMode,
     PreflightReport,
     ParsedSchedule,
@@ -251,7 +254,7 @@ export interface AgentList {
 }
 
 export interface AllPermissions {
-    default_mode: PermissionMode;
+    default_mode: DefaultPermissionMode;
     sessions: SessionPermissions[];
     /** "Always allow" answers kept for every chat, across restarts; absent from a PC older than them. */
     saved?: SavedGrant[];
@@ -663,7 +666,7 @@ export interface GaiaClient {
     /** Every chat with full access or grants, and the mode new chats start in. */
     listAllPermissions(options?: RequestOptions): Promise<AllPermissions>;
     /** The mode new chats start in. The PC refuses it with a 403 from anywhere but the PC itself. */
-    setDefaultPermissionMode(mode: PermissionMode, options?: RequestOptions): Promise<{ default_mode: PermissionMode }>;
+    setDefaultPermissionMode(mode: DefaultPermissionMode, options?: RequestOptions): Promise<{ default_mode: DefaultPermissionMode }>;
     /** Revokes one "always allow" grant, or all of the chat's when `key` is omitted. */
     revokeGrants(sessionId: string, key?: string, options?: RequestOptions): Promise<SessionPermissions>;
     /** Removes one "always allow" kept for every chat, or all of them when `key` is omitted. The PC or an allowed device only. */

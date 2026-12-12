@@ -7,11 +7,11 @@ import { Popover } from './Popover';
 import * as api from '../services/api';
 import { useChatStore } from '../stores/chatStore';
 import { useNotificationStore, selectSessionPermissionPrompt } from '../stores/notificationStore';
-import type { CommandsAskReason, PermissionMode, SessionPermissions } from '../types';
+import type { CommandsAskReason, PermissionMode } from '../types';
 import { ref, type MessageKey } from '../i18n/registry';
 import { useT } from '../i18n/useT';
 import { requestErrorParam, requestErrorText } from '../utils/requestErrors';
-import { permissionChipView } from '../utils/permissionChip.core';
+import { commandsAskNote, permissionChipView } from '../utils/permissionChip.core';
 import { announcePermissionMode, usePermissionModeEvents } from '../utils/permissionModeEvents';
 
 export const MODES: Array<{ mode: PermissionMode; label: MessageKey; note: MessageKey }> = [
@@ -26,18 +26,6 @@ export function pendingNoteKey(mode: PermissionMode | null): MessageKey | null {
     if (mode === 'full_access') return 'perm.fullPendingNote';
     if (mode === 'auto') return 'perm.autoPendingNote';
     return null;
-}
-
-/** Why commands still ask in Workspace mode, in the person's words. */
-export const COMMANDS_ASK: Record<CommandsAskReason, MessageKey> = {
-    unsupported_os: 'perm.commandsAsk.unsupportedOs',
-    not_installed: 'perm.commandsAsk.notInstalled',
-    blocked: 'perm.commandsAsk.blocked',
-};
-
-/** The note a Workspace chat shows when its commands still ask; null when they don't. */
-export function commandsAskNote(p: Pick<SessionPermissions, 'mode' | 'commands_ask'>): MessageKey | null {
-    return p.mode === 'workspace' && p.commands_ask ? COMMANDS_ASK[p.commands_ask] ?? null : null;
 }
 
 /**

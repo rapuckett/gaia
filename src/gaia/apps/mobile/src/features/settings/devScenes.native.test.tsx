@@ -174,6 +174,7 @@ describeNative('/dev/settings', () => {
         ['perm-default-auto', /^New chats run routine work/],
         ['perm-full-confirm', 'Turn on full access for new chats'],
         ['perm-chats', 'Chat b'],
+        ['perm-workspace', 'Turn off Workspace'],
         ['voice-preview', 'Preview'],
         ['voice-settings', 'Pause before GAIA answers'],
         ['voice', 'Pause before GAIA answers'],

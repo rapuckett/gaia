@@ -43,6 +43,8 @@ export type SessionPanelGalleryState =
     | 'envFullWaiting'
     | 'envFull'
     | 'envEmpty'
+    | 'envWorkspace'
+    | 'envWorkspaceSandboxed'
     | 'chgList'
     | 'chgConfirm'
     | 'chgConflict'
@@ -67,7 +69,7 @@ export type SessionPanelGalleryState =
 
 const CONTEXT_STATES: readonly SessionPanelGalleryState[] = ['ctxMeasuring', 'ctxNormal', 'ctxEstimated', 'ctxFilling', 'ctxChat', 'ctxNoTurn', 'ctxAgentOld', 'ctxSizePicker', 'ctxSizeWarn', 'ctxSizeWarnNoSummaries', 'ctxSizeReloading'];
 
-const ENV_STATES: readonly SessionPanelGalleryState[] = ['envFolders', 'envRemove', 'envOffline', 'envFullWaiting', 'envFull', 'envEmpty', 'envPick', 'envPickRefused'];
+const ENV_STATES: readonly SessionPanelGalleryState[] = ['envFolders', 'envRemove', 'envOffline', 'envFullWaiting', 'envFull', 'envEmpty', 'envWorkspace', 'envWorkspaceSandboxed', 'envPick', 'envPickRefused'];
 
 const CHANGES_STATES: readonly SessionPanelGalleryState[] = ['chgList', 'chgConfirm', 'chgConflict', 'chgGit', 'chgGitPr', 'chgGitUnchecked', 'chgPending', 'chgError', 'chgReview'];
 
@@ -443,10 +445,12 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
             undoConflict: state === 'chgConflict' ? new GaiaApiError(409, UNDO_CONFLICT, undefined, undefined, { status: 'conflict' }) : undefined,
             environments: seeded || ctx ? { dev: environment } : undefined,
             fileFolders: env ? (state === 'envPickRefused' ? { ...BROWSE_FOLDERS, '': BROWSE_FOLDERS['/Users/avery']! } : BROWSE_FOLDERS) : undefined,
-            permissions: state === 'envOffline' || state === 'envFullWaiting' ? { dev: 'full_access' } : undefined,
+            permissions: state === 'envOffline' || state === 'envFullWaiting' ? { dev: 'full_access' } : state.startsWith('envWorkspace') ? { dev: 'workspace' } : undefined,
+            workspaceFolders: state.startsWith('envWorkspace') ? { dev: [ENVIRONMENT.folders[0]!.path] } : undefined,
+            commandsAsk: state === 'envWorkspace' ? 'not_installed' : undefined,
             providerModels: state === 'ansLocal' ? { local: { provider: 'local', models: [LOCAL_LIST_ENTRY] } } : undefined,
             activeModel: seeded ? { provider: 'local', model: 'Gemma-4-E4B-it-GGUF', display_name: 'Gemma 4 E4B', label: null, remote: false, is_default: true, downloaded: true } : undefined,
-            localModel: seeded ? LOCAL_MODEL : undefined,
+            localModel: seeded || ctx ? LOCAL_MODEL : undefined,
             tunnel: seeded ? { active: false, url: null, token: null, startedAt: null, error: null } : undefined,
             contextUsage: ctx
                 ? {

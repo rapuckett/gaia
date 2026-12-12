@@ -61,7 +61,7 @@ describeNative('PermissionChip', () => {
         expect(chip.props['aria-label'] ?? chip.props.accessibilityLabel).toBe('Permission mode: auto');
     });
 
-    it('lists Ask, Auto and Full access in that order with Auto selected, and choosing Auto sends it without a confirm', async () => {
+    it('lists Ask, Auto, Workspace and Full access in that order with Auto selected, and choosing Auto sends it without a confirm', async () => {
         const onChange = jest.fn();
         await render(
             <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
@@ -70,8 +70,8 @@ describeNative('PermissionChip', () => {
               </ThemeProvider>
             </SafeAreaProvider>,
         );
-        const rows = ['permission-ask', 'permission-auto', 'permission-full_access'].map((id) => screen.getByTestId(id));
-        expect(rows).toHaveLength(3);
+        const ids = screen.getAllByTestId(/^permission-(ask|auto|workspace|full_access)$/).map((r) => r.props.testID);
+        expect(ids).toEqual(['permission-ask', 'permission-auto', 'permission-workspace', 'permission-full_access']);
         expect(screen.getByTestId('permission-auto').props.accessibilityState?.selected ?? screen.getByTestId('permission-auto').props['aria-selected']).toBe(true);
         await fireEvent.press(screen.getByTestId('permission-auto'));
         expect(onChange).toHaveBeenLastCalledWith('auto');

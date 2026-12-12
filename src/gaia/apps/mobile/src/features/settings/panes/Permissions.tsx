@@ -9,7 +9,7 @@ import { visibleStrict } from '@webui/utils/calendarApproval.core';
 import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
-import type { PermissionMode, SavedGrant, SessionPermissions } from '@/api/client.types';
+import type { DefaultPermissionMode, PermissionMode, SavedGrant, SessionPermissions } from '@/api/client.types';
 import { useAllPermissions, usePermissionActions, useSessions } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import {
@@ -23,14 +23,15 @@ import { SettingsAnchor } from '../targets';
 /** Dev scenes only: opens the full-access confirm sheet on arrival. */
 export const SeedConfirmFullAccess = createContext(false);
 
-/** The mode new chats start in, each with what it means for them. */
-const DEFAULT_MODES: { mode: PermissionMode; label: MessageKey; hint: MessageKey }[] = [
+/** The mode new chats start in, each with what it means for them. Never Workspace: it covers one chat's own folders, as on the PC. */
+const DEFAULT_MODES: { mode: DefaultPermissionMode; label: MessageKey; hint: MessageKey }[] = [
     { mode: 'ask', label: 'env.ask', hint: 'settings.permissions.off' },
     { mode: 'auto', label: 'env.auto', hint: 'settings.permissions.autoOn' },
     { mode: 'full_access', label: 'perm.full', hint: 'settings.permissions.on' },
 ];
 
 const MODE_LABEL: Record<PermissionMode, MessageKey> = { ask: 'perm.ask', auto: 'perm.auto', workspace: 'perm.workspace', full_access: 'perm.full' };
+const TURN_OFF_ID: Record<PermissionMode, string> = { ask: 'perm-chat-turn-off-full', auto: 'perm-chat-turn-off-auto', workspace: 'perm-chat-turn-off-workspace', full_access: 'perm-chat-turn-off-full' };
 const TURN_OFF: Record<PermissionMode, MessageKey> = { ask: 'settings.permissions.turnOff', auto: 'settings.permissions.turnOffAuto', workspace: 'settings.permissions.turnOffWorkspace', full_access: 'settings.permissions.turnOff' };
 
 /** A grant's key starts with its tool (`run_shell_command:ls`, `run_python`); no key for that tool means no kind line. */
@@ -110,7 +111,7 @@ export default function Permissions() {
     };
 
     // Full access turns on only from the confirm sheet; Auto and Ask save at once, as on the PC.
-    const choose = (mode: PermissionMode) => {
+    const choose = (mode: DefaultPermissionMode) => {
         if (mode === defaultMode || setDefault.isPending) return;
         if (mode === 'full_access') setConfirming(true);
         else run(setDefault.mutateAsync(mode));
@@ -149,7 +150,7 @@ export default function Permissions() {
                                     <SegmentedControl
                                         options={DEFAULT_MODES.map((m) => ({ value: m.mode, label: t.bare(m.label), accessibilityLabel: t(m.label) }))}
                                         value={defaultMode}
-                                        onChange={(v) => choose(v as PermissionMode)}
+                                        onChange={(v) => choose(v as DefaultPermissionMode)}
                                         accessibilityLabel={t('settings.permissions.startIn')}
                                         testID="permissions-default-mode"
                                     />
@@ -270,7 +271,7 @@ export default function Permissions() {
                 title={menuFor ? titleOf(menuFor.session_id) : undefined}
                 actions={[
                     ...(menuFor && menuFor.mode !== 'ask'
-                        ? [{ label: t(TURN_OFF[menuFor.mode]), testID: menuFor.mode === 'auto' ? 'perm-chat-turn-off-auto' : 'perm-chat-turn-off-full', onPress: () => run(setChatMode.mutateAsync({ sessionId: menuFor.session_id, mode: 'ask' })) }]
+                        ? [{ label: t(TURN_OFF[menuFor.mode]), testID: TURN_OFF_ID[menuFor.mode], onPress: () => run(setChatMode.mutateAsync({ sessionId: menuFor.session_id, mode: 'ask' })) }]
                         : []),
                     ...(menuFor && menuFor.grants.length > 1
                         ? [{ label: t('settings.permissions.revokeAll'), testID: 'perm-chat-revoke-all', destructive: true, onPress: () => run(revoke.mutateAsync({ sessionId: menuFor.session_id }), () => setRevokedAll(true)) }]

@@ -47,9 +47,7 @@ function PasteOfferScene() {
     const attachments: Attachments = { ...attachmentsFixture(''), items, add: (files) => setItems(files.map((f, i) => ({ id: `p${i}`, key: f.name, name: f.name, uri: f.uri, isImage: false, isMedia: false, status: 'uploaded' }))), hasUploaded: items.length > 0, uploading: false };
     return (
         <UIProvider>
-            <Screen scroll keyboard="avoid">
-                <Composer ref={control} value={text} onChange={setText} onSend={noop} attachments={attachments} />
-            </Screen>
+            <Screen keyboard="avoid" footerBleed footer={<Composer ref={control} value={text} onChange={setText} onSend={noop} attachments={attachments} />} />
         </UIProvider>
     );
 }
@@ -62,9 +60,7 @@ export default function ComposerGalleryRoute() {
     if (state === 'blocked') {
         return (
             <UIProvider>
-                <Screen scroll keyboard="avoid">
-                    <Composer onSend={noop} disabledReason={t('chat.retiredReadOnly', { agent: 'chat' })} />
-                </Screen>
+                <Screen keyboard="avoid" footerBleed footer={<Composer onSend={noop} disabledReason={t('chat.retiredReadOnly', { agent: 'chat' })} />} />
             </UIProvider>
         );
     }
