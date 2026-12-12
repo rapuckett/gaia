@@ -214,6 +214,16 @@ export function useSetupPlan(enabled = true) {
     });
 }
 
+/** `mutate(modelId)` saves the model that reads images; null is "Chosen by GAIA". The plan it answers replaces the one shown. */
+export function useChooseVisionModel() {
+    const client = useGaiaClient();
+    const queryClient = useQueryClient();
+    return useMutation<SetupPlan, Error, string | null>({
+        mutationFn: (modelId) => requireClient(client).chooseSetupVisionModel(modelId),
+        onSuccess: (plan) => queryClient.setQueryData(queryKeys.setupPlan, plan),
+    });
+}
+
 /** This PC's hardware as setup reads it (memory, disk, GPU, NPU); a failed read stays an error for the screen to say so. */
 export function useSetupPreflight() {
     const client = useGaiaClient();

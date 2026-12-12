@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import type { ContextCap } from '@webui/types/contextCap';
 import type {
     ActiveModel,
     CloudPriceList,
@@ -212,6 +213,8 @@ export interface FakeClientData {
     whatsNew?: WhatsNewStatus;
     /** Makes markWhatsNewShown fail with this, as a 409 does once another app showed the list. */
     whatsNewShownError?: GaiaApiError;
+    /** What getContextCap answers; setContextCap updates it. */
+    contextCap?: ContextCap;
     /** What getContextChoice answers, by model; setContextChoice updates it. */
     contexts?: Record<string, ContextChoice>;
     /** What getThinkingChoice answers, by model; setThinkingChoice updates it. */
@@ -520,6 +523,8 @@ export interface FakeGaiaClient extends GaiaClient {
     readonly kept: { sessionId: string; messageId: number; keep: 'original' | 'retry' }[];
     readonly customRemoved: string[];
     readonly skillsRemoved: string[];
+    /** Every setContextCap asked, in order. */
+    readonly capSets: { maxContextTokens: number | null; model: string | null }[];
     readonly contextSets: { model: string; ctxSize: number | null }[];
     /** The sizes compactChat was asked to fit, in order. */
     readonly compactions: { sessionId: string; ctxSize: number }[];
@@ -667,6 +672,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const kept: FakeGaiaClient['kept'] = [];
     const customRemoved: string[] = [];
     const skillsRemoved: string[] = [];
+    const capSets: FakeGaiaClient['capSets'] = [];
     const contextSets: FakeGaiaClient['contextSets'] = [];
     const compactions: FakeGaiaClient['compactions'] = [];
     const thinkingSets: FakeGaiaClient['thinkingSets'] = [];
@@ -870,6 +876,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         kept,
         customRemoved,
         skillsRemoved,
+        capSets,
         contextSets,
         compactions,
         thinkingSets,
@@ -1037,6 +1044,16 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             whatsNewMarks.count += 1;
             data.whatsNew = { due: false, version: data.whatsNew?.version ?? '', releases: null, earlier: 0, releases_url: data.whatsNew?.releases_url ?? '' };
             return { shown: true };
+        },
+        async getContextCap() {
+            if (!data.contextCap) throw new GaiaApiError(503, 'This fake client was given no context cap.');
+            return data.contextCap;
+        },
+        async setContextCap(maxContextTokens, model) {
+            if (!data.contextCap) throw new GaiaApiError(503, 'This fake client was given no context cap.');
+            capSets.push({ maxContextTokens, model });
+            data.contextCap = { ...data.contextCap, max_context_tokens: maxContextTokens };
+            return data.contextCap;
         },
         async getContextChoice(model) {
             const choice = data.contexts?.[model];

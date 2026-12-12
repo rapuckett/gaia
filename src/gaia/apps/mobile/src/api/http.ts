@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import type { ContextCap } from '@webui/types/contextCap';
 import type { AgentDownload, AgentPrograms, Message, ResourceUsage, Session, StartScreen, StreamEvent, SystemStatus, WarmUpStatus } from '@webui/types';
 import { fromApiMessages } from '@webui/utils/chatStream';
 import { isMediaFile } from '@webui/utils/mediaFiles';
@@ -722,6 +723,14 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         markWhatsNewShown(options) {
             return postJson<{ shown: boolean }>(ENDPOINTS.whatsNewShown, undefined, options?.signal);
+        },
+
+        getContextCap(model, options) {
+            return getJson<ContextCap>(`${ENDPOINTS.contextCap}${model ? `?model=${encodeURIComponent(model)}` : ''}`, options?.signal);
+        },
+
+        setContextCap(maxContextTokens, model, options) {
+            return putJson<ContextCap>(ENDPOINTS.contextCap, { max_context_tokens: maxContextTokens, model }, options?.signal);
         },
 
         getContextChoice(model, options) {

@@ -133,6 +133,7 @@ describe('endpoints', () => {
         localCustomModel: ['POST'],
         localCustomModelCheck: ['POST'],
         localCustomModelItem: ['DELETE'],
+        contextCap: ['GET', 'PUT'],
         localModelContext: ['GET', 'PUT'],
         localModelRestart: ['POST'],
         localModelStatus: ['GET'],
