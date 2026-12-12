@@ -61,15 +61,15 @@ const TURN = (restored: boolean, untracked: TurnChanges['untracked'] = []): Turn
     finished_at: NOW,
     restored_at: restored ? NOW : null,
     files: [
-        { path: '/Users/avery/Documents/Quarterly reports/q3-summary.md', change: 'edited', tool: 'write_file' },
-        { path: '/Users/avery/Documents/Quarterly reports/forecast.csv', change: 'created', tool: 'write_file' },
+        { path: '/Users/Shared/GAIA demo/Documents/Quarterly reports/q3-summary.md', change: 'edited', tool: 'write_file' },
+        { path: '/Users/Shared/GAIA demo/Documents/Quarterly reports/forecast.csv', change: 'created', tool: 'write_file' },
     ],
     untracked,
     incomplete: untracked.length > 0,
 });
 
 const UNTRACKED: TurnChanges['untracked'] = [
-    { kind: 'shell', detail: 'rm -rf build && ./scripts/package.sh', paths: ['/Users/avery/Documents/Quarterly reports/build'], may_write: true },
+    { kind: 'shell', detail: 'rm -rf build && ./scripts/package.sh', paths: ['/Users/Shared/GAIA demo/Documents/Quarterly reports/build'], may_write: true },
     { kind: 'run_python', detail: 'counts errors by hour', paths: [], may_write: true },
     { kind: 'run_python', detail: 'renames the exported files', paths: [], may_write: true },
 ];
@@ -78,17 +78,17 @@ const DIFF = '@@ -1,3 +1,3 @@\n # Q3 summary\n-Revenue was flat.\n+Revenue grew 
 const LONG_DIFF = '@@ -1,3 +1,3 @@\n # Q3 summary\n-Revenue was flat.\n+Revenue grew 4% year over year, driven by the new enterprise tier and a smaller churn rate in the second half of the quarter.\n Costs held steady.\n';
 const FILE = (path: string, change: FileDiff['change'], extra: Partial<FileDiff> = {}): FileDiff => ({ path, change, unified: DIFF, binary: false, too_large: false, truncated: false, before_size: 120, after_size: 140, ...extra });
 const DIFFS: FileDiff[] = [
-    FILE('/Users/avery/Documents/Quarterly reports/q3-summary.md', 'edited', { unified: LONG_DIFF }),
-    FILE('/Users/avery/Documents/Quarterly reports/forecast.csv', 'created', { truncated: true }),
-    FILE('/Users/avery/Documents/Quarterly reports/old-draft.txt', 'deleted'),
-    FILE('/Users/avery/Documents/Quarterly reports/chart.png', 'created', { binary: true, unified: '' }),
-    FILE('/Users/avery/Documents/Quarterly reports/raw-export.json', 'edited', { too_large: true, unified: '', before_size: 9_000_000, after_size: 9_100_000 }),
+    FILE('/Users/Shared/GAIA demo/Documents/Quarterly reports/q3-summary.md', 'edited', { unified: LONG_DIFF }),
+    FILE('/Users/Shared/GAIA demo/Documents/Quarterly reports/forecast.csv', 'created', { truncated: true }),
+    FILE('/Users/Shared/GAIA demo/Documents/Quarterly reports/old-draft.txt', 'deleted'),
+    FILE('/Users/Shared/GAIA demo/Documents/Quarterly reports/chart.png', 'created', { binary: true, unified: '' }),
+    FILE('/Users/Shared/GAIA demo/Documents/Quarterly reports/raw-export.json', 'edited', { too_large: true, unified: '', before_size: 9_000_000, after_size: 9_100_000 }),
 ];
 
 const DOC = (n: number, chunks: number) => ({
     id: `d${n}`,
     filename: `report-${n}.pdf`,
-    filepath: `/Users/avery/Documents/report-${n}.pdf`,
+    filepath: `/Users/Shared/GAIA demo/Documents/report-${n}.pdf`,
     file_size: 20_000,
     chunk_count: chunks,
     indexed_at: NOW,

@@ -68,7 +68,7 @@ export default function ComposerGalleryRoute() {
     if (state === 'pasteOffer') return <PasteOfferScene />;
     if ((NEW_CHAT_SCENES as readonly string[]).includes(state ?? '')) return <NewChatScenes key={state} state={state as NewChatScene} />;
     if (state && (COMPOSER_MENU_STATES as readonly string[]).includes(state)) return <ComposerMenusGallery key={state} state={state as ComposerMenuState} />;
-    const folder = { path: '/Users/avery/Projects/gaia', name: 'gaia-notes', gaia_folder: false, choosable: false };
+    const folder = { path: '/Users/Shared/GAIA demo/Projects/gaia', name: 'gaia-notes', gaia_folder: false, choosable: false };
     const chipRow = (running = false, value?: string) => (
         <Composer
             onSend={noop}

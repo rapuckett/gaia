@@ -91,7 +91,7 @@ const CITED_ANSWER: Message[] = [
     { id: 1, session_id: 'dev', role: 'user', content: 'How is travel against budget?', created_at: '2026-11-14T10:00:00Z', rag_sources: null },
     { id: 2, session_id: 'dev', role: 'assistant', content: 'According to Q4-budget-review.txt, travel is over budget by 2,200.', created_at: '2026-11-14T10:00:05Z', rag_sources: null },
 ];
-const LIBRARY_DOCS = [{ id: 'doc-1', filename: 'Q4-budget-review.txt', filepath: '/Users/dev/Documents/Q4-budget-review.txt', file_size: 2048, chunk_count: 4, indexed_at: '2026-11-14T09:00:00Z', indexing_status: 'complete' }];
+const LIBRARY_DOCS = [{ id: 'doc-1', filename: 'Q4-budget-review.txt', filepath: '/Users/Shared/GAIA demo/Documents/Q4-budget-review.txt', file_size: 2048, chunk_count: 4, indexed_at: '2026-11-14T09:00:00Z', indexing_status: 'complete' }];
 
 const TAIL: Tail = { live: false, text: '', events: [], replyId: 1, canTryAgain: false, canContinue: false };
 

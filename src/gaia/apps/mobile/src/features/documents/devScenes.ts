@@ -28,7 +28,7 @@ const CHAT_ID = 'chat-1';
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 const doc = (id: string, filename: string, file_size: number, over: Partial<LibraryDoc> = {}): LibraryDoc => ({
-    id, filename, filepath: `/Users/me/Documents/${filename}`, file_size, chunk_count: 12, indexed_at: ago(25), indexing_status: 'complete', ...over,
+    id, filename, filepath: `/Users/Shared/GAIA demo/Documents/${filename}`, file_size, chunk_count: 12, indexed_at: ago(25), indexing_status: 'complete', ...over,
 });
 
 const BOARD = doc('d1', 'q3-board-deck.pdf', 481_000, { indexed_at: ago(5), sessions_using: 3 });
@@ -75,9 +75,9 @@ const WAITING = [
 const LONG = Array.from({ length: 24 }, (_, i) => doc(`l${i}`, i % 5 === 0 ? `quarterly-financial-review-for-the-board-of-directors-draft-${i}.pdf` : `document-${i + 1}.${['pdf', 'txt', 'md', 'xlsx'][i % 4]}`, 40_000 + i * 173_000, { indexed_at: ago(10 + i * 90) }));
 
 const CONTRACTS = [
-    doc('k1', 'supplier-msa.pdf', 2_400_000, { filepath: '/Users/me/Documents/Contracts/supplier-msa.pdf', indexed_at: ago(0) }),
-    doc('k2', 'nda-acme.docx', 88_000, { filepath: '/Users/me/Documents/Contracts/nda-acme.docx', indexed_at: ago(0) }),
-    doc('k3', 'renewals.xlsx', 61_000, { filepath: '/Users/me/Documents/Contracts/renewals.xlsx', indexed_at: ago(0) }),
+    doc('k1', 'supplier-msa.pdf', 2_400_000, { filepath: '/Users/Shared/GAIA demo/Documents/Contracts/supplier-msa.pdf', indexed_at: ago(0) }),
+    doc('k2', 'nda-acme.docx', 88_000, { filepath: '/Users/Shared/GAIA demo/Documents/Contracts/nda-acme.docx', indexed_at: ago(0) }),
+    doc('k3', 'renewals.xlsx', 61_000, { filepath: '/Users/Shared/GAIA demo/Documents/Contracts/renewals.xlsx', indexed_at: ago(0) }),
 ];
 
 const folderResult = (documents: LibraryDoc[], over: { skipped?: number; skipped_images?: number; errors?: string[] } = {}) => {
@@ -151,14 +151,14 @@ export const DOCUMENTS_SCENES: Record<string, DocumentsScene> = {
     'path-empty': scene({ docs: MIXED }),
     'path-invalid': scene({
         docs: MIXED,
-        start: { path: '/Users/me/Documents/q4-forecst.xlsx', add: { kind: 'failed', upload: { filename: 'q4-forecst.xlsx', status: 404, error: { key: 'mobileApp.error.httpNoDetail', params: {} } } } },
+        start: { path: '/Users/Shared/GAIA demo/Documents/q4-forecst.xlsx', add: { kind: 'failed', upload: { filename: 'q4-forecst.xlsx', status: 404, error: { key: 'mobileApp.error.httpNoDetail', params: {} } } } },
     }),
     'path-refused': scene({
         docs: MIXED,
-        start: { path: '/Users/me/Library/Keychains', add: { kind: 'refused', cause: new GaiaApiError(403, AWAY, undefined, undefined, { code: 'not_in_chat_folders', name: 'Keychains' }) } },
+        start: { path: '/Users/Shared/GAIA demo/Library/Keychains', add: { kind: 'refused', cause: new GaiaApiError(403, AWAY, undefined, undefined, { code: 'not_in_chat_folders', name: 'Keychains' }) } },
     }),
-    'path-adding': scene({ docs: MIXED, start: { path: '/Users/me/Documents/q4-forecast.xlsx', add: { kind: 'busy', name: 'q4-forecast.xlsx' } } }),
-    'folder-adding': scene({ docs: MIXED, start: { path: '/Users/me/Documents/Contracts', add: { kind: 'busy', name: 'Contracts', folder: true } } }),
+    'path-adding': scene({ docs: MIXED, start: { path: '/Users/Shared/GAIA demo/Documents/q4-forecast.xlsx', add: { kind: 'busy', name: 'q4-forecast.xlsx' } } }),
+    'folder-adding': scene({ docs: MIXED, start: { path: '/Users/Shared/GAIA demo/Documents/Contracts', add: { kind: 'busy', name: 'Contracts', folder: true } } }),
     'folder-indexed-one': scene({ docs: [CONTRACTS[0]!, ...MIXED], start: { add: { kind: 'folder', name: 'Contracts', result: folderResult([CONTRACTS[0]!]) } } }),
     'folder-indexed-other': scene({ docs: [...CONTRACTS, ...MIXED], start: { add: { kind: 'folder', name: 'Contracts', result: folderResult(CONTRACTS, { skipped: 2, skipped_images: 3 }) } } }),
     'folder-partial': scene({
