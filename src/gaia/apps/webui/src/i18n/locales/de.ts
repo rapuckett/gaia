@@ -4651,6 +4651,7 @@ const messages: Messages = {
     'mobileApp.schedules.automationsLink': 'Erinnerungen und Hinweise, die du im Chat festlegst',
     'mobileApp.schedules.openChatHint': 'Öffnet den zugehörigen Chat',
     'mobileApp.a11y.named': '{action}: {name}',
+    'mobileApp.resources.closeStrip': 'Ressourcennutzung-Leiste schließen',
     'mobileApp.schedules.emptyTitle': 'Noch keine geplanten Aufgaben',
     'mobileApp.schedules.emptyHint': 'Erstelle eine, damit GAIA einen Auftrag nach Zeitplan für dich ausführt, zum Beispiel eine Morgenzusammenfassung.',
     'schedules.fromChat': 'GAIA hat das eingerichtet, als du im Chat danach gefragt hast. Es erreicht dich über Discord.',

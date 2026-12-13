@@ -4829,6 +4829,7 @@ const messages: Messages = {
     'mobileApp.schedules.automationsLink': 'التذكيرات والتنبيهات التي تضبطها في المحادثة',
     'mobileApp.schedules.openChatHint': 'يفتح محادثتها',
     'mobileApp.a11y.named': '{action}: {name}',
+    'mobileApp.resources.closeStrip': 'إغلاق شريط استخدام الموارد',
     'mobileApp.schedules.emptyTitle': 'لا توجد مهام مجدولة بعد',
     'mobileApp.schedules.emptyHint': 'أنشئ واحدة ليُنفّذ GAIA مهمة لك حسب جدول، مثل ملخص الصباح.',
     'schedules.fromChat': 'أعدّ GAIA هذه المهمة عندما طلبتها في المحادثة.',

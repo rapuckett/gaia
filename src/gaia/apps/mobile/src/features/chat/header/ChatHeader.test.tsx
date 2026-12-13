@@ -66,22 +66,21 @@ describe('ChatHeader title', () => {
             </QueryClientProvider>
         );
         const view = await render(<ChatHeader sessionId="chat-1" />, { wrapper: wrap });
-        await fireEvent.press(await screen.findByRole('button', { name: 'A chat' }));
+        await fireEvent.press(await screen.findByRole('button', { name: 'Rename A chat' }));
         await fireEvent.changeText(screen.getByTestId('chat-title-input'), 'Renamed by mistake');
 
         await view.rerender(<ChatHeader sessionId="chat-2" />);
 
-        expect(await screen.findByRole('button', { name: 'B chat' })).toBeTruthy();
+        expect(await screen.findByRole('button', { name: 'Rename B chat' })).toBeTruthy();
         expect(screen.queryByTestId('chat-title-input')).toBeNull();
         expect(updateSession).not.toHaveBeenCalled();
     });
 
 
-    it('is named by the chat title, with rename as the hint', async () => {
+    it('is named by its action and the chat title', async () => {
         await mount();
-        const title = await screen.findByRole('button', { name: 'A chat' });
+        const title = await screen.findByRole('button', { name: 'Rename A chat' });
         expect(title).toBe(screen.getByTestId('chat-title'));
-        expect(title.props.accessibilityHint).toBe('Rename');
     });
 });
 
@@ -101,6 +100,13 @@ describe('ChatHeader resource strip', () => {
         expect(useAppearance.getState().showResources).toBe(false);
         expect(screen.queryByTestId('resources-close')).toBeNull();
         expect(screen.getByText(translator('en')('resources.hiddenNote'))).toBeTruthy();
+    });
+
+    it('gives the header toggle and the strip close button different names', async () => {
+        useAppearance.getState().setShowResources(true);
+        await mount();
+        expect((await screen.findByTestId('resources-toggle')).props.accessibilityLabel).toBe('Hide resource usage');
+        expect(screen.getByTestId('resources-close').props.accessibilityLabel).toBe('Close the resource usage strip');
     });
 
     it('says the note aloud: a polite live region, and an announcement on iOS', async () => {
@@ -156,6 +162,7 @@ describe('ChatHeader failures keep the PC text off the sentence', () => {
         await mount(undefined, failing());
         fireEvent.press(screen.getByTestId('private-toggle'));
         expect(await screen.findByText(t('mobileApp.chat.privateFailedShort'))).toBeTruthy();
+        expect(screen.getByRole('button', { name: `Dismiss: ${t('mobileApp.chat.privateFailedShort')}` })).toBeTruthy();
         expect(StyleSheet.flatten(screen.getByText(PC_TEXT).props.style)).toMatchObject({ writingDirection: 'ltr' });
     });
 

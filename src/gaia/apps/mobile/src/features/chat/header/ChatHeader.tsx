@@ -103,8 +103,7 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
         <Pressable
             onPress={startEdit}
             accessibilityRole="button"
-            accessibilityLabel={shownTitle}
-            accessibilityHint={t('row.rename')}
+            accessibilityLabel={t('row.renameAria', { title: shownTitle })}
             testID="chat-title"
         >
             <Text role="title" weight="semibold" numberOfLines={1} largeLines={2}>
@@ -155,7 +154,14 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
             <ScreenHeader titleNode={session.data ? titleNode : undefined} end={end} />
             {error ? (
                 <Stack paddingX="lg">
-                    <Notice tone="danger" message={error.text} detail={error.detail} onDismiss={() => setError(null)} testID="header-error" />
+                    <Notice
+                    tone="danger"
+                    message={error.text}
+                    detail={error.detail}
+                    onDismiss={() => setError(null)}
+                    dismissLabel={t('mobileApp.a11y.named', { action: t('banner.dismiss'), name: error.text })}
+                    testID="header-error"
+                />
                 </Stack>
             ) : null}
             <PinnedArea sessionId={sessionId} />
