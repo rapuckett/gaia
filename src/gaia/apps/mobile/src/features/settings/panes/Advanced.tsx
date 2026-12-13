@@ -119,9 +119,11 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
         ? undefined
         : setupNeeded
           ? t('settings.advanced.notInstalledHint')
-          : status.start_instruction && !/gaia init/i.test(status.start_instruction)
-            ? status.start_instruction
-            : t('settings.advanced.notRunningHint');
+          : status.lemonade_error
+            ? t('settings.advanced.queryFailed', { reason: isolate(status.lemonade_error, 'ltr') })
+            : status.start_instruction && !/gaia init/i.test(status.start_instruction)
+              ? status.start_instruction
+              : t('settings.advanced.notRunningHint');
     const serverValue = status.lemonade_running
         ? status.lemonade_version
             ? t.bare('settings.advanced.runningAt', { version: isolate(status.lemonade_version, 'ltr') })
@@ -139,9 +141,6 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
         <Stack gap="md">
             <Stack gap="sm">
                 <StatusRow label={t('settings.advanced.modelServer')} value={serverValue} ok={status.lemonade_running} hint={serverHint} />
-                {!status.lemonade_running && status.lemonade_error ? (
-                    <RawDetails text={status.lemonade_error} />
-                ) : null}
                 {setupNeeded ? <SetUpLocalButton /> : null}
                 <StatusRow
                     label={t('settings.section.model')}
