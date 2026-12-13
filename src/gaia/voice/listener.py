@@ -83,6 +83,16 @@ class RealtimeListener:
         await self.close()
 
     async def connect(self) -> None:
+        try:
+            await self._connect()
+        except BaseException:
+            try:
+                await self.close()
+            except Exception:
+                log.exception("voice: closing the listener after a failed connect")
+            raise
+
+    async def _connect(self) -> None:
         if self._http is None:
             self._http = aiohttp.ClientSession()
         health_url = f"{self.target.base_url}/health"
@@ -224,12 +234,16 @@ class RealtimeListener:
             )
 
     async def close(self) -> None:
-        if self._ws is not None and not self._ws.closed:
-            await self._ws.close()
-        self._ws = None
-        if self._own_http and self._http is not None:
-            await self._http.close()
+        ws, self._ws = self._ws, None
+        http = self._http if self._own_http else None
+        if http is not None:
             self._http = None
+        try:
+            if ws is not None and not ws.closed:
+                await ws.close()
+        finally:
+            if http is not None:
+                await http.close()
 
     async def _send(self, message: dict) -> None:
         ws = self._require_ws()
