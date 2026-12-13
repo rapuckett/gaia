@@ -190,3 +190,37 @@ describeNative('a refused memory save beside a kept one', () => {
         screen.getByText('Saved to memory (1 not saved)');
     });
 });
+
+describeNative('steps saved with a turn, read in German', () => {
+    afterEach(() => useLocaleStore.getState().setLocale(null));
+
+    it('draws a saved warning from its key and params (CV-41)', async () => {
+        useLocaleStore.getState().setLocale('de');
+        const step: AgentStep = {
+            id: 1, type: 'status', label: 'Your MCP servers are unavailable this session. disk full', active: false, success: false, timestamp: 1,
+            key: 'chat.mcpUnavailable', params: { detail: 'disk full' },
+        };
+        await render(<ActivityTimeline steps={[step]} />, { wrapper: ThemeProvider });
+        expect(screen.getByText('Ihre MCP-Server sind in dieser Sitzung nicht verfügbar. disk full')).toBeTruthy();
+        expect(screen.queryByText(/unavailable this session/)).toBeNull();
+    });
+
+    it('keeps the saved English sentence for a key this build lacks', async () => {
+        const step: AgentStep = { id: 1, type: 'status', label: 'Something new happened', active: false, success: false, timestamp: 1, key: 'chat.notAKey' };
+        await render(<ActivityTimeline steps={[step]} />, { wrapper: ThemeProvider });
+        expect(screen.getByText('Something new happened')).toBeTruthy();
+    });
+
+    it('translates the model server outage sentence on an error step (CV-40)', async () => {
+        useLocaleStore.getState().setLocale('de');
+        const step: AgentStep = { id: 1, type: 'error', label: 'Error', detail: "The model server isn't answering, so GAIA couldn't reply.", active: false, success: false, timestamp: 1 };
+        await render(<ActivityTimeline steps={[step]} />, { wrapper: ThemeProvider });
+        expect(screen.getByText('Der Modellserver antwortet nicht, daher konnte GAIA nicht antworten.')).toBeTruthy();
+    });
+
+    it('leaves an error step in English as the PC sent it', async () => {
+        const step: AgentStep = { id: 1, type: 'error', label: 'Error', detail: "The model server isn't answering, so GAIA couldn't reply.", active: false, success: false, timestamp: 1 };
+        await render(<ActivityTimeline steps={[step]} />, { wrapper: ThemeProvider });
+        expect(screen.getByText("The model server isn't answering, so GAIA couldn't reply.")).toBeTruthy();
+    });
+});

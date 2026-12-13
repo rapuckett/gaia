@@ -3,7 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
 
 import type { Session } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
@@ -73,5 +73,27 @@ afterEach(() => act(() => sheetStore.reset()));
         await screen.findByText(t('mobileApp.plain.settings.privacy.deleteFailed', { n: 6 }));
         const lines = ids.slice(0, 5).map((id) => `Chat ${id}: ${ltr(`locked ${id}`)}`);
         expect(screen.getByText([...lines, t('newChat.docs.hidden', { n: 1 })].join('\n'))).toBeTruthy();
+    });
+
+    it('tells a screen reader how the delete went', async () => {
+        const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+        const client = createFakeClient({ sessions: [chat('a')] });
+        await render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={client}>
+                    <ThemeProvider>
+                        <SheetHost>
+                            <DeleteChats />
+                        </SheetHost>
+                    </ThemeProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        await screen.findByText(t('settings.privacy.deleteWarning'));
+        await fireEvent.press(screen.getByTestId('privacy-delete-all'));
+        await fireEvent.press(await screen.findByTestId('privacy-delete-confirm'));
+        await screen.findByText(t('settings.privacy.deleted'));
+        if (Platform.OS === 'ios') expect(announce).toHaveBeenCalledWith(t('settings.privacy.deleted'));
+        else expect(screen.getByTestId('privacy-delete-result').props.accessibilityLiveRegion).toBe('polite');
     });
 });

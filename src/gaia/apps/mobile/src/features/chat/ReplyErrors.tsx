@@ -26,7 +26,7 @@ import { FailedLead, OpenSettingsButtons, causeTitleKey, failedTurnOf } from './
 import { useMessageActionsContext } from './messages/MessageActionsContext';
 import { chatErrorInfo, namesFailureRecord, reportTitle } from './chatErrors';
 import { phoneBugReportUrl } from './bugReport';
-import type { TurnTail } from './tailState';
+import { failedRetryable, type TurnTail } from './tailState';
 
 /** "Something went wrong", the web UI's banner on a failed reply. */
 export function ErrorBanner({ title }: { title?: string }) {
@@ -131,12 +131,12 @@ export function SavedReplyErrors({ message, fixShownBelow = false, latest = fals
     );
 }
 
-/** The newest failed reply carries its own Try again, between its cause and its Settings buttons; the tail leaves it out. */
+/** The newest failed reply carries its own Try again, between its cause and its Settings buttons; the tail leaves it out. A failure asking again can't fix offers none. */
 export function ownsTryAgain(
     message: Message,
     state: { fixShownBelow: boolean; latest: boolean; busy: boolean; readOnly?: boolean },
 ): boolean {
-    return (message.failed === true || isErrorContent(message.content)) && !state.fixShownBelow && state.latest && !state.busy && !state.readOnly;
+    return (message.failed === true || isErrorContent(message.content)) && failedRetryable(message) && !state.fixShownBelow && state.latest && !state.busy && !state.readOnly;
 }
 
 function PolicyNotice({ alert }: { alert: NonNullable<TurnTail['policyAlert']> }) {

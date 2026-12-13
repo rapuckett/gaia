@@ -53,6 +53,8 @@ export interface ChatTurn {
     failed?: boolean;
     /** The cause a failed turn named (`done.failure`), for its fix. */
     failure?: string;
+    /** On a failed turn: whether asking again could succeed, when the PC classified it. */
+    retryable?: boolean;
     /** The last tool call governance policy blocked; `seq` tells one alert from the next. */
     policyAlert?: { tool: string; receiptId?: string; seq: number };
 }
@@ -145,7 +147,13 @@ export function applyEvent(turn: ChatTurn, event: StreamEvent): ChatTurn {
                 ...withoutPrompts(turn),
                 liveText: answer,
                 ...(stopState ? { stopState } : null),
-                ...(failed ? { failed, failure: event.failed ? event.failure : undefined } : null),
+                ...(failed
+                    ? {
+                          failed,
+                          failure: event.failed ? event.failure : undefined,
+                          retryable: event.failed && typeof event.retryable === 'boolean' ? event.retryable : undefined,
+                      }
+                    : null),
             };
         }
         case 'error': {

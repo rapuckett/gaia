@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import { useDeleteAllChats, useSessions } from '@/data';
 import { describeDetail, describeHttpFailure, ltr, useT, type Translate } from '@/i18n/useT';
+import { useAnnounce } from '@/platform/useAnnounce';
 import { Button, Card, Notice, Sheet, Stack, Text } from '@/ui';
 
 const DETAIL_LINES = 5;
@@ -24,6 +25,8 @@ export function DeleteChats() {
     // The count is read when the sheet opens, so the buttons say what the person agreed to.
     const [asking, setAsking] = useState<number | null>(null);
     const [result, setResult] = useState<{ ok: boolean; text: string; detail?: string } | null>(null);
+
+    useAnnounce(result?.text);
 
     const confirm = async () => {
         setAsking(null);

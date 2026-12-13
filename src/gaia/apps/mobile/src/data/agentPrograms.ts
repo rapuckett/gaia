@@ -134,7 +134,9 @@ export function useSetFlagshipAgent() {
             setCurrent(id);
             return { previous };
         },
-        onSuccess: (saved) => setCurrent(saved.flagship_agent),
+        // The switch stopped the program that was running; the next message starts the saved one.
+        onSuccess: (saved) =>
+            queryClient.setQueryData<AgentPrograms>(agentProgramKeys.list, (l) => (l ? { ...l, current: saved.flagship_agent, running: null } : l)),
         onError: (err, _id, context) => {
             if (context?.previous !== undefined) setCurrent(context.previous);
             if (!savedNothing(err)) void queryClient.invalidateQueries({ queryKey: agentProgramKeys.list });

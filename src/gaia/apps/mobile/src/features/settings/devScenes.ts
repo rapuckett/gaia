@@ -473,6 +473,8 @@ const APPLY_DATA: FakeClientData = {
     setupPlan: { ...COMMON.setupPlan!, chat_model: { ...COMMON.setupPlan!.chat_model, downloaded: true }, catalog: (COMMON.setupPlan!.catalog ?? []).map((e) => (e.id === WANT.id ? { ...e, downloaded: true, fits: true } : e)) },
 };
 export const SETTINGS_SCENES: Record<string, SettingsScene> = {
+    // SET-ADV-02: a stopped server whose hint the PC keyed (service_context, `/dev/settings`, scene advanced-start-hint); without a hint, the Not running line.
+    'advanced-start-hint': { section: 'advanced', gpuMemory: GPU, status: { ...DOWN_STATUS, start_instruction: 'Run: lemond', start_hint_key: 'run_command', start_hint_params: { command: 'systemctl --user start lemond' } } as unknown as SystemStatus },
     'advanced-not-installed': { section: 'advanced', gpuMemory: GPU, status: NOT_INSTALLED },
     'model-server-down-own': downScene(true, 'local'),
     'model-server-down-yours-local': downScene(false, 'local'),
@@ -866,6 +868,8 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'setup-chat-unusable': { section: 'setup', gpuMemory: GPU, data: { activeModel: { provider: 'fireworks', model: 'fireworks.deepseek-v4p1-flash', display_name: 'DeepSeek V4.1 Flash', label: 'DeepSeek V4.1 Flash', remote: true, is_default: true, restore: { status: 'failed', message: "Couldn't restore your last model, deepseek-v4p1-flash: it has no working key. Pick a model to continue.", model: 'deepseek-v4p1-flash', reason: 'it has no working key', reason_code: 'no_key', model_id: 'fireworks.deepseek-v4p1-flash' } } } },
     'model-agent-compare': { section: 'model', gpuMemory: GPU, agentCompareOpen: true },
     'model-agent-blocked': { section: 'model', gpuMemory: GPU, data: { agentPrograms: agentListing('gaiapy', { can_download: false, size_bytes: null, unavailable_reason: "GAIA couldn't reach the download server.", unavailable_code: 'unreachable' }) } },
+    // MS-AGENT-01: saved gaiapy, but a terminal session started gaiacpp; the note says so (route /dev/settings, scene model-agent-running-other).
+    'model-agent-running-other': { section: 'model', gpuMemory: GPU, data: { agentPrograms: { ...agentListing('gaiapy', { installed: true, can_download: false }), running: 'gaiacpp' } } },
     'model-agent-unknown': { section: 'model', gpuMemory: GPU, data: { agentPrograms: { ...AGENT_PROGRAMS, current: 'gaiacode' } } },
     'model-agent-pc-only': { section: 'model', gpuMemory: GPU, data: { agentPrograms: new GaiaApiError(403, PC_ONLY_REFUSAL) } },
     'model-agent-load-failed': { section: 'model', gpuMemory: GPU, data: { agentPrograms: new GaiaNetworkError('http://pc.local:4200/api/agent-programs', new Error('Network request failed')) } },

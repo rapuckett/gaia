@@ -66,6 +66,7 @@ async function mount(data: FakeClientData, ui: (schedule: Schedule) => React.Rea
         expect(screen.getByDisplayValue('daily-summary')).toBeDisabled();
         expect(screen.getByDisplayValue('Summarize my inbox')).toBeTruthy();
         expect(screen.getByText(/^Editing .*daily-summary/)).toBeTruthy();
+        expect(screen.getByText(t('schedules.nameLocked'))).toBeTruthy();
     });
 
     it('fills the when field from a preset', async () => {

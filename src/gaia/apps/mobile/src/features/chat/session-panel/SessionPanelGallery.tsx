@@ -34,6 +34,7 @@ export type SessionPanelGalleryState =
     | 'ctxChat'
     | 'ctxNoTurn'
     | 'ctxAgentOld'
+    | 'ctxMeasureFailed'
     | 'ctxSizePicker'
     | 'ctxSizeWarn'
     | 'ctxSizeWarnNoSummaries'
@@ -69,7 +70,7 @@ export type SessionPanelGalleryState =
     | 'sp34Session';
 
 const CONTEXT_SIZE_STATES: readonly SessionPanelGalleryState[] = ['ctxSizePicker', 'ctxSizeWarn', 'ctxSizeWarnNoSummaries', 'ctxSizeReloading'];
-const CONTEXT_STATES: readonly SessionPanelGalleryState[] = ['ctxMeasuring', 'ctxNormal', 'ctxEstimated', 'ctxFilling', 'ctxChat', 'ctxNoTurn', 'ctxAgentOld', 'ctxSizePicker', 'ctxSizeWarn', 'ctxSizeWarnNoSummaries', 'ctxSizeReloading'];
+const CONTEXT_STATES: readonly SessionPanelGalleryState[] = ['ctxMeasuring', 'ctxNormal', 'ctxEstimated', 'ctxFilling', 'ctxChat', 'ctxNoTurn', 'ctxAgentOld', 'ctxMeasureFailed', 'ctxSizePicker', 'ctxSizeWarn', 'ctxSizeWarnNoSummaries', 'ctxSizeReloading'];
 
 const ENV_STATES: readonly SessionPanelGalleryState[] = ['envFolders', 'envRemove', 'envOffline', 'envFullWaiting', 'envFull', 'envEmpty', 'envWorkspace', 'envWorkspaceSandboxed', 'envPick', 'envPickRefused'];
 
@@ -497,6 +498,14 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
                 available: false,
                 reason: tEn('ctx.reason.agent_too_old'),
                 reason_code: 'agent_too_old',
+            });
+        }
+        if (state === 'ctxMeasureFailed') {
+            base.getContextUsage = async () => ({
+                available: false,
+                reason: tEn('ctx.reason.measurement_failed', { detail: 'the tokenizer is not loaded' }),
+                reason_code: 'measurement_failed',
+                reason_detail: 'the tokenizer is not loaded',
             });
         }
         if (state === 'ctxMeasuring') {

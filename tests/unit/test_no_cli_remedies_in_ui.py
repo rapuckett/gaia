@@ -40,7 +40,7 @@ PENDING_MODULES = {
     "llm/lemonade_embedded.py": "#6703",
     "llm/lemonade_supervisor.py": "#6703",
     # The webui reads "gaia init" in the start hint as "show the Set up button"
-    # (ErrorNotice.namesSetupCommand); swap that for a field first (#6703).
+    # (startHint.core namesSetupCommand); swap that for a field first (#6703).
     "llm/lemonade_launcher.py": "#6703",
     "llm/model_fit.py": "#6703",
     "llm/custom_models.py": "#6703",
