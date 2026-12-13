@@ -34,6 +34,14 @@ describeNative('SwitchError', () => {
         expect(screen.queryByText(t('settings.errors.details'))).toBeNull();
     });
 
+    it('a rejected key says the server needs the API key, as the PC does', async () => {
+        await show(new GaiaApiError(422, 'x', undefined, undefined, { code: 'server_needs_key', status: null }));
+
+        expect(screen.getByTestId('advanced-server-needs-key')).toBeTruthy();
+        expect(screen.getByText(t('settings.server.needsKey'))).toBeTruthy();
+        expect(screen.queryByText(t('settings.server.notSwitched'))).toBeNull();
+    });
+
     it('a second try within 10 s says to wait, not that the switch failed', async () => {
         await show(new GaiaApiError(429, 'This was just tried. Wait 7 s, then try again.', undefined, undefined, null, 7));
 

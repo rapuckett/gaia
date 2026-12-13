@@ -209,8 +209,45 @@ class TestAgentUiRouter:
         )
         assert r.status_code == 422
         assert r.json()["detail"]["status"] == "needs_key"
+        assert r.json()["detail"]["code"] == "server_needs_key"
         assert GaiaConfig.load().lemonade_mode is None
         self.applied.assert_not_called()
+
+    @pytest.mark.parametrize("code", [401, 403])
+    def test_a_server_rejecting_the_key_gets_its_own_code(
+        self, client, monkeypatch, code
+    ):
+        get = mock.Mock(return_value=mock.Mock(status_code=code))
+        monkeypatch.setattr(requests, "get", get)
+        r = client.post(
+            "/api/lemonade/target",
+            json={"mode": "external", "base_url": USER_URL, "api_key": "sk-secret"},
+            headers=self.H,
+        )
+        assert r.status_code == 422
+        detail = r.json()["detail"]
+        assert detail["code"] == "server_needs_key"
+        assert detail["status"] == "bad_key"
+        assert "LEMONADE_API_KEY" in detail["message"]
+        assert "sk-secret" not in r.text
+        url, kwargs = get.call_args[0][0], get.call_args[1]
+        assert url.endswith("/health")
+        assert kwargs["headers"]["Authorization"] == "Bearer sk-secret"
+        self.applied.assert_not_called()
+
+    def test_other_failures_carry_no_key_code(self, client, monkeypatch):
+        monkeypatch.setattr(
+            choice,
+            "probe",
+            mock.Mock(return_value=choice.ProbeResult(USER_URL, choice.NOT_LEMONADE)),
+        )
+        r = client.post(
+            "/api/lemonade/target",
+            json={"mode": "external", "base_url": USER_URL},
+            headers=self.H,
+        )
+        assert r.status_code == 422
+        assert "code" not in r.json()["detail"]
 
     def test_a_dead_address_is_refused_in_plain_words(self, client, monkeypatch):
         import urllib3
