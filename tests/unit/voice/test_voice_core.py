@@ -8,6 +8,7 @@ import base64
 import json
 from pathlib import Path
 
+import aiohttp
 import numpy as np
 import pytest
 from aiohttp import web
@@ -336,12 +337,42 @@ async def test_listener_protocol_shape(fake_lemonade):
 async def test_listener_reports_refusal(fake_lemonade):
     _, target = await fake_lemonade(refuse=True)
     listener = RealtimeListener(target, "M")
-    try:
-        with pytest.raises(VoiceError) as e:
-            await listener.connect()
-    finally:
-        await listener.close()
+    with pytest.raises(VoiceError) as e:
+        await listener.connect()
     assert e.value.code == "asr_failed" and "no model" in str(e.value)
+
+
+async def test_failed_connect_leaves_no_open_session(fake_lemonade, monkeypatch):
+    _, target = await fake_lemonade(refuse=True)
+    sessions = []
+    sockets = []
+    real_init = aiohttp.ClientSession.__init__
+    real_ws = aiohttp.ClientSession.ws_connect
+
+    def init_spy(self, *args, **kwargs):
+        real_init(self, *args, **kwargs)
+        sessions.append(self)
+
+    async def ws_spy(self, *args, **kwargs):
+        ws = await real_ws(self, *args, **kwargs)
+        sockets.append(ws)
+        return ws
+
+    monkeypatch.setattr(aiohttp.ClientSession, "__init__", init_spy)
+    monkeypatch.setattr(aiohttp.ClientSession, "ws_connect", ws_spy)
+    with pytest.raises(VoiceError) as e:
+        await RealtimeListener(target, "M").connect()
+    assert e.value.code == "asr_failed" and "no model" in str(e.value)
+    assert sessions and all(s.closed for s in sessions)
+    assert sockets and all(w.closed for w in sockets)
+
+
+async def test_close_twice_is_safe(fake_lemonade):
+    _, target = await fake_lemonade()
+    listener = RealtimeListener(target, "M")
+    await listener.connect()
+    await listener.close()
+    await listener.close()
 
 
 async def test_listener_unreachable():
