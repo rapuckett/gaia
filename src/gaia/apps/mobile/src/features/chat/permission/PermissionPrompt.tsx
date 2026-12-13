@@ -53,7 +53,7 @@ import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
 import { Button, Disclosure, FirstLine, HScroll, Icon, Notice, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Text, useTheme, VScrollFade, type ButtonProps } from '@/ui';
-import { ChevronRight, Circle, CircleCheck, ShieldQuestion } from '@/ui/icons';
+import { ChevronRight, Circle, CircleCheck, ShieldAlert, ShieldQuestion } from '@/ui/icons';
 
 import { useKeyboardUp } from '../header/useKeyboardUp';
 import { useApprovalArm } from './useApprovalArm';
@@ -827,6 +827,20 @@ export function PermissionPrompt({
                 </Row>
             </Pressable>
         ) : null;
+    // The checkbox is behind Show details on a short window, so a ticked Keep says so beside the answers.
+    const keptCue =
+        shortWindow && everywhere && scope && onEverywhere && !expired ? (
+            <Row gap="sm" align="start" testID="perm-kept-cue">
+                <FirstLine role="caption" maxScale={CARD_MAX_SCALE}>
+                    <Icon icon={ShieldAlert} size="sm" tone="warning" />
+                </FirstLine>
+                <Stack flex={1}>
+                    <Text role="caption" tone="warning" maxScale={CARD_MAX_SCALE}>
+                        {t('mobileApp.approval.keptEverywhere')}
+                    </Text>
+                </Stack>
+            </Row>
+        ) : null;
     const failure = errorPcOnly ? (
         <PcOnlyNotice testID="perm-pc-only" />
     ) : error ? (
@@ -842,6 +856,7 @@ export function PermissionPrompt({
         <Stack gap="sm">
             <CallWarnings warnings={facts.warnings} />
             {compact || shortWindow ? null : everywhereChoice}
+            {compact ? null : keptCue}
             {compact ? (
                 compactButtons
             ) : wide ? (
@@ -928,6 +943,7 @@ export function PermissionPrompt({
                                     <CallWarnings warnings={facts.warnings} />
                                     {showDetails(guarded(() => setSheetOpen(true)))}
                                     {shortWindow ? null : everywhereChoice}
+                                    {keptCue}
                                     <Stack gap="sm">{choices.filter((c) => c !== 'deny').map((choice) => answerButton(choice, { full: true, wrap: true }))}</Stack>
                                     {failure}
                                 </Stack>

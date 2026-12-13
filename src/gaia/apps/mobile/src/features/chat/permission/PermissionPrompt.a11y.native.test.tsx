@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { enMessages } from '@webui/i18n/locales/en';
-import { render, screen } from '@testing-library/react-native';
-import type { ReactNode } from 'react';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { useState, type ReactNode } from 'react';
 import { Dimensions, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -98,5 +98,41 @@ describeNative('permission card, where Keep for every chat sits', () => {
         const box = screen.getByTestId('perm-everywhere');
         expect(within(box as never, 'perm-details-body')).toBe(false);
         expect(within(box as never, 'perm-answers')).toBe(true);
+    });
+});
+
+function Stateful() {
+    const [everywhere, setEverywhere] = useState(false);
+    return <PermissionPrompt prompt={PROMPT} repeats={1} everywhere={everywhere} onEverywhere={setEverywhere} onAnswer={() => {}} />;
+}
+
+describeNative('permission card, the cue for a ticked Keep for every chat', () => {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 375, height: 667 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+            <ThemeProvider>
+                <SheetHost>{children}</SheetHost>
+            </ThemeProvider>
+        </SafeAreaProvider>
+    );
+
+    it('shows above Allow once on a compact window once it is ticked, and hides when unticked', async () => {
+        setHeight(568);
+        await render(<Stateful />, { wrapper });
+        expect(screen.queryByTestId('perm-kept-cue')).toBeNull();
+        await fireEvent.press(screen.getByTestId('perm-everywhere'));
+        const cue = screen.getByTestId('perm-kept-cue');
+        expect(JSON.stringify(screen.toJSON())).toContain(enMessages['mobileApp.approval.keptEverywhere']);
+        expect(within(cue as never, 'perm-answers')).toBe(true);
+        const json = JSON.stringify(screen.toJSON());
+        expect(json.indexOf('perm-kept-cue')).toBeLessThan(json.indexOf('perm-allow'));
+        await fireEvent.press(screen.getByTestId('perm-everywhere'));
+        expect(screen.queryByTestId('perm-kept-cue')).toBeNull();
+    });
+
+    it('never renders on a regular window, where Keep sits in the card', async () => {
+        setHeight(844);
+        await render(<Stateful />, { wrapper });
+        await fireEvent.press(screen.getByTestId('perm-everywhere'));
+        expect(screen.queryByTestId('perm-kept-cue')).toBeNull();
     });
 });

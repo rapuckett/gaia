@@ -6144,6 +6144,7 @@ export const enMessages = {
     'mobileApp.server.confirm.cancel': 'Cancel',
     'mobileApp.settings.permissionsWarning': 'Full access lets GAIA change or delete files and run commands on your PC without asking you first, in every new chat, until you turn this off. A mistake or a bad instruction in a document it reads can do real damage.',
     'mobileApp.permission.showDetails': 'Show details',
+    'mobileApp.approval.keptEverywhere': 'Kept for every chat, even after GAIA restarts. Show details to change it.',
     'mobileApp.permissions.kind.run_shell_command': 'Run commands',
     'mobileApp.permissions.kind.write_file': 'Write files',
     'mobileApp.permissions.kind.edit_file': 'Edit files',
