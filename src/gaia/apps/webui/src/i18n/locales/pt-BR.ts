@@ -6578,6 +6578,7 @@ const messages: Messages = {
     'mobileApp.voice.noPermission.body': "Permita o microfone e o reconhecimento de fala para o GAIA em Ajustes.",
     'mobileApp.voice.restricted.title': "O reconhecimento de fala está desativado neste telefone",
     'mobileApp.voice.restricted.body': "O Tempo de Uso ou as configurações da sua organização o bloqueiam. Digitar funciona normalmente.",
+    'mobileApp.voice.restricted.body.android': "Um perfil de trabalho, o controle dos pais ou as configurações da sua organização o bloqueiam. Digitar funciona normalmente.",
     'mobileApp.voice.openSettings': "Abrir Ajustes",
     'mobileApp.voice.voiceSettings': "Configurações de voz",
     'mobileApp.voice.noTarget.title': "O modo de voz precisa do seu PC",

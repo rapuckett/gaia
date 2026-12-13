@@ -12,6 +12,7 @@ import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { ReadAloudButton, ReadAloudErrorNotice } from '@/features/audio/ReadAloud';
 import { FileScope } from '@/features/files';
+import { readAloudStopped, sceneOs } from '@/features/voice/sceneText';
 import { useReadAloudStore } from '@/features/audio/readAloudStore';
 import { stampArrival } from '@/state/eventArrival';
 import { Copy, Ellipsis, RotateCcw } from '@/ui/icons';
@@ -267,7 +268,7 @@ function EyesScene({ state }: { state: 'eyes-live' | 'eyes-settled' | 'eyes-mood
 }
 
 const SPEAK_ID = 'dev:1';
-const VOICE_FAILED = 'AVSpeechSynthesizer stopped: the audio session was interrupted (-11800).';
+const VOICE_FAILED = readAloudStopped(sceneOs());
 
 function ReadAloudScene({ state }: { state: 'read-aloud-error' | 'read-aloud-loading' }) {
     useState(() => {
