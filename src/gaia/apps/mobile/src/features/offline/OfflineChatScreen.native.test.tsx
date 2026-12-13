@@ -1,0 +1,92 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
+import { Platform } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
+import { ThemeProvider } from '@/ui';
+import { SheetHost } from '@/ui/overlays/SheetHost';
+
+import { OfflineChatScreen } from './OfflineChatScreen';
+import { OfflineEngineCard } from './OfflineEngineCard';
+import { useOfflineStore } from './offlineStore';
+
+let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
+jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => mockNative }));
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
+
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+const INITIAL = useOfflineStore.getState();
+
+function wrapper({ children }: { children: ReactNode }) {
+    return (
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+            <ThemeProvider>
+                <SheetHost>{children}</SheetHost>
+            </ThemeProvider>
+        </SafeAreaProvider>
+    );
+}
+
+describeNative('offline chat', () => {
+    beforeEach(() => {
+        useOfflineStore.setState(INITIAL, true);
+        mockPush.mockClear();
+    });
+    afterEach(() => {
+        mockNative = null;
+    });
+
+    it('names the missing model files and keeps Load off until they arrive', async () => {
+        const engine = fakeOfflineEngine({ ...READY_FOLDER, hasTokenizer: false, shards: 0 });
+        mockNative = engine.native;
+        await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
+        expect(screen.getByTestId('offline-folder-status')).toHaveTextContent(/tokenizer\.json, \*\.safetensors/);
+        await fireEvent.press(screen.getByTestId('offline-load'));
+        expect(engine.native.load).not.toHaveBeenCalled();
+    });
+
+    it('loads, streams a reply, stops it, and shows the run', async () => {
+        const engine = fakeOfflineEngine();
+        mockNative = engine.native;
+        await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
+        expect(screen.getByTestId('offline-folder-status')).toHaveTextContent(/Ready: .*26.* weight files/);
+        await fireEvent.press(screen.getByTestId('offline-load'));
+        await waitFor(() => expect(screen.getByTestId('offline-input')).toBeTruthy());
+
+        await fireEvent.changeText(screen.getByTestId('offline-input'), 'Hello');
+        await fireEvent.press(screen.getByTestId('offline-send'));
+        await act(async () => engine.emit('Hi there'));
+        expect(screen.getByText('Hi there')).toBeTruthy();
+
+        await fireEvent.press(screen.getByTestId('offline-stop'));
+        expect(engine.native.stop).toHaveBeenCalledTimes(1);
+        await act(async () => engine.finish({ stopped: true }));
+        expect(screen.getByText('Stopped')).toBeTruthy();
+        expect(screen.getByTestId('offline-last-run')).toHaveTextContent(/6\.0 tok\/s.*2\.5 s/);
+        expect(screen.getByTestId('offline-send')).toBeTruthy();
+    });
+
+    it('shows the engine error a failed load names', async () => {
+        const engine = fakeOfflineEngine();
+        engine.native.load.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'LoadFailed' }));
+        mockNative = engine.native;
+        await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
+        await fireEvent.press(screen.getByTestId('offline-load'));
+        await waitFor(() => expect(screen.getByTestId('offline-error')).toHaveTextContent(/LoadFailed/));
+    });
+
+    it('opens the chat from the developer switch only once it is on', async () => {
+        mockNative = fakeOfflineEngine().native;
+        await render(<OfflineEngineCard />, { wrapper });
+        await waitFor(() => expect(useOfflineStore.getState().hydrated).toBe(true));
+        expect(screen.queryByTestId('developer-offline-engine-open')).toBeNull();
+        await fireEvent.press(screen.getByTestId('developer-offline-engine-switch'));
+        await fireEvent.press(await screen.findByTestId('developer-offline-engine-open'));
+        expect(mockPush).toHaveBeenCalledWith('/offline');
+    });
+});
