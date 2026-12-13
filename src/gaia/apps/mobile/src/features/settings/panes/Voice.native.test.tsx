@@ -125,9 +125,11 @@ describeNative('Settings > Voice', () => {
         const english = 'English (United States)';
         const label = (n: number) => t.bare('mobileApp.voice.androidVoiceName', { language: english, n });
         const row = (v: string) => screen.getByTestId(`voice-voices-option-${v}`);
-        await waitFor(() => expect(row(id('a')).props.accessibilityLabel).toBe(label(1)));
-        expect(row(id('b')).props.accessibilityLabel).toBe(label(2));
-        expect(row(id('c')).props.accessibilityLabel).toBe(label(3));
+        // The number is tied to the word before it with a no-break space, so a narrow row never strands it.
+        const tied = (n: number) => label(n).replace(/ (\d+)$/, '\u00A0$1');
+        await waitFor(() => expect(row(id('a')).props.accessibilityLabel).toBe(tied(1)));
+        expect(row(id('b')).props.accessibilityLabel).toBe(tied(2));
+        expect(row(id('c')).props.accessibilityLabel).toBe(tied(3));
         expect(row(id('a')).props.accessibilityHint).toBe(id('a'));
         for (const v of ['a', 'b', 'c']) expect(screen.queryByText(id(v))).toBeNull();
         expect(screen.getByLabelText(`${t('mobileApp.voice.hearIt')}: ${label(1)}`)).toBeTruthy();
