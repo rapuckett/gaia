@@ -41,8 +41,8 @@ function textOf(testID: string): string {
     return flat(screen.getByTestId(testID)).replace(ISOLATES, '');
 }
 
-async function show(download: OfflineDownloadState, free = 120_000_000_000) {
-    const engine = fakeOfflineEngine(READY_FOLDER, { download, free });
+async function show(download: OfflineDownloadState, free = 120_000_000_000, copied: string | null = null) {
+    const engine = fakeOfflineEngine(READY_FOLDER, { download, free, copied });
     mockNative = engine.native;
     await render(<OfflineModelCard />, { wrapper });
     return engine;
@@ -158,5 +158,77 @@ describeNative('offline model card', () => {
         expect(textOf('offline-download-status')).toBe('2.5 GB of 46.9 GB');
         await act(async () => engine.setDownload(downloadState('ready')));
         expect(screen.getByTestId('offline-load')).toBeTruthy();
+    });
+});
+
+const COPIED = '/var/mobile/Containers/Data/Application/APP/Documents/Qwen4-35B-A3B-NVFP4';
+
+describeNative('a model folder copied over USB', () => {
+    beforeEach(() => useOfflineStore.setState(INITIAL, true));
+    afterEach(() => {
+        mockNative = null;
+    });
+
+    it('opens a model an earlier build finished as ready, with no download or copy to offer', async () => {
+        const engine = await show(downloadState('ready'), 120_000_000_000, COPIED);
+        expect(textOf('offline-download-status')).toBe('Ready: 37 files, 46.9 GB.');
+        expect(screen.getByTestId('offline-load')).not.toBeDisabled();
+        expect(screen.queryByTestId('offline-download')).toBeNull();
+        expect(screen.queryByTestId('offline-copied')).toBeNull();
+        expect(screen.queryByTestId('offline-copied-how')).toBeNull();
+        expect(engine.native.startDownload).not.toHaveBeenCalled();
+    });
+
+    it("reopens an earlier build's part-done download paused, its finished files counted, and resumes it", async () => {
+        const engine = await show(downloadState('paused', { receivedBytes: 21_600_000_000, filesDone: 5 }));
+        expect(textOf('offline-download-status')).toBe('Paused. 21.6 GB of 46.9 GB downloaded.');
+        expect(engine.native.startDownload).not.toHaveBeenCalled();
+        await fireEvent.press(screen.getByTestId('offline-download-resume'));
+        expect(engine.native.startDownload).toHaveBeenCalledWith(MODEL_PLAN);
+        await waitFor(() => expect(textOf('offline-download-status')).toBe('21.6 GB of 46.9 GB'));
+    });
+
+    it('says how to copy the folder, and that it is not there yet after looking', async () => {
+        const engine = await show(downloadState('none'));
+        expect(textOf('offline-copied-how')).toMatch(/drag the Qwen4-35B-A3B-NVFP4 folder onto GAIA/);
+        expect(screen.queryByTestId('offline-copied-not-yet')).toBeNull();
+        await fireEvent.press(screen.getByTestId('offline-copied-look'));
+        expect(textOf('offline-copied-not-yet')).toBe("GAIA doesn't see Qwen4-35B-A3B-NVFP4 yet. Wait until Finder finishes copying, then look again.");
+        expect(engine.native.copiedModelFolder).toHaveBeenCalled();
+    });
+
+    it('merges a copied folder into a part-done download: found, then checking, then ready', async () => {
+        const engine = await show(downloadState('paused', { receivedBytes: 21_600_000_000, filesDone: 5 }), 120_000_000_000, COPIED);
+        expect(textOf('offline-copied')).toMatch(/^Qwen4-35B-A3B-NVFP4 is on this phone, copied from your Mac\./);
+        expect(screen.getByTestId('offline-download-resume')).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('offline-copied-use'));
+        expect(engine.native.importCopiedFolder).toHaveBeenCalledWith(MODEL_PLAN);
+        await waitFor(() => expect(textOf('offline-download-status')).toBe('Checking the copied files (1 of 37).'));
+        expect(screen.queryByTestId('offline-copied')).toBeNull();
+        await act(async () => engine.setDownload(downloadState('checking', { receivedBytes: OFFLINE_MODEL.bytes, checked: 12 })));
+        expect(textOf('offline-download-status')).toBe('Checking the copied files (12 of 37).');
+        await act(async () => engine.setDownload(downloadState('ready')));
+        expect(textOf('offline-download-status')).toBe('Ready: 37 files, 46.9 GB.');
+        expect(textOf('offline-copied-ready')).toBe('The copied model folder is in place.');
+        expect(screen.getByTestId('offline-load')).not.toBeDisabled();
+    });
+
+    it('names a copied file that failed its check, in the danger tone, while it downloads again', async () => {
+        const engine = await show(downloadState('none'), 120_000_000_000, COPIED);
+        await fireEvent.press(screen.getByTestId('offline-copied-use'));
+        await act(async () => engine.setDownload(downloadState('downloading', { receivedBytes: 41_900_000_000, refetching: 'model-00006-of-00011.safetensors' })));
+        expect(textOf('offline-download-status')).toMatch(
+            /^model-00006-of-00011\.safetensors in the copied folder didn't match, so it's downloading again over Wi\u2011Fi\. To copy that file again instead, tap Pause/,
+        );
+        expect(screen.getByTestId('offline-download-pause')).toBeTruthy();
+    });
+
+    it('keeps the copy on offer and says why when the move is refused', async () => {
+        const engine = await show(downloadState('paused', { receivedBytes: 1_000_000_000 }), 120_000_000_000, COPIED);
+        engine.native.importCopiedFolder.mockRejectedValueOnce(new Error('the model is downloading or being checked; pause it first'));
+        await fireEvent.press(screen.getByTestId('offline-copied-use'));
+        await waitFor(() => expect(useOfflineStore.getState().error).toBe('the model is downloading or being checked; pause it first'));
+        expect(useOfflineStore.getState().imported).toBe(false);
+        expect(screen.getByTestId('offline-copied-use')).toBeTruthy();
     });
 });

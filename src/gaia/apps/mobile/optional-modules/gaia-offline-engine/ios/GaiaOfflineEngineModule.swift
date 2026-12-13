@@ -66,6 +66,18 @@ public class GaiaOfflineEngineModule: Module {
       }
     }
 
+    Function("copiedModelFolder") { () throws -> String? in
+      try OfflineModelStore.copiedFolder()?.path
+    }
+
+    AsyncFunction("importCopiedFolder") { (plan: OfflineDownloadPlanRecord, promise: Promise) in
+      do {
+        OfflineModelDownloader.shared.adoptCopied(try DownloadPlan.from(plan), promise)
+      } catch {
+        promise.reject(error)
+      }
+    }
+
     AsyncFunction("pauseDownload") { (promise: Promise) in
       OfflineModelDownloader.shared.pause(promise)
     }

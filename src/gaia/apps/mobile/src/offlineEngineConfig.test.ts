@@ -35,10 +35,12 @@ function pluginOptions(config: ExpoConfig, name: string): unknown {
 const PODFILE = ["target 'GAIA' do", '  use_expo_modules!', '', '  config = use_native_modules!(config_command)', 'end', ''].join('\n');
 
 describe('the offline engine build flag', () => {
-    it("leaves the default build without the engine, its plugin, the memory entitlement or a raised iOS minimum", () => {
+    it("leaves the default build without the engine, its plugin, the memory entitlement, file sharing or a raised iOS minimum", () => {
         for (const flag of [undefined, '', '0']) {
             const config = configWith(flag);
             expect(config.ios?.entitlements).toBeUndefined();
+            expect(config.ios?.infoPlist).not.toHaveProperty('UIFileSharingEnabled');
+            expect(config.ios?.infoPlist).not.toHaveProperty('LSSupportsOpeningDocumentsInPlace');
             expect(plugins(config)).not.toContain('./plugins/withOfflineEngine');
             // Expo's template minimum (16.4) stands: nothing else in the config sets one.
             expect(plugins(config)).not.toContain('expo-build-properties');
@@ -46,9 +48,11 @@ describe('the offline engine build flag', () => {
         }
     });
 
-    it('links the engine, asks for the larger memory limit and needs iOS 17 with GAIA_OFFLINE_ENGINE=1', () => {
+    it('links the engine, asks for the larger memory limit, shares its files with Finder and needs iOS 17 with GAIA_OFFLINE_ENGINE=1', () => {
         const config = configWith('1');
         expect(config.ios?.entitlements).toEqual({ [ENTITLEMENT]: true });
+        // Finder's file sharing, for copying the model in over USB.
+        expect(config.ios?.infoPlist).toMatchObject({ UIFileSharingEnabled: true, LSSupportsOpeningDocumentsInPlace: true });
         expect(pluginOptions(config, './plugins/withOfflineEngine')).toEqual({ iosDeploymentTarget: '17.0' });
         expect(config.android?.package).toBe('ai.amd.gaia.mobile');
     });

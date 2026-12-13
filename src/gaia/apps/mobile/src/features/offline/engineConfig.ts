@@ -10,6 +10,9 @@ export const OFFLINE_MODEL = {
     bytes: MODEL_PLAN.files.reduce((sum, f) => sum + f.bytes, 0),
 } as const;
 
+/** The model folder's name on the phone (OfflineModelStore.modelName) and in a Mac's Finder copy. */
+export const OFFLINE_FOLDER = 'Qwen4-35B-A3B-NVFP4';
+
 /** A download never starts unless the phone keeps this much free after it (OfflineModelDownloader.marginBytes). */
 export const SPACE_MARGIN_BYTES = 2_000_000_000;
 

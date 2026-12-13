@@ -88,6 +88,8 @@ export interface FakeOfflineEngineOptions {
     free?: number;
     /** runs.jsonl's file URL; null (the default) until a run wrote to it. */
     runLog?: string | null;
+    /** The folder Finder copied into Documents; null (the default) when there is none. */
+    copied?: string | null;
 }
 
 /**
@@ -99,6 +101,7 @@ export function fakeOfflineEngine(folder: OfflineModelStatus = READY_FOLDER, opt
     const downloadListeners = new Set<DownloadListener>();
     let download = options.download ?? downloadState('ready');
     let free = options.free ?? ROOMY_FREE;
+    let copied = options.copied ?? null;
     const setDownload = (next: OfflineDownloadState) => {
         download = next;
         downloadListeners.forEach((l) => l(next));
@@ -126,6 +129,12 @@ export function fakeOfflineEngine(folder: OfflineModelStatus = READY_FOLDER, opt
         startDownload: spy(async () => setDownload(downloadState('downloading', { receivedBytes: download.receivedBytes, filesDone: download.filesDone }))),
         pauseDownload: spy(async () => setDownload(downloadState('paused', { receivedBytes: download.receivedBytes, filesDone: download.filesDone }))),
         deleteDownload: spy(async () => setDownload(downloadState('none'))),
+        copiedModelFolder: spy(() => copied),
+        // The folder moves into place and the check starts; a test moves it on with setDownload, as the native events do.
+        importCopiedFolder: spy(async () => {
+            copied = null;
+            setDownload(downloadState('checking', { receivedBytes: MODEL_BYTES, filesDone: MODEL_PLAN.files.length }));
+        }),
         addListener: spy((event: string, listener: PieceListener | DownloadListener) => {
             const set = (event === 'onDownload' ? downloadListeners : listeners) as Set<typeof listener>;
             set.add(listener);

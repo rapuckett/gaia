@@ -8,7 +8,7 @@ import { pluralCategory } from '@/i18n/plural';
 import type { Translate } from '@/i18n/useT';
 
 import type { OfflineDownloadState } from '../../../optional-modules/gaia-offline-engine';
-import { OFFLINE_MODEL, SPACE_MARGIN_BYTES } from './engineConfig';
+import { OFFLINE_FOLDER, OFFLINE_MODEL, SPACE_MARGIN_BYTES } from './engineConfig';
 
 /** Seconds of steady downloading before an estimate shows, so it never jumps around early. */
 export const ETA_AFTER_S = 60;
@@ -73,13 +73,16 @@ export interface StatusLine {
 }
 
 /** The card's one status line for a running, paused, stopped or finished download; null before it starts. */
-export function statusLine(state: OfflineDownloadState, eta: number | null, t: Translate): StatusLine | null {
+export function statusLine(state: OfflineDownloadState, eta: number | null, t: Translate, imported = false): StatusLine | null {
     const done = size(state.receivedBytes);
     const total = size(state.totalBytes);
     switch (state.phase) {
         case 'none':
             return null;
         case 'downloading': {
+            if (state.refetching && imported) {
+                return { text: t('mobileApp.offline.copied.mismatch', { file: isolate(state.refetching, 'ltr'), folder: isolate(OFFLINE_FOLDER, 'ltr') }), tone: 'danger' };
+            }
             if (state.refetching) return { text: t('mobileApp.offline.download.refetch', { file: isolate(state.refetching, 'ltr') }), tone: 'secondary' };
             const progress = t('mobileApp.offline.download.progress', { done, total });
             return { text: eta === null ? progress : `${progress} · ${t('mobileApp.offline.download.eta', { eta: etaText(eta, t) })}`, tone: 'secondary' };
@@ -90,7 +93,7 @@ export function statusLine(state: OfflineDownloadState, eta: number | null, t: T
             return { text: t('mobileApp.offline.download.paused', { done, total }), tone: 'secondary' };
         case 'checking':
             return {
-                text: t('mobileApp.offline.download.checking', { n: isolate(String(Math.max(1, state.checked)), 'ltr'), count: isolate(String(state.fileCount), 'ltr') }),
+                text: t(imported ? 'mobileApp.offline.copied.checking' : 'mobileApp.offline.download.checking', { n: isolate(String(Math.max(1, state.checked)), 'ltr'), count: isolate(String(state.fileCount), 'ltr') }),
                 tone: 'secondary',
             };
         case 'stopped':

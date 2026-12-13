@@ -134,6 +134,14 @@ export interface OfflineEngineNative {
      * left plus 2 GB. Nothing calls it at launch: a download that was running reopens paused.
      */
     startDownload(plan: OfflineDownloadPlan): Promise<void>;
+    /** Documents/Qwen4-35B-A3B-NVFP4, where Finder's file sharing puts the model folder dragged onto the app; null when absent. */
+    copiedModelFolder(): string | null;
+    /**
+     * Moves the copied folder into the default model folder by rename (its files replace any already there), keeps it out of
+     * backups, deletes what the plan doesn't list, then checks it as a download is checked: a file that fails its size or
+     * sha256 downloads again. Refused while a download runs or is checked, and once the model is ready.
+     */
+    importCopiedFolder(plan: OfflineDownloadPlan): Promise<void>;
     /** Keeps the running file's resume data. */
     pauseDownload(): Promise<void>;
     /** Stops any download and deletes the model folder and every file's resume data. */

@@ -241,7 +241,117 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     }
   }
 
+  /// "Use the copied model folder": moves the folder Finder copied into Documents into place, then checks it as a download is.
+  func adoptCopied(_ plan: DownloadPlan, _ promise: Promise) {
+    queue.async {
+      do {
+        try self.adopt(plan)
+        promise.resolve(nil)
+      } catch {
+        promise.reject(engineError("ImportRefused", reasonOf(error)))
+      }
+    }
+  }
+
   // MARK: - State
+
+  private func adopt(_ plan: DownloadPlan) throws {
+    switch saved.phase {
+    case .downloading, .checking: throw DownloadFailure(reason: "the model is downloading or being checked; pause it first")
+    case .ready: throw DownloadFailure(reason: "the model is already in place")
+    case .none, .paused, .stopped: break
+    }
+    guard let folder else { throw DownloadFailure(reason: saved.error ?? "the app has no Documents folder") }
+    guard let source = try OfflineModelStore.copiedFolder() else {
+      throw DownloadFailure(reason: "there is no \(OfflineModelStore.modelName) folder in the app's files")
+    }
+    generation += 1
+    let files = FileManager.default
+    try files.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
+    if Self.lexists(folder) {
+      // A part-done download meets the copy: keep the better of each file, so only what neither has is fetched.
+      for file in plan.files {
+        let from = source.appendingPathComponent(file.path)
+        guard Self.isPlainFile(from) else { continue }
+        let to = folder.appendingPathComponent(file.path)
+        let placed = Self.isPlainFile(to) && Self.size(of: to) == file.bytes
+        let keepPlaced = placed && (saved.verified.contains(file.path) || Self.size(of: from) != file.bytes)
+        if keepPlaced { continue }
+        try files.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if Self.lexists(to) { try files.removeItem(at: to) }
+        // Documents and OfflineModels share a volume, so each move is a rename, not a copy.
+        try files.moveItem(at: from, to: to)
+        try forgetProgress(of: file.path)
+      }
+      try files.removeItem(at: source)
+    } else {
+      try files.moveItem(at: source, to: folder)
+      for file in plan.files { try forgetProgress(of: file.path) }
+    }
+    var target = folder
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    try target.setResourceValues(values)
+    try Self.prune(folder, keeping: plan)
+    saved.plan = plan
+    saved.error = nil
+    refetching = nil
+    refetches = [:]
+    persist()
+    startCheck(plan)
+  }
+
+  /// A file that arrived by copy starts its check afresh and drops any half-downloaded bytes.
+  private func forgetProgress(of path: String) throws {
+    saved.partial[path] = nil
+    saved.verified.removeAll { $0 == path }
+    let resume = try OfflineModelDownloadSession.resumeFile(for: path)
+    if FileManager.default.fileExists(atPath: resume.path) { try FileManager.default.removeItem(at: resume) }
+  }
+
+  /// True for anything at `url`, a dangling link included.
+  private static func lexists(_ url: URL) -> Bool {
+    var info = stat()
+    return lstat(url.path, &info) == 0
+  }
+
+  private static func isPlainFile(_ url: URL) -> Bool {
+    var info = stat()
+    return lstat(url.path, &info) == 0 && (info.st_mode & S_IFMT) == S_IFREG
+  }
+
+  /// Deletes what the plan doesn't list (Hugging Face's .cache/, a tokenizer.json link, .DS_Store); the check makes the copies fresh.
+  private static func prune(_ folder: URL, keeping plan: DownloadPlan) throws {
+    let keep = Set(plan.files.map(\.path))
+    var dirs = Set<String>()
+    for file in plan.files {
+      var prefix = ""
+      for part in file.path.split(separator: "/").dropLast() {
+        prefix = prefix.isEmpty ? String(part) : "\(prefix)/\(part)"
+        dirs.insert(prefix)
+      }
+    }
+    try prune(folder, relative: "", keep: keep, dirs: dirs)
+  }
+
+  private static func prune(_ dir: URL, relative: String, keep: Set<String>, dirs: Set<String>) throws {
+    let files = FileManager.default
+    let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
+    for entry in try files.contentsOfDirectory(at: dir, includingPropertiesForKeys: Array(keys)) {
+      let name = relative.isEmpty ? entry.lastPathComponent : "\(relative)/\(entry.lastPathComponent)"
+      let values = try entry.resourceValues(forKeys: keys)
+      // A link is never kept: the check would size the link, not the file.
+      let isLink = values.isSymbolicLink ?? false
+      let isDir = !isLink && (values.isDirectory ?? false)
+      if isDir, dirs.contains(name) {
+        try prune(entry, relative: name, keep: keep, dirs: dirs)
+      } else if !isDir, !isLink, keep.contains(name) {
+        continue
+      } else {
+        try files.removeItem(at: entry)
+      }
+    }
+  }
 
   private func begin(_ plan: DownloadPlan) throws {
     if let current = saved.plan, current != plan, saved.phase != .none {

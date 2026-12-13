@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { isolate } from '@webui/i18n/registry';
 
@@ -10,7 +10,7 @@ import { Button, Card, ProgressLine, Row, Stack, Text } from '@/ui';
 
 import type { OfflineModelStatus } from '../../../optional-modules/gaia-offline-engine';
 import { useConfirmSheet } from '../setup/sheets/ConfirmSheet';
-import { OFFLINE_MODEL } from './engineConfig';
+import { OFFLINE_FOLDER, OFFLINE_MODEL } from './engineConfig';
 import { size, spaceNeeded, statusLine } from './downloadText';
 import { useOfflineStore } from './offlineStore';
 
@@ -43,6 +43,7 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
     const free = useOfflineStore((s) => s.free);
     const eta = useOfflineStore((s) => s.eta);
     const engine = useOfflineStore((s) => s.phase);
+    const imported = useOfflineStore((s) => s.imported);
     const store = useOfflineStore.getState;
     const { ask, sheet } = useConfirmSheet();
     useEffect(() => store().watchDownload(), [store]);
@@ -51,7 +52,7 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
     const need = spaceNeeded(download);
     const tooFull = free !== null && free < need;
     const spaceLine = free === null ? null : tooFull ? t('mobileApp.offline.download.tooFull', { need: size(need), free: size(free) }) : t('mobileApp.offline.download.free', { free: size(free) });
-    const line = download ? statusLine(download, eta, t) : null;
+    const line = download ? statusLine(download, eta, t, imported) : null;
     // The folder is listed once per finished download, not per progress event.
     const problem = useMemo(() => (phase === 'ready' ? folderProblem(t) : null), [phase, t]);
     const fraction = download && download.totalBytes > 0 ? Math.min(1, download.receivedBytes / download.totalBytes) : 0;
@@ -134,8 +135,14 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
                         <Button label={t('mobileApp.offline.download.cancel')} variant="ghost" onPress={() => void confirmCancel()} testID="offline-download-cancel" />
                     </Row>
                 ) : null}
+                {phase === 'none' || phase === 'paused' || phase === 'stopped' ? <CopiedFolder /> : null}
                 {phase === 'ready' ? (
                     <>
+                        {imported ? (
+                            <Text role="caption" tone="secondary" testID="offline-copied-ready">
+                                {t('mobileApp.offline.copied.ready')}
+                            </Text>
+                        ) : null}
                         {problem ? <Text role="caption" tone="warning" testID="offline-folder-problem">{problem}</Text> : null}
                         <Row gap="sm" wrap>
                             <Button label={t('mobileApp.offline.load')} onPress={() => void store().load()} busy={engine === 'loading'} disabled={!!problem} testID="offline-load" />
@@ -146,5 +153,50 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
             </Stack>
             {sheet}
         </Card>
+    );
+}
+
+/** USB import: the model folder a Mac's Finder copied into the app's files, used in place of a download. */
+function CopiedFolder() {
+    const t = useT();
+    const copied = useOfflineStore((s) => s.copied);
+    const store = useOfflineStore.getState;
+    const [looked, setLooked] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const folder = isolate(OFFLINE_FOLDER, 'ltr');
+    if (copied) {
+        return (
+            <Stack gap="sm" testID="offline-copied">
+                <Text role="caption" tone="secondary">{t('mobileApp.offline.copied.found', { folder })}</Text>
+                <Row>
+                    <Button
+                        label={t('mobileApp.offline.copied.use')}
+                        busy={busy}
+                        onPress={() => {
+                            setBusy(true);
+                            void store().importCopiedFolder().finally(() => setBusy(false));
+                        }}
+                        testID="offline-copied-use"
+                    />
+                </Row>
+            </Stack>
+        );
+    }
+    return (
+        <Stack gap="sm" testID="offline-copied-how">
+            <Text role="caption" tone="secondary">{t('mobileApp.offline.copied.how', { folder })}</Text>
+            {looked ? <Text role="caption" tone="muted" testID="offline-copied-not-yet">{t('mobileApp.offline.copied.notYet', { folder })}</Text> : null}
+            <Row>
+                <Button
+                    label={t('mobileApp.offline.copied.look')}
+                    variant="secondary"
+                    onPress={() => {
+                        store().lookForCopied();
+                        setLooked(true);
+                    }}
+                    testID="offline-copied-look"
+                />
+            </Row>
+        </Stack>
     );
 }

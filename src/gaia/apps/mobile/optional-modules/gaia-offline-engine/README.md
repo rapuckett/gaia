@@ -64,6 +64,12 @@ The offline chat screen downloads it (`OfflineModelDownloader.swift`):
   as Wi-Fi). Whatever was running, or still running in iOS's background session, reopens paused,
   with its resume data kept.
 - **Space:** a download starts or resumes only when the phone keeps 2 GB free after it.
+- **USB copy:** flagged builds turn on Finder file sharing (`UIFileSharingEnabled`). A
+  `Qwen4-35B-A3B-NVFP4` folder dragged onto GAIA in Finder lands in `Documents/`; **Use the copied
+  model folder** renames it into `Documents/OfflineModels/` (merging with a part-done download,
+  keeping whichever copy of a file already checks out), deletes what the plan doesn't list, then
+  runs the same check: sizes and sha256 after the move, with a failing file downloaded again and
+  `tokenizer.json` copied fresh.
 
 ## Measurements
 

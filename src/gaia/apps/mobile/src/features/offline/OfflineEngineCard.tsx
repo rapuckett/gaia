@@ -8,7 +8,7 @@ import { isolate } from '@webui/i18n/registry';
 
 import { shareFile } from '@/features/share/shareFile';
 import { describeError, useT } from '@/i18n/useT';
-import { Card, Row, SmallButton, Stack, Switch, Text } from '@/ui';
+import { Button, Card, Row, SmallButton, Stack, Switch, Text } from '@/ui';
 
 import { hydrateOfflineStore, useOfflineStore } from './offlineStore';
 
@@ -66,9 +66,11 @@ function RunLogShare() {
     };
     return (
         <Stack gap="xs">
+            <Text role="caption" tone="secondary">{t('mobileApp.offline.runLog.about')}</Text>
             <Row>
-                <SmallButton
+                <Button
                     label={label}
+                    variant="secondary"
                     accessibilityLabel={reason ? `${label}. ${reason}` : undefined}
                     disabled={!url}
                     onPress={() => (url ? share(url) : undefined)}
