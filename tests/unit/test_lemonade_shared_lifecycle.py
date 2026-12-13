@@ -94,11 +94,16 @@ class _Handler(BaseHTTPRequestHandler):
 
 @pytest.fixture
 def slow_health():
-    """A lemond whose /health outlasts GAIA's 3 s probe, as one mid-swap does."""
-    server = _FakeLemond(health_delay=4.0)
+    """A lemond whose /health outlasts GAIA's health probe, as one mid-swap does."""
+    server = _FakeLemond(health_delay=2.0)
     yield server
     server.shutdown()
     server.server_close()
+
+
+@pytest.fixture(autouse=True)
+def short_health_probe(monkeypatch):
+    monkeypatch.setattr(emb, "_HEALTH_TIMEOUT", 1.0)
 
 
 @pytest.fixture
@@ -309,7 +314,7 @@ class TestSlowButAliveEmbeddedServer:
         assert manager.status().busy is False
         assert not manager.busy_since_path.exists()
 
-        slow_health.health_delay = 4.0
+        slow_health.health_delay = 2.0
         assert manager.status().busy, "the old record called a fresh swap stalled"
 
     def test_forgetting_the_server_forgets_its_record(self, manager):
@@ -557,7 +562,7 @@ class TestSlowButAliveSupervisedServer:
     def test_another_app_answering_live_and_docs_is_not_taken_for_lemonade(
         self, supervisor
     ):
-        stranger = _FakeLemond(health_delay=4.0, lemonade=False)
+        stranger = _FakeLemond(health_delay=2.0, lemonade=False)
         try:
             with pytest.raises(sup.LemonadeStartError):
                 supervisor(stranger.port).ensure_running(ctx_size=65536)
