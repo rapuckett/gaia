@@ -6206,6 +6206,7 @@ export const enMessages = {
     'mobileApp.voice.noPermission.body': "Allow the microphone and speech recognition for GAIA in Settings.",
     'mobileApp.voice.restricted.title': "Speech recognition is turned off on this phone",
     'mobileApp.voice.restricted.body': "Screen Time or your organization's settings block it. Typing works as usual.",
+    'mobileApp.voice.restricted.body.android': "A work profile, parental controls or your organization's settings block it. Typing works as usual.",
     'mobileApp.voice.openSettings': "Open Settings",
     'mobileApp.voice.voiceSettings': "Voice settings",
     'mobileApp.voice.noTarget.title': "Voice mode needs your PC",

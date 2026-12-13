@@ -40,7 +40,7 @@ export function speechMessage(availability: Availability, place: SpeechPlace, os
         case 'no_permission':
             return { title: 'mobileApp.voice.noPermission.title', body: 'mobileApp.voice.noPermission.body', actions: ['openSettings', ...leave] };
         case 'restricted':
-            return { title: 'mobileApp.voice.restricted.title', body: 'mobileApp.voice.restricted.body', actions: leave };
+            return { title: 'mobileApp.voice.restricted.title', body: os === 'android' ? 'mobileApp.voice.restricted.body.android' : 'mobileApp.voice.restricted.body', actions: leave };
         case 'no_offline_voice':
             return {
                 title: 'mobileApp.voice.noVoice.title',

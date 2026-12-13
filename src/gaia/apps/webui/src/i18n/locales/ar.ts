@@ -6201,6 +6201,7 @@ const messages: Messages = {
     'mobileApp.voice.noPermission.body': "اسمح بالميكروفون والتعرّف على الكلام لـ GAIA من الإعدادات.",
     'mobileApp.voice.restricted.title': "التعرّف على الكلام متوقف على هذا الهاتف",
     'mobileApp.voice.restricted.body': "تمنعه مدة استخدام الجهاز أو إعدادات مؤسستك. الكتابة تعمل كالمعتاد.",
+    'mobileApp.voice.restricted.body.android': "يمنعه ملف العمل الشخصي أو الرقابة الأبوية أو إعدادات مؤسستك. الكتابة تعمل كالمعتاد.",
     'mobileApp.voice.openSettings': "فتح الإعدادات",
     'mobileApp.voice.voiceSettings': "إعدادات الصوت",
     'mobileApp.voice.noTarget.title': "وضع الصوت يحتاج إلى الكمبيوتر لديك",
