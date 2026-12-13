@@ -3313,7 +3313,7 @@ export const enMessages = {
     'notifications.devices.failedTitle': 'Failed attempts to pair',
     'notifications.devices.failedBody.one': 'An attempt to pair with this PC failed.',
     'notifications.devices.failedBody.other': '{n} attempts to pair with this PC failed.',
-    'notifications.devices.denyFailed': 'Could not unpair this device. It is still paired. Try again, or remove it in Settings › Phones and tablets.',
+    'notifications.devices.denyFailed': "Couldn't deny this device, so it's still paired and waiting. Press Deny again, or remove it in Settings › Phones and tablets.",
     'settings.section.automations': 'Automations',
     'settings.automations.lede': 'Reminders, summaries, alerts and triggers that GAIA runs on its own and sends to your Discord DM. To add one or change what it does, ask GAIA in chat.',
     'settings.automations.loadFailed': 'Could not load your automations: {error}',

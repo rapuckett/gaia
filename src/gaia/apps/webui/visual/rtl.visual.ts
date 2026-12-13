@@ -12588,3 +12588,141 @@ for (const locale of ['en', 'ar']) {
         });
     }
 }
+
+// Scenes for merge 14's new states: English in the dark theme, Arabic in the light one.
+const M14_VIEWS = [['en', 'dark'], ['ar', 'light']] as const;
+const m14Name = (thing: string, locale: string) => (locale === 'en' ? `m14-${thing}-en-dark` : `m14-${thing}-ar`);
+
+for (const [locale, theme] of M14_VIEWS) {
+    test(`m14: the agent switch is refused while a terminal answers (${locale})`, async ({ page }) => {
+        await openModelPage(page, locale, { agent: { current: 'gaiapy' }, theme });
+        await page.route('**/api/settings', (route) => (route.request().method() === 'PUT'
+            ? route.fulfill({
+                status: 409,
+                json: { detail: { status: 'agent_switch_terminal_busy', message: 'GAIA is answering in a terminal window, so the agent was not switched.' } },
+            })
+            : route.fallback()));
+        const agent = page.locator('.agent-choice');
+        await agent.getByRole('radio').filter({ hasText: locale === 'en' ? 'Fast and light' : 'سريع وخفيف' }).click();
+        const alert = agent.locator('.agent-choice-error[role="alert"]');
+        await expect(alert).toBeVisible();
+        await expect(alert).toContainText(locale === 'en' ? 'answering in a terminal window' : /./);
+        await expect(alert).not.toContainText('agent_switch_terminal_busy');
+        await alert.scrollIntoViewIfNeeded();
+        await shot(page, m14Name('agent-switch-terminal-busy', locale));
+        expect(await audit(page)).toEqual([]);
+        if (locale === 'ar') expect(await untranslated(page, '.agent-choice')).toEqual([]);
+    });
+
+    test(`m14: a failed turn after the server stopped answering, retryable (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({
+                json: {
+                    messages: [
+                        { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Summarize the minutes', created_at: NOW.toISOString(), rag_sources: null },
+                        {
+                            id: 2, session_id: ANSWER_SESSION, role: 'assistant', created_at: NOW.toISOString(), rag_sources: null, failed: true, retryable: true,
+                            content: "The model server isn't answering, so GAIA couldn't reply. Send your message again and GAIA will start its model server. If it keeps happening, close GAIA and open it again.",
+                        },
+                    ],
+                    total: 2,
+                },
+            }));
+        }, theme);
+        const reply = page.locator('.msg-error');
+        await expect(reply).toBeVisible();
+        await reply.hover();
+        await expect(reply.getByRole('button', { name: locale === 'en' ? 'Try again' : 'حاول مجددًا' })).toBeVisible();
+        if (locale === 'ar') await expect(reply).toContainText('خادم النماذج لا يستجيب');
+        await shot(page, m14Name('failed-turn-retryable', locale));
+        expect(await audit(page)).toEqual([]);
+        if (locale === 'ar') expect(await untranslated(page, '.msg-error')).toEqual([]);
+    });
+}
+
+const M14_CONTEXT_REASONS = [
+    { name: 'measurement-failed', body: { available: false, reason: "GAIA couldn't measure this chat's context: the tokenizer for gemma-4 is not installed", reason_code: 'measurement_failed', reason_detail: 'the tokenizer for gemma-4 is not installed' } },
+    { name: 'measurement-failed-no-detail', body: { available: false, reason: "GAIA couldn't measure this chat's context: ", reason_code: 'measurement_failed' } },
+    { name: 'not-reported', body: { available: false, reason: 'Not available yet: Fast and light does not report what fills its context.', reason_code: 'not_reported' } },
+    { name: 'no-figure-yet', body: { available: false, reason: 'No context figure for this chat yet.', reason_code: 'no_figure_yet' } },
+] as const;
+
+for (const { name, body } of M14_CONTEXT_REASONS) {
+    for (const [locale, theme] of M14_VIEWS) {
+        test(`m14: the context panel without a figure, ${name} (${locale})`, async ({ page }) => {
+            await withPanelOpen(page);
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => p.route(`**/api/chat/context/${ANSWER_SESSION}`, json(body)), theme);
+            const panel = page.locator('.session-panel');
+            const section = panel.locator('[data-section="context"]');
+            await expect(section).toBeVisible();
+            if (!(await section.locator('.cp-note').count())) await section.locator('.sp-section-head').click();
+            const note = section.locator('.cp-note').first();
+            await expect(note).toBeVisible();
+            await expect(note).not.toContainText(/measurement_failed|not_reported|no_figure_yet/);
+            await section.scrollIntoViewIfNeeded();
+            await shot(page, m14Name(`context-${name}`, locale));
+            expect(await audit(page)).toEqual([]);
+            if (locale === 'ar') expect(await untranslated(page, '.session-panel [data-section="context"] .cp-note', 'bdi, code')).toEqual([]);
+        });
+    }
+}
+
+for (const [locale, theme] of M14_VIEWS) {
+    test(`m14: the start hint for a command the user runs, in the banner (${locale})`, async ({ page }) => {
+        await open(page, '', locale, async (p) => {
+            await p.route('**/api/system/status', (route) => route.fulfill({
+                json: {
+                    ...SYSTEM_STATUS, lemonade_running: false, lemonade_probe: 'down', model_loaded: null, start_command: null,
+                    start_instruction: 'Run: systemctl --user start lemond',
+                    start_hint_key: 'run_command', start_hint_params: { command: 'systemctl --user start lemond' },
+                },
+            }));
+        }, theme);
+        const banner = page.locator('.connection-banner');
+        await expect(banner).toContainText('systemctl --user start lemond');
+        await shot(page, m14Name('start-hint-run-command-banner', locale));
+        expect(await audit(page)).toEqual([]);
+        if (locale === 'ar') expect(await untranslated(page, '.connection-banner', 'code, bdi')).toEqual([]);
+    });
+
+    test(`m14: the start hint in Settings, Advanced (${locale})`, async ({ page }) => {
+        await open(page, '', locale, async (p) => {
+            await withSettingsPanes(p);
+            await p.route('**/api/system/status', (route) => route.fulfill({
+                json: {
+                    ...SYSTEM_STATUS, lemonade_running: false, lemonade_probe: 'down', lemonade_error: null, model_loaded: null, start_command: null,
+                    start_instruction: 'Run: systemctl --user start lemond',
+                    start_hint_key: 'run_command', start_hint_params: { command: 'systemctl --user start lemond' },
+                },
+            }));
+        }, theme);
+        await page.getByRole('button', { name: /Settings|الإعدادات/ }).first().click();
+        await page.getByRole('dialog').locator('[data-section="advanced"]').click();
+        await expect(page.getByRole('dialog')).toContainText('systemctl --user start lemond');
+        await shot(page, m14Name('start-hint-run-command-advanced', locale));
+        expect(await audit(page)).toEqual([]);
+        if (locale === 'ar') expect(await untranslated(page, '.settings-scroll', 'bdi, code')).toEqual([]);
+    });
+
+    test(`m14: the notification center when unpairing a device failed (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await withDevices(p, DEVICE_STATES.waiting);
+            const event = { type: 'device_paired', device: { id: 'dev-new', name: 'iPad Pro', platform: 'ipados' }, actions: ['review', 'deny'] };
+            await p.route('**/api/sessions/events', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: `data: ${JSON.stringify(event)}\n\n` }));
+            await p.route('**/api/devices/dev-new', (route) => (route.request().method() === 'DELETE'
+                ? route.fulfill({ status: 500, json: { detail: 'The device store is locked.' } })
+                : route.fallback()));
+        }, theme);
+        await page.locator('.sb-bottom-actions .sb-icon-btn').first().click();
+        const panel = page.locator('.notification-center');
+        const item = panel.locator('.notification-item', { has: page.locator('.notification-action-deny') });
+        await expect(item).toHaveCount(1);
+        await item.locator('.notification-action-deny').click();
+        const failed = item.locator('.notification-action-error');
+        await expect(failed).toBeVisible();
+        await expect(failed).not.toContainText('notifications.devices');
+        await shot(page, m14Name('notification-deny-failed', locale));
+        expect(await audit(page)).toEqual([]);
+        if (locale === 'ar') expect(await untranslated(page, '.notification-center', '.notification-agent, bdi')).toEqual([]);
+    });
+}

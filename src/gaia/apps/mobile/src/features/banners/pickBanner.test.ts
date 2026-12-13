@@ -75,7 +75,7 @@ describe('pickBanner', () => {
         expect(down({ start_instruction: 'Start Lemonade from the Start menu.' })).toMatchObject({ command: 'Start Lemonade from the Start menu.' });
 
         // The PC's start_hint_key words the hint in our language; an unknown key shows its sentence as sent.
-        expect(down({ start_instruction: 'x', start_hint_key: 'run_command', start_hint_params: { command: 'lemond --serve' } })).toMatchObject({ command: 'Run: lemond --serve' });
+        expect(down({ start_instruction: 'x', start_hint_key: 'run_command', start_hint_params: { command: 'lemond --serve' } })).toMatchObject({ command: 'Run: \u2066lemond --serve\u2069' });
         expect(down({ start_instruction: 'Start it somehow.', start_hint_key: 'brand_new_key' })).toMatchObject({ command: 'Start it somehow.' });
         // Not installed by key, with no English "gaia init" to match: setup, and nothing while the server hangs.
         const keyed = down({ start_instruction: 'Install it.', start_hint_key: 'not_installed' });

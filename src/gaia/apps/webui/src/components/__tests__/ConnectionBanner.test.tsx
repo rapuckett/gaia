@@ -11,6 +11,7 @@ import { ErrorNotice, startHintText } from '../settings/ErrorNotice';
 import { tEn, translator } from '../../i18n/useT';
 import { resetModelRetryForTests, useModelStore } from '../../stores/modelStore';
 import type { SystemStatus } from '../../types';
+import { stripIsolates } from '../../i18n/registry';
 
 vi.mock('../../services/api', async (importOriginal) => {
     const real = await importOriginal<typeof api>();
@@ -214,7 +215,7 @@ describe('the model server is down', () => {
         const chosen = "The model server GAIA uses is at 127.0.0.1:4328. GAIA doesn't run this model server, so it can't start it. Start it the way you usually do.";
         useChatStore.setState({ systemStatus: { lemonade_running: false, lemonade_probe: 'down', start_command: null, start_instruction: chosen } as SystemStatus });
         const english = render(<ConnectionBanner />);
-        expect(english.container).toHaveTextContent(chosen);
+        expect(stripIsolates(english.container.textContent ?? '')).toContain(chosen);
         expect(english.container).not.toHaveTextContent('tray');
         english.unmount();
 
@@ -265,7 +266,7 @@ describe('the model server is down', () => {
         const service = 'If Lemonade is stopped, run `systemctl --user start lemond`. In Lemonade\'s model settings, set the context size to 32768 and reload the model. Starting an already running service does not change its context size.';
         useChatStore.setState({ systemStatus: { lemonade_running: false, lemonade_probe: 'down', start_command: null, start_instruction: service, start_hint_key: 'service_context', start_hint_params: { context_size: 32768, command: 'systemctl --user start lemond' } } as unknown as SystemStatus });
         const english = render(<ConnectionBanner />);
-        expect(english.container).toHaveTextContent(service);
+        expect(stripIsolates(english.container.textContent ?? '')).toContain(service);
         english.unmount();
 
         useChatStore.setState({ locale: 'ar' });
