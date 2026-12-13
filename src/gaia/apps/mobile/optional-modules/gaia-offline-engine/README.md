@@ -22,24 +22,25 @@ too), and the podspec links `libtfqwen4.a`. Settings › Developer then has an "
 
 ## The engine
 
-The engine is never committed here. Build it once:
+The engine is never committed here. Clone TensorFold at the pinned commit anywhere outside the
+repo, build it once, and set `GAIA_OFFLINE_ENGINE_DIR` to it:
 
 ```sh
-# A TensorFold checkout at the pinned commit, in the repo's untracked .local/vendor/
-git clone https://github.com/ThinkOffApp/TensorFold.git <repo>/.local/vendor/tensorfold
-git -C <repo>/.local/vendor/tensorfold checkout dfc9e456ce80a58ead9449ee56116dc331431ce5
+git clone https://github.com/ThinkOffApp/TensorFold.git /path/to/tensorfold
+git -C /path/to/tensorfold checkout dfc9e456ce80a58ead9449ee56116dc331431ce5
 
-ZIG=~/.local/zig-0.17.0/zig     # Zig 0.17.0, as the checkout's .zig-version says
+ZIG=${ZIG:-zig}                 # Zig 0.17.0 on PATH or $ZIG, as the checkout's .zig-version says
 LIB=$("$ZIG" env | sed -n 's/.*\.lib_dir = "\(.*\)".*/\1/p')
-cd <repo>/.local/vendor/tensorfold
+cd /path/to/tensorfold
 tools/ios/zig_lib_ios.sh "$LIB" /tmp/zig-lib-ios     # patches std.Io.Threaded for iOS
 "$ZIG" build qwen4-app-lib -Dios-zig-lib=/tmp/zig-lib-ios
 # zig-out/ios/libtfqwen4.a and tools/ios/tfqwen4.h
+
+export GAIA_OFFLINE_ENGINE_DIR=/path/to/tensorfold
 ```
 
-The podspec finds the checkout by walking up from this folder to `.local/vendor/tensorfold` (a
-worktree under `.worktrees/` finds the main checkout's), or from `GAIA_OFFLINE_ENGINE_DIR`. A missing
-library or header fails `pod install` with the path it looked for.
+With `GAIA_OFFLINE_ENGINE=1`, `pod install` fails when `GAIA_OFFLINE_ENGINE_DIR` is unset or the
+library or header is missing, and names what it looked for.
 
 ## Model files
 

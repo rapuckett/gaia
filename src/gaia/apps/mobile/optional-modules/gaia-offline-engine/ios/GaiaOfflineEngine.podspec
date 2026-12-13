@@ -4,27 +4,15 @@
 # Linked only into builds made with GAIA_OFFLINE_ENGINE=1 (plugins/withOfflineEngine adds this folder to autolinking).
 # The engine is a TensorFold checkout with zig-out/ios/libtfqwen4.a built; it is never committed here.
 engine_dir = ENV['GAIA_OFFLINE_ENGINE_DIR']
-if engine_dir.nil? || engine_dir.empty?
-  # Walk up to the checkout whose .local/vendor holds it; a worktree under .worktrees finds the main checkout's copy.
-  dir = __dir__
-  until dir == File.dirname(dir)
-    candidate = File.join(dir, '.local', 'vendor', 'tensorfold')
-    if File.directory?(candidate)
-      engine_dir = candidate
-      break
-    end
-    dir = File.dirname(dir)
-  end
-end
-if engine_dir.nil? || engine_dir.empty?
-  raise 'GaiaOfflineEngine: no engine found. Set GAIA_OFFLINE_ENGINE_DIR to a TensorFold checkout, or clone it into <repo>/.local/vendor/tensorfold; see optional-modules/gaia-offline-engine/README.md.'
+if engine_dir.nil? || engine_dir.strip.empty?
+  raise 'GaiaOfflineEngine: GAIA_OFFLINE_ENGINE_DIR is not set. A build with GAIA_OFFLINE_ENGINE=1 needs it to name a TensorFold checkout with zig-out/ios/libtfqwen4.a built; see optional-modules/gaia-offline-engine/README.md.'
 end
 engine_dir = File.expand_path(engine_dir)
 library = File.join(engine_dir, 'zig-out', 'ios', 'libtfqwen4.a')
 header = File.join(engine_dir, 'tools', 'ios', 'tfqwen4.h')
 [library, header].each do |file|
   next if File.file?(file)
-  raise "GaiaOfflineEngine: #{file} is missing. Build it with `zig build qwen4-app-lib` in #{engine_dir}; see optional-modules/gaia-offline-engine/README.md."
+  raise "GaiaOfflineEngine: #{file} is missing from GAIA_OFFLINE_ENGINE_DIR. Build it with `zig build qwen4-app-lib` in #{engine_dir}; see optional-modules/gaia-offline-engine/README.md."
 end
 
 Pod::Spec.new do |s|
