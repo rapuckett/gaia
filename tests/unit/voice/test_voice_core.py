@@ -335,8 +335,12 @@ async def test_listener_protocol_shape(fake_lemonade):
 
 async def test_listener_reports_refusal(fake_lemonade):
     _, target = await fake_lemonade(refuse=True)
-    with pytest.raises(VoiceError) as e:
-        await RealtimeListener(target, "M").connect()
+    listener = RealtimeListener(target, "M")
+    try:
+        with pytest.raises(VoiceError) as e:
+            await listener.connect()
+    finally:
+        await listener.close()
     assert e.value.code == "asr_failed" and "no model" in str(e.value)
 
 
