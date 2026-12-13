@@ -18,6 +18,7 @@ import { ModelNeededHost } from '@/features/model';
 import { WhatsNewHost } from '@/features/whatsnew';
 import { AppPolls } from '@/features/notifications/AppPolls';
 import { NotificationFeed } from '@/features/notifications';
+import { runOfflineSmokeIfAsked } from '@/features/offline';
 import { AppNavigator } from '@/features/nav/AppNavigator';
 import { RoutingEffects } from '@/features/nav/RoutingEffects';
 import { useQuickActionItems } from '@/features/nav/quickActions';
@@ -68,6 +69,11 @@ export default function RootLayout() {
         () => (connection ? createHttpClient({ ...connection, fetch: platformFetch }) : null),
         [connection],
     );
+
+    // A no-op unless an offline-engine build was launched with -GaiaOfflineSmoke (the simulator smoke run).
+    useEffect(() => {
+        void runOfflineSmokeIfAsked();
+    }, []);
 
     // Coming back to the foreground re-reads what's stale, such as the PC's status.
     useEffect(() => {
