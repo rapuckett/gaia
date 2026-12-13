@@ -1017,6 +1017,14 @@
     border-radius: var(--radius-lg);
 }
 
+/* The status title and its detail sit on their own lines, so they never read as one run-on sentence. */
+.settings-setup-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
 .settings-setup-group {
     display: flex;
     flex-direction: column;

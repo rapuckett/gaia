@@ -117,11 +117,11 @@ export default function Setup() {
                 <Text role="body" tone="secondary">{t('settings.setup.lede')}</Text>
                 <Surface radius="lg" border padding="md">
                     <Stack gap="sm">
-                        <Text role="ui" accessibilityRole="header">
-                            <Text role="ui" weight="semibold">{t(serverDown ? 'settings.setup.serverDown' : chatUnusable ? 'settings.setup.chatUnusable' : 'settings.setup.ready')}</Text>
-                            {chatFailure ? <Text role="label" tone="muted">{` ${chatFailure}`}</Text> : null}
-                            {chatName && !serverDown && !chatUnusable ? <Text role="label" tone="muted">{` ${t('settings.setup.running', { name: isolate(chatName, 'ltr') })}`}</Text> : null}
-                        </Text>
+                        <Stack gap="xs">
+                            <Text role="ui" weight="semibold" accessibilityRole="header">{t(serverDown ? 'settings.setup.serverDown' : chatUnusable ? 'settings.setup.chatUnusable' : 'settings.setup.ready')}</Text>
+                            {chatFailure ? <Text role="label" tone="muted">{chatFailure}</Text> : null}
+                            {chatName && !serverDown && !chatUnusable ? <Text role="label" tone="muted">{t('settings.setup.running', { name: isolate(chatName, 'ltr') })}</Text> : null}
+                        </Stack>
                         {chatFailure ? (
                             <Button variant="ghost" size="sm" label={t('model.restore.pick')} onPress={() => openSettings('model', undefined, 'setup', router)} testID="setup-pick-model" />
                         ) : null}
