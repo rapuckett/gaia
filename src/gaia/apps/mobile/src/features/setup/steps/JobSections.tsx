@@ -8,7 +8,7 @@ import { formatSize, ltrIn } from '@webui/components/setup/format';
 import { chatRows } from '@webui/components/setup/jobModels.core';
 import {
     canCreateImages, catalogOf, imageChoices, isEmbedding, isNpu, isOptional, isVision, pickChat, pickImage, pickVision, resolveVision,
-    sdxlOf, toggle, VISION_NONE, type Selection,
+    sdxlOf, toggle, VISION_NONE, visionOffOnNpu, type Selection,
 } from '@webui/components/setup/selection';
 import type { SetupCatalogEntry, SetupPlan } from '@webui/types';
 
@@ -142,7 +142,7 @@ export function JobModels({ plan, selection, onSelection, disabled }: {
             </Job>
 
             <Job title={t('setup.job.vision')}>
-                {onNpu ? (
+                {visionOffOnNpu(chat) ? (
                     <Hint>{t('setup.job.visionOffNpu', { name })}</Hint>
                 ) : builtIn ? (
                     <Card>
@@ -243,7 +243,7 @@ export function WhatYouGet({ plan, selection }: { plan: SetupPlan; selection: Se
     const voice = [ticked('speech') && t('setup.job.speech'), ticked('voice') && t('setup.job.voice')].filter(Boolean).join(', ');
     const rows: [string, string, boolean][] = [
         [t('setup.job.chat'), name(selection.defaultChat), true],
-        [t('setup.job.vision'), chat && isNpu(chat) ? t('setup.get.offNpu') : vision ? name(vision) : t('setup.get.off'), true],
+        [t('setup.job.vision'), visionOffOnNpu(chat) ? t('setup.get.offNpu') : vision ? name(vision) : t('setup.get.off'), true],
         [t('setup.job.documents'), embedder ? embedder.name : t('setup.get.off'), true],
         [t('setup.get.voice'), voice || t('setup.get.off'), false],
         [t('setup.job.images'), !canCreateImages(chat) ? t('setup.get.notAvailable') : selection.image ? name(selection.image) : ticked('image_creation') ? t('setup.get.on') : t('setup.get.off'), false],

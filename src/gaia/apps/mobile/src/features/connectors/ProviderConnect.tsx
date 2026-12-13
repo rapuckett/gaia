@@ -27,6 +27,8 @@ export interface ProviderConnectProps {
     /** Takes over saying why a sign-in stopped; without it the button says so itself. */
     onEnded?(why: 'cancelled' | 'failed'): void;
     onStarted?(): void;
+    /** The person ended the sign-in with GAIA's own Cancel. */
+    onCancelled?(): void;
     /** Which account a browser sign-in is for: another one, or a stored one again. A sign-in with a code takes none and adds the account that signs in. */
     target?: ConnectorSignInTarget;
     /** What a screen reader says instead of the label, e.g. naming the account being reconnected. */
@@ -60,7 +62,7 @@ function PcOnlyConnect({ connectorId, label, accessibilityLabel, testID, compact
     );
 }
 
-function CodeConnect({ connectorId, row, label, againLabel, scopes, onEnded, onStarted, target, accessibilityLabel, testID, compact }: ProviderConnectProps & { row: ConnectorRow }) {
+function CodeConnect({ connectorId, row, label, againLabel, scopes, onEnded, onStarted, onCancelled, target, accessibilityLabel, testID, compact }: ProviderConnectProps & { row: ConnectorRow }) {
     const t = useT();
     const { signIn, startFor, cancel } = useDeviceSignIn(row, scopes);
     const [tried, setTried] = useState(false);
@@ -69,7 +71,7 @@ function CodeConnect({ connectorId, row, label, againLabel, scopes, onEnded, onS
         if (why) onEnded?.(why);
     }, [why, onEnded]);
 
-    if (signIn.state === 'waiting') return <DeviceCodeBlock code={signIn.code} onCancel={cancel} />;
+    if (signIn.state === 'waiting') return <DeviceCodeBlock code={signIn.code} onCancel={() => { cancel(); onCancelled?.(); }} />;
     return (
         <Stack gap="sm">
             <Stack align="start">
@@ -96,7 +98,7 @@ function CodeConnect({ connectorId, row, label, againLabel, scopes, onEnded, onS
     );
 }
 
-function BrowserConnect({ connectorId, row, label, againLabel, scopes, onEnded, onStarted, target, accessibilityLabel, testID, secondary, compact }: ProviderConnectProps & { row: ConnectorRow }) {
+function BrowserConnect({ connectorId, row, label, againLabel, scopes, onEnded, onStarted, onCancelled, target, accessibilityLabel, testID, secondary, compact }: ProviderConnectProps & { row: ConnectorRow }) {
     const t = useT();
     const { signIn, startFor, cancel } = useBrowserSignIn(row, scopes);
     const [tried, setTried] = useState(false);
@@ -108,7 +110,7 @@ function BrowserConnect({ connectorId, row, label, againLabel, scopes, onEnded, 
     useAnnounce(closed && !onEnded ? t('connectCard.cancelled') : null);
 
     if (signIn.state === 'done') return null;
-    if (signIn.state === 'browser' || signIn.state === 'finishing') return secondary ? null : <BrowserSignInWaiting state={signIn.state} name={row.display_name} onCancel={cancel} />;
+    if (signIn.state === 'browser' || signIn.state === 'finishing') return secondary ? null : <BrowserSignInWaiting state={signIn.state} name={row.display_name} onCancel={() => { cancel(); onCancelled?.(); }} />;
     return (
         <Stack gap="sm">
             <Stack align="start">
