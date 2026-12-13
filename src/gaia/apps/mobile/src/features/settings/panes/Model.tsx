@@ -1,27 +1,32 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 
 import { providerName, providerNameFull, providerNotice } from '@webui/utils/providerText';
 
 import type { ProviderId, ProviderModel } from '@/api/client.types';
+import { ENDPOINTS } from '@/api/constants';
+import { useDeviceRefused } from '@/api/routeAccess';
 import {
     useActiveModel,
     useLocalModels,
     useLocalModelStatus,
     useProviderModels,
     useProviders,
+    useRemoveProvider,
     useSelectModel,
     useSystemStatus,
 } from '@/data';
 import { useT } from '@/i18n/useT';
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
-import { Card, Disclosure, Notice, PillTabs, Row, Spinner, Stack, Text } from '@/ui';
-import { Cloud, Cpu } from '@/ui/icons';
+import { Button, Card, Disclosure, Notice, PillTabs, Row, Spinner, Stack, Text } from '@/ui';
+import { Cloud, Cpu, Plus, Trash2 } from '@/ui/icons';
 
+import { useConfirmSheet } from '../../setup/sheets/ConfirmSheet';
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
+import { AddCloudProvider, SeedAddProvider } from './model/AddCloudProvider';
 import { AgentChoice } from './model/AgentChoice';
 import { CloudPrices } from './model/CloudPrices';
 import { CloudSpending } from './model/CloudSpending';
@@ -43,6 +48,9 @@ function LocalMemory() {
     return <Text role="caption" tone="muted">{t('settings.model.memory', { memory })}</Text>;
 }
 
+// The Add provider tab's value; a provider's id is never this.
+const ADDING = '+add';
+
 export default function Model({ provider: requested }: { provider?: string }) {
     const t = useT();
     // The PC serves its provider list (with key details) only to itself; a paired phone isn't asked.
@@ -55,6 +63,15 @@ export default function Model({ provider: requested }: { provider?: string }) {
     const [howOpen, setHowOpen] = useState(false);
     const [switched, setSwitched] = useState<string | null>(null);
     const [inUseRow, setInUseRow] = useState<ProviderModel | null>(null);
+    // A dev scene opens on Add provider.
+    const addSeed = useContext(SeedAddProvider);
+    const [adding, setAdding] = useState(addSeed != null);
+    // A provider just added or removed, said on the card the pane moves to.
+    const [providerNote, setProviderNote] = useState<string | null>(null);
+    const [removeRefused, setRemoveRefused] = useState(false);
+    const remove = useRemoveProvider();
+    const removeRouteRefused = useDeviceRefused('DELETE', ENDPOINTS.provider);
+    const { ask, sheet } = useConfirmSheet();
 
     const providers = providersQuery.data?.providers;
     const active = activeQuery.data;
@@ -85,6 +102,41 @@ export default function Model({ provider: requested }: { provider?: string }) {
             onSuccess: () => {
                 const m = models?.find((x) => x.id === model);
                 setSwitched(t('settings.model.switched', { name: isolate(m ? modelLabel(m) : modelLabel({ id: model })) }));
+            },
+        });
+    };
+
+    const pick = (v: string) => {
+        setProviderNote(null);
+        setRemoveRefused(false);
+        remove.reset();
+        if (v === ADDING) {
+            setAdding(true);
+            return;
+        }
+        setAdding(false);
+        setPicked(v as ProviderId);
+    };
+
+    const onRemoveProvider = async () => {
+        if (!provider) return;
+        const { id, name } = provider;
+        const sure = await ask({
+            title: t('settings.providers.removeAsk', { name: isolate(name) }),
+            body: [t('settings.providers.removeBody', { name: isolate(name) })],
+            confirmLabel: t('settings.providers.remove'),
+            cancelLabel: t('settings.models.keep'),
+            danger: true,
+        });
+        if (!sure) return;
+        setProviderNote(null);
+        remove.mutate(id, {
+            onSuccess: () => {
+                setPicked('local');
+                setProviderNote(t('settings.providers.removed', { name: isolate(name) }));
+            },
+            onError: (err) => {
+                if (isPcRefusal(err)) setRemoveRefused(true);
             },
         });
     };
@@ -121,16 +173,19 @@ export default function Model({ provider: requested }: { provider?: string }) {
                 {providers ? (
                     <PillTabs
                         accessibilityLabel={t('settings.model.whereRuns')}
-                        tabs={providers.map((p) => ({
-                            value: p.id,
-                            label: providerName(t, p),
-                            accessibilityLabel: providerNameFull(t, p),
-                            icon: p.remote ? Cloud : Cpu,
-                            dot: p.remote && p.configured ? t('settings.key.connectedDot') : undefined,
-                            disabled: !!p.blocked,
-                        }))}
-                        value={chosen}
-                        onChange={(v) => setPicked(v as ProviderId)}
+                        tabs={[
+                            ...providers.map((p) => ({
+                                value: p.id,
+                                label: providerName(t, p),
+                                accessibilityLabel: providerNameFull(t, p),
+                                icon: p.remote ? Cloud : Cpu,
+                                dot: p.remote && p.configured ? t('settings.key.connectedDot') : undefined,
+                                disabled: !!p.blocked,
+                            })),
+                            { value: ADDING, label: t('settings.providers.add'), icon: Plus },
+                        ]}
+                        value={adding ? ADDING : chosen}
+                        onChange={pick}
                         testID="model-providers"
                     />
                 ) : null}
@@ -148,15 +203,47 @@ export default function Model({ provider: requested }: { provider?: string }) {
                 <Notice tone="danger" message={loadError} action={{ label: t('settings.key.checkAgain'), onPress: () => void providersQuery.refetch() }} />
             ) : null}
 
-            {provider ? (
+            {adding && providers ? (
+                <Card padding="md">
+                    <AddCloudProvider
+                        taken={providers.map((p) => p.id)}
+                        onAdded={(id, name) => {
+                            setAdding(false);
+                            setPicked(id);
+                            setProviderNote(t('settings.providers.added', { name: isolate(name) }));
+                        }}
+                    />
+                </Card>
+            ) : provider ? (
                 <Card padding="md">
                     <Stack gap="md">
+                        {providerNote ? <Notice tone="success" message={providerNote} testID="model-provider-note" /> : null}
                         {provider.remote && (provider.custom || provider.privacy_notice.trim()) ? <Notice tone="info" role="note" message={providerNotice(t, provider)} /> : null}
                         {provider.custom ? <Text role="caption" tone="muted">{t('settings.providers.unverified')}</Text> : null}
-                        {provider.custom && provider.host ? (
-                            <Stack gap="xs">
-                                <Text role="label" weight="medium" tone="secondary">{t('settings.providers.address')}</Text>
-                                <Text role="caption" tone="muted" selectable testID="model-provider-address">{isolate(provider.host)}</Text>
+                        {provider.custom ? (
+                            <Stack gap="sm">
+                                {provider.host ? (
+                                    <Stack gap="xs">
+                                        <Text role="label" weight="medium" tone="secondary">{t('settings.providers.address')}</Text>
+                                        <Text role="caption" tone="muted" selectable testID="model-provider-address">{isolate(provider.host)}</Text>
+                                    </Stack>
+                                ) : null}
+                                {removeRouteRefused || removeRefused ? (
+                                    <PcOnlyNotice testID="model-provider-remove-pc-only" />
+                                ) : (
+                                    <Button
+                                        variant="secondary"
+                                        icon={Trash2}
+                                        label={t('settings.providers.remove')}
+                                        busy={remove.isPending}
+                                        disabled={remove.isPending}
+                                        onPress={() => void onRemoveProvider()}
+                                        testID="model-provider-remove"
+                                    />
+                                )}
+                                {remove.error && !isPcRefusal(remove.error) ? (
+                                    <Notice tone="danger" message={errorText(remove.error, t)} testID="model-provider-remove-error" />
+                                ) : null}
                             </Stack>
                         ) : null}
                         {blocked ? <Notice tone="danger" message={t('settings.privacy.localOnlyBlocked')} /> : null}
@@ -204,6 +291,7 @@ export default function Model({ provider: requested }: { provider?: string }) {
                     </Stack>
                 </Card>
             ) : null}
+            {sheet}
         </Stack>
     );
 }

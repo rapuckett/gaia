@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { isKeyStoreWait } from '@webui/utils/keyStore';
 
 import type { ContextCap } from '@webui/types/contextCap';
-import type { CloudPriceList, ContextChoice, GatewayFields, ProviderConnected, ProviderId, ProviderSummary, ProviderSummaryList, ThinkingChoice } from '@/api/client.types';
+import type { AddProviderRequest, CloudPriceList, ContextChoice, GatewayFields, ProviderAdded, ProviderConnected, ProviderId, ProviderSummary, ProviderSummaryList, ThinkingChoice } from '@/api/client.types';
 import { CONNECT_RETRY_MS } from '@/api/constants';
 import { GaiaApiError, GaiaError } from '@/api/errors';
 
@@ -27,7 +27,7 @@ export const providerKeys = {
 
 export interface ProviderRow extends Omit<ProviderSummary, 'id' | 'custom' | 'host'> {
     id: ProviderId;
-    /** A provider the user added on the PC; the phone can use it but never add or remove one. */
+    /** A provider the user added, on the PC or a paired phone; only these can be removed. */
     custom?: boolean;
     /** An added provider's host, never its full address. */
     host?: string;
@@ -129,12 +129,21 @@ export function useCloudPrices(provider: string, enabled: boolean) {
     });
 }
 
-function useRefreshProviders() {
+/** The provider list, the model in use and the model lists, read again; resolves once they are. */
+function useRefreshProvidersNow() {
     const queryClient = useQueryClient();
+    return () =>
+        Promise.all([
+            queryClient.invalidateQueries({ queryKey: providerKeys.all }),
+            queryClient.invalidateQueries({ queryKey: modelMenuKeys.active }),
+            queryClient.invalidateQueries({ queryKey: ['providerModels'] }),
+        ]);
+}
+
+function useRefreshProviders() {
+    const now = useRefreshProvidersNow();
     return () => {
-        void queryClient.invalidateQueries({ queryKey: providerKeys.all });
-        void queryClient.invalidateQueries({ queryKey: modelMenuKeys.active });
-        void queryClient.invalidateQueries({ queryKey: ['providerModels'] });
+        void now();
     };
 }
 
@@ -229,6 +238,63 @@ export function useSendProviderKey() {
         }
     };
     return { send, isPending };
+}
+
+// A run this long from the key counts as the key: a provider's error may quote part of it.
+const ECHO_RUN = 8;
+
+/** True when `text` holds `secret`, or any ECHO_RUN characters of it in a row. */
+export function echoesSecret(text: string, secret: string): boolean {
+    const s = secret.trim();
+    if (!s || !text) return false;
+    if (s.length <= ECHO_RUN) return text.includes(s);
+    for (let i = 0; i + ECHO_RUN <= s.length; i++) if (text.includes(s.slice(i, i + ECHO_RUN))) return true;
+    return false;
+}
+
+/** `secretFreeError`, and a PC error that still quotes part of the key loses its text: only the status is kept. */
+function keyFreeError(err: unknown, secret: string): unknown {
+    const masked = secretFreeError(err, secret);
+    if (masked instanceof GaiaApiError && echoesSecret(`${masked.detail}\n${JSON.stringify(masked.body)}`, secret)) return new GaiaApiError(masked.status, '');
+    return masked;
+}
+
+/**
+ * Adds an OpenAI-compatible provider with a key typed on this phone; the list is read again before it answers, so the
+ * new provider's tab is there. Not a mutation, so the key is never a mutation variable or cache entry; nothing it
+ * returns or throws carries it, or any part of it.
+ */
+export function useAddProvider() {
+    const client = useGaiaClient();
+    const refresh = useRefreshProvidersNow();
+    const [isPending, setPending] = useState(false);
+    const add = async (body: AddProviderRequest): Promise<ProviderAdded> => {
+        const api = requireClient(client);
+        setPending(true);
+        try {
+            const r = await api.addProvider(body);
+            await refresh();
+            if (!r.remember_error) return r;
+            const said = withoutSecret(r.remember_error, body.api_key);
+            return { ...r, remember_error: echoesSecret(said, body.api_key) ? null : said };
+        } catch (err) {
+            void refresh();
+            throw keyFreeError(err, body.api_key);
+        } finally {
+            setPending(false);
+        }
+    };
+    return { add, isPending };
+}
+
+/** `mutate(provider)`: removes a provider the user added (its address, key and entry), then the list is read again. */
+export function useRemoveProvider() {
+    const client = useGaiaClient();
+    const refresh = useRefreshProviders();
+    return useMutation<{ removed: string; cleared: string[] }, Error, string>({
+        mutationFn: (provider) => requireClient(client).removeProvider(provider),
+        onSettled: refresh,
+    });
 }
 
 /** `mutate(provider)`: clears the provider's saved key on the PC, then the list is read again. */

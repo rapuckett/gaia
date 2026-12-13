@@ -6106,6 +6106,8 @@ const messages: Messages = {
     'mobileApp.yourPc.setup.key.localSearch': "جهّز أيضًا الذاكرة والبحث في المستندات على الكمبيوتر لديك",
     'mobileApp.yourPc.setup.key.localSearchOff': "متوقف: لا يعمل شيء على الكمبيوتر لديك. تبقى الذاكرة والبحث في المستندات متوقفين حتى تضيف نموذج المستندات والذاكرة من الإعدادات › الوكيل والنموذج.",
     'mobileApp.yourPc.setup.key.where': 'يبقى مفتاحك على الكمبيوتر لديك، في التخزين الآمن لنظامك.',
+    'mobileApp.yourPc.setup.modelsFolder.title': "استخدام النماذج الموجودة على الكمبيوتر لديك",
+    'mobileApp.yourPc.setup.modelsFolder.note': "إذا كان Lemonade آخر على الكمبيوتر لديك قد نزّل نماذج من قبل، فاختر المجلد الذي يحفظها فيه. يستخدم GAIA تلك النماذج بدل تنزيلها مرة أخرى، ويحفظ النماذج الجديدة هناك أيضًا.",
     'mobileApp.yourPc.settings.privacy.reportNote': 'عندما يفشل نموذج، يحفظ GAIA ما رآه على الكمبيوتر لديك، ولا يُرسَل أي شيء. للإبلاغ عن مشكلة، احفظ تقريرًا يضم هذه السجلات وسجلات GAIA وتفاصيل الكمبيوتر لديك، وراجعه، ثم أرفقه بنفسك.',
     'mobileApp.devices.changesTitle': 'التغييرات من هذا الهاتف',
     'mobileApp.devices.changesOn': 'على {pc}',
