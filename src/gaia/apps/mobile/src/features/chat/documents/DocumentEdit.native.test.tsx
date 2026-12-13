@@ -124,6 +124,15 @@ const disabled = (testID: string) => {
 };
 
 describeNative('editing a document', () => {
+    it('opens with the caret at the start so a long document shows its first line, and frees it on touch', async () => {
+        const { ui } = open({}, { initialView: 'edit' });
+        await render(ui);
+        const editor = await screen.findByTestId('document-editor', {}, WAIT);
+        expect(editor.props.selection).toEqual({ start: 0, end: 0 });
+        await fireEvent(editor, 'focus');
+        expect(screen.getByTestId('document-editor').props.selection).toBeUndefined();
+    });
+
     it('saves an edit once typing pauses, naming the version it started from', async () => {
         const { client, ui } = open({});
         await render(ui);

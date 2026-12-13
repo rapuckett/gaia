@@ -123,6 +123,8 @@ function statusOf(doc: Doc, writing: boolean, ended: 'stopped' | 'declined' | nu
 function Editor({ value, rtlUi, label, readOnly, onChange, onBlur }: { value: string; rtlUi: boolean; label: string; readOnly: boolean; onChange: (text: string) => void; onBlur: () => void }) {
     const { colors, type } = useTheme();
     const [focused, setFocused] = useState(false);
+    // Until the user touches it, the caret sits at the start; at the end, iOS scrolls a long document to its last line on open.
+    const [touched, setTouched] = useState(false);
     const rtl = contentDir(value, rtlUi ? 'rtl' : 'ltr') === 'rtl';
     // The iOS Done bar floats over the editor's bottom; the caret stays above it.
     const doneBar = Platform.OS === 'ios' && focused;
@@ -139,7 +141,8 @@ function Editor({ value, rtlUi, label, readOnly, onChange, onBlur }: { value: st
                 autoCapitalize="sentences"
                 accessibilityLabel={label}
                 // A multiline field has no return key to close the keyboard: Done does, as on the number pad.
-                onFocus={() => { setFocused(true); setNumberPadFocused(true); }}
+                selection={touched ? undefined : { start: 0, end: 0 }}
+                onFocus={() => { setFocused(true); setTouched(true); setNumberPadFocused(true); }}
                 onBlur={() => { setFocused(false); setNumberPadFocused(false); onBlur(); }}
                 selectionColor={colors.accentSolid}
                 testID="document-editor"
