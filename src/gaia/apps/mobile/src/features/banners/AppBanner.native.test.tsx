@@ -7,7 +7,7 @@ import { Platform, View as MockBanner } from 'react-native';
 
 import { AppBanner } from './AppBanner';
 
-jest.mock('expo-router', () => ({ usePathname: jest.fn() }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, usePathname: jest.fn() }));
 jest.mock('./ConnectionBanner', () => ({ ConnectionBanner: ({ hideServerDown }: { hideServerDown?: boolean }) => <MockBanner testID={hideServerDown ? 'hides-server-down' : 'plain'} /> }));
 
 const shown = async (path: string) => {

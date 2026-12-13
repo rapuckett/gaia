@@ -59,9 +59,21 @@ describe('changeText', () => {
         ['runModeChanged', { mode: 'local', model: 'Qwen3 4B' }, 'Switched chats to Local, on Qwen3 4B'],
         ['chatPermissionsAuto', {}, 'Set a chat to auto'],
         ['savedGrantAdded', { action: 'git push' }, 'Always allowed git push in every chat'],
+        ['providerAdded', { provider: 'Venice', provider_id: 'venice' }, 'Added the provider Venice'],
+        ['providerRemoved', { provider: 'Venice', provider_id: 'venice' }, 'Removed the provider Venice'],
+        ['modelsFolderSet', { folder: 'hub' }, 'Used the models in the folder hub'],
+        ['modelsFolderReset', {}, 'Went back to the default models folder'],
+        ['documentSaved', { name: 'notes.md', session: 's1' }, 'Edited the document notes.md'],
         ['savedGrantsRemoved', { all: true }, 'Removed everything allowed in every chat'],
         ['savedGrantsRemoved', { count: 1 }, 'Removed 1 action allowed in every chat'],
         ['savedGrantsRemoved', { count: 4 }, 'Removed 4 actions allowed in every chat'],
+        ['experimentalBackendsOn', {}, 'Turned on Experimental backends'],
+        ['llamacppBackendChanged', { backend: 'vulkan' }, 'Set the llama.cpp backend to vulkan'],
+        ['modelDownloaded', { model: 'Qwen3.5-4B-GGUF' }, 'Started downloading the model Qwen3.5-4B-GGUF'],
+        ['contextCapSet', { size: 32768 }, "Capped every model's context at 32768 tokens"],
+        ['contextSizeAutomatic', { model: 'Gemma 4 E4B' }, 'Set the context size for Gemma 4 E4B back to automatic'],
+        ['thinkingLevelSet', { model: 'Qwen4', level: 'high' }, 'Set thinking for Qwen4 to high'],
+        ['historyCompactionOff', {}, 'Turned off summarizing long chats'],
     ])('%s %j reads "%s"', (kind, params, expected) => {
         expect(text(kind, params)).toBe(expected);
     });

@@ -12,7 +12,7 @@ import { ThemeProvider } from '@/ui';
 
 import { ChatDrawerContent } from './ChatDrawerContent';
 
-jest.mock('expo-router', () => ({ useRouter: () => ({ replace: jest.fn(), push: jest.fn() }) }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ replace: jest.fn(), push: jest.fn() }) }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
@@ -41,7 +41,8 @@ describeNative('the drawer header', () => {
         const view = await render(<ChatDrawerContent onSelect={() => {}} onClose={() => {}} routeNames={[]} />, { wrapper: wrap });
         expect(screen.getByLabelText('Collapse sidebar')).toBeTruthy();
         view.unmount();
-        await render(<ChatDrawerContent onSelect={() => {}} routeNames={[]} />, { wrapper: wrap });
+        const second = await render(<ChatDrawerContent onSelect={() => {}} routeNames={[]} />, { wrapper: wrap });
         expect(screen.queryByLabelText('Collapse sidebar')).toBeNull();
+        second.unmount();
     });
 });

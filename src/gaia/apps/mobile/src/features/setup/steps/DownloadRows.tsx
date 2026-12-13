@@ -134,17 +134,20 @@ export function ModelRow({ model: m, name, estimate, now, freeGb, checking, chec
     );
 }
 
-function stateText(c: SetupComponent, state: RunState, t: ReturnType<typeof useT>): string {
+function stateText(c: SetupComponent, state: RunState, t: ReturnType<typeof useT>, modelFailed: boolean): string {
     if (state === 'active') return t('setup.contents.working');
     if (state === 'done') return t('setup.contents.ready');
     if (state === 'failed') return t('setup.contents.failed');
-    return c.installed ? t('setup.contents.alreadyHere') : t('setup.contents.waiting');
+    if (c.installed) return t('setup.contents.alreadyHere');
+    // It starts after the models: say so, or a failed model leaves it waiting for no stated reason.
+    return modelFailed ? t('setup.contents.waitingOnModels') : t('setup.contents.waiting');
 }
 
 /** Everything that comes to this PC besides the models: what, how big, from where, and where it is. */
 export function DownloadContents({ plan, run, onRetry, busy }: { plan: SetupPlan; run: SetupRunStatus; onRetry(): void; busy: boolean }) {
     const t = useT();
     const ended = run.state !== 'running' && run.state !== 'verifying';
+    const modelFailed = (run.models ?? []).some((m) => m.state === 'failed');
     return (
         <Card accessibilityLabel={t('setup.contents.title')} testID="download-contents">
             <Stack gap="md">
@@ -181,7 +184,7 @@ export function DownloadContents({ plan, run, onRetry, busy }: { plan: SetupPlan
                                     {c.size_gb == null ? null : (
                                         <Text tone="secondary" numberOfLines={1}>{isolate(formatSize(c.size_gb).replace(/ /g, '\u00A0'), 'ltr')}</Text>
                                     )}
-                                    <Text role="caption" tone="secondary">{stateText(c, state, t)}</Text>
+                                    <Text role="caption" tone="secondary">{stateText(c, state, t, modelFailed)}</Text>
                                 </Stack>
                             </Row>
                             {state === 'failed' && ended && !run.problem ? (

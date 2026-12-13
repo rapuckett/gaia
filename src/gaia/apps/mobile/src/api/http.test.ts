@@ -287,6 +287,7 @@ describe('createHttpClient requests', () => {
         ['downloadVoiceModel', (c) => c.downloadVoiceModel('Whisper-Base'), 'POST', '/api/voice/models/download', JSON_HEADERS, { model: 'Whisper-Base' }],
         ['listConnectors', (c) => c.listConnectors(), 'GET', '/api/connectors', UI_HEADERS, undefined],
         ['disableConnector', (c) => c.disableConnector('slack'), 'POST', '/api/connectors/slack/disable', JSON_HEADERS, {}],
+        ['enableConnector', (c) => c.enableConnector('slack'), 'POST', '/api/connectors/slack/enable', JSON_HEADERS, {}],
         [
             'startConnectorBrowserSignIn',
             (c) => c.startConnectorBrowserSignIn('google', 50123, ['gmail.readonly']),
@@ -323,6 +324,10 @@ describe('createHttpClient requests', () => {
         ['connectProvider, moving the gateway with a new key', (c) => c.connectProvider('amd', { apiKey: 'gw-k-1', gateway: { base_url: 'https://gw.example.com/v1', auth_header_name: 'X-Api-Key' } }), 'POST', '/api/providers/amd/connect', JSON_HEADERS, { api_key: 'gw-k-1', base_url: 'https://gw.example.com/v1', auth_header_name: 'X-Api-Key' }],
         ['connectProvider, never the gateway without a key', (c) => c.connectProvider('amd', { gateway: { base_url: 'https://gw.example.com/v1' } }), 'POST', '/api/providers/amd/connect', JSON_HEADERS, {}],
         ['forgetProviderKey', (c) => c.forgetProviderKey('fireworks'), 'DELETE', '/api/providers/fireworks/key', UI_HEADERS, undefined],
+        ['addProvider, the key only in the body', (c) => c.addProvider({ name: 'Example AI', base_url: 'https://api.example.com/v1', api_key: 'sk-test-not-a-real-key' }), 'POST', '/api/providers', JSON_HEADERS, { name: 'Example AI', base_url: 'https://api.example.com/v1', api_key: 'sk-test-not-a-real-key' }],
+        ['removeProvider', (c) => c.removeProvider('example-ai'), 'DELETE', '/api/providers/example-ai', UI_HEADERS, undefined],
+        ['chooseSetupModelsFolder', (c) => c.chooseSetupModelsFolder('/Users/Shared/GAIA demo/hub'), 'POST', '/api/setup/models-folder', JSON_HEADERS, { path: '/Users/Shared/GAIA demo/hub' }],
+        ['chooseSetupModelsFolder, back to the default', (c) => c.chooseSetupModelsFolder(null), 'POST', '/api/setup/models-folder', JSON_HEADERS, { path: null }],
         ['retryKeyStore, with the UI header the PC requires', (c) => c.retryKeyStore(), 'POST', '/api/providers/key-store/retry', UI_HEADERS, undefined],
         ['setMemoryEmbedder, a chosen device', (c) => c.setMemoryEmbedder('npu'), 'PUT', '/api/memory/embedder', JSON_HEADERS, { device: 'npu' }],
         ['setMemoryEmbedder, back to the default sends null', (c) => c.setMemoryEmbedder(null), 'PUT', '/api/memory/embedder', JSON_HEADERS, { device: null }],

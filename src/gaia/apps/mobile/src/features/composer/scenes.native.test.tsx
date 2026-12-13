@@ -19,6 +19,7 @@ jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 let mockState: string | undefined;
 jest.mock('expo-router', () => ({
+    useIsFocused: () => true,
     Redirect: () => null,
     useLocalSearchParams: () => ({ state: mockState }),
     useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => false }),
@@ -50,10 +51,18 @@ describeNative('composer and retry scenes', () => {
         expect(await screen.findByText('Paste image', opts)).toBeTruthy();
     });
 
+    it('menuQueuedFailed says the queued switch failed, with the model and the reason', async () => {
+        mockState = 'menuQueuedFailed';
+        await mount(composerRoute());
+        const notice = await screen.findByTestId('run-mode-switch-error', opts);
+        expect(within(notice).getByText(/Couldn't switch to .*Qwen3\.6/, opts)).toBeTruthy();
+        expect(within(notice).queryByText(/not answering/, opts) ?? screen.queryByText(/not answering/, opts)).toBeTruthy();
+    });
+
     it('menuCloud asks for consent before a cloud model, with the provider notice', async () => {
         mockState = 'menuCloud';
         await mount(composerRoute());
-        fireEvent.press(await screen.findByTestId('model-row-accounts/fireworks/models/qwen3p6', opts));
+        await fireEvent.press(await screen.findByTestId('model-row-accounts/fireworks/models/qwen3p6', opts));
         expect(await screen.findByText(/Chat history is sent to Fireworks AI/, opts)).toBeTruthy();
         expect(screen.getByText('Use Qwen3.6', opts)).toBeTruthy();
     });
@@ -142,8 +151,8 @@ describeNative('composer gallery keyboard', () => {
         await mount(composerRoute());
         const input = await screen.findByTestId('composer-input', opts);
         expect(within(screen.getByTestId('screen-footer', opts)).getByTestId('composer-input', opts)).toBeTruthy();
-        fireEvent(input, 'focus');
-        fireEvent.changeText(input, '/triage');
+        await fireEvent(input, 'focus');
+        await fireEvent.changeText(input, '/triage');
         expect(within(screen.getByTestId('screen-footer', opts)).getByTestId('composer-input', opts)).toBeTruthy();
     });
 });

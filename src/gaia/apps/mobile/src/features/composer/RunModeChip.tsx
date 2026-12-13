@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { isolate } from '@webui/i18n/registry';
 
@@ -9,7 +9,7 @@ import type { RunModeId } from '@/api/client.types';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { modelMenuKeys, runModeKeys, useActiveModel, useSelectModel } from '@/data';
-import { useT } from '@/i18n/useT';
+import { technicalDetail, useT } from '@/i18n/useT';
 import { CircleHelp, Cloud, Cpu, Download, TriangleAlert } from '@/ui/icons';
 
 import { useChipCollapsed } from './ChipFitContext';
@@ -48,9 +48,17 @@ export function RunModeChip({ sessionId, turnRunning = false, initialOpen = fals
         void queryClient.invalidateQueries({ queryKey: modelMenuKeys.active });
         void queryClient.invalidateQueries({ queryKey: runModeKeys.all });
     }, [open, queryClient]);
+    // The effect must not re-run (and re-send the switch) when the language changes.
+    const tRef = useRef(t);
+    useEffect(() => {
+        tRef.current = t;
+    }, [t]);
     useEffect(() => {
         if (turnRunning || !queued) return;
-        mutate(queued.model, { onSettled: () => setQueued(null) });
+        mutate(queued.model, {
+            onError: (err) => setSwitchError({ message: tRef.current('modelMenu.queueSwitchFailed', { model: isolate(queued.name, 'ltr') }), detail: technicalDetail(err) }),
+            onSettled: () => setQueued(null),
+        });
     }, [turnRunning, queued, mutate]);
 
     const mode: RunModeId | null = active?.model ? (active.remote ? 'cloud' : 'local') : null;
@@ -68,6 +76,7 @@ export function RunModeChip({ sessionId, turnRunning = false, initialOpen = fals
             : !mode
               ? t('modelStatus.unknownPlace')
               : `${isolate(name, 'ltr')} · ${active?.remote ? t('modelStatus.runsRemote', { name: active.provider_name || active.provider }) : t('modelStatus.runsHere')}`;
+    const spoken = t('mobileApp.runMode.chipAria', { name: isolate(name, 'ltr'), place: label });
     return (
         <>
             <ControlChip
@@ -79,7 +88,7 @@ export function RunModeChip({ sessionId, turnRunning = false, initialOpen = fals
                 menu
                 chip="model"
                 onPress={() => setOpen(true)}
-                accessibilityLabel={queued ? `${label}. ${t('modelChip.queuedTitle', { model: isolate(queued.name, 'ltr') })}` : label}
+                accessibilityLabel={queued ? `${spoken}. ${t('modelChip.queuedTitle', { model: isolate(queued.name, 'ltr') })}` : spoken}
                 testID="run-mode-chip"
             />
             <RunModeMenu

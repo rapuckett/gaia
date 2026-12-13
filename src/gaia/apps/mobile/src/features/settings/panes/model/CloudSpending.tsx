@@ -45,7 +45,7 @@ export function CloudSpending() {
     const limit = report.limit_usd;
     const text = draft ?? (limit != null ? String(limit) : '');
     const { parsed, valid, dirty } = readLimitDraft(text, limit);
-    // A paired phone may only lower the limit; the PC raises or removes it.
+    // False only over mobile access, which may only lower the limit; the PC and an allowed paired phone may raise or remove it.
     const mayRaise = report.may_raise;
     const lowers = parsed === null ? limit === null : limit === null || parsed <= limit;
     const mayApply = valid && dirty && (mayRaise || lowers);

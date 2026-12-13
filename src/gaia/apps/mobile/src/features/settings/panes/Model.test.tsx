@@ -16,6 +16,8 @@ import Model from './Model';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const selects: Record<string, { onChange: (v: string) => void }> = {};
+const buttons: Record<string, { onPress: () => void }> = {};
+const asked: { title: string; body?: string[] }[] = [];
 const roots: ReturnType<typeof createRoot>[] = [];
 
 // A pane left mounted keeps refetching after its switch and re-registers its own Switch model select over the next test's.
@@ -23,6 +25,8 @@ afterEach(() => {
     act(() => roots.splice(0).forEach((r) => r.unmount()));
     usePickLoadStore.getState().clear();
     for (const label of Object.keys(selects)) delete selects[label];
+    for (const id of Object.keys(buttons)) delete buttons[id];
+    asked.length = 0;
 });
 
 jest.mock('@/ui', () => {
@@ -30,6 +34,10 @@ jest.mock('@/ui', () => {
     const Pass = ({ children }: { children?: unknown }) => children ?? null;
     return {
         Badge: ({ label }: { label: string }) => <RNText>{label}</RNText>,
+        Button: (p: { label: string; onPress: () => void; testID?: string }) => {
+            if (p.testID) buttons[p.testID] = p;
+            return <RNText>{p.label}</RNText>;
+        },
         Card: Pass,
         Disclosure: Pass,
         Divider: () => null,
@@ -49,6 +57,15 @@ jest.mock('@/ui', () => {
     };
 });
 jest.mock('./model/ModelList', () => ({ ModelList: () => null }));
+jest.mock('../../setup/sheets/ConfirmSheet', () => ({
+    useConfirmSheet: () => ({
+        ask: (request: { title: string; body?: string[] }) => {
+            asked.push(request);
+            return Promise.resolve(true);
+        },
+        sheet: null,
+    }),
+}));
 jest.mock('./model/AgentChoice', () => {
     const { Text: RNText } = jest.requireActual('react-native');
     return { AgentChoice: () => <RNText>Agent card</RNText> };
@@ -173,12 +190,43 @@ describe('Model pane, a provider added on the PC', () => {
         contexts: {},
     });
 
-    it('shows its notice, the untested line and its host, and offers no remove button', async () => {
+    it('shows its notice, the untested line, its host and Remove provider', async () => {
         const shown = await render(data(venice));
         expect(shown).toContain('Chat history is sent to Venice (api.venice.ai)');
         expect(shown).toContain("GAIA hasn't tested this provider");
         expect(shown).toContain('api.venice.ai');
-        expect(shown).not.toMatch(/Remove provider/);
+        expect(shown).toContain('Remove provider');
+    });
+
+    it('removes it after asking in the PC\'s words, then shows Local saying so', async () => {
+        const fake = data(venice);
+        const client = createFakeClient(fake);
+        const r = createRoot({ textComponentTypes: ['Text', 'RCTText'] });
+        roots.push(r);
+        await act(async () => {
+            r.render(
+                <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+                    <GaiaClientProvider client={client}>
+                        <Model />
+                    </GaiaClientProvider>
+                </QueryClientProvider>,
+            );
+        });
+        await until('Remove provider', () => !!buttons['model-provider-remove']);
+        await act(async () => buttons['model-provider-remove']!.onPress());
+        await until('the removal', () => JSON.stringify(r.container.toJSON()).includes('Removed'));
+
+        expect(asked).toEqual([{
+            title: 'Remove \u2066Venice\u2069?',
+            body: ['GAIA forgets its address and key. If a chat uses one of its models, chat goes back to your previous model.'],
+            confirmLabel: 'Remove provider',
+            cancelLabel: 'Keep',
+            danger: true,
+        }]);
+        expect(client.providerRemovals).toEqual(['venice']);
+        const shown = JSON.stringify(r.container.toJSON());
+        expect(shown).toContain('Removed \u2066Venice\u2069.');
+        expect(shown).not.toContain('api.venice.ai');
     });
 
     it('shows no untested line or address for a built-in provider', async () => {

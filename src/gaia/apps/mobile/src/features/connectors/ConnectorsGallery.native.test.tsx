@@ -5,6 +5,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { BROWSER_SIGN_IN_HANDOFF_MS } from '@/api/constants';
 import { useConnectionStore } from '@/state/connection';
 
 import { ConnectorsGallery, type ConnectorScene } from './ConnectorsGallery';
@@ -16,7 +17,7 @@ jest.mock('@/ui', () => {
     return { ...actual, UIProvider: ({ children }: { children: unknown }) => createElement(actual.ThemeProvider, null, createElement(actual.SheetScope, null, children)) };
 });
 jest.mock('@/features/nav/ScreenHeader', () => ({ ScreenHeader: () => null }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
@@ -29,6 +30,8 @@ const mount = (state: ConnectorScene) =>
 
 describeNative('/dev/connectors scenes', () => {
     afterEach(() => useConnectionStore.setState({ connection: null }));
+    // An unmounted scene's sign-in ends after its handoff wait; let that timer run out before the worker exits.
+    afterAll(() => new Promise((resolve) => setTimeout(resolve, BROWSER_SIGN_IN_HANDOFF_MS + 100)));
 
     it("googleReady shows Google's Connect without touching the app's connection", async () => {
         await mount('googleReady');

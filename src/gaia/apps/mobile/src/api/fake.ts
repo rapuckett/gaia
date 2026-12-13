@@ -75,6 +75,7 @@ import type {
     ModelNeed,
     ModelServerInfo,
     PreflightReport,
+    ProviderSummary,
     ProviderSummaryList,
     RetryChoice,
     RetryResult,
@@ -100,6 +101,7 @@ import type {
     SessionGit,
     SessionOutputs,
     DocumentContent,
+    DocumentSaved,
     DocumentEvent,
     DocumentList,
     SessionList,
@@ -139,6 +141,7 @@ import type {
     HarnessView,
     RunModesView,
     WhatsNewStatus,
+    SetupReport,
 } from './client.types';
 import { foldText, splitMatch } from '@webui/utils/chatSearch';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
@@ -329,6 +332,8 @@ export interface FakeClientData {
     /** Each status read answers the next entry (the last one repeats); defaults to idle. */
     setupStatuses?: (SetupRunStatus | Error)[];
     setupPlan?: SetupPlan;
+    /** What createSetupReport answers; an Error is thrown. */
+    setupReport?: SetupReport | Error;
     modelServer?: ModelServerInfo;
     providers?: ProviderSummaryList;
     /** What getSpending answers; setting the limit or allowing the month changes it. */
@@ -351,6 +356,12 @@ export interface FakeClientData {
     lemonadeTarget?: LemonadeTarget | Error;
     /** Thrown by setModelServerBackend and setLemonadeTarget, as the PC's 403 is. */
     serverChangeError?: Error;
+    /** Thrown by addProvider. */
+    providerAddError?: Error;
+    /** Thrown by removeProvider. */
+    providerRemoveError?: Error;
+    /** Thrown by chooseSetupModelsFolder. */
+    modelsFolderError?: Error;
     /** What getMcpStatus answers. */
     mcpServers?: MCPServerStatus[];
     /** What detectLemonade answers; an Error is thrown. */
@@ -382,6 +393,8 @@ export interface FakeClientData {
     artifactContent?: Record<string, DocumentContent | GaiaApiError>;
     /** What watchArtifact sends before it waits, by `chat\npath`; `hang` leaves the stream open after them. */
     artifactEvents?: Record<string, { events: DocumentEvent[]; hang?: boolean }>;
+    /** What each saveArtifact answers, in turn: a `GaiaApiError` is thrown, `hang` never answers. Once used up, a save succeeds with version `saved-<n>` and later reads return the saved text. */
+    artifactSaveAnswers?: (DocumentSaved | GaiaApiError | 'hang')[];
     /** What getOutputs answers, by chat; a chat not listed has produced nothing. */
     outputs?: Record<string, SessionOutputs>;
     /** What getFileStatus answers, by path; a path not listed is reported as unchecked. */
@@ -592,6 +605,12 @@ export interface FakeGaiaClient extends GaiaClient {
     readonly gatewayConnects: { provider: string; gateway: GatewayFields }[];
     /** The providers whose saved key forgetProviderKey cleared, in order. */
     readonly keyRemovals: string[];
+    /** Each provider addProvider was asked to add, by name and address (never the key), in order. */
+    readonly providerAdds: { name: string; base_url: string }[];
+    /** The providers removeProvider removed, in order. */
+    readonly providerRemovals: string[];
+    /** The models folders chooseSetupModelsFolder was asked for, in order; null is the default. */
+    readonly modelsFolderChoices: (string | null)[];
     /** Every Discord write, in order; a connect is recorded without its token. */
     readonly discordActions: ('connect' | 'start' | 'takeOver' | 'stop' | 'restart' | 'forgetAlways' | 'pair' | 'disconnect')[];
     /** The GPU memory changes asked for, in order: an apply with its size, or a revert. */
@@ -613,6 +632,8 @@ export interface FakeGaiaClient extends GaiaClient {
     readonly indexedFolders: { folderPath: string; recursive: boolean; sessionId: string }[];
     readonly attached: { sessionId: string; docId: string }[];
     readonly capabilityReads: string[];
+    /** Each saveArtifact call, in order. */
+    readonly artifactSaves: { sessionId: string; path: string; content: string; baseVersion: string }[];
     /** Each folder removal and internet switch, in order. */
     /** Each commit and pull request the phone confirmed, in order. */
     readonly gitActions: { sessionId: string; kind: 'commit' | 'pr'; root: string; text: string }[];
@@ -779,6 +800,9 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const keyedConnects: string[] = [];
     const gatewayConnects: FakeGaiaClient['gatewayConnects'] = [];
     const keyRemovals: string[] = [];
+    const providerAdds: FakeGaiaClient['providerAdds'] = [];
+    const providerRemovals: string[] = [];
+    const modelsFolderChoices: (string | null)[] = [];
     const discordActions: FakeGaiaClient['discordActions'] = [];
     const discordNow = (): DiscordStatus => {
         if (!data.discordStatus) throw new GaiaApiError(503, 'This fake client was given no Discord status.');
@@ -815,6 +839,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const indexedFolders: FakeGaiaClient['indexedFolders'] = [];
     const attached: FakeGaiaClient['attached'] = [];
     const capabilityReads: string[] = [];
+    const artifactSaves: FakeGaiaClient['artifactSaves'] = [];
     const environmentChanges: FakeGaiaClient['environmentChanges'] = [];
     const gitActions: FakeGaiaClient['gitActions'] = [];
     const memoryActions: string[] = [];
@@ -933,6 +958,9 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         keyedConnects,
         gatewayConnects,
         keyRemovals,
+        providerAdds,
+        providerRemovals,
+        modelsFolderChoices,
         discordActions,
         gpuMemoryChanges,
         get npuMemlockFixes() {
@@ -951,6 +979,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         indexedFolders,
         attached,
         capabilityReads,
+        artifactSaves,
         environmentChanges,
         gitActions,
         memoryActions,
@@ -1134,6 +1163,11 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             spendingLimitSets.push(limitUsd);
             data.spending = { ...data.spending, limit_usd: limitUsd, state: limitUsd === null ? 'no_limit' : 'ok' };
             return data.spending;
+        },
+        async createSetupReport() {
+            if (!data.setupReport) throw new GaiaApiError(503, 'This fake client was given no setup report.');
+            if (data.setupReport instanceof Error) throw data.setupReport;
+            return data.setupReport;
         },
         async allowSpendingThisMonth() {
             if (!data.spending) throw new GaiaApiError(503, 'This fake client was given no spending report.');
@@ -1529,6 +1563,9 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         },
         async disableConnector(connectorId) {
             data.connectors = (data.connectors ?? []).map((c) => (c.id === connectorId && !('error' in c) ? { ...c, enabled: false } : c));
+        },
+        async enableConnector(connectorId) {
+            data.connectors = (data.connectors ?? []).map((c) => (c.id === connectorId && !('error' in c) ? { ...c, enabled: true } : c));
         },
         async disconnectConnector(connectorId, options) {
             const row = (data.connectors ?? []).find((c) => c.id === connectorId);
@@ -2179,6 +2216,19 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             if (!script.hang) return;
             await new Promise<void>((resolve) => options?.signal?.addEventListener('abort', () => resolve(), { once: true }));
         },
+        async saveArtifact(sessionId, path, content, baseVersion, options) {
+            artifactSaves.push({ sessionId, path, content, baseVersion });
+            const answer = data.artifactSaveAnswers?.shift();
+            if (answer instanceof GaiaApiError) throw answer;
+            if (answer === 'hang') {
+                return new Promise<never>((_, reject) => options?.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true }));
+            }
+            const key = `${sessionId}\n${path}`;
+            const saved = answer ?? { path, version: `saved-${artifactSaves.length}`, size: content.length, modified: 1_764_000_000 + artifactSaves.length };
+            const before = data.artifactContent?.[key];
+            if (before && !(before instanceof GaiaApiError)) data.artifactContent = { ...data.artifactContent, [key]: { ...before, content, version: saved.version, size: saved.size, modified: saved.modified } };
+            return saved;
+        },
         async getOutputs(sessionId) {
             return data.outputs?.[sessionId] ?? { session_id: sessionId, items: [] };
         },
@@ -2367,6 +2417,23 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             if (options?.apiKey && options.gateway) gatewayConnects.push({ provider, gateway: { ...options.gateway } });
             return { remembered: true };
         },
+        async addProvider({ name, base_url }) {
+            providerAdds.push({ name, base_url });
+            if (data.providerAddError) throw data.providerAddError;
+            const id = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            if (data.providers) {
+                const host = new URL(base_url).host;
+                const added: ProviderSummary = { id, name, remote: true, custom: true, host, privacy_notice: `Chat history is sent to ${name} (${host}).`, configured: true, blocked: false };
+                data.providers = { ...data.providers, providers: [...data.providers.providers, added] };
+            }
+            return { id, name, remembered: true };
+        },
+        async removeProvider(provider) {
+            if (data.providerRemoveError) throw data.providerRemoveError;
+            providerRemovals.push(provider);
+            if (data.providers) data.providers = { ...data.providers, providers: data.providers.providers.filter((p) => p.id !== provider) };
+            return { removed: provider, cleared: [] };
+        },
         async forgetProviderKey(provider) {
             keyRemovals.push(provider);
             return { removed: true };
@@ -2399,6 +2466,13 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         async chooseSetupVisionModel(modelId) {
             setupChoices.push({ kind: 'vision', modelId });
             return data.setupPlan as SetupPlan;
+        },
+        async chooseSetupModelsFolder(path) {
+            modelsFolderChoices.push(path);
+            if (data.modelsFolderError) throw data.modelsFolderError;
+            if (!data.setupPlan) throw new GaiaApiError(503, 'This fake client was given no setup plan.');
+            data.setupPlan = { ...data.setupPlan, lemonade: { ...data.setupPlan.lemonade, models_folder: path } };
+            return data.setupPlan;
         },
         async skipSetupModel(modelId, skipped) {
             setupChoices.push({ kind: 'skip', modelId, flag: skipped });

@@ -556,20 +556,19 @@ function ConnectorTile({
         setMessage(next);
         if (!expanded) onToggle();
     }
-    const refuse = (detailKey: 'connectPcOnly' | 'enablePcOnly') =>
-        show({ tone: 'info', text: `${t('mobileApp.pcOnly.refusal')} ${t(`mobileApp.connectors.${detailKey}`)}` });
+    const refuse = () => show({ tone: 'info', text: `${t('mobileApp.pcOnly.refusal')} ${t('mobileApp.connectors.connectPcOnly')}` });
     const connectChip = (
         <ChipButton
             label={t.bare('settings.key.connect')}
             accessibilityLabel={t('settings.key.connect')}
             variant="accent"
-            onPress={() => refuse('connectPcOnly')}
+            onPress={refuse}
         />
     );
-    function run(kind: 'disable' | 'disconnect' | 'disconnectAll') {
+    function run(kind: 'enable' | 'disable' | 'disconnect' | 'disconnectAll') {
         setMessage(null);
         onClearCheck();
-        if (kind !== 'disable') onDisconnected(null);
+        if (kind === 'disconnect' || kind === 'disconnectAll') onDisconnected(null);
         action.mutate(kind, {
             onError: (e) => {
                 const choices = kind === 'disconnect' ? accountChoices(e) : null;
@@ -653,7 +652,7 @@ function ConnectorTile({
                             title={connector.display_name}
                             actions={[
                                 paused
-                                    ? { label: t('settings.connectors.enable'), icon: Play, onPress: () => refuse('enablePcOnly') }
+                                    ? { label: t('settings.connectors.enable'), icon: Play, onPress: () => run('enable') }
                                     : { label: t('settings.connectors.disable'), icon: Pause, onPress: () => run('disable') },
                                 ...(custom ? [] : [{ label: t('settings.connectors.disconnect'), icon: Trash2, destructive: true, onPress: () => setConfirmOpen(true) }]),
                             ]}
@@ -770,7 +769,7 @@ function ConnectorTile({
                                     ? {
                                           busy: action.isPending,
                                           onDisable: () => run('disable'),
-                                          onEnableRefused: () => refuse('enablePcOnly'),
+                                          onEnable: () => run('enable'),
                                       }
                                     : undefined
                             }
@@ -867,7 +866,7 @@ function CheckStatus({ connector, check, onCheck }: { connector: ConnectorRow; c
 interface ServerSwitch {
     busy: boolean;
     onDisable: () => void;
-    onEnableRefused: () => void;
+    onEnable: () => void;
 }
 
 function ConnectorAccess({ connector, serverSwitch, offer, onPersonalizeStarted }: { connector: ConnectorRow; serverSwitch?: ServerSwitch; offer: boolean; onPersonalizeStarted: () => void }) {
@@ -978,7 +977,7 @@ function ConnectorAccess({ connector, serverSwitch, offer, onPersonalizeStarted 
                     description={connector.enabled === false ? t('settings.connectors.disabledHelp') : undefined}
                     value={connector.enabled !== false}
                     disabled={serverSwitch.busy}
-                    onValueChange={(on) => (on ? serverSwitch.onEnableRefused() : serverSwitch.onDisable())}
+                    onValueChange={(on) => (on ? serverSwitch.onEnable() : serverSwitch.onDisable())}
                 />
             ) : null}
             {change.error ? <Notice tone="danger" message={describeHttpFailure(change.error, t).text} detail={describeHttpFailure(change.error, t).detail} /> : null}

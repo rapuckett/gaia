@@ -52,12 +52,18 @@ export function contrast(a: string, b: string): number {
     return (hi + 0.05) / (lo + 0.05);
 }
 /** Move `fg` toward `toward` until it clears `target` against every background. */
-function ensure(fg: string, bgs: string[], target: number, toward: string): string {
+function ensure(fg: string, bgs: string[], target: number, toward: string, step = 0.02): string {
     let out = fg;
-    for (let t = 0.02; Math.min(...bgs.map((b) => contrast(out, b))) < target && t <= 1; t += 0.02) out = mix(fg, toward, t);
+    for (let t = step; Math.min(...bgs.map((b) => contrast(out, b))) < target && t <= 1; t += step) out = mix(fg, toward, t);
     return out;
 }
 const rgba = (h: string, a: number) => { const [r, g, b] = rgb(h); return `rgba(${r}, ${g}, ${b}, ${a})`; };
+
+/** Status washes from index.css (success, warning, info, danger), as [color, alpha]. */
+const STATUS_WASHES = {
+    light: [['#296D32', 0.08], ['#845600', 0.08], ['#1A5DBA', 0.08], ['#B4292E', 0.08]],
+    dark: [['#5CC96E', 0.14], ['#E5B567', 0.14], ['#6FB4FF', 0.14], ['#F2787C', 0.14]],
+} as const;
 
 /** The tokens palettes.css sets, derived from two colors with text held to 4.5:1. */
 export function deriveCustomTokens(c: CustomColors, theme: Theme): Record<string, string> {
@@ -73,10 +79,16 @@ export function deriveCustomTokens(c: CustomColors, theme: Theme): Record<string
     const secondary = mix(bg, side, 0.5);
     const recessed = dark ? mix(bg, '#000000', 0.15) : mix(bg, side, 0.8);
     const surfaces = [bg, side, card, hover, secondary, tertiary, recessed, active];
-    const muted = ensure(dark ? mix('#A3A3A3', c.base, 0.12) : mix('#5E5E5E', c.base, 0.18), surfaces, 4.6, far);
-    const border = ensure(mix(bg, text, dark ? 0.24 : 0.26), [bg, card, side], 1.6, far);
     // A dark accent on a dark canvas, or a pale one on a light canvas, is lifted until it reads.
     const solid = ensure(c.accent, [bg], 3, far);
+    // Notices and the selected row paint a wash over the canvas or a card.
+    const washes = [bg, card].flatMap((under) =>
+        [...STATUS_WASHES[dark ? 'dark' : 'light'], [solid, 0.16] as const].map(([w, a]) => mix(under, w, a)));
+    const muted = ensure(
+        ensure(dark ? mix('#A3A3A3', c.base, 0.12) : mix('#5E5E5E', c.base, 0.18), surfaces, 4.6, far),
+        washes, 4.5, text, 0.005);
+    const border = ensure(mix(bg, text, dark ? 0.24 : 0.26), [bg, card, side], 1.6, far);
+    const borderControl = ensure(border, [bg, card], 3, text, 0.005);
     const accentText = ensure(solid, [bg, card, side], 4.6, far);
     const fill = mix(card, solid, dark ? 0.22 : 0.14);
     const fillHover = mix(card, solid, dark ? 0.3 : 0.22);
@@ -85,7 +97,7 @@ export function deriveCustomTokens(c: CustomColors, theme: Theme): Record<string
         '--bg-sidebar': side, '--bg-input': card, '--bg-card': card, '--bg-hover': hover,
         '--bg-active': active, '--bg-user-msg': card, '--bg-recessed': recessed,
         '--text-primary': text, '--text-secondary': muted, '--text-muted': muted,
-        '--border': border, '--border-light': border, '--border-recessed': border,
+        '--border': border, '--border-light': border, '--border-recessed': border, '--border-control': borderControl,
         '--accent': accentText, '--accent-light': mix(solid, '#FFFFFF', 0.18), '--accent-solid': solid,
         '--accent-dim': rgba(solid, 0.16), '--accent-dim2': rgba(solid, 0.08),
         '--accent-selection': rgba(solid, 0.26), '--accent-ring': rgba(solid, 0.38),

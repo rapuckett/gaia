@@ -17,15 +17,15 @@ export const scheduleKeys = {
     results: (name: string) => ['schedules', name, 'results'] as const,
 };
 
-/** The PC's scheduled tasks, re-read while the screen is open so run counts and times follow the PC. */
-export function useSchedules() {
+/** The PC's scheduled tasks, re-read while the screen is open (`focused`) so run counts and times follow the PC. */
+export function useSchedules({ focused = true }: { focused?: boolean } = {}) {
     const client = useGaiaClient();
     return useQuery<ScheduleList>({
         queryKey: scheduleKeys.list,
         enabled: client !== null,
         queryFn: ({ signal }) => requireClient(client).listSchedules({ signal }),
         // Each poll would put a failed query with no data back to pending, showing a skeleton for good.
-        refetchInterval: (query) => (failedWithoutData(query) ? false : SCHEDULES_POLL_MS),
+        refetchInterval: (query) => (!focused || failedWithoutData(query) ? false : SCHEDULES_POLL_MS),
     });
 }
 

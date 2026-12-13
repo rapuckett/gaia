@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createFakeClient, type FakeClientData } from '@/api/fake';
@@ -21,7 +21,7 @@ import type { SetupStepContext } from '../SetupScreen';
 import { SETUP_STEPS } from '.';
 import { SeedOtherServer } from './OtherServerForm';
 
-jest.mock('expo-router', () => ({ router: { replace: jest.fn() } }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { replace: jest.fn() } }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn().mockResolvedValue(true) }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 
@@ -89,6 +89,25 @@ describeNative('Setup: a model server on another PC (FR-PLAN-11)', () => {
         await mount('check/other-server-refused', {}, true);
         await fireEvent.press(await screen.findByTestId('own-server-confirm'));
         expect(await screen.findByTestId('advanced-server-probe-failed')).toBeTruthy();
+    });
+
+    it('speaks a failed connect once: announced on iOS, one live region on Android', async () => {
+        const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+        announce.mockClear();
+        try {
+            await mount('check/other-server-refused', {}, true);
+            await fireEvent.press(await screen.findByTestId('own-server-confirm'));
+            const notice = await screen.findByTestId('advanced-server-probe-failed');
+            let liveRegions = 0;
+            for (let node = notice as { props: { accessibilityLiveRegion?: string }; parent: unknown } | null; node; node = node.parent as typeof node) {
+                if (node.props.accessibilityLiveRegion) liveRegions++;
+            }
+            expect(liveRegions).toBe(1);
+            const spoken = announce.mock.calls.filter(([text]) => text.includes(t('settings.server.notSwitched')));
+            expect(spoken).toHaveLength(Platform.OS === 'ios' ? 1 : 0);
+        } finally {
+            jest.restoreAllMocks();
+        }
     });
 
     it('tells a phone to switch the server on the PC when the PC refuses it', async () => {

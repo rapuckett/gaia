@@ -197,6 +197,8 @@ describeNative('Provider key', () => {
         });
 
         it('a 429 shows the wait and keeps Try again; the PC\'s busy 409 shows its notice and keeps Try again too', async () => {
+            // The wait notice clears itself on a timer; a fake one can't outlive the test.
+            jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
             const { client, queryClient, wrap } = setup(lockedRow);
             const retry = jest.spyOn(client, 'retryKeyStore').mockRejectedValueOnce(new GaiaApiError(429, 'This was just tried. Wait 6 s, then try again.', undefined, undefined, null, 6));
             await render(<ProviderKey provider={lockedRow} connected={false} />, { wrapper: wrap });
@@ -211,6 +213,8 @@ describeNative('Provider key', () => {
             expect(screen.queryByText(/You asked for this a moment ago/)).toBeNull();
             expect(screen.getAllByText('Try again')).toHaveLength(1);
             queryClient.clear();
+            jest.clearAllTimers();
+            jest.useRealTimers();
         });
     });
 
@@ -286,13 +290,13 @@ describeNative('Provider key', () => {
         queryClient.clear();
     });
 
-    it('a provider added on the PC takes a key here, but its key is removed only on the PC', async () => {
+    it('an added provider\'s key is replaced and removed here, as on the PC', async () => {
         const added: ProviderRow = { ...stored, id: 'venice', name: 'Venice', custom: true, host: 'api.venice.ai' };
         const { queryClient, wrap } = setup(added);
         await render(<ProviderKey provider={added} connected />, { wrapper: wrap });
 
         expect(screen.getByTestId('provider-key-replace')).toBeTruthy();
-        expect(screen.queryByTestId('provider-key-remove')).toBeNull();
+        expect(screen.getByTestId('provider-key-remove')).toBeTruthy();
         queryClient.clear();
     });
 

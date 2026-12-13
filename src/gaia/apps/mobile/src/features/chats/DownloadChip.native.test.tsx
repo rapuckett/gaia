@@ -19,6 +19,7 @@ jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { 
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
+    useIsFocused: () => true,
     router: { push: (href: unknown) => mockPush(href) },
     useRouter: () => ({ replace: jest.fn(), push: jest.fn() }),
 }));

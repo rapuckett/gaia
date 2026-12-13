@@ -14,7 +14,7 @@ import { SessionPanelGallery, type SessionPanelGalleryState } from './SessionPan
 
 jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }), usePathname: () => '/dev/messages' }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }), usePathname: () => '/dev/messages' }));
 
 const mount = (state: SessionPanelGalleryState) =>
     render(
@@ -40,6 +40,12 @@ const mount = (state: SessionPanelGalleryState) =>
     it('runsOnCpp says it runs on gaiacpp, with no folder error', async () => {
         await mount('runsOnCpp');
         expect((await screen.findAllByText(/gaiacpp/)).length).toBeGreaterThan(0);
+        expect(screen.queryByText(/Session not found/)).toBeNull();
+    });
+
+    it('runsOnPy says it runs on Full-featured (gaiapy), with no folder error', async () => {
+        await mount('runsOnPy');
+        expect((await screen.findAllByText(/Runs on Full-featured/)).length).toBeGreaterThan(0);
         expect(screen.queryByText(/Session not found/)).toBeNull();
     });
 });

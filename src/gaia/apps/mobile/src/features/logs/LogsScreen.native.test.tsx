@@ -7,7 +7,9 @@ import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
+import { useConnectionStore } from '@/state/connection';
 import { ThemeProvider } from '@/ui';
 
 import { LOG_SCENES, logSceneClient } from './devScenes';
@@ -15,9 +17,8 @@ import { LogsScreen } from './LogsScreen';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
-function wrapFor(scene: string) {
+function wrapFor(scene: string, client = logSceneClient(LOG_SCENES[scene]!)) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const client = logSceneClient(LOG_SCENES[scene]!);
     return function Wrap({ children }: { children: ReactNode }) {
         return (
         <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
@@ -71,10 +72,16 @@ describeNative('LogsScreen', () => {
         expect(screen.queryByTestId('log-empty')).toBeNull();
     });
 
-    it('keeps Save all logs on the PC', async () => {
-        const view = await render(<LogsScreen onBack={() => {}} />, { wrapper: wrapFor('errors') });
+    it('saves the report on the PC from a paired phone and shows the file name it answers with', async () => {
+        useConnectionStore.setState({ connection: { baseUrl: 'https://pc.local:4443', pcId: 'pc-1', pinned: true } });
+        const scene = LOG_SCENES.errors!;
+        const client = createFakeClient({ logSources: { sources: [{ id: scene.source, files: [] }] }, logReads: { [scene.source]: scene.read }, setupReport: { name: 'gaia-report-1.zip', size_bytes: 2048 } });
+        const view = await render(<LogsScreen onBack={() => {}} />, { wrapper: wrapFor('errors', client) });
         await fireEvent.press(await view.findByTestId('logs-save-all'));
-        expect(await view.findByTestId('logs-save-all-refusal')).toBeTruthy();
+        expect(await view.findByTestId('logs-save-all-saved')).toBeTruthy();
+        expect(screen.getByText(/gaia-report-1\.zip/)).toBeTruthy();
+        expect(screen.queryByTestId('logs-save-all-refusal')).toBeNull();
+        useConnectionStore.setState({ connection: null });
     });
 
     it('switches to the source a later link names, and ignores a link with none', async () => {

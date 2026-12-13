@@ -41,6 +41,7 @@ export * from './harness';
 export * from './runModes';
 export * from './speech';
 export * from './voice';
+export * from './setupReport';
 export * from './spending';
 export * from './turnChanges';
 export * from './usage';

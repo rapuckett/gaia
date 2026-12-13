@@ -242,6 +242,9 @@ def set_target(request: Request, body: TargetRequest) -> Dict[str, Any]:
         ) from e
     except GaiaConfigError as e:
         raise _switch_failed(request, 409, str(e)) from e
+    if body.mode != MODE_GAIA:
+        # Saved now; a daemon that doesn't follow can't undo it.
+        _note_switch(request, body.mode)
 
     _drop_cached_agents()
     applied = None
@@ -267,13 +270,21 @@ def set_target(request: Request, body: TargetRequest) -> Dict[str, Any]:
             f"GAIA could not switch to its own Lemonade Server: {e} "
             "Nothing was changed.",
         ) from e
-    if not on_pc:
-        if body.mode == MODE_GAIA:
-            audit_approval(request, "Lemonade Server switched to GAIA's own")
-        else:
-            audit_approval(request, "Lemonade Server switched to the user's own")
-        record_device_change(request, "serverTarget", mode=body.mode)
+    if body.mode == MODE_GAIA:
+        # A failed switch to GAIA's own puts the previous one back, so only now.
+        _note_switch(request, body.mode)
     return {**_target(), "daemon": applied}
+
+
+def _note_switch(request: Request, mode: str) -> None:
+    """Audit and list a device's saved switch; the PC's is neither."""
+    if is_local_pc(request):
+        return
+    if mode == MODE_GAIA:
+        audit_approval(request, "Lemonade Server switched to GAIA's own")
+    else:
+        audit_approval(request, "Lemonade Server switched to the user's own")
+    record_device_change(request, "serverTarget", mode=mode)
 
 
 def _drop_cached_agents() -> None:

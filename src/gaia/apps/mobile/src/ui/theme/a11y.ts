@@ -38,3 +38,10 @@ export const ACCESSIBILITY_TEXT_SCALE = 1.6;
 export function useAccessibilityText(): boolean {
     return useWindowDimensions().fontScale >= ACCESSIBILITY_TEXT_SCALE;
 }
+
+/** A label as a screen reader should speak it: without the invisible bidi isolates that keep the visible text in order. */
+export function spoken(label: string): string;
+export function spoken(label: string | undefined): string | undefined;
+export function spoken(label: string | undefined): string | undefined {
+    return label?.replace(/[\u2066-\u2069]/g, '');
+}

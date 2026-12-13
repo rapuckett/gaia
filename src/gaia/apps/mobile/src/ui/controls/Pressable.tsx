@@ -10,6 +10,7 @@ import {
     type AccessibilityActionInfo,
     type AccessibilityRole,
 } from 'react-native';
+import { spoken } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 
 export const PRESSABLE_MIN_SIZE = 48;
@@ -111,9 +112,9 @@ export function Pressable({
             onLongPress={onLongPress}
             disabled={disabled}
             accessibilityRole={accessibilityRole}
-            accessibilityLabel={accessibilityLabel}
-            accessibilityHint={accessibilityHint}
-            accessibilityValue={accessibilityValue}
+            accessibilityLabel={spoken(accessibilityLabel)}
+            accessibilityHint={spoken(accessibilityHint)}
+            accessibilityValue={accessibilityValue ? { text: spoken(accessibilityValue.text) } : undefined}
             accessible={accessible}
             accessibilityActions={accessibilityActions}
             onAccessibilityAction={onAccessibilityAction}

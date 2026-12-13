@@ -18,6 +18,7 @@ jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 let mockState: string | undefined;
 jest.mock('expo-router', () => ({
+    useIsFocused: () => true,
     Redirect: () => null,
     useLocalSearchParams: () => ({ state: mockState }),
     useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => false }),
@@ -61,6 +62,12 @@ describeNative('/dev/notifications', () => {
         await mount();
         expect(await screen.findByText(/couldn.t update its local model server/)).toBeTruthy();
         expect(screen.getByText('Try again')).toBeTruthy();
+    });
+
+    it('banner-slow-send shows the slow banner for a stalled send while the status read succeeds', async () => {
+        mockState = 'banner-slow-send';
+        await mount();
+        expect(await screen.findByText(translator('en')('banner.slow'), undefined, { timeout: 4000 })).toBeTruthy();
     });
 
     it('banner-chat-failed shows the failed chat alert', async () => {

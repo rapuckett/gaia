@@ -44,6 +44,8 @@ const ltr = (text: string) => `\u2066${text}\u2069`;
 
 const gb = (bytes: number, digits: number) => (bytes / 1e9).toFixed(digits);
 
+const SLOW = (t: Translate): Banner => ({ id: 'slow', tone: 'warning', title: t('banner.slow'), message: t('banner.slowHint'), retry: true });
+
 const UNREACHABLE = (t: Translate): Banner => ({ id: 'unreachable', tone: 'danger', title: t('banner.unreachable'), message: t('banner.unreachableHint'), retry: true });
 
 /**
@@ -58,7 +60,7 @@ export function pickBanner(
     fetchError: unknown,
     t: Translate,
     goalStoreError?: string | null,
-    pick?: { load?: PickLoad | null; name?: string | null; awayHint?: boolean; slow?: boolean; slowPending?: boolean; lost?: boolean; modelNames?: Record<string, string> },
+    pick?: { load?: PickLoad | null; name?: string | null; awayHint?: boolean; slow?: boolean; slowPending?: boolean; lost?: boolean; stalled?: boolean; modelNames?: Record<string, string> },
 ): Banner | null {
     // An unreachable PC's last status is stale; the web drops it too (App.tsx applyStatus).
     if (fetchError && !pick?.slowPending && (pick?.lost || fetchError instanceof GaiaNetworkError)) status = undefined;
@@ -105,7 +107,7 @@ export function pickBanner(
     if (fetchError && !pick?.slowPending) {
         if (pick?.lost) return UNREACHABLE(t);
         if (pick?.slow || (fetchError instanceof GaiaApiError && fetchError.status === 504)) {
-            return { id: 'slow', tone: 'warning', title: t('banner.slow'), message: t('banner.slowHint'), retry: true };
+            return SLOW(t);
         }
         if (fetchError instanceof GaiaApiError && fetchError.status >= 500) {
             return {
@@ -123,7 +125,7 @@ export function pickBanner(
         }
         return UNREACHABLE(t);
     }
-    if (!status) return null;
+    if (!status) return pick?.stalled ? SLOW(t) : null;
 
     if (isStarting(status)) {
         const running = status.init_tasks?.find((task) => task.status === 'running');
@@ -131,6 +133,9 @@ export function pickBanner(
         const label = running?.step && isMessageKey(key) ? t(key) : t('banner.boot.generic');
         return { id: 'starting', tone: 'info', title: label, progress: {} };
     }
+
+    // A send that got no start says slow while status reads succeed; the web ranks it after start-up and backend errors.
+    if (pick?.stalled) return SLOW(t);
 
     if (status.config_error) {
         return { id: 'configError', tone: 'warning', title: t('banner.configError'), message: status.config_error };

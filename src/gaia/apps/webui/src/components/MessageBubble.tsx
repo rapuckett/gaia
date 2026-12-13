@@ -68,6 +68,7 @@ import { filePathOfCodeSpan } from '../utils/codeSpanPath';
 import { findFilePaths } from '../utils/windowsPaths';
 import { cleanToolCallContent } from '../utils/toolCallContent';
 export { cleanToolCallContent, escapeBareNumberLines } from '../utils/toolCallContent';
+import { parseScheduleRunMarker } from '../utils/scheduleRun.core';
 import { leadLine } from '../voice/spoken';
 import { dominantDirection } from '../i18n/textDirection.core';
 import './MessageBubble.css';
@@ -288,8 +289,6 @@ function MessageEditor({ original, draft, onDraft, onSend, onCancel, confirming 
     );
 }
 
-const SCHEDULE_RUN_MARKER = /^\[schedule-run\] Run #(\d+) \u00b7 (.+)$/;
-
 export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActive, cards, onDelete, onResend, extraActions, onTryAgain, onContinue, onRegenerate, onEditStart, editing = false, editDraft = null, onEditDraft, onEdit, onEditCancel, laterCount = 0, latest = false, latencyMs, fixShownBelow = false, liveStatus, toolStatus, awaitingUser }: MessageBubbleProps) {
     const t = useT();
     useModelNames();
@@ -428,9 +427,9 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
         ? t(message.role === 'user' ? 'msg.sent' : 'msg.replied', { time: formatFullTimestamp(message.created_at, t) })
         : undefined;
 
-    const runMarker = message.role === 'system' ? SCHEDULE_RUN_MARKER.exec(message.content) : null;
+    const runMarker = message.role === 'system' ? parseScheduleRunMarker(message.content) : null;
     if (runMarker) {
-        return <div className="msg-run-divider" role="separator">{t('msg.scheduledRun', { n: runMarker[1], time: runMarker[2] })}</div>;
+        return <div className="msg-run-divider" role="separator">{t('msg.scheduledRun', runMarker)}</div>;
     }
 
     return (

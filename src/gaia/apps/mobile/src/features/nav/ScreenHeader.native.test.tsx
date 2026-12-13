@@ -10,7 +10,7 @@ import { ThemeProvider } from '@/ui';
 import { PERMANENT_DRAWER_MIN_WIDTH } from './navigation';
 import { ScreenHeader } from './ScreenHeader';
 
-jest.mock('expo-router', () => ({ useNavigation: () => ({ openDrawer: jest.fn() }) }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useNavigation: () => ({ openDrawer: jest.fn() }) }));
 
 function mountAt(width: number) {
     Dimensions.set({ window: { width, height: 800, scale: 2, fontScale: 1 } });

@@ -1,15 +1,17 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { latencyByMessage } from '@webui/utils/answerStats.core';
+import { parseScheduleRunMarker } from '@webui/utils/scheduleRun.core';
 
 import type { Message } from '@/api/client.types';
-import { useChatStream, useMessages } from '@/data';
+import { useChatActions, useMessages } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
+import { useChatStatus } from '@/state/chatStreamSelectors';
 import { ErrorState, List, ListSkeleton, Stack, Text } from '@/ui';
 
 import { useAnswerComparison } from '../compare/useAnswerComparison';
@@ -17,6 +19,7 @@ import { AssistantBubble } from './AssistantBubble';
 import { JumpButton } from './JumpButton';
 import { registerJumpToMessage } from './jumpToMessage';
 import { MessageActionsContext } from './MessageActionsContext';
+import { ScheduleRunDivider } from './ScheduleRunDivider';
 import { UserBubble } from './UserBubble';
 import { useFollowScroll } from './useFollowScroll';
 import type { MessageContext } from './useMessageActions';
@@ -40,6 +43,12 @@ export interface MessageListViewProps {
     /** A chat that can't be continued leaves out the line that says to send a message. */
     readOnly?: boolean;
 }
+
+// A long chat draws a few screens around the view, not the whole history.
+const WINDOW_SIZE = 7;
+const INITIAL_ROWS = 8;
+const BATCH_ROWS = 6;
+const RETRY_MS = 120;
 
 /** A chat with no messages: the new-chat greeting's look, smaller. */
 export function EmptyChat({ readOnly }: { readOnly: boolean }) {
@@ -65,23 +74,81 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
     const { listRef, following, showJump, onScroll, jumpToBottom } = useFollowScroll<Message>();
     const [areaHeight, setAreaHeight] = useState(0);
     const latency = useMemo(() => latencyByMessage(messages), [messages]);
-    const shown = useMemo(() => messages.filter((m) => m.role !== 'system').reverse(), [messages]);
+    const shown = useMemo(() => messages.filter((m) => m.role !== 'system' || parseScheduleRunMarker(m.content)).reverse(), [messages]);
     const newestReply = shown.find((m) => m.role === 'assistant')?.id;
 
+    const shownRef = useRef(shown);
+    useEffect(() => {
+        shownRef.current = shown;
+    });
     const bringIntoView = useCallback(
         (index: number) => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }),
         [listRef],
     );
+
+    // One callback per message, so a row that didn't change keeps its props and skips its render.
+    const collapsers = useRef(new Map<number, () => void>());
+    const collapseTo = useCallback(
+        (id: number) => {
+            let collapse = collapsers.current.get(id);
+            if (!collapse) {
+                collapse = () => bringIntoView(shownRef.current.findIndex((m) => m.id === id));
+                collapsers.current.set(id, collapse);
+            }
+            return collapse;
+        },
+        [bringIntoView],
+    );
+
+    const renderItem = useCallback(
+        ({ item, index }: { item: Message; index: number }) => {
+            if (item.role === 'system') {
+                const run = parseScheduleRunMarker(item.content);
+                return run ? <ScheduleRunDivider n={run.n} time={run.time} /> : null;
+            }
+            const context = contextOf(shown, index);
+            return item.role === 'user' ? (
+                <UserBubble message={item} onCollapse={collapseTo(item.id)} context={context} />
+            ) : (
+                <AssistantBubble
+                    message={item}
+                    context={context}
+                    sessionId={sessionId}
+                    newest={item.id === newestReply}
+                    fixShownBelow={item.id === fixShownBelowId}
+                    continueShown={item.id === continueShownId}
+                    latencyMs={item.stats?.seconds != null ? item.stats.seconds * 1000 : latency.get(item.id)}
+                />
+            );
+        },
+        [shown, collapseTo, sessionId, newestReply, fixShownBelowId, continueShownId, latency],
+    );
+    // A row outside the rendered window has no measured offset: go near it, then ask again once it has drawn.
+    const retried = useRef<number | null>(null);
+    const onScrollToIndexFailed = useCallback(
+        ({ averageItemLength, index }: { averageItemLength: number; index: number }) => {
+            listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: true });
+            if (retried.current === index) {
+                retried.current = null;
+                return;
+            }
+            retried.current = index;
+            setTimeout(() => bringIntoView(index), RETRY_MS);
+        },
+        [listRef, bringIntoView],
+    );
+    const header = useMemo(() => (live ? <>{live}</> : undefined), [live]);
 
     useEffect(
         () =>
             registerJumpToMessage((messageId) => {
                 const index = shown.findIndex((m) => m.id === messageId);
                 if (index < 0) return false;
+                retried.current = null;
                 bringIntoView(index);
                 return true;
             }),
-        [shown, bringIntoView],
+        [shown, bringIntoView, retried],
     );
 
     if (loading) return <ListSkeleton rows={6} label={t('chat.loadingMessages')} />;
@@ -106,29 +173,16 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
                 inverted
                 data={shown}
                 keyExtractor={(m) => String(m.id)}
-                renderItem={({ item, index }) => {
-                    const context = contextOf(shown, index);
-                    return item.role === 'user' ? (
-                        <UserBubble message={item} onCollapse={() => bringIntoView(index)} context={context} />
-                    ) : (
-                        <AssistantBubble
-                            message={item}
-                            context={context}
-                            sessionId={sessionId}
-                            newest={item.id === newestReply}
-                            fixShownBelow={item.id === fixShownBelowId}
-                            continueShown={item.id === continueShownId}
-                            latencyMs={item.stats?.seconds != null ? item.stats.seconds * 1000 : latency.get(item.id)}
-                        />
-                    );
-                }}
-                ListHeaderComponent={live ? <>{live}</> : undefined}
+                renderItem={renderItem}
+                ListHeaderComponent={header}
                 onScroll={onScroll}
                 scrollEventThrottle={64}
                 maintainVisibleContentPosition={following ? undefined : { minIndexForVisible: 0 }}
-                onScrollToIndexFailed={({ averageItemLength, index }) =>
-                    listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: true })
-                }
+                windowSize={WINDOW_SIZE}
+                initialNumToRender={INITIAL_ROWS}
+                maxToRenderPerBatch={BATCH_ROWS}
+                removeClippedSubviews={Platform.OS === 'android'}
+                onScrollToIndexFailed={onScrollToIndexFailed}
             />
             <JumpButton visible={showJump} onPress={jumpToBottom} areaHeight={areaHeight} />
         </View>
@@ -136,7 +190,7 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
 }
 
 /** A chat's transcript, from the PC. `live` is the answer still being written. */
-export function MessageList({
+export const MessageList = memo(function MessageList({
     sessionId,
     live,
     readOnly = false,
@@ -150,7 +204,8 @@ export function MessageList({
     continueShownId?: number | null;
 }) {
     const query = useMessages(sessionId);
-    const { send, retry, status } = useChatStream(sessionId);
+    const { send, retry } = useChatActions(sessionId);
+    const status = useChatStatus(sessionId);
     const { comparing } = useAnswerComparison(sessionId);
     const actions = useMemo(() => ({ send, retry, busy: status !== 'idle' || comparing, readOnly }), [send, retry, status, comparing, readOnly]);
     return (
@@ -169,4 +224,4 @@ export function MessageList({
             />
         </MessageActionsContext.Provider>
     );
-}
+});

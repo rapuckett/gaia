@@ -125,13 +125,13 @@ export function useMessages(sessionId: string) {
 }
 
 /** This PC's resource use, re-read at the interval the backend asks for while `enabled`. */
-export function useResourceUsage(enabled: boolean) {
+export function useResourceUsage(enabled: boolean, { focused = true }: { focused?: boolean } = {}) {
     const client = useGaiaClient();
     return useQuery<ResourceUsage>({
         queryKey: queryKeys.resourceUsage,
         enabled: enabled && client !== null,
         queryFn: ({ signal }) => requireClient(client).getResourceUsage({ signal }),
-        refetchInterval: (query) => query.state.data?.interval_ms ?? RESOURCE_RETRY_MS,
+        refetchInterval: (query) => (focused ? (query.state.data?.interval_ms ?? RESOURCE_RETRY_MS) : false),
         retry: false,
     });
 }
@@ -189,6 +189,11 @@ export function useStatusHealth(): StatusHealth {
 /** A message got no start from GAIA in time: show the slow banner at once. */
 export function markBackendStalled(queryClient: QueryClient): void {
     statusHealthFor(queryClient).stall();
+}
+
+/** A send got its start: the stall is over. */
+export function clearBackendStalled(queryClient: QueryClient): void {
+    statusHealthFor(queryClient).unstall();
 }
 
 const statusHealthByClient = new WeakMap<QueryClient, StatusHealthTracker>();

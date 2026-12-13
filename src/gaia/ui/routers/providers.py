@@ -62,7 +62,7 @@ from gaia.logger import get_logger
 
 from ..database import ChatDatabase
 from ..dependencies import get_db
-from ..devices.changes import record_device_change
+from ..devices.changes import name_label, record_device_change
 from ..key_store import (
     KEY_STORE_LOCKED,
     KEY_STORE_WAITING,
@@ -75,9 +75,9 @@ from ..public_address import public_addresses, public_https_host
 from ..security import (
     allowed_device,
     audit_approval,
+    detail_for,
     is_local_pc,
     refuse_on_device_listener,
-    require_local_pc,
     require_pc_or_allowed_device,
     require_ui_header,
 )
@@ -3111,15 +3111,17 @@ class AddProviderRequest(BaseModel):
     auth_header_prefix: Optional[str] = None
 
 
-# Sends chats and a key to a host the user typed, so only the PC adds one.
+# Sends chats and a key to a host the user typed: never over mobile access.
 @router.post(
     "/api/providers",
-    dependencies=[Depends(require_ui_header), Depends(require_local_pc)],
+    dependencies=[Depends(require_ui_header), Depends(require_pc_or_allowed_device)],
 )
 def add_provider(body: AddProviderRequest, request: Request) -> Dict[str, Any]:
     """Save, register and connect an OpenAI-compatible provider.
 
     Nothing is kept unless its key lists models, so a typo leaves no dead tab.
+    The PC or a paired device the PC allowed; a device's add is audited and
+    listed on the PC, by name, never with its key.
     """
     from gaia.config import GaiaConfigError
     from gaia.llm import cloud_providers
@@ -3163,11 +3165,16 @@ def add_provider(body: AddProviderRequest, request: Request) -> Dict[str, Any]:
     try:
         cloud_providers.save(entry)
     except cloud_providers.CloudProviderError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from e
+        raise HTTPException(
+            status_code=409, detail=_caller_detail(e, str(e), request, key)
+        ) from e
     except GaiaConfigError as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(
+            status_code=500,
+            detail=detail_for(request, _caller_detail(e, str(e), request, key)),
+        ) from e
     try:
-        return connect_provider(entry["id"], ConnectRequest(api_key=key), request)
+        view = connect_provider(entry["id"], ConnectRequest(api_key=key), request)
     except HTTPException as e:
         left = _undo_add(entry["id"])
         if left:
@@ -3179,6 +3186,17 @@ def add_provider(body: AddProviderRequest, request: Request) -> Dict[str, Any]:
         # Not an answer the route words itself: take the provider back, then let it surface.
         _undo_add(entry["id"])
         raise
+    finally:
+        del key
+    if not is_local_pc(request):
+        audit_approval(request, f"provider {entry['name']} added")
+        record_device_change(
+            request,
+            "providerAdded",
+            provider=name_label(entry["name"]),
+            provider_id=entry["id"],
+        )
+    return view
 
 
 def _undo_add(provider: str) -> Optional[str]:
@@ -3244,15 +3262,16 @@ def _forget_saved_key(provider: str) -> None:
 
 @router.delete(
     "/api/providers/{provider}",
-    dependencies=[Depends(require_ui_header), Depends(require_local_pc)],
+    dependencies=[Depends(require_ui_header), Depends(require_pc_or_allowed_device)],
 )
 def remove_provider(
-    provider: str, db: ChatDatabase = Depends(get_db)
+    provider: str, request: Request, db: ChatDatabase = Depends(get_db)
 ) -> Dict[str, Any]:
     """Remove a provider the user added: its registration, key and saved entry.
 
     A chat model on it stops being the pick; chat goes back to the model picked
-    before, as removing an added local model does.
+    before, as removing an added local model does. The PC or a paired device
+    the PC allowed; a device's removal is audited and listed on the PC.
     """
     from gaia.config import GaiaConfigError
     from gaia.connectors.errors import ConnectorsError
@@ -3265,16 +3284,19 @@ def remove_provider(
             detail=f"{_name(provider)} is built in, so it can't be removed. Remove its key instead.",
         )
     before = _running_model(db)
+    name = _name(provider)
     try:
         _unregister(provider)
         _forget_saved_key(provider)
         cleared = cloud_providers.forget(provider)
     except ProviderError as e:
-        _raise(e)
+        _raise(e, request)
     except ConnectorsError as e:
-        raise HTTPException(status_code=503, detail=str(e)) from e
+        raise HTTPException(
+            status_code=503, detail=_caller_detail(e, str(e), request)
+        ) from e
     except GaiaConfigError as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail=detail_for(request, str(e))) from e
     on_it = f"{provider}."
     if (db.get_setting(PICKED_MODEL_SETTING) or "").startswith(on_it):
         db.set_setting(PICKED_MODEL_SETTING, None)
@@ -3287,7 +3309,12 @@ def remove_provider(
                     {"last_provider": provider_of(after), "last_model": after}
                 )
             except ProviderError as e:
-                _raise(e)
+                _raise(e, request)
+    if not is_local_pc(request):
+        audit_approval(request, f"provider {name} removed")
+        record_device_change(
+            request, "providerRemoved", provider=name_label(name), provider_id=provider
+        )
     now = _running_model(db)
     if now and provider_of(now) == LOCAL and now != before:
         from gaia.ui import warmup
@@ -3878,8 +3905,9 @@ class ContextRequest(BaseModel):
     "/api/providers/local/context",
     response_model=LocalContextResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(require_pc_or_allowed_device)],
 )
-def set_context(body: ContextRequest) -> Dict[str, Any]:
+def set_context(body: ContextRequest, request: Request) -> Dict[str, Any]:
     """Remember a context size for a model; says whether the loaded model must reload."""
     from gaia.config import GaiaConfigError
     from gaia.llm.context_choice import ContextChoiceError, save_context_size
@@ -3900,6 +3928,11 @@ def set_context(body: ContextRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(e)) from e
     except (ModelFitError, GaiaConfigError) as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
+    model = name_label(display_name(model_id))
+    if body.ctx_size is None:
+        record_device_change(request, "contextSizeAutomatic", model=model)
+    else:
+        record_device_change(request, "contextSizeSet", model=model, size=body.ctx_size)
     view = _context_view(model_id)
     reload = None
     if view["loaded_ctx"]:
@@ -3994,8 +4027,11 @@ def get_context_cap(model: Optional[str] = None) -> Dict[str, Any]:
         raise HTTPException(status_code=503, detail=str(e)) from e
 
 
-@router.put("/api/providers/context-cap")
-def set_context_cap(body: ContextCapRequest) -> Dict[str, Any]:
+@router.put(
+    "/api/providers/context-cap",
+    dependencies=[Depends(require_pc_or_allowed_device)],
+)
+def set_context_cap(body: ContextCapRequest, request: Request) -> Dict[str, Any]:
     """Save ``max_context_tokens``; it applies the next time a model loads."""
     from gaia.config import GaiaConfig, GaiaConfigError
 
@@ -4003,6 +4039,10 @@ def set_context_cap(body: ContextCapRequest) -> Dict[str, Any]:
         GaiaConfig.save_key("max_context_tokens", body.max_context_tokens or 0)
     except GaiaConfigError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+    if body.max_context_tokens:
+        record_device_change(request, "contextCapSet", size=body.max_context_tokens)
+    else:
+        record_device_change(request, "contextCapRemoved")
     try:
         return _context_cap_view((body.model or "").strip() or None)
     except GaiaConfigError as e:
@@ -4048,8 +4088,11 @@ class ThinkingRequest(BaseModel):
     level: Optional[str] = None
 
 
-@router.put("/api/providers/local/thinking")
-def set_thinking(body: ThinkingRequest) -> Dict[str, Any]:
+@router.put(
+    "/api/providers/local/thinking",
+    dependencies=[Depends(require_pc_or_allowed_device)],
+)
+def set_thinking(body: ThinkingRequest, request: Request) -> Dict[str, Any]:
     """Remember a thinking level for a model; it applies from the next message."""
     from gaia.config import GaiaConfigError
     from gaia.llm.thinking_choice import ThinkingChoiceError, save_thinking_level
@@ -4065,6 +4108,13 @@ def set_thinking(body: ThinkingRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(e)) from e
     except GaiaConfigError as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
+    model = name_label(display_name(model_id))
+    if body.level is None:
+        record_device_change(request, "thinkingLevelDefault", model=model)
+    else:
+        record_device_change(
+            request, "thinkingLevelSet", model=model, level=name_label(body.level)
+        )
     return _thinking_view(model_id)
 
 

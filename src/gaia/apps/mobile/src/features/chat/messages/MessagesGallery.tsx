@@ -11,17 +11,17 @@ import { TailIssues } from '../ReplyErrors';
 import { buildTail } from '../tailState';
 import { TurnTail } from '../TurnTail';
 import { RecordingProgress } from '../recording/RecordingProgress';
-import { EmailPreScanCard } from '../cards/EmailPreScanCard';
 import { GuideCard } from '../cards/GuideCard';
-import { FIXTURES, GUIDE_SETS, GUIDE_WORKOUT, PRESCAN_PAYLOAD, type MessagesFixture } from './__fixtures__/messages';
+import { FIXTURES, GUIDE_SETS, GUIDE_WORKOUT, type MessagesFixture } from './__fixtures__/messages';
 import type { Message } from '@/api/client.types';
+import { GaiaStreamError } from '@/api/errors';
 import { Screen, Stack } from '@/ui';
 
 const noop = () => undefined;
 const IDLE = { status: 'idle', liveText: '', events: [], error: null, failed: undefined, failure: undefined, policyAlert: undefined, stopState: undefined, stopError: undefined } as const;
 
 /** Developer gallery of the message list in each state; not part of the shipped screens. */
-export type MessagesGalleryState = MessagesFixture | StartOpen | 'images-one' | 'images-four' | 'images-viewer' | 'images-long' | 'images-failed' | 'images-failed-viewer' | 'guided' | 'guided-sets' | 'prescan-dismissing' | 'prescan-done';
+export type MessagesGalleryState = MessagesFixture | StartOpen | 'images-one' | 'images-four' | 'images-viewer' | 'images-long' | 'images-failed' | 'images-failed-viewer' | 'guided' | 'guided-sets';
 
 const LONG_NAME = 'scan-of-the-quarterly-board-report-final-version-2.png';
 const IMAGE_NAMES = ['harbor-sunrise.jpg', 'receipt-scan.png', 'whiteboard.jpg', 'plant-label.png'];
@@ -88,21 +88,9 @@ export function MessagesGallery({ state }: { state: MessagesGalleryState }) {
             </Screen>
         );
     }
-    if (state === 'prescan-dismissing' || state === 'prescan-done') {
-        return (
-            <Screen>
-                <Stack paddingX="gutter">
-                    <EmailPreScanCard
-                        data={{ ok: true, data: PRESCAN_PAYLOAD }}
-                        startPending={state === 'prescan-dismissing' ? 'm1' : undefined}
-                        startNotice={state === 'prescan-done'}
-                    />
-                </Stack>
-            </Screen>
-        );
-    }
     const fixture = FIXTURES[state];
-    const tail = state.startsWith('failed-') || state.startsWith('cutoff-') ? buildTail(fixture.messages, IDLE) : null;
+    const lost = state === 'run-lost' ? buildTail(fixture.messages, { ...IDLE, error: new GaiaStreamError('chatError.runLost') }) : null;
+    const tail = lost ?? (state.startsWith('failed-') || state.startsWith('cutoff-') ? buildTail(fixture.messages, IDLE) : null);
     const policyTail = { live: false, text: '', events: [], replyId: null, canTryAgain: false, canContinue: false, policyAlert: { tool: 'delete_file', seq: 1, ...(state === 'policy-receipt' ? { receiptId: 'rcpt-4f2a' } : {}) } };
     return (
         <Screen>

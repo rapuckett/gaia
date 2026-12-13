@@ -11,6 +11,7 @@ import DocumentsGalleryRoute from '@/app/dev/documents';
 
 let mockState: string | undefined;
 jest.mock('expo-router', () => ({
+    useIsFocused: () => true,
     useLocalSearchParams: () => ({ state: mockState }),
     useRouter: () => ({ push: jest.fn() }),
     Redirect: () => null,

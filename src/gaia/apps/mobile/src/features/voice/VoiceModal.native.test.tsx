@@ -18,7 +18,7 @@ jest.mock('react-native/Libraries/Modal/Modal', () => ({
     },
 }));
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { push: jest.fn() } }));
 jest.mock('./VoiceMode', () => ({
     VoiceMode: (props: { backStepRef: { current: (() => boolean) | null }; onClose: () => void }) => {
         mockScreen.onClose = props.onClose;

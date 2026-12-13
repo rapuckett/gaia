@@ -32,14 +32,27 @@ export function ConnectAccountCard({ data }: { data: unknown }) {
     // The connectors as this card first saw them: only a change since counts as the fix.
     const [before, setBefore] = useState<ConnectorRow[] | null>(null);
     if (!before && connectors.data) setBefore(connectors.data.connectors.filter((c): c is ConnectorRow => !('error' in c)));
-    const onEnded = useCallback((why: 'cancelled' | 'failed') => setEnded(why), []);
-    const onStarted = useCallback(() => setEnded(null), []);
+    const [opened, setOpened] = useState(false);
+    const onEnded = useCallback((why: 'cancelled' | 'failed') => {
+        setOpened(false);
+        setEnded(why);
+    }, []);
+    const onCancelled = useCallback(() => setOpened(false), []);
+    const onStarted = useCallback(() => {
+        setEnded(null);
+        setOpened(true);
+    }, []);
     useAnnounce(ended === 'cancelled' ? t('connectCard.cancelled') : null);
     if (!isConnectAccountPayload(data)) return <UnsupportedCard variant="invalid" render="connect_account" data={data} />;
 
     const rows = (connectors.data?.connectors ?? []).filter((c): c is ConnectorRow => !('error' in c));
     const rowFor = (id: string) => rows.find((c) => c.id === id);
-    const prompt = ended ? t(ended === 'cancelled' ? 'connectCard.cancelled' : 'connectCard.failed') : t('connectCard.prompt');
+    // The fix is a provider that was not connected when the tool ran becoming connected.
+    const anyFixed = before !== null && data.providers.some((id) => !data.reconnect?.includes(id) && signInFixed(rowFor(id), before.find((c) => c.id === id), data.account?.[id]));
+    let prompt = t('connectCard.prompt');
+    if (anyFixed) prompt = t('connectCard.askAgain');
+    else if (ended) prompt = t(ended === 'cancelled' ? 'connectCard.cancelled' : 'connectCard.failed');
+    else if (opened) prompt = t('connectCard.opened');
 
     return (
         <Surface tone="card" radius="md" border padding="md" testID="card-connect-account">
@@ -74,6 +87,7 @@ export function ConnectAccountCard({ data }: { data: unknown }) {
                                 scopes={row ? cardSignInScopes(data.scopes?.[id], row) : undefined}
                                 onEnded={onEnded}
                                 onStarted={onStarted}
+                                onCancelled={onCancelled}
                             />
                         );
                     })}
@@ -104,6 +118,7 @@ function ProviderRow({
     scopes,
     onEnded,
     onStarted,
+    onCancelled,
 }: {
     connectorId: string;
     name: string;
@@ -116,6 +131,7 @@ function ProviderRow({
     scopes?: string[];
     onEnded(why: 'cancelled' | 'failed'): void;
     onStarted(): void;
+    onCancelled(): void;
 }) {
     const t = useT();
     const connected = !!row?.configured;
@@ -158,6 +174,7 @@ function ProviderRow({
                     testID={`connect-reconnect-${connectorId}`}
                     onEnded={onEnded}
                     onStarted={onStarted}
+                    onCancelled={onCancelled}
                 />
             ) : (
                 <ProviderConnect
@@ -167,6 +184,7 @@ function ProviderRow({
                     scopes={scopes}
                     onEnded={onEnded}
                     onStarted={onStarted}
+                    onCancelled={onCancelled}
                 />
             )}
             {offer.otherAccount ? (
@@ -180,6 +198,7 @@ function ProviderRow({
                     secondary
                     onEnded={onEnded}
                     onStarted={onStarted}
+                    onCancelled={onCancelled}
                 />
             ) : null}
         </Stack>

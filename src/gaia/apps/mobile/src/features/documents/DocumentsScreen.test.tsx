@@ -406,7 +406,7 @@ describe('DocumentsScreen', () => {
         it('names the chat with a Change link that opens a two-option sheet', async () => {
             await mount(createFakeClient({ sessions: [chat] }), 'c1');
             expect(await screen.findByTestId('docs-target-change')).toBeTruthy();
-            expect(screen.getByTestId('docs-target-value').props.children).toContain('Board prep');
+            await waitFor(() => expect(screen.getByTestId('docs-target-value').props.children).toContain('Board prep'));
             await fireEvent.press(screen.getByTestId('docs-target-change'));
             expect(await screen.findByTestId('docs-target-chat')).toBeTruthy();
             expect(screen.getByText('A chat searches only the documents added to it.')).toBeTruthy();

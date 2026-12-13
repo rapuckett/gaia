@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 
 from gaia.installer.model_choice import (
     ROLE_CHAT,
@@ -31,7 +32,7 @@ from gaia.logger import get_logger
 from .. import setup_plan as plan_api
 from ..database import ChatDatabase
 from ..dependencies import get_db
-from ..devices.changes import record_device_change
+from ..devices.changes import folder_label, record_device_change
 from ..devices.prompts import (
     NPU_MEMLOCK_ELEVATION,
     AdminPrompt,
@@ -44,7 +45,6 @@ from ..security import (
     audit_approval,
     hide_pc_folders,
     is_local_pc,
-    require_local_pc,
     require_pc_or_allowed_device,
     require_pc_or_device,
     require_ui_header,
@@ -65,6 +65,7 @@ from ..setup_runner import (
     SetupError,
     agent_ui_chat_model,
     check,
+    device_copy_of_report,
     is_initialized,
     runner,
     step_labels,
@@ -642,23 +643,38 @@ class ModelsFolderRequest(BaseModel):
 
 @router.post(
     "/api/setup/models-folder",
-    dependencies=[Depends(require_ui_header), Depends(require_local_pc)],
+    dependencies=[Depends(require_ui_header), Depends(require_pc_or_allowed_device)],
     response_model=SetupPlanResponse,
     response_model_exclude_unset=True,
 )
 def setup_models_folder(
-    body: ModelsFolderRequest, skip_chat_model: Optional[bool] = None
+    body: ModelsFolderRequest,
+    request: Request,
+    skip_chat_model: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Keep GAIA's own Lemonade's models in *path*; returns the new plan.
 
     Models already there count as downloaded, so setup doesn't fetch them again.
+    The PC or a paired device the PC allowed, with a folder on the PC checked
+    the same way; a device's choice is audited and listed on the PC by the
+    folder's name.
     """
     from gaia.llm.models_folder import ModelsFolderError, use_models_folder
 
     try:
-        use_models_folder(body.path)
+        folder = use_models_folder(body.path)
     except ModelsFolderError as e:
-        raise HTTPException(status_code=422, detail=str(e)) from e
+        detail = str(e) if is_local_pc(request) else hide_pc_folders(str(e))
+        raise HTTPException(status_code=422, detail=detail) from e
+    if not is_local_pc(request):
+        if folder is None:
+            audit_approval(request, "models folder reset to the default")
+            record_device_change(request, "modelsFolderReset")
+        else:
+            audit_approval(request, f"models folder set to {folder_label(str(folder))}")
+            record_device_change(
+                request, "modelsFolderSet", folder=folder_label(str(folder))
+            )
     return build_plan(skip_chat_model=skip_chat_model)
 
 
@@ -721,7 +737,19 @@ def setup_report_file(request: Request, name: str) -> FileResponse:
         raise missing
     if device:
         audit_approval(request, f"troubleshooting report {name} downloaded")
-    return FileResponse(path, media_type="application/gzip", filename=name)
+    if is_local_pc(request):
+        return FileResponse(path, media_type="application/gzip", filename=name)
+    # Off the PC, the logs also lose email addresses and the PC's folders.
+    try:
+        copy = device_copy_of_report(path)
+    except SetupError as e:
+        raise HTTPException(status_code=500, detail=hide_pc_folders(str(e))) from e
+    return FileResponse(
+        copy,
+        media_type="application/gzip",
+        filename=name,
+        background=BackgroundTask(copy.unlink, missing_ok=True),
+    )
 
 
 _MODEL_JOBS = ("chat", "vision", "embedding", "speech", "voice", "image_creation")
