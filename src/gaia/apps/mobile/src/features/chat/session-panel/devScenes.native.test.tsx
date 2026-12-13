@@ -42,6 +42,12 @@ const mount = (state: SessionPanelGalleryState) =>
         expect((await screen.findAllByText(/gaiacpp/)).length).toBeGreaterThan(0);
         expect(screen.queryByText(/Session not found/)).toBeNull();
     });
+
+    it('runsOnPy says it runs on Full-featured (gaiapy), with no folder error', async () => {
+        await mount('runsOnPy');
+        expect((await screen.findAllByText(/Runs on Full-featured/)).length).toBeGreaterThan(0);
+        expect(screen.queryByText(/Session not found/)).toBeNull();
+    });
 });
 
 (Platform.OS === 'web' ? describe.skip : describe)('/dev/messages context size scenes', () => {

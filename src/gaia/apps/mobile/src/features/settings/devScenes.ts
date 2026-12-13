@@ -457,6 +457,11 @@ const downScene = (own: boolean, provider: string): SettingsScene => {
         },
     };
 };
+const APPLY_DATA: FakeClientData = {
+    ...local([HAVE, WANT]), setupStatus: { state: 'idle' },
+    // The fake PC answers Apply with this plan, so its chat model is downloaded and the switch is tried.
+    setupPlan: { ...COMMON.setupPlan!, chat_model: { ...COMMON.setupPlan!.chat_model, downloaded: true }, catalog: (COMMON.setupPlan!.catalog ?? []).map((e) => (e.id === WANT.id ? { ...e, downloaded: true, fits: true } : e)) },
+};
 export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'advanced-not-installed': { section: 'advanced', gpuMemory: GPU, status: NOT_INSTALLED },
     'model-server-down-own': downScene(true, 'local'),
@@ -602,6 +607,13 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'model-local-remove': {
         section: 'model', target: 'models-on-pc', gpuMemory: GPU,
         data: { ...local([HAVE, WANT]), setupPlan: { ...COMMON.setupPlan!, catalog: (COMMON.setupPlan!.catalog ?? []).map((e) => (e.id === WANT.id ? { ...e, downloaded: true, fits: true } : e)) } },
+    },
+    // SET-MODEL-34: Qwen is downloaded; pick it as the default and Apply (`#tap=local-models-toggle,default-chat-model,default-chat-model-option-Qwen3.6-35B-A3B-GGUF,local-apply`).
+    // The switch worked: "Applied". The switch failed: "Saved as the default, but GAIA couldn't switch to it now: {reason}".
+    'model-apply-switched': { section: 'model', target: 'models-on-pc', gpuMemory: GPU, data: APPLY_DATA },
+    'model-apply-not-switched': {
+        section: 'model', target: 'models-on-pc', gpuMemory: GPU,
+        data: { ...APPLY_DATA, selectError: new GaiaApiError(500, 'Not enough free memory to load the model.') },
     },
     // SET-MODEL-29: an NPU model whose setup is not ready.
     'model-npu-not-ready': { section: 'model', target: 'models-on-pc', gpuMemory: GPU, data: local([HAVE, NPU_MODEL]) },
@@ -750,6 +762,8 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-ADV-06, 07: the status card's model actions: not downloaded (Download), another model loaded or a window too small (Load model).
     'adv-not-downloaded': running({ model_loaded: null, model_downloaded: false }),
     'adv-wrong-model': running({ model_loaded: 'Llama-3.2-3B-Instruct-GGUF', expected_model_loaded: false }),
+    // SET-ADV-01: the server isn't running and says why: "Could not query it: {reason}".
+    'adv-query-failed': running({ lemonade_running: false, lemonade_error: 'connect ECONNREFUSED 192.168.1.20:13305', model_loaded: null }),
     'adv-small-context': running({ context_size_sufficient: false, model_context_size: 4096 }),
     // SET-ADV-08: More details is closed until opened (`#expand`); the second warns on a CPU device and a small window.
     'advanced-top': { ...running({}), data: { modelServer: SERVER, lemonadeTarget: TARGET } },
