@@ -3,9 +3,10 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { fakeOfflineEngine } from '@/test-support/fakeOfflineEngine';
+import { downloadState, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
 
 import { EXPERT_CACHE_MB, MAX_REPLY_TOKENS, MEASURED_SETTINGS } from './engineConfig';
+import { MODEL_PLAN } from './modelFiles';
 import { hydrateOfflineStore, offlineEngineAvailable, useOfflineStore } from './offlineStore';
 
 let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
@@ -60,13 +61,6 @@ describe('offline engine store', () => {
         expect(useOfflineStore.getState().phase).toBe('ready');
     });
 
-    it('loads a folder the developer chose instead', async () => {
-        const engine = setup();
-        useOfflineStore.getState().setFolderOverride('  /var/mobile/Documents/other  ');
-        await useOfflineStore.getState().load();
-        expect(engine.native.load).toHaveBeenCalledWith(expect.objectContaining({ modelDir: '/var/mobile/Documents/other' }));
-    });
-
     it('streams only its own run into the reply, then keeps the run record', async () => {
         const engine = await loaded();
         const sent = useOfflineStore.getState().send('  Hello  ');
@@ -85,6 +79,17 @@ describe('offline engine store', () => {
         expect(lastRun?.decodeTokensPerSecond).toBe(6);
         expect(phase).toBe('ready');
         expect(engine.listenerCount()).toBe(0);
+    });
+
+    it('keeps every streamed piece exactly once, through the last one before the turn ends', async () => {
+        const engine = await loaded();
+        const reply = 'A few names: Juniper, Summit, Scout, Ridge and Maple. Scout and Ridge are short.';
+        const pieces = reply.split(' ').map((word, i, all) => (i < all.length - 1 ? `${word} ` : word));
+        const sent = useOfflineStore.getState().send('Names?');
+        pieces.forEach((piece) => engine.emit(piece));
+        engine.finish();
+        await sent;
+        expect(useOfflineStore.getState().messages[1]?.text).toBe(reply);
     });
 
     it('stops a running reply through the engine and marks it stopped', async () => {
@@ -130,5 +135,33 @@ describe('offline engine store', () => {
         await useOfflineStore.getState().reset();
         expect(engine.native.reset).toHaveBeenCalledTimes(1);
         expect(useOfflineStore.getState()).toMatchObject({ messages: [], phase: 'ready' });
+    });
+
+    it('downloads the pinned plan and refuses loudly when the engine does', async () => {
+        const engine = setup();
+        await useOfflineStore.getState().startDownload();
+        expect(engine.native.startDownload).toHaveBeenCalledWith(MODEL_PLAN);
+        engine.native.startDownload.mockRejectedValueOnce(Object.assign(new Error('this phone needs 48920532176 bytes free and has 1000'), { code: 'DownloadRefused' }));
+        await useOfflineStore.getState().startDownload();
+        expect(useOfflineStore.getState().error).toBe('this phone needs 48920532176 bytes free and has 1000');
+    });
+
+    it('follows download events and stops following when asked', async () => {
+        const engine = fakeOfflineEngine(READY_FOLDER, { download: downloadState('paused', { receivedBytes: 5 }) });
+        mockNative = engine.native;
+        const unwatch = useOfflineStore.getState().watchDownload();
+        expect(useOfflineStore.getState().download?.phase).toBe('paused');
+        engine.setDownload(downloadState('downloading', { receivedBytes: 10 }));
+        expect(useOfflineStore.getState().download).toMatchObject({ phase: 'downloading', receivedBytes: 10 });
+        unwatch();
+        engine.setDownload(downloadState('ready'));
+        expect(useOfflineStore.getState().download?.phase).toBe('downloading');
+    });
+
+    it('unloads the model before deleting its files', async () => {
+        const engine = await loaded();
+        await useOfflineStore.getState().deleteDownload();
+        expect(engine.native.close.mock.invocationCallOrder[0]).toBeLessThan(engine.native.deleteDownload.mock.invocationCallOrder[0]!);
+        expect(useOfflineStore.getState().phase).toBe('closed');
     });
 });

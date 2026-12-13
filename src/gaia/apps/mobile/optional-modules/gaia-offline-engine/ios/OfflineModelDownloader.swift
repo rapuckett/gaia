@@ -1,0 +1,634 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import CryptoKit
+import ExpoModulesCore
+import Foundation
+import Network
+import os
+
+struct OfflineDownloadFileRecord: Record {
+  @Field var path: String = ""
+  @Field var bytes: Double = 0
+  @Field var sha256: String?
+}
+
+struct OfflineDownloadCopyRecord: Record {
+  @Field var from: String = ""
+  @Field var to: String = ""
+}
+
+struct OfflineDownloadPlanRecord: Record {
+  @Field var repo: String = ""
+  @Field var revision: String = ""
+  @Field var files: [OfflineDownloadFileRecord] = []
+  @Field var copies: [OfflineDownloadCopyRecord] = []
+}
+
+/// One file of the pinned repo.
+struct DownloadFile: Codable, Equatable {
+  let path: String
+  let bytes: Int64
+  /// The Hugging Face LFS sha256; files kept in Git have only a size.
+  let sha256: String?
+}
+
+/// A file the engine reads from a place the repo doesn't keep it, copied once the download checks out.
+struct DownloadCopy: Codable, Equatable {
+  let from: String
+  let to: String
+}
+
+struct DownloadPlan: Codable, Equatable {
+  let repo: String
+  let revision: String
+  let files: [DownloadFile]
+  let copies: [DownloadCopy]
+
+  var totalBytes: Int64 { files.reduce(0) { $0 + $1.bytes } }
+
+  /// Checks what JavaScript sent before anything is fetched: a pinned commit, safe relative paths, whole sizes.
+  static func from(_ record: OfflineDownloadPlanRecord) throws -> DownloadPlan {
+    guard record.repo.range(of: #"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"#, options: .regularExpression) != nil else {
+      throw engineError("InvalidPlan", "\(record.repo) is not a Hugging Face repo id.")
+    }
+    guard record.revision.range(of: "^[0-9a-f]{40}$", options: .regularExpression) != nil else {
+      throw engineError("InvalidPlan", "The download needs a 40-character commit id, not \"\(record.revision)\".")
+    }
+    guard !record.files.isEmpty else { throw engineError("InvalidPlan", "The download lists no files.") }
+    var seen = Set<String>()
+    let files = try record.files.map { file -> DownloadFile in
+      try checkPath(file.path)
+      guard seen.insert(file.path).inserted else { throw engineError("InvalidPlan", "\(file.path) is listed twice.") }
+      guard let bytes = Int64(exactly: file.bytes), bytes >= 0 else {
+        throw engineError("InvalidPlan", "\(file.path) has no whole size (\(file.bytes)).")
+      }
+      if let sha = file.sha256, sha.range(of: "^[0-9a-f]{64}$", options: .regularExpression) == nil {
+        throw engineError("InvalidPlan", "\(file.path)'s sha256 is not 64 hex digits.")
+      }
+      return DownloadFile(path: file.path, bytes: bytes, sha256: file.sha256)
+    }
+    let copies = try record.copies.map { copy -> DownloadCopy in
+      try checkPath(copy.from)
+      try checkPath(copy.to)
+      guard seen.contains(copy.from) else { throw engineError("InvalidPlan", "\(copy.from) is copied but never downloaded.") }
+      guard seen.insert(copy.to).inserted else { throw engineError("InvalidPlan", "\(copy.to) is both downloaded and copied.") }
+      return DownloadCopy(from: copy.from, to: copy.to)
+    }
+    return DownloadPlan(repo: record.repo, revision: record.revision, files: files, copies: copies)
+  }
+
+  private static func checkPath(_ path: String) throws {
+    let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+    guard !path.isEmpty, parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
+      throw engineError("InvalidPlan", "\(path) is not a path inside the model folder.")
+    }
+  }
+
+  func url(for file: DownloadFile) throws -> URL {
+    var allowed = CharacterSet.urlPathAllowed
+    allowed.remove(charactersIn: "/")
+    let parts = try file.path.split(separator: "/").map { part -> String in
+      guard let encoded = String(part).addingPercentEncoding(withAllowedCharacters: allowed) else {
+        throw engineError("InvalidPlan", "\(file.path) can't go in a URL.")
+      }
+      return encoded
+    }
+    guard let url = URL(string: "https://huggingface.co/\(repo)/resolve/\(revision)/\(parts.joined(separator: "/"))") else {
+      throw engineError("InvalidPlan", "\(file.path) can't go in a URL.")
+    }
+    return url
+  }
+}
+
+enum DownloadPhase: String, Codable {
+  case none, downloading, paused, checking, stopped, ready
+}
+
+/// What survives an app restart, in Application Support/GaiaOfflineEngine/download.json.
+private struct SavedDownload: Codable {
+  var plan: DownloadPlan?
+  var phase: DownloadPhase = .none
+  var error: String?
+  /// A file's bytes so far when it stopped, for the progress line; its resume data holds the bytes themselves.
+  var partial: [String: Int64] = [:]
+  /// Files whose sha256 already matched, so a check that starts again skips them.
+  var verified: [String] = []
+}
+
+private struct DownloadFailure: Error {
+  let reason: String
+}
+
+private func reasonOf(_ error: Error) -> String {
+  if let failure = error as? DownloadFailure { return failure.reason }
+  if let exception = error as? Exception { return exception.reason }
+  return error.localizedDescription
+}
+
+/**
+ * The offline model's download: one background URLSession, Wi-Fi only (OfflineModelDownloadSession), one file at a time
+ * from a pinned Hugging Face commit into Documents/OfflineModels, with each file's resume data kept in Application
+ * Support. A file is size-checked as it lands and sha256-checked at the end; one that doesn't match is fetched again.
+ * A launch never resumes on its own: whatever was running reopens paused.
+ */
+final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
+  static let shared = OfflineModelDownloader()
+
+  /// Never start a download unless the phone keeps 2 GB free after it (src/features/offline/engineConfig.ts mirrors it).
+  static let marginBytes: Int64 = 2_000_000_000
+
+  private let queue = DispatchQueue(label: "ai.amd.gaia.offline-download")
+  private let checkQueue = DispatchQueue(label: "ai.amd.gaia.offline-download.check", qos: .utility)
+  private let logger = Logger(subsystem: "ai.amd.gaia.offline-engine", category: "download")
+  private let monitor = NWPathMonitor()
+  private var session: URLSession!
+
+  // Touched only on `queue`.
+  private var saved = SavedDownload()
+  private var folder: URL?
+  private var listener: (([String: Any]) -> Void)?
+  private var onWifi = false
+  private var task: URLSessionDownloadTask?
+  private var received: Int64 = 0
+  private var checked = 0
+  private var refetching: String?
+  private var refetches: [String: Int] = [:]
+  /// Bumped by every pause, stop and delete, so a check or callback from before it does nothing.
+  private var generation = 0
+  /// Files whose resume data is still on its way from a cancel; the next file waits for it.
+  private var awaitingResume = Set<String>()
+  private var pendingFailure: String?
+  private var lastEmit = Date.distantPast
+  private var lastPersist = Date.distantPast
+
+  private override init() {
+    super.init()
+    do {
+      folder = try OfflineModelStore.defaultFolder()
+      saved = try Self.load()
+    } catch {
+      saved = SavedDownload(phase: .stopped, error: reasonOf(error))
+    }
+    // The phone may now be on a metered hotspot that reports as Wi-Fi, so a launch only ever reopens paused.
+    if saved.phase == .downloading || saved.phase == .checking {
+      saved.phase = .paused
+      persist()
+    }
+    let delegateQueue = OperationQueue()
+    delegateQueue.maxConcurrentOperationCount = 1
+    delegateQueue.underlyingQueue = queue
+    session = URLSession(configuration: OfflineModelDownloadSession.configuration(), delegate: self, delegateQueue: delegateQueue)
+    // Transfers iOS kept going since the last launch: stop them and keep their resume data.
+    session.getAllTasks { tasks in
+      for case let leftover as URLSessionDownloadTask in tasks {
+        guard let path = leftover.taskDescription else {
+          leftover.cancel()
+          continue
+        }
+        self.queue.async { self.awaitingResume.insert(path) }
+        leftover.cancel(byProducingResumeData: { data in self.queue.async { self.resumeArrived(data, for: path) } })
+      }
+    }
+    monitor.pathUpdateHandler = { [weak self] path in
+      guard let self else { return }
+      let wifi = path.status == .satisfied && path.usesInterfaceType(.wifi) && !path.isExpensive && !path.isConstrained
+      guard wifi != self.onWifi else { return }
+      self.onWifi = wifi
+      self.emit(force: true)
+    }
+    monitor.start(queue: queue)
+  }
+
+  // MARK: - Called from the module
+
+  func observe(_ listener: (([String: Any]) -> Void)?) {
+    queue.async { self.listener = listener }
+  }
+
+  func state() -> [String: Any] {
+    queue.sync { snapshot() }
+  }
+
+  /// Starts, or resumes from each file's resume data.
+  func start(_ plan: DownloadPlan, _ promise: Promise) {
+    queue.async {
+      do {
+        try self.begin(plan)
+        promise.resolve(nil)
+      } catch {
+        promise.reject(engineError("DownloadRefused", reasonOf(error)))
+      }
+    }
+  }
+
+  func pause(_ promise: Promise) {
+    queue.async {
+      self.halt(to: .paused, reason: nil)
+      promise.resolve(nil)
+    }
+  }
+
+  /// Cancel and "Delete the model": stops the download and deletes the model folder and every file's resume data.
+  func discard(_ promise: Promise) {
+    queue.async {
+      do {
+        try self.deleteAll()
+        promise.resolve(nil)
+      } catch {
+        promise.reject(engineError("DeleteFailed", "The offline model couldn't be deleted: \(reasonOf(error))."))
+      }
+    }
+  }
+
+  // MARK: - State
+
+  private func begin(_ plan: DownloadPlan) throws {
+    if let current = saved.plan, current != plan, saved.phase != .none {
+      throw DownloadFailure(reason: "another revision of the model is part-downloaded; delete it first")
+    }
+    switch saved.phase {
+    case .downloading, .checking, .ready: return
+    case .none, .paused, .stopped: break
+    }
+    guard folder != nil else { throw DownloadFailure(reason: saved.error ?? "the app has no Documents folder") }
+    var remaining: Int64 = 0
+    for file in plan.files where !isWhole(file) {
+      remaining += max(0, file.bytes - (saved.partial[file.path] ?? 0))
+    }
+    let free = try OfflineModelStore.freeSpace()
+    guard free >= remaining + Self.marginBytes else {
+      throw DownloadFailure(reason: "this phone needs \(remaining + Self.marginBytes) bytes free and has \(free)")
+    }
+    saved.plan = plan
+    saved.phase = .downloading
+    saved.error = nil
+    refetching = nil
+    refetches = [:]
+    generation += 1
+    persist()
+    emit(force: true)
+    startNext()
+  }
+
+  private func startNext() {
+    guard saved.phase == .downloading, task == nil, let plan = saved.plan else { return }
+    guard let file = plan.files.first(where: { !isWhole($0) }) else { return startCheck(plan) }
+    guard !awaitingResume.contains(file.path) else { return }
+    do {
+      let resume = try OfflineModelDownloadSession.resumeFile(for: file.path)
+      let next: URLSessionDownloadTask
+      if FileManager.default.fileExists(atPath: resume.path) {
+        next = session.downloadTask(withResumeData: try Data(contentsOf: resume))
+      } else {
+        next = session.downloadTask(with: try plan.url(for: file))
+      }
+      next.taskDescription = file.path
+      next.countOfBytesClientExpectsToReceive = file.bytes
+      task = next
+      received = saved.partial[file.path] ?? 0
+      next.resume()
+      emit(force: true)
+    } catch {
+      stop(reasonOf(error))
+    }
+  }
+
+  /// Pauses, or stops on an error; the running file keeps its resume data either way.
+  private func halt(to phase: DownloadPhase, reason: String?) {
+    guard saved.phase == .downloading || saved.phase == .checking else { return }
+    generation += 1
+    saved.phase = phase
+    saved.error = reason
+    if let running = task, let path = running.taskDescription {
+      task = nil
+      saved.partial[path] = received
+      awaitingResume.insert(path)
+      running.cancel(byProducingResumeData: { data in self.queue.async { self.resumeArrived(data, for: path) } })
+    }
+    persist()
+    emit(force: true)
+  }
+
+  private func stop(_ reason: String) {
+    logger.error("The offline model download stopped: \(reason, privacy: .public)")
+    halt(to: .stopped, reason: reason)
+  }
+
+  private func deleteAll() throws {
+    generation += 1
+    if let running = task {
+      task = nil
+      running.cancel()
+    }
+    awaitingResume.removeAll()
+    refetching = nil
+    refetches = [:]
+    checked = 0
+    received = 0
+    saved = SavedDownload()
+    let files = FileManager.default
+    if let folder, files.fileExists(atPath: folder.path) { try files.removeItem(at: folder) }
+    let resume = try OfflineModelDownloadSession.resumeDataFolder()
+    for entry in try files.contentsOfDirectory(at: resume, includingPropertiesForKeys: nil) {
+      try files.removeItem(at: entry)
+    }
+    persist()
+    emit(force: true)
+  }
+
+  /// A file that landed the wrong size or failed its sha256 downloads again on its own, twice at most.
+  private func refetch(_ file: DownloadFile, because why: String) throws {
+    let count = (refetches[file.path] ?? 0) + 1
+    refetches[file.path] = count
+    guard count <= 2 else { throw DownloadFailure(reason: "\(why), again after downloading it twice") }
+    logger.error("Downloading \(file.path, privacy: .public) again: \(why, privacy: .public)")
+    refetching = file.path
+    saved.verified.removeAll { $0 == file.path }
+    saved.partial[file.path] = nil
+  }
+
+  private func resumeArrived(_ data: Data?, for path: String) {
+    awaitingResume.remove(path)
+    // After a delete, or for a file the plan no longer has, there is nothing to resume.
+    if let data, saved.phase != .none, saved.plan?.files.contains(where: { $0.path == path }) == true {
+      do {
+        try data.write(to: try OfflineModelDownloadSession.resumeFile(for: path), options: .atomic)
+      } catch {
+        logger.error("Resume data for \(path, privacy: .public) couldn't be saved: \(reasonOf(error), privacy: .public)")
+      }
+    }
+    startNext()
+  }
+
+  // MARK: - URLSessionDownloadDelegate (on `queue`)
+
+  func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+    guard downloadTask === task, let file = planFile(downloadTask.taskDescription) else { return }
+    received = min(totalBytesWritten, file.bytes)
+    let now = Date()
+    if now.timeIntervalSince(lastPersist) >= 5 {
+      saved.partial[file.path] = received
+      persist()
+    }
+    emit()
+  }
+
+  func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didResumeAtOffset fileOffset: Int64, expectedTotalBytes: Int64) {
+    guard downloadTask === task else { return }
+    received = fileOffset
+    emit()
+  }
+
+  // iOS deletes `location` when this returns, so the file is moved into place here.
+  func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+    guard let file = planFile(downloadTask.taskDescription) else { return }
+    do {
+      let resume = try OfflineModelDownloadSession.resumeFile(for: file.path)
+      if FileManager.default.fileExists(atPath: resume.path) { try FileManager.default.removeItem(at: resume) }
+      saved.partial[file.path] = nil
+      let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
+      guard (200..<300).contains(status) else { throw DownloadFailure(reason: "Hugging Face answered HTTP \(status) for \(file.path)") }
+      let dest = try destination(file.path)
+      try FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+      if FileManager.default.fileExists(atPath: dest.path) { try FileManager.default.removeItem(at: dest) }
+      try FileManager.default.moveItem(at: location, to: dest)
+      let size = Self.size(of: dest)
+      if size != file.bytes {
+        try FileManager.default.removeItem(at: dest)
+        try refetch(file, because: "\(file.path) is \(size ?? 0) bytes, not \(file.bytes)")
+      } else if refetching == file.path {
+        refetching = nil
+      }
+    } catch {
+      if downloadTask === task { pendingFailure = reasonOf(error) } else { logger.error("\(reasonOf(error), privacy: .public)") }
+    }
+    persist()
+  }
+
+  func urlSession(_ session: URLSession, task finished: URLSessionTask, didCompleteWithError error: Error?) {
+    let nsError = error as NSError?
+    if let path = finished.taskDescription, let data = nsError?.userInfo[NSURLSessionDownloadTaskResumeData] as? Data, !awaitingResume.contains(path) {
+      // A transfer iOS ended (a force quit, a lost connection) still leaves its resume data.
+      awaitingResume.insert(path)
+      resumeArrived(data, for: path)
+    }
+    // A paused, deleted or leftover task: whoever ended it has already said what happens next.
+    guard finished === task else { return }
+    task = nil
+    if let failure = pendingFailure {
+      pendingFailure = nil
+      return stop(failure)
+    }
+    if let nsError {
+      if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled { return }
+      return stop(nsError.localizedDescription)
+    }
+    startNext()
+  }
+
+  // MARK: - Checking
+
+  private enum CheckOutcome {
+    case ok, mismatch(String), superseded
+  }
+
+  /// Every file's size, then its sha256 where the repo lists one, then the copies the engine needs; on `checkQueue`.
+  private func startCheck(_ plan: DownloadPlan) {
+    guard let folder else { return stop("the app has no Documents folder") }
+    saved.phase = .checking
+    checked = 0
+    persist()
+    emit(force: true)
+    let gen = generation
+    let verified = Set(saved.verified)
+    checkQueue.async {
+      for (index, file) in plan.files.enumerated() {
+        guard self.isCurrent(gen) else { return }
+        self.queue.async {
+          guard self.generation == gen else { return }
+          self.checked = index + 1
+          self.emit(force: true)
+        }
+        let url = folder.appendingPathComponent(file.path)
+        let outcome: CheckOutcome
+        do {
+          outcome = try self.check(file, at: url, skipHash: verified.contains(file.path), generation: gen)
+        } catch {
+          self.queue.async { if self.generation == gen { self.stop(reasonOf(error)) } }
+          return
+        }
+        switch outcome {
+        case .superseded:
+          return
+        case .ok:
+          guard file.sha256 != nil, !verified.contains(file.path) else { continue }
+          self.queue.async {
+            guard self.generation == gen else { return }
+            self.saved.verified.append(file.path)
+            self.persist()
+          }
+        case .mismatch(let why):
+          self.queue.async {
+            guard self.generation == gen else { return }
+            do {
+              if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+              try self.refetch(file, because: why)
+              self.saved.phase = .downloading
+              self.persist()
+              self.emit(force: true)
+              self.startNext()
+            } catch {
+              self.stop(reasonOf(error))
+            }
+          }
+          return
+        }
+      }
+      for (index, copy) in plan.copies.enumerated() {
+        guard self.isCurrent(gen) else { return }
+        self.queue.async {
+          guard self.generation == gen else { return }
+          self.checked = plan.files.count + index + 1
+          self.emit(force: true)
+        }
+        do {
+          try Self.place(copy, in: folder)
+        } catch {
+          self.queue.async { if self.generation == gen { self.stop(reasonOf(error)) } }
+          return
+        }
+      }
+      self.queue.async {
+        guard self.generation == gen else { return }
+        self.saved.phase = .ready
+        self.saved.error = nil
+        self.saved.partial = [:]
+        self.refetching = nil
+        self.persist()
+        self.emit(force: true)
+      }
+    }
+  }
+
+  private func isCurrent(_ gen: Int) -> Bool {
+    queue.sync { generation == gen }
+  }
+
+  private func check(_ file: DownloadFile, at url: URL, skipHash: Bool, generation gen: Int) throws -> CheckOutcome {
+    guard let size = Self.size(of: url) else { return .mismatch("\(file.path) is missing") }
+    guard size == file.bytes else { return .mismatch("\(file.path) is \(size) bytes, not \(file.bytes)") }
+    guard let expected = file.sha256, !skipHash else { return .ok }
+    let handle = try FileHandle(forReadingFrom: url)
+    defer {
+      do { try handle.close() } catch { logger.error("Couldn't close \(file.path, privacy: .public): \(reasonOf(error), privacy: .public)") }
+    }
+    var hasher = SHA256()
+    var chunks = 0
+    while true {
+      let data = try autoreleasepool { try handle.read(upToCount: 8 << 20) }
+      guard let data, !data.isEmpty else { break }
+      hasher.update(data: data)
+      chunks += 1
+      if chunks % 32 == 0, !isCurrent(gen) { return .superseded }
+    }
+    let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    return digest == expected ? .ok : .mismatch("\(file.path) failed its sha256 check")
+  }
+
+  /// A copy, not a link, so it moves and stays out of backups with the folder; redone only when its size differs.
+  private static func place(_ copy: DownloadCopy, in folder: URL) throws {
+    let source = folder.appendingPathComponent(copy.from)
+    let dest = folder.appendingPathComponent(copy.to)
+    guard let bytes = Self.size(of: source) else { throw DownloadFailure(reason: "\(copy.from) is missing") }
+    if Self.size(of: dest) == bytes { return }
+    let files = FileManager.default
+    try files.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+    if files.fileExists(atPath: dest.path) { try files.removeItem(at: dest) }
+    try files.copyItem(at: source, to: dest)
+  }
+
+  // MARK: - Helpers
+
+  private func planFile(_ path: String?) -> DownloadFile? {
+    guard let path else { return nil }
+    return saved.plan?.files.first { $0.path == path }
+  }
+
+  private func destination(_ path: String) throws -> URL {
+    guard let folder else { throw DownloadFailure(reason: "the app has no Documents folder") }
+    return folder.appendingPathComponent(path)
+  }
+
+  private func isWhole(_ file: DownloadFile) -> Bool {
+    guard let folder else { return false }
+    return Self.size(of: folder.appendingPathComponent(file.path)) == file.bytes
+  }
+
+  /// nil when there is no file there.
+  private static func size(of url: URL) -> Int64? {
+    guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
+    return (attributes[.size] as? NSNumber)?.int64Value
+  }
+
+  private func snapshot() -> [String: Any] {
+    let plan = saved.plan
+    var whole: Int64 = 0
+    var partial: Int64 = 0
+    var done = 0
+    for file in plan?.files ?? [] {
+      if isWhole(file) {
+        whole += file.bytes
+        done += 1
+      } else if file.path == task?.taskDescription {
+        partial += received
+      } else {
+        partial += saved.partial[file.path] ?? 0
+      }
+    }
+    let phase = saved.phase == .downloading && !onWifi ? "waitingWifi" : saved.phase.rawValue
+    return [
+      "phase": phase,
+      "receivedBytes": Double(whole + partial),
+      "totalBytes": Double(plan?.totalBytes ?? 0),
+      "fileCount": (plan?.files.count ?? 0) + (plan?.copies.count ?? 0),
+      "filesDone": done,
+      "checked": checked,
+      "error": saved.error ?? NSNull(),
+      "refetching": refetching ?? NSNull(),
+    ]
+  }
+
+  private func emit(force: Bool = false) {
+    let now = Date()
+    guard force || now.timeIntervalSince(lastEmit) >= 0.25 else { return }
+    lastEmit = now
+    listener?(snapshot())
+  }
+
+  private static func recordFile() throws -> URL {
+    let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+    let dir = support.appendingPathComponent("GaiaOfflineEngine", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir.appendingPathComponent("download.json")
+  }
+
+  private static func load() throws -> SavedDownload {
+    let file = try recordFile()
+    guard FileManager.default.fileExists(atPath: file.path) else { return SavedDownload() }
+    do {
+      return try JSONDecoder().decode(SavedDownload.self, from: Data(contentsOf: file))
+    } catch {
+      throw DownloadFailure(reason: "the saved download state at \(file.path) couldn't be read (\(reasonOf(error))); Resume checks every file again")
+    }
+  }
+
+  private func persist() {
+    lastPersist = Date()
+    do {
+      try JSONEncoder().encode(saved).write(to: try Self.recordFile(), options: .atomic)
+    } catch {
+      logger.error("The download state couldn't be saved: \(reasonOf(error), privacy: .public)")
+    }
+  }
+}

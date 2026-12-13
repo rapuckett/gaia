@@ -1,12 +1,13 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
+import { GaiaClientProvider } from '@/data';
+import { downloadState, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
@@ -16,6 +17,7 @@ import { useOfflineStore } from './offlineStore';
 
 let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
 jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => mockNative }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 
@@ -45,7 +47,7 @@ describeNative('offline chat', () => {
         const engine = fakeOfflineEngine({ ...READY_FOLDER, hasTokenizer: false, shards: 0 });
         mockNative = engine.native;
         await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
-        expect(screen.getByTestId('offline-folder-status')).toHaveTextContent(/tokenizer\.json, \*\.safetensors/);
+        expect(screen.getByTestId('offline-folder-problem')).toHaveTextContent(/tokenizer\.json, \*\.safetensors/);
         await fireEvent.press(screen.getByTestId('offline-load'));
         expect(engine.native.load).not.toHaveBeenCalled();
     });
@@ -54,7 +56,7 @@ describeNative('offline chat', () => {
         const engine = fakeOfflineEngine();
         mockNative = engine.native;
         await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
-        expect(screen.getByTestId('offline-folder-status')).toHaveTextContent(/Ready: .*26.* weight files/);
+        expect(screen.getByTestId('offline-download-status')).toHaveTextContent(/Ready: .*37.* files, .*46\.9 GB/);
         await fireEvent.press(screen.getByTestId('offline-load'));
         await waitFor(() => expect(screen.getByTestId('offline-input')).toBeTruthy());
 
@@ -69,6 +71,97 @@ describeNative('offline chat', () => {
         expect(screen.getByText('Stopped')).toBeTruthy();
         expect(screen.getByTestId('offline-last-run')).toHaveTextContent(/6\.0 tok\/s.*2\.5 s/);
         expect(screen.getByTestId('offline-send')).toBeTruthy();
+    });
+
+    it('says it runs on this phone: the chip reads the whole lede, the composer names the phone, and the lede folds after the first send', async () => {
+        const engine = fakeOfflineEngine();
+        mockNative = engine.native;
+        await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
+        expect(screen.getByTestId('offline-where')).toHaveTextContent('On this phone');
+        expect(screen.getByLabelText('On this phone. Runs on this phone, with no PC. Plain chat only: no tools, files or memory.')).toBe(screen.getByTestId('offline-where'));
+        await fireEvent.press(screen.getByTestId('offline-load'));
+        const input = await screen.findByTestId('offline-input');
+        expect(screen.getByPlaceholderText('Message (on this phone)')).toBe(input);
+        expect(screen.getByTestId('offline-lede')).toBeTruthy();
+        await fireEvent.changeText(input, 'Hello');
+        await fireEvent.press(screen.getByTestId('offline-send'));
+        expect(screen.queryByTestId('offline-lede')).toBeNull();
+        expect(screen.getByTestId('offline-where')).toBeTruthy();
+    });
+
+    it('gives a finished reply Copy and nothing that reaches the PC', async () => {
+        const engine = fakeOfflineEngine();
+        mockNative = engine.native;
+        await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
+        await fireEvent.press(screen.getByTestId('offline-load'));
+        await fireEvent.changeText(await screen.findByTestId('offline-input'), 'Hello');
+        await fireEvent.press(screen.getByTestId('offline-send'));
+        await act(async () => engine.emit('Hi there'));
+        expect(screen.queryByTestId('offline-copy')).toBeNull();
+        await act(async () => engine.finish());
+        const reply = screen.getByTestId('offline-message-assistant');
+        expect(within(reply).getAllByRole('button')).toHaveLength(1);
+        expect(within(reply).getByLabelText('Copy message')).toBeTruthy();
+        await fireEvent.press(within(reply).getByTestId('offline-copy'));
+        await waitFor(() => expect(within(reply).getByLabelText('Copied to clipboard')).toBeTruthy());
+    });
+
+    it('starts a new chat on every visit, says so, and sends the engine only what was typed, never reading the PC', async () => {
+        const engine = fakeOfflineEngine();
+        mockNative = engine.native;
+        await useOfflineStore.getState().load();
+        useOfflineStore.setState({ messages: [{ id: 'u1', role: 'user', text: 'Earlier question' }, { id: 'a1', role: 'assistant', text: 'Earlier answer' }] });
+        const read: string[] = [];
+        const pc = new Proxy({}, { get: (_target, key) => void read.push(String(key)) });
+        await render(
+            <GaiaClientProvider client={pc as never}>
+                <OfflineChatScreen onBack={() => {}} />
+            </GaiaClientProvider>,
+            { wrapper },
+        );
+        await waitFor(() => expect(engine.native.reset).toHaveBeenCalledTimes(1));
+        expect(screen.queryByText('Earlier answer')).toBeNull();
+        expect(screen.getByText("This is a new chat on this phone. It can't see your PC chats.")).toBeTruthy();
+        await fireEvent.changeText(screen.getByTestId('offline-input'), 'Hello');
+        await fireEvent.press(screen.getByTestId('offline-send'));
+        expect(engine.native.chat).toHaveBeenCalledTimes(1);
+        expect((engine.native.chat.mock.calls[0] as unknown[])[1]).toBe('Hello');
+        expect(screen.queryByTestId('offline-new-chat-note')).toBeNull();
+        expect(read).toEqual([]);
+    });
+
+    const NOT_ON_PHONE = [
+        downloadState('none'),
+        downloadState('downloading', { receivedBytes: 12_400_000_000 }),
+        downloadState('waitingWifi', { receivedBytes: 12_400_000_000 }),
+        downloadState('paused', { receivedBytes: 12_400_000_000 }),
+        downloadState('checking', { receivedBytes: 46_920_532_176, checked: 3 }),
+        downloadState('stopped', { receivedBytes: 12_400_000_000, error: 'The network connection was lost.' }),
+    ];
+
+    it.each(NOT_ON_PHONE.map((d) => [d.phase, d] as const))('says nothing about loading while the model is %s', async (_phase, download) => {
+        mockNative = fakeOfflineEngine(READY_FOLDER, { download }).native;
+        await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
+        expect(screen.getByTestId('offline-model')).toBeTruthy();
+        expect(screen.queryByText('Load the model, then send a message.')).toBeNull();
+    });
+
+    it.each(NOT_ON_PHONE.map((d) => [d.phase, d] as const))('says nothing about a new chat while the model is %s', async (_phase, download) => {
+        mockNative = fakeOfflineEngine(READY_FOLDER, { download }).native;
+        await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
+        expect(screen.getByTestId('offline-model')).toBeTruthy();
+        expect(screen.queryByText("This is a new chat on this phone. It can't see your PC chats.")).toBeNull();
+    });
+
+    it('asks to load a downloaded model, says the chat is new, and drops the load hint once it is loaded', async () => {
+        mockNative = fakeOfflineEngine(READY_FOLDER, { download: downloadState('ready') }).native;
+        await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
+        expect(screen.getByText('Load the model, then send a message.')).toBeTruthy();
+        expect(screen.getByText("This is a new chat on this phone. It can't see your PC chats.")).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('offline-load'));
+        await screen.findByTestId('offline-input');
+        expect(screen.queryByText('Load the model, then send a message.')).toBeNull();
+        expect(screen.getByText("This is a new chat on this phone. It can't see your PC chats.")).toBeTruthy();
     });
 
     it('shows the engine error a failed load names', async () => {

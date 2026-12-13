@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { loadOptions, MEASURED_SETTINGS, modelFileUrl, OFFLINE_MODEL } from './engineConfig';
+import { loadOptions, MEASURED_SETTINGS, OFFLINE_MODEL } from './engineConfig';
+import { MODEL_PLAN } from './modelFiles';
 
 describe('offline engine config', () => {
     it("sets what the engine's header requires before the first load", () => {
@@ -17,11 +18,20 @@ describe('offline engine config', () => {
         expect(() => loadOptions('/m', {}, 0)).toThrow(/whole number of MB/);
     });
 
-    it('downloads from a pinned commit only', () => {
-        const revision = 'a'.repeat(40);
-        expect(modelFileUrl({ repo: OFFLINE_MODEL.repo, revision }, 'tokenizer-compat/chat template.jinja')).toBe(
-            `https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4/resolve/${revision}/tokenizer-compat/chat%20template.jinja`,
-        );
-        expect(() => modelFileUrl({ repo: OFFLINE_MODEL.repo, revision: 'main' }, 'config.json')).toThrow(/40-character commit/);
+    it('downloads every file of one pinned commit, 46.9 GB, with a sha256 for each weight file', () => {
+        expect(MODEL_PLAN.revision).toBe('b5e5f103d0413640b83981af5b9cb932fd0e6d53');
+        expect(MODEL_PLAN.repo).toBe('RadixArk/Qwen4-35B-A3B-NVFP4');
+        expect(OFFLINE_MODEL.bytes).toBe(46_920_532_176);
+        const paths = MODEL_PLAN.files.map((f) => f.path);
+        expect(new Set(paths).size).toBe(paths.length);
+        const shards = MODEL_PLAN.files.filter((f) => f.path.endsWith('.safetensors'));
+        expect(shards).toHaveLength(11);
+        for (const shard of shards) expect(shard.sha256).toMatch(/^[0-9a-f]{64}$/);
+        expect(paths).toEqual(expect.arrayContaining(['config.json', 'tokenizer-compat/chat_template.jinja', 'tokenizer-compat/tokenizer.json']));
+    });
+
+    it('puts tokenizer.json at the top of the folder, where the engine loads it, since the repo keeps it only in tokenizer-compat/', () => {
+        expect(MODEL_PLAN.files.some((f) => f.path === 'tokenizer.json')).toBe(false);
+        expect(MODEL_PLAN.copies).toEqual([{ from: 'tokenizer-compat/tokenizer.json', to: 'tokenizer.json' }]);
     });
 });

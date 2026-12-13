@@ -2,23 +2,58 @@
 // SPDX-License-Identifier: MIT
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 
-import { offlineEngine, type OfflineEngineNative, type OfflineModelStatus, type OfflineRunRecord } from '../../../optional-modules/gaia-offline-engine';
+import {
+    offlineEngine,
+    type OfflineDownloadState,
+    type OfflineEngineNative,
+    type OfflineModelStatus,
+    type OfflineRunRecord,
+} from '../../../optional-modules/gaia-offline-engine';
+import { OfflineEta } from './downloadText';
 import { loadOptions, MAX_REPLY_TOKENS, TEMPERATURE } from './engineConfig';
+import { MODEL_PLAN } from './modelFiles';
 
 const ENABLED_KEY = 'gaia.mobile.offlineEngine.enabled';
 
+// The dev gallery's stand-in for the native module; null everywhere else.
+let galleryEngine: OfflineEngineNative | null = null;
+const galleryListeners = new Set<() => void>();
+
+/** Drives the offline screens with a fake engine in `/dev/offline` scenes; null puts the real module back. */
+export function setGalleryOfflineEngine(native: OfflineEngineNative | null): void {
+    galleryEngine = native;
+    galleryListeners.forEach((listener) => listener());
+}
+
+const subscribeGallery = (listener: () => void) => {
+    galleryListeners.add(listener);
+    return () => void galleryListeners.delete(listener);
+};
+
+/** True while a gallery scene's fake engine stands in for the native module. */
+export function useGalleryOfflineEngineSet(): boolean {
+    return useSyncExternalStore(subscribeGallery, () => galleryEngine !== null);
+}
+
+function currentEngine(): OfflineEngineNative | null {
+    return galleryEngine ?? offlineEngine();
+}
+
 /** Only an iOS build made with GAIA_OFFLINE_ENGINE=1 links the engine; every other build shows nothing of it. */
 export function offlineEngineAvailable(): boolean {
-    return offlineEngine() !== null;
+    return currentEngine() !== null;
 }
 
 function engine(): OfflineEngineNative {
-    const native = offlineEngine();
+    const native = currentEngine();
     if (!native) throw new Error('This build has no offline engine. Build with GAIA_OFFLINE_ENGINE=1; see optional-modules/gaia-offline-engine/README.md.');
     return native;
 }
+
+const eta = new OfflineEta();
 
 export interface OfflineMessage {
     id: string;
@@ -36,14 +71,17 @@ interface OfflineState {
     /** The hidden developer switch: off, the offline chat can't be opened. */
     enabled: boolean;
     hydrated: boolean;
-    /** A folder the developer chose instead of the default one; null uses Documents/OfflineModels. */
-    folderOverride: string | null;
     phase: OfflinePhase;
     error: string | null;
     messages: OfflineMessage[];
     lastRun: OfflineRunRecord | null;
+    /** The model download as the engine last said; null until read. */
+    download: OfflineDownloadState | null;
+    /** Free bytes where the model goes; null until read. */
+    free: number | null;
+    /** Seconds left, once the download has run steadily for a minute. */
+    eta: number | null;
     setEnabled(on: boolean): Promise<void>;
-    setFolderOverride(path: string | null): void;
     modelFolder(): string;
     modelStatus(): OfflineModelStatus;
     load(): Promise<void>;
@@ -51,10 +89,23 @@ interface OfflineState {
     stop(): void;
     reset(): Promise<void>;
     close(): Promise<void>;
+    /** Reads the download and free space, then follows the download's events until the returned function is called. */
+    watchDownload(): () => void;
+    startDownload(): Promise<void>;
+    pauseDownload(): Promise<void>;
+    /** Cancel, or Delete the model: unloads it first, then deletes the files and their resume data. */
+    deleteDownload(): Promise<void>;
+    /** Every visit starts a new conversation; the model stays loaded. */
+    newChat(): Promise<void>;
 }
 
 let nextId = 0;
 const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(nextId++).toString(36)}`;
+
+/** The downloader's refusals carry the reason in the message, not the code. */
+function messageOf(error: unknown): string {
+    return error instanceof Error && error.message ? error.message : String(error);
+}
 
 function reason(error: unknown): string {
     if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' && error.code) return error.code;
@@ -64,11 +115,13 @@ function reason(error: unknown): string {
 export const useOfflineStore = create<OfflineState>((set, get) => ({
     enabled: false,
     hydrated: false,
-    folderOverride: null,
     phase: 'closed',
     error: null,
     messages: [],
     lastRun: null,
+    download: null,
+    free: null,
+    eta: null,
 
     setEnabled: async (on) => {
         set({ enabled: on });
@@ -80,9 +133,7 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
         }
     },
 
-    setFolderOverride: (path) => set({ folderOverride: path && path.trim() ? path.trim() : null }),
-
-    modelFolder: () => get().folderOverride ?? engine().defaultModelFolder(),
+    modelFolder: () => engine().defaultModelFolder(),
 
     modelStatus: () => engine().modelStatus(get().modelFolder()),
 
@@ -149,6 +200,64 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
         } catch (error) {
             set({ phase: 'closed', error: reason(error) });
         }
+    },
+
+    watchDownload: () => {
+        const native = engine();
+        const take = (download: OfflineDownloadState) => set({ download, eta: eta.update(download, Date.now()) });
+        try {
+            take(native.downloadState());
+            set({ free: native.freeSpace() });
+        } catch (error) {
+            set({ error: reason(error) });
+        }
+        const events = native.addListener('onDownload', (download) => {
+            const before = get().download?.phase;
+            take(download);
+            // Free space moves only when files land or go; read it again on each change of phase.
+            if (before !== download.phase) {
+                try {
+                    set({ free: native.freeSpace() });
+                } catch (error) {
+                    set({ error: reason(error) });
+                }
+            }
+        });
+        return () => events.remove();
+    },
+
+    startDownload: async () => {
+        set({ error: null });
+        try {
+            await engine().startDownload(MODEL_PLAN);
+        } catch (error) {
+            set({ error: messageOf(error) });
+        }
+    },
+
+    pauseDownload: async () => {
+        try {
+            await engine().pauseDownload();
+        } catch (error) {
+            set({ error: messageOf(error) });
+        }
+    },
+
+    deleteDownload: async () => {
+        await get().close();
+        try {
+            await engine().deleteDownload();
+            set({ free: engine().freeSpace() });
+        } catch (error) {
+            set({ error: messageOf(error) });
+        }
+    },
+
+    newChat: async () => {
+        const { phase, messages } = get();
+        if (messages.length === 0) return;
+        if (phase === 'ready') return get().reset();
+        if (phase === 'closed') set({ messages: [] });
     },
 }));
 

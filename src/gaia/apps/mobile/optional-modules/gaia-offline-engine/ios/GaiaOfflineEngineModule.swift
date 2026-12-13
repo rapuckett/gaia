@@ -32,7 +32,11 @@ public class GaiaOfflineEngineModule: Module {
   public func definition() -> ModuleDefinition {
     Name("GaiaOfflineEngine")
 
-    Events("onPiece", "onRun")
+    Events("onPiece", "onRun", "onDownload")
+
+    OnCreate { [weak self] in
+      OfflineModelDownloader.shared.observe { state in self?.sendEvent("onDownload", state) }
+    }
 
     Function("defaultModelFolder") { () throws -> String in
       try OfflineModelStore.defaultFolder().path
@@ -44,6 +48,30 @@ public class GaiaOfflineEngineModule: Module {
 
     Function("telemetry") { () -> [String: Any] in
       OfflineTelemetry.sample().dictionary
+    }
+
+    Function("freeSpace") { () throws -> Double in
+      Double(try OfflineModelStore.freeSpace())
+    }
+
+    Function("downloadState") { () -> [String: Any] in
+      OfflineModelDownloader.shared.state()
+    }
+
+    AsyncFunction("startDownload") { (plan: OfflineDownloadPlanRecord, promise: Promise) in
+      do {
+        OfflineModelDownloader.shared.start(try DownloadPlan.from(plan), promise)
+      } catch {
+        promise.reject(error)
+      }
+    }
+
+    AsyncFunction("pauseDownload") { (promise: Promise) in
+      OfflineModelDownloader.shared.pause(promise)
+    }
+
+    AsyncFunction("deleteDownload") { (promise: Promise) in
+      OfflineModelDownloader.shared.discard(promise)
     }
 
     Function("runLogPath") { () throws -> String in
@@ -77,6 +105,7 @@ public class GaiaOfflineEngineModule: Module {
     // A JS reload drops the module; the engine closes its session once a running turn sees the stop.
     OnDestroy {
       self.engine.stop()
+      OfflineModelDownloader.shared.observe(nil)
     }
   }
 }
