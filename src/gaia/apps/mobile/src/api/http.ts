@@ -109,6 +109,7 @@ import type {
     ModelNeed,
     ModelServerInfo,
     PreflightReport,
+    ProviderAdded,
     ProviderConnected,
     ProviderSummaryList,
     RetryChoice,
@@ -210,6 +211,7 @@ import {
     chatPermissionsPath,
     providerConnectPath,
     providerKeyPath,
+    providerPath,
     localCustomModelPath,
     skillPath,
     providerModelsPath,
@@ -1674,6 +1676,14 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             return postJson<ProviderConnected>(providerConnectPath(provider), body, options?.signal);
         },
 
+        addProvider(body, options) {
+            return postJson<ProviderAdded>(ENDPOINTS.providers, body, options?.signal);
+        },
+
+        removeProvider(provider, options) {
+            return deleteJson<{ removed: string; cleared: string[] }>(providerPath(provider), options?.signal);
+        },
+
         forgetProviderKey(provider, options) {
             return deleteJson<{ removed: boolean }>(providerKeyPath(provider), options?.signal);
         },
@@ -1704,6 +1714,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         chooseSetupVisionModel(modelId, options) {
             return postJson<SetupPlan>(ENDPOINTS.setupVisionModel, { model_id: modelId }, options?.signal);
+        },
+
+        chooseSetupModelsFolder(path, options) {
+            return postJson<SetupPlan>(ENDPOINTS.setupModelsFolder, { path }, options?.signal);
         },
 
         skipSetupModel(modelId, skipped, options) {

@@ -6144,6 +6144,8 @@ const messages: Messages = {
     'mobileApp.yourPc.setup.key.localSearch': "Configurar también la memoria y la búsqueda en documentos en tu PC",
     'mobileApp.yourPc.setup.key.localSearchOff': "Desactivado: nada se ejecuta en tu PC. La memoria y la búsqueda en documentos siguen desactivadas hasta que agregues el modelo de Documentos y memoria en Configuración › Agente y modelo.",
     'mobileApp.yourPc.setup.key.where': 'Tu clave se queda en tu PC, en el almacenamiento seguro del sistema.',
+    'mobileApp.yourPc.setup.modelsFolder.title': "Usar modelos que ya están en tu PC",
+    'mobileApp.yourPc.setup.modelsFolder.note': "Si otro Lemonade en tu PC ya descargó modelos, elige la carpeta donde los guarda. GAIA usa esos modelos en lugar de descargarlos de nuevo, y también guarda allí los nuevos.",
     'mobileApp.yourPc.settings.privacy.reportNote': 'Cuando un modelo falla, GAIA guarda lo que vio en tu PC. No se envía nada a ningún lado. Para reportar un problema, guarda un informe con esos registros, los registros de GAIA y los detalles de tu PC, revísalo y adjúntalo tú mismo.',
     'mobileApp.devices.changesTitle': 'Cambios hechos desde este celular',
     'mobileApp.devices.changesOn': 'En {pc}',
