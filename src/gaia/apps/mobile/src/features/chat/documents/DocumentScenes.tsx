@@ -27,7 +27,7 @@ import { keepUnsavedDocument } from './useArtifact';
  * `edit`: typed, not saved yet (Unsaved changes). `edit-saving`: the save hasn't answered. `edit-saved`: the PC took it.
  * `edit-failed`: another app has the file open (locked), with Save again. `edit-conflict`: the file changed on the PC since the text was typed, with Keep mine and Use the new version.
  * `edit-merged`: GAIA changed another line while this one was typed; both stand. `edit-paused`: GAIA starts rewriting the file mid-edit; Preview takes over and the text waits.
- * `readonly-encoding`: a file the PC can show but not save; Edit is off and the reason shows. `edit-unavailable`: the PC refuses this phone's save (not this device's to do, or a PC too old for it); the caption replaces Preview | Edit and the typed text stays on screen.
+ * `readonly-encoding`: a file the PC can show but not save; Edit is off and the reason shows. `edit-unavailable`: the PC doesn't take this phone's saves, as the device gate says; the caption replaces Preview | Edit and nothing is saved.
  * `leave-confirm`: the conflict, then Back (`#tap=document-back`) asks before leaving unsaved text. `edit-keyboard`: a long document in Edit; tap it (`#tap=document-editor`) on a device to raise the keyboard with the caret near the bottom.
  */
 export const DOC_SCENES = [
@@ -96,7 +96,6 @@ const EDITS: Partial<Record<DocScene, { text: string; base: string; hold: boolea
     'leave-confirm': { text: EDITED_TEXT, base: 'v0', hold: true },
     'edit-merged': { text: EDITED_TEXT, base: 'v1', hold: true },
     'edit-paused': { text: EDITED_TEXT, base: 'v1', hold: true },
-    'edit-unavailable': { text: EDITED_TEXT, base: 'v1', hold: false },
 };
 
 /** Long enough that no scene saves by itself; a day, under the timer's limit. */
@@ -162,7 +161,7 @@ function clientFor(scene: DocScene) {
         case 'readonly-encoding':
             return createFakeClient({ artifactContent: { [`${CHAT}\n${PLAN}`]: content(PLAN, PLAN_TEXT, 'markdown', 'v1', 'encoding') } });
         case 'edit-unavailable':
-            return createFakeClient({ artifactContent: read(PLAN_TEXT), artifactSaveAnswers: [new GaiaApiError(403, 'Only the PC running GAIA can do this.')] });
+            return createFakeClient({ artifactContent: read(PLAN_TEXT), artifactEvents: { [`${CHAT}\n${PLAN}`]: { events: [], hang: true } } });
         case 'loading': {
             const client = createFakeClient({});
             client.readArtifact = () => new Promise(() => {});
@@ -242,6 +241,7 @@ export function DocumentScenes({ state }: { state: DocScene }) {
                                 onClose={() => {}}
                                 initialView={EDITS[state] || state === 'edit-keyboard' ? 'edit' : 'preview'}
                                 autosaveMs={EDITS[state]?.hold === false ? 1 : HOLD_MS}
+                                editRefused={state === 'edit-unavailable'}
                             />
                         )}
                     </ScreenBannerProvider>

@@ -20,6 +20,7 @@ import { Button, EmptyState, ErrorState, IconButton, LoadingState, Notice, Row, 
 import { NUMBER_PAD_DONE_BAR_FOOTPRINT, setNumberPadFocused } from '@/ui/controls/NumberPadDoneBar';
 import { Check, Copy, FileText } from '@/ui/icons';
 import { contentDir, inputAlign } from '@/ui/text/direction';
+import { a11yVisibility } from '@/ui/theme/a11y';
 import { fontFamily } from '@/ui/theme/fonts';
 import { space } from '@/ui/tokens/space';
 
@@ -29,8 +30,6 @@ import { useOpenDocument } from './openDocument';
 import { followsEnd, turnDocuments } from './turnDocuments';
 import { AUTOSAVE_MS, useArtifact } from './useArtifact';
 
-/** Longer names are cut in the middle, so the extension stays visible. */
-const NAME_CHARS = 22;
 
 /** Tapping Copy shows its answer this long. */
 const COPIED_MS = 2000;
@@ -68,6 +67,8 @@ export interface DocumentViewProps {
     initialView?: DocView;
     /** How long after typing stops an edit is saved; scenes hold it to show a state. */
     autosaveMs?: number;
+    /** The PC is known not to take this phone's saves, as the device gate says; scenes set it. */
+    editRefused?: boolean;
 }
 
 /** A document GAIA wrote, on its own full screen over the chat: its text as it is on the PC, or as GAIA writes it, and an editor that saves to the PC as its pane does. */
@@ -104,12 +105,13 @@ function ErrorFor({ error, onRetry }: { error: unknown; onRetry: () => void }) {
 
 type Doc = ReturnType<typeof useArtifact>;
 
-/** The PC pane's status, in its order and tones. */
-function statusOf(doc: Doc, writing: boolean, ended: 'stopped' | 'declined' | null): { key: MessageKey; tone: StatusTone } | null {
+/** The PC pane's status, in its order and tones; where this phone can't edit, only what the PC itself did. */
+function statusOf(doc: Doc, writing: boolean, ended: 'stopped' | 'declined' | null, editing: boolean): { key: MessageKey; tone: StatusTone } | null {
     if (writing) return { key: 'docPane.status.writing', tone: 'running' };
     if (ended === 'stopped' && doc.loaded.state !== 'ready') return { key: 'docPane.status.stopped', tone: 'attention' };
     if (ended === 'declined' && doc.loaded.state !== 'ready') return { key: 'docPane.status.declined', tone: 'idle' };
     if (doc.loaded.state === 'deleted') return { key: 'docPane.status.deleted', tone: 'attention' };
+    if (!editing) return null;
     if (doc.conflict) return { key: 'docPane.status.changedOnDisk', tone: 'attention' };
     if (doc.saving === 'failed') return { key: 'docPane.status.notSaved', tone: 'attention' };
     if (doc.saving === 'saving') return { key: 'docPane.status.saving', tone: 'idle' };
@@ -160,6 +162,37 @@ function Editor({ value, rtlUi, label, readOnly, onChange, onBlur }: { value: st
     );
 }
 
+/** How many characters of a name fit `room`, given the width the whole name takes; one spare for the ellipsis's width. */
+export function charsThatFit(length: number, natural: number, room: number): number {
+    if (room <= 0 || natural <= 0 || natural <= room) return length;
+    return Math.max(5, Math.floor((length * room) / natural) - 1);
+}
+
+/** The name, cut in the middle to the width left beside the status and Copy, so the extension stays visible and only one ellipsis shows. */
+function FittedName({ name }: { name: string }) {
+    const [room, setRoom] = useState(0);
+    const [natural, setNatural] = useState(0);
+    const chars = charsThatFit(Array.from(name).length, natural, room);
+    return (
+        <View style={{ flex: 1, minWidth: 0 }} onLayout={(e) => setRoom(e.nativeEvent.layout.width)} testID="document-title-slot">
+            <View
+                {...a11yVisibility({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' })}
+                pointerEvents="none"
+                style={{ position: 'absolute', width: 4000, height: 0, overflow: 'hidden', flexDirection: 'row', alignItems: 'flex-start' }}
+            >
+                <View onLayout={(e) => setNatural(e.nativeEvent.layout.width)} testID="document-title-measure">
+                    <Text role="title" weight="semibold" dir="ltr" align="ltr">
+                        {name}
+                    </Text>
+                </View>
+            </View>
+            <Text role="title" weight="semibold" numberOfLines={1} ellipsize="middle" dir="ltr" align="ltr" testID="document-title">
+                {isolate(middleTruncate(name, chars), 'ltr')}
+            </Text>
+        </View>
+    );
+}
+
 function LeaveSheet({ open, name, onStay, onLeave }: { open: boolean; name: string; onStay: () => void; onLeave: () => void }) {
     const t = useT();
     return (
@@ -181,7 +214,7 @@ function LeaveSheet({ open, name, onStay, onLeave }: { open: boolean; name: stri
     );
 }
 
-export function DocumentScreen({ sessionId, path, onClose, initialView = 'preview', autosaveMs = AUTOSAVE_MS, backRef, leaveRef }: DocumentViewProps & { backRef?: { current: () => void }; leaveRef?: { current: () => void } }) {
+export function DocumentScreen({ sessionId, path, onClose, initialView = 'preview', autosaveMs = AUTOSAVE_MS, editRefused: refusedHere = false, backRef, leaveRef }: DocumentViewProps & { backRef?: { current: () => void }; leaveRef?: { current: () => void } }) {
     const t = useT();
     const rtlUi = useDirection() === 'rtl';
     const turn = useChatStreamStore((s) => s.turns[sessionId]);
@@ -191,10 +224,10 @@ export function DocumentScreen({ sessionId, path, onClose, initialView = 'previe
     const stopped = live?.status === 'stopped';
     const declined = live?.status === 'declined';
     const ended = stopped ? 'stopped' : declined ? 'declined' : null;
+    const editRefused = useDeviceRefused('PUT', sessionArtifactsPath(sessionId, 'content')) || refusedHere;
     // The file on the PC may be newer once a write finished or the draft ended.
-    const doc = useArtifact(sessionId, path, `${writes}:${writing ? 'writing' : 'idle'}`, writing, autosaveMs);
-    const editRefused = useDeviceRefused('PUT', sessionArtifactsPath(sessionId, 'content'));
-    const unavailable = editRefused || doc.refused;
+    const doc = useArtifact(sessionId, path, `${writes}:${writing ? 'writing' : 'idle'}`, writing, autosaveMs, editRefused);
+    const unavailable = doc.refused;
     const [chosenView, setView] = useState<DocView>(initialView);
     const [paused, setPaused] = useState(false);
     const [leaving, setLeaving] = useState(false);
@@ -214,7 +247,7 @@ export function DocumentScreen({ sessionId, path, onClose, initialView = 'previe
     const deleted = loaded.state === 'deleted';
     const readOnlyReason = doc.doc?.read_only_reason ?? null;
     const editable = loaded.state === 'ready' && readOnlyReason === null && !unavailable;
-    const status = statusOf(doc, writing, ended);
+    const status = statusOf(doc, writing, ended, !unavailable);
 
     const copyLabel = t(copyState === 'copied' ? 'docPane.copied' : copyState === 'failed' ? 'docPane.copyFailed' : 'docPane.copy');
     useEffect(() => {
@@ -312,11 +345,7 @@ export function DocumentScreen({ sessionId, path, onClose, initialView = 'previe
                 <Stack paddingX="lg" paddingY="sm" gap="sm">
                     <Row gap="sm" accessibilityRole="header">
                         <UpButton onPress={requestLeave} testID="document-back" />
-                        <Stack flex={1}>
-                            <Text role="title" weight="semibold" numberOfLines={1} ellipsize="middle" dir="ltr" align="ltr">
-                                {isolate(middleTruncate(name, NAME_CHARS), 'ltr')}
-                            </Text>
-                        </Stack>
+                        <FittedName name={name} />
                         {status ? (
                             <View style={{ flexShrink: 1, maxWidth: '45%' }} testID="document-status">
                                 <StatusDot tone={status.tone} label={t(status.key)} showLabel />

@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
+import { stripIsolates } from '@webui/i18n/registry';
+
 import type { DocumentContent, DocumentEvent, StreamEvent } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { createFakeClient, type FakeClientData } from '@/api/fake';
@@ -15,7 +17,7 @@ import { useConnectionStore } from '@/state/connection';
 import { UIProvider } from '@/ui';
 
 import { DocumentScenes } from './DocumentScenes';
-import { DocumentView } from './DocumentView';
+import { charsThatFit, DocumentView } from './DocumentView';
 import { keepUnsavedDocument, takeUnsavedDocument } from './useArtifact';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
@@ -212,13 +214,18 @@ describeNative('editing a document', () => {
         await act(async () => useConnectionStore.setState({ connection: before }));
     });
 
-    it('hides Preview | Edit where the device listener refuses saves, and says where to edit', async () => {
+    it('hides Preview | Edit where the device listener refuses saves, says where to edit, and never tries to save', async () => {
         mockRefusedByListener = true;
         try {
-            const { ui } = open({});
+            // Text kept from an earlier open is shown, but never sent.
+            keepUnsavedDocument(CHAT, PLAN, { text: MINE, base: 'v1' });
+            const { client, ui } = open({});
             await render(ui);
             expect(await screen.findByText(t('mobileApp.docEdit.onPcOnly'), {}, WAIT)).toBeTruthy();
             expect(screen.queryByTestId('document-views')).toBeNull();
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            expect(client.artifactSaves).toEqual([]);
+            expect(screen.queryByTestId('document-status')).toBeNull();
         } finally {
             mockRefusedByListener = false;
         }
@@ -290,5 +297,26 @@ describeNative('editing a document', () => {
         await screen.unmount();
         // Still typed over the older file, so reopening asks again instead of saving over the newer one.
         expect(takeUnsavedDocument(CHAT, PLAN)).toEqual({ text: MINE, base: 'v0' });
+    });
+
+    // At 390 pt the widest chip, capped at 45% of the row, leaves the name about 85 pt; the whole name takes about 264.
+    it.each(['edit', 'edit-merged', 'edit-unavailable'] as const)('cuts the name to the room left beside the status in %s, with one ellipsis', async (state) => {
+        await render(<DocumentScenes state={state} />);
+        const slot = await screen.findByTestId('document-title-slot', {}, WAIT);
+        await fireEvent(slot, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 85, height: 28 } } });
+        await fireEvent(screen.getByTestId('document-title-measure', { includeHiddenElements: true }), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 264, height: 28 } } });
+        const shown = stripIsolates(([] as unknown[]).concat(screen.getByTestId('document-title').props.children).join(''));
+        expect(shown.split('…')).toHaveLength(2);
+        expect(Array.from(shown).length).toBeLessThanOrEqual(charsThatFit(Array.from('trip-plan-lisbon-2027.md').length, 264, 85));
+        expect(shown.endsWith('.md')).toBe(true);
+    });
+});
+
+describe('charsThatFit', () => {
+    it('keeps a name that fits, and cuts one that does not to the share of the room, less one for the ellipsis', () => {
+        expect(charsThatFit(10, 100, 120)).toBe(10);
+        expect(charsThatFit(24, 264, 85)).toBe(6);
+        expect(charsThatFit(24, 264, 0)).toBe(24);
+        expect(charsThatFit(40, 1000, 10)).toBe(5);
     });
 });

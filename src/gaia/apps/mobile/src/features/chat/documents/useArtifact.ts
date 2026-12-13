@@ -68,7 +68,7 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
  * reports a change, and saves the user's text once typing pauses, never over a version the user has
  * not seen and never while GAIA is writing the same file.
  */
-export function useArtifact(sessionId: string, path: string, refresh: string | number, writing: boolean, autosaveMs: number = AUTOSAVE_MS) {
+export function useArtifact(sessionId: string, path: string, refresh: string | number, writing: boolean, autosaveMs: number = AUTOSAVE_MS, refusedAhead = false) {
     const client = useGaiaClient();
     const [loaded, setLoadedState] = useState<LoadedDocument>({ state: 'loading' });
     /** The user's text while it differs from the file's. */
@@ -79,8 +79,10 @@ export function useArtifact(sessionId: string, path: string, refresh: string | n
     const [conflict, setConflictState] = useState<string | null>(null);
     /** The newer version on the PC was just folded into what the user is typing. */
     const [merged, setMerged] = useState(false);
-    /** The PC won't take saves from this phone. */
-    const [refused, setRefused] = useState(false);
+    /** The PC won't take saves from this phone: known ahead from the device gate, or learned from a refused save. */
+    const [refusedBySave, setRefused] = useState(false);
+    const refused = refusedAhead || refusedBySave;
+    const refusedRef = useRef(refused);
 
     // Refs hold what an async callback must read when it runs, not when it was made.
     const loadedRef = useRef(loaded);
@@ -100,6 +102,7 @@ export function useArtifact(sessionId: string, path: string, refresh: string | n
     const writingRef = useRef(writing);
     useLayoutEffect(() => {
         writingRef.current = writing;
+        refusedRef.current = refused;
     });
     /** The newest `save`, for a save that queues the next one when it answers. */
     const saveRef = useRef<(baseVersion?: string) => void>(() => {});
@@ -188,7 +191,7 @@ export function useArtifact(sessionId: string, path: string, refresh: string | n
         const text = draftRef.current;
         const cur = loadedRef.current;
         if (!client || text === null || cur.state !== 'ready') return;
-        if (writingRef.current) return;
+        if (writingRef.current || refusedRef.current) return;
         // Only the user's answer to the conflict saves over a file that moved on.
         if (baseVersion === undefined && conflictRef.current !== null) return;
         if (inFlight.current !== null) {
@@ -286,10 +289,10 @@ export function useArtifact(sessionId: string, path: string, refresh: string | n
     const doc = loaded.state === 'ready' ? loaded.doc : null;
     const version = doc?.version;
     useEffect(() => {
-        if (draft === null || conflict !== null || version === undefined || writing) return;
+        if (draft === null || conflict !== null || version === undefined || writing || refused) return;
         const timer = setTimeout(() => save(), autosaveMs);
         return () => clearTimeout(timer);
-    }, [draft, conflict, version, writing, save, autosaveMs]);
+    }, [draft, conflict, version, writing, refused, save, autosaveMs]);
 
     // The phone may be closed for good once it goes to the background: save what can be saved now.
     useEffect(() => {
