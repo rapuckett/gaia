@@ -33,11 +33,15 @@ export interface ReviewItem {
     /** The finding's source, or the insight's domain. */
     tag: string;
     checked: boolean;
+    /** A finding the PC marked sensitive: its text stays hidden until `revealed`. */
+    sensitive: boolean;
+    revealed: boolean;
     raw: DiscoveryFinding | InferenceInsight;
 }
 
-/** "Found: <item>": the label in the UI language at the line's start; the item is model prose, so a first-strong run. */
-export function findingLine(t: Translate, type: 'finding' | 'insight', content: string): string {
+/** "Found: <item>": the label in the UI language at the line's start; the item is model prose, so a first-strong run. A sensitive finding's text never reaches the log. */
+export function findingLine(t: Translate, type: 'finding' | 'insight', content: string, sensitive = false): string {
+    if (sensitive) return t('mem.log.foundSensitive');
     return t.bare(type === 'finding' ? 'mem.log.found' : 'mem.log.insight', { content: `\u2068${content}\u2069` });
 }
 
@@ -86,10 +90,11 @@ export function useProfileRun(kind: ProfileKind, notify: (notice: MemoryNotice) 
                 else if (event.type === 'finding' || event.type === 'insight') {
                     const item = event.item;
                     found.current += 1;
+                    const sensitive = event.type === 'finding' && event.item.sensitive === true;
                     // Bare: a bracketed English copy would repeat the whole item on every line.
-                    addLog({ text: findingLine(t, event.type, item.content), kind: 'finding' });
+                    addLog({ text: findingLine(t, event.type, item.content, sensitive), kind: 'finding' });
                     const tag = event.type === 'insight' ? event.item.domain : (event.item._source_name ?? event.item.category);
-                    setItems((prev) => [...prev, { content: item.content, confidence: item.confidence, tag, checked: true, raw: item }]);
+                    setItems((prev) => [...prev, { content: item.content, confidence: item.confidence, tag, checked: true, sensitive, revealed: false, raw: item }]);
                 } else if (event.type === 'error' && event.source === 'consent') {
                     refused = true;
                     setConsentOff(true);
@@ -152,6 +157,10 @@ export function useProfileRun(kind: ProfileKind, notify: (notice: MemoryNotice) 
         setItems((prev) => prev.map((item, i) => ({ ...item, checked: index === 'all' ? true : index === 'none' ? false : i === index ? !item.checked : item.checked })));
     }, []);
 
+    const reveal = useCallback((index: number) => {
+        setItems((prev) => prev.map((item, i) => (i === index ? { ...item, revealed: true } : item)));
+    }, []);
+
     const save = useCallback(async () => {
         const kept = items.filter((item) => item.checked);
         if (kept.length === 0) return;
@@ -174,5 +183,5 @@ export function useProfileRun(kind: ProfileKind, notify: (notice: MemoryNotice) 
         }
     }, [commit, items, kind, notify, pcOnly, t]);
 
-    return { phase, logs, items, detail, consentOff, savedCount, start, begin, sheet, stop, setChecked, save };
+    return { phase, logs, items, detail, consentOff, savedCount, start, begin, sheet, stop, setChecked, reveal, save };
 }
