@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Copy, Hourglass } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useT } from '../../i18n/useT';
@@ -403,6 +403,23 @@ export function DevicesSettings() {
 
     const pending = devices.filter((d) => d.status === 'pending');
     const allowed = devices.filter((d) => d.status === 'allowed');
+    // A phone that starts waiting while this pane is open gets the focus, so its Allow can't be missed.
+    const seenPending = useRef<Set<string> | null>(null);
+    const [newcomer, setNewcomer] = useState<string | null>(null);
+    const allowRef = useRef<HTMLButtonElement | null>(null);
+    useEffect(() => {
+        const ids = pending.map((d) => d.id);
+        if (seenPending.current === null) {
+            if (status) seenPending.current = new Set(ids);
+            return;
+        }
+        const fresh = ids.find((id) => !seenPending.current!.has(id));
+        seenPending.current = new Set(ids);
+        if (fresh) setNewcomer(fresh);
+    }, [pending, status]);
+    useEffect(() => {
+        if (newcomer) allowRef.current?.focus();
+    }, [newcomer]);
     const now = useNow(offer !== null || pending.length > 0);
     const listening = status?.listening === true;
     // Left on before this PC had a home network: the switch stays on, and the backend starts it on its own.
@@ -554,6 +571,38 @@ export function DevicesSettings() {
                 )}
             </section>
 
+            {/* A phone that just used the code takes its place, so Allow is where the person is looking. */}
+            {pending.length > 0 && (
+                <section className="settings-card" aria-labelledby="devices-waiting-title">
+                    <h3 className="settings-label" id="devices-waiting-title">{t('settings.devices.waitingTitle')}</h3>
+                    <ul className="devices-list" role="status">
+                        {pending.map((d) => (
+                            <li key={d.id} className="devices-row" data-device-id={d.id}>
+                                <Hourglass size={16} aria-hidden="true" className="devices-row-icon" />
+                                <div className="devices-row-text">
+                                    <span className="devices-name"><bdi>{d.name}</bdi></span>
+                                    <span className="settings-hint">
+                                        {t('settings.devices.pairedAt', { platform: platformName(d.platform), when: ago(d.created_at, now) })}
+                                        {d.expires_at && (
+                                            <> · <span className="perm-card-timer" title={t('prompt.timer')}><MarkedText text={t('countdown.left', { time: markLtr(formatCountdown(secondsLeft(Date.parse(d.expires_at), now))) })} /></span></>
+                                        )}
+                                    </span>
+                                </div>
+                                <div className="devices-row-actions">
+                                    <button type="button" className="btn-primary" disabled={busy} ref={d.id === newcomer ? allowRef : undefined} aria-label={t('settings.devices.allowAria', { name: d.name })} onClick={() => void act(() => allowDevice(d.id))}>
+                                        {t('settings.devices.allow')}
+                                    </button>
+                                    <button type="button" className="btn-secondary" disabled={busy} aria-label={t('settings.devices.denyAria', { name: d.name })} onClick={() => void act(() => removeDevice(d.id))}>
+                                        {t('settings.devices.deny')}
+                                    </button>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="settings-hint">{t('settings.devices.waitingHint')}</p>
+                </section>
+            )}
+
             <section className="settings-card" aria-label={t('settings.devices.pair')}>
                 {!offer && (
                     <div className="settings-field">
@@ -591,37 +640,6 @@ export function DevicesSettings() {
                     </div>
                 )}
             </section>
-
-            {pending.length > 0 && (
-                <section className="settings-card" aria-labelledby="devices-waiting-title">
-                    <h3 className="settings-label" id="devices-waiting-title">{t('settings.devices.waitingTitle')}</h3>
-                    <ul className="devices-list" role="status">
-                        {pending.map((d) => (
-                            <li key={d.id} className="devices-row" data-device-id={d.id}>
-                                <Hourglass size={16} aria-hidden="true" className="devices-row-icon" />
-                                <div className="devices-row-text">
-                                    <span className="devices-name"><bdi>{d.name}</bdi></span>
-                                    <span className="settings-hint">
-                                        {t('settings.devices.pairedAt', { platform: platformName(d.platform), when: ago(d.created_at, now) })}
-                                        {d.expires_at && (
-                                            <> · <span className="perm-card-timer" title={t('prompt.timer')}><MarkedText text={t('countdown.left', { time: markLtr(formatCountdown(secondsLeft(Date.parse(d.expires_at), now))) })} /></span></>
-                                        )}
-                                    </span>
-                                </div>
-                                <div className="devices-row-actions">
-                                    <button type="button" className="btn-primary" disabled={busy} aria-label={t('settings.devices.allowAria', { name: d.name })} onClick={() => void act(() => allowDevice(d.id))}>
-                                        {t('settings.devices.allow')}
-                                    </button>
-                                    <button type="button" className="btn-secondary" disabled={busy} aria-label={t('settings.devices.denyAria', { name: d.name })} onClick={() => void act(() => removeDevice(d.id))}>
-                                        {t('settings.devices.deny')}
-                                    </button>
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
-                    <p className="settings-hint">{t('settings.devices.waitingHint')}</p>
-                </section>
-            )}
 
             <section className="settings-card" aria-labelledby="devices-paired-title">
                 <h3 className="settings-label" id="devices-paired-title">{t('settings.devices.pairedTitle')}</h3>
