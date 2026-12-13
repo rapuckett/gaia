@@ -6196,6 +6196,7 @@ const messages: Messages = {
     'mobileApp.settings.serverBackendHintExperimental': 'Os backends que o seu PC consegue rodar; o GAIA não testou os marcados como Backend não testado. Vale a partir da próxima vez que um modelo de conversa carregar; o modelo de embedding mantém o próprio backend. Modelos de NPU rodam no FastFlowLM: escolha um em Trocar modelo.',
     'mobileApp.settings.serverNoBackends': 'O Vulkan, o back-end de GPU que o GAIA testou, não está disponível neste Lemonade no seu PC, então não há o que escolher.',
     'mobileApp.settings.serverProbeFailed': 'O GAIA não conseguiu usar um Lemonade Server nesse endereço. Verifique o endereço e a chave e se o seu PC alcança o servidor.',
+    'mobileApp.settings.serverNeedsKeyBody': 'Esse Lemonade Server precisa de uma chave de API. Digite a chave dele e tente novamente.',
     'mobileApp.server.confirm.title': 'Usar este servidor para as conversas?',
     'mobileApp.server.confirm.body': 'As conversas e os documentos irão para este servidor em vez de para o servidor de modelos do próprio GAIA. O PC lista a troca entre as alterações deste celular.',
     'mobileApp.server.confirm.cancel': 'Cancelar',

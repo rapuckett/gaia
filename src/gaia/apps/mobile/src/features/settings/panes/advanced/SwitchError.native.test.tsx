@@ -39,6 +39,8 @@ describeNative('SwitchError', () => {
 
         expect(screen.getByTestId('advanced-server-needs-key')).toBeTruthy();
         expect(screen.getByText(t('settings.server.needsKey'))).toBeTruthy();
+        expect(screen.getByText(t('mobileApp.settings.serverNeedsKeyBody'))).toBeTruthy();
+        expect(screen.queryByText(t('mobileApp.settings.serverProbeFailed'))).toBeNull();
         expect(screen.queryByText(t('settings.server.notSwitched'))).toBeNull();
     });
 
