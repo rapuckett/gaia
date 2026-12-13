@@ -53,7 +53,7 @@ const SHOWS: Record<string, RegExp> = {
     'check/other-server-pc-refused': /Use a model server on another PC/,
     'download/admin-key': /refused GAIA's key/,
     'download/cloud-local-failed': /Chat works without this/,
-    'download/extras-left': /Skip the extras/,
+    'download/extras-left': /Finish without the extras/,
     'download/logs': /Having trouble\?/,
     'gpu/guided-linux': /Show me how/,
     'gpu/not-applied': /may not have applied/,
