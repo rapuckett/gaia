@@ -3,12 +3,13 @@
 
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 
 import { useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
-import { Badge, Button, Card, Ltr, Notice, Row, Stack, Text } from '@/ui';
-import { Check, Copy, ExternalLink } from '@/ui/icons';
+import { Badge, Button, Card, Icon, Ltr, ListRow, Notice, Row, Stack, Text } from '@/ui';
+import { Check, ChevronRight, Copy, ExternalLink } from '@/ui/icons';
 import { ABOUT_DOCS_URL } from '@webui/utils/aboutLinks.core';
 
 import { openSettings } from '../openSettings';
@@ -82,6 +83,12 @@ export default function About() {
                     </Stack>
                 </Card>
             </Stack>
+            <ListRow
+                testID="about-licenses"
+                title={t('mobileApp.licenses.title')}
+                trailing={<Icon icon={ChevronRight} size="sm" tone="muted" />}
+                onPress={() => router.push('/settings/licenses')}
+            />
         </SettingsAnchor>
     );
 }

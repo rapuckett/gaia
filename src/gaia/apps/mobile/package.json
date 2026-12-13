@@ -6,6 +6,8 @@
   "scripts": {
     "gen:tokens": "node scripts/gen-tokens.mjs",
     "gen:gaia-eyes": "node scripts/gen-gaia-eyes.mjs",
+    "notices": "node scripts/notices.mjs",
+    "check:notices": "node scripts/notices.mjs --check",
     "check:tokens": "node scripts/gen-tokens.mjs --check",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
