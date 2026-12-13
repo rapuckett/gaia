@@ -81,9 +81,15 @@ interface OfflineState {
     free: number | null;
     /** Seconds left, once the download has run steadily for a minute. */
     eta: number | null;
+    /** The model folder Finder copied into the app's Documents, while it waits to be used; null when there is none. */
+    copied: string | null;
+    /** True once the model folder in place came from a Finder copy rather than a download. */
+    imported: boolean;
     setEnabled(on: boolean): Promise<void>;
     modelFolder(): string;
     modelStatus(): OfflineModelStatus;
+    /** runs.jsonl as a file:// URL, or null before the first run wrote to it. */
+    runLogUrl(): string | null;
     load(): Promise<void>;
     send(text: string): Promise<void>;
     stop(): void;
@@ -93,6 +99,10 @@ interface OfflineState {
     watchDownload(): () => void;
     startDownload(): Promise<void>;
     pauseDownload(): Promise<void>;
+    /** "Use the copied model folder": moves it into place, then checks it as a download is checked. */
+    importCopiedFolder(): Promise<void>;
+    /** Looks for the copied folder again, for once Finder has finished. */
+    lookForCopied(): void;
     /** Cancel, or Delete the model: unloads it first, then deletes the files and their resume data. */
     deleteDownload(): Promise<void>;
     /** Every visit starts a new conversation; the model stays loaded. */
@@ -122,6 +132,8 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
     download: null,
     free: null,
     eta: null,
+    copied: null,
+    imported: false,
 
     setEnabled: async (on) => {
         set({ enabled: on });
@@ -136,6 +148,8 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
     modelFolder: () => engine().defaultModelFolder(),
 
     modelStatus: () => engine().modelStatus(get().modelFolder()),
+
+    runLogUrl: () => engine().runLogUrl(),
 
     load: async () => {
         if (get().phase !== 'closed') return;
@@ -207,7 +221,7 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
         const take = (download: OfflineDownloadState) => set({ download, eta: eta.update(download, Date.now()) });
         try {
             take(native.downloadState());
-            set({ free: native.freeSpace() });
+            set({ free: native.freeSpace(), copied: native.copiedModelFolder() });
         } catch (error) {
             set({ error: reason(error) });
         }
@@ -217,7 +231,7 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
             // Free space moves only when files land or go; read it again on each change of phase.
             if (before !== download.phase) {
                 try {
-                    set({ free: native.freeSpace() });
+                    set({ free: native.freeSpace(), copied: native.copiedModelFolder() });
                 } catch (error) {
                     set({ error: reason(error) });
                 }
@@ -243,11 +257,30 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
         }
     },
 
+    importCopiedFolder: async () => {
+        set({ error: null });
+        try {
+            await engine().importCopiedFolder(MODEL_PLAN);
+            set({ imported: true });
+        } catch (error) {
+            set({ error: messageOf(error) });
+        }
+        get().lookForCopied();
+    },
+
+    lookForCopied: () => {
+        try {
+            set({ copied: engine().copiedModelFolder() });
+        } catch (error) {
+            set({ error: reason(error) });
+        }
+    },
+
     deleteDownload: async () => {
         await get().close();
         try {
             await engine().deleteDownload();
-            set({ free: engine().freeSpace() });
+            set({ free: engine().freeSpace(), imported: false });
         } catch (error) {
             set({ error: messageOf(error) });
         }

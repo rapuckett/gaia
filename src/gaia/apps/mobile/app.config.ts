@@ -181,6 +181,8 @@ export default function appConfig(): ExpoConfig {
                 NSPhotoLibraryAddUsageDescription: PHOTOS_ADD_USE,
                 // The native transport's copy of the relay domain, so it checks relay origins without trusting JavaScript.
                 ...(relayDomain ? { GAIARelayDomain: relayDomain } : {}),
+                // Finder's file sharing, so the offline model can be copied in over USB instead of downloaded.
+                ...(offlineEngine ? { UIFileSharingEnabled: true, LSSupportsOpeningDocumentsInPlace: true } : {}),
             },
             // The engine's ~4.3 GiB peak needs iOS's larger memory limit; the App ID must grant it too.
             ...(offlineEngine ? { entitlements: { 'com.apple.developer.kernel.increased-memory-limit': true } } : {}),

@@ -64,6 +64,12 @@ The offline chat screen downloads it (`OfflineModelDownloader.swift`):
   as Wi-Fi). Whatever was running, or still running in iOS's background session, reopens paused,
   with its resume data kept.
 - **Space:** a download starts or resumes only when the phone keeps 2 GB free after it.
+- **USB copy:** flagged builds turn on Finder file sharing (`UIFileSharingEnabled`). A
+  `Qwen4-35B-A3B-NVFP4` folder dragged onto GAIA in Finder lands in `Documents/`; **Use the copied
+  model folder** renames it into `Documents/OfflineModels/` (merging with a part-done download,
+  keeping whichever copy of a file already checks out), deletes what the plan doesn't list, then
+  runs the same check: sizes and sha256 after the move, with a failing file downloaded again and
+  `tokenizer.json` copied fresh.
 
 ## Measurements
 
@@ -72,7 +78,8 @@ Every turn and greedy check writes one JSON line, with no message text, to
 (`GAIA_OFFLINE_RUN`, subsystem `ai.amd.gaia.offline-engine`): decode tok/s, time to first token,
 prefill time and rate, tokens, the run's peak footprint and lowest `os_proc_available_memory`, and
 thermal state, battery level and state, and Low Power Mode at the start and end, plus the engine
-settings it loaded with.
+settings it loaded with. Settings > Developer > **Share run log** sends the file through the share
+sheet (AirDrop, Save to Files, Mail).
 
 ## Settings
 

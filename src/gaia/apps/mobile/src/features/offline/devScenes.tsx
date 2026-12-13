@@ -9,11 +9,13 @@ import { downloadState, fakeOfflineEngine, READY_FOLDER } from '@/test-support/f
 
 import type { OfflineDownloadState } from '../../../optional-modules/gaia-offline-engine';
 import { OfflineChatScreen } from './OfflineChatScreen';
+import { OfflineEngineCard } from './OfflineEngineCard';
 import { setGalleryOfflineEngine, useGalleryOfflineEngineSet, useOfflineStore } from './offlineStore';
 import { OfflineUnreachableLine } from './OfflineUnreachable';
 
 export interface OfflineScene {
-    view: 'screen' | 'unreachable';
+    /** developer: the Settings > Developer card with the switch on. */
+    view: 'screen' | 'unreachable' | 'developer';
     download: OfflineDownloadState;
     /** Free bytes on the phone; 87.3 GB unless the scene is about space. */
     free?: number;
@@ -22,9 +24,17 @@ export interface OfflineScene {
     /** Loads the model and streams a reply. */
     chat?: boolean;
     ask?: 'cancel';
+    /** A model folder Finder copied into the app's files. */
+    copied?: boolean;
+    /** The model folder in place came from a Finder copy. */
+    imported?: boolean;
+    /** runs.jsonl exists. */
+    runLog?: boolean;
 }
 
 const FREE = 87_300_000_000;
+const COPIED_FOLDER = '/var/mobile/Containers/Data/Application/APP/Documents/Qwen4-35B-A3B-NVFP4';
+const RUN_LOG = 'file:///var/mobile/Containers/Data/Application/APP/Library/Application%20Support/GaiaOfflineEngine/runs.jsonl';
 const PART = 12_400_000_000;
 
 /** `/dev/offline?state=<name>`: the offline screens on the fake engine, which a web export can render. */
@@ -44,6 +54,17 @@ export const OFFLINE_SCENES: Record<string, OfflineScene> = {
         download: downloadState('downloading', { receivedBytes: 30_200_000_000, filesDone: 7, refetching: 'model-00006-of-00011.safetensors' }),
     },
     'cancel-confirm': { view: 'screen', download: downloadState('downloading', { receivedBytes: PART, filesDone: 2 }), ask: 'cancel' },
+    'import-waiting': { view: 'screen', download: downloadState('none') },
+    'import-found': { view: 'screen', download: downloadState('none'), copied: true },
+    'import-checking': { view: 'screen', download: downloadState('checking', { receivedBytes: 46_920_532_176, filesDone: 36, checked: 12 }), imported: true },
+    'import-bad-hash': {
+        view: 'screen',
+        download: downloadState('downloading', { receivedBytes: 41_918_673_444, filesDone: 35, refetching: 'model-00006-of-00011.safetensors' }),
+        imported: true,
+    },
+    'import-done': { view: 'screen', download: downloadState('ready'), imported: true },
+    'share-log': { view: 'developer', download: downloadState('ready'), runLog: true },
+    'share-log-empty': { view: 'developer', download: downloadState('none') },
     'unreachable-no-model': { view: 'unreachable', download: downloadState('none') },
     'unreachable-ready': { view: 'unreachable', download: downloadState('ready') },
 };
@@ -91,22 +112,35 @@ function UnreachableNotice() {
 const INITIAL = useOfflineStore.getState();
 
 export function OfflineSceneView({ scene }: { scene: OfflineScene }) {
-    const [fake] = useState(() => fakeOfflineEngine(READY_FOLDER, { download: scene.download, free: scene.free ?? FREE }));
+    const [fake] = useState(() =>
+        fakeOfflineEngine(READY_FOLDER, {
+            download: scene.download,
+            free: scene.free ?? FREE,
+            copied: scene.copied ? COPIED_FOLDER : null,
+            runLog: scene.runLog ? RUN_LOG : null,
+        }),
+    );
     // The screens mount only once the fake engine is in, so their own effects never reach for the native module.
     const seeded = useGalleryOfflineEngineSet();
     useEffect(() => {
-        useOfflineStore.setState({ ...INITIAL, enabled: true, hydrated: true }, true);
+        useOfflineStore.setState({ ...INITIAL, enabled: true, hydrated: true, imported: !!scene.imported }, true);
         setGalleryOfflineEngine(fake.native);
         return () => {
             setGalleryOfflineEngine(null);
             useOfflineStore.setState(INITIAL, true);
         };
-    }, [fake]);
+    }, [fake, scene]);
     return (
         <UIProvider>
             <SheetScope>
                 {!seeded ? null : scene.view === 'unreachable' ? (
                     <UnreachableNotice />
+                ) : scene.view === 'developer' ? (
+                    <Screen scroll banner={null}>
+                        <Stack padding="lg">
+                            <OfflineEngineCard />
+                        </Stack>
+                    </Screen>
                 ) : (
                     <>
                         <OfflineChatScreen onBack={() => undefined} initialAsk={scene.ask} />

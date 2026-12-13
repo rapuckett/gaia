@@ -69,17 +69,20 @@ export function spaceNeeded(state: OfflineDownloadState | null): number {
 
 export interface StatusLine {
     text: string;
-    tone: 'secondary' | 'danger' | 'success';
+    tone: 'secondary' | 'warning' | 'danger' | 'success';
 }
 
 /** The card's one status line for a running, paused, stopped or finished download; null before it starts. */
-export function statusLine(state: OfflineDownloadState, eta: number | null, t: Translate): StatusLine | null {
+export function statusLine(state: OfflineDownloadState, eta: number | null, t: Translate, imported = false): StatusLine | null {
     const done = size(state.receivedBytes);
     const total = size(state.totalBytes);
     switch (state.phase) {
         case 'none':
             return null;
         case 'downloading': {
+            if (state.refetching && imported) {
+                return { text: t('mobileApp.offline.copied.mismatch', { file: isolate(state.refetching, 'ltr') }), tone: 'warning' };
+            }
             if (state.refetching) return { text: t('mobileApp.offline.download.refetch', { file: isolate(state.refetching, 'ltr') }), tone: 'secondary' };
             const progress = t('mobileApp.offline.download.progress', { done, total });
             return { text: eta === null ? progress : `${progress} · ${t('mobileApp.offline.download.eta', { eta: etaText(eta, t) })}`, tone: 'secondary' };
@@ -90,7 +93,7 @@ export function statusLine(state: OfflineDownloadState, eta: number | null, t: T
             return { text: t('mobileApp.offline.download.paused', { done, total }), tone: 'secondary' };
         case 'checking':
             return {
-                text: t('mobileApp.offline.download.checking', { n: isolate(String(Math.max(1, state.checked)), 'ltr'), count: isolate(String(state.fileCount), 'ltr') }),
+                text: t(imported ? 'mobileApp.offline.copied.checking' : 'mobileApp.offline.download.checking', { n: isolate(String(Math.max(1, state.checked)), 'ltr'), count: isolate(String(state.fileCount), 'ltr') }),
                 tone: 'secondary',
             };
         case 'stopped':

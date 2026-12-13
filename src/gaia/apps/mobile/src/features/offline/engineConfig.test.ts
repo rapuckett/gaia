@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { loadOptions, MEASURED_SETTINGS, OFFLINE_MODEL } from './engineConfig';
+import { loadOptions, MEASURED_SETTINGS, OFFLINE_FOLDER, OFFLINE_MODEL } from './engineConfig';
 import { MODEL_PLAN } from './modelFiles';
 
 describe('offline engine config', () => {
@@ -33,5 +33,9 @@ describe('offline engine config', () => {
     it('puts tokenizer.json at the top of the folder, where the engine loads it, since the repo keeps it only in tokenizer-compat/', () => {
         expect(MODEL_PLAN.files.some((f) => f.path === 'tokenizer.json')).toBe(false);
         expect(MODEL_PLAN.copies).toEqual([{ from: 'tokenizer-compat/tokenizer.json', to: 'tokenizer.json' }]);
+    });
+
+    it('names the model folder as the repo does, which a Finder copy from the Mac keeps', () => {
+        expect(MODEL_PLAN.repo.split('/')[1]).toBe(OFFLINE_FOLDER);
     });
 });

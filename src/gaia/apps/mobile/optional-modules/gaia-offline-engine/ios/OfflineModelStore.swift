@@ -24,6 +24,16 @@ enum OfflineModelStore {
     try root().appendingPathComponent(modelName, isDirectory: true)
   }
 
+  /// Documents/<name>, where Finder's file sharing puts the model folder dragged onto the app; nil when there is none.
+  static func copiedFolder() throws -> URL? {
+    guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+      throw engineError("NoDocuments", "The app has no Documents folder to look for a copied model in.")
+    }
+    let url = documents.appendingPathComponent(modelName, isDirectory: true)
+    var isDir: ObjCBool = false
+    return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue ? url : nil
+  }
+
   /// Free bytes on the volume that holds the model folder, as iOS counts room it would make for important data.
   static func freeSpace() throws -> Int64 {
     let values = try root().resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
