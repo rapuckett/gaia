@@ -21,6 +21,8 @@ export interface ContextReading {
     unavailable: string | null;
     /** The PC's code for that reason, when it sent one. */
     unavailableCode?: string;
+    /** The agent's own words for a failed measurement, when the PC sent them. */
+    unavailableDetail?: string;
 }
 
 /**
@@ -46,7 +48,9 @@ export function useContextUsage(sessionId: string, events: readonly StreamEvent[
     if (running) for (let i = events.length - 1; i >= 0 && !streamed; i--) if (events[i]!.type === 'context_usage') streamed = events[i];
     if (streamed) return { usage: streamed as unknown as ContextUsage, unavailable: null };
     if (!data) return { usage: null, unavailable: null };
-    return data.available ? { usage: data, unavailable: null } : { usage: null, unavailable: data.reason };
+    return data.available
+        ? { usage: data, unavailable: null }
+        : { usage: null, unavailable: data.reason, unavailableCode: data.reason_code, unavailableDetail: data.reason_detail };
 }
 
 /** The context reading for the session panel: read only while `enabled`, and again once a turn ends. */
@@ -68,7 +72,7 @@ export function useContextSection(sessionId: string, { enabled, live }: { enable
     if (!data) return { usage: null, unavailable: null, error };
     return data.available
         ? { usage: data, unavailable: null, error }
-        : { usage: null, unavailable: data.reason, unavailableCode: data.reason_code, error };
+        : { usage: null, unavailable: data.reason, unavailableCode: data.reason_code, unavailableDetail: data.reason_detail, error };
 }
 
 /** Where each answer's time and tokens went; read only while `enabled`, and again once a turn ends. */
