@@ -12,6 +12,7 @@ import { Button, IconButton, Notice, Row, Screen, Stack, Text, TextField } from 
 import { Check, Copy } from '@/ui/icons';
 
 import type { OfflineRunRecord } from '../../../optional-modules/gaia-offline-engine';
+import { crashNoteKey } from './crashNote';
 import { SettingsHeader } from '../settings/SettingsHeader';
 import { OfflineModelCard } from './OfflineModelCard';
 import { useOfflineStore, type OfflineMessage } from './offlineStore';
@@ -128,7 +129,7 @@ export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; 
                 ) : null}
                 {crash ? (
                     <Text role="caption" tone="secondary" testID="offline-crash-note">
-                        {t('mobileApp.offline.lastCrash', { step: isolate(crash.step, 'ltr') })}
+                        {t(crashNoteKey(crash.step))}
                     </Text>
                 ) : null}
                 {phase === 'closed' || phase === 'loading' ? (
