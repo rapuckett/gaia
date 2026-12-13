@@ -418,7 +418,7 @@ def test_a_python_run_is_cut_to_the_time_the_turn_has_left(agent_tools):
     """A 120 s default must not outlast a turn with 3 s before its stop point."""
     agent, tools = agent_tools
     agent.time_limit_s = 100
-    agent._turn_started_at = time.monotonic() - 82  # 90 - 82 = 8 s to the stop
+    agent._turn_started_at = time.monotonic() - 88  # 12 s left, 5 held back
     started = time.monotonic()
     try:
         result = tools["run_python"]["function"](code="import time; time.sleep(60)")

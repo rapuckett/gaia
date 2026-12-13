@@ -404,10 +404,10 @@ def test_one_jobs_timeout_never_reaches_another_jobs_children(tmp_path):
     b_script.write_text(textwrap.dedent(f"""
         import subprocess, sys, time
         child = subprocess.Popen(
-            [sys.executable, "-c", "import time; time.sleep(12)"]
+            [sys.executable, "-c", "import time; time.sleep(8)"]
         )
         open({str(b_pid_file)!r}, "w").write(str(child.pid))
-        time.sleep(10)
+        time.sleep(6)
         print("b finished")
         child.wait()
         """))
