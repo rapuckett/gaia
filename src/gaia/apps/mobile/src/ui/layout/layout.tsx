@@ -6,7 +6,7 @@ import { Children, cloneElement, isValidElement, type ReactElement, type ReactNo
 import { dirProp } from '@/platform/dirProp';
 import { Ltr } from '../text/Ltr';
 import { Text } from '../text/Text';
-import { useLargeText } from '../theme/a11y';
+import { spoken, useLargeText } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import type { Space } from '../tokens/space';
 
@@ -79,7 +79,7 @@ export function Stack({ children, padding, paddingX, paddingY, testID, accessibi
             testID={testID}
             accessibilityRole={accessibilityRole}
             accessible={accessible ? true : undefined}
-            accessibilityLabel={accessibilityLabel}
+            accessibilityLabel={spoken(accessibilityLabel)}
         >
             {children}
         </View>

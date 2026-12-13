@@ -79,12 +79,24 @@ export function activeChatId(pathname: string): string | null {
  * a chat waiting for the GPU) from GET /api/chat/active.
  */
 export function liveRunsFromTurns(turns: Readonly<Record<string, ChatTurn>>, active?: ActiveRuns): LiveRuns {
+    return liveRunsFromKey(liveTurnsKey(turns), active);
+}
+
+/** A primitive digest of the non-idle turns (id and whether each awaits the person), so a store selector re-renders only when it changes. */
+export function liveTurnsKey(turns: Readonly<Record<string, ChatTurn>>): string {
+    const live: [string, boolean][] = [];
+    for (const [id, turn] of Object.entries(turns)) {
+        if (turn.status !== 'idle') live.push([id, !!(turn.pendingPermission || turn.pendingQuestion)]);
+    }
+    return JSON.stringify(live);
+}
+
+export function liveRunsFromKey(key: string, active?: ActiveRuns): LiveRuns {
     const running: string[] = [];
     const awaiting: Record<string, unknown> = { ...active?.awaiting_user };
-    for (const [id, turn] of Object.entries(turns)) {
-        if (turn.status === 'idle') continue;
+    for (const [id, waits] of JSON.parse(key) as [string, boolean][]) {
         running.push(id);
-        if (turn.pendingPermission || turn.pendingQuestion) awaiting[id] = true;
+        if (waits) awaiting[id] = true;
     }
     for (const id of active?.session_ids ?? []) if (!running.includes(id)) running.push(id);
     return { running, queued: active?.queued ?? [], awaiting, prompting: [] };

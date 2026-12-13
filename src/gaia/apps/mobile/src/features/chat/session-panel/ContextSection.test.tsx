@@ -38,9 +38,35 @@ describe('the under-the-hood numbers', () => {
         expect(await screen.findByText('Turns measured')).toBeTruthy();
         expect(screen.queryByText('Took')).toBeNull();
 
-        const total = screen.getByLabelText('96400 ms');
+        const total = screen.getByLabelText('Total time: 96 s');
         await fireEvent.press(total);
         expect(screen.getByText(/96400 ms/)).toBeTruthy();
+    });
+
+    it('names each tappable value by its row, in seconds, with no raw tool id or newline', async () => {
+        useSessionPanelStore.getState().setSection('context', true);
+        useSessionPanelStore.getState().setContextScope('turn');
+        const client = createFakeClient({ chatPerformance: SessionPanelGalleryData.performance });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={client}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <ContextSection sessionId="s1" live={false} />
+                        </ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        await screen.findByText('Took');
+        const buttons = screen.getAllByRole('button');
+        const labels = buttons.map((b) => String(b.props.accessibilityLabel ?? ''));
+        expect(labels.filter((l) => /\bms\b/.test(l))).toEqual([]);
+        expect(labels.filter((l) => l.includes('\n'))).toEqual([]);
+        expect(labels.filter((l) => l.includes('search_web'))).toEqual([]);
+        expect(labels.some((l) => /^Took: \d/.test(l))).toBe(true);
+        expect(buttons.some((b) => String(b.props.accessibilityLabel ?? '').startsWith('Measured by'))).toBe(false);
     });
 });
 

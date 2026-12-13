@@ -17,7 +17,7 @@ import { ThemeProvider } from '@/ui';
 import { DocsBar } from './header/DocsBar';
 import { PermissionPrompt } from './permission/PermissionPrompt';
 
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), usePathname: () => '/' }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ push: jest.fn() }), usePathname: () => '/' }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 

@@ -20,7 +20,7 @@ import type { SetupStepContext } from '../SetupScreen';
 import { SETUP_STEPS } from '.';
 import { SeedModelsFolder } from './ModelsFolderForm';
 
-jest.mock('expo-router', () => ({ router: { replace: jest.fn() } }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { replace: jest.fn() } }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn().mockResolvedValue(true) }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 

@@ -18,6 +18,7 @@ import {
 import { useActiveModel, useChatPerformance, useLocalModels, useResourceUsage } from '@/data';
 import { useChatEvents, useChatStatus } from '@/state/chatStreamSelectors';
 import { useT } from '@/i18n/useT';
+import { useScreenFocused } from '@/platform/useScreenFocused';
 import { Card, IconButton, Notice, Pressable, Row, ScrollFade, SmallButton, Stack, Text, useTheme } from '@/ui';
 import { SlidersHorizontal, X } from '@/ui/icons';
 import { inUseName } from '@/features/settings/panes/model/modelText';
@@ -32,7 +33,8 @@ import { useLiveSpeed } from './useLiveSpeed';
 export function ResourceStrip({ sessionId = '', onClose, initial, holdHint = false }: { sessionId?: string; onClose: () => void; initial?: { chooser?: boolean; tip?: TileKind }; holdHint?: boolean }) {
     const t = useT();
     const { colors } = useTheme();
-    const { data: usage, error } = useResourceUsage(true);
+    const focused = useScreenFocused();
+    const { data: usage, error } = useResourceUsage(true, { focused });
     const choices = useResourceChoices();
     const [chooserOpen, setChooserOpen] = useState(initial?.chooser ?? false);
     const [tipKind, setTipKind] = useState<TileKind | null>(initial?.tip ?? null);
@@ -133,7 +135,7 @@ export function ResourceStrip({ sessionId = '', onClose, initial, holdHint = fal
                             ) : null}
                         </View>
                         <IconButton icon={SlidersHorizontal} size="sm" label={t('resources.choose')} onPress={() => setChooserOpen(true)} testID="resources-choose" />
-                        <IconButton icon={X} size="sm" label={t('resources.hide')} onPress={onClose} testID="resources-close" />
+                        <IconButton icon={X} size="sm" label={t('mobileApp.resources.closeStrip')} onPress={onClose} testID="resources-close" />
                     </Row>
                 </Card>
             </Stack>
