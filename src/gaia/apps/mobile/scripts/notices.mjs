@@ -22,15 +22,6 @@ function readJson(file) {
     return JSON.parse(readFileSync(file, 'utf8'));
 }
 
-/** Node's lookup: the nearest node_modules/<name> from `from` up to the app. */
-function resolvePackage(name, from) {
-    for (let dir = from; ; dir = dirname(dir)) {
-        const candidate = join(dir, 'node_modules', name);
-        if (existsSync(join(candidate, 'package.json'))) return realpathSync(candidate);
-        if (dir === root || dir === dirname(dir)) return null;
-    }
-}
-
 function licenseId(pkg) {
     const { license, licenses } = pkg;
     if (typeof license === 'string') return license;
