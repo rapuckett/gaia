@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { BackHandler, Platform, StyleSheet } from 'react-native';
@@ -46,7 +47,8 @@ async function pressBack(): Promise<boolean> {
 }
 
 describeNative('PairingFlow', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
+        await AsyncStorage.clear();
         backHandlers = [];
         jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => {
             backHandlers.push(handler as () => boolean);
@@ -82,6 +84,29 @@ describeNative('PairingFlow', () => {
         expect(screen.queryByText(t('mobileApp.pairing.manual.back'))).toBeNull();
         await fireEvent.press(screen.getByLabelText(label));
         expect(onExit).toHaveBeenCalledTimes(1);
+    });
+
+    it('has a way back from How to pair when it opened from the welcome: the up control and Android back', async () => {
+        setPairingService(createFakePairingService());
+        await render(<PairingFlow />, { wrapper: wrap });
+        await fireEvent.press(await screen.findByTestId('pairing-start'));
+        await screen.findByText(t('mobileApp.pairing.how.title'));
+        await fireEvent.press(screen.getByTestId('pairing-up'));
+        expect(await screen.findByTestId('pairing-start')).toBeTruthy();
+
+        await fireEvent.press(screen.getByTestId('pairing-start'));
+        await screen.findByText(t('mobileApp.pairing.how.title'));
+        expect(await pressBack()).toBe(true);
+        expect(await screen.findByTestId('pairing-start')).toBeTruthy();
+    });
+
+    it('has a way back from the paste step', async () => {
+        setPairingService(createFakePairingService());
+        // Paste step: its Back button returns to How to pair.
+        const manual = await render(<PairingFlow initialStep="manual" />, { wrapper: wrap });
+        await fireEvent.press(await screen.findByText(t('mobileApp.pairing.manual.back')));
+        expect(await screen.findByText(t('mobileApp.pairing.how.title'))).toBeTruthy();
+        manual.unmount();
     });
 
     it('stretches the how-to-pair page to the gutter in English, not to its text', async () => {
@@ -123,7 +148,9 @@ describeNative('PairingFlow', () => {
         setPairingService(service);
         await render(<PairingFlow initialStep="how" />, { wrapper: wrap });
         await screen.findByText(t('mobileApp.pairing.waiting.title'));
+        expect(screen.getByText(t('mobileApp.pairing.waiting.cancel'))).toBeTruthy();
         expect(await screen.findByText(t('mobileApp.pairing.refused.title'), {}, { timeout: 6000 })).toBeTruthy();
+        expect(screen.getByText(t('mobileApp.pairing.refused.retry'))).toBeTruthy();
         expect(calls).toBe(2);
     });
 

@@ -257,6 +257,9 @@ export function PairingFlow({ initialStep = 'welcome', initialText, onPaired, on
         setView('how');
     };
 
+    // How to pair opened from the welcome goes back to it; opened from another screen it goes back there.
+    const leaveHow = initialStep === 'welcome' ? () => setView('welcome') : onExit;
+
     // Android's back walks the flow one step back, as its own back controls do; on the first step it leaves, or goes to `onExit`.
     useBackStep(() => {
         if (!backActive) return false;
@@ -280,12 +283,8 @@ export function PairingFlow({ initialStep = 'welcome', initialText, onPaired, on
             setView('how');
             return true;
         }
-        if (view === 'how' && initialStep === 'welcome') {
-            setView('welcome');
-            return true;
-        }
-        if (view === 'how' && onExit) {
-            onExit();
+        if (view === 'how' && leaveHow) {
+            leaveHow();
             return true;
         }
         return false;
@@ -380,7 +379,7 @@ export function PairingFlow({ initialStep = 'welcome', initialText, onPaired, on
         return (
             <Page
                 title={t('mobileApp.pairing.how.title')}
-                up={onExit ? <UpButton onPress={onExit} testID="pairing-up" /> : undefined}
+                up={leaveHow ? <UpButton onPress={leaveHow} testID="pairing-up" /> : undefined}
                 notice={
                     forgottenPc ? (
                         <Notice

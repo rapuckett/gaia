@@ -5,18 +5,20 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { AccessibilityInfo, Platform, Text } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 import { useDocuments, useSessions, useStartScreen, useSystemStatus } from '@/data/queries';
+import { ConnectionBanner } from '@/features/banners/ConnectionBanner';
+import { ChatDrawerContent } from '@/features/chats/ChatDrawerContent';
 import { Composer } from '@/features/composer/Composer';
+import { NewChatScreen } from '@/features/new-chat';
 import { translator } from '@/i18n/useT';
 import { readBrowsingWithoutPc, useConnectionStore } from '@/state/connection';
-import { Screen, ScreenBannerProvider, UIProvider } from '@/ui';
+import { ScreenBannerProvider, UIProvider } from '@/ui';
 
 import { createFakePairingService } from './fakePairingService';
-import { NoPcNotice } from './NeedsPc';
 import { NeedsPcRoute } from './NeedsPcRoute';
 import { PairingGate } from './PairingGate';
 import { setPairingService } from './registry';
@@ -102,14 +104,6 @@ describeNative('looking around before pairing', () => {
         expect(await screen.findByTestId('pairing-later')).toBeTruthy();
     });
 
-    it("the app's notice says the phone isn't paired, and its button opens pairing", async () => {
-        await render(<NoPcNotice />, { wrapper: wrap });
-        expect(screen.getByText(t('mobileApp.noPc.title'))).toBeTruthy();
-        await fireEvent.press(screen.getByText(t('mobileApp.noPc.pair')));
-        await act(async () => undefined);
-        expect(mockPush).toHaveBeenCalledWith('/pair');
-    });
-
     it('a screen whose content is on the PC shows the pair prompt instead, with no client to query', async () => {
         await render(
             <NeedsPcRoute>
@@ -175,30 +169,6 @@ describeNative('looking around before pairing', () => {
         }
     });
 
-    it('a screen that needs the PC hides the app notice, one that partly works keeps it', async () => {
-        await render(
-            <ScreenBannerProvider banner={<NoPcNotice />}>
-                <NeedsPcRoute>
-                    <Text>chats</Text>
-                </NeedsPcRoute>
-            </ScreenBannerProvider>,
-            { wrapper: wrap },
-        );
-        expect(screen.getByText(t('mobileApp.noPc.needs'))).toBeTruthy();
-        expect(screen.queryByTestId('banner-no-pc')).toBeNull();
-        await screen.unmount();
-
-        await render(
-            <ScreenBannerProvider banner={<NoPcNotice />}>
-                <Screen>
-                    <Text>start</Text>
-                </Screen>
-            </ScreenBannerProvider>,
-            { wrapper: wrap },
-        );
-        expect(screen.getByTestId('banner-no-pc')).toBeTruthy();
-    });
-
     it('asks the PC nothing while none is connected', async () => {
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         const { result } = await renderHook(() => [useSessions(), useSystemStatus(), useStartScreen(), useDocuments()], {
@@ -210,6 +180,71 @@ describeNative('looking around before pairing', () => {
         });
         await act(async () => undefined);
         for (const query of result.current) expect(query.fetchStatus).toBe('idle');
+        queryClient.clear();
+    });
+
+    it('shows no pair reminder on the start screen while looking around', async () => {
+        await act(async () => useConnectionStore.getState().browseWithoutPc());
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={null}>
+                    <ScreenBannerProvider banner={<ConnectionBanner />}>
+                        <NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} />
+                    </ScreenBannerProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+            { wrapper: wrap },
+        );
+        await act(async () => undefined);
+        expect(screen.queryByTestId('banner-no-pc')).toBeNull();
+        expect(screen.queryByText(t('mobileApp.noPc.title'))).toBeNull();
+        expect(screen.queryByText(t('mobileApp.noPc.body'))).toBeNull();
+        queryClient.clear();
+    });
+
+    it("the drawer keeps a Pair with your PC button while looking around, and it opens pairing", async () => {
+        await act(async () => useConnectionStore.getState().browseWithoutPc());
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={null}>
+                    <ChatDrawerContent onSelect={() => undefined} onClose={() => undefined} onNewChat={() => undefined} routeNames={[]} />
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+            { wrapper: wrap },
+        );
+        expect(screen.getByText(t('mobileApp.noPc.chats'))).toBeTruthy();
+        await fireEvent.press(screen.getByRole('button', { name: t('mobileApp.noPc.pair') }));
+        await act(async () => undefined);
+        expect(mockPush).toHaveBeenCalledWith('/pair');
+        const style = StyleSheet.flatten(screen.getByRole('button', { name: t('mobileApp.noPc.pair') }).props.style);
+        expect(style.minHeight).toBeGreaterThanOrEqual(44);
+        queryClient.clear();
+    });
+
+    it('typing and sending on the start screen with no PC asks to pair, and leaves nothing pending', async () => {
+        await act(async () => useConnectionStore.getState().browseWithoutPc());
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={null}>
+                    <NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} />
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+            { wrapper: wrap },
+        );
+        await fireEvent.changeText(screen.getByTestId('composer-input'), 'hello');
+        await fireEvent.press(screen.getByTestId('composer-send'));
+        await act(async () => undefined);
+        expect(screen.getByTestId('composer-needs-pc')).toBeTruthy();
+        expect(screen.getByText(t('mobileApp.noPc.send'))).toBeTruthy();
+        expect(screen.getByTestId('composer-input').props.value).toBe('hello');
+        expect(screen.queryByTestId('composer-stop')).toBeNull();
+        expect(screen.queryByRole('progressbar')).toBeNull();
+        await fireEvent.press(screen.getByText(t('mobileApp.noPc.pair')));
+        await act(async () => undefined);
+        expect(mockPush).toHaveBeenCalledWith('/pair');
         queryClient.clear();
     });
 });
