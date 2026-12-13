@@ -78,7 +78,7 @@ export function Switch({ value, onValueChange, label, description, disabled, des
                         width: TRACK_W,
                         height: TRACK_H,
                         borderRadius: radius.full,
-                        backgroundColor: value ? colors.accentSolid : colors.border,
+                        backgroundColor: value ? colors.accentSolid : colors.borderControl,
                         opacity: dimSwitchOnly && disabled ? 0.45 : 1,
                     }}
                 >

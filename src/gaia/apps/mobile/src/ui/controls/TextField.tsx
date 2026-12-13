@@ -144,7 +144,7 @@ export function TextField({
     }
     const typedLines = multiline ? Math.min(maxLines, (value ?? '').split('\n').length) : 1;
     const wantHeight = multiline ? Math.min(maxHeight, Math.max(lineHeight * typedLines, value ? contentHeight : 0) + paddingV * 2) : 0;
-    const borderColor = error ? colors.danger : focused ? colors.accent : colors.border;
+    const borderColor = error ? colors.danger : focused ? colors.accent : colors.borderControl;
     return (
         <View style={{ gap: 6 }}>
             {label ? (
