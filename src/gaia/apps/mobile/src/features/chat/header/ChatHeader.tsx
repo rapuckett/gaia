@@ -22,6 +22,8 @@ import { PinnedArea } from './PinnedArea';
 
 /** Below this window width Download and the private toggle move into a More menu, so the title keeps room. */
 const NARROW_WIDTH = 400;
+/** Below this the session-panel button moves into More too. */
+const NARROWER_WIDTH = 360;
 
 export interface ChatHeaderProps {
     sessionId: string;
@@ -50,7 +52,9 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
     const [error, setError] = useState<{ text: string; detail?: string } | null>(null);
     const [exporting, setExporting] = useState(false);
     const [moreOpen, setMoreOpen] = useState(false);
-    const narrow = useWindowDimensions().width < NARROW_WIDTH;
+    const { width } = useWindowDimensions();
+    const narrow = width < NARROW_WIDTH;
+    const panelInMore = width < NARROWER_WIDTH && !!onOpenSessionPanel;
 
     const title = session.data?.title;
     const isPrivate = !!session.data?.private;
@@ -129,7 +133,7 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
                 testID="resources-toggle"
             />
             {narrow ? (
-                <IconButton icon={Ellipsis} size="sm" label={t('mobileApp.chat.more')} onPress={() => setMoreOpen(true)} testID="header-more" />
+                <IconButton icon={Ellipsis} size="sm" label={t('mobileApp.chat.more')} onPress={() => setMoreOpen(true)} busy={exporting || togglePrivate.isPending} testID="header-more" />
             ) : (
                 <>
                     <IconButton
@@ -143,7 +147,7 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
                     <IconButton icon={Download} size="sm" label={exportLabel} onPress={runExport} busy={exporting} testID="export-chat" />
                 </>
             )}
-            {onOpenSessionPanel ? (
+            {onOpenSessionPanel && !panelInMore ? (
                 <IconButton
                     icon={PanelRight}
                     size="sm"
@@ -163,6 +167,7 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
                     open={moreOpen}
                     onClose={() => setMoreOpen(false)}
                     actions={[
+                        ...(panelInMore ? [{ label: t('sp.show'), icon: PanelRight, onPress: onOpenSessionPanel, testID: 'session-panel-toggle' }] : []),
                         { label: privateLabel, icon: isPrivate ? EyeOff : Eye, disabled: togglePrivate.isPending, onPress: flipPrivate, testID: 'private-toggle' },
                         { label: exportLabel, icon: Download, disabled: exporting, onPress: runExport, testID: 'export-chat' },
                     ]}

@@ -185,7 +185,7 @@ describe('ChatHeader on a narrow window', () => {
         saved = Dimensions.get('window');
     });
     afterEach(() => Dimensions.set({ window: saved }));
-    const mountAt = async (width: number) => {
+    const mountAt = async (width: number, onPanel: () => void = () => undefined) => {
         Dimensions.set({ window: { ...saved, width, height: 667 } });
         const client = createFakeClient({ sessions: [SESSION] });
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -196,7 +196,7 @@ describe('ChatHeader on a narrow window', () => {
                         <ThemeProvider>
                             <UIProvider>
                                 <SheetScope>
-                                    <ChatHeader sessionId="chat-1" onOpenSessionPanel={() => undefined} />
+                                    <ChatHeader sessionId="chat-1" onOpenSessionPanel={onPanel} />
                                 </SheetScope>
                             </UIProvider>
                         </ThemeProvider>
@@ -219,6 +219,25 @@ describe('ChatHeader on a narrow window', () => {
         await fireEvent.press(await screen.findByTestId('export-chat'));
         expect(exportChat).toHaveBeenCalledWith(expect.anything(), 'chat-1', 'A chat');
         expect(screen.getByRole('button', { name: translator('en')('composer.privateOn') })).toBeTruthy();
+    });
+
+    it('shows More as busy while an export is pending, after the menu has closed', async () => {
+        (exportChat as jest.Mock).mockReturnValueOnce(new Promise(() => undefined));
+        await mountAt(375);
+        await fireEvent.press(screen.getByTestId('header-more'));
+        await fireEvent.press(await screen.findByTestId('export-chat'));
+        await waitFor(() => expect(screen.getByTestId('header-more').props.accessibilityState.busy).toBe(true));
+    });
+
+    it('at 320 pt keeps only activity and More, with the panel first in the menu', async () => {
+        const onPanel = jest.fn();
+        await mountAt(320, onPanel);
+        expect(screen.getByTestId('resources-toggle')).toBeTruthy();
+        expect(screen.getByTestId('header-more')).toBeTruthy();
+        expect(screen.queryByTestId('session-panel-toggle')).toBeNull();
+        await fireEvent.press(screen.getByTestId('header-more'));
+        await fireEvent.press(await screen.findByTestId('session-panel-toggle'));
+        expect(onPanel).toHaveBeenCalledTimes(1);
     });
 
     it('at 430 pt shows the four icons and no More', async () => {
