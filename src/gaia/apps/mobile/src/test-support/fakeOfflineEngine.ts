@@ -1,7 +1,14 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { OfflineDownloadState, OfflineEngineNative, OfflineModelStatus, OfflineRunRecord, OfflineTelemetry } from '../../optional-modules/gaia-offline-engine';
+import type {
+    OfflineDownloadState,
+    OfflineEngineNative,
+    OfflineModelStatus,
+    OfflineRunRecord,
+    OfflineSmokeRequest,
+    OfflineTelemetry,
+} from '../../optional-modules/gaia-offline-engine';
 import { MODEL_PLAN } from '../features/offline/modelFiles';
 
 type Fn = (...args: never[]) => unknown;
@@ -90,6 +97,8 @@ export interface FakeOfflineEngineOptions {
     runLog?: string | null;
     /** The folder Finder copied into Documents; null (the default) when there is none. */
     copied?: string | null;
+    /** The launch's smoke request; null (the default) on an ordinary launch. */
+    smoke?: OfflineSmokeRequest | null;
 }
 
 /**
@@ -135,6 +144,8 @@ export function fakeOfflineEngine(folder: OfflineModelStatus = READY_FOLDER, opt
             copied = null;
             setDownload(downloadState('checking', { receivedBytes: MODEL_BYTES, filesDone: MODEL_PLAN.files.length }));
         }),
+        smokeRequest: spy((): OfflineSmokeRequest | null => options.smoke ?? null),
+        smokeLog: spy((_step: string, _detail: string) => undefined),
         addListener: spy((event: string, listener: PieceListener | DownloadListener) => {
             const set = (event === 'onDownload' ? downloadListeners : listeners) as Set<typeof listener>;
             set.add(listener);

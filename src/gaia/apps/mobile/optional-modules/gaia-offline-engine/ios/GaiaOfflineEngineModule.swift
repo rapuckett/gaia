@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import ExpoModulesCore
+import os
 
 struct OfflineLoadOptions: Record {
   @Field var modelDir: String = ""
@@ -28,6 +29,7 @@ struct OfflineGreedyOptions: Record {
 /// Chat with no PC through libtfqwen4.a (Qwen4-35B-A3B on the phone's GPU). Plain chat only: no GAIA tools.
 public class GaiaOfflineEngineModule: Module {
   private lazy var engine = OfflineEngine(emit: { [weak self] name, body in self?.sendEvent(name, body) })
+  private let smokeLogger = Logger(subsystem: "ai.amd.gaia.offline-engine", category: "smoke")
 
   public func definition() -> ModuleDefinition {
     Name("GaiaOfflineEngine")
@@ -84,6 +86,25 @@ public class GaiaOfflineEngineModule: Module {
 
     AsyncFunction("deleteDownload") { (promise: Promise) in
       OfflineModelDownloader.shared.discard(promise)
+    }
+
+    // The smoke run reads launch arguments only (-GaiaOfflineSmoke <prompt>, -GaiaOfflineSmokeSettings K=V,K=V), never saved defaults.
+    Function("smokeRequest") { () throws -> [String: Any]? in
+      let args = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+      guard let prompt = args["GaiaOfflineSmoke"] as? String, !prompt.isEmpty else { return nil }
+      var settings: [String: String] = [:]
+      for pair in ((args["GaiaOfflineSmokeSettings"] as? String) ?? "").split(separator: ",") {
+        let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+        guard parts.count == 2, !parts[0].isEmpty else {
+          throw engineError("InvalidSmokeSettings", "-GaiaOfflineSmokeSettings takes K=V pairs joined by commas, not \"\(pair)\".")
+        }
+        settings[parts[0]] = parts[1]
+      }
+      return ["prompt": prompt, "settings": settings]
+    }
+
+    Function("smokeLog") { (step: String, detail: String) in
+      self.smokeLogger.log("GAIA_OFFLINE_SMOKE \(step, privacy: .public) \(detail, privacy: .public)")
     }
 
     Function("runLogPath") { () throws -> String in

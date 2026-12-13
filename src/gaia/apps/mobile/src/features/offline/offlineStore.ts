@@ -9,6 +9,7 @@ import {
     offlineEngine,
     type OfflineDownloadState,
     type OfflineEngineNative,
+    type OfflineEngineSettings,
     type OfflineModelStatus,
     type OfflineRunRecord,
 } from '../../../optional-modules/gaia-offline-engine';
@@ -90,7 +91,8 @@ interface OfflineState {
     modelStatus(): OfflineModelStatus;
     /** runs.jsonl as a file:// URL, or null before the first run wrote to it. */
     runLogUrl(): string | null;
-    load(): Promise<void>;
+    /** `overrides` replaces engine switches for this load (the smoke run's A/B settings). */
+    load(overrides?: OfflineEngineSettings): Promise<void>;
     send(text: string): Promise<void>;
     stop(): void;
     reset(): Promise<void>;
@@ -151,11 +153,11 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
 
     runLogUrl: () => engine().runLogUrl(),
 
-    load: async () => {
+    load: async (overrides) => {
         if (get().phase !== 'closed') return;
         set({ phase: 'loading', error: null });
         try {
-            await engine().load(loadOptions(get().modelFolder()));
+            await engine().load(loadOptions(get().modelFolder(), overrides));
             set({ phase: 'ready' });
         } catch (error) {
             set({ phase: 'closed', error: reason(error) });

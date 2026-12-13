@@ -91,6 +91,20 @@ thermal state, battery level and state, and Low Power Mode at the start and end,
 settings it loaded with. Settings > Developer > **Share run log** sends the file through the share
 sheet (AirDrop, Save to Files, Mail).
 
+## Simulator smoke run
+
+A flagged build launched with `-GaiaOfflineSmoke "<prompt>"` (optionally
+`-GaiaOfflineSmokeSettings K=V,K=V` for engine switches) runs the whole path with no UI: it turns
+the developer switch on, uses a `Qwen4-35B-A3B-NVFP4` folder in `Documents/` (import and check),
+loads the model, sends the prompt, and confirms `runs.jsonl` is ready to share. Each step logs
+`GAIA_OFFLINE_SMOKE <step> <detail>` (category `smoke`), ending in `done` or `fail`. A check that
+would download a file pauses and fails instead. Only launch arguments start it, never a saved
+setting, and builds without the flag have no engine module, so it can't run there.
+
+```sh
+xcrun simctl launch <device> <bundle id> -GaiaOfflineSmoke "Say hello in five words."
+```
+
 ## Settings
 
 `src/features/offline/engineConfig.ts` holds the engine's measured iPhone 16 Pro Max configuration
