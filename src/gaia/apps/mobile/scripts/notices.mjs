@@ -60,7 +60,11 @@ function authorName(pkg) {
     return raw ? raw.replace(/\s*[<(].*$/, '').trim() || null : null;
 }
 
+// Holders a package's own fields get wrong or leave out, by package name.
+const HOLDER_OVERRIDES = { '@mathjax/mathjax-tex-font': 'The MathJax Consortium' };
+
 function holder(pkg) {
+    if (HOLDER_OVERRIDES[pkg.name]) return HOLDER_OVERRIDES[pkg.name];
     const repo = repositoryUrl(pkg) ?? '';
     for (const [pattern, name] of KNOWN_HOLDERS) if (pattern.test(pkg.name)) return name;
     return authorName(pkg) ?? repo.match(/github\.com\/([^/]+)\//)?.[1] ?? null;
