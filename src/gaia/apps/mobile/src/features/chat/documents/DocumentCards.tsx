@@ -40,8 +40,7 @@ export function DocumentCard({ path, status, onOpen }: TurnDocument & { onOpen: 
                 disabled={status === 'stopped' || status === 'declined'}
                 dimmed={false}
                 accessibilityRole="button"
-                accessibilityLabel={t('docPane.card.open', { name })}
-                accessibilityValue={{ text: meta }}
+                accessibilityLabel={t('mobileApp.a11y.named', { action: t('docPane.card.open', { name }), name: meta })}
                 testID={`doc-card-${status}`}
             >
                 <Stack paddingX="md" paddingY="sm">

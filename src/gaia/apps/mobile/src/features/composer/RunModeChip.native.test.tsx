@@ -45,4 +45,21 @@ describeNative('RunModeChip', () => {
         expect(await screen.findByText(/Not enough memory to load it/)).toBeTruthy();
         queryClient.clear();
     });
+
+    it('names the model and where it runs for a screen reader', async () => {
+        const client = createFakeClient({ activeModel: ACTIVE });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={client}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>{children}</ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>
+        );
+        await render(<RunModeChip />, { wrapper });
+        expect(await screen.findByLabelText(/^Model: .*Gemma 4 E4B.*, Local$/)).toBeTruthy();
+        queryClient.clear();
+    });
 });

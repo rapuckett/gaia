@@ -77,6 +77,7 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
     const when = (fmt: (say: Say, locale: string | undefined) => string) =>
         t.compose((say, code) => fmt(say, dateLocale(translator(code))));
 
+    const named = (key: MessageKey) => t('mobileApp.a11y.named', { action: t(key), name: schedule.name });
     const menuActions: SheetAction[] = [
         { label: t('schedules.card.edit'), icon: Pencil, disabled: running, onPress: onEdit, testID: `schedule-edit-${schedule.name}` },
         { label: t('schedules.card.delete'), icon: Trash2, destructive: true, onPress: onDelete, testID: `schedule-delete-${schedule.name}` },
@@ -147,6 +148,7 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                     <Button size="sm"
                         icon={Zap}
                         label={t(running ? 'schedules.card.running' : 'schedules.card.runNow')}
+                        accessibilityLabel={named(running ? 'schedules.card.running' : 'schedules.card.runNow')}
                         disabled={running}
                         onPress={onRunNow}
                         testID={`schedule-run-${schedule.name}`}
@@ -154,6 +156,7 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                     <Button size="sm"
                         icon={schedule.status === 'active' ? Pause : Play}
                         label={t(schedule.status === 'active' ? 'schedules.card.pause' : 'schedules.card.resume')}
+                        accessibilityLabel={named(schedule.status === 'active' ? 'schedules.card.pause' : 'schedules.card.resume')}
                         onPress={onToggleStatus}
                         testID={`schedule-toggle-${schedule.name}`}
                     />
@@ -166,7 +169,7 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                         testID={`schedule-more-${schedule.name}`}
                     />
                 </Row>
-                <Disclosure title={t('schedules.history')} open={historyOpen} onToggle={() => setHistoryOpen((open) => !open)}>
+                <Disclosure title={t('schedules.history')} accessibilityLabel={named('schedules.history')} open={historyOpen} onToggle={() => setHistoryOpen((open) => !open)}>
                     <Stack gap="sm">
                         {history.isPending ? <Text tone="muted">{t('schedules.historyLoading')}</Text> : null}
                         {history.isError ? <Notice tone="danger" message={describeHttpFailure(history.error, t).text} detail={describeHttpFailure(history.error, t).detail} /> : null}

@@ -58,7 +58,7 @@ export function Notice({ tone, title, message, detail, action, onDismiss, dismis
     const bg = { info: colors.accentDim2, warning: colors.accentYellowDim, danger: colors.dangerDim, success: colors.accentGreenDim }[tone];
     const card = variant === 'card';
     // On iOS an accessible ancestor swallows its children, so with buttons only the text block is one element.
-    const hasControls = !!action || !!onDismiss;
+    const hasControls = !!action || !!onDismiss || children != null;
     const semantics = {
         accessible: true,
         role,

@@ -9,6 +9,7 @@ import {
 import type { EyesGlyph } from '@webui/utils/gaiaEyes';
 import { localizeLiveStatus, localizeNarration } from '@webui/utils/liveStatus';
 import { useEffect, useMemo, useState } from 'react';
+import { View } from 'react-native';
 
 import { useT } from '@/i18n/useT';
 import { Disclosure, Icon, Notice, Row, ScrollBox, Stack, Text } from '@/ui';
@@ -232,6 +233,8 @@ export function ActivityTimeline({ steps, running = false, awaitingUser = false,
                         {open ? (
                             live || shown.length >= STEPS_WINDOW_MIN_ROWS ? (
                                 <Stack gap="xs" paddingX="md">
+                                    {/* iOS skips a ScrollView's label, so a 1 pt heading names the window for VoiceOver. */}
+                                    <View accessible accessibilityRole="header" accessibilityLabel={t('activity.stepsWindow')} style={{ width: 1, height: 1 }} testID="steps-window-name" />
                                     <ScrollBox bordered={false} maxHeight={STEPS_WINDOW_HEIGHT} stickToEnd={live} hint accessibilityLabel={t('activity.stepsWindow')} testID="steps-window">
                                         <Stack gap="xs">{shown.filter((r) => !isTurnError(r)).map(renderRow)}</Stack>
                                     </ScrollBox>
