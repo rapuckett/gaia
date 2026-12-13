@@ -8,7 +8,7 @@ import { pluralCategory } from '@/i18n/plural';
 import type { Translate } from '@/i18n/useT';
 
 import type { OfflineDownloadState } from '../../../optional-modules/gaia-offline-engine';
-import { OFFLINE_MODEL, SPACE_MARGIN_BYTES } from './engineConfig';
+import { SPACE_MARGIN_BYTES } from './engineConfig';
 
 /** Seconds of steady downloading before an estimate shows, so it never jumps around early. */
 export const ETA_AFTER_S = 60;
@@ -61,9 +61,9 @@ export function etaText(seconds: number, t: Translate): string {
     return t.bare(key as MessageKey, { n });
 }
 
-/** What the phone needs free to finish: what's left to download plus the 2 GB margin. */
-export function spaceNeeded(state: OfflineDownloadState | null): number {
-    const remaining = state && state.phase !== 'none' ? Math.max(0, state.totalBytes - state.receivedBytes) : OFFLINE_MODEL.bytes;
+/** What the phone needs free to finish: what's left to download (the whole model before it starts) plus the 2 GB margin. */
+export function spaceNeeded(state: OfflineDownloadState | null, modelBytes: number): number {
+    const remaining = state && state.phase !== 'none' ? Math.max(0, state.totalBytes - state.receivedBytes) : modelBytes;
     return remaining + SPACE_MARGIN_BYTES;
 }
 
@@ -73,7 +73,7 @@ export interface StatusLine {
 }
 
 /** The card's one status line for a running, paused, stopped or finished download; null before it starts. */
-export function statusLine(state: OfflineDownloadState, eta: number | null, t: Translate, imported = false): StatusLine | null {
+export function statusLine(state: OfflineDownloadState, eta: number | null, t: Translate, model: string, imported = false): StatusLine | null {
     const done = size(state.receivedBytes);
     const total = size(state.totalBytes);
     switch (state.phase) {
@@ -100,6 +100,6 @@ export function statusLine(state: OfflineDownloadState, eta: number | null, t: T
             // iOS ends its reasons with a period; the sentence adds its own.
             return { text: t('mobileApp.offline.download.stopped', { reason: isolate((state.error ?? '').replace(/\.+$/, ''), 'ltr') }), tone: 'danger' };
         case 'ready':
-            return { text: t('mobileApp.offline.download.ready', { n: isolate(String(state.fileCount), 'ltr'), size: total }), tone: 'success' };
+            return { text: t('mobileApp.offline.download.ready', { model, size: total }), tone: 'success' };
     }
 }

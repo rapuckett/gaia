@@ -18,7 +18,7 @@ export function useOfflineChoice(): OfflineChoice {
         void hydrateOfflineStore();
     }, []);
     const on = offlineEngineAvailable() && enabled;
-    const ready = useOfflineStore((s) => s.download?.phase === 'ready');
+    const ready = useOfflineStore((s) => s.models.small.download?.phase === 'ready' || s.models.large.download?.phase === 'ready');
     useEffect(() => (on ? useOfflineStore.getState().watchDownload() : undefined), [on]);
     if (!on) return 'off';
     return ready ? 'ready' : 'notReady';
