@@ -1511,7 +1511,10 @@ async def get_context_usage(session_id: str, db: ChatDatabase = Depends(get_db))
 
 @router.get("/api/chat/context-fit/{session_id}")
 async def get_context_fit(
-    session_id: str, ctx_size: Optional[int] = None, db: ChatDatabase = Depends(get_db)
+    session_id: str,
+    http_request: Request,
+    ctx_size: Optional[int] = None,
+    db: ChatDatabase = Depends(get_db),
 ):
     """How much history this chat replays, and whether it fits a *ctx_size* window."""
     from ..context_fit import ContextFitError, context_fit
@@ -1519,7 +1522,9 @@ async def get_context_fit(
     try:
         return await asyncio.to_thread(context_fit, db, session_id, ctx_size)
     except ContextFitError as exc:
-        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=exc.status, detail=detail_for(http_request, str(exc))
+        ) from exc
 
 
 class CompactRequest(BaseModel):
@@ -1561,7 +1566,9 @@ async def compact_chat_history(
                 compact_chat, db, session_id, request.ctx_size
             )
         except ContextFitError as exc:
-            raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+            raise HTTPException(
+                status_code=exc.status, detail=detail_for(http_request, str(exc))
+            ) from exc
         finally:
             turn_queue.release()
 
