@@ -413,7 +413,7 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
         const chg = CHANGES_STATES.includes(state);
         const sp34 = SP34_STATES.includes(state);
         const rich = sp34 && state !== 'sp34Plain';
-        const seeded = env || chg || state === 'runsOnCpp' || state === 'runsOnPy' || sp34;
+        const seeded = env || chg || state === 'loaded' || state === 'runsOnCpp' || state === 'runsOnPy' || sp34;
         const environment: SessionEnvironment =
             sp34
               ? rich ? SP34_ENV : { ...ENVIRONMENT, folders: ENVIRONMENT.folders.slice(0, 1) }

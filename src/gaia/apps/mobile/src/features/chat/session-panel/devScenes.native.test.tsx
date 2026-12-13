@@ -37,6 +37,12 @@ const mount = (state: SessionPanelGalleryState) =>
         expect(screen.queryByText("Review this chat's changes")).toBeNull();
     });
 
+    it('loaded reads the folders and the model with no session error', async () => {
+        await mount('loaded');
+        expect((await screen.findAllByText(/Gemma 4 E4B/)).length).toBeGreaterThan(0);
+        expect(screen.queryByText(/Session not found|Not known yet/)).toBeNull();
+    });
+
     it('runsOnCpp says it runs on gaiacpp, with no folder error', async () => {
         await mount('runsOnCpp');
         expect((await screen.findAllByText(/gaiacpp/)).length).toBeGreaterThan(0);
