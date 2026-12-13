@@ -1,6 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+// First, so every size read sees the web gallery's ?fontScale= (dev builds on web only).
+import '@/features/dev/webFontScale';
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { usePathname } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
