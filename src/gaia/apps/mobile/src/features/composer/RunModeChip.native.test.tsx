@@ -1,0 +1,48 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
+import { Platform } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import type { ActiveModel } from '@/api/client.types';
+import { GaiaApiError } from '@/api/errors';
+import { createFakeClient } from '@/api/fake';
+import { GaiaClientProvider } from '@/data';
+import { ThemeProvider } from '@/ui';
+import { SheetHost } from '@/ui/overlays/SheetHost';
+
+import { RunModeChip } from './RunModeChip';
+
+jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
+
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+
+const ACTIVE: ActiveModel = { provider: 'local', model: 'Gemma-4-E4B-it-GGUF', display_name: 'Gemma 4 E4B', label: null, remote: false, is_default: true, downloaded: true };
+
+describeNative('RunModeChip', () => {
+    it('says the queued switch failed, with the PC reason, once the reply ends', async () => {
+        const client = createFakeClient({ activeModel: ACTIVE, selectError: new GaiaApiError(500, 'Not enough memory to load it') });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={client}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <SheetHost>{children}</SheetHost>
+                        </ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>
+        );
+        await render(
+            <RunModeChip initialOpen initialQueued={{ model: 'Qwen3.6-35B-A3B-GGUF', name: 'Qwen3.6 35B A3B', mode: 'local' }} />,
+            { wrapper },
+        );
+        expect(await screen.findByText(/Couldn.t switch to .*Qwen3\.6 35B A3B/)).toBeTruthy();
+        expect(await screen.findByText(/Not enough memory to load it/)).toBeTruthy();
+        queryClient.clear();
+    });
+});

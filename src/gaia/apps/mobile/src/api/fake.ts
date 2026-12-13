@@ -2405,6 +2405,9 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         },
         async chooseSetupChatModel(modelId, acknowledgeNoFit) {
             setupChoices.push({ kind: 'chat', modelId, flag: acknowledgeNoFit });
+            const plan = data.setupPlan as SetupPlan;
+            const picked = plan.catalog?.find((e) => e.id === modelId);
+            if (modelId && picked) data.setupPlan = { ...plan, chat_model: { ...plan.chat_model, id: modelId, downloaded: picked.downloaded } };
             return data.setupPlan as SetupPlan;
         },
         async chooseSetupVisionModel(modelId) {

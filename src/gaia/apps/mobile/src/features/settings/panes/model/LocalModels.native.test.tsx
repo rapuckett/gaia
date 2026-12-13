@@ -9,7 +9,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { SetupCatalogEntry, SetupPlan } from '@webui/types';
 
-import { createFakeClient } from '@/api/fake';
+import type { ActiveModel } from '@/api/client.types';
+import { GaiaApiError } from '@/api/errors';
+import { createFakeClient, type FakeClientData } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
@@ -67,5 +69,46 @@ describeNative('Local models', () => {
         await fireEvent.press(await screen.findByTestId('confirm-ok'));
         await waitFor(() => expect(client.removals).toEqual(['embed']));
         queryClient.clear();
+    });
+    describe('Apply with a new default chat model', () => {
+        const twoChats: SetupPlan = { ...plan, catalog: [...plan.catalog!, entry({ id: 'chat2', name: 'Second-GGUF' })] };
+        const active: ActiveModel = { provider: 'local', model: 'chat', display_name: 'Chat', label: null, remote: false, is_default: true, downloaded: true };
+        const apply = async (extra: FakeClientData) => {
+            const client = createFakeClient({ setupPlan: twoChats, setupStatus: { state: 'idle' }, activeModel: active, ...extra });
+            const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+            const wrap = ({ children }: { children: ReactNode }) => (
+                <QueryClientProvider client={queryClient}>
+                    <GaiaClientProvider client={client}>
+                        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                            <ThemeProvider>
+                                <SheetHost>{children}</SheetHost>
+                            </ThemeProvider>
+                        </SafeAreaProvider>
+                    </GaiaClientProvider>
+                </QueryClientProvider>
+            );
+            await render(<LocalModels />, { wrapper: wrap });
+            await fireEvent.press(screen.getByTestId('local-models-toggle'));
+            await fireEvent.press(await screen.findByTestId('default-chat-model'));
+            await fireEvent.press((await screen.findAllByText('Second-GGUF')).at(-1)!);
+            await fireEvent.press(await screen.findByTestId('local-apply'));
+            return { client, queryClient };
+        };
+
+        it('saves the default, then switches the loaded model to it', async () => {
+            const { client, queryClient } = await apply({});
+            await screen.findByTestId('local-notice-ok');
+            expect(client.setupChoices.map((c) => c.modelId)).toContain('chat2');
+            expect(client.selected).toEqual(['chat2']);
+            queryClient.clear();
+        });
+
+        it('keeps the saved default and warns when the switch fails', async () => {
+            const { client, queryClient } = await apply({ selectError: new GaiaApiError(500, 'Not enough memory to load it') });
+            expect(await screen.findByTestId('local-notice-not-switched')).toBeTruthy();
+            expect(screen.getByText(/Saved as the default, but GAIA couldn.t switch to it now: .*Not enough memory/)).toBeTruthy();
+            expect(client.setupChoices.map((c) => c.modelId)).toContain('chat2');
+            queryClient.clear();
+        });
     });
 });
