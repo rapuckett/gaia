@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Dimensions, Platform } from 'react-native';
+import { Dimensions, Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createFakeClient } from '@/api/fake';
@@ -79,6 +79,7 @@ describeNative('the drawer on a short screen', () => {
         for (const name of ['New chat', 'Memory', 'Connectors', 'Skills', 'Settings', 'Notifications']) {
             expect(screen.getByRole('button', { name })).toBeTruthy();
         }
+        expect(StyleSheet.flatten(screen.getByTestId('drawer-footer').props.style).borderTopWidth).toBe(StyleSheet.hairlineWidth);
     });
 
     it('keeps the one-row-per-destination list on a regular phone', async () => {
@@ -86,5 +87,6 @@ describeNative('the drawer on a short screen', () => {
         expect(await screen.findByText('Chat number 0')).toBeTruthy();
         expect(screen.queryByTestId('drawer-nav-grid')).toBeNull();
         expect(screen.queryByTestId('drawer-footer-grid')).toBeNull();
+        expect(StyleSheet.flatten(screen.getByTestId('drawer-footer').props.style).borderTopWidth).toBeUndefined();
     });
 });

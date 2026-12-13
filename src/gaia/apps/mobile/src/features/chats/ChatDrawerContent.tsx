@@ -3,7 +3,7 @@
 
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
-import { Image, ScrollView, View, type ImageSourcePropType } from 'react-native';
+import { Image, ScrollView, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { APP_NAME } from '@webui/utils/constants';
@@ -37,6 +37,7 @@ import {
     Spacer,
     StatusDot,
     Text,
+    useTheme,
 } from '@/ui';
 import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
 import { CircleAlert, Ellipsis, EyeOff, Monitor, SquarePen, X } from '@/ui/icons';
@@ -187,6 +188,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     const gateUnreachable = useGateUnreachable();
     const pcMissing = useLookingAround();
     const compact = useCompactHeight() && !largeText;
+    const { colors } = useTheme();
 
     // A typed query hides the nav rows so the match count and results sit under the field, above the keyboard.
     const navRows = q !== '' ? null : compact ? (
@@ -211,7 +213,10 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
         </>
     );
     const footerRows = (
-        <View style={{ flexShrink: 0 }}>
+        <View
+            testID="drawer-footer"
+            style={{ flexShrink: 0, ...(compact ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border } : null) }}
+        >
             {pcMissing ? <NeedsPcLine message={t('mobileApp.noPc.chats')} /> : null}
             <DownloadChipRow onPress={() => { close(); openSettings('model'); }} />
             {compact ? (
