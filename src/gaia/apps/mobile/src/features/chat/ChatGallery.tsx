@@ -181,7 +181,7 @@ const NATIVE_FAILED_REPLY = {
     ...FIXTURES.short.messages[0]!, id: 9102, role: 'assistant' as const, content: 'Error: the agent stopped before it answered', failed: true, failure: 'agent_failed', agent_program: 'gaiacpp',
 } as Message;
 const NO_RETRY_REPLY = {
-    ...FIXTURES.short.messages[0]!, id: 9103, role: 'assistant' as const, content: "Error: the model isn't available on this server. Trying again won't help.", failed: true,
+    ...FIXTURES.short.messages[0]!, id: 9103, role: 'assistant' as const, content: "Error: The model this agent needs isn't installed on the local LLM server. Download it in Settings, then send the message again.", failed: true,
 };
 const FAILED_REPLY = {
     ...FIXTURES.short.messages[0]!, id: 9101, role: 'assistant' as const, content: 'Error: the agent did not start', failed: true,

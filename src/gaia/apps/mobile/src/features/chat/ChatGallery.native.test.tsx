@@ -61,4 +61,11 @@ async function mount(state: ChatGalleryState) {
             spy.mockRestore();
         }
     });
+
+    it('failed-no-retry: shows the model-unavailable body and no Try again', async () => {
+        await mount('failed-no-retry');
+        expect(await screen.findByText(t('failedTurn.modelUnavailable.body'))).toBeTruthy();
+        expect(screen.queryByText(t('failedTurn.unknown.body'))).toBeNull();
+        expect(screen.queryByText(t('msg.tryAgain'))).toBeNull();
+    });
 });
