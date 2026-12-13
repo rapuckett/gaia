@@ -7,6 +7,7 @@ import {
     thoughtLabel, toTimeline, type ActivityRow, type StepStatusFilter,
 } from '@webui/utils/agentActivity.core';
 import type { EyesGlyph } from '@webui/utils/gaiaEyes';
+import { warningText } from '@webui/utils/streamSteps.core';
 import { serverMessageText } from '@webui/utils/failedTurn';
 import { localizeLiveStatus, localizeNarration } from '@webui/utils/liveStatus';
 import { useEffect, useMemo, useState } from 'react';
@@ -96,7 +97,7 @@ function WarningStep({ step }: { step: ActivityRow }) {
     const t = useT();
     const [open, setOpen] = useState(false);
     return (
-        <Notice tone="warning" message={step.label}>
+        <Notice tone="warning" message={warningText(step.key, step.params, localizeLiveStatus(t, step.label), t)}>
             {step.detail ? (
                 <Disclosure title={t('failedTurn.details')} open={open} onToggle={() => setOpen((v) => !v)} headerTestID="step-warning-details-toggle">
                     <Text role="caption" tone="muted" dir="ltr" selectable testID="step-warning-details-text">

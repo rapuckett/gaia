@@ -191,8 +191,25 @@ describeNative('a refused memory save beside a kept one', () => {
     });
 });
 
-describeNative('error steps read in German', () => {
+describeNative('steps saved with a turn, read in German', () => {
     afterEach(() => useLocaleStore.getState().setLocale(null));
+
+    it('draws a saved warning from its key and params (CV-41)', async () => {
+        useLocaleStore.getState().setLocale('de');
+        const step: AgentStep = {
+            id: 1, type: 'status', label: 'Your MCP servers are unavailable this session. disk full', active: false, success: false, timestamp: 1,
+            key: 'chat.mcpUnavailable', params: { detail: 'disk full' },
+        };
+        await render(<ActivityTimeline steps={[step]} />, { wrapper: ThemeProvider });
+        expect(screen.getByText('Ihre MCP-Server sind in dieser Sitzung nicht verfügbar. disk full')).toBeTruthy();
+        expect(screen.queryByText(/unavailable this session/)).toBeNull();
+    });
+
+    it('keeps the saved English sentence for a key this build lacks', async () => {
+        const step: AgentStep = { id: 1, type: 'status', label: 'Something new happened', active: false, success: false, timestamp: 1, key: 'chat.notAKey' };
+        await render(<ActivityTimeline steps={[step]} />, { wrapper: ThemeProvider });
+        expect(screen.getByText('Something new happened')).toBeTruthy();
+    });
 
     it('translates the model server outage sentence on an error step (CV-40)', async () => {
         useLocaleStore.getState().setLocale('de');
