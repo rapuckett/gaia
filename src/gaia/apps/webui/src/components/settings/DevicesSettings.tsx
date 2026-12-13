@@ -54,6 +54,10 @@ const PLATFORM_KEYS = {
 const CHANGE_KINDS = {
     providerKeySet: ['settings.devices.change.providerKeySet', ['provider']],
     providerKeyRemoved: ['settings.devices.change.providerKeyRemoved', ['provider']],
+    providerAdded: ['settings.devices.change.providerAdded', ['provider']],
+    providerRemoved: ['settings.devices.change.providerRemoved', ['provider']],
+    modelsFolderSet: ['settings.devices.change.modelsFolderSet', ['folder']],
+    modelsFolderReset: ['settings.devices.change.modelsFolderReset', []],
     gatewayChanged: ['settings.devices.change.gatewayChanged', ['provider']],
     localOnlyOff: ['settings.devices.change.localOnlyOff', []],
     localOnlyOn: ['settings.devices.change.localOnlyOn', []],

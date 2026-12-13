@@ -11,7 +11,9 @@ fails for a route nobody has decided about:
   and activations, Automations, schedules and goals, the device list, the
   Discord bridge's controls, connection and pairing, memory rebuilds and
   profile saves, choosing the Lemonade Server, the logs, the
-  troubleshooting report and saving a chat's document; the PC or an allowed paired device, never mobile access (``require_pc_or_device``,
+  troubleshooting report, saving a chat's document, adding and removing a
+  provider, the month's spending allowance and the models folder; the
+  PC or an allowed paired device, never mobile access (``require_pc_or_device``,
   ``require_pc_or_allowed_device``).
 * ``not_on_listener``: a read with side effects on the PC; the PC and mobile
   access, never a paired device (``refuse_on_device_listener``).
@@ -62,7 +64,6 @@ PC_ONLY = {
     "DELETE /api/agents/{agent_id}",
     "DELETE /api/devices/listener",
     "DELETE /api/devices/routes/{kind}",
-    "DELETE /api/providers/{provider}",
     "GET /api/connectors/_debug",
     "GET /api/connectors/eval-mailbox",
     "POST /api/auth/launch-code",
@@ -76,9 +77,6 @@ PC_ONLY = {
     "POST /api/files/open",
     "POST /api/memory/admin/clear",
     "POST /api/memory/admin/seed",
-    "POST /api/providers",
-    "POST /api/setup/models-folder",
-    "POST /api/spending/allow-month",
     "POST /api/system/window-visibility",
     "POST /api/tunnel/start",
     "POST /api/tunnel/stop",
@@ -86,6 +84,10 @@ PC_ONLY = {
 }
 
 PC_OR_DEVICE = {
+    "DELETE /api/providers/{provider}",
+    "POST /api/providers",
+    "POST /api/setup/models-folder",
+    "POST /api/spending/allow-month",
     "DELETE /api/automations/{ref}",
     "DELETE /api/chat/permissions/saved",
     "DELETE /api/connectors/_flows/{flow_id}",
@@ -1967,7 +1969,7 @@ def test_a_connector_check_from_a_device_keeps_server_output_on_the_pc(
 
 
 def test_spending_changes_from_a_phone_are_audited(setup):
-    """A paired device's spending change names it in the audit log; it can't raise spend."""
+    """A paired device's spending changes, raises included, name it in the audit log."""
     import logging
 
     from gaia.security import audit_logger
@@ -1992,14 +1994,14 @@ def test_spending_changes_from_a_phone_are_audited(setup):
         resp = clients["device"].put(
             "/api/spending/limit", json={"limit_usd": None}, headers=ui
         )
-        assert resp.status_code == 403, resp.text
+        assert resp.status_code == 200, resp.text
         resp = clients["device"].post("/api/spending/allow-month", headers=ui)
-        assert resp.status_code == 403, resp.text
+        assert resp.status_code == 200, resp.text
     finally:
         audit_logger.removeHandler(handler)
         audit_logger.setLevel(level)
     by = f"by {security.DEVICE_PRINCIPAL_PREFIX}{device.device_id}"
-    assert len(lines) == 1 and all(by in line for line in lines), lines
+    assert len(lines) == 3 and all(by in line for line in lines), lines
 
 
 class _Scheduler:
