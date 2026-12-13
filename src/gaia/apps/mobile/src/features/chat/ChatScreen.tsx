@@ -5,12 +5,11 @@ import { connectCardProviders, hasConnectCard } from '@webui/utils/connectAccoun
 import { connectCardAccounts } from '@webui/utils/connectCards';
 import { isAuthRequiredMessage } from '@webui/utils/connectorRetry.core';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { TextInput, useWindowDimensions, View } from 'react-native';
 
 import { needsOutcome, nextToSend } from '@webui/utils/messageQueue';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
-import { MAX_STREAM_RECONNECTS } from '@webui/utils/streamErrors.core';
 
 import { useChatReadAloud } from '@/features/audio/useChatReadAloud';
 import { modelMenuKeys, useAnswerQuestion, useChatStream, useContextUsage, useSystemStatus, usePermissionMode, useMessages, useRefreshTurnChanges, useSession } from '@/data';
@@ -27,24 +26,20 @@ import { ErrorState, Notice, Screen, Stack } from '@/ui';
 import { VoiceModal, voiceModeAvailable } from '@/features/voice/VoiceModal';
 
 import { useAnswerComparison } from './compare/useAnswerComparison';
-import { ChatPrompts } from './ChatPrompts';
 import { ConnectorRetry } from './ConnectorRetry';
 import { isAgentNotGranted } from './GrantNote';
-import { HistoryNotice, historyNoticeText } from './HistoryNotice';
 import { ChatHeader } from './header';
 import { useKeyboardUp } from './header/useKeyboardUp';
 import { type ApprovalFit, PermissionPrompt } from './permission/PermissionPrompt';
 import { usePermissionPrompt } from './permission/usePermissionPrompt';
-import { liveStatusLine } from './liveStatus';
+import { LiveTail, tailFor } from './messages/LiveTail';
 import { MessageList } from './messages/MessageList';
-import { ownsTryAgain, TailIssues } from './ReplyErrors';
 import { registerOpenChat } from './sendToOpenChat';
 import { OfflineNotice, SessionPanel } from './session-panel';
 import { useSessionPanelStore } from './session-panel/panelStore';
 import { markReplyDone } from './eyes/replyDone';
-import { buildTail, serverDownReplyId } from './tailState';
+import { serverDownReplyId } from './tailState';
 import { DocumentViewHost } from './documents/DocumentView';
-import { TurnTail } from './TurnTail';
 import { useTurnAnnouncer, useTurnEnd } from './useTurnAnnouncer';
 
 const NO_MESSAGES: never[] = [];
@@ -94,7 +89,6 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
     const { comparing } = useAnswerComparison(sessionId);
     const hold = busy || comparing;
     const context = useContextUsage(sessionId, stream.events, busy);
-    const historyNotice = historyNoticeText(stream.events);
     const saved = messages.data?.messages ?? NO_MESSAGES;
     useChatReadAloud(sessionId, stream, saved);
     useTurnAnnouncer(stream, saved);
@@ -107,13 +101,8 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
     // A chat made by a retired agent can be read but not continued.
     const retiredAgent = session.data?.agent_type && session.data.agent_type !== FLAGSHIP_AGENT_ID ? session.data.agent_type : null;
 
-    const builtTail = buildTail(saved, stream);
-    const tail = builtTail && retiredAgent ? { ...builtTail, canTryAgain: false, canContinue: false } : builtTail;
+    const tail = tailFor(saved, stream, retiredAgent);
     const lastReply = saved.filter((m) => m.role !== 'system').at(-1);
-    // A failed saved reply carries its own Try again, so the tail leaves it out.
-    const replyHasTryAgain =
-        !!tail && !tail.live && tail.replyId !== null && lastReply?.id === tail.replyId &&
-        ownsTryAgain(lastReply, { fixShownBelow: serverDownReplyId(tail) === lastReply.id, latest: true, busy: hold, readOnly: !!retiredAgent });
     const connectProviders = connectCardProviders(lastReply);
     const connectAccounts = connectCardAccounts(lastReply);
     // A Connect card names its connectors outright; a reply with only its wording is read for them.
@@ -125,13 +114,6 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
         (hasConnectCard(lastReply) ? connectProviders.length > 0 : isAuthRequiredMessage(lastReply.content))
             ? lastReply
             : null;
-    const line = stream.reconnecting
-        ? t('live.reconnectingStream', { attempt: stream.reconnecting, max: MAX_STREAM_RECONNECTS })
-        : liveStatusLine(
-              stream.events,
-              { waitingOnPerson: !!stream.pendingPermission || !!stream.pendingQuestion, answering: stream.liveText !== '' },
-              t,
-          );
 
     const question = stream.pendingQuestion && !stream.pendingQuestion.sensitive ? stream.pendingQuestion : null;
     const steerable = stream.status === 'streaming' && !followUps.unavailable;
@@ -207,6 +189,20 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
         setActionError(null);
         stream.send(t('msg.continuePrompt'));
     };
+    // The live tail takes these once: it must not change with every render, or it would re-render the whole transcript.
+    const tryAgainRef = useRef(tryAgain);
+    const continueRef = useRef(continueReply);
+    useEffect(() => {
+        tryAgainRef.current = tryAgain;
+        continueRef.current = continueReply;
+    });
+    const onTryAgain = useCallback((replyId: number | null) => tryAgainRef.current(replyId), []);
+    const onContinue = useCallback(() => continueRef.current(), []);
+    const local = session.data?.inference_remote === false;
+    const live = useMemo(
+        () => <LiveTail sessionId={sessionId} retiredAgent={retiredAgent} local={local} onTryAgain={onTryAgain} onContinue={onContinue} />,
+        [sessionId, retiredAgent, local, onTryAgain, onContinue],
+    );
 
     const placeholder = question
         ? t('composer.answerQuestion')
@@ -329,23 +325,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                         readOnly={!!retiredAgent}
                         fixShownBelowId={serverDownReplyId(tail)}
                         continueShownId={tail && !tail.live && tail.canContinue ? tail.replyId : null}
-                        live={
-                            <>
-                                {historyNotice ? <HistoryNotice text={historyNotice} /> : null}
-                                {tail ? (
-                                    <TurnTail
-                                        sessionId={sessionId}
-                                        tail={replyHasTryAgain ? { ...tail, canTryAgain: false } : tail}
-                                        line={line}
-                                        awaitingUser={!!stream.pendingPermission || !!stream.pendingQuestion}
-                                        onTryAgain={() => tryAgain(tail.replyId)}
-                                        onContinue={continueReply}
-                                    />
-                                ) : null}
-                                {tail ? <TailIssues tail={tail} local={session.data?.inference_remote === false} /> : null}
-                                <ChatPrompts sessionId={sessionId} question={stream.pendingQuestion} confirmation={stream.pendingConfirmation} />
-                            </>
-                        }
+                        live={live}
                     />
                 )}
             </View>
