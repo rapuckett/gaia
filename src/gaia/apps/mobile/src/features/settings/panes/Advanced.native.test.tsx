@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import type { SystemStatus } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { ThemeProvider } from '@/ui';
+import { fontFamily } from '@/ui/theme/fonts';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import Advanced from './Advanced';
@@ -93,6 +94,32 @@ describeNative('Advanced pane', () => {
         expect(StyleSheet.flatten(row.props.style)?.flexWrap).toBe('wrap');
         const value = StyleSheet.flatten(screen.getAllByTestId('advanced-status-value')[1]!.props.style);
         expect(value).toMatchObject({ flexShrink: 0, maxWidth: '100%', marginStart: 'auto' });
+    });
+
+    it('shows status values in the app font with tabular digits, not a code font', async () => {
+        const client = createFakeClient({ status: { ...WRONG_MODEL, model_loaded: 'Gemma-4-E4B-it-GGUF', expected_model_loaded: true } as SystemStatus });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={client}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <SheetHost>
+                                <Advanced />
+                            </SheetHost>
+                        </ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        const values = await screen.findAllByTestId('advanced-status-value');
+        expect(values.length).toBeGreaterThan(0);
+        const [first] = within(values[0]!).getAllByText(/./);
+        expect(StyleSheet.flatten(first!.props.style).fontVariant).toEqual(['tabular-nums']);
+        for (const value of values) {
+            const styles = within(value).getAllByText(/./).map((node) => StyleSheet.flatten(node.props.style));
+            expect(styles.every((style) => style?.fontFamily !== fontFamily({ weight: 'semibold', mono: true, display: false }))).toBe(true);
+        }
     });
 
     it('says why the model server could not be queried when the PC reports an error', async () => {
