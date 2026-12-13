@@ -4,7 +4,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { Image, ScrollView, View, type ImageSourcePropType } from 'react-native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { APP_NAME } from '@webui/utils/constants';
 import { hiddenAutomatedCount } from '@webui/utils/sessionGrouping';
@@ -152,10 +152,25 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     const [devSheet, setDevSheet] = useState(dev?.sheet);
     const devRow = devSheet ? sections.flatMap((s) => s.data).find((r) => r.id === devSheet.rowId) : undefined;
     const target = picked ?? (devSheet && devRow ? { row: devRow, mode: devSheet.mode } : null);
-    const setTarget = (next: RowSheet | null) => {
+    const setTarget = useCallback((next: RowSheet | null) => {
         setDevSheet(undefined);
         setPicked(next);
-    };
+    }, []);
+    const openMenu = useCallback((row: ChatRow) => setTarget({ row, mode: 'menu' }), [setTarget]);
+    const renderItem = useCallback(
+        ({ item }: { item: ChatRow }) =>
+            q ? (
+                <SearchResultRow
+                    row={item}
+                    query={q}
+                    snippet={hits.get(item.id)?.field === 'message' ? hits.get(item.id)!.snippet : null}
+                    onSelect={select}
+                />
+            ) : (
+                <ChatListRow row={item} onSelect={select} onMore={openMenu} />
+            ),
+        [q, hits, select, openMenu],
+    );
     const outcome = (kind: RowErrorKind) => ({
         onSuccess: () => setFailure(null),
         onError: (e: unknown) => setFailure({ kind, error: e }),
@@ -257,18 +272,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                 ListHeaderComponent={<>{navRows}{notices}</>}
                 ListFooterComponent={<>{automated}{largeText ? footerRows : null}</>}
                 renderSectionHeader={({ section }) => <SectionHeader title={t(section.titleKey)} />}
-                renderItem={({ item }) =>
-                    q ? (
-                        <SearchResultRow
-                            row={item}
-                            query={q}
-                            snippet={hits.get(item.id)?.field === 'message' ? hits.get(item.id)!.snippet : null}
-                            onSelect={select}
-                        />
-                    ) : (
-                        <ChatListRow row={item} onSelect={select} onMore={(row) => setTarget({ row, mode: 'menu' })} />
-                    )
-                }
+                renderItem={renderItem}
             />
         ) : null;
 
@@ -394,7 +398,7 @@ function NavRow({ entry, active, onOpen }: { entry: NavEntry; active: boolean; o
     );
 }
 
-function ChatListRow({ row, onSelect, onMore }: { row: ChatRow; onSelect: (sessionId: string) => void; onMore: (row: ChatRow) => void }) {
+const ChatListRow = memo(function ChatListRow({ row, onSelect, onMore }: { row: ChatRow; onSelect: (sessionId: string) => void; onMore: (row: ChatRow) => void }) {
     const t = useT();
     const text = rowText(row, t);
     const showDot = !!row.dot && !!text.status;
@@ -422,4 +426,4 @@ function ChatListRow({ row, onSelect, onMore }: { row: ChatRow; onSelect: (sessi
             subtitleTone={text.noteFailed ? 'danger' : undefined}
         />
     );
-}
+});
