@@ -103,7 +103,7 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
         <Pressable
             onPress={startEdit}
             accessibilityRole="button"
-            accessibilityLabel={t('row.renameAria', { title: shownTitle })}
+            accessibilityLabel={shownTitle ? t('row.renameAria', { title: shownTitle }) : undefined}
             testID="chat-title"
         >
             <Text role="title" weight="semibold" numberOfLines={1} largeLines={2}>
