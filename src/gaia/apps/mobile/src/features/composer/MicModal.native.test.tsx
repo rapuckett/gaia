@@ -42,4 +42,11 @@ describeNative('MicModal', () => {
         await act(async () => node?.props.onRequestClose());
         expect(onClose).toHaveBeenCalledTimes(1);
     });
+
+    it('closes on the screen reader escape gesture', async () => {
+        const onClose = jest.fn();
+        await render(<MicModal onClose={onClose}><Text>card</Text></MicModal>, { wrapper: ({ children }: { children: ReactNode }) => <ThemeProvider>{children}</ThemeProvider> });
+        await act(async () => screen.getByTestId('mic-modal').props.onAccessibilityEscape());
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
 });
