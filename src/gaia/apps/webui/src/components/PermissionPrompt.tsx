@@ -258,7 +258,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         ?? scopeText;
     const repeats = useNotificationStore((s) => repeatedAllowCount(s.notifications, notification));
     const suggestAlways = !!scope && repeats > 0;
-    const [everywhere, setEverywhere] = useState(readEverywhere);
+    const [everywhereOn, setEverywhere] = useState(readEverywhere);
+    // The backend refuses "every chat" for a prompt it can't name, so one without an id isn't offered it.
+    const offerEverywhere = !!scope && !!notification.confirmId;
+    const everywhere = everywhereOn && offerEverywhere;
     const onEverywhere = (on: boolean) => {
         setEverywhere(on);
         saveEverywhere(on);
@@ -486,7 +489,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     />
                 </p>
             )}
-            {scope && !expired && (
+            {offerEverywhere && !expired && (
                 <label className="perm-card-everywhere">
                     <input
                         type="checkbox"

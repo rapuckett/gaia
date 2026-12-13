@@ -55,7 +55,6 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
     const setSaved = useAlwaysEverywhere((s) => s.set);
     // A grant for every chat is guarded like the saved list's own routes: the PC or a device it allowed.
     const everywhereRefused = useDeviceRefused('DELETE', ENDPOINTS.chatPermissionsSaved);
-    const everywhere = savedOn && !everywhereRefused;
     const windowsPc = useSystemStatus().data?.host_os === 'windows';
 
     const prompt = useMemo(() => {
@@ -68,6 +67,9 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
     }, [event, settled, sessionId, history, t]);
 
     if (!prompt) return null;
+    // The PC refuses "every chat" for a prompt it can't name, so one without an id isn't offered it.
+    const offerEverywhere = !everywhereRefused && !!prompt.confirmId;
+    const everywhere = savedOn && offerEverywhere;
 
     const onAnswer = (choice: PermissionChoice) => {
         const always = choice === 'always';
@@ -92,7 +94,7 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
         errorDetail: failed && !pcOnly ? (describeHttpFailure(confirm.error, t).detail ?? null) : null,
         errorPcOnly: pcOnly,
         everywhere,
-        ...(everywhereRefused ? {} : { onEverywhere: setSaved }),
+        ...(offerEverywhere ? { onEverywhere: setSaved } : {}),
         windowsPc,
         onAnswer,
         onExpired,

@@ -9,13 +9,14 @@ import { useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
 import { Badge, Button, Card, Ltr, Notice, Row, Stack, Text } from '@/ui';
 import { Check, Copy, ExternalLink } from '@/ui/icons';
+import { ABOUT_DOCS_URL } from '@webui/utils/aboutLinks.core';
 
 import { openSettings } from '../openSettings';
 import { SettingsAnchor } from '../targets';
 
 const LINKS = [
     { key: 'settings.about.whatsNew', url: 'https://github.com/amd/gaia/releases' },
-    { key: 'settings.about.docs', url: 'https://amd-gaia.ai/docs' },
+    { key: 'settings.about.docs', url: ABOUT_DOCS_URL },
     { key: 'settings.about.report', url: 'https://github.com/amd/gaia/issues/new/choose' },
     { key: 'settings.about.license', url: 'https://github.com/amd/gaia/blob/main/LICENSE.md' },
 ] as const;
