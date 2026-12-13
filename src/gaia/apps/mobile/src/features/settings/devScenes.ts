@@ -473,6 +473,8 @@ const APPLY_DATA: FakeClientData = {
     setupPlan: { ...COMMON.setupPlan!, chat_model: { ...COMMON.setupPlan!.chat_model, downloaded: true }, catalog: (COMMON.setupPlan!.catalog ?? []).map((e) => (e.id === WANT.id ? { ...e, downloaded: true, fits: true } : e)) },
 };
 export const SETTINGS_SCENES: Record<string, SettingsScene> = {
+    // SET-ADV-02: a stopped server whose hint the PC keyed (service_context, `/dev/settings`, scene advanced-start-hint); without a hint, the Not running line.
+    'advanced-start-hint': { section: 'advanced', gpuMemory: GPU, status: { ...DOWN_STATUS, start_instruction: 'Run: lemond', start_hint_key: 'run_command', start_hint_params: { command: 'systemctl --user start lemond' } } as unknown as SystemStatus },
     'advanced-not-installed': { section: 'advanced', gpuMemory: GPU, status: NOT_INSTALLED },
     'model-server-down-own': downScene(true, 'local'),
     'model-server-down-yours-local': downScene(false, 'local'),

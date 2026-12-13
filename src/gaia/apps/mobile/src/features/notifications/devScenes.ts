@@ -117,6 +117,8 @@ export const NOTIFICATION_SCENES: Record<string, NotificationScene> = {
     // busy or stopped with the PC's start command on its own line, and a PC with no model server set up yet.
     'banner-own-server-down': { view: 'banner', data: status({ lemonade_running: false, start_command: null, start_instruction: null }) },
     'banner-server-hung': { view: 'banner', data: status({ lemonade_running: false, lemonade_error: 'The model server timed out.', start_command: START_COMMAND }) },
+    // NTF-12: a stopped server whose hint the PC keyed (windows_tray); `/dev/notifications`, scene banner-server-start-hint.
+    'banner-server-start-hint': { view: 'banner', data: status({ lemonade_running: false, start_command: null, start_instruction: "Start Lemonade Server from the Lemonade tray icon, or search for 'Lemonade' in the Start menu.", start_hint_key: 'windows_tray' }) },
     'banner-server-setup': { view: 'banner', data: status({ lemonade_running: false, start_command: null, start_instruction: 'Run gaia init to install the model server.' }) },
     'banner-server-stopped': { view: 'banner', data: status({ lemonade_running: false, start_command: START_COMMAND }) },
     'banner-slow': { view: 'banner', slow: true },
