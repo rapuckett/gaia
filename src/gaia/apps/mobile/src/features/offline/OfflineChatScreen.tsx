@@ -59,6 +59,7 @@ export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; 
     const error = useOfflineStore((s) => s.error);
     const messages = useOfflineStore((s) => s.messages);
     const lastRun = useOfflineStore((s) => s.lastRun);
+    const downloaded = useOfflineStore((s) => s.download?.phase === 'ready');
     const store = useOfflineStore.getState;
     const [draft, setDraft] = useState('');
     // Opening offline chat always starts a new conversation; it never carries one over, from the PC or a last visit.
@@ -130,9 +131,13 @@ export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; 
                     </Row>
                 )}
                 {error ? <Notice tone="danger" message={t('mobileApp.offline.failed', { reason: isolate(error, 'ltr') })} testID="offline-error" /> : null}
-                {messages.length === 0 ? (
-                    <Text role="caption" tone="muted" testID="offline-empty">{t(phase === 'ready' ? 'mobileApp.offline.readyEmpty' : 'mobileApp.offline.empty')}</Text>
-                ) : (
+                {messages.length > 0 ? null : phase === 'ready' ? (
+                    <Text role="caption" tone="muted" testID="offline-empty">{t('mobileApp.offline.readyEmpty')}</Text>
+                ) : downloaded && phase !== 'closing' ? (
+                    // Only a model on the phone can be loaded; the card says where a download stands.
+                    <Text role="caption" tone="muted" testID="offline-empty">{t('mobileApp.offline.empty')}</Text>
+                ) : null}
+                {messages.length === 0 ? null : (
                     <Stack gap="md">
                         {messages.map((m, i) => <MessageRow key={m.id} message={m} streaming={replying && i === messages.length - 1} />)}
                     </Stack>

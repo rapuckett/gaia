@@ -7,7 +7,7 @@ import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { GaiaClientProvider } from '@/data';
-import { fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
+import { downloadState, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
@@ -128,6 +128,31 @@ describeNative('offline chat', () => {
         expect((engine.native.chat.mock.calls[0] as unknown[])[1]).toBe('Hello');
         expect(screen.queryByTestId('offline-new-chat-note')).toBeNull();
         expect(read).toEqual([]);
+    });
+
+    const NOT_ON_PHONE = [
+        downloadState('none'),
+        downloadState('downloading', { receivedBytes: 12_400_000_000 }),
+        downloadState('waitingWifi', { receivedBytes: 12_400_000_000 }),
+        downloadState('paused', { receivedBytes: 12_400_000_000 }),
+        downloadState('checking', { receivedBytes: 46_920_532_176, checked: 3 }),
+        downloadState('stopped', { receivedBytes: 12_400_000_000, error: 'The network connection was lost.' }),
+    ];
+
+    it.each(NOT_ON_PHONE.map((d) => [d.phase, d] as const))('says nothing about loading while the model is %s', async (_phase, download) => {
+        mockNative = fakeOfflineEngine(READY_FOLDER, { download }).native;
+        await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
+        expect(screen.getByTestId('offline-model')).toBeTruthy();
+        expect(screen.queryByText('Load the model, then send a message.')).toBeNull();
+    });
+
+    it('asks to load a downloaded model, and drops the hint once it is loaded', async () => {
+        mockNative = fakeOfflineEngine(READY_FOLDER, { download: downloadState('ready') }).native;
+        await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
+        expect(screen.getByText('Load the model, then send a message.')).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('offline-load'));
+        await screen.findByTestId('offline-input');
+        expect(screen.queryByText('Load the model, then send a message.')).toBeNull();
     });
 
     it('shows the engine error a failed load names', async () => {
