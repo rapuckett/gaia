@@ -371,7 +371,7 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
     await endWithTranscript(deps.queryClient, sessionId, holds, (hasReply) => {
         if (!isCurrent(sessionId, run)) return;
         finishRun(sessionId);
-        const { error, stopState, stopError, liveText, events, failed, failure, policyAlert, pendingConfirmation } = readTurn(sessionId);
+        const { error, stopState, stopError, liveText, events, failed, failure, retryable, policyAlert, pendingConfirmation } = readTurn(sessionId);
         // The stop note, a failure and a policy block outlive the turn; a stop GAIA never confirmed has no saved answer to show, so its text stays too.
         const kept = error || stopState || failed || policyAlert || pendingConfirmation;
         if (!kept && !hasReply && liveText) {
@@ -389,6 +389,7 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
                       stopError,
                       failed,
                       failure,
+                      retryable,
                       policyAlert,
                       pendingConfirmation,
                       liveText: stopState === 'unconfirmed' ? liveText : '',
@@ -590,6 +591,8 @@ export interface ChatStream {
     failed: boolean | undefined;
     /** The cause a failed turn named, for its fix. */
     failure: string | undefined;
+    /** Whether asking again could succeed, when the PC said; absent is unknown. */
+    retryable: boolean | undefined;
     /** The last tool call policy blocked in the turn. */
     policyAlert: ChatTurn['policyAlert'];
     /** How the last turn ended when the person stopped it; cleared by the next send. */
@@ -622,6 +625,7 @@ export function useChatStream(sessionId: string): ChatStream {
             reconnecting: turn.reconnecting ?? 0,
             failed: turn.failed,
             failure: turn.failure,
+            retryable: turn.retryable,
             policyAlert: turn.policyAlert,
         }),
         [actions, turn],

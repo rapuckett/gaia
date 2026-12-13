@@ -71,7 +71,7 @@ describe('the under-the-hood numbers', () => {
 });
 
 describe('a context reading with no figure', () => {
-    async function show(contextUsage: { available: false; reason: string; reason_code?: string }) {
+    async function show(contextUsage: { available: false; reason: string; reason_code?: string; reason_detail?: string }) {
         useSessionPanelStore.getState().setSection('context', true);
         const client = createFakeClient({ contextUsage });
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -92,6 +92,14 @@ describe('a context reading with no figure', () => {
         const sentence = tEn(`ctx.reason.${code}`);
         await show({ available: false, reason: sentence, reason_code: code });
         expect(await screen.findByText(sentence)).toBeTruthy();
+    });
+
+    it.each([
+        ['the agent', 'the tokenizer is not loaded'],
+        ['a detail the sentence does not hold', 'Vulkan device lost'],
+    ])('passes the PC\'s reason_detail through for a failed measurement (%s)', async (_label, detail) => {
+        await show({ available: false, reason: 'GAIA could not measure this chat.', reason_code: 'measurement_failed', reason_detail: detail });
+        expect(await screen.findByText(tEn('ctx.reason.measurement_failed', { detail }))).toBeTruthy();
     });
 
     it('shows an unknown reason as the PC sent it, kept left to right', async () => {
