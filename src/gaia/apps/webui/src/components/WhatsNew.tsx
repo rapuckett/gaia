@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isModalOpen, useEscapeToClose } from '../hooks/useEscapeToClose';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useT } from '../i18n/useT';
 import { ApiError } from '../services/api';
@@ -113,6 +114,7 @@ export function WhatsNew({ ready }: { ready: boolean }) {
     }, []);
     useEscapeToClose(!!list, close);
     useFocusTrap(panel, !!list);
+    useDialogFocus(panel, !!list);
 
     if (!list) return null;
     const notEnglish = t.locale !== 'en';
