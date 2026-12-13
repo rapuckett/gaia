@@ -118,10 +118,10 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
     const serverHint = status.lemonade_running
         ? undefined
         : setupNeeded
-          ? t('mobileApp.settings.advanced.notInstalledHint')
+          ? t('settings.advanced.notInstalledHint')
           : status.start_instruction && !/gaia init/i.test(status.start_instruction)
             ? status.start_instruction
-            : t('mobileApp.settings.advanced.notRunningHint');
+            : t('settings.advanced.notRunningHint');
     const serverValue = status.lemonade_running
         ? status.lemonade_version
             ? t.bare('settings.advanced.runningAt', { version: isolate(status.lemonade_version, 'ltr') })
