@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- The on-device recognizer listens through the app's mic permission, asked at runtime. -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <queries>
+    <!-- Android 11+ hides other apps' services: the recognizer and the text-to-speech engines must be visible to bind. -->
+    <intent>
+      <action android:name="android.speech.RecognitionService" />
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.TTS_SERVICE" />
+    </intent>
+  </queries>
+</manifest>
