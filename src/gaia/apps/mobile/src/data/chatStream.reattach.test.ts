@@ -4,6 +4,7 @@
 import { waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 
+import type { StreamEvent } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaAuthError, GaiaStreamDroppedError } from '@/api/errors';
 import { readTurn, useChatStreamStore } from '@/state/chatStreams';
@@ -124,6 +125,63 @@ describe('a re-attach whose run is gone', () => {
             unsubscribe();
             detachTurn('s3');
             queryClient.clear();
+        }
+    });
+});
+
+describe('a re-attach that streamed', () => {
+    const user = { id: 1, session_id: 's4', role: 'user' as const, content: 'Hi', created_at: '2026-11-12T00:00:00Z', rag_sources: null };
+    const assistant = { id: 2, session_id: 's4', role: 'assistant' as const, content: 'Hello', created_at: '2026-11-12T00:00:01Z', rag_sources: null };
+
+    async function run(events: StreamEvent[], reads: (typeof user | typeof assistant)[][]) {
+        const base = createFakeClient({ running: { s4: events } });
+        let call = 0;
+        const getMessages = jest.fn(async () => {
+            const messages = reads[Math.min(call++, reads.length - 1)];
+            return { messages, total: messages.length };
+        });
+        const client = { ...base, getMessages } as typeof base;
+        const queryClient = new QueryClient();
+        queryClient.setQueryData(queryKeys.messages('s4'), { messages: [user], total: 1 });
+        const transcript = new QueryObserver(queryClient, { queryKey: queryKeys.messages('s4'), queryFn: () => client.getMessages('s4'), staleTime: Infinity });
+        const unsubscribe = transcript.subscribe(() => {});
+        attachTurn({ client, queryClient }, 's4');
+        await waitFor(() => expect(getMessages).toHaveBeenCalled());
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        return () => {
+            unsubscribe();
+            detachTurn('s4');
+            queryClient.clear();
+        };
+    }
+
+    it('says nothing when the refetch brings the reply the stale transcript lacked', async () => {
+        const done = await run([{ type: 'done', message_id: 2, content: '' }], [[user, assistant]]);
+        try {
+            expect(readTurn('s4').error).toBeNull();
+        } finally {
+            done();
+        }
+    });
+
+    it('says the answer was lost when the refetch still ends on the question', async () => {
+        const done = await run([{ type: 'done', message_id: 2, content: '' }], [[user]]);
+        try {
+            await waitFor(() => expect(readTurn('s4').error?.message).toContain('chatError.runLost'));
+        } finally {
+            done();
+        }
+    });
+
+    it('says nothing when the re-attach had content', async () => {
+        const done = await run(
+            [{ type: 'chunk', content: 'Half an answer.' }, { type: 'done', message_id: 2, content: 'Half an answer.' }],
+            [[user]],
+        );
+        try {
+            expect(readTurn('s4').error).toBeNull();
+        } finally {
+            done();
         }
     });
 });

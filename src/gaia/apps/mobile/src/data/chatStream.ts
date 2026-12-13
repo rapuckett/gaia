@@ -228,6 +228,13 @@ function lostRunError(queryClient: QueryClient, sessionId: string, run: Run, liv
     return last?.role === 'user' ? new GaiaStreamError('chatError.runLost') : null;
 }
 
+/** After the transcript is re-read: an idle chat with no run and no other note says the lost run's answer is gone. */
+function noteLostRun(queryClient: QueryClient, sessionId: string, run: Run): void {
+    if (runs.has(sessionId) || readTurn(sessionId) !== IDLE_TURN) return;
+    const error = lostRunError(queryClient, sessionId, run, '');
+    if (error) writeTurn(sessionId, { ...IDLE_TURN, error });
+}
+
 /** The sent message, shown in the transcript until the re-read brings GAIA's own copy; its temporary id, if shown. */
 async function showSentMessage(queryClient: QueryClient, sessionId: string, content: string): Promise<number | undefined> {
     const key = queryKeys.messages(sessionId);
@@ -352,11 +359,9 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
     if (!run.sawEvent && run.reconnects === 0 && !run.resumed) {
         finishRun(sessionId);
         // No turn is running, but one that ended just now may be missing from a transcript read before it.
-        void deps.queryClient.invalidateQueries({ queryKey: queryKeys.messages(sessionId) }, { cancelRefetch: false }).then(() => {
-            if (runs.has(sessionId) || readTurn(sessionId) !== IDLE_TURN) return;
-            const error = lostRunError(deps.queryClient, sessionId, run, '');
-            if (error) writeTurn(sessionId, { ...IDLE_TURN, error });
-        });
+        void deps.queryClient
+            .invalidateQueries({ queryKey: queryKeys.messages(sessionId) }, { cancelRefetch: false })
+            .then(() => noteLostRun(deps.queryClient, sessionId, run));
         return;
     }
     expirePendingPrompts(sessionId);
@@ -365,9 +370,7 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
     await endWithTranscript(deps.queryClient, sessionId, holds, (hasReply) => {
         if (!isCurrent(sessionId, run)) return;
         finishRun(sessionId);
-        const turn = readTurn(sessionId);
-        const { stopState, stopError, liveText, events, failed, failure, policyAlert, pendingConfirmation } = turn;
-        const error = turn.error ?? (stopState || failed || policyAlert || pendingConfirmation ? null : lostRunError(deps.queryClient, sessionId, run, liveText));
+        const { error, stopState, stopError, liveText, events, failed, failure, policyAlert, pendingConfirmation } = readTurn(sessionId);
         // The stop note, a failure and a policy block outlive the turn; a stop GAIA never confirmed has no saved answer to show, so its text stays too.
         const kept = error || stopState || failed || policyAlert || pendingConfirmation;
         if (!kept && !hasReply && liveText) {
@@ -391,6 +394,8 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
                   }
                 : null,
         );
+        // The transcript is re-read by now; a turn left idle with no note may have lost its answer.
+        noteLostRun(deps.queryClient, sessionId, run);
     });
 }
 
