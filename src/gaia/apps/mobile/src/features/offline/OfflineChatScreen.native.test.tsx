@@ -46,7 +46,7 @@ describeNative('offline chat', () => {
         const engine = fakeOfflineEngine({ ...READY_FOLDER, hasTokenizer: false, shards: 0 });
         mockNative = engine.native;
         await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
-        expect(screen.getByTestId('offline-folder-status')).toHaveTextContent(/tokenizer\.json, \*\.safetensors/);
+        expect(screen.getByTestId('offline-folder-problem')).toHaveTextContent(/tokenizer\.json, \*\.safetensors/);
         await fireEvent.press(screen.getByTestId('offline-load'));
         expect(engine.native.load).not.toHaveBeenCalled();
     });
@@ -55,7 +55,7 @@ describeNative('offline chat', () => {
         const engine = fakeOfflineEngine();
         mockNative = engine.native;
         await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
-        expect(screen.getByTestId('offline-folder-status')).toHaveTextContent(/Ready: .*26.* weight files/);
+        expect(screen.getByTestId('offline-download-status')).toHaveTextContent(/Ready: .*37.* files, .*46\.9 GB/);
         await fireEvent.press(screen.getByTestId('offline-load'));
         await waitFor(() => expect(screen.getByTestId('offline-input')).toBeTruthy());
 

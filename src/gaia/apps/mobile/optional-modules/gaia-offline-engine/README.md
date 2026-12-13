@@ -46,13 +46,24 @@ library or header is missing, and names what it looked for.
 ## Model files
 
 The model folder is `Documents/OfflineModels/Qwen4-35B-A3B-NVFP4`, kept out of iCloud and device
-backups. It needs `config.json`, `tokenizer.json`, `chat_template.jinja` (or
-`tokenizer-compat/chat_template.jinja`) and the `.safetensors` shards. For testing, the offline
-chat screen also takes another folder inside the app's sandbox.
+backups. It needs `config.json`, `tokenizer.json` at its top, `chat_template.jinja` (or
+`tokenizer-compat/chat_template.jinja`) and the `.safetensors` shards.
 
-The download is a contract only so far (`OfflineModelDownloading` in Swift, `OfflineModelDownload`
-in `src/features/offline/engineConfig.ts`): resumable, Wi-Fi only (no cellular, hotspot or Low Data
-Mode), in a background `URLSession`, from a pinned Hugging Face commit.
+The offline chat screen downloads it (`OfflineModelDownloader.swift`):
+
+- **What:** every file of `RadixArk/Qwen4-35B-A3B-NVFP4` at commit
+  `b5e5f103d0413640b83981af5b9cb932fd0e6d53`, listed with sizes and LFS sha256s in
+  `src/features/offline/modelFiles.ts` (from the Hugging Face tree API at that commit). No token is
+  needed or stored. The repo keeps `tokenizer.json` only in `tokenizer-compat/`, so the check copies
+  it to the top of the folder, where the engine loads it.
+- **How:** one background `URLSession`, Wi-Fi only (no cellular, hotspot or Low Data Mode), one file
+  at a time. Each file is size-checked as it lands and sha256-checked at the end; one that doesn't
+  match downloads again on its own, twice at most. Pausing keeps the file's resume data in
+  `Application Support/GaiaOfflineEngine/resume`, and `download.json` beside it keeps the state.
+- **Restarts:** a launch never resumes on its own (the phone may be on a metered hotspot that reports
+  as Wi-Fi). Whatever was running, or still running in iOS's background session, reopens paused,
+  with its resume data kept.
+- **Space:** a download starts or resumes only when the phone keeps 2 GB free after it.
 
 ## Measurements
 

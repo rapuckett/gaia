@@ -1,7 +1,15 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { OfflineEngineNative, OfflineModelStatus, OfflineRunRecord, OfflineTelemetry } from '../../optional-modules/gaia-offline-engine';
+import type { OfflineDownloadState, OfflineEngineNative, OfflineModelStatus, OfflineRunRecord, OfflineTelemetry } from '../../optional-modules/gaia-offline-engine';
+import { MODEL_PLAN } from '../features/offline/modelFiles';
+
+type Fn = (...args: never[]) => unknown;
+
+// Jest wraps each method so a test can check its calls; the dev gallery runs the same fake, where there is no jest.
+function spy<F extends Fn>(impl: F): jest.MockedFunction<F> {
+    return (typeof jest === 'undefined' ? impl : jest.fn(impl)) as jest.MockedFunction<F>;
+}
 
 const TELEMETRY: OfflineTelemetry = {
     footprintBytes: 1_000_000_000,
@@ -50,39 +58,84 @@ export function runRecord(runId: string, patch: Partial<OfflineRunRecord> = {}):
     };
 }
 
+const MODEL_BYTES = MODEL_PLAN.files.reduce((sum, f) => sum + f.bytes, 0);
+
+/** A download of the pinned model in `phase`, with the plan's totals; `patch` sets the rest. */
+export function downloadState(phase: OfflineDownloadState['phase'], patch: Partial<OfflineDownloadState> = {}): OfflineDownloadState {
+    const none = phase === 'none';
+    return {
+        phase,
+        receivedBytes: phase === 'ready' ? MODEL_BYTES : 0,
+        totalBytes: none ? 0 : MODEL_BYTES,
+        fileCount: none ? 0 : MODEL_PLAN.files.length + MODEL_PLAN.copies.length,
+        filesDone: phase === 'ready' ? MODEL_PLAN.files.length : 0,
+        checked: 0,
+        error: null,
+        refetching: null,
+        ...patch,
+    };
+}
+
+/** Room for the model and its 2 GB margin, with plenty to spare. */
+export const ROOMY_FREE = 120_000_000_000;
+
 type PieceListener = (event: { runId: string; text: string }) => void;
+type DownloadListener = (event: OfflineDownloadState) => void;
+
+export interface FakeOfflineEngineOptions {
+    /** Where the download stands; ready unless a test says otherwise. */
+    download?: OfflineDownloadState;
+    free?: number;
+}
 
 /**
  * A stand-in for the native engine: `chat` waits until the test calls `finish` (or `fail`), and `emit` streams a piece
- * the way the engine does, with the run id the store passed.
+ * the way the engine does, with the run id the store passed. `setDownload` moves the download as the native events do.
  */
-export function fakeOfflineEngine(folder: OfflineModelStatus = READY_FOLDER) {
+export function fakeOfflineEngine(folder: OfflineModelStatus = READY_FOLDER, options: FakeOfflineEngineOptions = {}) {
     const listeners = new Set<PieceListener>();
+    const downloadListeners = new Set<DownloadListener>();
+    let download = options.download ?? downloadState('ready');
+    let free = options.free ?? ROOMY_FREE;
+    const setDownload = (next: OfflineDownloadState) => {
+        download = next;
+        downloadListeners.forEach((l) => l(next));
+    };
     let pending: { runId: string; resolve: (r: OfflineRunRecord) => void; reject: (e: Error) => void } | null = null;
     const native = {
-        defaultModelFolder: jest.fn(() => READY_FOLDER.path),
-        modelStatus: jest.fn((path: string) => ({ ...folder, path })),
-        telemetry: jest.fn(() => TELEMETRY),
-        runLogPath: jest.fn(() => '/var/mobile/Containers/Data/Application/APP/Library/Application Support/GaiaOfflineEngine/runs.jsonl'),
-        load: jest.fn(async () => ({ loadSeconds: 13, before: TELEMETRY, after: TELEMETRY })),
-        chat: jest.fn(
+        defaultModelFolder: spy(() => READY_FOLDER.path),
+        modelStatus: spy((path: string) => ({ ...folder, path })),
+        telemetry: spy(() => TELEMETRY),
+        runLogPath: spy(() => '/var/mobile/Containers/Data/Application/APP/Library/Application Support/GaiaOfflineEngine/runs.jsonl'),
+        load: spy(async () => ({ loadSeconds: 13, before: TELEMETRY, after: TELEMETRY })),
+        chat: spy(
             (runId: string) =>
                 new Promise<OfflineRunRecord>((resolve, reject) => {
                     pending = { runId, resolve, reject };
                 }),
         ),
-        stop: jest.fn(),
-        reset: jest.fn(async () => undefined),
-        close: jest.fn(async () => undefined),
-        greedyCheck: jest.fn(async (o: { runId: string }) => runRecord(o.runId, { kind: 'greedy', ttftSeconds: null, ids: [1, 2] })),
-        addListener: jest.fn((_event: string, listener: PieceListener) => {
-            listeners.add(listener);
-            return { remove: () => listeners.delete(listener) };
+        stop: spy(() => undefined),
+        reset: spy(async () => undefined),
+        close: spy(async () => undefined),
+        greedyCheck: spy(async (o: { runId: string }) => runRecord(o.runId, { kind: 'greedy', ttftSeconds: null, ids: [1, 2] })),
+        freeSpace: spy(() => free),
+        downloadState: spy(() => download),
+        startDownload: spy(async () => setDownload(downloadState('downloading', { receivedBytes: download.receivedBytes, filesDone: download.filesDone }))),
+        pauseDownload: spy(async () => setDownload(downloadState('paused', { receivedBytes: download.receivedBytes, filesDone: download.filesDone }))),
+        deleteDownload: spy(async () => setDownload(downloadState('none'))),
+        addListener: spy((event: string, listener: PieceListener | DownloadListener) => {
+            const set = (event === 'onDownload' ? downloadListeners : listeners) as Set<typeof listener>;
+            set.add(listener);
+            return { remove: () => set.delete(listener) };
         }),
     };
     return {
         native: native as unknown as OfflineEngineNative & typeof native,
         listenerCount: () => listeners.size,
+        setDownload,
+        setFree(bytes: number) {
+            free = bytes;
+        },
         runId: () => pending?.runId ?? null,
         emit(text: string, runId = pending?.runId ?? 'none') {
             listeners.forEach((l) => l({ runId, text }));

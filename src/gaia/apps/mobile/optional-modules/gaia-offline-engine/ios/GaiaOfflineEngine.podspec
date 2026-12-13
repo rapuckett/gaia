@@ -29,8 +29,9 @@ Pod::Spec.new do |s|
   s.static_framework = true
 
   s.dependency 'ExpoModulesCore'
-  # Metal is the only framework the archive imports (nm -u); UIKit is for the battery reading.
-  s.frameworks = 'Metal', 'UIKit'
+  # Metal is the only framework the archive imports (nm -u); UIKit is for the battery reading, Network and CryptoKit
+  # for the model download.
+  s.frameworks = 'Metal', 'UIKit', 'Network', 'CryptoKit'
 
   s.source_files = '**/*.swift'
   s.preserve_paths = 'CTFQwen4/*'

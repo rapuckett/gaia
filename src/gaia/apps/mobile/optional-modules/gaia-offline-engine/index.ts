@@ -81,11 +81,63 @@ export interface OfflineGreedyOptions {
     settings: OfflineEngineSettings;
 }
 
+/** One file of the model repo, as a download lists it. */
+export interface OfflineModelFile {
+    path: string;
+    bytes: number;
+    /** The Hugging Face LFS sha256, checked once the file is whole; files kept in Git have only a size. */
+    sha256?: string;
+}
+
+/** A file the engine reads from a place the repo doesn't keep it, copied while the files are checked. */
+export interface OfflineModelCopy {
+    from: string;
+    to: string;
+}
+
+/** What a download fetches; `revision` is a commit, so a moved branch can't change the files under a half-done download. */
+export interface OfflineDownloadPlan {
+    repo: string;
+    revision: string;
+    files: OfflineModelFile[];
+    copies: OfflineModelCopy[];
+}
+
+/** waitingWifi is a running download with no Wi-Fi to use: it never uses cellular, a hotspot or Low Data Mode. */
+export type OfflineDownloadPhase = 'none' | 'downloading' | 'waitingWifi' | 'paused' | 'checking' | 'stopped' | 'ready';
+
+export interface OfflineDownloadState {
+    phase: OfflineDownloadPhase;
+    receivedBytes: number;
+    totalBytes: number;
+    /** The plan's files plus its copies. */
+    fileCount: number;
+    filesDone: number;
+    /** While checking: the file being checked, from 1. */
+    checked: number;
+    /** Why it stopped, as iOS or the downloader says it. */
+    error: string | null;
+    /** A file that didn't match its size or sha256 and is being fetched again. */
+    refetching: string | null;
+}
+
 export interface OfflineEngineNative {
     /** Documents/OfflineModels/Qwen4-35B-A3B-NVFP4, kept out of backups. */
     defaultModelFolder(): string;
     modelStatus(path: string): OfflineModelStatus;
     telemetry(): OfflineTelemetry;
+    /** Free bytes on the volume that holds the model folder, as iOS counts room for important data. */
+    freeSpace(): number;
+    downloadState(): OfflineDownloadState;
+    /**
+     * Starts, or resumes from each file's resume data, into the default model folder. Refused when free space is under what's
+     * left plus 2 GB. Nothing calls it at launch: a download that was running reopens paused.
+     */
+    startDownload(plan: OfflineDownloadPlan): Promise<void>;
+    /** Keeps the running file's resume data. */
+    pauseDownload(): Promise<void>;
+    /** Stops any download and deletes the model folder and every file's resume data. */
+    deleteDownload(): Promise<void>;
     /** Application Support/GaiaOfflineEngine/runs.jsonl. */
     runLogPath(): string;
     load(options: OfflineLoadOptions): Promise<OfflineLoadResult>;
@@ -100,6 +152,7 @@ export interface OfflineEngineNative {
     greedyCheck(options: OfflineGreedyOptions): Promise<OfflineRunRecord>;
     addListener(event: 'onPiece', listener: (event: { runId: string; text: string }) => void): EventSubscription;
     addListener(event: 'onRun', listener: (event: OfflineRunRecord) => void): EventSubscription;
+    addListener(event: 'onDownload', listener: (event: OfflineDownloadState) => void): EventSubscription;
 }
 
 const native = Platform.OS === 'ios' ? requireOptionalNativeModule<OfflineEngineNative>('GaiaOfflineEngine') : null;

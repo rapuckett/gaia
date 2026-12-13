@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import CryptoKit
 import Foundation
 
 /// Where the offline model lives: Documents/OfflineModels/<name>, kept out of iCloud and device backups (47 GB).
@@ -21,6 +22,15 @@ enum OfflineModelStore {
 
   static func defaultFolder() throws -> URL {
     try root().appendingPathComponent(modelName, isDirectory: true)
+  }
+
+  /// Free bytes on the volume that holds the model folder, as iOS counts room it would make for important data.
+  static func freeSpace() throws -> Int64 {
+    let values = try root().resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+    guard let free = values.volumeAvailableCapacityForImportantUsage else {
+      throw engineError("NoFreeSpace", "iOS didn't say how much space is free for the offline model.")
+    }
+    return free
   }
 
   /// What a load needs, checked before it starts so a missing file is named instead of failing deep in the engine.
@@ -54,47 +64,19 @@ enum OfflineModelStore {
   }
 }
 
-/// One file of the model repo, as the download plan lists it.
-struct OfflineModelFile {
-  let path: String
-  let bytes: Int64
-  /// The Hugging Face LFS sha256, checked once the file is whole.
-  let sha256: String?
-}
-
-/// How far a download has come, per file and in total.
-struct OfflineModelDownloadProgress {
-  let receivedBytes: Int64
-  let totalBytes: Int64
-  let finishedFiles: [String]
-  let pausedForNetwork: Bool
-}
-
-/// The model download's contract: resumable, Wi-Fi only, in a background URLSession so it survives the app being
-/// suspended. Nothing implements it yet; the model is not downloaded by this build.
-protocol OfflineModelDownloading: AnyObject {
-  /// Starts or resumes every file not yet whole in `folder`, from `https://huggingface.co/<repo>/resolve/<revision>/<path>`.
-  func start(repo: String, revision: String, files: [OfflineModelFile], into folder: URL) throws
-  /// Stops and keeps each file's resume data, so `start` picks up where it left off.
-  func pause()
-  /// Stops and deletes the partial files and their resume data.
-  func cancel() throws
-  var progress: OfflineModelDownloadProgress { get }
-  /// The system relaunched the app for the background session (UIApplicationDelegate's handleEventsForBackgroundURLSession).
-  func handleBackgroundEvents(identifier: String, completion: @escaping () -> Void)
-}
-
 enum OfflineModelDownloadSession {
   static let identifier = "ai.amd.gaia.offline-model"
 
-  /// Never cellular, never an expensive or constrained network (a hotspot, Low Data Mode).
+  /// Never cellular, never an expensive or constrained network (a hotspot, Low Data Mode). Background, so a transfer
+  /// goes on while the app is suspended.
   static func configuration() -> URLSessionConfiguration {
     let config = URLSessionConfiguration.background(withIdentifier: identifier)
     config.allowsCellularAccess = false
     config.allowsExpensiveNetworkAccess = false
     config.allowsConstrainedNetworkAccess = false
     config.isDiscretionary = false
-    config.sessionSendsLaunchEvents = true
+    // A relaunch reattaches and pauses (OfflineModelDownloader), so nothing needs the app woken in the background.
+    config.sessionSendsLaunchEvents = false
     config.httpMaximumConnectionsPerHost = 2
     return config
   }
@@ -105,5 +87,11 @@ enum OfflineModelDownloadSession {
     let dir = support.appendingPathComponent("GaiaOfflineEngine/resume", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     return dir
+  }
+
+  /// A file's resume data, named by its path's sha256 so a nested path needs no folders.
+  static func resumeFile(for path: String) throws -> URL {
+    let name = SHA256.hash(data: Data(path.utf8)).map { String(format: "%02x", $0) }.joined()
+    return try resumeDataFolder().appendingPathComponent("\(name).resume")
   }
 }
