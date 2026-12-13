@@ -82,6 +82,7 @@ const WAVE6: DeviceChange[] = [
     { id: 'x6', kind: 'savedGrantAdded', params: { action: 'git push' }, at: ago(60) },
     { id: 'x7', kind: 'savedGrantsRemoved', params: { count: 3 }, at: ago(70) },
     { id: 'x8', kind: 'savedGrantsRemoved', params: { all: true }, at: ago(80) },
+    { id: 'x9', kind: 'documentSaved', params: { name: 'trip-plan.md', session: 's1' }, at: ago(90) },
 ];
 const MANY: DeviceChange[] = Array.from({ length: 35 }, (_, i) => ({ ...CHANGES[i % CHANGES.length]!, id: `m${i}`, at: ago(10 + i * 90) }));
 

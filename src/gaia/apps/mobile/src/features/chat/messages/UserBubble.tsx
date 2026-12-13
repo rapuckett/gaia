@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { splitUploadedImages } from '@webui/utils/messageImages';
@@ -17,6 +17,7 @@ import { splitAttachmentLinks, type SentAttachment } from './attachedLinks';
 import { AttachmentPreview } from './AttachmentPreview';
 import { ImageThumbs } from './ImageThumbs';
 import { UserText } from './SkillMention';
+import { sameRowProps } from './sameRow';
 import { useMessageActions, type MessageContext, type StartOpen } from './useMessageActions';
 
 // The phone's Image cannot draw SVG, so a native SVG upload shows as a file.
@@ -30,7 +31,7 @@ export interface UserBubbleProps {
     startOpen?: StartOpen;
 }
 
-export function UserBubble({ message, onCollapse, context, startOpen }: UserBubbleProps) {
+export const UserBubble = memo(function UserBubble({ message, onCollapse, context, startOpen }: UserBubbleProps) {
     const t = useT();
     const uiDir = useDirection();
     const actions = useMessageActions(message, message.content, context, startOpen);
@@ -106,4 +107,4 @@ export function UserBubble({ message, onCollapse, context, startOpen }: UserBubb
             {openFile ? <AttachmentPreview file={openFile} onClose={() => setOpenFile(null)} /> : null}
         </Stack>
     );
-}
+}, sameRowProps);
