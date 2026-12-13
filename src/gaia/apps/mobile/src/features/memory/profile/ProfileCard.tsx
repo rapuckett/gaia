@@ -14,6 +14,7 @@ import { CircleCheck, Cpu, Sparkles, Square } from '@/ui/icons';
 
 import { PcOnlyNotice } from '../../settings/PcOnlyNotice';
 import { useRevealOnMount } from '../revealNotice';
+import { SensitiveReveal, sensitiveName } from '../SensitiveReveal';
 import type { MemoryPaneProps } from '../tabs';
 import { useProfileRun, type LogLine, type ProfileKind } from './useProfileRun';
 
@@ -25,8 +26,8 @@ const COPY = {
 // The PC's scan log box is 200 px tall.
 const LOG_MAX_HEIGHT = 200;
 
-/** The dev gallery starts a run, and can save its result, without a tap. */
-export const ProfileDevContext = createContext<{ kind: ProfileKind; save?: boolean } | null>(null);
+/** The dev gallery starts a run, and can save or show its result, without a tap. */
+export const ProfileDevContext = createContext<{ kind: ProfileKind; save?: boolean; reveal?: boolean } | null>(null);
 
 export function Log({ lines, running }: { lines: LogLine[]; running: boolean }) {
     return (
@@ -54,7 +55,8 @@ export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: Memor
     const dev = useContext(ProfileDevContext);
     const auto = useRef(dev?.kind === kind);
     const autoSaved = useRef(false);
-    const { begin, save } = run;
+    const autoRevealed = useRef(false);
+    const { begin, save, reveal } = run;
     const savedRef = useRef<ComponentRef<typeof View>>(null);
     useRevealOnMount(savedRef, phase === 'done' && savedCount !== null);
     useEffect(() => {
@@ -67,6 +69,13 @@ export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: Memor
         autoSaved.current = true;
         void save();
     }, [dev, kind, phase, items.length, save]);
+    useEffect(() => {
+        if (dev?.kind !== kind || !dev.reveal || phase !== 'review' || autoRevealed.current) return;
+        autoRevealed.current = true;
+        items.forEach((item, i) => {
+            if (item.sensitive) reveal(i);
+        });
+    }, [dev, kind, phase, items, reveal]);
     const busy = phase === 'running' || phase === 'saving';
     const kept = items.filter((item) => item.checked).length;
     const reviewing = phase === 'review' || phase === 'saving' || phase === 'done';
@@ -132,11 +141,16 @@ export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: Memor
                                     if (next.includes(String(i)) !== item.checked) run.setChecked(i);
                                 });
                             }}
-                            options={items.map((item, i) => ({
-                                value: String(i),
-                                label: item.content,
-                                description: isolate(`${item.tag} · ${Math.round(item.confidence * 100)}%`, 'ltr'),
-                            }))}
+                            options={items.map((item, i) => {
+                                // Hidden text is never rendered or labeled, so a screen reader can't read it either.
+                                const hidden = item.sensitive && !item.revealed;
+                                return {
+                                    value: String(i),
+                                    label: hidden ? sensitiveName(t) : item.content,
+                                    description: isolate(`${item.tag} · ${Math.round(item.confidence * 100)}%`, 'ltr'),
+                                    accessory: hidden ? <SensitiveReveal onReveal={() => run.reveal(i)} testID={`profile-${kind}-reveal-${i}`} /> : undefined,
+                                };
+                            })}
                             accessibilityLabel={t('mem.review.title')}
                             testID={`profile-${kind}-items`}
                         />

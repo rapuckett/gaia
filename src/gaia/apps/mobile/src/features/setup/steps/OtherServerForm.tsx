@@ -19,7 +19,7 @@ import { SetupScrollContext, scrollNodeToTop } from '../setupScroll';
 /** Dev gallery only: the form opens with this typed, its confirm sheet up when `confirming`. */
 export const SeedOtherServer = createContext<{ url?: string; key?: string; confirming?: boolean } | null>(null);
 
-/** A failed connect, scrolled into view and spoken, since the confirm sheet closing leaves the form's bottom off screen. */
+/** A failed connect, scrolled into view and spoken (iOS announces; the Notice's own live region speaks on Android), since the confirm sheet closing leaves the form's bottom off screen. */
 function ConnectError({ error }: { error: unknown }) {
     const t = useT();
     const scroll = useContext(SetupScrollContext);
@@ -31,7 +31,7 @@ function ConnectError({ error }: { error: unknown }) {
     const status = error instanceof GaiaApiError ? error.status : 0;
     useAnnounce(status === 429 ? t('mobileApp.approveOnPc.tooSoon') : status === 403 ? t('mobileApp.settings.pcOnly') : `${t('settings.server.notSwitched')}. ${status === 422 ? t('mobileApp.settings.serverProbeFailed') : t('mobileApp.settings.modelActionFailed')}`);
     return (
-        <View ref={ref} accessibilityLiveRegion="polite">
+        <View ref={ref}>
             <SwitchError error={error} />
         </View>
     );
