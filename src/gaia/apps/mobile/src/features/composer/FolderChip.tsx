@@ -95,6 +95,7 @@ export function FolderChip({ folder, initialPicking = false }: { folder: StartSc
             <Sheet open={picking} onClose={() => setPicking(false)} title={t('pick.title')}>
                 {picking ? (
                     <FolderPicker
+                        inSheet
                         sessionId={null}
                         onClose={() => setPicking(false)}
                         onPick={(path) => {
