@@ -5,6 +5,8 @@ import { render, screen, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { translator } from '@/i18n/useT';
+
 import { DICTATION_SCENES, DictationSceneView } from './dictationScenes';
 import { VoiceGallery } from './modeScenes';
 
@@ -13,8 +15,8 @@ const frame = { frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0
 
 describeNative('voice gallery scenes', () => {
     it.each([
-        ['error-model_missing', 'voice-error-model_missing', 'Voice needs the speech models'],
-        ['error-mic_denied', 'voice-error-mic_denied', 'Microphone access is off'],
+        ['error-asr_failed', 'voice-error-asr_failed', 'Speech recognition stopped'],
+        ['error-settings_invalid', 'voice-error-settings_invalid', translator('en')('voice.error.settings_invalid')],
     ])('%s shows its error card', async (state, testID, title) => {
         await render(
             <SafeAreaProvider initialMetrics={frame}>
@@ -44,7 +46,7 @@ describeNative('dictation gallery scenes', () => {
         await mount('listening');
         expect(await screen.findByTestId('dictation-timer', {}, { timeout: 3000 })).toBeTruthy();
         expect(screen.getByTestId('dictation-level', { includeHiddenElements: true })).toBeTruthy();
-        await waitFor(() => expect(screen.getByTestId('dictation-partial').props.children).toBe('who can bring the'), { timeout: 3000 });
+        await waitFor(() => expect(screen.getByTestId('dictation-partial').props.children).toBe('The demo moved to Thursday. Who can bring the'), { timeout: 3000 });
     });
 
     it('limit shows the five-minute notice', async () => {
@@ -57,8 +59,9 @@ describeNative('dictation gallery scenes', () => {
         expect(await screen.findByTestId('dictation-error', {}, { timeout: 3000 })).toBeTruthy();
     });
 
-    it('needs-pc shows the pair notice', async () => {
-        await mount('needs-pc');
-        expect(await screen.findByTestId('dictation-needs-pc', {}, { timeout: 3000 })).toBeTruthy();
+    it('no-pc listens just the same, with no pair notice', async () => {
+        await mount('no-pc');
+        expect(await screen.findByTestId('dictation-timer', {}, { timeout: 3000 })).toBeTruthy();
+        expect(screen.queryByTestId('composer-needs-pc')).toBeNull();
     });
 });

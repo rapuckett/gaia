@@ -12,12 +12,13 @@ import type { Message } from '@/api/client.types';
 import { memo, useMemo } from 'react';
 import { View } from 'react-native';
 
-import { useLibraryDocs, useSpeechSettings } from '@/data';
+import { useLibraryDocs } from '@/data';
 import { useT } from '@/i18n/useT';
 import { IconButton, Pressable, Row, Stack, Text } from '@/ui';
 import { Check, Copy, Ellipsis, RotateCcw, Square, Volume2 } from '@/ui/icons';
-import { ReadAloudButton, ReadAloudErrorNotice, ReadAloudNote, useReadAloud } from '@/features/audio/ReadAloud';
+import { ReadAloudButton, ReadAloudErrorNotice, useReadAloud } from '@/features/audio/ReadAloud';
 import { readAloudId } from '@/features/audio/useChatReadAloud';
+import { useSpeech } from '@/features/voice/speech';
 
 import { TurnChanges } from '../changes/TurnChanges';
 import { ActivityTimeline } from '../activity/ActivityTimeline';
@@ -80,7 +81,8 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
     const spoken = useMemo(() => cleanToolCallContent(text, false), [text]);
     const speakId = readAloudId(message);
     const readAloud = useReadAloud(speakId, spoken);
-    const speechAvailable = useSpeechSettings().data?.available !== false;
+    // Read aloud runs on the phone's own voice; a build without it offers none.
+    const speechAvailable = useSpeech().speech !== null;
     const readable = !streaming && !cancelled && !activity.isError && spoken.trim() !== '';
     // Stopped before its answer: what the turn wrote to the user is in its notes, so Copy takes those.
     const stoppedNotes = useMemo(
@@ -163,7 +165,6 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                     {cancelled ? null : <IconButton icon={Ellipsis} label={t('msg.actions')} size="sm" onPress={actions.openSheet} />}
                 </Row>
             ) : null}
-            <ReadAloudNote messageId={speakId} />
             <ReadAloudErrorNotice messageId={speakId} />
             {actions.notice}
             {actions.sheet}

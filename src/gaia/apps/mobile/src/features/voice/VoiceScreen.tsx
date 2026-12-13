@@ -6,14 +6,17 @@ import { Pressable as NativePressable, View } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { MessageKey } from '@webui/i18n/registry';
+import { keepTogether, type MessageKey } from '@webui/i18n/registry';
 
 import { useT } from '@/i18n/useT';
 import { useVoiceStore, type VoicePhase } from '@/state/voice';
 import { Icon, IconButton, Pressable, Row, Stack, StatusDot, Text, useTheme } from '@/ui';
 import { Keyboard, List, Mic, MicOff, Pause, SlidersHorizontal, Square, X } from '@/ui/icons';
 
-import { VoiceErrorCard, type LocalSwitch, type VoiceErrorActions } from './VoiceErrorCard';
+import { languageName } from './speechMessage';
+import { useSpeech } from './speech';
+import { usePhoneLanguages } from './usePhoneSpeech';
+import { VoiceErrorCard, type VoiceErrorActions } from './VoiceErrorCard';
 import { VoiceQuickSettings, type VoiceQuickActions } from './VoiceQuickSettings';
 import { VoiceShape, type ShapeState } from './VoiceShape';
 import { VoiceWorkSheet } from './VoiceWorkSheet';
@@ -37,8 +40,6 @@ export interface VoiceScreenProps {
     onClose(): void;
     /** A sheet open from the start (the gallery). */
     initialSheet?: 'work' | 'settings';
-    /** Switching chat to Local, from the cloud_model card. */
-    localSwitch?: LocalSwitch;
     /** Set to this screen's back step: true when it closed an open sheet. */
     backStepRef?: { current: (() => boolean) | null };
 }
@@ -88,7 +89,7 @@ function BigIcon({ shown }: { shown: VoicePhase }) {
 }
 
 /** Voice mode: the shape and its state word, captions, and "What GAIA did" in a sheet. Kept minimal on purpose. */
-export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialSheet, localSwitch, backStepRef }: VoiceScreenProps) {
+export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialSheet, backStepRef }: VoiceScreenProps) {
     const t = useT();
     const { colors, space } = useTheme();
     const insets = useSafeAreaInsets();
@@ -103,6 +104,8 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
     const standby = useVoiceStore((s) => s.standby);
     const muted = useVoiceStore((s) => s.muted);
     const pausedBy = useVoiceStore((s) => s.pausedBy);
+    const offline = useVoiceStore((s) => s.offline);
+    const languages = usePhoneLanguages(useSpeech().speech);
     const [sheet, setSheet] = useState<'work' | 'settings' | null>(initialSheet ?? null);
     const level = useSharedValue(0);
 
@@ -129,7 +132,8 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
     const failed = !!error;
     const shown: VoicePhase = failed ? 'paused' : phase;
     const stateKey: MessageKey = `voice.state.${standby && shown === 'listening' ? 'standby' : shown}`;
-    const englishOnly = !!status && !status.speaks;
+    // No offline voice for the language: answers are captioned, not spoken.
+    const unspoken = !!status && !status.speaks;
     const holdable = pushToTalk && !failed && (phase === 'ptt_idle' || phase === 'listening');
     const bigLabel = t(`voice.big.${holdable ? 'ptt_idle' : shown}`);
     const bigDisabled = !failed && phase === 'warming';
@@ -138,9 +142,9 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
         <View style={{ flex: 1, backgroundColor: colors.bgPrimary, paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.md }} testID="voice-screen">
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.gutter }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: 999, backgroundColor: colors.bgSecondary }}>
-                    <StatusDot tone={failed && error?.code === 'session_lost' ? 'error' : 'success'} label={t('mobileApp.voice.where')} solid />
+                    <StatusDot tone={failed && error?.code === 'session_lost' ? 'error' : 'success'} label={t(offline ? 'mobileApp.voice.status.onPhone' : 'mobileApp.voice.where')} solid />
                     <Text role="ui" weight="medium">
-                        {t('mobileApp.voice.where')}
+                        {t(offline ? 'mobileApp.voice.status.onPhone' : 'mobileApp.voice.where')}
                     </Text>
                 </View>
                 <Row align="center">
@@ -149,7 +153,7 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
                     ) : null}
                     <Pressable
                         onPress={() => actions.setCaptions(!captions)}
-                        disabled={englishOnly}
+                        disabled={unspoken}
                         accessibilityRole="switch"
                         aria-checked={captions}
                         accessibilityLabel={t('voice.captions')}
@@ -180,12 +184,12 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
             </Stack>
 
             <Stack paddingX="gutter" gap="md">
-                {englishOnly && !failed ? (
-                    <Text role="ui" tone="muted" align="center" testID="voice-english-only">
-                        {t('voice.englishOnly')}
+                {unspoken && status && !failed ? (
+                    <Text role="ui" tone="muted" align="center" testID="voice-no-voice">
+                        {t('mobileApp.voice.noVoice.title', { language: keepTogether(languageName(status.language, languages.data)) })}
                     </Text>
                 ) : null}
-                {failed ? <VoiceErrorCard actions={actions} localSwitch={localSwitch} /> : prompt ? prompt : <Captions />}
+                {failed ? <VoiceErrorCard actions={actions} /> : prompt ? prompt : <Captions />}
                 {hasLog ? (
                     <Row justify="center">
                         <Pressable onPress={() => setSheet('work')} aria-expanded={sheet === 'work'} aria-haspopup="dialog" shape={{ radius: 999 }} testID="voice-work-open">

@@ -4,18 +4,25 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'test-renderer';
 
-import { FakeVoice } from '@/test-support/fakeVoice';
+import type { GaiaClient } from '@/api/client.types';
+import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 import { ConnectionOverride } from '@/features/pairing/routes';
+import { FakeSpeech } from '@/features/voice/fakeSpeech';
+import { SpeechOverride } from '@/features/voice/speech';
+import { hydrateVoicePrefs, useVoicePrefs } from '@/features/voice/voicePrefs';
 
 import { Composer } from './Composer';
 
 const mockAsk = jest.fn();
 jest.mock('@/features/voice/useMicAccess', () => ({ useMicAccess: () => ({ ask: mockAsk, element: null }) }));
 jest.mock('@/features/voice/pairRoute', () => ({ openPairing: jest.fn() }));
-jest.mock('@/platform/pinnedFetch', () => ({ notifyNetworkFailure: jest.fn() }));
 jest.mock('./AttachButton', () => ({ AttachButton: 'AttachButton' }));
 jest.mock('./AttachmentChips', () => ({ AttachmentChips: 'AttachmentChips' }));
-jest.mock('@/i18n/useT', () => ({ useLocaleCode: () => 'en', useT: () => Object.assign((key: string) => key, { bare: (key: string) => key, plural: (key: string) => key }) }));
+jest.mock('@/i18n/useT', () => ({
+    deviceLanguageCode: () => 'en-US',
+    useLocaleCode: () => 'en',
+    useT: () => Object.assign((key: string) => key, { bare: (key: string) => key, plural: (key: string) => key }),
+}));
 jest.mock('@/ui/icons', () => ({ ArrowUp: 'ArrowUp', Square: 'Square' }));
 jest.mock('@/features/voice/DictationUi', () => {
     const { createElement: el } = jest.requireActual('react');
@@ -30,6 +37,10 @@ jest.mock('@/features/voice/DictationUi', () => {
         useDictationAnnouncements: () => undefined,
     };
 });
+jest.mock('@/features/voice/SpeechUnavailable', () => {
+    const { createElement: el } = jest.requireActual('react');
+    return { SpeechUnavailableNotice: (props: Record<string, unknown>) => el('SpeechUnavailableNotice', props) };
+});
 jest.mock('@/ui', () => {
     const { createElement: el } = jest.requireActual('react');
     const host = (type: string) => (props: Record<string, unknown>) => el(type, props, props.children as ReactNode);
@@ -40,11 +51,29 @@ type Root = ReturnType<typeof createRoot>;
 const find = (r: Root, name: string) => r.container.queryAll((i) => i.type === name)[0];
 const input = (r: Root) => r.container.queryAll((i) => i.props.testID === 'composer-input')[0]!;
 
+/** A paired PC whose every call is recorded: dictation must never make one. */
+function recordingPc() {
+    const calls: string[] = [];
+    const client = new Proxy({} as GaiaClient, {
+        get: (_target, name) => (...args: unknown[]) => {
+            calls.push(String(name));
+            return Promise.reject(new Error(`dictation called the PC: ${String(name)}(${JSON.stringify(args).slice(0, 80)})`));
+        },
+    });
+    return { client, calls };
+}
+
 const PAIRED = { baseUrl: 'https://192.168.1.20:4443', pcId: 'pc-1', pinned: true as const };
 
-async function mount(voice: FakeVoice, connection: typeof PAIRED | null) {
+const roots: Root[] = [];
+
+async function mount(speech: FakeSpeech, connection: typeof PAIRED | null, client: GaiaClient | null = null) {
     const r = createRoot();
-    await act(async () => r.render(createElement(ConnectionOverride.Provider, { value: connection }, createElement(Composer, { onSend: jest.fn(), voice }))));
+    roots.push(r);
+    const composer = createElement(SpeechOverride.Provider, { value: { speech, os: 'ios' } }, createElement(Composer, { onSend: jest.fn() }));
+    const props = { client } as { client: GaiaClient | null; children: ReactNode };
+    const tree = createElement(GaiaClientProvider, props, createElement(ConnectionOverride.Provider, { value: connection }, composer));
+    await act(async () => r.render(tree));
     return r;
 }
 
@@ -54,74 +83,91 @@ const tapMic = async (r: Root) => {
 
 describe('Composer dictation', () => {
     beforeEach(() => mockAsk.mockReset());
+    // A run still listening keeps its five-minute cap until the box goes away.
+    afterEach(async () => {
+        for (const r of roots.splice(0)) await act(async () => r.unmount());
+    });
 
-    it('speaks into the box through the paired PC and leaves the words unsent', async () => {
+    it("fills the box from the phone's own recognizer with no PC paired, and leaves the words unsent", async () => {
         mockAsk.mockResolvedValue('granted');
-        const voice = new FakeVoice();
-        const r = await mount(voice, PAIRED);
+        const speech = new FakeSpeech();
+        const r = await mount(speech, null);
         await act(async () => input(r).props.onChangeText('Note:'));
         await tapMic(r);
-        expect(voice.opened[0]).toMatchObject({ purpose: 'dictation', pcId: 'pc-1', url: 'wss://192.168.1.20:4443/api/voice/session' });
-        await act(async () => voice.server(voice.opened[0]!.id, { type: 'final', text: 'buy milk' }));
+        expect(speech.listens).toEqual([{ tag: 'en-US', partials: true }]);
+        await act(async () => speech.emitPartial('buy milk'));
+        expect(find(r, 'LiveText')!.props).toMatchObject({ text: 'Note:', partial: 'buy milk' });
         await tapMic(r);
+        expect(speech.stops).toBe(1);
         expect(input(r).props.value).toBe('Note: buy milk');
     });
 
     it('joins with one space only when the box does not already end in whitespace', async () => {
         mockAsk.mockResolvedValue('granted');
-        const voice = new FakeVoice();
-        const r = await mount(voice, PAIRED);
+        const speech = new FakeSpeech();
+        const r = await mount(speech, PAIRED);
         await act(async () => input(r).props.onChangeText('Note: '));
         await tapMic(r);
-        await act(async () => voice.server(voice.opened[0]!.id, { type: 'final', text: 'buy milk' }));
-        await tapMic(r);
+        await act(async () => speech.emitFinal('buy milk'));
         expect(input(r).props.value).toBe('Note: buy milk');
     });
 
-    it('while listening the box shows the typed text, the finals and the partial in one LiveText, and the input returns joined', async () => {
+    it('listens in the language chosen in Settings › Voice', async () => {
         mockAsk.mockResolvedValue('granted');
-        const voice = new FakeVoice();
-        const r = await mount(voice, PAIRED);
-        await act(async () => input(r).props.onChangeText('Note:'));
-        await tapMic(r);
-        const id = voice.opened[0]!.id;
-        await act(async () => voice.server(id, { type: 'final', text: 'The demo moved.' }));
-        await act(async () => voice.server(id, { type: 'partial', text: 'who can' }));
-        expect(find(r, 'LiveText')!.props).toMatchObject({ text: 'Note:', committed: 'The demo moved.', partial: 'who can' });
-        expect(r.container.queryAll((i) => i.props.testID === 'composer-input')).toHaveLength(0);
-        await tapMic(r);
-        await act(async () => voice.server(id, { type: 'final', text: 'who can bring it' }));
-        expect(find(r, 'LiveText')).toBeUndefined();
-        expect(input(r).props.value).toBe('Note: The demo moved. who can bring it');
+        await hydrateVoicePrefs();
+        useVoicePrefs.setState({ language: 'ar-SA' });
+        const speech = new FakeSpeech();
+        speech.recognition['ar-SA'] = { ok: true };
+        try {
+            const r = await mount(speech, PAIRED);
+            await tapMic(r);
+            expect(speech.listens).toEqual([{ tag: 'ar-SA', partials: true }]);
+        } finally {
+            await act(async () => useVoicePrefs.setState({ language: null }));
+        }
     });
 
-    it('a refused microphone never opens a session', async () => {
+    it('a refused microphone never listens', async () => {
         mockAsk.mockResolvedValue('denied');
-        const voice = new FakeVoice();
-        const r = await mount(voice, PAIRED);
+        const speech = new FakeSpeech();
+        const r = await mount(speech, PAIRED);
         await tapMic(r);
-        expect(voice.opened).toEqual([]);
+        expect(speech.listens).toEqual([]);
     });
 
-    it('an unpaired connection shows the pairing notice and keeps the text', async () => {
-        const voice = new FakeVoice();
-        const r = await mount(voice, null);
+    it("a phone that can't recognize the language shows Design's warning, keeps the text and never touches the PC", async () => {
+        const speech = new FakeSpeech();
+        speech.recognition['en-US'] = { ok: false, reason: 'language_not_on_device', language: 'en-US' };
+        const pc = recordingPc();
+        const r = await mount(speech, PAIRED, pc.client);
         await act(async () => input(r).props.onChangeText('keep me'));
         await tapMic(r);
         expect(mockAsk).not.toHaveBeenCalled();
-        expect(find(r, 'DictationNotice')!.props.control.state.block).toBe('needs_paired_pc');
+        expect(speech.listens).toEqual([]);
+        expect(find(r, 'SpeechUnavailableNotice')!.props).toMatchObject({
+            message: { title: 'mobileApp.voice.missing.title', body: 'mobileApp.voice.missing.ios' },
+            language: 'English (United States)',
+        });
         expect(input(r).props.value).toBe('keep me');
+        expect(pc.calls).toEqual([]);
     });
 
-    it('a call during dictation puts the words in the box, unsent', async () => {
+    it('a permission refused by the recognizer itself shows the warning too, never the PC', async () => {
         mockAsk.mockResolvedValue('granted');
-        const voice = new FakeVoice();
-        const r = await mount(voice, PAIRED);
+        const speech = new FakeSpeech();
+        speech.listenRefusal = { reason: 'no_permission', which: 'speech' };
+        const pc = recordingPc();
+        const r = await mount(speech, PAIRED, pc.client);
         await tapMic(r);
-        const id = voice.opened[0]!.id;
-        await act(async () => voice.server(id, { type: 'final', text: 'Hello' }));
-        await act(async () => voice.server(id, { type: 'partial', text: 'there' }));
-        await act(async () => voice.pause(id, 'interruption'));
-        expect(input(r).props.value).toBe('Hello there');
+        await act(async () => undefined);
+        expect(find(r, 'SpeechUnavailableNotice')!.props.message).toMatchObject({ title: 'mobileApp.voice.noPermission.title', actions: ['openSettings', 'dismiss'] });
+        expect(pc.calls).toEqual([]);
+    });
+
+    it('no mic button in a build without the phone speech module', async () => {
+        const r = createRoot();
+        roots.push(r);
+        await act(async () => r.render(createElement(SpeechOverride.Provider, { value: { speech: null, os: 'ios' } }, createElement(Composer, { onSend: jest.fn() }))));
+        expect(find(r, 'DictateButton')).toBeUndefined();
     });
 });

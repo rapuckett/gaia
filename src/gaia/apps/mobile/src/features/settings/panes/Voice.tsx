@@ -1,8 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { LOCALES, localeOptionLabel } from '@webui/i18n/registry';
-import { ASR_MODELS, SILENCE_STEPS } from '@webui/utils/voiceSettings.core';
+import { SILENCE_STEPS } from '@webui/utils/voiceSettings.core';
 
 import type { VoiceSettingsUpdate } from '@/api/client.types';
 import { useUpdateVoiceSettings, useVoiceSettings } from '@/data';
@@ -10,11 +9,13 @@ import { plainFailure, useT } from '@/i18n/useT';
 import { Card, Notice, Row, Select, Spinner, Stack, Switch, Text } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
+import { SettingsAnchor } from '../targets';
 import ReadAloud from './ReadAloud';
-import { SpeechModels } from './voice/SpeechModels';
+import { PhoneVoices } from './voice/PhoneVoices';
+import { SpeechRecognition } from './voice/SpeechRecognition';
 import { TurnTaking } from './voice/TurnTaking';
 
-/** Settings › Voice: how replies are read aloud, how GAIA hears you, and how voice mode takes turns. */
+/** Settings › Voice: this phone's own speech recognition and voices, how replies are read aloud, and how voice mode takes turns. */
 export default function Voice() {
     const t = useT();
     const settings = useVoiceSettings();
@@ -28,9 +29,15 @@ export default function Voice() {
 
     return (
         <Stack gap="lg" padding="lg">
-            <Group title={t('voice.settings.speaking')}>
-                <ReadAloud embedded />
+            <Group title={t('mobileApp.voice.recognition.title')}>
+                <SpeechRecognition />
             </Group>
+            <SettingsAnchor name="voice">
+                <Group title={t('mobileApp.voice.voices.title')}>
+                    <PhoneVoices />
+                    <ReadAloud embedded />
+                </Group>
+            </SettingsAnchor>
             {loadFailure ? (
                 <Notice tone="danger" message={loadFailure.text} detail={loadFailure.detail} testID="voice-load-error" />
             ) : !data ? (
@@ -42,37 +49,6 @@ export default function Voice() {
                 </Row>
             ) : (
                 <>
-                    <Group title={t('voice.settings.listening')}>
-                        <Card>
-                            <Select
-                                label={t('voice.settings.language')}
-                                value={data.language ?? ''}
-                                options={[
-                                    { value: '', label: t.bare('voice.settings.languageFollow') },
-                                    ...LOCALES.map(({ meta }) => ({ value: meta.code, label: localeOptionLabel(meta) })),
-                                ]}
-                                disabled={saving}
-                                onChange={(language) => save({ language })}
-                                testID="voice-language"
-                            />
-                        </Card>
-                        <Card>
-                            <Select
-                                label={t('voice.settings.asr')}
-                                value={data.asr_model ?? 'auto'}
-                                options={(ASR_MODELS.includes(data.asr_model ?? 'auto') ? ASR_MODELS : [...ASR_MODELS, data.asr_model as string]).map((m) => ({
-                                    value: m,
-                                    label: m === 'auto' ? t.bare('voice.settings.asrAuto') : m,
-                                }))}
-                                disabled={saving}
-                                onChange={(asr_model) => save({ asr_model })}
-                                testID="voice-asr"
-                            />
-                        </Card>
-                        <Card>
-                            <SpeechModels />
-                        </Card>
-                    </Group>
                     <Group title={t('voice.settings.voiceMode')}>
                         <Card>
                             <TurnTaking />

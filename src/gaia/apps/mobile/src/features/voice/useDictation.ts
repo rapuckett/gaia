@@ -7,7 +7,8 @@ import { Dictation, type DictationDeps, type DictationState } from './dictation'
 
 export interface DictationControl {
     state: DictationState;
-    start(): void;
+    /** Listens in `tag`; resolves once listening, or once a refusal is reported. */
+    start(tag: string): Promise<void>;
     stop(): void;
     dismissNotice(): void;
     level: { get(): number; subscribe(listener: () => void): () => void };
@@ -21,7 +22,7 @@ export function useDictation(deps: DictationDeps): DictationControl {
     const state = useSyncExternalStore(d.subscribe, d.getState, d.getState);
     return {
         state,
-        start: () => void d.start(),
+        start: (tag) => d.start(tag),
         stop: () => d.stop(),
         dismissNotice: () => d.dismissNotice(),
         level: { get: d.getLevel, subscribe: d.subscribeLevel },
