@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { isolate } from '@webui/i18n/registry';
 
@@ -9,7 +9,7 @@ import type { RunModeId } from '@/api/client.types';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { modelMenuKeys, runModeKeys, useActiveModel, useSelectModel } from '@/data';
-import { useT } from '@/i18n/useT';
+import { technicalDetail, useT } from '@/i18n/useT';
 import { CircleHelp, Cloud, Cpu, Download, TriangleAlert } from '@/ui/icons';
 
 import { useChipCollapsed } from './ChipFitContext';
@@ -48,9 +48,15 @@ export function RunModeChip({ sessionId, turnRunning = false, initialOpen = fals
         void queryClient.invalidateQueries({ queryKey: modelMenuKeys.active });
         void queryClient.invalidateQueries({ queryKey: runModeKeys.all });
     }, [open, queryClient]);
+    // The effect must not re-run (and re-send the switch) when the language changes.
+    const tRef = useRef(t);
+    tRef.current = t;
     useEffect(() => {
         if (turnRunning || !queued) return;
-        mutate(queued.model, { onSettled: () => setQueued(null) });
+        mutate(queued.model, {
+            onError: (err) => setSwitchError({ message: tRef.current('modelMenu.queueSwitchFailed', { model: isolate(queued.name, 'ltr') }), detail: technicalDetail(err) }),
+            onSettled: () => setQueued(null),
+        });
     }, [turnRunning, queued, mutate]);
 
     const mode: RunModeId | null = active?.model ? (active.remote ? 'cloud' : 'local') : null;
