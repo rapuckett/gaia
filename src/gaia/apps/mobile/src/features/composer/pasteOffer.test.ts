@@ -1,7 +1,21 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { detectLargePaste, withoutPaste } from './pasteOffer';
+import { Platform } from 'react-native';
+
+import { detectLargePaste, pastedTextFile, withoutPaste } from './pasteOffer';
+
+jest.mock('expo-file-system', () => ({
+    Paths: { cache: 'file:///cache' },
+    File: class {
+        uri: string;
+        constructor(dir: string, name: string) {
+            this.uri = `${dir}/${name}`;
+        }
+        create() {}
+        async write() {}
+    },
+}));
 
 const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`).join('\n');
 
@@ -32,5 +46,16 @@ describe('withoutPaste', () => {
 
     it('leaves text alone when the run is no longer there', () => {
         expect(withoutPaste('Why? edited', paste)).toBeNull();
+    });
+});
+
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+
+describeNative('pastedTextFile', () => {
+    it('reports the UTF-8 byte length of the file, not the UTF-16 length of the string', async () => {
+        const body = Array.from({ length: 30 }, () => 'café 日本語 🙂').join('\n');
+        const file = await pastedTextFile({ text: body, body, start: 0, lines: 30 });
+        expect(body.length).not.toBe(new TextEncoder().encode(body).length);
+        expect(file.size).toBe(new TextEncoder().encode(body).length);
     });
 });
