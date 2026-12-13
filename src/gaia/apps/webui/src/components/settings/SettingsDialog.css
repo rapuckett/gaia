@@ -139,6 +139,8 @@
     gap: 4px;
     color: var(--accent);
     font-size: 13.5px;
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }
 
 /* "Back to Setup" after a Setup row opened another section. */
@@ -331,7 +333,7 @@
     min-width: 0;
     min-height: 34px;
     padding: 6px 10px;
-    border: 1px solid var(--border-light);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-md);
     background: var(--bg-primary);
     color: var(--text-primary);
@@ -339,8 +341,9 @@
 }
 
 .settings-input:focus {
-    border-color: var(--accent-light);
+    border-color: var(--accent);
     outline: none;
+    box-shadow: 0 0 0 2px var(--accent);
 }
 
 /* The browser's bright blue clear button, redrawn in the app's muted icon colour. */

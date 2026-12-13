@@ -222,7 +222,7 @@
 
 .oauth-setup-input {
     padding: 6px 8px;
-    border: 1px solid var(--border-light);
+    border: 1px solid var(--border-control);
     border-radius: 4px;
     background: var(--bg-primary);
     color: var(--text-primary);
@@ -233,6 +233,7 @@
 .oauth-setup-input:focus {
     outline: none;
     border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent);
 }
 
 .oauth-setup-help {
@@ -306,13 +307,13 @@
     font-size: 13px;
     font-family: var(--font-mono);
     background: var(--bg-primary);
-    border: 1px solid var(--border-light);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-md);
     color: var(--text-primary);
     outline: none;
     transition: border-color var(--duration) var(--ease);
 }
-.mcp-key-input:focus { border-color: var(--accent); }
+.mcp-key-input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px var(--accent); }
 .mcp-key-help {
     color: var(--text-secondary);
     font-size: 12px;

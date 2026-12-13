@@ -1,8 +1,9 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useRef } from 'react';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useShallow } from 'zustand/react/shallow';
 import {
   Bell,
@@ -155,6 +156,9 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
   }, []);
 
   useEscapeToClose(true, onClose);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(rootRef, true, () => closeRef.current);
 
   // Only the kinds that are in the list, so the tabs fit and none of them is empty.
   const allFilters: Array<{ key: NotificationType | null; label: string }> = [
@@ -170,7 +174,7 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
   const showFilters = filterTypes.length > 2 || typeFilter !== null;
 
   return (
-    <div className="notification-center" role="dialog" aria-label={t('notifications.dialogAria')}>
+    <div ref={rootRef} className="notification-center" role="dialog" aria-label={t('notifications.dialogAria')}>
       {/* Header */}
       <div className="notification-center-header">
         <div className="notification-center-title-row">
@@ -180,6 +184,7 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
           )}
         </div>
         <button
+          ref={closeRef}
           className="btn-icon notification-center-close"
           onClick={onClose}
           aria-label={t('notifications.close')}

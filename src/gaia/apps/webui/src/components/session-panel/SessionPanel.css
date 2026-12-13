@@ -500,7 +500,7 @@
     height: var(--sp-switch-h);
     flex-shrink: 0;
     border-radius: var(--radius-full);
-    background: var(--border);
+    background: var(--border-control);
     transition: background var(--duration-fast) var(--ease);
 }
 
@@ -599,7 +599,7 @@
     font-size: var(--sp-fs);
     color: var(--text-primary);
     background: var(--bg-input);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-sm);
 }
 
