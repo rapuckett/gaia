@@ -29,6 +29,7 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `queue` (CMP-12, CMP-13): a queued text with Add to this reply, a failed one with Send again.
  * `env-offline` (SP-17): the chat's internet is off and the session panel is closed, so the offline notice shows above the composer.
  * `agent-fast`, `agent-recovery` (CMP-32): gaiacpp is the agent, so the box shows Fast and light; the second adds a failed reply whose agent can't start, with the two fixes under it.
+ * `failed-no-retry` (CV-21): a failed reply whose text says asking again won't help, so it shows no Try again.
  * `agent-native-failed` (CV-69): a reply Fast and light itself failed on, with the way to Full-featured under it (`#tap=native-failed-use-python` switches); `-model` is a model failure, which gets no suggestion.
  * `empty`, `empty-retired` (CV-70): a chat with no messages, and one a retired agent made.
  * `queue-stop` (CMP-15): the same queue; `#tap=composer-stop` ends the turn and the queued texts return to the box.
@@ -39,7 +40,7 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `?queued=<model id>`: the chip shows a model switch waiting for the turn to end ("name → id").
  * `?model=none`: the PC reports no model, so the chip shows its fallback name. Otherwise it shows Gemma 4 E4B, running on the PC.
  */
-export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'panel-from-meter'] as const;
+export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'failed-no-retry', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'panel-from-meter'] as const;
 export type ChatGalleryState = (typeof CHAT_STATES)[number];
 
 /** The web has no soft keyboard, so its scene shrinks the screen by a typical iPhone keyboard (844 - 336 pt). */
@@ -179,6 +180,9 @@ const FAST_START: StartScreen = {
 const NATIVE_FAILED_REPLY = {
     ...FIXTURES.short.messages[0]!, id: 9102, role: 'assistant' as const, content: 'Error: the agent stopped before it answered', failed: true, failure: 'agent_failed', agent_program: 'gaiacpp',
 } as Message;
+const NO_RETRY_REPLY = {
+    ...FIXTURES.short.messages[0]!, id: 9103, role: 'assistant' as const, content: "Error: the model isn't available on this server. Trying again won't help.", failed: true,
+};
 const FAILED_REPLY = {
     ...FIXTURES.short.messages[0]!, id: 9101, role: 'assistant' as const, content: 'Error: the agent did not start', failed: true,
 };
@@ -229,7 +233,7 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
             sessions: [state === 'empty-retired' ? { ...SESSION, agent_type: 'chat' } : SESSION],
             activeModel: model === 'none' ? undefined : ACTIVE_MODEL,
             localModel: model === 'none' ? undefined : LOCAL_MODEL,
-            messages: { dev: state.startsWith('permission-') ? [...MANY_MESSAGES] : state === 'agent-recovery' ? [FIXTURES.short.messages[0]!, FAILED_REPLY] : state === 'agent-native-failed' ? [FIXTURES.short.messages[0]!, NATIVE_FAILED_REPLY] : state === 'agent-native-failed-model' ? [FIXTURES.short.messages[0]!, { ...NATIVE_FAILED_REPLY, failure: 'model_unavailable' }] : state.startsWith('empty') ? [] : [FIXTURES.short.messages[0]!] },
+            messages: { dev: state.startsWith('permission-') ? [...MANY_MESSAGES] : state === 'agent-recovery' ? [FIXTURES.short.messages[0]!, FAILED_REPLY] : state === 'agent-native-failed' ? [FIXTURES.short.messages[0]!, NATIVE_FAILED_REPLY] : state === 'agent-native-failed-model' ? [FIXTURES.short.messages[0]!, { ...NATIVE_FAILED_REPLY, failure: 'model_unavailable' }] : state === 'failed-no-retry' ? [FIXTURES.short.messages[0]!, NO_RETRY_REPLY] : state.startsWith('empty') ? [] : [FIXTURES.short.messages[0]!] },
             ...(state.startsWith('agent-') ? { settings: FAST_SETTINGS, agentPrograms: FAST_PROGRAMS, ...(state === 'agent-recovery' ? { start: FAST_START } : { start: { ...FAST_START, agent_problem: undefined } }) } : {}),
             ...(state.startsWith('pinned-') || CARD_PERMISSIONS[state]
                 ? { harness: harnessIn('balanced', { notice: true }), resources: RESOURCE_SCENES.hint!.usage }
