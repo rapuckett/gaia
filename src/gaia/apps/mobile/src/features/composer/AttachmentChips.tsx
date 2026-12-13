@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 import { useState } from "react";
-import { Image as NativeImage, useWindowDimensions, View } from "react-native";
+import { Image as NativeImage, View } from "react-native";
 
 import { isolate } from "@webui/i18n/registry";
 import { middleTruncate } from "@webui/utils/format";
 
 import { useT } from "@/i18n/useT";
+import { useCompactHeight } from "@/platform/layout";
 import {
   Button,
   Icon,
@@ -22,14 +23,13 @@ import { FileText, X } from "@/ui/icons";
 
 import type { Attachments } from "./useAttachments";
 
-const COMPACT_HEIGHT = 700;
 const COMPACT_ROWS = 2;
 
 /** One chip per attached file, with its upload state and a remove button. A short screen shows two, failed ones first, and folds the rest behind a button. */
 export function AttachmentChips({ attachments }: { attachments: Attachments }) {
   const t = useT();
   const { colors, radius } = useTheme();
-  const compact = useWindowDimensions().height < COMPACT_HEIGHT;
+  const compact = useCompactHeight();
   // Expanded for the list it was opened on: removing or sending an attachment folds it again.
   const [expandedAt, setExpandedAt] = useState<string | null>(null);
   const count = attachments.items.length;

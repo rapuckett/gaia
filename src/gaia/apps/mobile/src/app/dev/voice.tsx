@@ -7,7 +7,7 @@ import { devGalleryEnabled } from '@/features/dev/devGallery';
 import { VoiceGallery } from '@/features/voice/modeScenes';
 import { Screen, Stack, Text } from '@/ui';
 
-/** Voice mode on the fake native engine, one scene per state; `?state=<name>` (see VOICE_SCENES), plus `spoken-lead`. */
+/** Voice mode on the fake phone speech, one scene per state; `?state=<name>` (see VOICE_SCENES), plus `spoken-lead`. */
 export default function VoiceGalleryRoute() {
     const { state = 'listening' } = useLocalSearchParams<{ state?: string }>();
     if (!devGalleryEnabled()) return <Redirect href="/" />;

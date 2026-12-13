@@ -14,6 +14,8 @@ import type { OwnServerSeed } from '@/features/settings/panes/advanced/LemonadeT
 import type { ContextCap } from '@webui/types/contextCap';
 import { AGENT_PROGRAMS, COMMON, GPU, RUN } from '@/features/setup/devScenes';
 
+import type { SpeechSettingsSeed } from '@/features/voice/speechSettingsScene';
+
 import type { SectionId } from './sections';
 
 /** A settings pane on a fake PC: which section, and the anchor it opens on. */
@@ -56,6 +58,8 @@ export interface SettingsScene {
     override?: Partial<GaiaClient>;
     /** Shows the "Back to {section}" link a deep link from that section gets (needs `target`). */
     from?: SectionId;
+    /** Settings › Voice: the phone's speech languages and voices, with this language chosen (see SpeechScene); `ready` when unset. */
+    speech?: SpeechSettingsSeed;
     /** Renders the pane inside the section's error boundary, with a pane that throws. */
     crash?: boolean;
     /** Model: Context size as a reload to this size leaves it when the model never reports back at it. */
@@ -838,19 +842,17 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'images-download-failed': { section: 'images', gpuMemory: GPU, data: { imageSettings: sdxlIdle({ model_name: 'SDXL-Turbo', state: 'error', message: 'Not enough free disk space.' }), providerModels: CHAT_NAMES } },
     'images-download-refused': { section: 'images', gpuMemory: GPU, data: { imageSettings: sdxlIdle(), providerModels: CHAT_NAMES, modelDownloadError: new GaiaApiError(403, PC_ONLY_REFUSAL) } },
     'images-unreachable': { section: 'images', gpuMemory: GPU, override: { getImageSettings: () => Promise.reject(new GaiaApiError(503, 'Lemonade is not running at http://localhost:13305')) } },
-    // SET-VOICE-03: Preview; `#tap=read-aloud-preview` starts a preview that never finishes, so the button reads Stop reading beside a spinner (no audio plays).
-    'voice-preview': { section: 'voice', gpuMemory: GPU, data: voiceData(), override: { speak: never } },
     // SET-VOICE-08: the PC says read aloud is unavailable; the pane shows only the notice.
     'read-aloud-unavailable': { section: 'voice', gpuMemory: GPU, data: { ...voiceData(), speechSettings: { ...SPEECH, voices: [], available: false, unavailable_reason: 'No verified voice on this PC' } } },
-    // VOX-11: Settings > Voice, loaded; with the voice model missing (`#tap=voice-model-kokoro-v1-download` downloads it: hanging, failing, or refused to this phone in the scenes below).
+    // VOX-11: Settings > Voice, loaded, on a phone with English on the device and voices for it.
     'voice-settings': { section: 'voice', gpuMemory: GPU, data: voiceData() },
     // The whole pane in its loaded state, under the short name the other panes' scenes use.
     voice: { section: 'voice', gpuMemory: GPU, data: voiceData() },
     'voice-push-to-talk': { section: 'voice', gpuMemory: GPU, data: { ...voiceData(), voiceSettings: { ...VOICE_SETTINGS, turn_taking: 'push_to_talk' } } },
-    'voice-models-missing': { section: 'voice', gpuMemory: GPU, data: voiceData(false) },
-    'voice-downloading': { section: 'voice', gpuMemory: GPU, data: voiceData(false), override: { downloadVoiceModel: never } },
-    'voice-download-failed': { section: 'voice', gpuMemory: GPU, data: voiceData(false), override: { downloadVoiceModel: () => Promise.reject(new GaiaApiError(502, 'Lemonade could not pull kokoro-v1')) } },
-    'voice-download-refused': { section: 'voice', gpuMemory: GPU, data: voiceData(false), override: { downloadVoiceModel: () => Promise.reject(new GaiaApiError(403, 'Do this on the PC running GAIA.')) } },
+    // VOX-19, SET-VOICE-02: the phone's own languages (two on the phone, two not downloaded) and voices; Arabic chosen though not downloaded shows the fix line; Spanish has no voice.
+    'voice-phone-languages': { section: 'voice', gpuMemory: GPU, data: voiceData(), speech: 'ready', target: 'voice' },
+    'voice-phone-not-downloaded': { section: 'voice', gpuMemory: GPU, data: voiceData(), speech: 'not-downloaded' },
+    'voice-phone-no-voice': { section: 'voice', gpuMemory: GPU, data: voiceData(), speech: 'no-voice', target: 'voice' },
     // SET-MODEL-08: Fireworks blocked by Local only, shown on its own tab.
     'model-local-only-blocked': { section: 'model', provider: 'fireworks', gpuMemory: GPU, data: { providers: blockedProviders } },
     // SET-MODEL-39: the Agent choice. gaiacpp in use; one downloading (followed from the PC); its download failed

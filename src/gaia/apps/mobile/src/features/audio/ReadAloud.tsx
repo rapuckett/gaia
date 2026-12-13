@@ -1,35 +1,53 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { GaiaApiError, GaiaConfigError, GaiaError } from '@/api/errors';
-import { useGaiaClient } from '@/data';
-import { describeError, technicalDetail, useT, type Translate } from '@/i18n/useT';
+import { keepTogether } from '@webui/i18n/registry';
+
+import { useSpeechSettings } from '@/data';
+import { useSpeech } from '@/features/voice/speech';
+import { languageName, speechMessage } from '@/features/voice/speechMessage';
+import type { SpeechUnavailable } from '@/features/voice/speechTypes';
+import { usePhoneLanguages } from '@/features/voice/usePhoneSpeech';
+import { useVoicePrefs } from '@/features/voice/voicePrefs';
+import { describeError, technicalDetail, useLocaleCode, useT } from '@/i18n/useT';
+import { GaiaError } from '@/api/errors';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Disclosure, IconButton, Ltr, Notice, ProgressRing, Text } from '@/ui';
 import { Square, Volume2 } from '@/ui/icons';
 
-import { useReadAloudStore } from './readAloudStore';
+import { useReadAloudStore, type ReadAloudVoice } from './readAloudStore';
 
 export interface ReadAloudControl {
-    /** This reply is the one being read, or being fetched to read. */
+    /** This reply is the one being read, or queued to read. */
     active: boolean;
-    /** The speech is still being made (or the voice model downloaded). */
+    /** Queued on the phone's voice, not yet heard. */
     loading: boolean;
     label: string;
     toggle(): void;
 }
 
-/** Read or stop one reply; `messageId` is `<session>:<message>`, as the web keys it. */
+/** The voice and speed a reply is read with: Settings › Voice's choices on this phone, at the read-aloud speed. */
+export function useReadAloudVoice(): ReadAloudVoice {
+    const language = useVoicePrefs((s) => s.language);
+    const voiceId = useVoicePrefs((s) => s.voiceId);
+    const appLocale = useLocaleCode();
+    // The speed is the read-aloud setting, kept on the PC when one is paired; normal without one.
+    const speed = useSpeechSettings().data?.speed;
+    return { language, voiceId, appLocale, rate: speed ? speed / 100 : 1 };
+}
+
+/** Read or stop one reply on the phone's own voice; `messageId` is `<session>:<message>`, as the web keys it. */
 export function useReadAloud(messageId: string, content: string): ReadAloudControl {
     const t = useT();
-    const client = useGaiaClient();
+    const { speech } = useSpeech();
+    const voice = useReadAloudVoice();
     const active = useReadAloudStore((s) => s.messageId === messageId);
     const status = useReadAloudStore((s) => (s.messageId === messageId ? s.status : null));
     return {
         active,
-        loading: status === 'loading' || status === 'downloading',
+        loading: status === 'loading',
         label: active ? t('readAloud.stop') : t('readAloud.read'),
         toggle: () => {
             const store = useReadAloudStore.getState();
@@ -37,11 +55,8 @@ export function useReadAloud(messageId: string, content: string): ReadAloudContr
                 store.stop();
                 return;
             }
-            if (!client) {
-                useReadAloudStore.setState({ error: { messageId, kind: 'other', cause: new GaiaConfigError('mobileApp.error.noConnection') } });
-                return;
-            }
-            void store.read(client, messageId, content);
+            if (!speech) throw new Error("This build of the GAIA app can't read aloud on the phone.");
+            void store.read(speech, messageId, content, voice);
         },
     };
 }
@@ -68,24 +83,7 @@ export function ReadAloudButton({ control, testID }: { control: ReadAloudControl
     );
 }
 
-/** While the first read downloads the voice model, says so under the reply. */
-export function ReadAloudNote({ messageId }: { messageId: string }) {
-    const t = useT();
-    const downloading = useReadAloudStore((s) => s.messageId === messageId && s.status === 'downloading');
-    const size = useReadAloudStore((s) => s.downloadGb);
-    if (!downloading) return null;
-    const text = t('readAloud.downloading');
-    return <Notice tone="info" message={size != null ? t.hint(text, `~${size} GB`) : text} />;
-}
-
-/** The PC's or the phone's own words for what failed, shown under the translated line. */
-function detailOf(cause: unknown, t: Translate): string | undefined {
-    if (cause == null) return undefined;
-    if (cause instanceof GaiaApiError) return cause.detail || undefined;
-    return cause instanceof GaiaError ? describeError(cause, t) : technicalDetail(cause);
-}
-
-/** The PC's text, folded away under "Details" until asked for. */
+/** The phone's own words for what failed, folded away under "Details" until asked for. */
 function ErrorDetails({ text }: { text: string }) {
     const t = useT();
     const [open, setOpen] = useState(false);
@@ -105,11 +103,31 @@ export function ReadAloudErrorNotice({ messageId }: { messageId: string }) {
     const clear = useReadAloudStore((s) => s.clearError);
     if (!error) return null;
     const dismissLabel = t('mobileApp.readAloud.dismissError');
-    if (error.kind === 'unsupported') return <Notice tone="danger" title={t('mobileApp.readAloud.unsupported')} onDismiss={clear} dismissLabel={dismissLabel} />;
-    const detail = error.kind === 'unavailable' ? undefined : detailOf(error.cause, t);
+    if (error.kind === 'phone') return <PhoneCantSpeak cause={error.cause} onDismiss={clear} />;
+    const detail = error.kind === 'other' ? (error.cause instanceof GaiaError ? describeError(error.cause, t) : technicalDetail(error.cause)) : undefined;
     return (
         <Notice tone="danger" title={t(`readAloud.error.${error.kind}`)} onDismiss={clear} dismissLabel={dismissLabel}>
             {detail ? <ErrorDetails text={detail} /> : null}
         </Notice>
+    );
+}
+
+/** The phone has no offline voice for the language (or can't speak for another reason): the fix, in Settings › Voice's words. */
+function PhoneCantSpeak({ cause, onDismiss }: { cause: SpeechUnavailable; onDismiss(): void }) {
+    const t = useT();
+    const { speech, os } = useSpeech();
+    const languages = usePhoneLanguages(speech);
+    const message = speechMessage({ ok: false, ...cause }, 'voiceMode', os);
+    if (!message) return null;
+    const params = message.language ? { language: keepTogether(languageName(message.language, languages.data)) } : undefined;
+    return (
+        <Notice
+            tone="danger"
+            title={t('readAloud.error.other')}
+            message={t(message.body, params)}
+            onDismiss={onDismiss}
+            dismissLabel={t('mobileApp.readAloud.dismissError')}
+            testID="read-aloud-phone-error"
+        />
     );
 }

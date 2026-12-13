@@ -52,6 +52,7 @@ import { automationArgsPhrase } from '@webui/utils/automationSchedule.core';
 import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
+import { COMPACT_HEIGHT } from '@/platform/layout';
 import { Button, Disclosure, FirstLine, HScroll, Icon, Notice, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Text, useTheme, VScrollFade, type ButtonProps } from '@/ui';
 import { ChevronRight, Circle, CircleCheck, ShieldAlert, ShieldQuestion } from '@/ui/icons';
 
@@ -107,8 +108,6 @@ const SIDE_BY_SIDE_MIN_WIDTH = 600;
 const BODY_HEIGHT_SHARE = 0.35;
 /** About three lines of code: with less room the details move to a sheet. */
 export const MIN_BODY_HEIGHT = 96;
-/** Windows shorter than this (an SE) keep the every-chat choice inside the details. */
-export const COMPACT_HEIGHT = 700;
 
 // At accessibility text sizes the heading and buttons stop growing here, and the warnings and code at NOTE_MAX_SCALE,
 // so the card fits above the composer more often.
@@ -651,6 +650,7 @@ export function PermissionPrompt({
         prompt.tool === PROJECT_TRUST_TOOL ? 'prompt.trust.allow' : prompt.tool === PATH_ACCESS_TOOL ? 'prompt.allowForChat' : 'prompt.allowOnce',
     );
     const wide = width >= SIDE_BY_SIDE_MIN_WIDTH;
+    // Keeps the every-chat choice inside the details on an SE.
     const shortWindow = height < COMPACT_HEIGHT;
     const bodyMax = Math.max(MIN_BODY_HEIGHT, Math.round(height * BODY_HEIGHT_SHARE));
 

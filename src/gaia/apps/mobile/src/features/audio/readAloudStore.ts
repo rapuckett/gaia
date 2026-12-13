@@ -5,22 +5,29 @@ import { create } from 'zustand';
 
 import { MAX_SPEECH_CHARS, speechPieces } from '@webui/utils/speechText';
 
-import type { GaiaClient, PcAudioBytes } from '@/api/client.types';
-import { GaiaApiError } from '@/api/errors';
+import { deviceLanguageCode } from '@/i18n/useT';
+import { isSpeechUnavailable, type GaiaSpeech, type SpeechUnavailable } from '@/features/voice/speechTypes';
+import { pickLanguage } from '@/features/voice/voicePrefs';
 
-import { PcAudioPlaybackError, playPcAudio } from './playPcAudio';
+/** `loading`: queued on the phone's voice, not yet heard. */
+export type ReadAloudStatus = 'loading' | 'playing';
 
-/** `downloading`: the PC is fetching the voice model for this first read. */
-export type ReadAloudStatus = 'loading' | 'downloading' | 'playing';
+/** `phone`: the phone can't speak it on its own (`cause` says why). `nothing`: the reply is only code. `other`: the voice failed. */
+export type ReadAloudErrorKind = 'phone' | 'nothing' | 'other';
 
-/** The web's kinds: the model server unreachable (503), it failed to speak (502), the phone couldn't play it, only code, or other. `unsupported`: the PC's GAIA predates the speech routes (404). `unavailable`: the PC hasn't verified its voice (409). */
-export type ReadAloudErrorKind = 'unsupported' | 'unavailable' | 'unreachable' | 'speech' | 'playback' | 'nothing' | 'other';
+export type ReadAloudError =
+    | { messageId: string; kind: 'phone'; cause: SpeechUnavailable }
+    | { messageId: string; kind: 'nothing'; cause: null }
+    | { messageId: string; kind: 'other'; cause: unknown };
 
-export interface ReadAloudError {
-    messageId: string;
-    kind: ReadAloudErrorKind;
-    /** What failed, shown under the translated line; null for `nothing`. */
-    cause: unknown;
+/** How a reply is read: the voice chosen in Settings › Voice, at the read-aloud speed. */
+export interface ReadAloudVoice {
+    /** The language chosen in Settings › Voice, else null for the app's or the phone's own. */
+    language: string | null;
+    appLocale: string;
+    voiceId: string | null;
+    /** 1 is normal. */
+    rate: number;
 }
 
 interface ReadAloudState {
@@ -28,82 +35,77 @@ interface ReadAloudState {
     messageId: string | null;
     status: ReadAloudStatus | null;
     error: ReadAloudError | null;
-    /** The voice model is known to be on the PC, so reads skip the check. */
-    voiceReady: boolean;
-    /** Size of the voice model downloading for the current read, in GB. */
-    downloadGb: number | null;
-    read: (client: GaiaClient, messageId: string, markdown: string) => Promise<void>;
+    read: (speech: GaiaSpeech, messageId: string, markdown: string, voice: ReadAloudVoice) => Promise<void>;
     stop: () => void;
     clearError: () => void;
 }
 
-export function kindOf(err: unknown): ReadAloudErrorKind {
-    if (err instanceof GaiaApiError) {
-        if (err.status === 404) return 'unsupported';
-        if (err.status === 409) return 'unavailable';
-        return err.status === 503 ? 'unreachable' : err.status === 502 ? 'speech' : 'other';
-    }
-    return err instanceof PcAudioPlaybackError ? 'playback' : 'other';
+/** One reading; replaced, never reused, when another starts. */
+let run: { speech: GaiaSpeech; subs: { remove(): void }[] } | null = null;
+
+function endRun(): void {
+    for (const sub of run?.subs ?? []) sub.remove();
+    run = null;
 }
 
-/** One reading; replaced, never reused, when another starts. */
-let run: AbortController | null = null;
-
-/** Reads one reply aloud at a time: the next piece is fetched while the current one plays. */
+/** Reads one reply aloud at a time on the phone's own voice: every piece is queued, and the read ends with the last one. */
 export const useReadAloudStore = create<ReadAloudState>((set, get) => ({
     messageId: null,
     status: null,
     error: null,
-    voiceReady: false,
-    downloadGb: null,
 
     stop: () => {
-        run?.abort();
-        run = null;
-        set({ messageId: null, status: null, downloadGb: null });
+        const was = run;
+        endRun();
+        set({ messageId: null, status: null });
+        was?.speech.stopSpeaking().catch((err: unknown) => console.warn("[read aloud] couldn't stop the phone's voice", err));
     },
 
     clearError: () => set({ error: null }),
 
-    read: async (client, messageId, markdown) => {
+    read: async (speech, messageId, markdown, voice) => {
         get().stop();
         const pieces = speechPieces(markdown, MAX_SPEECH_CHARS);
         if (pieces.length === 0) {
             set({ error: { messageId, kind: 'nothing', cause: null } });
             return;
         }
-        const mine = new AbortController();
+        const mine: NonNullable<typeof run> = { speech, subs: [] };
         run = mine;
         set({ messageId, status: 'loading', error: null });
-        const fetchPiece = (text: string) => {
-            const pending = client.speak(text, undefined, { signal: mine.signal });
-            // Awaited in turn below; this keeps a piece fetched ahead of a stop from going unhandled.
-            pending.catch(() => undefined);
-            return pending;
-        };
+        // Only utterances that start during this read are its own: the last one stopped can still report its end.
+        const started = new Set<string>();
+        let ended = 0;
+        mine.subs.push(
+            speech.addListener('speakStart', ({ utteranceId }) => {
+                if (run !== mine) return;
+                started.add(utteranceId);
+                set({ status: 'playing' });
+            }),
+            // An Android voice error also ends an utterance: either way the read is over once all have.
+            speech.addListener('speakEnd', ({ utteranceId }) => {
+                if (run !== mine || !started.has(utteranceId) || ++ended < pieces.length) return;
+                endRun();
+                set({ messageId: null, status: null });
+            }),
+        );
         try {
-            if (!get().voiceReady) {
-                // The first speech request pulls a missing model; say so instead of a bare spinner.
-                const model = await client.getSpeechModel({ signal: mine.signal });
-                if (run !== mine) return;
-                if (!model.downloaded) set({ status: 'downloading', downloadGb: model.size_gb });
+            const languages = await speech.languages();
+            if (run !== mine) return;
+            const tag = pickLanguage(voice.language, voice.appLocale, deviceLanguageCode(), languages.map((l) => l.tag));
+            if (!tag) {
+                get().stop();
+                set({ error: { messageId, kind: 'phone', cause: { reason: 'no_offline_voice', language: voice.appLocale } } });
+                return;
             }
-            let next: Promise<PcAudioBytes> = fetchPiece(pieces[0]!);
-            for (let i = 0; i < pieces.length; i++) {
-                const audio = await next;
+            for (const piece of pieces) {
                 if (run !== mine) return;
-                if (i + 1 < pieces.length) next = fetchPiece(pieces[i + 1]!);
-                set({ status: 'playing', voiceReady: true, downloadGb: null });
-                await playPcAudio(audio, mine.signal);
-                if (run !== mine) return;
+                await speech.speak(piece, { tag, voiceId: voice.voiceId ?? undefined, rate: voice.rate });
             }
         } catch (err) {
-            if (run !== mine || mine.signal.aborted) return;
-            set({ error: { messageId, kind: kindOf(err), cause: err } });
-        }
-        if (run === mine) {
-            run = null;
-            set({ messageId: null, status: null, downloadGb: null });
+            if (run !== mine) return;
+            get().stop();
+            set({ error: isSpeechUnavailable(err) ? { messageId, kind: 'phone', cause: err } : { messageId, kind: 'other', cause: err } });
         }
     },
 }));

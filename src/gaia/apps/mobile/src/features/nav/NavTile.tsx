@@ -2,19 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 import type { ReactNode } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { View } from 'react-native';
 
 import { Icon, Pressable, Text, useTheme } from '@/ui';
 import { TITLE_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 import type { LucideIcon } from '@/ui/icons';
 
-/** Windows shorter than this (an iPhone SE) get the drawer's compact layout. */
-export const COMPACT_HEIGHT = 700;
 export const NAV_TILE_HEIGHT = 44;
-
-export function useCompactHeight(): boolean {
-    return useWindowDimensions().height < COMPACT_HEIGHT;
-}
 
 export interface NavTileProps {
     label: string;
