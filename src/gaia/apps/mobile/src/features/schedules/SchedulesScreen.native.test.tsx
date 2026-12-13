@@ -18,6 +18,7 @@ import { SchedulesScreen } from './SchedulesScreen';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 jest.mock('expo-router', () => ({
+    useIsFocused: () => true,
     useNavigation: () => ({ canGoBack: () => false, goBack: jest.fn(), openDrawer: jest.fn(), toggleDrawer: jest.fn(), getParent: () => undefined }),
 }));
 

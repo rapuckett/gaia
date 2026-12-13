@@ -59,6 +59,13 @@ describeNative('image strip and viewer', () => {
         expect(screen.queryByTestId('image-viewer')).toBeNull();
     });
 
+    it('closes on the screen reader escape gesture', async () => {
+        await wrap(<ImageThumbs images={IMAGES} />);
+        await fireEvent.press(screen.getByLabelText(t('msg.imageOpen', { name: 'a.png' })));
+        await act(async () => screen.getByTestId('image-viewer').props.onAccessibilityEscape());
+        expect(screen.queryByTestId('image-viewer')).toBeNull();
+    });
+
     it('steps on a swipe, and ignores a short drag', async () => {
         await wrap(<ImageThumbs images={IMAGES} />);
         await fireEvent.press(screen.getAllByTestId('user-image-thumb')[0]);

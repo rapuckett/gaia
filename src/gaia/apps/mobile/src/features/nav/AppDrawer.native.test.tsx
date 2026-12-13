@@ -9,6 +9,7 @@ import { Dimensions, StyleSheet } from 'react-native';
 import { translator } from '@webui/i18n/translator';
 
 import { activeRunsKey } from '@/data/activeRuns';
+import { applyEvent, beginTurn, useChatStreamStore } from '@/state/chatStreams';
 import { buildChatSections, rowText } from '@/features/chats/chatList';
 import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { ThemeProvider } from '@/ui';
@@ -16,7 +17,7 @@ import { ThemeProvider } from '@/ui';
 import { AppDrawer } from './AppDrawer';
 
 jest.mock('expo-router/drawer', () => ({ useDrawerStatus: () => 'closed' }));
-jest.mock('expo-router', () => ({ usePathname: () => '/', useRouter: () => ({ push: jest.fn(), replace: jest.fn() }) }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, usePathname: () => '/', useRouter: () => ({ push: jest.fn(), replace: jest.fn() }) }));
 type DrawerProps = { onClose?: () => void; live?: import('@/features/chats/chatList').LiveRuns; queues?: Record<string, { state: string }[]> };
 const mockContent = jest.fn((_props: DrawerProps) => null);
 jest.mock('@/features/chats/ChatDrawerContent', () => ({ ChatDrawerContent: (props: DrawerProps) => mockContent(props) }));
@@ -82,5 +83,24 @@ describe('AppDrawer row data', () => {
         expect(rowText(rows.find((r) => r.id === 'q')!, t).note).toBe('1st in line · 2 to send');
         expect(rowText(rows.find((r) => r.id === 'f')!, t)).toMatchObject({ note: '1 not sent', noteFailed: true });
         useComposerQueueStore.setState({ byChat: {}, drafts: {} });
+    });
+});
+
+describe('AppDrawer while a reply streams', () => {
+    it('hands the chat list nothing new for each token, only when a chat starts or ends', async () => {
+        useChatStreamStore.setState({ turns: { a: beginTurn() }, resolved: {} });
+        await mount(768, { closeDrawer: jest.fn() });
+        const first = mockContent.mock.calls.length;
+        for (let i = 0; i < 20; i++) {
+            await act(async () => {
+                useChatStreamStore.setState((s) => ({ turns: { a: applyEvent(s.turns.a!, { type: 'chunk', content: `t${i} ` }) } }));
+            });
+        }
+        expect(mockContent.mock.calls.length).toBe(first);
+        await act(async () => {
+            useChatStreamStore.setState((s) => ({ turns: { ...s.turns, b: beginTurn() } }));
+        });
+        expect(mockContent.mock.lastCall![0].live?.running).toEqual(['a', 'b']);
+        useChatStreamStore.setState({ turns: {}, resolved: {} });
     });
 });

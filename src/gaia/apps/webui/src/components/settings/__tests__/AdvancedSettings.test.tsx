@@ -207,7 +207,7 @@ describe('AdvancedSettings', () => {
         window.addEventListener('gaia:set-up-local', opened);
         render(<AdvancedSettings />);
 
-        expect(await screen.findByText('Not Installed')).toBeInTheDocument();
+        expect(await screen.findByText('Not installed')).toBeInTheDocument();
         expect(screen.getByText('GAIA needs it for every chat, cloud ones too. Setup installs it for you.')).toBeInTheDocument();
         expect(screen.queryByText(/normally starts on its own/)).not.toBeInTheDocument();
         // The first sits on the status card; the closed server section carries another.
@@ -226,7 +226,7 @@ describe('AdvancedSettings', () => {
         render(<AdvancedSettings />);
 
         expect(await screen.findByText('Not answering')).toBeInTheDocument();
-        expect(screen.queryByText('Not Installed')).not.toBeInTheDocument();
+        expect(screen.queryByText('Not installed')).not.toBeInTheDocument();
         expect(screen.queryByText(/Cloud providers still work/)).not.toBeInTheDocument();
         expect(screen.getByText("The model server GAIA uses is at 127.0.0.1:4328. GAIA doesn't run this model server, so it can't start it. Start it the way you usually do.")).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Set up local models' })).not.toBeInTheDocument();
@@ -241,7 +241,7 @@ describe('AdvancedSettings', () => {
         useChatStore.getState().setSystemStatus(removed);
         render(<AdvancedSettings />);
 
-        expect(await screen.findByText('Not Installed')).toBeInTheDocument();
+        expect(await screen.findByText('Not installed')).toBeInTheDocument();
         expect(screen.getAllByRole('button', { name: 'Set up local models' }).length).toBeGreaterThan(0);
     });
 

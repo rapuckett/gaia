@@ -19,6 +19,8 @@ export interface ControlChipProps {
     onPress?: () => void;
     /** A chevron after the label marks a chip that opens a menu. */
     menu?: boolean;
+    /** The menu is open now; a menu chip reports it. */
+    expanded?: boolean;
     warning?: boolean;
     /** A setting that is on: the accent-dim fill and accent glyph of the desktop's `is-on` chip. */
     active?: boolean;
@@ -41,7 +43,7 @@ export interface ControlChipProps {
 const MODEL_CHIP_MIN = 44;
 
 /** A flat control in the message box's bottom row, as the desktop's composer chips: an icon, a short label and a chevron. */
-export function ControlChip({ label, icon, onPress, menu, warning, active, toggle, chip, disabled, place, shortLabel, accessibilityLabel, accessibilityHint, testID, value }: ControlChipProps) {
+export function ControlChip({ label, icon, onPress, menu, expanded, warning, active, toggle, chip, disabled, place, shortLabel, accessibilityLabel, accessibilityHint, testID, value }: ControlChipProps) {
     const { colors, radius } = useTheme();
     const tone = warning ? 'warning' : active ? 'accent' : 'secondary';
     const collapsed = useChipCollapsed(chip);
@@ -86,7 +88,7 @@ export function ControlChip({ label, icon, onPress, menu, warning, active, toggl
                 disabled={disabled}
                 accessibilityLabel={accessibilityLabel ?? label}
                 accessibilityHint={accessibilityHint}
-                aria-expanded={menu ? false : undefined}
+                aria-expanded={menu ? !!expanded : undefined}
                 aria-haspopup={menu ? 'menu' : undefined}
                 minSize={44}
                 inline={collapsed}

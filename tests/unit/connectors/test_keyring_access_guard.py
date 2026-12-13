@@ -14,6 +14,7 @@ in ``READ_FOR_DELETE_ALLOWED`` may use it.
 from __future__ import annotations
 
 import ast
+import functools
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
@@ -105,9 +106,16 @@ def _read_for_delete_uses(path: Path, tree: ast.AST):
                     yield f"{rel}:{node.lineno} imports read_for_delete"
 
 
+@functools.lru_cache(maxsize=None)
+def _parsed_once():
+    return tuple(
+        (path, ast.parse(path.read_text(encoding="utf-8"), filename=str(path)))
+        for path in _scanned_files()
+    )
+
+
 def _parsed():
-    for path in _scanned_files():
-        yield path, ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    yield from _parsed_once()
 
 
 def test_only_the_helper_touches_keyring_entries():

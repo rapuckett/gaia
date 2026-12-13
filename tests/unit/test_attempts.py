@@ -650,11 +650,11 @@ if mode != "exit":
 """
 
 
-def _alive(pid):
-    """Still running 5 s on; a killed process can take a moment to be gone."""
+def _alive(pid, seconds=5):
+    """Still running *seconds* on; a killed process can take a moment to be gone."""
     psutil = pytest.importorskip("psutil")
     try:
-        psutil.Process(pid).wait(timeout=5)
+        psutil.Process(pid).wait(timeout=seconds)
     except psutil.NoSuchProcess:
         return False
     except psutil.TimeoutExpired:
@@ -845,7 +845,7 @@ def test_a_finished_attempt_spares_the_gaia_daemon_it_started(
     monkeypatch.setattr(attempts, "_gaia_daemon", lambda: linger()[1:])
     record = attempts._run_attempt("t", tmp_path, [])
     assert record == {"result": "done"}
-    assert _alive(linger()[1])  # the fixture stops it
+    assert _alive(linger()[1], 2)  # the fixture stops it
 
 
 def test_a_timed_out_attempt_spares_the_gaia_daemon(tmp_path, stub, monkeypatch):
@@ -855,7 +855,7 @@ def test_a_timed_out_attempt_spares_the_gaia_daemon(tmp_path, stub, monkeypatch)
     assert "stopped after" in record["error"]
     child, daemon = stub()
     assert not _alive(child)
-    assert _alive(daemon)  # the fixture stops it
+    assert _alive(daemon, 2)  # the fixture stops it
 
 
 def test_descendants_are_listed_every_few_seconds_not_every_wake(tmp_path, monkeypatch):

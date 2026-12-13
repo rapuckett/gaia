@@ -3940,7 +3940,7 @@ export const enMessages = {
     'settings.advanced.runningAt': 'Running v{version}',
     'settings.advanced.unavailable': 'Status unavailable',
     'settings.advanced.notRunning': 'Not answering',
-    'settings.advanced.notInstalled': 'Not Installed',
+    'settings.advanced.notInstalled': 'Not installed',
     'settings.advanced.notInstalledHint': 'GAIA needs it for every chat, cloud ones too. Setup installs it for you.',
     'settings.advanced.notRunningHint': 'Chats wait until it is back, cloud ones too. It normally starts on its own.',
     'settings.advanced.queryFailed': 'Could not query it: {reason}',

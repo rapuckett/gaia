@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { distinctLabels, shortModelName } from '@webui/utils/modelList.core';
-import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
+import { useCallback, useSyncExternalStore } from 'react';
 
 import type { ActiveModel, PermissionMode, ProviderModel, ProviderModelsResponse, ProviderSummary, SessionPermissions } from '@/api/client.types';
 import { DOWNLOAD_POLL_MS, STATUS_POLL_MS } from '@/api/constants';
@@ -56,11 +57,17 @@ export function useLocalModels(enabled: boolean) {
     });
 }
 
+/** Reads a cached query's data and follows changes to it, without registering a fetcher that a refetch could invoke. */
+function useCachedData<T>(queryClient: QueryClient, queryKey: QueryKey): T | undefined {
+    const subscribe = useCallback((notify: () => void) => queryClient.getQueryCache().subscribe(notify), [queryClient]);
+    return useSyncExternalStore(subscribe, () => queryClient.getQueryData<T>(queryKey));
+}
+
 /** Reads a model's friendly name from lists already cached (active model, local list, any provider's list); never fetches. Falls back to the short id. */
 export function useModelDisplayName(): (id: string) => string {
     const queryClient = useQueryClient();
-    const { data: active } = useQuery<ActiveModel>({ queryKey: modelMenuKeys.active, queryFn: skipToken });
-    const { data: local } = useQuery<ProviderModelsResponse>({ queryKey: modelMenuKeys.models('local'), queryFn: skipToken });
+    const active = useCachedData<ActiveModel>(queryClient, modelMenuKeys.active);
+    const local = useCachedData<ProviderModelsResponse>(queryClient, modelMenuKeys.models('local'));
     return (id) => {
         const fromLocal = local?.models.find((m) => m.id === id)?.display_name;
         if (fromLocal) return fromLocal;

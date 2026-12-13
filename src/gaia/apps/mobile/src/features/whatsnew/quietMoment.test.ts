@@ -3,7 +3,7 @@
 
 import { IDLE_TURN } from '@/state/chatStreams';
 
-import { isChatScreen, isQuietNow, type QuietInputs } from './quietMoment';
+import { anyBusyTurn, isChatScreen, isQuietNow, type QuietInputs } from './quietMoment';
 
 const QUIET: QuietInputs = {
     pathname: '/chat/abc',
@@ -12,7 +12,7 @@ const QUIET: QuietInputs = {
     keyboardUp: false,
     drawerOpen: false,
     sheetUp: false,
-    turns: { abc: IDLE_TURN },
+    turnsBusy: anyBusyTurn({ abc: IDLE_TURN }),
     voiceOpen: false,
     dictating: false,
     micPrompt: false,
@@ -33,8 +33,8 @@ describe('isQuietNow', () => {
         ['the mic prompt showing', { micPrompt: true }],
         ['the image viewer open', { viewerOpen: true }],
         ['a sheet up', { sheetUp: true }],
-        ['a reply streaming', { turns: { abc: { ...IDLE_TURN, status: 'streaming' } } }],
-        ['a waiting approval', { turns: { abc: { ...IDLE_TURN, pendingPermission: {} as never } } }],
+        ['a reply streaming', { turnsBusy: anyBusyTurn({ abc: { ...IDLE_TURN, status: 'streaming' } }) }],
+        ['a waiting approval', { turnsBusy: anyBusyTurn({ abc: { ...IDLE_TURN, pendingPermission: {} as never } }) }],
         ['opened from a notification', { openedFromOutside: true }],
         ['setup', { pathname: '/dev/setup' }],
         ['the voice screen', { pathname: '/dev/voice' }],

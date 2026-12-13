@@ -1,6 +1,6 @@
 import { openPolicyReceipts } from './openPolicyReceipts';
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { push: jest.fn() } }));
 
 describe('openPolicyReceipts', () => {
     it('opens the policy alerts with the receipt as a route param', () => {
