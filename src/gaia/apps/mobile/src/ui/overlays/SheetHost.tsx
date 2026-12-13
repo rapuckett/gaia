@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
-import { BackHandler, Pressable as RNPressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, findNodeHandle, Pressable as RNPressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -128,6 +128,16 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
     useEffect(() => {
         latest.current = entry;
     });
+    const titleRef = useRef<ComponentRef<typeof View>>(null);
+    const focused = useRef(false);
+    // Runs from the first layout of the title (or of the body, without one), so the node exists and is placed.
+    const focusFirst = () => {
+        if (focused.current || covered || !latest.current.open) return;
+        const node = findNodeHandle((latest.current.title ? titleRef : content).current);
+        if (node === null) return;
+        focused.current = true;
+        AccessibilityInfo.setAccessibilityFocus(node);
+    };
 
     const dismiss = () => {
         if (latest.current.dismissible && latest.current.open) latest.current.onClose();
@@ -180,7 +190,7 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
             )}
             {entry.title || (wide && entry.dismissible) ? (
                 <Row gap="sm" justify="between">
-                    <View style={{ flex: 1, minWidth: 0, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
+                    <View ref={titleRef} collapsable={false} accessible={!!entry.title} onLayout={focusFirst} style={{ flex: 1, minWidth: 0, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
                         {entry.title ? (
                             <Text role="title" weight="semibold" accessibilityRole="header" maxScale={entry.maxScale}>
                                 {entry.title}
@@ -199,6 +209,7 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
         <View
             style={StyleSheet.absoluteFill}
             accessibilityViewIsModal={!covered}
+            accessibilityLabel={entry.title}
             onAccessibilityEscape={dismiss}
             testID="sheet-host-overlay"
             {...a11yVisibility({ accessibilityElementsHidden: covered, importantForAccessibility: covered ? 'no-hide-descendants' : 'auto' })}
@@ -245,7 +256,7 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
                         style={{ flexGrow: 0 }}
                         contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.lg }}
                     >
-                        <View ref={content} collapsable={false}>
+                        <View ref={content} collapsable={false} onLayout={entry.title ? undefined : focusFirst}>
                             {entry.children}
                         </View>
                     </ScrollView>
