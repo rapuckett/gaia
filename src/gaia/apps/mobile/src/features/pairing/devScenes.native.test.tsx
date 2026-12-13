@@ -47,11 +47,19 @@ const EXPECTED: Record<string, string> = {
     'pair-again-unreachable': t('mobileApp.pairing.again.unreachable', { pc: 'Studio PC' }),
     'pair-again-forgotten': t('mobileApp.pairing.again.forgottenTitle', { pc: 'Studio PC' }),
     'pair-again-other-device': t('mobileApp.pairing.again.otherDevice.title', { pc: 'Studio PC' }),
-    'browsing-home': t('mobileApp.noPc.title'),
+    'browsing-home': t.bare('composer.placeholder'),
     'browsing-needs-pc': t('mobileApp.noPc.needs'),
+    'browsing-sent': t('mobileApp.noPc.send'),
+    'browsing-drawer': t('mobileApp.noPc.chats'),
 };
 
 const hidden = { includeHiddenElements: true };
+// The start screen's field shows its text as a placeholder.
+const count = (name: string) =>
+    (name === 'browsing-home'
+        ? screen.queryAllByPlaceholderText(EXPECTED[name]!, hidden)
+        : screen.queryAllByText(EXPECTED[name]!, hidden)
+    ).length;
 
 // The paired PC, its changes and the rows each arrive on their own timers, which act() doesn't wait for.
 async function until(what: string, done: () => boolean) {
@@ -67,8 +75,9 @@ describeNative('pairing dev scenes', () => {
                 <PairingSceneView scene={PAIRING_SCENES[name]} />
             </SafeAreaProvider>,
         );
-        await until(`showing "${EXPECTED[name]}"`, () => screen.queryAllByText(EXPECTED[name]!, hidden).length > 0);
-        expect(screen.getAllByText(EXPECTED[name]!, hidden).length).toBeGreaterThan(0);
+        await until(`showing "${EXPECTED[name]}"`, () => count(name) > 0);
+        expect(count(name)).toBeGreaterThan(0);
+        if (name.startsWith('browsing-')) expect(screen.queryByText(t('mobileApp.noPc.title'), hidden)).toBeNull();
     });
 
     it.each(['browsing-home', 'pair-again-forgotten'])('seeds %s without updating the app while it renders', async (name) => {
@@ -83,7 +92,7 @@ describeNative('pairing dev scenes', () => {
         );
         await render(app(false));
         await screen.rerender(app(true));
-        await until(`showing "${EXPECTED[name]}"`, () => screen.queryAllByText(EXPECTED[name]!, hidden).length > 0);
+        await until(`showing "${EXPECTED[name]}"`, () => count(name) > 0);
         expect(errors.mock.calls.filter(([message]) => String(message).includes('Cannot update a component'))).toEqual([]);
         errors.mockRestore();
     });

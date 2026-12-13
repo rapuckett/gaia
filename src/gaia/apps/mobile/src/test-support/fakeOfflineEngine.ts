@@ -6,6 +6,7 @@ import type {
     OfflineEngineNative,
     OfflineModelStatus,
     OfflineRunRecord,
+    OfflineSmokeRequest,
     OfflineSuspectedCrash,
     OfflineTelemetry,
 } from '../../optional-modules/gaia-offline-engine';
@@ -97,6 +98,8 @@ export interface FakeOfflineEngineOptions {
     runLog?: string | null;
     /** The folder Finder copied into Documents; null (the default) when there is none. */
     copied?: string | null;
+    /** The launch's smoke request; null (the default) on an ordinary launch. */
+    smoke?: OfflineSmokeRequest | null;
     /** runs.jsonl's newest entry is a suspected crash in this step; null (the default) when it isn't. */
     crash?: OfflineSuspectedCrash | null;
 }
@@ -145,6 +148,8 @@ export function fakeOfflineEngine(folder: OfflineModelStatus = READY_FOLDER, opt
             copied = null;
             setDownload(downloadState('checking', { receivedBytes: MODEL_BYTES, filesDone: MODEL_PLAN.files.length }));
         }),
+        smokeRequest: spy((): OfflineSmokeRequest | null => options.smoke ?? null),
+        smokeLog: spy((_step: string, _detail: string) => undefined),
         addListener: spy((event: string, listener: PieceListener | DownloadListener) => {
             const set = (event === 'onDownload' ? downloadListeners : listeners) as Set<typeof listener>;
             set.add(listener);

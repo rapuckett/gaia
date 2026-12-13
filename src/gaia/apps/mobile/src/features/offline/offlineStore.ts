@@ -9,6 +9,7 @@ import {
     offlineEngine,
     type OfflineDownloadState,
     type OfflineEngineNative,
+    type OfflineEngineSettings,
     type OfflineModelStatus,
     type OfflineRunRecord,
     type OfflineSuspectedCrash,
@@ -95,7 +96,8 @@ interface OfflineState {
     runLogUrl(): string | null;
     /** Reads whether the last run died mid-step, for the offline screen to say so. */
     readCrash(): void;
-    load(): Promise<void>;
+    /** `overrides` replaces engine switches for this load (the smoke run's A/B settings). */
+    load(overrides?: OfflineEngineSettings): Promise<void>;
     send(text: string): Promise<void>;
     stop(): void;
     reset(): Promise<void>;
@@ -165,11 +167,11 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
         }
     },
 
-    load: async () => {
+    load: async (overrides) => {
         if (get().phase !== 'closed') return;
         set({ phase: 'loading', error: null, crash: null });
         try {
-            await engine().load(loadOptions(get().modelFolder()));
+            await engine().load(loadOptions(get().modelFolder(), overrides));
             set({ phase: 'ready' });
         } catch (error) {
             set({ phase: 'closed', error: reason(error) });

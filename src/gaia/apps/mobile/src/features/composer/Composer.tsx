@@ -47,6 +47,8 @@ export interface ComposerProps {
     placeholder?: string;
     /** No PC is paired: the box takes text, and Send keeps it and asks the person to pair instead. */
     pairFirst?: boolean;
+    /** Starts with the pair line already shown, as after one Send press (developer gallery). */
+    initialAskedToPair?: boolean;
     /** Why the box can't be used right now; shown as the hint under the box, and read aloud with the input. */
     disabledReason?: string;
     /** GAIA waits on a question: Send answers it instead of queueing. */
@@ -113,6 +115,7 @@ export function Composer({
     answering = false,
     disabledReason,
     pairFirst = false,
+    initialAskedToPair = false,
     starting = false,
     onVoice,
     attachments,
@@ -131,7 +134,7 @@ export function Composer({
     const [own, setOwn] = useState('');
     const [stopping, setStopping] = useState(false);
     const [prepareError, setPrepareError] = useState<unknown>(null);
-    const [askedToPair, setAskedToPair] = useState(false);
+    const [askedToPair, setAskedToPair] = useState(initialAskedToPair);
     const [largePaste, setLargePaste] = useState<LargePaste | null>(null);
     const preparing = useRef(false);
     const latest = useRef('');
