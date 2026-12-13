@@ -181,7 +181,7 @@ const NATIVE_FAILED_REPLY = {
     ...FIXTURES.short.messages[0]!, id: 9102, role: 'assistant' as const, content: 'Error: the agent stopped before it answered', failed: true, failure: 'agent_failed', agent_program: 'gaiacpp',
 } as Message;
 const NO_RETRY_REPLY = {
-    ...FIXTURES.short.messages[0]!, id: 9103, role: 'assistant' as const, content: "Error: the model isn't available on this server. Trying again won't help.", failed: true,
+    ...FIXTURES.short.messages[0]!, id: 9103, role: 'assistant' as const, content: "Error: The model this agent needs isn't installed on the local LLM server. Download it in Settings, then send the message again.", failed: true,
 };
 const FAILED_REPLY = {
     ...FIXTURES.short.messages[0]!, id: 9101, role: 'assistant' as const, content: 'Error: the agent did not start', failed: true,
@@ -201,7 +201,7 @@ function seedScene(state: ChatGalleryState) {
             status: 'streaming',
             pendingPermission: (state === 'permission-room' ? ROOM_PERMISSION : state.startsWith('permission-tall') ? TALL_PERMISSION : PERMISSION) as typeof IDLE_TURN.pendingPermission,
         });
-    } else if (state.startsWith('agent-') || state.startsWith('empty') || state === 'panel-from-meter') writeTurn('dev', { ...IDLE_TURN });
+    } else if (state.startsWith('agent-') || state.startsWith('empty') || state === 'panel-from-meter' || state === 'failed-no-retry') writeTurn('dev', { ...IDLE_TURN });
     else if (state === 'approval') writeTurn('dev', { ...IDLE_TURN, pendingConfirmation: CONFIRMATION as typeof IDLE_TURN.pendingConfirmation });
     else {
         writeTurn('dev', {
