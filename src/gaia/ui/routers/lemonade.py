@@ -158,6 +158,21 @@ DEVICE_CONFIRM_REQUIRED = (
 )
 
 
+SERVER_NEEDS_KEY = "server_needs_key"
+
+
+def _probe_detail(
+    message: str, shown: Optional[str], probed: Optional[str]
+) -> Dict[str, Any]:
+    """The 422 body; a rejected key also carries ``code`` so clients needn't parse text."""
+    from gaia.llm import lemonade_choice as choice
+
+    detail: Dict[str, Any] = {"message": message, "status": shown}
+    if probed in (choice.NEEDS_KEY, choice.BAD_KEY):
+        detail["code"] = SERVER_NEEDS_KEY
+    return detail
+
+
 def _switch_failed(request: Request, status: int, detail: Any) -> HTTPException:
     if is_local_pc(request):
         return HTTPException(status_code=status, detail=detail)
@@ -199,7 +214,7 @@ def _use_external_from_device(request: Request, body: TargetRequest) -> None:
             e,
         )
         raise HTTPException(
-            status_code=422, detail={"message": DEVICE_PROBE_ERROR, "status": None}
+            status_code=422, detail=_probe_detail(DEVICE_PROBE_ERROR, None, e.status)
         ) from e
 
 
@@ -238,7 +253,7 @@ def set_target(request: Request, body: TargetRequest) -> Dict[str, Any]:
             choice.set_mode(body.mode)
     except choice.LemonadeChoiceError as e:
         raise HTTPException(
-            status_code=422, detail={"message": str(e), "status": e.status}
+            status_code=422, detail=_probe_detail(str(e), e.status, e.status)
         ) from e
     except GaiaConfigError as e:
         raise _switch_failed(request, 409, str(e)) from e

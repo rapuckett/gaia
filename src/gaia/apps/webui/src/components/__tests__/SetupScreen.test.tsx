@@ -2172,7 +2172,7 @@ describe('SetupScreen: a Lemonade the user already runs', () => {
     it('says plainly that the key was rejected, without naming a setting, and reveals the key field', async () => {
         await offer(FOUND);
         const message = 'The Lemonade Server at http://localhost:13305/api/v1 rejected the API key. Check the key it was started with (its LEMONADE_API_KEY).';
-        mockedApi.setLemonadeTarget.mockRejectedValue(Object.assign(new Error(message), { reason: 'bad_key' }));
+        mockedApi.setLemonadeTarget.mockRejectedValue(Object.assign(new Error(message), { body: { code: 'server_needs_key' } }));
         await screen.findByRole('form', { name: FORM });
         useMine();
         expect(await screen.findByRole('alert')).toHaveTextContent("That key wasn't accepted.");
