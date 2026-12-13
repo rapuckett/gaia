@@ -74,7 +74,7 @@ import type { FileDiff, TurnChanges, UndoResult, UndoSettings } from '@webui/typ
 import type { ChatRetention, ChatRetentionSaved } from '@webui/types/privacy';
 import type { Automation, AutomationList } from '@webui/services/automationsApi';
 import type { DiscordConnectResult, DiscordStatus } from '@webui/services/messagingApi';
-import type { DocumentContent, DocumentEvent, DocumentList } from '@webui/types/artifact';
+import type { DocumentContent, DocumentEvent, DocumentList, DocumentSaved } from '@webui/types/artifact';
 import type { AgentCapabilities, SessionChanges, SessionEnvironment, SessionGit, SessionOutputs, UndoAllResult } from '@webui/types/sessionPanel';
 import type { DiscoveryFinding, Goal, GoalStats, InferenceInsight, KnowledgeCreateBody, KnowledgeListParams, KnowledgeSaveResult, KnowledgeUpdateBody, MemoryCleared, EmbedderDevice, EmbedderView, MemoryReinitializeResult, MemorySettings, MemorySettingsUpdateResponse, MemoryStore, Priority as GoalPriority } from '@webui/services/memoryApi';
 import type { ImageSettings } from '@webui/services/imageApi';
@@ -194,7 +194,7 @@ export type {
 export type { WhatsNewHighlights, WhatsNewStatus } from '@webui/services/whatsNewApi';
 export type { FileDiff, TurnChanges, UndoResult, UndoSettings } from '@webui/types/changes';
 export type { ChatRetention, ChatRetentionSaved } from '@webui/types/privacy';
-export type { DocumentContent, DocumentEvent, DocumentItem, DocumentList } from '@webui/types/artifact';
+export type { DocumentContent, DocumentEvent, DocumentItem, DocumentList, DocumentSaved } from '@webui/types/artifact';
 export type { ActiveSkill, AgentCapabilities, AgentTool, ChatFileChange, GitRepo, OutputItem, OutputKind, ScopeEntry, SessionChanges, SessionEnvironment, SessionGit, SessionOutputs, SkillOrigin, UndoAllResult } from '@webui/types/sessionPanel';
 export type { BrowseResponse, ConnectorAuthorizeResponse, ConnectorConfigureResponse, ConnectorDeviceAuthResponse, ConnectorTestResponse, CreateSessionRequest, DocumentListResponse, DocumentResponse, FileEntry, FileSearchResponse, FileSearchResult, ModelServerInfo, QuickLink, ProviderSummary, ProviderSummaryList, SessionSearchResponse, SessionSearchResult, ToolConfirmRequest, FilePreviewResponse } from '@webui/types/api.gen';
 
@@ -709,6 +709,8 @@ export interface GaiaClient {
     readArtifact(sessionId: string, path: string, options?: RequestOptions): Promise<DocumentContent>;
     /** The document's version now, then again each time it changes on the PC; ends with an `error` event, or throws when the stream drops. */
     watchArtifact(sessionId: string, path: string, options?: RequestOptions): AsyncIterable<DocumentEvent>;
+    /** Saves the user's edit over `baseVersion`; a 409 whose `body.version` is the file's now means it moved on since. */
+    saveArtifact(sessionId: string, path: string, content: string, baseVersion: string, options?: RequestOptions): Promise<DocumentSaved>;
     /** Gives the chat a folder on the PC; rejects with 400 when the PC refuses it (too broad, missing). */
     addEnvironmentFolder(sessionId: string, path: string, options?: RequestOptions): Promise<SessionEnvironment>;
     /** Takes a folder or file away from the chat; rejects with 409 when the PC refuses. */
