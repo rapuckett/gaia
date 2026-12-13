@@ -14,6 +14,7 @@ import { ModelStatusPill } from '@/features/model';
 import { openSettings } from '@/features/settings/openSettings';
 import { useGateUnreachable } from '@/features/setup/gateUnreachable';
 import { DownloadChip, useChipView } from '@/features/setup/DownloadChip';
+import { NavTile, NavTileGrid, useCompactHeight } from '@/features/nav/NavTile';
 import { NotificationsEntry } from '@/features/notifications';
 import { NeedsPcLine, useLookingAround } from '@/features/pairing/NeedsPc';
 import { GaiaApiError } from '@/api/errors';
@@ -185,9 +186,19 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     const largeText = useLargeText();
     const gateUnreachable = useGateUnreachable();
     const pcMissing = useLookingAround();
+    const compact = useCompactHeight() && !largeText;
 
     // A typed query hides the nav rows so the match count and results sit under the field, above the keyboard.
-    const navRows = q !== '' ? null : (
+    const navRows = q !== '' ? null : compact ? (
+        <NavTileGrid testID="drawer-nav-grid">
+            {[
+                onNewChat ? <NavTile key="new" label={t('sidebar.newChat')} icon={SquarePen} onPress={newChat} testID="drawer-nav-new" /> : null,
+                ...entries.filter((e) => !e.footer).map((e) => (
+                    <NavTile key={e.key} label={t(e.labelKey)} icon={e.icon} active={activeRoute === e.route} onPress={() => open(e.route)} testID={`drawer-nav-${e.key}`} />
+                )),
+            ]}
+        </NavTileGrid>
+    ) : (
         <>
             {onNewChat ? (
                 <View style={{ flexShrink: 0 }}>
@@ -203,12 +214,25 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
         <View style={{ flexShrink: 0 }}>
             {pcMissing ? <NeedsPcLine message={t('mobileApp.noPc.chats')} /> : null}
             <DownloadChipRow onPress={() => { close(); openSettings('model'); }} />
-            {entries.filter((e) => e.footer).map((e) => (
-                <NavRow key={e.key} entry={e} active={activeRoute === e.route} onOpen={open} />
-            ))}
-            <View style={{ flexShrink: 0 }}>
-                <NotificationsEntry active={activeRoute === 'notifications'} onOpen={() => open('notifications')} />
-            </View>
+            {compact ? (
+                <NavTileGrid testID="drawer-footer-grid">
+                    {[
+                        ...entries.filter((e) => e.footer).map((e) => (
+                            <NavTile key={e.key} label={t(e.labelKey)} icon={e.icon} active={activeRoute === e.route} onPress={() => open(e.route)} testID={`drawer-nav-${e.key}`} />
+                        )),
+                        <NotificationsEntry key="notifications" tile active={activeRoute === 'notifications'} onOpen={() => open('notifications')} />,
+                    ]}
+                </NavTileGrid>
+            ) : (
+                <>
+                    {entries.filter((e) => e.footer).map((e) => (
+                        <NavRow key={e.key} entry={e} active={activeRoute === e.route} onOpen={open} />
+                    ))}
+                    <View style={{ flexShrink: 0 }}>
+                        <NotificationsEntry active={activeRoute === 'notifications'} onOpen={() => open('notifications')} />
+                    </View>
+                </>
+            )}
             {pcMissing ? null : <ModelStatusPill />}
         </View>
     );
