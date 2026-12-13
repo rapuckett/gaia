@@ -163,6 +163,7 @@ describeNative('/dev/settings', () => {
         ['adv-target-env', /set by LEMONADE_BASE_URL/],
         ['adv-target-env-ignored', /GAIA ignores the address set outside the app/],
         ['adv-target-error', 'Could not read which model server GAIA uses'],
+        ['mode-untested', /Llama 3\.2 3B \(ROCm\) · Untested backend/],
         ['adv-not-downloaded', 'Model not downloaded.'],
         ['adv-wrong-model', 'Wrong model loaded.'],
         ['adv-small-context', 'Context window too small.'],
