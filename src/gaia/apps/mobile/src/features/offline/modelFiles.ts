@@ -7,7 +7,7 @@ import type { OfflineDownloadPlan } from '../../../optional-modules/gaia-offline
  * Every file of RadixArk/Qwen4-35B-A3B-NVFP4 at the pinned commit, from the Hugging Face tree API
  * (api/models/<repo>/tree/<revision>?recursive=true). sha256 is the LFS hash; Git-stored files have only a size.
  */
-export const MODEL_PLAN: OfflineDownloadPlan = {
+const LARGE_PLAN: OfflineDownloadPlan = {
     repo: 'RadixArk/Qwen4-35B-A3B-NVFP4',
     revision: 'b5e5f103d0413640b83981af5b9cb932fd0e6d53',
     files: [
@@ -51,3 +51,90 @@ export const MODEL_PLAN: OfflineDownloadPlan = {
     // The engine loads tokenizer.json from the top of the folder, and this repo keeps it only in tokenizer-compat/.
     copies: [{ from: 'tokenizer-compat/tokenizer.json', to: 'tokenizer.json' }],
 };
+
+export type OfflineModelKey = 'small' | 'large';
+
+/** What the engine's load() takes to pick its backend. */
+export type OfflineEngineModelId = 'qwen3.5-2b-q4' | 'qwen4-35b-a3b';
+
+/**
+ * The Small model's one GGUF, pinned. Fill all five from the engine's record of the file before the Small download can
+ * start; until then it refuses, saying what is missing. `bytes` and `sha256` are the file's size and Hugging Face LFS hash.
+ */
+export const SMALL_MODEL_PIN: { repo: string | null; revision: string | null; file: string | null; bytes: number | null; sha256: string | null } = {
+    repo: null,
+    revision: null,
+    file: null,
+    bytes: null,
+    sha256: null,
+};
+
+/** The size the picker and the storage check use for the Small model until its file is pinned. */
+export const SMALL_APPROX_BYTES = 1_500_000_000;
+
+/** What the Small pin still lacks, in the order of SMALL_MODEL_PIN; empty once it is complete. */
+export function smallPinMissing(pin: typeof SMALL_MODEL_PIN = SMALL_MODEL_PIN): string[] {
+    return (Object.keys(pin) as (keyof typeof pin)[]).filter((name) => pin[name] === null);
+}
+
+function smallPlan(pin: typeof SMALL_MODEL_PIN): OfflineDownloadPlan | null {
+    if (smallPinMissing(pin).length > 0) return null;
+    return { repo: pin.repo!, revision: pin.revision!, files: [{ path: pin.file!, bytes: pin.bytes!, sha256: pin.sha256! }], copies: [] };
+}
+
+export interface OfflineModelEntry {
+    key: OfflineModelKey;
+    engineId: OfflineEngineModelId;
+    /** Documents/OfflineModels/<folder>, and the name the native downloader keys its state by. */
+    folder: string;
+    /** As the picker names it, kept whole in a right-to-left line. */
+    name: string;
+    /** Null while the pin is incomplete: nothing can be downloaded or imported. */
+    plan: OfflineDownloadPlan | null;
+    /** The whole download, from the plan once there is one. */
+    bytes: number;
+    /** physical: installed memory, for a model that streams from flash; available: what iOS lets the app allocate now. */
+    memory: { kind: 'physical' | 'available'; bytes: number; label: string };
+}
+
+const GIB = 1024 ** 3;
+
+const LARGE_BYTES = LARGE_PLAN.files.reduce((sum, f) => sum + f.bytes, 0);
+
+export const OFFLINE_MODELS: Readonly<Record<OfflineModelKey, OfflineModelEntry>> = {
+    small: {
+        key: 'small',
+        engineId: 'qwen3.5-2b-q4',
+        folder: 'Qwen3.5-2B-Q4_K_M',
+        name: 'Qwen3.5 2B',
+        plan: smallPlan(SMALL_MODEL_PIN),
+        bytes: SMALL_MODEL_PIN.bytes ?? SMALL_APPROX_BYTES,
+        // os_proc_available_memory with the increased memory limit: the app's headroom, not the phone's RAM.
+        memory: { kind: 'available', bytes: 3_000_000_000, label: '3 GB' },
+    },
+    large: {
+        key: 'large',
+        engineId: 'qwen4-35b-a3b',
+        // Builds 40 to 42 named this folder; it stays the same so their downloads still open.
+        folder: 'Qwen4-35B-A3B-NVFP4',
+        name: 'Qwen4 35B',
+        plan: LARGE_PLAN,
+        bytes: LARGE_BYTES,
+        // An 8 GB phone reports a little under 8 GiB, so the floor is 7.5 GiB.
+        memory: { kind: 'physical', bytes: 7.5 * GIB, label: '8 GB' },
+    },
+};
+
+export const OFFLINE_MODEL_KEYS: readonly OfflineModelKey[] = ['small', 'large'];
+
+/** What the picker starts on: the Small model, which most phones can hold. */
+export const DEFAULT_MODEL_KEY: OfflineModelKey = 'small';
+
+export function isModelKey(value: unknown): value is OfflineModelKey {
+    return value === 'small' || value === 'large';
+}
+
+/** The model whose folder the native side named in an event. */
+export function modelKeyForFolder(folder: string): OfflineModelKey | null {
+    return OFFLINE_MODEL_KEYS.find((key) => OFFLINE_MODELS[key].folder === folder) ?? null;
+}

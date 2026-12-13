@@ -14,7 +14,7 @@ import { Check, Copy } from '@/ui/icons';
 import type { OfflineRunRecord } from '../../../optional-modules/gaia-offline-engine';
 import { crashNoteKey } from './crashNote';
 import { SettingsHeader } from '../settings/SettingsHeader';
-import { OfflineModelCard } from './OfflineModelCard';
+import { OfflineModelCard, OfflineModelPicker } from './OfflineModelCard';
 import { useOfflineStore, type OfflineMessage } from './offlineStore';
 import { WhereChip } from './WhereChip';
 
@@ -61,7 +61,7 @@ export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; 
     const messages = useOfflineStore((s) => s.messages);
     const lastRun = useOfflineStore((s) => s.lastRun);
     const crash = useOfflineStore((s) => s.crash);
-    const downloaded = useOfflineStore((s) => s.download?.phase === 'ready');
+    const downloaded = useOfflineStore((s) => s.models[s.selected].download?.phase === 'ready');
     // A loaded model is on the phone whatever the download last said.
     const onPhone = downloaded || (phase !== 'closed' && phase !== 'loading');
     const store = useOfflineStore.getState;
@@ -133,7 +133,10 @@ export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; 
                     </Text>
                 ) : null}
                 {phase === 'closed' || phase === 'loading' ? (
-                    <OfflineModelCard initialAsk={initialAsk} />
+                    <Stack gap="md">
+                        <OfflineModelPicker />
+                        <OfflineModelCard initialAsk={initialAsk} />
+                    </Stack>
                 ) : (
                     <Row gap="sm" wrap>
                         <Button label={t('mobileApp.offline.unload')} variant="secondary" onPress={() => void store().close()} busy={phase === 'closing'} disabled={replying} testID="offline-unload" />

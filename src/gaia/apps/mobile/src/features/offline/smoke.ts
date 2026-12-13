@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 import { offlineEngine, type OfflineDownloadPhase, type OfflineEngineNative } from '../../../optional-modules/gaia-offline-engine';
+import { OFFLINE_MODELS } from './modelFiles';
 import { useOfflineStore } from './offlineStore';
+
+// The smoke run exercises the Large model's USB import; every line it logs names the model, as the engine's own lines do.
+const MODEL = OFFLINE_MODELS.large;
+const tagged = (detail: string) => `model=${MODEL.engineId}${detail ? ` ${detail}` : ''}`;
 
 const MAX_REPLY_LOGGED = 200;
 
@@ -10,16 +15,16 @@ const MAX_REPLY_LOGGED = 200;
 function watchCheck(native: OfflineEngineNative): { ended: Promise<OfflineDownloadPhase>; cancel: () => void } {
     let unsubscribe = () => {};
     const ended = new Promise<OfflineDownloadPhase>((resolve) => {
-        let seenChecking = useOfflineStore.getState().download?.phase === 'checking';
+        let seenChecking = useOfflineStore.getState().models.large.download?.phase === 'checking';
         let checked = -1;
         unsubscribe = useOfflineStore.subscribe((s) => {
-            const download = s.download;
+            const download = s.models.large.download;
             if (!download) return;
             if (download.phase === 'checking') {
                 seenChecking = true;
                 if (download.checked !== checked) {
                     checked = download.checked;
-                    native.smokeLog('check', `${checked}/${download.fileCount}`);
+                    native.smokeLog('check', tagged(`${checked}/${download.fileCount}`));
                 }
                 return;
             }
@@ -32,22 +37,23 @@ function watchCheck(native: OfflineEngineNative): { ended: Promise<OfflineDownlo
 }
 
 async function smoke(native: OfflineEngineNative, prompt: string, settings: Record<string, string>): Promise<void> {
-    const log = (step: string, detail = '') => native.smokeLog(step, detail);
+    const log = (step: string, detail = '') => native.smokeLog(step, tagged(detail));
     const store = useOfflineStore.getState;
     const fail = (step: string, detail: string | null) => log('fail', `${step}: ${detail ?? 'no error given'}`);
 
     log('start', `settings=${JSON.stringify(settings)}`);
     await store().setEnabled(true);
+    store().select('large');
     log('switch', 'on');
 
     const stopWatching = store().watchDownload();
     try {
-        if (store().download?.phase !== 'ready') {
-            const copied = store().copied;
-            if (!copied) return fail('import', `no copied model folder in Documents; download phase ${store().download?.phase ?? 'unknown'}`);
+        if (store().models.large.download?.phase !== 'ready') {
+            const copied = store().models.large.copied;
+            if (!copied) return fail('import', `no copied model folder in Documents; download phase ${store().models.large.download?.phase ?? 'unknown'}`);
             log('import', copied);
             const check = watchCheck(native);
-            await store().importCopiedFolder();
+            await store().importCopiedFolder('large');
             const error = store().error;
             if (error) {
                 check.cancel();
@@ -55,16 +61,16 @@ async function smoke(native: OfflineEngineNative, prompt: string, settings: Reco
             }
             const phase = await check.ended;
             // A file that failed its check starts a 47 GB download; the smoke never pulls the model.
-            if (phase === 'downloading' || phase === 'waitingWifi') await store().pauseDownload();
-            if (phase !== 'ready') return fail('check', `${phase}: ${store().download?.error ?? store().download?.refetching ?? ''}`);
+            if (phase === 'downloading' || phase === 'waitingWifi') await store().pauseDownload('large');
+            if (phase !== 'ready') return fail('check', `${phase}: ${store().models.large.download?.error ?? store().models.large.download?.refetching ?? ''}`);
         }
         log('check', 'ready');
     } finally {
         stopWatching();
     }
-    log('status', JSON.stringify(store().modelStatus()));
+    log('status', JSON.stringify(store().modelStatus('large')));
 
-    await store().load(settings);
+    await store().load(settings, 'large');
     if (store().phase !== 'ready') return fail('load', store().error);
     log('load', `ready footprint=${native.telemetry().footprintBytes ?? 'unknown'}`);
 
@@ -108,13 +114,13 @@ export async function runOfflineSmokeIfAsked(): Promise<void> {
     try {
         request = native.smokeRequest();
     } catch (error) {
-        native.smokeLog('fail', `request: ${error instanceof Error ? error.message : String(error)}`);
+        native.smokeLog('fail', tagged(`request: ${error instanceof Error ? error.message : String(error)}`));
         return;
     }
     if (!request) return;
     try {
         await smoke(native, request.prompt, request.settings);
     } catch (error) {
-        native.smokeLog('fail', `error: ${error instanceof Error ? error.message : String(error)}`);
+        native.smokeLog('fail', tagged(`error: ${error instanceof Error ? error.message : String(error)}`));
     }
 }

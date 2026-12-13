@@ -34,9 +34,10 @@ function wrapper({ children }: { children: ReactNode }) {
     );
 }
 
+// These cases were written for the Large model; the picker's own tests cover Small.
 describeNative('offline chat', () => {
     beforeEach(() => {
-        useOfflineStore.setState(INITIAL, true);
+        useOfflineStore.setState({ ...INITIAL, selected: 'large' }, true);
         mockPush.mockClear();
     });
     afterEach(() => {
@@ -151,6 +152,24 @@ describeNative('offline chat', () => {
         await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
         expect(screen.getByTestId('offline-model')).toBeTruthy();
         expect(screen.queryByText("This is a new chat on this phone. It can't see your PC chats.")).toBeNull();
+    });
+
+    it('puts the picker above the Model card, and takes it away while a model is loaded', async () => {
+        mockNative = fakeOfflineEngine(READY_FOLDER, { download: downloadState('ready') }).native;
+        await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
+        const ids: string[] = [];
+        const walk = (node: ReturnType<typeof screen.toJSON>): void => {
+            if (!node || typeof node === 'string') return;
+            if (Array.isArray(node)) return node.forEach(walk);
+            if (typeof node.props.testID === 'string') ids.push(node.props.testID);
+            (node.children ?? []).forEach((child) => walk(child as ReturnType<typeof screen.toJSON>));
+        };
+        walk(screen.toJSON());
+        expect(ids.indexOf('offline-picker')).toBeGreaterThanOrEqual(0);
+        expect(ids.indexOf('offline-picker')).toBeLessThan(ids.indexOf('offline-model'));
+        await fireEvent.press(screen.getByTestId('offline-load'));
+        await screen.findByTestId('offline-input');
+        expect(screen.queryByTestId('offline-picker')).toBeNull();
     });
 
     it('asks to load a downloaded model, says the chat is new, and drops the load hint once it is loaded', async () => {

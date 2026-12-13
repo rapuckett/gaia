@@ -30,7 +30,8 @@ export function useOfflineUnreachable(): boolean {
 export function OfflineUnreachableLine({ retry }: { retry?: Retry }) {
     const t = useT();
     const router = useRouter();
-    const ready = useOfflineStore((s) => s.download?.phase === 'ready');
+    // Any model on the phone will do: the screen it opens says which.
+    const ready = useOfflineStore((s) => s.models.small.download?.phase === 'ready' || s.models.large.download?.phase === 'ready');
     useEffect(() => useOfflineStore.getState().watchDownload(), []);
     // Only a press opens it: the phone never moves to the offline engine by itself, and /offline starts a new chat.
     return (

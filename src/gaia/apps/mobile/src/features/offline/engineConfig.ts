@@ -2,16 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { OfflineEngineSettings, OfflineLoadOptions } from '../../../optional-modules/gaia-offline-engine';
-import { MODEL_PLAN } from './modelFiles';
-
-/** The checkpoint the engine runs: Apache-2.0, not gated, 46.9 GB of safetensors. A different quant from the PC's GGUF. */
-export const OFFLINE_MODEL = {
-    repo: MODEL_PLAN.repo,
-    bytes: MODEL_PLAN.files.reduce((sum, f) => sum + f.bytes, 0),
-} as const;
-
-/** The model folder's name on the phone (OfflineModelStore.modelName) and in a Mac's Finder copy. */
-export const OFFLINE_FOLDER = 'Qwen4-35B-A3B-NVFP4';
+import type { OfflineModelEntry } from './modelFiles';
 
 /** A download never starts unless the phone keeps this much free after it (OfflineModelDownloader.marginBytes). */
 export const SPACE_MARGIN_BYTES = 2_000_000_000;
@@ -44,13 +35,21 @@ export const MEASURED_SETTINGS: Readonly<OfflineEngineSettings> = {
 
 const SETTING_NAME = /^(TF_QWEN4_|TF_WO_)[A-Z0-9_]+$/;
 
-/** The load for a model folder: the measured settings, the cache size, then any per-run overrides (for A/B passes). */
-export function loadOptions(modelDir: string, overrides: OfflineEngineSettings = {}, expertCacheMB = EXPERT_CACHE_MB): OfflineLoadOptions {
+/**
+ * The load for a model folder. The Large model gets the measured settings, the cache size, then any per-run overrides (for
+ * A/B passes); the Small one runs on llama.cpp, which reads no TF_* switch, so it takes none.
+ */
+export function loadOptions(model: OfflineModelEntry, modelDir: string, overrides: OfflineEngineSettings = {}, expertCacheMB = EXPERT_CACHE_MB): OfflineLoadOptions {
+    if (model.key === 'small') {
+        if (Object.keys(overrides).length > 0) throw new Error(`The ${model.name} model runs on llama.cpp, which takes no engine settings: ${Object.keys(overrides).join(', ')}.`);
+        return { model: model.engineId, modelDir, context: CHAT_CONTEXT, settings: {} };
+    }
     for (const name of Object.keys(overrides)) {
         if (!SETTING_NAME.test(name)) throw new Error(`${name} is not an engine setting; the engine reads only TF_QWEN4_* and TF_WO_* switches.`);
     }
     if (!Number.isInteger(expertCacheMB) || expertCacheMB < 1) throw new Error(`The expert cache must be a whole number of MB, not ${expertCacheMB}.`);
     return {
+        model: model.engineId,
         modelDir,
         context: CHAT_CONTEXT,
         settings: { ...MEASURED_SETTINGS, TF_QWEN4_EXPERT_CACHE_MB: String(expertCacheMB), ...overrides },

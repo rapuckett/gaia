@@ -8,6 +8,7 @@ import { Notice, Screen, SheetScope, Stack, UIProvider } from '@/ui';
 import { downloadState, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
 
 import type { OfflineDownloadState } from '../../../optional-modules/gaia-offline-engine';
+import { OFFLINE_MODELS, type OfflineModelKey } from './modelFiles';
 import { OfflineChatScreen } from './OfflineChatScreen';
 import { OfflineEngineCard } from './OfflineEngineCard';
 import { setGalleryOfflineEngine, useGalleryOfflineEngineSet, useOfflineStore } from './offlineStore';
@@ -16,7 +17,16 @@ import { OfflineUnreachableLine } from './OfflineUnreachable';
 export interface OfflineScene {
     /** developer: the Settings > Developer card with the switch on. */
     view: 'screen' | 'unreachable' | 'developer';
+    /** The model the picker is on; the Large one unless the scene says. */
+    selected?: OfflineModelKey;
+    /** The selected model's download. */
     download: OfflineDownloadState;
+    /** The other model's download; none unless the scene says. */
+    other?: OfflineDownloadState;
+    /** Installed memory in GB; 8 unless the scene is about memory. */
+    memoryGb?: number;
+    /** What iOS lets the app still allocate, in bytes; 5 GB unless the scene is about memory. */
+    available?: number;
     /** Free bytes on the phone; 87.3 GB unless the scene is about space. */
     free?: number;
     /** Seconds left, as the store says it after a minute of steady speed. */
@@ -35,9 +45,11 @@ export interface OfflineScene {
 }
 
 const FREE = 87_300_000_000;
-const COPIED_FOLDER = '/var/mobile/Containers/Data/Application/APP/Documents/Qwen4-35B-A3B-NVFP4';
+const COPIED_ROOT = '/var/mobile/Containers/Data/Application/APP/Documents';
 const RUN_LOG = 'file:///var/mobile/Containers/Data/Application/APP/Library/Application%20Support/GaiaOfflineEngine/runs.jsonl';
 const PART = 12_400_000_000;
+const SMALL_PART = 700_000_000;
+const small = (phase: OfflineDownloadState['phase'], patch: Partial<OfflineDownloadState> = {}) => downloadState(phase, patch, 'small');
 
 /** `/dev/offline?state=<name>`: the offline screens on the fake engine, which a web export can render. */
 export const OFFLINE_SCENES: Record<string, OfflineScene> = {
@@ -57,7 +69,6 @@ export const OFFLINE_SCENES: Record<string, OfflineScene> = {
         download: downloadState('downloading', { receivedBytes: 30_200_000_000, filesDone: 7, refetching: 'model-00006-of-00011.safetensors' }),
     },
     'cancel-confirm': { view: 'screen', download: downloadState('downloading', { receivedBytes: PART, filesDone: 2 }), ask: 'cancel' },
-    'import-waiting': { view: 'screen', download: downloadState('none') },
     'import-found': { view: 'screen', download: downloadState('none'), copied: true },
     'import-checking': { view: 'screen', download: downloadState('checking', { receivedBytes: 46_920_532_176, filesDone: 36, checked: 12 }), imported: true },
     'import-bad-hash': {
@@ -66,6 +77,15 @@ export const OFFLINE_SCENES: Record<string, OfflineScene> = {
         imported: true,
     },
     'import-done': { view: 'screen', download: downloadState('ready'), imported: true },
+    // The picker: Small on by default, both rows fitting.
+    picker: { view: 'screen', selected: 'small', download: small('none'), other: downloadState('none') },
+    // An iPhone SE: 4 GB of memory, so Large is refused; 3.1 GB is what iOS lets the app allocate with the increased limit.
+    'picker-large-refused-memory': { view: 'screen', selected: 'small', download: small('none'), other: downloadState('none'), memoryGb: 4, available: 3_100_000_000, free: 10_200_000_000 },
+    // 10.2 GB free against the 46.9 GB model and its 2 GB margin.
+    'picker-large-refused-storage': { view: 'screen', selected: 'small', download: small('none'), other: downloadState('none'), free: 10_200_000_000 },
+    'small-downloading': { view: 'screen', selected: 'small', download: small('downloading', { receivedBytes: SMALL_PART, filesDone: 0 }), other: downloadState('none'), eta: 8 * 60 },
+    'small-ready': { view: 'screen', selected: 'small', download: small('ready'), other: downloadState('none') },
+    'large-ready-small-selected': { view: 'screen', selected: 'small', download: small('none'), other: downloadState('ready') },
     'share-log': { view: 'developer', download: downloadState('ready'), runLog: true },
     'share-log-empty': { view: 'developer', download: downloadState('none') },
     'unreachable-no-model': { view: 'unreachable', download: downloadState('none') },
@@ -78,7 +98,7 @@ const REPLY =
 /** Seeds what only time would bring: the estimate, or a streamed reply. Rendered after the screen, so it runs once the screen has mounted. */
 function Script({ scene, fake }: { scene: OfflineScene; fake: ReturnType<typeof fakeOfflineEngine> }) {
     useEffect(() => {
-        if (scene.eta !== undefined) useOfflineStore.setState({ eta: scene.eta });
+        if (scene.eta !== undefined) useOfflineStore.setState((s) => ({ models: { ...s.models, [s.selected]: { ...s.models[s.selected], eta: scene.eta ?? null } } }));
         if (!scene.chat) return undefined;
         const timers: ReturnType<typeof setTimeout>[] = [];
         let live = true;
@@ -115,11 +135,16 @@ function UnreachableNotice() {
 const INITIAL = useOfflineStore.getState();
 
 export function OfflineSceneView({ scene }: { scene: OfflineScene }) {
+    const selected = scene.selected ?? 'large';
+    const other = selected === 'large' ? 'small' : 'large';
     const [fake] = useState(() =>
         fakeOfflineEngine(READY_FOLDER, {
-            download: scene.download,
+            [selected === 'large' ? 'download' : 'smallDownload']: scene.download,
+            [other === 'large' ? 'download' : 'smallDownload']: scene.other ?? downloadState('none', {}, other),
             free: scene.free ?? FREE,
-            copied: scene.copied ? COPIED_FOLDER : null,
+            physical: (scene.memoryGb ?? 8) * 1024 ** 3,
+            available: scene.available,
+            [selected === 'large' ? 'copied' : 'smallCopied']: scene.copied ? `${COPIED_ROOT}/${OFFLINE_MODELS[selected].folder}` : null,
             runLog: scene.runLog ? RUN_LOG : null,
             crash: scene.crash ? { step: scene.crash, startedAt: '2026-12-13T16:00:00.000Z' } : null,
         }),
@@ -127,13 +152,13 @@ export function OfflineSceneView({ scene }: { scene: OfflineScene }) {
     // The screens mount only once the fake engine is in, so their own effects never reach for the native module.
     const seeded = useGalleryOfflineEngineSet();
     useEffect(() => {
-        useOfflineStore.setState({ ...INITIAL, enabled: true, hydrated: true, imported: !!scene.imported }, true);
+        useOfflineStore.setState({ ...INITIAL, enabled: true, hydrated: true, selected, models: { ...INITIAL.models, [selected]: { ...INITIAL.models[selected], imported: !!scene.imported } } }, true);
         setGalleryOfflineEngine(fake.native);
         return () => {
             setGalleryOfflineEngine(null);
             useOfflineStore.setState(INITIAL, true);
         };
-    }, [fake, scene]);
+    }, [fake, scene, selected]);
     return (
         <UIProvider>
             <SheetScope>

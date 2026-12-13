@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type {
+    OfflineDownloadEvent,
     OfflineDownloadState,
     OfflineEngineNative,
     OfflineModelStatus,
@@ -10,7 +11,7 @@ import type {
     OfflineSuspectedCrash,
     OfflineTelemetry,
 } from '../../optional-modules/gaia-offline-engine';
-import { MODEL_PLAN } from '../features/offline/modelFiles';
+import { OFFLINE_MODEL_KEYS, OFFLINE_MODELS, type OfflineModelKey } from '../features/offline/modelFiles';
 
 type Fn = (...args: never[]) => unknown;
 
@@ -29,14 +30,29 @@ const TELEMETRY: OfflineTelemetry = {
     lowPower: false,
 };
 
+const DOCUMENTS = '/var/mobile/Containers/Data/Application/APP/Documents/OfflineModels';
+
 export const READY_FOLDER: OfflineModelStatus = {
-    path: '/var/mobile/Containers/Data/Application/APP/Documents/OfflineModels/Qwen4-35B-A3B-NVFP4',
+    path: `${DOCUMENTS}/Qwen4-35B-A3B-NVFP4`,
     exists: true,
     hasConfig: true,
     hasTokenizer: true,
     hasChatTemplate: true,
     shards: 26,
+    ggufs: 0,
     bytes: 46_900_000_000,
+};
+
+/** The Small model's folder: one GGUF and nothing else. */
+export const READY_SMALL_FOLDER: OfflineModelStatus = {
+    path: `${DOCUMENTS}/${OFFLINE_MODELS.small.folder}`,
+    exists: true,
+    hasConfig: false,
+    hasTokenizer: false,
+    hasChatTemplate: false,
+    shards: 0,
+    ggufs: 1,
+    bytes: 1_500_000_000,
 };
 
 export function runRecord(runId: string, patch: Partial<OfflineRunRecord> = {}): OfflineRunRecord {
@@ -66,17 +82,23 @@ export function runRecord(runId: string, patch: Partial<OfflineRunRecord> = {}):
     };
 }
 
-const MODEL_BYTES = MODEL_PLAN.files.reduce((sum, f) => sum + f.bytes, 0);
+/** The files a model's download counts: the plan's, or one GGUF while the Small pin is empty. */
+function fileTotals(key: OfflineModelKey): { files: number; copies: number } {
+    const plan = OFFLINE_MODELS[key].plan;
+    return plan ? { files: plan.files.length, copies: plan.copies.length } : { files: 1, copies: 0 };
+}
 
-/** A download of the pinned model in `phase`, with the plan's totals; `patch` sets the rest. */
-export function downloadState(phase: OfflineDownloadState['phase'], patch: Partial<OfflineDownloadState> = {}): OfflineDownloadState {
+/** A download of a model (the Large one unless told) in `phase`, with the plan's totals; `patch` sets the rest. */
+export function downloadState(phase: OfflineDownloadState['phase'], patch: Partial<OfflineDownloadState> = {}, key: OfflineModelKey = 'large'): OfflineDownloadState {
     const none = phase === 'none';
+    const bytes = OFFLINE_MODELS[key].bytes;
+    const { files, copies } = fileTotals(key);
     return {
         phase,
-        receivedBytes: phase === 'ready' ? MODEL_BYTES : 0,
-        totalBytes: none ? 0 : MODEL_BYTES,
-        fileCount: none ? 0 : MODEL_PLAN.files.length + MODEL_PLAN.copies.length,
-        filesDone: phase === 'ready' ? MODEL_PLAN.files.length : 0,
+        receivedBytes: phase === 'ready' ? bytes : 0,
+        totalBytes: none ? 0 : bytes,
+        fileCount: none ? 0 : files + copies,
+        filesDone: phase === 'ready' ? files : 0,
         checked: 0,
         error: null,
         refetching: null,
@@ -88,16 +110,24 @@ export function downloadState(phase: OfflineDownloadState['phase'], patch: Parti
 export const ROOMY_FREE = 120_000_000_000;
 
 type PieceListener = (event: { runId: string; text: string }) => void;
-type DownloadListener = (event: OfflineDownloadState) => void;
+type DownloadListener = (event: OfflineDownloadEvent) => void;
 
 export interface FakeOfflineEngineOptions {
-    /** Where the download stands; ready unless a test says otherwise. */
+    /** Where the Large model's download stands; ready unless a test says otherwise. */
     download?: OfflineDownloadState;
+    /** Where the Small model's download stands; ready unless a test says otherwise. */
+    smallDownload?: OfflineDownloadState;
     free?: number;
+    /** Installed memory; an 8 GB phone unless a test says otherwise. */
+    physical?: number;
+    /** os_proc_available_memory; 5 GB unless a test says otherwise. */
+    available?: number;
     /** runs.jsonl's file URL; null (the default) until a run wrote to it. */
     runLog?: string | null;
-    /** The folder Finder copied into Documents; null (the default) when there is none. */
+    /** The Large model's folder Finder copied into Documents; null (the default) when there is none. */
     copied?: string | null;
+    /** The same for the Small model. */
+    smallCopied?: string | null;
     /** The launch's smoke request; null (the default) on an ordinary launch. */
     smoke?: OfflineSmokeRequest | null;
     /** runs.jsonl's newest entry is a suspected crash in this step; null (the default) when it isn't. */
@@ -111,22 +141,31 @@ export interface FakeOfflineEngineOptions {
 export function fakeOfflineEngine(folder: OfflineModelStatus = READY_FOLDER, options: FakeOfflineEngineOptions = {}) {
     const listeners = new Set<PieceListener>();
     const downloadListeners = new Set<DownloadListener>();
-    let download = options.download ?? downloadState('ready');
+    const downloads: Record<OfflineModelKey, OfflineDownloadState> = {
+        small: options.smallDownload ?? downloadState('ready', {}, 'small'),
+        large: options.download ?? downloadState('ready'),
+    };
+    const copies: Record<OfflineModelKey, string | null> = { small: options.smallCopied ?? null, large: options.copied ?? null };
     let free = options.free ?? ROOMY_FREE;
-    let copied = options.copied ?? null;
-    const setDownload = (next: OfflineDownloadState) => {
-        download = next;
-        downloadListeners.forEach((l) => l(next));
+    const keyOf = (folder: string): OfflineModelKey => {
+        const key = OFFLINE_MODEL_KEYS.find((k) => OFFLINE_MODELS[k].folder === folder);
+        if (!key) throw new Error(`The fake engine knows no model folder ${folder}.`);
+        return key;
+    };
+    const setDownload = (next: OfflineDownloadState, key: OfflineModelKey = 'large') => {
+        downloads[key] = next;
+        downloadListeners.forEach((l) => l({ ...next, model: OFFLINE_MODELS[key].folder }));
     };
     let pending: { runId: string; resolve: (r: OfflineRunRecord) => void; reject: (e: Error) => void } | null = null;
     const native = {
-        defaultModelFolder: spy(() => READY_FOLDER.path),
-        modelStatus: spy((path: string) => ({ ...folder, path })),
-        telemetry: spy(() => TELEMETRY),
+        defaultModelFolder: spy((model: string) => `${DOCUMENTS}/${model}`),
+        modelStatus: spy((path: string) => ({ ...(path.endsWith(OFFLINE_MODELS.small.folder) ? READY_SMALL_FOLDER : folder), path })),
+        physicalMemory: spy(() => options.physical ?? 8 * 1024 ** 3),
+        telemetry: spy(() => ({ ...TELEMETRY, availableBytes: options.available ?? 5_000_000_000 })),
         runLogPath: spy(() => '/var/mobile/Containers/Data/Application/APP/Library/Application Support/GaiaOfflineEngine/runs.jsonl'),
         runLogUrl: spy(() => options.runLog ?? null),
         lastCrash: spy(() => options.crash ?? null),
-        load: spy(async () => ({ loadSeconds: 13, before: TELEMETRY, after: TELEMETRY })),
+        load: spy(async (_options: { model?: string; modelDir: string }) => ({ loadSeconds: 13, before: TELEMETRY, after: TELEMETRY })),
         chat: spy(
             (runId: string) =>
                 new Promise<OfflineRunRecord>((resolve, reject) => {
@@ -138,15 +177,25 @@ export function fakeOfflineEngine(folder: OfflineModelStatus = READY_FOLDER, opt
         close: spy(async () => undefined),
         greedyCheck: spy(async (o: { runId: string }) => runRecord(o.runId, { kind: 'greedy', ttftSeconds: null, ids: [1, 2] })),
         freeSpace: spy(() => free),
-        downloadState: spy(() => download),
-        startDownload: spy(async () => setDownload(downloadState('downloading', { receivedBytes: download.receivedBytes, filesDone: download.filesDone }))),
-        pauseDownload: spy(async () => setDownload(downloadState('paused', { receivedBytes: download.receivedBytes, filesDone: download.filesDone }))),
-        deleteDownload: spy(async () => setDownload(downloadState('none'))),
-        copiedModelFolder: spy(() => copied),
+        downloadState: spy((model: string) => downloads[keyOf(model)]),
+        startDownload: spy(async (model: string) => {
+            const key = keyOf(model);
+            setDownload(downloadState('downloading', { receivedBytes: downloads[key].receivedBytes, filesDone: downloads[key].filesDone }, key), key);
+        }),
+        pauseDownload: spy(async (model: string) => {
+            const key = keyOf(model);
+            setDownload(downloadState('paused', { receivedBytes: downloads[key].receivedBytes, filesDone: downloads[key].filesDone }, key), key);
+        }),
+        deleteDownload: spy(async (model: string) => {
+            const key = keyOf(model);
+            setDownload(downloadState('none', {}, key), key);
+        }),
+        copiedModelFolder: spy((model: string) => copies[keyOf(model)]),
         // The folder moves into place and the check starts; a test moves it on with setDownload, as the native events do.
-        importCopiedFolder: spy(async () => {
-            copied = null;
-            setDownload(downloadState('checking', { receivedBytes: MODEL_BYTES, filesDone: MODEL_PLAN.files.length }));
+        importCopiedFolder: spy(async (model: string) => {
+            const key = keyOf(model);
+            copies[key] = null;
+            setDownload(downloadState('checking', { receivedBytes: OFFLINE_MODELS[key].bytes, filesDone: fileTotals(key).files }, key), key);
         }),
         smokeRequest: spy((): OfflineSmokeRequest | null => options.smoke ?? null),
         smokeLog: spy((_step: string, _detail: string) => undefined),
