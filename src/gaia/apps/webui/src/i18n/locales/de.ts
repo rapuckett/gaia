@@ -5730,6 +5730,7 @@ const messages: Messages = {
     'mobileApp.composer.attachCamera': 'Kamera',
     'mobileApp.composer.attachPaste': 'Bild einfügen',
     'mobileApp.composer.cameraOff': 'Der Kamerazugriff ist für GAIA ausgeschaltet. Schalte ihn in den Einstellungen ein, um ein Foto aufzunehmen.',
+    'mobileApp.composer.moreAttachments': '+{n} weitere',
     'mobileApp.pairing.uploadUnsupported': 'Dieses Handy kann noch keine Dateien an deinen PC senden. Füge sie auf dem PC hinzu.',
     'mobileApp.pairing.transportMissing': 'Diese GAIA-Version kann keine sichere Verbindung zu deinem PC öffnen. Installiere die neueste GAIA-App auf diesem Handy und koppel dann erneut.',
     'mobileApp.docs.add': 'Dokumente hinzufügen',
