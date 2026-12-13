@@ -49,12 +49,13 @@ describe('Lemonade target API', () => {
 
     it("turns a 422 into the server's sentence plus its reason", async () => {
         const message = 'The Lemonade Server at http://localhost:13305/api/v1 needs an API key. Enter the key it was started with (its LEMONADE_API_KEY).';
-        fetchMock().mockResolvedValue(jsonResponse({ detail: { message, status: 'needs_key' } }, 422));
+        fetchMock().mockResolvedValue(jsonResponse({ detail: { message, status: 'needs_key', code: 'server_needs_key' } }, 422));
 
         const err = await setLemonadeTarget({ mode: 'external', base_url: 'http://localhost:13305' }).catch((e) => e);
         expect(err).toBeInstanceOf(ApiError);
         expect(err.message).toBe(message);
         expect(err.reason).toBe('needs_key');
+        expect(err.body).toMatchObject({ code: 'server_needs_key' });
         expect(err.httpStatus).toBe(422);
     });
 

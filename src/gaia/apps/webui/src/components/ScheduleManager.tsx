@@ -101,6 +101,11 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
         void runScheduleNow(schedule.name);
     }, [schedule.name, runScheduleNow]);
 
+    const detailsId = useId();
+    const toggleCard = useCallback(() => {
+        selectSchedule(isSelected ? null : schedule.name);
+    }, [isSelected, schedule.name, selectSchedule]);
+
     const handleDelete = useCallback((e: React.MouseEvent) => {
         e.stopPropagation();
         onDelete(schedule);
@@ -128,14 +133,9 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
     return (
         <div
             className={`schedule-card ${isSelected ? 'selected' : ''} ${justRan ? 'just-ran' : ''}`}
-            tabIndex={0}
-            onClick={() => selectSchedule(isSelected ? null : schedule.name)}
-            onKeyDown={(e) => {
-                if (e.target !== e.currentTarget) return;
-                if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    selectSchedule(isSelected ? null : schedule.name);
-                }
+            onClick={(e) => {
+                if ((e.target as Element).closest('button, a, input')) return;
+                toggleCard();
             }}
         >
             <div className="schedule-card-header">
@@ -178,12 +178,12 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
                 <button className={`btn-sm danger`} onClick={handleDelete} title={t('schedules.card.delete')}>
                     <Trash2 size={11} /> {t('schedules.card.delete')}
                 </button>
-                <button className="btn-sm schedule-history-toggle" onClick={handleToggleHistory} aria-expanded={isSelected}>
+                <button className="btn-sm schedule-history-toggle" onClick={handleToggleHistory} aria-expanded={isSelected} aria-controls={isSelected ? detailsId : undefined}>
                     {isSelected ? <ChevronUp size={11} /> : <ChevronDown size={11} />} {t('schedules.card.pastRuns')}
                 </button>
             </div>
             {isSelected && (
-                <div className="schedule-results">
+                <div className="schedule-results" id={detailsId}>
                     <h4>{t('schedules.history')}</h4>
                     {resultsLoading ? (
                         <p className="schedule-results-empty">{t('schedules.historyLoading')}</p>
