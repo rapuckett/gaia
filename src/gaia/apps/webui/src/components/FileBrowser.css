@@ -76,7 +76,7 @@
     width: 100%;
     padding: 8px 30px 8px 32px;
     border-radius: var(--radius-md);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     background: var(--bg-input);
     color: var(--text-primary);
     font-size: 13px;
@@ -86,7 +86,9 @@
 }
 
 .fb-search-input:focus {
-    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+    border-color: var(--accent);
+    outline: none;
+    box-shadow: 0 0 0 2px var(--accent);
 }
 
 .fb-search-clear {
@@ -103,7 +105,7 @@
 .fb-type-filter {
     padding: 8px;
     border-radius: var(--radius-md);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     background: var(--bg-input);
     color: var(--text-primary);
     font-size: 12px;
@@ -113,7 +115,9 @@
 }
 
 .fb-type-filter:focus-visible {
-    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+    border-color: var(--accent);
+    outline: none;
+    box-shadow: 0 0 0 2px var(--accent);
 }
 
 .fb-search-btn {

@@ -1,8 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { useWindowDimensions, View, type AccessibilityActionEvent, type ScrollView } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View, type AccessibilityActionEvent, type FlatList } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 
 import { isolate } from '@webui/i18n/registry';
@@ -27,7 +27,7 @@ import {
     useNotificationStore,
 } from '@/state/notifications';
 import { usePermissionPromptStore } from '@/state/permissionPrompts';
-import { Badge, Button, Chip, Divider, EmptyState, FirstLine, Icon, IconButton, Notice, Pressable, Row, Screen, ScrollFade, type ScrollFadeHandle, Stack, Text, useTheme } from '@/ui';
+import { Badge, Button, Chip, Divider, EmptyState, FirstLine, Icon, IconButton, List, Notice, Pressable, Row, Screen, ScrollFade, type ScrollFadeHandle, Stack, Text, useTheme } from '@/ui';
 import { useLargeText } from '@/ui/theme/a11y';
 import { Bell, Check, CircleAlert, CircleCheck, Info, ShieldAlert, Trash2, TriangleAlert, X, type LucideIcon } from '@/ui/icons';
 
@@ -46,9 +46,7 @@ const ICONS: Record<NotificationType, { icon: LucideIcon; tone: 'accent' | 'warn
 /** The notification center: a pushed screen, opened from the bell in the drawer's footer. */
 export function NotificationCenterScreen({ onBack, onOpenChat, receiptId }: { onBack: () => void; onOpenChat: (sessionId: string) => void; receiptId?: string }) {
     const t = useT();
-    const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-    const { height: windowHeight } = useWindowDimensions();
-    const [laidOut, setLaidOut] = useState<{ id: string; y: number; height: number } | null>(null);
+    const listRef = useRef<FlatList<GaiaNotification>>(null);
     const items = useNotificationStore(useShallow(selectVisible));
     const filter = useNotificationStore((s) => s.filter);
     const unread = useNotificationStore(selectUnreadCount);
@@ -56,18 +54,43 @@ export function NotificationCenterScreen({ onBack, onOpenChat, receiptId }: { on
     const history = usePermissionPromptStore((s) => s.history);
     const now = useNow();
     const locale = useLocaleCode();
-    const target = receiptId ? items.find((n) => n.type === 'policy_alert' && n.receiptId === receiptId) : undefined;
+    const targetIndex = receiptId ? items.findIndex((n) => n.type === 'policy_alert' && n.receiptId === receiptId) : -1;
+    const target = targetIndex >= 0 ? items[targetIndex] : undefined;
     const targetId = target?.id;
+    const retry = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-    // As the web UI does, center the receipt's notification once it has been laid out.
+    // As the web UI does, center the receipt's notification once it is in the list.
     useEffect(() => {
-        if (!laidOut || laidOut.id !== targetId) return;
-        scrollRef.current?.scrollTo({ y: Math.max(0, laidOut.y - (windowHeight - laidOut.height) / 2), animated: true });
-    }, [laidOut, targetId, windowHeight]);
+        if (!targetId) return;
+        const index = items.findIndex((n) => n.id === targetId);
+        listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [targetId]);
+    useEffect(() => () => clearTimeout(retry.current), []);
+
+    // An unmeasured row has no offset yet: jump near it so it renders, then center it.
+    const onScrollToIndexFailed = useCallback((info: { index: number; averageItemLength: number }) => {
+        listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+        clearTimeout(retry.current);
+        retry.current = setTimeout(() => listRef.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: true }), 100);
+    }, []);
+
+    const renderItem = useCallback(
+        ({ item: n }: { item: GaiaNotification }) => (
+            <NotificationItem
+                n={n}
+                now={now}
+                locale={locale}
+                waiting={pending.includes(n.confirmId ?? n.id)}
+                answered={n.response ?? history[n.sessionId ?? '']?.find((h) => h.id === n.id)?.response}
+                onOpenChat={onOpenChat}
+            />
+        ),
+        [now, locale, pending, history, onOpenChat],
+    );
 
     return (
         <Screen
-            scrollRef={scrollRef}
             header={
                 <SettingsHeader
                     title={t('notifications.title')}
@@ -85,30 +108,26 @@ export function NotificationCenterScreen({ onBack, onOpenChat, receiptId }: { on
                 ) : undefined
             }
             footerDivider
-            scroll
         >
-            <FilterRow filter={filter} />
-            {receiptId && !target ? (
-                <Stack paddingX="gutter" paddingY="sm">
-                    <Notice tone="warning" message={t('activity.policy.receiptUnavailable')} testID="ntf-receipt-missing" />
-                </Stack>
-            ) : null}
-            {items.length === 0 ? (
-                <EmptyState title={t('notifications.empty')} icon={Bell} />
-            ) : (
-                items.map((n) => (
-                    <NotificationItem
-                        key={n.id}
-                        n={n}
-                        now={now}
-                        locale={locale}
-                        waiting={pending.includes(n.confirmId ?? n.id)}
-                        answered={n.response ?? history[n.sessionId ?? '']?.find((h) => h.id === n.id)?.response}
-                        onOpenChat={onOpenChat}
-                        onLaidOut={n.id === targetId ? (y, height) => setLaidOut({ id: n.id, y, height }) : undefined}
-                    />
-                ))
-            )}
+            <List
+                listRef={listRef}
+                data={items}
+                keyExtractor={(n) => n.id}
+                renderItem={renderItem}
+                onScrollToIndexFailed={onScrollToIndexFailed}
+                contentContainerStyle={{ flexGrow: 1 }}
+                ListHeaderComponent={
+                    <>
+                        <FilterRow filter={filter} />
+                        {receiptId && !target ? (
+                            <Stack paddingX="gutter" paddingY="sm">
+                                <Notice tone="warning" message={t('activity.policy.receiptUnavailable')} testID="ntf-receipt-missing" />
+                            </Stack>
+                        ) : null}
+                    </>
+                }
+                ListEmptyComponent={<EmptyState title={t('notifications.empty')} icon={Bell} />}
+            />
         </Screen>
     );
 }
@@ -163,10 +182,9 @@ interface ItemProps {
     waiting: boolean;
     answered: GaiaNotification['response'];
     onOpenChat: (sessionId: string) => void;
-    onLaidOut?: (y: number, height: number) => void;
 }
 
-function NotificationItem({ n, now, locale, waiting, answered, onOpenChat, onLaidOut }: ItemProps) {
+const NotificationItem = memo(function NotificationItem({ n, now, locale, waiting, answered, onOpenChat }: ItemProps) {
     const t = useT();
     const confirm = useConfirmTool();
     const arm = useApprovalArm();
@@ -217,10 +235,7 @@ function NotificationItem({ n, now, locale, waiting, answered, onOpenChat, onLai
     return (
         <View
             testID={`ntf-${n.id}`}
-            onLayout={(e) => {
-                arm.rearm();
-                onLaidOut?.(e.nativeEvent.layout.y, e.nativeEvent.layout.height);
-            }}
+            onLayout={arm.rearm}
         >
             <Divider />
             <Stack gap="xs" paddingX="lg" paddingY="md">
@@ -272,7 +287,7 @@ function NotificationItem({ n, now, locale, waiting, answered, onOpenChat, onLai
             </Stack>
         </View>
     );
-}
+});
 
 /** The policy alert's facts. The reason row is dropped when it only repeats the alert's body. */
 export function PolicyDetails({ n, body }: { n: GaiaNotification; body: string }) {
