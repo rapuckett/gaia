@@ -53,7 +53,7 @@ describeNative('composer and retry scenes', () => {
     it('menuCloud asks for consent before a cloud model, with the provider notice', async () => {
         mockState = 'menuCloud';
         await mount(composerRoute());
-        fireEvent.press(await screen.findByTestId('model-row-accounts/fireworks/models/qwen3p6', opts));
+        await fireEvent.press(await screen.findByTestId('model-row-accounts/fireworks/models/qwen3p6', opts));
         expect(await screen.findByText(/Chat history is sent to Fireworks AI/, opts)).toBeTruthy();
         expect(screen.getByText('Use Qwen3.6', opts)).toBeTruthy();
     });
@@ -142,8 +142,8 @@ describeNative('composer gallery keyboard', () => {
         await mount(composerRoute());
         const input = await screen.findByTestId('composer-input', opts);
         expect(within(screen.getByTestId('screen-footer', opts)).getByTestId('composer-input', opts)).toBeTruthy();
-        fireEvent(input, 'focus');
-        fireEvent.changeText(input, '/triage');
+        await fireEvent(input, 'focus');
+        await fireEvent.changeText(input, '/triage');
         expect(within(screen.getByTestId('screen-footer', opts)).getByTestId('composer-input', opts)).toBeTruthy();
     });
 });
