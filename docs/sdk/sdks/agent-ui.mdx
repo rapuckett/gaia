@@ -2524,17 +2524,13 @@ removed.
     starts in `ask`. Chats already open keep their mode.
 
     **Request:** `{"mode": "ask"}`, `{"mode": "auto"}` or `{"mode": "full_access"}` — any other
-    value is a **422**. **Response:** `{"default_mode"}`. A config file that
+    value is a **422**, `workspace` included: it covers one chat's folders, so
+    it is set per chat. **Response:** `{"default_mode"}`. A config file that
     can't be written is a **500** naming the cause (on the PC only). The PC
     or a paired device the PC allowed; a device's change is written to the
     audit log and listed in Settings › Phones and tablets. A request from
     mobile access, a device the PC hasn't allowed or another computer is a
     **403** before anything is written.
-    value is a **422**, `workspace` included: it covers one chat's folders, so
-    it is set per chat. **Response:** `{"default_mode"}`. A config file that
-    can't be written is a **500** naming the cause. A request that didn't
-    come from this PC (a non-loopback peer, or any `X-Forwarded-*` header, as
-    mobile access adds) is a **403** before anything is written.
   </Accordion>
 
   <Accordion title="GET /api/chat/permissions/{session_id}">
