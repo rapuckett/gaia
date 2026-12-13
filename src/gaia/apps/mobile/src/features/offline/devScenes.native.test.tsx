@@ -44,7 +44,8 @@ const SAYS: Record<string, RegExp> = {
     checking: /^Checking the downloaded files \(12 of 37\)\.$/,
     'not-enough-space': /^This phone needs 48\.9 GB free and has 40\.0 GB\.$/,
     ready: /^Ready: 37 files, 46\.9 GB\.$/,
-    chatting: /^A few names for a dog who loves the trail/,
+    // The whole reply, once the fake engine has streamed every piece and ended the turn.
+    chatting: /^A few names for a dog who loves the trail: .* Scout and Ridge are short enough to call across a windy ridge\.$/,
     'stopped-error': /^The download stopped: The network connection was lost\. Resume picks up where it left off\.$/,
     redownloading: /^Downloading model-00006-of-00011\.safetensors again: it didn't match\.$/,
     'cancel-confirm': /^Delete the download\?$/,

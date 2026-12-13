@@ -81,6 +81,17 @@ describe('offline engine store', () => {
         expect(engine.listenerCount()).toBe(0);
     });
 
+    it('keeps every streamed piece exactly once, through the last one before the turn ends', async () => {
+        const engine = await loaded();
+        const reply = 'A few names: Juniper, Summit, Scout, Ridge and Maple. Scout and Ridge are short.';
+        const pieces = reply.split(' ').map((word, i, all) => (i < all.length - 1 ? `${word} ` : word));
+        const sent = useOfflineStore.getState().send('Names?');
+        pieces.forEach((piece) => engine.emit(piece));
+        engine.finish();
+        await sent;
+        expect(useOfflineStore.getState().messages[1]?.text).toBe(reply);
+    });
+
     it('stops a running reply through the engine and marks it stopped', async () => {
         const engine = await loaded();
         const sent = useOfflineStore.getState().send('Long answer please');
