@@ -10,9 +10,9 @@ import { pickLanguage, useVoicePrefs } from './voicePrefs';
 
 const KEY = 'phone-speech';
 
-/** The languages this phone handles on the device. */
-export function usePhoneLanguages(speech: GaiaSpeech) {
-    return useQuery({ queryKey: [KEY, 'languages'], queryFn: () => speech.languages() });
+/** The languages this phone handles on the device; nothing in a build without the phone's speech. */
+export function usePhoneLanguages(speech: GaiaSpeech | null) {
+    return useQuery({ queryKey: [KEY, 'languages'], queryFn: () => speech!.languages(), enabled: speech !== null });
 }
 
 /** This phone's offline voices for a language. */

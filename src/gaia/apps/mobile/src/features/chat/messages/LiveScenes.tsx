@@ -267,11 +267,11 @@ function EyesScene({ state }: { state: 'eyes-live' | 'eyes-settled' | 'eyes-mood
 }
 
 const SPEAK_ID = 'dev:1';
-const SERVER_DOWN = `HTTPConnectionPool(host='localhost', port=13305): Max retries exceeded with url: /api/v1/audio/speech (Caused by NewConnectionError('<urllib3.connection.HTTPConnection object at 0x1068>: Failed to establish a new connection: [Errno 61] Connection refused'))\nSet LEMONADE_BASE_URL to a running Lemonade server.`;
+const VOICE_FAILED = 'AVSpeechSynthesizer stopped: the audio session was interrupted (-11800).';
 
 function ReadAloudScene({ state }: { state: 'read-aloud-error' | 'read-aloud-loading' }) {
     useState(() => {
-        if (state === 'read-aloud-error') useReadAloudStore.setState({ messageId: null, status: null, error: { messageId: SPEAK_ID, kind: 'unreachable', cause: new GaiaApiError(503, SERVER_DOWN) } });
+        if (state === 'read-aloud-error') useReadAloudStore.setState({ messageId: null, status: null, error: { messageId: SPEAK_ID, kind: 'other', cause: new Error(VOICE_FAILED) } });
         else useReadAloudStore.setState({ messageId: SPEAK_ID, status: 'loading', error: null });
         return null;
     });

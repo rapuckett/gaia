@@ -8,6 +8,8 @@ import { Platform, StyleSheet } from 'react-native';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { FileScopeContext } from '@/features/files/scopeContext';
+import { FakeSpeech } from '@/features/voice/fakeSpeech';
+import { SpeechOverride } from '@/features/voice/speech';
 import { translator } from '@/i18n/useT';
 import * as Clipboard from 'expo-clipboard';
 
@@ -30,16 +32,18 @@ const reply = (content: string): Message => ({
     rag_sources: null,
 });
 
-const show = (content: string, available?: boolean, documents: DocumentResponse[] = []) =>
+const show = (content: string, available?: boolean, documents: DocumentResponse[] = [], speech: FakeSpeech | null = null) =>
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <GaiaClientProvider client={createFakeClient(available === undefined ? { documents: { documents, total: documents.length, total_chunks: 0, total_size_bytes: 0 } } : { documents: { documents, total: documents.length, total_chunks: 0, total_size_bytes: 0 }, speechSettings: { voice: 'af_heart', speed: 100, auto: false, min_speed: 50, max_speed: 200, voices: [], available } }) as never}>
                 <ThemeProvider>
-                    <SheetHost>
-                        <FileScopeContext.Provider value="s">
-                            <AssistantBubble message={reply(content)} />
-                        </FileScopeContext.Provider>
-                    </SheetHost>
+                    <SpeechOverride.Provider value={{ speech, os: 'ios' }}>
+                        <SheetHost>
+                            <FileScopeContext.Provider value="s">
+                                <AssistantBubble message={reply(content)} />
+                            </FileScopeContext.Provider>
+                        </SheetHost>
+                    </SpeechOverride.Provider>
                 </ThemeProvider>
             </GaiaClientProvider>
         </QueryClientProvider>,
@@ -86,27 +90,27 @@ describeNative('AssistantBubble screen-reader grouping', () => {
 describeNative('AssistantBubble read aloud button', () => {
     const label = translator('en')('readAloud.read');
 
-    it('is hidden once the PC says its voice is not offered', async () => {
-        await show('A spoken answer.', false);
+    it("is hidden in a build without the phone's own voice", async () => {
+        await show('A spoken answer.', true);
         await new Promise((r) => setTimeout(r, 50));
         expect(screen.queryByLabelText(label)).toBeNull();
     });
 
-    it('is shown when the PC offers its voice', async () => {
-        await show('A spoken answer.', true);
+    it("is shown with the phone's own voice, even where the PC hasn't verified its voice", async () => {
+        await show('A spoken answer.', false, [], new FakeSpeech());
         expect(await screen.findByLabelText(label)).toBeTruthy();
     });
 
-    it('offers read aloud in the long-press sheet only when the PC offers its voice', async () => {
-        await show('A spoken answer.', false);
+    it("offers read aloud in the long-press sheet only with the phone's own voice", async () => {
+        await show('A spoken answer.', true);
         await waitFor(() => expect(screen.queryByLabelText(label)).toBeNull());
         fireEvent(screen.getByText(/A spoken answer/), 'longPress');
         expect(await screen.findByText(translator('en')('msg.copy'))).toBeTruthy();
         expect(screen.queryByText(label)).toBeNull();
     });
 
-    it('lists read aloud in the long-press sheet when the PC offers its voice', async () => {
-        await show('A spoken answer.', true);
+    it("lists read aloud in the long-press sheet with the phone's own voice", async () => {
+        await show('A spoken answer.', false, [], new FakeSpeech());
         fireEvent(screen.getByText(/A spoken answer/), 'longPress');
         expect(await screen.findByText(label)).toBeTruthy();
     });

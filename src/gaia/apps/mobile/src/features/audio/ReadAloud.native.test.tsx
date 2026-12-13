@@ -1,25 +1,33 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { AccessibilityInfo, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { GaiaApiError } from '@/api/errors';
+import { keepTogether } from '@webui/i18n/registry';
+
+import { GaiaClientProvider } from '@/data';
+import { FakeSpeech } from '@/features/voice/fakeSpeech';
+import { SpeechOverride } from '@/features/voice/speech';
 import { translator } from '@/i18n/useT';
 import { IconButton, Row, ThemeProvider } from '@/ui';
 import { Copy } from '@/ui/icons';
 
-import { ReadAloudButton, ReadAloudErrorNotice, type ReadAloudControl } from './ReadAloud';
+import { ReadAloudButton, ReadAloudErrorNotice, useReadAloud, type ReadAloudControl } from './ReadAloud';
 import { useReadAloudStore } from './readAloudStore';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+const t = translator('en');
 
 const wrap = ({ children }: { children: ReactNode }) => (
-    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-        <ThemeProvider>{children}</ThemeProvider>
-    </SafeAreaProvider>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+            <ThemeProvider>{children}</ThemeProvider>
+        </SafeAreaProvider>
+    </QueryClientProvider>
 );
 
 const control = (extra: Partial<ReadAloudControl>): ReadAloudControl => ({ active: false, loading: false, label: 'Read aloud', toggle: () => undefined, ...extra });
@@ -27,27 +35,42 @@ const control = (extra: Partial<ReadAloudControl>): ReadAloudControl => ({ activ
 describeNative('read aloud polish', () => {
     afterEach(() => useReadAloudStore.setState({ messageId: null, status: null, error: null }));
 
-    it('folds the PC text under a closed Details with its own left-to-right line', async () => {
-        const text = "HTTPConnectionPool(host='localhost'): [Errno 61] Connection refused";
-        useReadAloudStore.setState({ error: { messageId: 'm', kind: 'unreachable', cause: new GaiaApiError(503, text) } });
+    it("folds the phone voice's own words under a closed Details with its own left-to-right line", async () => {
+        const text = 'AVSpeechSynthesizer stopped: the audio session was interrupted (-11800).';
+        useReadAloudStore.setState({ error: { messageId: 'm', kind: 'other', cause: new Error(text) } });
         await render(<ReadAloudErrorNotice messageId="m" />, { wrapper: wrap });
-        expect(screen.getByText("Couldn't read this aloud: the model server isn't answering.")).toBeTruthy();
+        expect(screen.getByText(t('readAloud.error.other'))).toBeTruthy();
         expect(screen.queryByText(text)).toBeNull();
         await fireEvent.press(screen.getByTestId('read-aloud-details-toggle'));
-        expect(screen.getByText(text, { exact: false })).toBeTruthy();
         expect(screen.getByTestId('read-aloud-details-text')).toHaveTextContent(text, { exact: false });
+        expect(screen.getByLabelText(t('mobileApp.readAloud.dismissError'))).toBeTruthy();
     });
 
-    it('shows no Details when the PC gave no text', async () => {
-        useReadAloudStore.setState({ error: { messageId: 'm', kind: 'unavailable', cause: new GaiaApiError(409, 'x') } });
+    it("says how to add a voice when the phone has none for the language, and never mentions the PC", async () => {
+        useReadAloudStore.setState({ error: { messageId: 'm', kind: 'phone', cause: { reason: 'no_offline_voice', language: 'ar-SA' } } });
         await render(<ReadAloudErrorNotice messageId="m" />, { wrapper: wrap });
-        expect(screen.queryByTestId('read-aloud-details-toggle')).toBeNull();
+        const body = Platform.OS === 'android' ? 'mobileApp.voice.noVoice.android' : 'mobileApp.voice.noVoice.ios';
+        expect(screen.getByText(t(body, { language: keepTogether('ar-SA') }))).toBeTruthy();
+        expect(screen.queryByText(/PC/)).toBeNull();
+        expect(screen.getByLabelText(t('mobileApp.readAloud.dismissError'))).toBeTruthy();
     });
 
-    it.each(['unavailable', 'unsupported'] as const)('labels the dismiss X on the %s notice', async (kind) => {
-        useReadAloudStore.setState({ error: { messageId: 'm', kind, cause: new GaiaApiError(409, 'x') } });
-        await render(<ReadAloudErrorNotice messageId="m" />, { wrapper: wrap });
-        expect(screen.getByLabelText(translator('en')('mobileApp.readAloud.dismissError'))).toBeTruthy();
+    it("the speaker reads on the phone's own voice and never asks the PC to speak", async () => {
+        const speech = new FakeSpeech();
+        const pc = { speak: jest.fn(), getSpeechModel: jest.fn(), getSpeechSettings: jest.fn().mockResolvedValue({ speed: 100, auto: false, voices: [] }) };
+        const Speaker = () => <ReadAloudButton control={useReadAloud('s:1', 'Read me, please.')} testID="speaker" />;
+        await render(
+            <GaiaClientProvider client={pc as never}>
+                <SpeechOverride.Provider value={{ speech, os: 'ios' }}>
+                    <Speaker />
+                </SpeechOverride.Provider>
+            </GaiaClientProvider>,
+            { wrapper: wrap },
+        );
+        await fireEvent.press(screen.getByTestId('speaker'));
+        await waitFor(() => expect(speech.spoken.map((s) => s.text)).toEqual(['Read me, please.']));
+        expect(pc.speak).not.toHaveBeenCalled();
+        expect(pc.getSpeechModel).not.toHaveBeenCalled();
     });
 
     it('keeps the row still while generating: the ring is an overlay, not a sibling in the row', async () => {

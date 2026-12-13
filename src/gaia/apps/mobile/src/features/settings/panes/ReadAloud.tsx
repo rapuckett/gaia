@@ -7,14 +7,14 @@ import { isolate } from '@webui/i18n/registry';
 import { speedChoices } from '@webui/utils/readAloudSettings.core';
 
 import { useSpeechSettings, useUpdateSpeechSettings } from '@/data';
-import { kindOf } from '@/features/audio/readAloudStore';
+import { GaiaApiError } from '@/api/errors';
 import type { SpeechSettingsUpdate } from '@/api/client.types';
 import { plainFailure, useT } from '@/i18n/useT';
 import { Card, Notice, Row, Select, Spinner, Stack, Switch, Text } from '@/ui';
 
 import { SettingsAnchor } from '../targets';
 
-/** Settings › Read aloud: the speed replies are read at, and whether every reply is read; the voice is the phone's own (PhoneVoices). */
+/** Settings › Read aloud: the speed replies are read at, and whether every reply is read; the voice is the phone's own (PhoneVoices), so the PC's voice check doesn't apply. */
 export default function ReadAloud({ embedded }: { embedded?: boolean } = {}) {
     const padding = embedded ? undefined : 'lg';
     const t = useT();
@@ -37,7 +37,8 @@ export default function ReadAloud({ embedded }: { embedded?: boolean } = {}) {
     const save = (change: SpeechSettingsUpdate) => update.mutate(change);
 
     if (settings.error) {
-        const unsupported = kindOf(settings.error) === 'unsupported';
+        // The PC's GAIA predates the speech routes.
+        const unsupported = settings.error instanceof GaiaApiError && settings.error.status === 404;
         const failure = unsupported ? null : plainFailure(t, 'readAloud.settings.loadFailed', {}, settings.error, 'reason');
         return (
             <Stack gap="lg" padding={padding}>
@@ -54,14 +55,6 @@ export default function ReadAloud({ embedded }: { embedded?: boolean } = {}) {
                         {t('settings.loading')}
                     </Text>
                 </Row>
-            </Stack>
-        );
-    }
-
-    if (data.available === false) {
-        return (
-            <Stack gap="lg" padding={padding}>
-                <Notice tone="info" role="status" message={t('readAloud.settings.unavailable')} testID="read-aloud-unavailable" />
             </Stack>
         );
     }
