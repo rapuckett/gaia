@@ -52,8 +52,7 @@ function rig(over: { settings?: Partial<VoiceSettings>; deps?: Partial<VoiceLoop
         speech,
         chatId: 'chat-1',
         tag: 'en-US',
-        voiceId: 'fake.en-US.ava',
-        rate: 1,
+        voice: () => ({ voiceId: 'fake.en-US.ava', rate: 1 }),
         host: {
             sendTurn: (text, tap) => {
                 if (over.busy) return false;
@@ -504,7 +503,7 @@ describe('the voice loop on the phone', () => {
         const speech = new FakeSpeech();
         speech.speech['ar-SA'] = { ok: false, reason: 'no_offline_voice', language: 'ar-SA' };
         speech.recognition['ar-SA'] = { ok: true };
-        const r = make({ speech, deps: { tag: 'ar-SA', voiceId: null } });
+        const r = make({ speech, deps: { tag: 'ar-SA', voice: () => ({ voiceId: null, rate: 1 }) } });
         await started(r);
         expect(r.speech.listens[0]?.tag).toBe('ar-SA');
         expect(state().status).toMatchObject({ language: 'ar-SA', speaks: false });
@@ -545,7 +544,7 @@ describe('the voice loop on the phone', () => {
     });
 
     it('a reply the phone cannot speak notes it and keeps the session going', async () => {
-        const r = make({ deps: { voiceId: 'gone.voice' } });
+        const r = make({ deps: { voice: () => ({ voiceId: 'gone.voice', rate: 1 }) } });
         await started(r);
         await hear(r, 'hello');
         r.feed(chunk('<spoken>Hi there.</spoken>'), done());

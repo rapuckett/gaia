@@ -218,6 +218,11 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
     const offlinePhase = useOfflineStore((s) => s.phase);
     const voiceId = useVoicePrefs((s) => s.voiceId);
     const speed = useSpeechSettings().data?.speed;
+    // Read at each sentence: a new voice or speed applies from the next one, without starting voice mode over.
+    const voiceRef = useRef({ voiceId, rate: speed ? speed / 100 : 1 });
+    useEffect(() => {
+        voiceRef.current = { voiceId, rate: speed ? speed / 100 : 1 };
+    });
     const failure = useVoiceStore((s) => s.error);
 
     const loop = useMemo(() => {
@@ -262,8 +267,7 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
             host: target === 'pc' ? pcHost : offlineHost(),
             chatId: target === 'pc' ? chatId : 'offline',
             tag,
-            voiceId,
-            rate: speed ? speed / 100 : 1,
+            voice: () => voiceRef.current,
             offline: target === 'offline',
             readSettings: onPc ? () => fetchVoiceSettings(queryClient, client) : null,
             saveSettings: onPc ? (change) => saveVoiceSettings(queryClient, client, change) : null,
@@ -273,8 +277,8 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
             haptic,
             announce: (text) => AccessibilityInfo.announceForAccessibility(text),
         });
-        // One loop per open; a new connection, language or voice starts voice mode over.
-    }, [speech, target, tag, voiceId, speed, chatId, client, queryClient, t]);
+        // One loop per open; a new connection or language starts voice mode over.
+    }, [speech, target, tag, chatId, client, queryClient, t]);
 
     useEffect(() => {
         // Read-aloud and voice mode share the phone's voice.

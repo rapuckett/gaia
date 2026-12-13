@@ -60,10 +60,8 @@ export interface VoiceLoopDeps {
     chatId: string;
     /** The language to listen and speak in; the caller has checked the phone can recognize it. */
     tag: string;
-    /** The voice chosen in Settings › Voice; null for the phone's default for `tag`. */
-    voiceId: string | null;
-    /** 1 is normal. */
-    rate: number;
+    /** The voice chosen in Settings › Voice (null for the phone's default for `tag`) and the speed, 1 being normal; read at each sentence, so a change applies to the next one. */
+    voice(): { voiceId: string | null; rate: number };
     /** The paired PC's voice-mode settings; null on the offline engine, which runs on OFFLINE_VOICE_SETTINGS. */
     readSettings: (() => Promise<VoiceSettings>) | null;
     saveSettings: ((change: VoiceSettingsUpdate) => Promise<VoiceSettings>) | null;
@@ -323,7 +321,8 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         if (!speaks() || silenced) return;
         queued.push({ kind, words: words(text) });
         const id = current;
-        speech.speak(text, { tag: deps.tag, voiceId: deps.voiceId ?? undefined, rate: deps.rate }).catch((err: unknown) => {
+        const { voiceId, rate } = deps.voice();
+        speech.speak(text, { tag: deps.tag, voiceId: voiceId ?? undefined, rate }).catch((err: unknown) => {
             if (current !== id || !alive) return;
             console.warn('[voice] the phone could not speak a reply', err);
             note('voice.error.tts_failed');

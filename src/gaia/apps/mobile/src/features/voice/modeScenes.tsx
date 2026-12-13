@@ -149,8 +149,7 @@ function sceneLoop(name: string, scene: VoiceScene, t: Translate) {
         chatId: 'voice-chat',
         tag: scene.tag ?? 'en-US',
         // tts_failed: the chosen voice was removed from the phone.
-        voiceId: name === 'error-tts_failed' ? 'gallery.gone' : null,
-        rate: 1,
+        voice: () => ({ voiceId: name === 'error-tts_failed' ? 'gallery.gone' : null, rate: 1 }),
         offline: scene.offline,
         host: {
             sendTurn: (_text, next) => {
