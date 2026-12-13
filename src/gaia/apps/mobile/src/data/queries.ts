@@ -125,13 +125,13 @@ export function useMessages(sessionId: string) {
 }
 
 /** This PC's resource use, re-read at the interval the backend asks for while `enabled`. */
-export function useResourceUsage(enabled: boolean) {
+export function useResourceUsage(enabled: boolean, { focused = true }: { focused?: boolean } = {}) {
     const client = useGaiaClient();
     return useQuery<ResourceUsage>({
         queryKey: queryKeys.resourceUsage,
         enabled: enabled && client !== null,
         queryFn: ({ signal }) => requireClient(client).getResourceUsage({ signal }),
-        refetchInterval: (query) => query.state.data?.interval_ms ?? RESOURCE_RETRY_MS,
+        refetchInterval: (query) => (focused ? (query.state.data?.interval_ms ?? RESOURCE_RETRY_MS) : false),
         retry: false,
     });
 }
