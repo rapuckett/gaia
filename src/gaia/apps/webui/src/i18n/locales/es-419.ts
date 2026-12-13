@@ -5988,6 +5988,7 @@ const messages: Messages = {
     'mobileApp.composer.attachCamera': 'Cámara',
     'mobileApp.composer.attachPaste': 'Pegar imagen',
     'mobileApp.composer.cameraOff': 'El acceso a la cámara está desactivado para GAIA. Actívalo en Ajustes para tomar una foto.',
+    'mobileApp.composer.moreAttachments': '+{n} más',
     'mobileApp.pairing.uploadUnsupported': 'Este celular aún no puede enviar archivos a tu PC. Agrégalos en la PC.',
     'mobileApp.pairing.transportMissing': 'Esta versión de GAIA no puede abrir una conexión segura con tu PC. Instala la app de GAIA más reciente en este celular y vincula de nuevo.',
     'mobileApp.docs.add': 'Agregar documentos',
