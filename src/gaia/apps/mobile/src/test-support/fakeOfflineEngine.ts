@@ -86,6 +86,8 @@ export interface FakeOfflineEngineOptions {
     /** Where the download stands; ready unless a test says otherwise. */
     download?: OfflineDownloadState;
     free?: number;
+    /** runs.jsonl's file URL; null (the default) until a run wrote to it. */
+    runLog?: string | null;
 }
 
 /**
@@ -107,6 +109,7 @@ export function fakeOfflineEngine(folder: OfflineModelStatus = READY_FOLDER, opt
         modelStatus: spy((path: string) => ({ ...folder, path })),
         telemetry: spy(() => TELEMETRY),
         runLogPath: spy(() => '/var/mobile/Containers/Data/Application/APP/Library/Application Support/GaiaOfflineEngine/runs.jsonl'),
+        runLogUrl: spy(() => options.runLog ?? null),
         load: spy(async () => ({ loadSeconds: 13, before: TELEMETRY, after: TELEMETRY })),
         chat: spy(
             (runId: string) =>

@@ -140,6 +140,8 @@ export interface OfflineEngineNative {
     deleteDownload(): Promise<void>;
     /** Application Support/GaiaOfflineEngine/runs.jsonl. */
     runLogPath(): string;
+    /** runs.jsonl as a file:// URL for the share sheet; null until a run has written to it. */
+    runLogUrl(): string | null;
     load(options: OfflineLoadOptions): Promise<OfflineLoadResult>;
     /** Streams the reply as `onPiece` events with this run id; resolves with the run's record once the turn ends. */
     chat(runId: string, text: string, options: { maxNew: number; temperature: number }): Promise<OfflineRunRecord>;

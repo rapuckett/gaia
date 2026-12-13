@@ -258,6 +258,15 @@ final class OfflineEngine {
     return file
   }
 
+  /// runs.jsonl as a file URL once a run has written to it; nil before the first run.
+  static func writtenRunLog() throws -> URL? {
+    let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+    let file = support.appendingPathComponent("GaiaOfflineEngine/runs.jsonl")
+    guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+    let size = (try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value ?? 0
+    return size > 0 ? file : nil
+  }
+
   static func errorName(_ stats: TFQwen4Stats) -> String {
     let name = withUnsafeBytes(of: stats.error_name) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
     return name.isEmpty ? "EngineError\(stats.error_code)" : name

@@ -84,6 +84,8 @@ interface OfflineState {
     setEnabled(on: boolean): Promise<void>;
     modelFolder(): string;
     modelStatus(): OfflineModelStatus;
+    /** runs.jsonl as a file:// URL, or null before the first run wrote to it. */
+    runLogUrl(): string | null;
     load(): Promise<void>;
     send(text: string): Promise<void>;
     stop(): void;
@@ -136,6 +138,8 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
     modelFolder: () => engine().defaultModelFolder(),
 
     modelStatus: () => engine().modelStatus(get().modelFolder()),
+
+    runLogUrl: () => engine().runLogUrl(),
 
     load: async () => {
         if (get().phase !== 'closed') return;

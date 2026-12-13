@@ -78,6 +78,10 @@ public class GaiaOfflineEngineModule: Module {
       try OfflineEngine.runLog().path
     }
 
+    Function("runLogUrl") { () throws -> String? in
+      try OfflineEngine.writtenRunLog()?.absoluteString
+    }
+
     AsyncFunction("load") { (options: OfflineLoadOptions, promise: Promise) in
       self.engine.load(options, promise)
     }

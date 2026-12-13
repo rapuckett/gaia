@@ -72,7 +72,8 @@ Every turn and greedy check writes one JSON line, with no message text, to
 (`GAIA_OFFLINE_RUN`, subsystem `ai.amd.gaia.offline-engine`): decode tok/s, time to first token,
 prefill time and rate, tokens, the run's peak footprint and lowest `os_proc_available_memory`, and
 thermal state, battery level and state, and Low Power Mode at the start and end, plus the engine
-settings it loaded with.
+settings it loaded with. Settings > Developer > **Share run log** sends the file through the share
+sheet (AirDrop, Save to Files, Mail).
 
 ## Settings
 
