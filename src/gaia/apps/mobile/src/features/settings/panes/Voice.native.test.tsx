@@ -30,7 +30,7 @@ const t = translator('en');
 
 const PC_SPEECH_CALLS = ['getVoiceStatus', 'downloadVoiceModel', 'speak', 'getSpeechModel'] as const;
 
-const mount = async (scene: string, override: Partial<GaiaClient> = {}, speech: FakeSpeech = new FakeSpeech()) => {
+const mount = async (scene: string, override: Partial<GaiaClient> = {}, speech: FakeSpeech = new FakeSpeech(), os: 'ios' | 'android' = 'ios') => {
     const client = Object.assign(settingsSceneClient(SETTINGS_SCENES[scene]), override);
     const calls: { name: string; args: unknown[] }[] = [];
     for (const name of [...PC_SPEECH_CALLS, 'updateVoiceSettings', 'updateSpeechSettings'] as const) {
@@ -45,7 +45,7 @@ const mount = async (scene: string, override: Partial<GaiaClient> = {}, speech: 
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>
                 <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-                    <SpeechOverride.Provider value={{ speech, os: 'ios' }}>
+                    <SpeechOverride.Provider value={{ speech, os }}>
                         <ThemeProvider>{children}</ThemeProvider>
                     </SpeechOverride.Provider>
                 </SafeAreaProvider>
@@ -115,6 +115,22 @@ describeNative('Settings > Voice', () => {
         await waitFor(() => expect(useVoicePrefs.getState().voiceId).toBe('fake.en-US.sam'));
         expect(calls.filter((c) => c.name === 'speak' || c.name === 'updateSpeechSettings')).toEqual([]);
         queryClient.clear();
+    });
+
+    it('names Android voices "{language} voice {n}" by id, with the raw id only in the hint', async () => {
+        const speech = new FakeSpeech();
+        const id = (n: string) => `en-us-x-tp${n}-local`;
+        speech.voiceList = [id('c'), id('a'), id('b')].map((v) => ({ id: v, name: v, language: 'en-US', quality: 'default' as const }));
+        await mount('voice-settings', {}, speech, 'android');
+        const english = 'English (United States)';
+        const label = (n: number) => t.bare('mobileApp.voice.androidVoiceName', { language: english, n });
+        const row = (v: string) => screen.getByTestId(`voice-voices-option-${v}`);
+        await waitFor(() => expect(row(id('a')).props.accessibilityLabel).toBe(label(1)));
+        expect(row(id('b')).props.accessibilityLabel).toBe(label(2));
+        expect(row(id('c')).props.accessibilityLabel).toBe(label(3));
+        expect(row(id('a')).props.accessibilityHint).toBe(id('a'));
+        for (const v of ['a', 'b', 'c']) expect(screen.queryByText(id(v))).toBeNull();
+        expect(screen.getByLabelText(`${t('mobileApp.voice.hearIt')}: ${label(1)}`)).toBeTruthy();
     });
 
     it('says so when the phone has no voice for the language', async () => {

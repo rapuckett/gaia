@@ -25,6 +25,8 @@ export interface ChoiceOption {
     busy?: boolean;
     /** A control of its own beside the row, outside the row's tap target so a screen reader reaches it separately. */
     accessory?: ReactNode;
+    /** Read after the label by a screen reader, never shown. */
+    accessibilityHint?: string;
 }
 
 type Single = { multiple?: false; value?: string; onChange: (value: string) => void };
@@ -55,6 +57,7 @@ export function ChoiceList(props: ChoiceListProps) {
                         onPress={() => toggle(o.value)}
                         accessibilityRole={multiple ? 'checkbox' : 'radio'}
                         accessibilityLabel={second ? `${o.label}. ${second}` : o.label}
+                        accessibilityHint={o.accessibilityHint}
                         disabled={off}
                         dimmed={false}
                         aria-checked={on}

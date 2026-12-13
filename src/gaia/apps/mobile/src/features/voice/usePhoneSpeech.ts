@@ -3,7 +3,9 @@
 
 import { useQuery } from '@tanstack/react-query';
 
-import { deviceLanguageCode, useLocaleCode } from '@/i18n/useT';
+import { deviceLanguageCode, useLocaleCode, type Translate } from '@/i18n/useT';
+
+import type { SpeechOs } from './speech';
 
 import type { GaiaSpeech, SpeechLanguage, SpeechVoice } from './speechTypes';
 import { pickLanguage, useVoicePrefs } from './voicePrefs';
@@ -25,6 +27,28 @@ export function useRecognitionLanguage(languages: readonly SpeechLanguage[] | un
     const saved = useVoicePrefs((s) => s.language);
     const appLocale = useLocaleCode();
     return pickLanguage(saved, appLocale, deviceLanguageCode(), (languages ?? []).map((l) => l.tag));
+}
+
+export interface NamedVoice extends SpeechVoice {
+    /** What the list shows: the voice's own name on iOS; on Android, which has none, "{language} voice {n}". */
+    label: string;
+    /** For a screen reader only: Android's raw voice id, which is no name to show. */
+    hint?: string;
+}
+
+/**
+ * Android voices carry only an id, so each gets "{language} voice {n}", numbered by id within its language: the same voice
+ * keeps the same number however often the list is read. iOS voices keep their own names.
+ */
+export function namedVoices(voices: readonly SpeechVoice[], os: SpeechOs, languageOf: (tag: string) => string, t: Translate): NamedVoice[] {
+    if (os !== 'android') return voices.map((v) => ({ ...v, label: v.name }));
+    const sorted = [...voices].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const counts = new Map<string, number>();
+    return sorted.map((v) => {
+        const n = (counts.get(v.language) ?? 0) + 1;
+        counts.set(v.language, n);
+        return { ...v, label: t.bare('mobileApp.voice.androidVoiceName', { language: languageOf(v.language), n }), hint: v.id };
+    });
 }
 
 /** The voice replies are read in: the chosen one while the phone still has it, else the phone's first for the language. */

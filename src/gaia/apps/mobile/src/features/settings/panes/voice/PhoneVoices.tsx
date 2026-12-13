@@ -8,7 +8,7 @@ import { keepTogether } from '@webui/i18n/registry';
 import { useSpeech } from '@/features/voice/speech';
 import { languageName, speechMessage } from '@/features/voice/speechMessage';
 import type { GaiaSpeech, SpeechUnavailable, SpeechVoice } from '@/features/voice/speechTypes';
-import { pickVoice, usePhoneLanguages, usePhoneVoices, useRecognitionLanguage } from '@/features/voice/usePhoneSpeech';
+import { namedVoices, pickVoice, usePhoneLanguages, usePhoneVoices, useRecognitionLanguage, type NamedVoice } from '@/features/voice/usePhoneSpeech';
 import { useVoicePrefs } from '@/features/voice/voicePrefs';
 import { plainFailure, useT } from '@/i18n/useT';
 import { Button, Card, ChoiceList, Notice, Row, Spinner, Stack, Text } from '@/ui';
@@ -52,9 +52,10 @@ function Voices({ speech }: { speech: GaiaSpeech }) {
             <ChoiceList
                 accessibilityLabel={t('mobileApp.voice.voices.title')}
                 value={pickVoice(saved, voices.data) ?? undefined}
-                options={voices.data.map((v) => ({
+                options={namedVoices(voices.data, os, (l) => languageName(l, languages.data), t).map((v) => ({
                     value: v.id,
-                    label: v.name,
+                    label: v.label,
+                    accessibilityHint: v.hint,
                     description: v.quality === 'default' ? undefined : t(v.quality === 'premium' ? 'mobileApp.voice.quality.premium' : 'mobileApp.voice.quality.enhanced'),
                     accessory: <HearIt voice={v} tag={tag} playing={preview.playing === v.id} onToggle={preview.toggle} />,
                 }))}
@@ -79,7 +80,7 @@ function Voices({ speech }: { speech: GaiaSpeech }) {
     );
 }
 
-function HearIt({ voice, tag, playing, onToggle }: { voice: SpeechVoice; tag: string; playing: boolean; onToggle(voice: SpeechVoice, tag: string): void }) {
+function HearIt({ voice, tag, playing, onToggle }: { voice: NamedVoice; tag: string; playing: boolean; onToggle(voice: SpeechVoice, tag: string): void }) {
     const t = useT();
     return (
         <Row align="center">
@@ -88,7 +89,7 @@ function HearIt({ voice, tag, playing, onToggle }: { voice: SpeechVoice; tag: st
                 size="sm"
                 icon={playing ? Square : Volume2}
                 label={playing ? t('readAloud.stop') : t('mobileApp.voice.hearIt')}
-                accessibilityLabel={`${playing ? t('readAloud.stop') : t('mobileApp.voice.hearIt')}: ${voice.name}`}
+                accessibilityLabel={`${playing ? t('readAloud.stop') : t('mobileApp.voice.hearIt')}: ${voice.label}`}
                 onPress={() => onToggle(voice, tag)}
                 shrink={false}
                 testID={`voice-hear-${voice.id}`}
