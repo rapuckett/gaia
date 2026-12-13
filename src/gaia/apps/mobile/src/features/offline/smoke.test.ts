@@ -53,6 +53,7 @@ describe('offline smoke run', () => {
         engine.setDownload(downloadState('ready'));
         await waitFor(() => expect(engine.native.chat).toHaveBeenCalled());
         expect(engine.native.load).toHaveBeenCalledWith({
+            model: 'qwen4-35b-a3b',
             modelDir: READY_FOLDER.path,
             context: 4096,
             settings: { ...MEASURED_SETTINGS, TF_QWEN4_EXPERT_CACHE_MB: String(EXPERT_CACHE_MB), TF_QWEN4_RESIDENT_Q8_FILE: '1' },

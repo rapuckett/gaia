@@ -1,8 +1,14 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { OfflineEngineSettings, OfflineLoadOptions } from '../../../optional-modules/gaia-offline-engine';
+import type { OfflineEngineSettings, OfflineLoadOptions, OfflineModelId } from '../../../optional-modules/gaia-offline-engine';
 import { MODEL_PLAN } from './modelFiles';
+
+/** Qwen4-35B-A3B on TensorFold, the large model. */
+export const LARGE_MODEL_ID: OfflineModelId = 'qwen4-35b-a3b';
+
+/** Qwen3.5-2B (a Q4 GGUF) on llama.cpp, the small model. */
+export const SMALL_MODEL_ID: OfflineModelId = 'qwen3.5-2b-q4';
 
 /** The checkpoint the engine runs: Apache-2.0, not gated, 46.9 GB of safetensors. A different quant from the PC's GGUF. */
 export const OFFLINE_MODEL = {
@@ -51,8 +57,22 @@ export function loadOptions(modelDir: string, overrides: OfflineEngineSettings =
     }
     if (!Number.isInteger(expertCacheMB) || expertCacheMB < 1) throw new Error(`The expert cache must be a whole number of MB, not ${expertCacheMB}.`);
     return {
+        model: LARGE_MODEL_ID,
         modelDir,
         context: CHAT_CONTEXT,
         settings: { ...MEASURED_SETTINGS, TF_QWEN4_EXPERT_CACHE_MB: String(expertCacheMB), ...overrides },
     };
+}
+
+/** The switches the llama.cpp engine reads (LlamaBackend.settingNames); unset, it runs every layer on the GPU. */
+export const SMALL_MODEL_SETTINGS = ['LLAMA_N_BATCH', 'LLAMA_N_GPU_LAYERS', 'LLAMA_N_THREADS', 'LLAMA_SEED'] as const;
+
+/** The small model's load: a folder holding its one .gguf file, the chat context, and any per-run switches. */
+export function smallModelLoadOptions(modelDir: string, overrides: OfflineEngineSettings = {}): OfflineLoadOptions {
+    for (const name of Object.keys(overrides)) {
+        if (!(SMALL_MODEL_SETTINGS as readonly string[]).includes(name)) {
+            throw new Error(`${name} is not a llama.cpp setting; the small model reads only ${SMALL_MODEL_SETTINGS.join(', ')}.`);
+        }
+    }
+    return { model: SMALL_MODEL_ID, modelDir, context: CHAT_CONTEXT, settings: { ...overrides } };
 }
