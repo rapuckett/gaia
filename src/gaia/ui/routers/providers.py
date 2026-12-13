@@ -62,7 +62,7 @@ from gaia.logger import get_logger
 
 from ..database import ChatDatabase
 from ..dependencies import get_db
-from ..devices.changes import record_device_change
+from ..devices.changes import name_label, record_device_change
 from ..key_store import (
     KEY_STORE_LOCKED,
     KEY_STORE_WAITING,
@@ -3878,8 +3878,9 @@ class ContextRequest(BaseModel):
     "/api/providers/local/context",
     response_model=LocalContextResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(require_pc_or_allowed_device)],
 )
-def set_context(body: ContextRequest) -> Dict[str, Any]:
+def set_context(body: ContextRequest, request: Request) -> Dict[str, Any]:
     """Remember a context size for a model; says whether the loaded model must reload."""
     from gaia.config import GaiaConfigError
     from gaia.llm.context_choice import ContextChoiceError, save_context_size
@@ -3900,6 +3901,11 @@ def set_context(body: ContextRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(e)) from e
     except (ModelFitError, GaiaConfigError) as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
+    model = name_label(display_name(model_id))
+    if body.ctx_size is None:
+        record_device_change(request, "contextSizeAutomatic", model=model)
+    else:
+        record_device_change(request, "contextSizeSet", model=model, size=body.ctx_size)
     view = _context_view(model_id)
     reload = None
     if view["loaded_ctx"]:
@@ -3994,8 +4000,11 @@ def get_context_cap(model: Optional[str] = None) -> Dict[str, Any]:
         raise HTTPException(status_code=503, detail=str(e)) from e
 
 
-@router.put("/api/providers/context-cap")
-def set_context_cap(body: ContextCapRequest) -> Dict[str, Any]:
+@router.put(
+    "/api/providers/context-cap",
+    dependencies=[Depends(require_pc_or_allowed_device)],
+)
+def set_context_cap(body: ContextCapRequest, request: Request) -> Dict[str, Any]:
     """Save ``max_context_tokens``; it applies the next time a model loads."""
     from gaia.config import GaiaConfig, GaiaConfigError
 
@@ -4003,6 +4012,10 @@ def set_context_cap(body: ContextCapRequest) -> Dict[str, Any]:
         GaiaConfig.save_key("max_context_tokens", body.max_context_tokens or 0)
     except GaiaConfigError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+    if body.max_context_tokens:
+        record_device_change(request, "contextCapSet", size=body.max_context_tokens)
+    else:
+        record_device_change(request, "contextCapRemoved")
     try:
         return _context_cap_view((body.model or "").strip() or None)
     except GaiaConfigError as e:
@@ -4048,8 +4061,11 @@ class ThinkingRequest(BaseModel):
     level: Optional[str] = None
 
 
-@router.put("/api/providers/local/thinking")
-def set_thinking(body: ThinkingRequest) -> Dict[str, Any]:
+@router.put(
+    "/api/providers/local/thinking",
+    dependencies=[Depends(require_pc_or_allowed_device)],
+)
+def set_thinking(body: ThinkingRequest, request: Request) -> Dict[str, Any]:
     """Remember a thinking level for a model; it applies from the next message."""
     from gaia.config import GaiaConfigError
     from gaia.llm.thinking_choice import ThinkingChoiceError, save_thinking_level
@@ -4065,6 +4081,13 @@ def set_thinking(body: ThinkingRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(e)) from e
     except GaiaConfigError as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
+    model = name_label(display_name(model_id))
+    if body.level is None:
+        record_device_change(request, "thinkingLevelDefault", model=model)
+    else:
+        record_device_change(
+            request, "thinkingLevelSet", model=model, level=name_label(body.level)
+        )
     return _thinking_view(model_id)
 
 

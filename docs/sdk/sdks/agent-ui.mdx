@@ -721,8 +721,7 @@ Every other path serves the Agent UI page, except paths under `/api`: an unknown
     { "backend": "vulkan" }
     ```
 
-    `backend` is one of the names in `available_backends`, or `auto` to clear the saved choice. Returns the refreshed `GET /api/system/model-server` body. `400` when the backend isn't one GAIA has tested or this machine can't run it, `503` when Lemonade is not answering. A setup route: the PC or a paired device the PC allowed, never mobile access (`403`).
-    `backend` is one of the names in `available_backends`, or `auto` to clear the saved choice. Returns the refreshed `GET /api/system/model-server` body. `400` when the backend isn't offered here (untested while `experimental_backends` is off, or not runnable on this machine), `503` when Lemonade is not answering.
+    `backend` is one of the names in `available_backends`, or `auto` to clear the saved choice. Returns the refreshed `GET /api/system/model-server` body. `400` when the backend isn't offered here (untested while `experimental_backends` is off, or not runnable on this machine), `503` when Lemonade is not answering. A setup route: the PC or a paired device the PC allowed, never mobile access (`403`). A device's change is listed in its changes (`llamacppBackendChanged`, with the backend's name).
   </Accordion>
 
   <Accordion title="PUT /api/system/model-server/experimental">
@@ -734,7 +733,9 @@ Every other path serves the Agent UI page, except paths under `/api`: an unknown
     ```
 
     Returns the refreshed `GET /api/system/model-server` body. The PC or a
-    paired device the PC allowed, like `PUT /api/system/model-server/backend`.
+    paired device the PC allowed, like `PUT /api/system/model-server/backend`;
+    a device's change is listed in its changes (`experimentalBackendsOn` or
+    `experimentalBackendsOff`).
   </Accordion>
 
   <Accordion title="POST /api/system/load-model">
@@ -769,7 +770,7 @@ Every other path serves the Agent UI page, except paths under `/api`: an unknown
   </Accordion>
 
   <Accordion title="POST /api/system/download-model">
-    Trigger downloading a model via the Lemonade server. Returns `202` immediately; the download proceeds in the background. Poll `GET /api/system/status` to detect when the model becomes available. Downloads leave the active model unchanged by default. Set `force` to `true` to re-download even if the file already exists (repairs corrupted or incomplete downloads). A setup route: the PC or a paired device the PC allowed, never mobile access (`403`).
+    Trigger downloading a model via the Lemonade server. Returns `202` immediately; the download proceeds in the background. Poll `GET /api/system/status` to detect when the model becomes available. Downloads leave the active model unchanged by default. Set `force` to `true` to re-download even if the file already exists (repairs corrupted or incomplete downloads). A setup route: the PC or a paired device the PC allowed, never mobile access (`403`). A download a device starts is listed in its changes (`modelDownloaded`, with the model id).
 
     **Request:**
     ```json
@@ -904,7 +905,7 @@ Every other path serves the Agent UI page, except paths under `/api`: an unknown
   </Accordion>
 
   <Accordion title="PUT /api/settings">
-    Update user settings. Set `custom_model` to a model ID to override the default, or to an empty string to clear the override and go back to the model picked under Model (`POST /api/providers/select`); omitting it or sending `null` leaves it unchanged. With no pick on record, clearing reverts to the default model, except for a cloud model whose user has not downloaded the local default, which stays in use. The model left running is also saved as `last_model` in `~/.gaia/config.json`, so the flagship's start-up warm-up and the next launch use the same model. A change that leaves a different local model running starts a fresh warm-up, as picking one does. A cloud model is refused with `409` while Local only is on, including one from a provider GAIA knows only from the model server's list; when that list can't be read to tell, the save is refused with `503`. `network_policy` changes on the PC or on a paired device the PC allowed: a request that carries it from mobile access or a device the PC hasn't allowed is a `403` and saves none of its fields. A paired device may change only what PC Settings shows (`custom_model`, `dynamic_tools`, `flagship_agent` and `network_policy`); a request from one that carries `context_size` or `agent_mode` is a `403` and saves nothing. A device's Local only change is written to the audit log and listed in Settings › Phones and tablets.
+    Update user settings. Set `custom_model` to a model ID to override the default, or to an empty string to clear the override and go back to the model picked under Model (`POST /api/providers/select`); omitting it or sending `null` leaves it unchanged. With no pick on record, clearing reverts to the default model, except for a cloud model whose user has not downloaded the local default, which stays in use. The model left running is also saved as `last_model` in `~/.gaia/config.json`, so the flagship's start-up warm-up and the next launch use the same model. A change that leaves a different local model running starts a fresh warm-up, as picking one does. A cloud model is refused with `409` while Local only is on, including one from a provider GAIA knows only from the model server's list; when that list can't be read to tell, the save is refused with `503`. `network_policy` changes on the PC or on a paired device the PC allowed: a request that carries it from mobile access or a device the PC hasn't allowed is a `403` and saves none of its fields. `history_compaction` changes PC-wide, so it too is refused from mobile access (`403`, nothing saved). A paired device may change only what PC Settings shows (`custom_model`, `dynamic_tools`, `flagship_agent`, `history_compaction` and `network_policy`); a request from one that carries `context_size` or `agent_mode` is a `403` and saves nothing. A device's Local only change is written to the audit log and listed in Settings › Phones and tablets, and its `history_compaction` change is listed there too (`historyCompactionOn` or `historyCompactionOff`).
 
     **Request:**
     ```json
@@ -1988,7 +1989,10 @@ agent at once, so they take effect on its next step.
     `device_folder_withheld`, and the same English reason
     `POST /api/environment/folders/check` gives, with no path in it. Read the
     code, never the message. A folder a paired device adds is listed in the
-    device's changes (`folderAdded`, by the folder's name).
+    device's changes (`folderAdded`, by the folder's name) and written to the
+    audit log as soon as it is saved, so a **502** because the running relayed
+    turn couldn't be told (the folder applies from the next message) still
+    leaves both.
   </Accordion>
 
   <Accordion title="POST /api/environment/folders/check">
@@ -2482,7 +2486,10 @@ removed.
     **Errors:** **404** when the chat has no running turn; **409** when
     `confirm_id` no longer matches the live prompt, or `always` was requested
     for a call with no scope narrow enough to grant, or for a re-run of a
-    declined call, which is allowed once at most; **403** for `everywhere`
+    declined call, which is allowed once at most; **422** for `everywhere`
+    without `confirm_id`, so a late click can't allow a newer prompt in every
+    chat (a client offers "every chat" only for a prompt that carried one);
+    **403** for `everywhere`
     from mobile access, a device the PC hasn't allowed or another computer (an
     allowed device's grant is listed in Settings › Phones and tablets); **500** when a grant for every chat
     couldn't be saved, in which case the prompt is still waiting.
@@ -2567,7 +2574,10 @@ removed.
     `workspace` or `full_access` is a **422**. `workspace` is a **409** for a
     chat with no folders, or one whose relayed agent can't take it (an agent
     below contract 2.35, or the native C++ agent); the detail says how to get
-    it. Returns the chat's permission view.
+    it. Returns the chat's permission view. The mode is saved, audited and (for
+    a paired device) listed in its changes before a running relayed turn is
+    told; a **502** says the turn couldn't be told, with any PC folder in its
+    detail hidden from a caller other than the PC.
   </Accordion>
 
   <Accordion title="DELETE /api/chat/permissions/{session_id}/grants">
@@ -3640,7 +3650,8 @@ The routes that change setup (`npu/recheck`, `chat-model`, `vision-model`,
 `models/skip`, `models/download`, `models/remove`, `run` and `cancel`) answer the
 PC or a paired device the PC allowed, and refuse mobile access and other
 computers (**403**). So does `npu/memlock-fix`, whose administrator prompt
-shows on the PC. The troubleshooting report is PC-only.
+shows on the PC. So does the troubleshooting report, whose download hides
+email addresses and the PC's folders from a device.
 
 <AccordionGroup>
   Error `detail` strings are fixed messages that say what failed and what to
@@ -3796,7 +3807,10 @@ shows on the PC. The troubleshooting report is PC-only.
     `diagnostics-<YYYYMMDD>-<HHMMSS>-<8 hex>.tgz` in GAIA's home is served
     (reports from before the suffix too); anything else is **404**, and so is a
     symlinked report asked for by a device. The same callers as `POST`; a
-    device's download is recorded in the audit log.
+    device's download is recorded in the audit log. A caller other than the PC
+    gets a copy whose files also hide email addresses and the PC's folders
+    (GAIA's folder, the home folder and any user's home), as `GET /api/logs`
+    does; the file on the PC is unchanged.
   </Accordion>
 
   <Accordion title="POST /api/setup/models/skip">
@@ -4028,7 +4042,8 @@ All three routes need the `X-Gaia-UI: 1` header (**403** without it).
     changes, and it sees a pointer to the PC in place of any other failure's
     text. A failed switch to
     GAIA's own puts the previous mode back; a failed switch to the user's
-    server stays saved.
+    server stays saved, and a device's is audited and listed as soon as it is
+    saved, before the daemon is told.
   </Accordion>
 </AccordionGroup>
 
@@ -4322,6 +4337,9 @@ release.
     (nothing is saved then). A saved size that stops
     fitting, or that can't be checked because this PC's memory can't be read,
     is refused at load with how to fix it; `GAIA_CTX_SIZE` still overrides it.
+    The PC or a paired device the PC allowed, never mobile access (**403**); a
+    device's change is listed in its changes (`contextSizeSet` or
+    `contextSizeAutomatic`).
   </Accordion>
 
   <Accordion title="GET /api/providers/context-cap">
@@ -4338,7 +4356,9 @@ release.
     `{"max_context_tokens", "model"}`, with `null` or `0` for no cap; the reply
     is the same as the GET for `model`. It applies the next time a model loads,
     and a size chosen for one model still wins over it. **422** for a value
-    outside 8,192 to 16,777,216 (nothing is saved then).
+    outside 8,192 to 16,777,216 (nothing is saved then). The PC or a paired
+    device the PC allowed, never mobile access (**403**); a device's change is
+    listed in its changes (`contextCapSet` or `contextCapRemoved`).
   </Accordion>
 
   <Accordion title="GET /api/providers/local/thinking">
@@ -4356,7 +4376,9 @@ release.
     to that model carries it as `reasoning_effort`, from either harness and
     from the terminal UI too. **422**
     for a level the model doesn't list, or for a cloud model (nothing is saved
-    then).
+    then). The PC or a paired device the PC allowed, never mobile access
+    (**403**); a device's change is listed in its changes (`thinkingLevelSet`
+    or `thinkingLevelDefault`).
   </Accordion>
 
   <Accordion title="GET /api/providers/local/status">
@@ -4823,7 +4845,7 @@ Every route is in one class, pinned by `tests/unit/chat/ui/test_route_access.py`
 | Class | Who | Routes |
 |---|---|---|
 | PC-only | `pc` | `DELETE /api/agents/{agent_id}`, `DELETE /api/devices/listener`, `DELETE /api/devices/routes/{kind}`, `DELETE /api/providers/{provider}`, `GET /api/connectors/_debug`, `GET /api/connectors/eval-mailbox`, `POST /api/auth/launch-code`, `POST /api/connectors/eval-mailbox`, `POST /api/devices/listener`, `POST /api/devices/pairing`, `POST /api/devices/pairing/reset`, `POST /api/devices/routes/{kind}`, `POST /api/devices/{device_id}/allow`, `POST /api/eval/scripted-user`, `POST /api/files/open`, `POST /api/memory/admin/clear`, `POST /api/memory/admin/seed`, `POST /api/providers`, `POST /api/setup/models-folder`, `POST /api/spending/allow-month`, `POST /api/system/window-visibility`, `POST /api/tunnel/start`, `POST /api/tunnel/stop`, `POST /v1/connections/{provider}` |
-| Setup | `pc`, or an allowed device | `DELETE /api/automations/{ref}`, `DELETE /api/chat/permissions/saved`, `DELETE /api/connectors/_flows/{flow_id}`, `DELETE /api/connectors/{connector_id}`, `DELETE /api/connectors/{connector_id}/accounts/{account_id}`, `DELETE /api/connectors/{connector_id}/activations/{agent_id:path}`, `DELETE /api/devices/pairing`, `DELETE /api/devices/{device_id}`, `DELETE /api/goals/{goal_id}`, `DELETE /api/memory/all`, `DELETE /api/providers/{provider}/key`, `DELETE /api/schedules/{name:path}`, `DELETE /api/skills/{name}`, `DELETE /api/usage`, `DELETE /v1/connections/{provider}`, `GET /api/automations`, `GET /api/devices`, `GET /api/devices/status`, `GET /api/devices/{device_id}/changes`, `GET /api/logs`, `GET /api/logs/{source}`, `GET /api/memory/stream-discovery`, `GET /api/memory/stream-inference`, `GET /api/messaging/discord`, `GET /api/setup/report/{name}`, `GET /api/whats-new`, `PATCH /api/schedules/{name:path}`, `POST /api/agent-programs/{program_id}/download`, `POST /api/agents/install`, `POST /api/automations/{ref}/{action}`, `POST /api/connectors/flows/{flow_id}/complete`, `POST /api/connectors/{connector_id}/authorize`, `POST /api/connectors/{connector_id}/authorize-device`, `POST /api/connectors/{connector_id}/configure`, `POST /api/connectors/{connector_id}/enable`, `POST /api/connectors/{connector_id}/test`, `POST /api/goals`, `POST /api/goals/store/reset`, `POST /api/goals/{goal_id}/tasks`, `POST /api/gpu-memory/apply`, `POST /api/gpu-memory/revert`, `POST /api/lemonade/target`, `POST /api/memory/commit-discovery`, `POST /api/memory/commit-inference`, `POST /api/memory/prune`, `POST /api/memory/refresh-system-context`, `POST /api/memory/reinitialize`, `POST /api/messaging/discord/connect`, `POST /api/messaging/discord/disconnect`, `POST /api/messaging/discord/forget-always`, `POST /api/messaging/discord/pair`, `POST /api/messaging/discord/restart`, `POST /api/messaging/discord/start`, `POST /api/messaging/discord/stop`, `POST /api/providers/key-store/retry`, `POST /api/schedules`, `POST /api/schedules/{name:path}/run`, `POST /api/setup/cancel`, `POST /api/setup/chat-model`, `POST /api/setup/models/download`, `POST /api/setup/models/remove`, `POST /api/setup/models/skip`, `POST /api/setup/npu/memlock-fix`, `POST /api/setup/npu/recheck`, `POST /api/setup/report`, `POST /api/setup/run`, `POST /api/setup/vision-model`, `POST /api/skills/link/add`, `POST /api/system/download-model`, `POST /api/voice/models/download`, `POST /api/whats-new/shown`, `PUT /api/chat/permissions`, `PUT /api/connectors/{connector_id}/activations/{agent_id:path}`, `PUT /api/connectors/{connector_id}/grants/{agent_id:path}`, `PUT /api/goals/{goal_id}/approve`, `PUT /api/goals/{goal_id}/cancel`, `PUT /api/goals/{goal_id}/reject`, `PUT /api/goals/{goal_id}/retry`, `PUT /api/goals/{goal_id}/status`, `PUT /api/goals/{goal_id}/tasks/{task_id}`, `PUT /api/harness`, `PUT /api/images/settings`, `PUT /api/schedules/{name:path}`, `PUT /api/sessions/{session_id}/artifacts/content`, `PUT /api/settings/chat-retention`, `PUT /api/system/model-server/backend`, `PUT /api/system/model-server/experimental` |
+| Setup | `pc`, or an allowed device | `DELETE /api/automations/{ref}`, `DELETE /api/chat/permissions/saved`, `DELETE /api/connectors/_flows/{flow_id}`, `DELETE /api/connectors/{connector_id}`, `DELETE /api/connectors/{connector_id}/accounts/{account_id}`, `DELETE /api/connectors/{connector_id}/activations/{agent_id:path}`, `DELETE /api/devices/pairing`, `DELETE /api/devices/{device_id}`, `DELETE /api/goals/{goal_id}`, `DELETE /api/memory/all`, `DELETE /api/providers/{provider}/key`, `DELETE /api/schedules/{name:path}`, `DELETE /api/skills/{name}`, `DELETE /api/usage`, `DELETE /v1/connections/{provider}`, `GET /api/automations`, `GET /api/devices`, `GET /api/devices/status`, `GET /api/devices/{device_id}/changes`, `GET /api/logs`, `GET /api/logs/{source}`, `GET /api/memory/stream-discovery`, `GET /api/memory/stream-inference`, `GET /api/messaging/discord`, `GET /api/setup/report/{name}`, `GET /api/whats-new`, `PATCH /api/schedules/{name:path}`, `POST /api/agent-programs/{program_id}/download`, `POST /api/agents/install`, `POST /api/automations/{ref}/{action}`, `POST /api/connectors/flows/{flow_id}/complete`, `POST /api/connectors/{connector_id}/authorize`, `POST /api/connectors/{connector_id}/authorize-device`, `POST /api/connectors/{connector_id}/configure`, `POST /api/connectors/{connector_id}/enable`, `POST /api/connectors/{connector_id}/test`, `POST /api/goals`, `POST /api/goals/store/reset`, `POST /api/goals/{goal_id}/tasks`, `POST /api/gpu-memory/apply`, `POST /api/gpu-memory/revert`, `POST /api/lemonade/target`, `POST /api/memory/commit-discovery`, `POST /api/memory/commit-inference`, `POST /api/memory/prune`, `POST /api/memory/refresh-system-context`, `POST /api/memory/reinitialize`, `POST /api/messaging/discord/connect`, `POST /api/messaging/discord/disconnect`, `POST /api/messaging/discord/forget-always`, `POST /api/messaging/discord/pair`, `POST /api/messaging/discord/restart`, `POST /api/messaging/discord/start`, `POST /api/messaging/discord/stop`, `POST /api/providers/key-store/retry`, `POST /api/schedules`, `POST /api/schedules/{name:path}/run`, `POST /api/setup/cancel`, `POST /api/setup/chat-model`, `POST /api/setup/models/download`, `POST /api/setup/models/remove`, `POST /api/setup/models/skip`, `POST /api/setup/npu/memlock-fix`, `POST /api/setup/npu/recheck`, `POST /api/setup/report`, `POST /api/setup/run`, `POST /api/setup/vision-model`, `POST /api/skills/link/add`, `POST /api/system/download-model`, `POST /api/voice/models/download`, `POST /api/whats-new/shown`, `PUT /api/chat/permissions`, `PUT /api/connectors/{connector_id}/activations/{agent_id:path}`, `PUT /api/connectors/{connector_id}/grants/{agent_id:path}`, `PUT /api/goals/{goal_id}/approve`, `PUT /api/goals/{goal_id}/cancel`, `PUT /api/goals/{goal_id}/reject`, `PUT /api/goals/{goal_id}/retry`, `PUT /api/goals/{goal_id}/status`, `PUT /api/goals/{goal_id}/tasks/{task_id}`, `PUT /api/harness`, `PUT /api/images/settings`, `PUT /api/providers/context-cap`, `PUT /api/providers/local/context`, `PUT /api/providers/local/thinking`, `PUT /api/schedules/{name:path}`, `PUT /api/sessions/{session_id}/artifacts/content`, `PUT /api/settings/chat-retention`, `PUT /api/system/model-server/backend`, `PUT /api/system/model-server/experimental` |
 | Not from a device | `pc`, `tunnel` | `GET /api/providers` |
 | Pairing | a device on the listener, with no token | `POST /api/devices/pair` |
 | Its own routes | an allowed device | `DELETE /api/devices/me/push`, `GET /api/devices/me/push`, `GET /api/devices/me/routes`, `PUT /api/devices/me/push` |
