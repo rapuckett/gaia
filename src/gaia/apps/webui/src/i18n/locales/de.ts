@@ -3187,7 +3187,7 @@ const messages: Messages = {
     'notifications.devices.failedTitle': 'Fehlgeschlagene Kopplungsversuche',
     'notifications.devices.failedBody.one': 'Ein Versuch, sich mit diesem PC zu koppeln, ist fehlgeschlagen.',
     'notifications.devices.failedBody.other': '{n} Versuche, sich mit diesem PC zu koppeln, sind fehlgeschlagen.',
-    'notifications.devices.denyFailed': 'Das Gerät konnte nicht entkoppelt werden und ist weiterhin gekoppelt. Versuche es erneut oder entferne es unter Einstellungen › Handys und Tablets.',
+    'notifications.devices.denyFailed': "Das Gerät konnte nicht abgelehnt werden und ist weiterhin gekoppelt und wartet. Tippe erneut auf „Ablehnen“ oder entferne es unter Einstellungen › Handys und Tablets.",
     'settings.section.automations': 'Automatisierungen',
     'settings.automations.lede': 'Erinnerungen, Zusammenfassungen, Warnungen und Auslöser, die GAIA selbstständig ausführt und dir per Discord-Direktnachricht schickt. Um eine hinzuzufügen oder zu ändern, was sie tut, frag GAIA im Chat.',
     'settings.automations.loadFailed': 'Deine Automatisierungen konnten nicht geladen werden: {error}',
