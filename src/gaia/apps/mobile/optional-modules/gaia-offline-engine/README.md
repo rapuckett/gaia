@@ -1,0 +1,68 @@
+# Offline engine (experimental, iOS)
+
+Lets the phone chat with no PC: [TensorFold](https://github.com/ThinkOffApp/TensorFold)'s
+`libtfqwen4.a` runs Qwen4-35B-A3B (`RadixArk/Qwen4-35B-A3B-NVFP4`, 46.9 GB) on the iPhone's GPU,
+streaming experts from flash. Plain chat only: no GAIA tools and no PC calls. It is a spike: nothing
+shows in a build made without the flag, and it is offered to no one until phone evals exist.
+
+## The flag
+
+`GAIA_OFFLINE_ENGINE=1` on `npx expo prebuild` is the only switch. Without it (the default, and
+every TestFlight and Android build):
+
+- the module isn't autolinked: it lives here, outside `modules/`, which is the only folder
+  autolinking scans, so no pod, Swift code or library reaches the app;
+- `app.config.ts` adds no entitlement and no plugin;
+- the JS finds no native module, so Settings › Developer shows no switch and `/offline` sends you home.
+
+With it, `plugins/withOfflineEngine.js` adds this folder to `use_expo_modules!` in the Podfile,
+`app.config.ts` adds `com.apple.developer.kernel.increased-memory-limit` (the App ID must grant it
+too), and the podspec links `libtfqwen4.a`. Settings › Developer then has an "Offline engine
+(experimental)" switch, which opens the offline chat.
+
+## The engine
+
+The engine is never committed here. Build it once:
+
+```sh
+# A TensorFold checkout at the pinned commit, in the repo's untracked .local/vendor/
+git clone https://github.com/ThinkOffApp/TensorFold.git <repo>/.local/vendor/tensorfold
+git -C <repo>/.local/vendor/tensorfold checkout dfc9e456ce80a58ead9449ee56116dc331431ce5
+
+ZIG=~/.local/zig-0.17.0/zig     # Zig 0.17.0, as the checkout's .zig-version says
+LIB=$("$ZIG" env | sed -n 's/.*\.lib_dir = "\(.*\)".*/\1/p')
+cd <repo>/.local/vendor/tensorfold
+tools/ios/zig_lib_ios.sh "$LIB" /tmp/zig-lib-ios     # patches std.Io.Threaded for iOS
+"$ZIG" build qwen4-app-lib -Dios-zig-lib=/tmp/zig-lib-ios
+# zig-out/ios/libtfqwen4.a and tools/ios/tfqwen4.h
+```
+
+The podspec finds the checkout by walking up from this folder to `.local/vendor/tensorfold` (a
+worktree under `.worktrees/` finds the main checkout's), or from `GAIA_OFFLINE_ENGINE_DIR`. A missing
+library or header fails `pod install` with the path it looked for.
+
+## Model files
+
+The model folder is `Documents/OfflineModels/Qwen4-35B-A3B-NVFP4`, kept out of iCloud and device
+backups. It needs `config.json`, `tokenizer.json`, `chat_template.jinja` (or
+`tokenizer-compat/chat_template.jinja`) and the `.safetensors` shards. For testing, the offline
+chat screen also takes another folder inside the app's sandbox.
+
+The download is a contract only so far (`OfflineModelDownloading` in Swift, `OfflineModelDownload`
+in `src/features/offline/engineConfig.ts`): resumable, Wi-Fi only (no cellular, hotspot or Low Data
+Mode), in a background `URLSession`, from a pinned Hugging Face commit.
+
+## Measurements
+
+Every turn and greedy check writes one JSON line, with no message text, to
+`Library/Application Support/GaiaOfflineEngine/runs.jsonl` and to the unified log
+(`GAIA_OFFLINE_RUN`, subsystem `ai.amd.gaia.offline-engine`): decode tok/s, time to first token,
+prefill time and rate, tokens, the run's peak footprint and lowest `os_proc_available_memory`, and
+thermal state, battery level and state, and Low Power Mode at the start and end, plus the engine
+settings it loaded with.
+
+## Settings
+
+`src/features/offline/engineConfig.ts` holds the engine's measured iPhone 16 Pro Max configuration
+(TensorFold's `docs/ios-phone.md`) and a 1536 MB expert cache; a load may override any
+`TF_QWEN4_*` or `TF_WO_*` switch for an A/B pass, and nothing else.

@@ -1,0 +1,82 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import ExpoModulesCore
+
+struct OfflineLoadOptions: Record {
+  @Field var modelDir: String = ""
+  @Field var context: Int = 0
+  /// TF_QWEN4_* / TF_WO_* switches, set in the process environment before the engine loads.
+  @Field var settings: [String: String] = [:]
+}
+
+struct OfflineChatOptions: Record {
+  @Field var maxNew: Int = 0
+  /// 0 or below is greedy.
+  @Field var temperature: Double = 0
+}
+
+struct OfflineGreedyOptions: Record {
+  @Field var runId: String = ""
+  @Field var modelDir: String = ""
+  @Field var promptIds: [Int] = []
+  @Field var maxNew: Int = 0
+  @Field var context: Int = 0
+  @Field var settings: [String: String] = [:]
+}
+
+/// Chat with no PC through libtfqwen4.a (Qwen4-35B-A3B on the phone's GPU). Plain chat only: no GAIA tools.
+public class GaiaOfflineEngineModule: Module {
+  private lazy var engine = OfflineEngine(emit: { [weak self] name, body in self?.sendEvent(name, body) })
+
+  public func definition() -> ModuleDefinition {
+    Name("GaiaOfflineEngine")
+
+    Events("onPiece", "onRun")
+
+    Function("defaultModelFolder") { () throws -> String in
+      try OfflineModelStore.defaultFolder().path
+    }
+
+    Function("modelStatus") { (path: String) throws -> [String: Any] in
+      try OfflineModelStore.status(of: path)
+    }
+
+    Function("telemetry") { () -> [String: Any] in
+      OfflineTelemetry.sample().dictionary
+    }
+
+    Function("runLogPath") { () throws -> String in
+      try OfflineEngine.runLog().path
+    }
+
+    AsyncFunction("load") { (options: OfflineLoadOptions, promise: Promise) in
+      self.engine.load(options, promise)
+    }
+
+    AsyncFunction("chat") { (runId: String, text: String, options: OfflineChatOptions, promise: Promise) in
+      self.engine.chat(runId: runId, text: text, options: options, promise)
+    }
+
+    Function("stop") {
+      self.engine.stop()
+    }
+
+    AsyncFunction("reset") { (promise: Promise) in
+      self.engine.reset(promise)
+    }
+
+    AsyncFunction("close") { (promise: Promise) in
+      self.engine.close(promise)
+    }
+
+    AsyncFunction("greedyCheck") { (options: OfflineGreedyOptions, promise: Promise) in
+      self.engine.greedyCheck(options, promise)
+    }
+
+    // A JS reload drops the module; the engine closes its session once a running turn sees the stop.
+    OnDestroy {
+      self.engine.stop()
+    }
+  }
+}
