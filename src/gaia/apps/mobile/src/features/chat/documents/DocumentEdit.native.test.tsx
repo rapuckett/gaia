@@ -20,6 +20,14 @@ import { DocumentScenes } from './DocumentScenes';
 import { DocumentView } from './DocumentView';
 import { keepUnsavedDocument, takeUnsavedDocument } from './useArtifact';
 
+jest.mock('react-native-keyboard-controller', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { View } = require('react-native');
+    return {
+        ...jest.requireActual('react-native-keyboard-controller/jest'),
+        KeyboardToolbar: (props: object) => <View testID="number-pad-done-bar" {...props} />,
+    };
+});
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 // The device listener's answer for this phone; real unless a test says the PC refuses it.
 let mockRefusedByListener = false;
@@ -124,6 +132,26 @@ const disabled = (testID: string) => {
 };
 
 describeNative('editing a document', () => {
+    it('opens with the caret at the start so a long document shows its first line, and frees it on touch', async () => {
+        const { ui } = open({}, { initialView: 'edit' });
+        await render(ui);
+        const editor = await screen.findByTestId('document-editor', {}, WAIT);
+        expect(editor.props.selection).toEqual({ start: 0, end: 0 });
+        await fireEvent(editor, 'focus');
+        expect(screen.getByTestId('document-editor').props.selection).toBeUndefined();
+    });
+
+    (Platform.OS === 'ios' ? it : it.skip)('puts a Done bar over the keyboard inside the document screen while the editor has focus', async () => {
+        const { ui } = open({}, { initialView: 'edit' });
+        await render(ui);
+        const editor = await screen.findByTestId('document-editor', {}, WAIT);
+        expect(within(screen.getByTestId('document-view')).queryByTestId('number-pad-done-bar')).toBeNull();
+        await fireEvent(editor, 'focus');
+        expect(within(screen.getByTestId('document-view')).getByTestId('number-pad-done-bar')).toBeTruthy();
+        await fireEvent(editor, 'blur');
+        expect(within(screen.getByTestId('document-view')).queryByTestId('number-pad-done-bar')).toBeNull();
+    });
+
     it('saves an edit once typing pauses, naming the version it started from', async () => {
         const { client, ui } = open({});
         await render(ui);
