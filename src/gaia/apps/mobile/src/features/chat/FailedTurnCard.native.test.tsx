@@ -12,7 +12,7 @@ import { SavedReplyErrors } from './ReplyErrors';
 
 const mockPush = jest.fn();
 let mockLocal = false;
-jest.mock('expo-router', () => ({ router: { push: (href: unknown) => mockPush(href) } }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { push: (href: unknown) => mockPush(href) } }));
 jest.mock('@/data', () => ({
     useSession: () => ({ data: { inference_remote: !mockLocal ? undefined : false } }),
     useStartScreen: () => ({ data: undefined, dataUpdatedAt: 0, refetch: () => undefined }),

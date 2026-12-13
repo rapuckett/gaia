@@ -20,7 +20,7 @@ import { EmailConnect } from '../EmailConnect';
 import { ConnectAccountCard } from './ConnectAccountCard';
 
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ router: { push: (href: string) => mockPush(href) } }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { push: (href: string) => mockPush(href) } }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;

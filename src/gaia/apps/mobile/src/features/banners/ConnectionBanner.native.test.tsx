@@ -20,7 +20,7 @@ import { ThemeProvider } from '@/ui';
 
 import { ConnectionBanner } from './ConnectionBanner';
 
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ push: jest.fn() }) }));
 
 const t = translator('en');
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;

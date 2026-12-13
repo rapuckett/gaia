@@ -22,7 +22,7 @@ import { QUIET_MS } from './quietMoment';
 import { WhatsNewHost } from './WhatsNewHost';
 
 let mockPath = '/chat/abc';
-jest.mock('expo-router', () => ({ usePathname: () => mockPath }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, usePathname: () => mockPath }));
 jest.mock('./launchOrigin', () => ({ launchedFromOutside: jest.fn() }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;

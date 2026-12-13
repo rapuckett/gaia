@@ -15,7 +15,7 @@ import { FINISHED_ALERT_MS } from './chatAlerts';
 
 let mockPathname = '/chat/b';
 const mockSound = jest.fn();
-jest.mock('expo-router', () => ({ usePathname: () => mockPathname }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, usePathname: () => mockPathname }));
 jest.mock('@/data', () => ({ useSessions: () => ({ data: { sessions: [{ id: 'a', title: 'Quarterly report' }, { id: 'b', title: 'Trip' }] } }) }));
 jest.mock('@/platform/alertSound', () => ({ playAlertSound: () => mockSound() }));
 

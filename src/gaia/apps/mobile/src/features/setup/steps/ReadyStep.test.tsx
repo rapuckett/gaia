@@ -16,7 +16,7 @@ import { ThemeProvider } from '@/ui';
 import type { SetupStepContext } from '../SetupScreen';
 import { ReadyStep } from './ReadyStep';
 
-jest.mock('expo-router', () => ({ router: { replace: jest.fn() } }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { replace: jest.fn() } }));
 
 const run: SetupRunStatus = { state: 'ready', chat_model: 'Gemma-4-E4B-it-GGUF' };
 

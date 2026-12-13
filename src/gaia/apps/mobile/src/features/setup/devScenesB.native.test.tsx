@@ -18,7 +18,7 @@ import type { SetupStepContext } from './SetupScreen';
 import { usePlanScreenRequest } from './steps/planScreenRequest';
 import { SETUP_STEPS } from './steps';
 
-jest.mock('expo-router', () => ({ router: { replace: jest.fn() }, useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }) }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { replace: jest.fn() }, useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }) }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn().mockResolvedValue(true) }));
 
 function Step({ stage }: { stage: keyof typeof SETUP_STEPS }) {

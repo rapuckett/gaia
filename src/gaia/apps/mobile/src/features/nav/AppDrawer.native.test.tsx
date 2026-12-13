@@ -17,7 +17,7 @@ import { ThemeProvider } from '@/ui';
 import { AppDrawer } from './AppDrawer';
 
 jest.mock('expo-router/drawer', () => ({ useDrawerStatus: () => 'closed' }));
-jest.mock('expo-router', () => ({ usePathname: () => '/', useRouter: () => ({ push: jest.fn(), replace: jest.fn() }) }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, usePathname: () => '/', useRouter: () => ({ push: jest.fn(), replace: jest.fn() }) }));
 type DrawerProps = { onClose?: () => void; live?: import('@/features/chats/chatList').LiveRuns; queues?: Record<string, { state: string }[]> };
 const mockContent = jest.fn((_props: DrawerProps) => null);
 jest.mock('@/features/chats/ChatDrawerContent', () => ({ ChatDrawerContent: (props: DrawerProps) => mockContent(props) }));

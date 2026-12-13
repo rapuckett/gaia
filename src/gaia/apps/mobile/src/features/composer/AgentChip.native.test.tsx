@@ -16,7 +16,7 @@ import { UIProvider } from '@/ui';
 
 import { AgentChip } from './AgentChip';
 
-jest.mock('expo-router', () => ({ router: { replace: jest.fn() } }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { replace: jest.fn() } }));
 jest.mock('@/features/settings/openSettings', () => ({ openSettings: jest.fn() }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
