@@ -5574,6 +5574,7 @@ const messages: Messages = {
     'mobileApp.logs.updateFailed': 'Die neuesten Zeilen konnten nicht gelesen werden, daher sind das die zuvor gelesenen.',
     'mobileApp.logs.filesFailed': 'Die Dateien dieses Protokolls konnten nicht aufgelistet werden.',
     'mobileApp.logs.saveAllOnPc': 'Speichere alle Protokolle auf dem PC, auf dem GAIA läuft. Ein Handy müsste die Datei behalten, und Protokolle können deine Chats zitieren.',
+    'mobileApp.logs.reportSaved': "Auf deinem PC gespeichert als {name} ({size}).",
     'mobileApp.connectors.envClientLabel': 'Aus der Umgebung:',
     'mobileApp.connectors.savedClientLabel': 'Gespeicherter Client:',
     'mobileApp.connectors.changeClient': 'Client ändern',

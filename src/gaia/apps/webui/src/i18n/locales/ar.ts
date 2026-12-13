@@ -5767,6 +5767,7 @@ const messages: Messages = {
     'mobileApp.logs.updateFailed': "تعذّرت قراءة أحدث الأسطر، فهذه الأسطر مما قُرئ سابقًا.",
     'mobileApp.logs.filesFailed': "تعذّر عرض ملفات هذا السجل.",
     'mobileApp.logs.saveAllOnPc': "احفظ كل السجلات على الكمبيوتر الذي يشغّل GAIA. فالهاتف سيحتفظ بالملف، وقد تقتبس السجلات من محادثاتك.",
+    'mobileApp.logs.reportSaved': "تم الحفظ على الكمبيوتر لديك باسم {name} ({size}).",
     'mobileApp.connectors.envClientLabel': 'من متغيرات البيئة:',
     'mobileApp.connectors.savedClientLabel': 'العميل المحفوظ:',
     'mobileApp.connectors.changeClient': 'تغيير العميل',

@@ -147,6 +147,7 @@ export const ENDPOINTS = {
     setupNpuMemlockFix: '/api/setup/npu/memlock-fix',
     setupNpuRecheck: '/api/setup/npu/recheck',
     setupPlan: '/api/setup/plan',
+    setupReport: '/api/setup/report',
     setupRun: '/api/setup/run',
     setupStatus: '/api/setup/status',
     setupVisionModel: '/api/setup/vision-model',

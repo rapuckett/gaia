@@ -163,6 +163,7 @@ import type {
     UploadedFile,
     UserInputResult,
     WhatsNewStatus,
+    SetupReport,
 } from './client.types';
 import {
     agentInstallStatusPath,
@@ -773,6 +774,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         setSpendingLimit(limitUsd, options) {
             return putJson<SpendingReport>(ENDPOINTS.spendingLimit, { limit_usd: limitUsd }, options?.signal);
+        },
+
+        createSetupReport(options) {
+            return postJson<SetupReport>(ENDPOINTS.setupReport, undefined, options?.signal);
         },
 
         allowSpendingThisMonth(options) {

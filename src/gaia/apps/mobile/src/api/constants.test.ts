@@ -234,6 +234,7 @@ describe('endpoints', () => {
         setupNpuMemlockFix: ['POST'],
         setupNpuRecheck: ['POST'],
         setupPlan: ['GET'],
+        setupReport: ['POST'],
         setupRun: ['POST'],
         setupStatus: ['GET'],
         setupVisionModel: ['POST'],

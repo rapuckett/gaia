@@ -473,6 +473,13 @@ export interface DocumentStatus {
 
 export type { IndexProgress };
 
+/** A troubleshooting report written on the PC; `path` is left out for a paired phone. */
+export interface SetupReport {
+    name: string;
+    path?: string;
+    size_bytes: number;
+}
+
 /** What `POST /api/setup/run` takes; the web UI's `SetupRunOptions` (services/setupApi.ts). */
 export interface SetupRunOptions {
     acknowledgeLowDisk?: boolean;
@@ -1052,6 +1059,8 @@ export interface GaiaClient {
     getChatSpending(sessionId: string, since: string, model: string | null, options?: RequestOptions): Promise<ChatSpending>;
     /** Sets the monthly limit in dollars; null removes it. Answers with the new report. */
     setSpendingLimit(limitUsd: number | null, options?: RequestOptions): Promise<SpendingReport>;
+    /** Writes the troubleshooting report on the PC; a paired phone gets its file name and size only. */
+    createSetupReport(options?: RequestOptions): Promise<SetupReport>;
     /** Lets cloud chats go on past the limit until the month ends. */
     allowSpendingThisMonth(options?: RequestOptions): Promise<SpendingReport>;
     /** Reads the NPU's setup afresh after a fix on the PC; answers the plan. */

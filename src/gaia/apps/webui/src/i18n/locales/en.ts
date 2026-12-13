@@ -5772,6 +5772,7 @@ export const enMessages = {
     'mobileApp.logs.updateFailed': "Couldn't read the newest lines, so these are the ones read before.",
     'mobileApp.logs.filesFailed': "Couldn't list this log's files.",
     'mobileApp.logs.saveAllOnPc': "Save all logs on the PC running GAIA. A phone would have to keep the file, and logs can quote your chats.",
+    'mobileApp.logs.reportSaved': "Saved on your PC as {name} ({size}).",
     'mobileApp.connectors.envClientLabel': 'From environment:',
     'mobileApp.connectors.savedClientLabel': 'Saved client:',
     'mobileApp.connectors.changeClient': 'Change client',

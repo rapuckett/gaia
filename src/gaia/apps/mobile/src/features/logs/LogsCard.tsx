@@ -11,7 +11,7 @@ import { Archive, ScrollText } from '@/ui/icons';
 
 import { PcOnlyNotice } from '../settings/PcOnlyNotice';
 
-import { PcOnlyAction } from './PcOnlyAction';
+import { SaveReportAction } from './SaveReportAction';
 
 /** Settings > Advanced > Logs: the web's card, opening the phone's read-only logs screen. */
 export function LogsCard() {
@@ -31,11 +31,12 @@ export function LogsCard() {
                 {refused ? null : (
                     <>
                         <Divider />
-                        <PcOnlyAction
+                        <SaveReportAction
                             label={t('logs.saveAll')}
                             icon={Archive}
                             note={t('setup.logs.reportNote')}
-                            detail={t('mobileApp.logs.saveAllOnPc')}
+                            failedKey="logs.saveAllFailed"
+                            refusedDetail={t('mobileApp.logs.saveAllOnPc')}
                             full={false}
                             testID="advanced-save-all-logs"
                         />

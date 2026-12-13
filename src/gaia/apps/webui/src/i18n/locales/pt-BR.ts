@@ -5832,6 +5832,7 @@ const messages: Messages = {
     'mobileApp.logs.updateFailed': 'Não foi possível ler as linhas mais recentes, então estas são as lidas antes.',
     'mobileApp.logs.filesFailed': 'Não foi possível listar os arquivos deste log.',
     'mobileApp.logs.saveAllOnPc': 'Salve todos os logs no PC que executa o GAIA. Um celular teria de guardar o arquivo, e os logs podem citar suas conversas.',
+    'mobileApp.logs.reportSaved': "Salvo no seu PC como {name} ({size}).",
     'mobileApp.connectors.envClientLabel': 'Do ambiente:',
     'mobileApp.connectors.savedClientLabel': 'Cliente salvo:',
     'mobileApp.connectors.changeClient': 'Mudar cliente',
