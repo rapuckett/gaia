@@ -57,9 +57,7 @@ def cpp_tools() -> dict[str, str]:
                 pattern = rf'\b{re.escape(var)}\.name\s*=\s*"([a-z0-9_]+)"\s*;'
                 for m in re.finditer(pattern, text):
                     line = text.count("\n", 0, m.start()) + 1
-                    found.setdefault(
-                        m.group(1), f"{path.relative_to(_ROOT)}:{line}"
-                    )
+                    found.setdefault(m.group(1), f"{path.relative_to(_ROOT)}:{line}")
     return found
 
 
@@ -82,9 +80,9 @@ def python_tools() -> dict[str, str]:
                 continue
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
             for node in ast.walk(tree):
-                if isinstance(
-                    node, (ast.FunctionDef, ast.AsyncFunctionDef)
-                ) and any(_is_tool_decorator(d) for d in node.decorator_list):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
+                    _is_tool_decorator(d) for d in node.decorator_list
+                ):
                     found.setdefault(
                         node.name, f"{path.relative_to(_ROOT)}:{node.lineno}"
                     )
