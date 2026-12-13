@@ -218,6 +218,23 @@ describe('DevicesSettings', () => {
         expect(screen.queryByText(/that stay after it's removed/)).not.toBeInTheDocument();
     });
 
+    it('puts a phone that just used the code where the code was, with Allow focused', async () => {
+        render(<DevicesSettings />);
+        replies['GET /devices/status'] = { body: { ...STATUS, pairing_open: true } };
+        fireEvent.click(await screen.findByRole('button', { name: 'Pair a phone or tablet' }));
+        expect(await screen.findByAltText('Pairing code for the GAIA app')).toBeInTheDocument();
+
+        // The phone redeemed the code: the window closed and the phone waits for an OK on this PC.
+        replies['GET /devices/status'] = { body: STATUS };
+        replies['GET /devices'] = { body: { devices: [{ id: 'd1', name: 'iPhone', platform: 'ios', status: 'pending', created_at: new Date().toISOString(), expires_at: null }] } };
+        await act(() => useDeviceStore.getState().refresh());
+
+        const allow = await screen.findByRole('button', { name: 'Allow iPhone' });
+        await waitFor(() => expect(allow).toHaveFocus());
+        const pair = screen.getByRole('button', { name: 'Pair a phone or tablet' });
+        expect(allow.compareDocumentPosition(pair) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
     it('allows a waiting device, or denies it, by its own id', async () => {
         const created_at = new Date(Date.now() - 5 * 60_000).toISOString();
         const waiting = (id: string, name: string) => ({ id, name, platform: 'android', status: 'pending', created_at, expires_at: null });
