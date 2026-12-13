@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useCallback, useRef } from 'react';
+import { useEffect, useCallback, useRef, useState } from 'react';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useShallow } from 'zustand/react/shallow';
@@ -139,18 +139,36 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
     useChatStore.getState().openSettings('devices');
   }, [onClose]);
 
+  // Notices whose Deny failed, so the panel says the device is still paired.
+  const [denyFailed, setDenyFailed] = useState<ReadonlySet<string>>(() => new Set());
+
   const handleDeviceDeny = useCallback((notif: GaiaNotification) => {
     if (!notif.deviceId) return;
-    const answered = () =>
+    const markFailed = (failed: boolean) =>
+      setDenyFailed((prev) => {
+        if (prev.has(notif.id) === failed) return prev;
+        const next = new Set(prev);
+        if (failed) next.add(notif.id);
+        else next.delete(notif.id);
+        return next;
+      });
+    const answered = () => {
+      markFailed(false);
       useNotificationStore.setState((s) => ({
         notifications: s.notifications.map((n) => (n.id === notif.id ? { ...n, response: 'deny', respondedAt: Date.now() } : n)),
       }));
+    };
+    markFailed(false);
     removeDevice(notif.deviceId)
       .then(answered)
       .catch((err) => {
         // 404: already unpaired or expired, which is what Deny asks for.
-        if (err instanceof ApiError && err.httpStatus === 404) answered();
-        else log.ui.error('Denying the paired device failed', err);
+        if (err instanceof ApiError && err.httpStatus === 404) {
+          answered();
+          return;
+        }
+        log.ui.error('Denying the paired device failed', err);
+        markFailed(true);
       })
       .finally(() => void useDeviceStore.getState().refresh());
   }, []);
@@ -344,6 +362,11 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
                         {t('notifications.deny')}
                       </button>
                     </div>
+                  )}
+                  {n.deviceId && !n.response && denyFailed.has(n.id) && (
+                    <span className="notification-action-error" role="alert">
+                      {t('notifications.devices.denyFailed')}
+                    </span>
                   )}
                   {n.deviceId && n.response === 'deny' && (
                     <span className="notification-response-badge response-deny">{t('notifications.denied')}</span>
