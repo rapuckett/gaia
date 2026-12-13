@@ -132,6 +132,7 @@ import type {
     DocumentContent,
     DocumentEvent,
     DocumentList,
+    DocumentSaved,
     SavedGrant,
     SessionPermissions,
     SessionSearchResponse,
@@ -930,6 +931,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         readArtifact(sessionId, path, options) {
             return getJson<DocumentContent>(sessionArtifactsPath(sessionId, 'content', path), options?.signal);
+        },
+
+        saveArtifact(sessionId, path, content, baseVersion, options) {
+            return putJson<DocumentSaved>(sessionArtifactsPath(sessionId, 'content'), { path, content, base_version: baseVersion }, options?.signal);
         },
 
         async *watchArtifact(sessionId, path, options) {
