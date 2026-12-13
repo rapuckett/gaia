@@ -168,6 +168,9 @@ PC_OR_DEVICE = {
     "PUT /api/goals/{goal_id}/tasks/{task_id}",
     "PUT /api/harness",
     "PUT /api/images/settings",
+    "PUT /api/providers/context-cap",
+    "PUT /api/providers/local/context",
+    "PUT /api/providers/local/thinking",
     "PUT /api/schedules/{name:path}",
     "PUT /api/sessions/{session_id}/artifacts/content",
     "PUT /api/settings/chat-retention",
@@ -389,9 +392,6 @@ REMOTE = {
     "PUT /api/memory/embedder",
     "PUT /api/memory/knowledge/{knowledge_id}",
     "PUT /api/memory/settings",
-    "PUT /api/providers/context-cap",
-    "PUT /api/providers/local/context",
-    "PUT /api/providers/local/thinking",
     "PUT /api/run-modes/{mode}",
     "PUT /api/sessions/{session_id}",
     "PUT /api/sessions/{session_id}/environment/internet",
@@ -1232,7 +1232,7 @@ def test_one_report_at_a_time_from_any_caller(setup, monkeypatch):
         assert release.wait(10)
         out = gaia_home() / name
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_bytes(b"redacted bundle")
+        _write_bundle(out, {"system-info.txt": "redacted bundle"})
         return out
 
     monkeypatch.setattr(setup_router, "write_report", write_report)
@@ -1259,7 +1259,8 @@ def test_one_report_at_a_time_from_any_caller(setup, monkeypatch):
         assert resp.json()["path"] == name and resp.json()["name"] == name
         with _captured_audit() as fetched:
             got = clients["device"].get(f"/api/setup/report/{name}", headers=UI)
-        assert got.status_code == 200 and got.content == b"redacted bundle"
+        assert got.status_code == 200
+        assert _read_bundle(got.content) == {"system-info.txt": "redacted bundle"}
         by = f"by {security.DEVICE_PRINCIPAL_PREFIX}{device.device_id}"
         assert [
             line for line in lines + fetched if "troubleshooting report" in line
@@ -1273,6 +1274,66 @@ def test_one_report_at_a_time_from_any_caller(setup, monkeypatch):
         assert again.status_code == 200, again.text
     finally:
         (gaia_home() / name).unlink(missing_ok=True)
+
+
+def _write_bundle(path, files):
+    import io
+    import tarfile
+
+    with tarfile.open(path, "w:gz") as tar:
+        for name, text in files.items():
+            blob = text.encode("utf-8")
+            info = tarfile.TarInfo(name=name)
+            info.size = len(blob)
+            tar.addfile(info, io.BytesIO(blob))
+
+
+def _read_bundle(data):
+    import io
+    import tarfile
+
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+        return {
+            m.name: tar.extractfile(m).read().decode("utf-8") for m in tar if m.isfile()
+        }
+
+
+def test_a_device_gets_the_report_without_emails_or_pc_folders(setup):
+    """The bundle a device downloads hides what /api/logs hides; the PC's is untouched."""
+    from pathlib import Path
+
+    from gaia.home import gaia_home
+
+    app, clients, _ = setup
+    home = str(Path.home())
+    files = {
+        "system-info.txt": f"HOME={home}\nsigned in as alice@example.com\n",
+        "logs/gaia.log": (
+            f"read {home}/Documents/q4.txt and /Users/bob/notes.md\n"
+            f"saved to {gaia_home()}/chats.db\n"
+        ),
+        "setup-report.json": json.dumps({"path": f"{home}\\Desktop"}),
+    }
+    name = "diagnostics-20261118-121212-0a1b2c3d.tgz"
+    report = gaia_home() / name
+    report.parent.mkdir(parents=True, exist_ok=True)
+    _write_bundle(report, files)
+    original = report.read_bytes()
+    try:
+        got = clients["device"].get(f"/api/setup/report/{name}", headers=UI)
+        assert got.status_code == 200, got.text
+        shown = _read_bundle(got.content)
+        assert set(shown) == set(files)
+        text = "\n".join(shown.values())
+        for hidden in ("alice@example.com", home, "/Users/bob", str(gaia_home())):
+            assert hidden not in text, hidden
+        assert "[your home folder]" in shown["system-info.txt"]
+        assert "[a home folder]" in shown["logs/gaia.log"]
+        pc = clients["pc"].get(f"/api/setup/report/{name}", headers=UI)
+        assert pc.status_code == 200 and pc.content == original
+        assert report.read_bytes() == original
+    finally:
+        report.unlink(missing_ok=True)
 
 
 @pytest.mark.parametrize("into", ["key_value", "saved_secret"])
@@ -3096,6 +3157,46 @@ def test_a_device_chooses_the_lemonade_server(setup, monkeypatch):
         ("serverTarget", {"mode": "external"}),
         ("serverTarget", {"mode": "gaia"}),
     ]
+
+
+def test_a_saved_switch_is_audited_even_when_the_daemon_does_not_follow(
+    setup, monkeypatch
+):
+    """The user's own server is saved before the daemon is told, so a 502 still records it."""
+    from gaia.daemon.errors import DaemonError
+    from gaia.llm import lemonade_choice
+    from gaia.ui.routers import lemonade
+
+    app, clients, device = setup
+    app.state.device_action_times = {}
+    audited = _audit_into(monkeypatch, lemonade)
+    _lemonade_target_stubs(monkeypatch)
+    monkeypatch.setattr(lemonade_choice, "use_external", lambda url, key: None)
+    monkeypatch.setattr(lemonade_choice, "set_mode", lambda mode: None)
+
+    def refuse(*_args):
+        raise DaemonError("daemon at /Users/alice/.gaia refused")
+
+    monkeypatch.setattr(lemonade_choice, "apply_to_daemon", refuse)
+    monkeypatch.setattr(lemonade_choice, "apply_gaia_switch", refuse)
+    external = {
+        "mode": "external",
+        "base_url": "http://10.0.0.5:13305",
+        "confirm": True,
+    }
+    resp = clients["device"].post("/api/lemonade/target", json=external, headers=UI)
+    assert resp.status_code == 502
+    assert "alice" not in resp.text
+    by = f"device:{device.device_id}"
+    assert audited == [(by, "Lemonade Server switched to the user's own")]
+    assert _newest_changes(app, device, 1) == [("serverTarget", {"mode": "external"})]
+    # A failed switch to GAIA's own puts the previous server back: nothing to record.
+    resp = clients["device"].post(
+        "/api/lemonade/target", json={"mode": "gaia"}, headers=UI
+    )
+    assert resp.status_code == 502
+    assert len(audited) == 1
+    assert _newest_changes(app, device, 1) == [("serverTarget", {"mode": "external"})]
 
 
 def _failing_probe(kind):
