@@ -186,6 +186,8 @@ export function TextField({
                 placeholderTextColor={colors.textMuted}
                 editable={!disabled}
                 multiline={multiline}
+                // A web textarea starts at two rows; the box grows from one.
+                rows={multiline ? 1 : undefined}
                 // react-native-web reports scrollHeight, which already holds the padding added again below, so the box would ratchet up to its max.
                 onContentSizeChange={multiline ? (e) => setContentHeight(Math.ceil(e.nativeEvent.contentSize.height) - (Platform.OS === 'web' ? paddingV * 2 : 0)) : undefined}
                 returnKeyType={returnKeyType}

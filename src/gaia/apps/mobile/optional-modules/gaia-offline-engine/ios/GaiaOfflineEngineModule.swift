@@ -5,9 +5,13 @@ import ExpoModulesCore
 import os
 
 struct OfflineLoadOptions: Record {
+  /// An OfflineModelId; empty (build 40's JS sends none) is Qwen4 on TensorFold.
+  @Field var model: String = ""
   @Field var modelDir: String = ""
+  /// Tokens the chat holds; for the llama.cpp model 0 means its default, 4096.
   @Field var context: Int = 0
-  /// TF_QWEN4_* / TF_WO_* switches, set in the process environment before the engine loads.
+  /// Qwen4: TF_QWEN4_* / TF_WO_* switches, set in the process environment before the engine loads. The llama.cpp model:
+  /// LLAMA_N_BATCH, LLAMA_N_GPU_LAYERS, LLAMA_N_THREADS, LLAMA_SEED.
   @Field var settings: [String: String] = [:]
 }
 
@@ -26,7 +30,7 @@ struct OfflineGreedyOptions: Record {
   @Field var settings: [String: String] = [:]
 }
 
-/// Chat with no PC through libtfqwen4.a (Qwen4-35B-A3B on the phone's GPU). Plain chat only: no GAIA tools.
+/// Chat with no PC: Qwen4-35B-A3B through libtfqwen4.a, or Qwen3.5-2B through llama.cpp, on the phone's GPU. Plain chat only.
 public class GaiaOfflineEngineModule: Module {
   private lazy var engine = OfflineEngine(emit: { [weak self] name, body in self?.sendEvent(name, body) })
   private let smokeLogger = Logger(subsystem: "ai.amd.gaia.offline-engine", category: "smoke")

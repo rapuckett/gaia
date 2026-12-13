@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { loadOptions, MEASURED_SETTINGS, OFFLINE_FOLDER, OFFLINE_MODEL } from './engineConfig';
+import { CHAT_CONTEXT, loadOptions, MEASURED_SETTINGS, OFFLINE_FOLDER, OFFLINE_MODEL, smallModelLoadOptions } from './engineConfig';
 import { MODEL_PLAN } from './modelFiles';
 
 describe('offline engine config', () => {
@@ -9,6 +9,16 @@ describe('offline engine config', () => {
         const { settings } = loadOptions('/m');
         for (const name of ['TF_QWEN4_ROUTED', 'TF_QWEN4_RESIDENT_Q8', 'TF_QWEN4_EXPERT_CACHE_MB']) expect(settings[name]).toBeDefined();
         expect(settings).toEqual({ ...MEASURED_SETTINGS, TF_QWEN4_EXPERT_CACHE_MB: '1536' });
+    });
+
+    it('names the large model, so the native side picks TensorFold', () => {
+        expect(loadOptions('/m').model).toBe('qwen4-35b-a3b');
+    });
+
+    it('loads the small model on llama.cpp with its own switches only', () => {
+        expect(smallModelLoadOptions('/s')).toEqual({ model: 'qwen3.5-2b-q4', modelDir: '/s', context: CHAT_CONTEXT, settings: {} });
+        expect(smallModelLoadOptions('/s', { LLAMA_SEED: '7' }).settings).toEqual({ LLAMA_SEED: '7' });
+        expect(() => smallModelLoadOptions('/s', { TF_QWEN4_ROUTED: '1' })).toThrow(/TF_QWEN4_ROUTED is not a llama.cpp setting/);
     });
 
     it('lets a run override a switch or the cache, and refuses names the engine never reads', () => {

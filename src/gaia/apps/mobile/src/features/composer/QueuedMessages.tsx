@@ -94,7 +94,7 @@ export function QueuedMessages({ items, onRemove, onRetry, onSteer, replying, bu
                         borderColor: item.state === 'failed' ? colors.danger : colors.border,
                         borderStyle: item.state === 'queued' ? 'dashed' : 'solid',
                         paddingHorizontal: space.sm,
-                        paddingVertical: space.xs,
+                        paddingVertical: space.sm,
                     }}
                 >
                     <Stack gap="xs">
@@ -122,17 +122,8 @@ export function QueuedMessages({ items, onRemove, onRetry, onSteer, replying, bu
                                     </Row>
                                 ) : null}
                             </Stack>
-                            {item.state === 'queued' || item.state === 'failed' ? (
-                                <IconButton
-                                    icon={X}
-                                    size="sm"
-                                    label={t('queue.removeAria', { text: label })}
-                                    onPress={() => onRemove(item.id)}
-                                    testID={`queued-remove-${item.id}`}
-                                />
-                            ) : null}
                         </Row>
-                        <Row gap="sm" align="center">
+                        <Row gap="sm" align="center" testID={`queued-status-row-${item.id}`}>
                             <Stack flex={1}>
                                 <Text role="caption" tone={item.state === 'failed' ? 'danger' : 'secondary'}>
                                     {stateLine(item, replying, busyRetry, t)}
@@ -156,6 +147,15 @@ export function QueuedMessages({ items, onRemove, onRetry, onSteer, replying, bu
                                     size="sm"
                                     onPress={() => onSteer(item.id)}
                                     testID={`queued-steer-${item.id}`}
+                                />
+                            ) : null}
+                            {item.state === 'queued' || item.state === 'failed' ? (
+                                <IconButton
+                                    icon={X}
+                                    size="sm"
+                                    label={t('queue.removeAria', { text: label })}
+                                    onPress={() => onRemove(item.id)}
+                                    testID={`queued-remove-${item.id}`}
                                 />
                             ) : null}
                         </Row>
