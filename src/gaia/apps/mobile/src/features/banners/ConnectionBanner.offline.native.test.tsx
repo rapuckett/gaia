@@ -63,7 +63,8 @@ describeNative("the connection banner's can't-reach-your-PC notice with offline 
         ['not on the phone', downloadState('paused', { receivedBytes: 5 }), 'Set up offline chat'],
         ['ready', downloadState('ready'), 'Chat on this phone'],
     ])('puts its own retry first, then the offline button, when the model is %s', async (_name, download, offline) => {
-        mockNative = fakeOfflineEngine(READY_FOLDER, { download }).native;
+        // Neither model is on the phone unless a case says so.
+        mockNative = fakeOfflineEngine(READY_FOLDER, { download, smallDownload: downloadState('none', {}, 'small') }).native;
         useOfflineStore.setState({ ...INITIAL, enabled: true, hydrated: true }, true);
         await render(<ConnectionBanner />, { wrapper: Wrapper });
         expect(within(screen.getByTestId('banner-unreachable')).getAllByRole('button').map(flat)).toEqual(['Check again', offline]);

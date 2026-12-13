@@ -7,6 +7,8 @@ import { create } from 'zustand';
 
 import {
     offlineEngine,
+    type OfflineDownloadEvent,
+    type OfflineDownloadPlan,
     type OfflineDownloadState,
     type OfflineEngineNative,
     type OfflineEngineSettings,
@@ -15,10 +17,12 @@ import {
     type OfflineSuspectedCrash,
 } from '../../../optional-modules/gaia-offline-engine';
 import { OfflineEta } from './downloadText';
+import { type DeviceFacts, modelFit } from './deviceFit';
 import { loadOptions, MAX_REPLY_TOKENS, TEMPERATURE } from './engineConfig';
-import { MODEL_PLAN } from './modelFiles';
+import { DEFAULT_MODEL_KEY, isModelKey, modelKeyForFolder, OFFLINE_MODEL_KEYS, OFFLINE_MODELS, type OfflineModelEntry, type OfflineModelKey } from './modelFiles';
 
 const ENABLED_KEY = 'gaia.mobile.offlineEngine.enabled';
+const MODEL_KEY = 'gaia.mobile.offlineEngine.model';
 
 // The dev gallery's stand-in for the native module; null everywhere else.
 let galleryEngine: OfflineEngineNative | null = null;
@@ -55,7 +59,21 @@ function engine(): OfflineEngineNative {
     return native;
 }
 
-const eta = new OfflineEta();
+const etas: Record<OfflineModelKey, OfflineEta> = { small: new OfflineEta(), large: new OfflineEta() };
+
+/** One model's download, its estimate and its copied folder: each model keeps its own. */
+export interface OfflineModelState {
+    /** The model download as the engine last said; null until read. */
+    download: OfflineDownloadState | null;
+    /** Seconds left, once the download has run steadily for a minute. */
+    eta: number | null;
+    /** The model folder Finder copied into the app's Documents, while it waits to be used; null when there is none. */
+    copied: string | null;
+    /** True once the model folder in place came from a Finder copy rather than a download. */
+    imported: boolean;
+}
+
+const emptyModel = (): OfflineModelState => ({ download: null, eta: null, copied: null, imported: false });
 
 export interface OfflineMessage {
     id: string;
@@ -79,39 +97,41 @@ interface OfflineState {
     lastRun: OfflineRunRecord | null;
     /** The step the last offline run died in, while that is the run log's newest entry. */
     crash: OfflineSuspectedCrash | null;
-    /** The model download as the engine last said; null until read. */
-    download: OfflineDownloadState | null;
-    /** Free bytes where the model goes; null until read. */
-    free: number | null;
-    /** Seconds left, once the download has run steadily for a minute. */
-    eta: number | null;
-    /** The model folder Finder copied into the app's Documents, while it waits to be used; null when there is none. */
-    copied: string | null;
-    /** True once the model folder in place came from a Finder copy rather than a download. */
-    imported: boolean;
+    /** The model the picker is on, and the card follows. Saved on this phone. */
+    selected: OfflineModelKey;
+    /** The model in memory, or loading into it; null while none is. */
+    loaded: OfflineModelKey | null;
+    models: Record<OfflineModelKey, OfflineModelState>;
+    /** What this phone has: memory read from the native side, and the free space where the models go. */
+    device: DeviceFacts;
     setEnabled(on: boolean): Promise<void>;
-    modelFolder(): string;
-    modelStatus(): OfflineModelStatus;
+    /** Moves the picker; never moves while a model is loading or loaded, and never loads or downloads anything. */
+    select(key: OfflineModelKey): void;
+    modelFolder(key?: OfflineModelKey): string;
+    modelStatus(key?: OfflineModelKey): OfflineModelStatus;
     /** runs.jsonl as a file:// URL, or null before the first run wrote to it. */
     runLogUrl(): string | null;
     /** Reads whether the last run died mid-step, for the offline screen to say so. */
     readCrash(): void;
-    /** `overrides` replaces engine switches for this load (the smoke run's A/B settings). */
-    load(overrides?: OfflineEngineSettings): Promise<void>;
+    /**
+     * Loads a model (the selected one unless told), after unloading any other. A phone that can't hold it is left as it is,
+     * with its figures refreshed for the card to say why. `overrides` replaces engine switches for this load (the smoke run's A/B settings).
+     */
+    load(overrides?: OfflineEngineSettings, key?: OfflineModelKey): Promise<void>;
     send(text: string): Promise<void>;
     stop(): void;
     reset(): Promise<void>;
     close(): Promise<void>;
-    /** Reads the download and free space, then follows the download's events until the returned function is called. */
+    /** Reads every model's download, free space and the phone's memory, then follows the downloads' events until the returned function is called. */
     watchDownload(): () => void;
-    startDownload(): Promise<void>;
-    pauseDownload(): Promise<void>;
+    startDownload(key?: OfflineModelKey): Promise<void>;
+    pauseDownload(key?: OfflineModelKey): Promise<void>;
     /** "Use the copied model folder": moves it into place, then checks it as a download is checked. */
-    importCopiedFolder(): Promise<void>;
-    /** Looks for the copied folder again, for once Finder has finished. */
-    lookForCopied(): void;
-    /** Cancel, or Delete the model: unloads it first, then deletes the files and their resume data. */
-    deleteDownload(): Promise<void>;
+    importCopiedFolder(key?: OfflineModelKey): Promise<void>;
+    /** Looks for the copied folder again, for once the copy has finished. */
+    lookForCopied(key?: OfflineModelKey): void;
+    /** Cancel, or Delete the model: unloads it first when it is the one loaded, then deletes its files and resume data. */
+    deleteDownload(key?: OfflineModelKey): Promise<void>;
     /** Every visit starts a new conversation; the model stays loaded. */
     newChat(): Promise<void>;
 }
@@ -129,192 +149,260 @@ function reason(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
-export const useOfflineStore = create<OfflineState>((set, get) => ({
-    enabled: false,
-    hydrated: false,
-    phase: 'closed',
-    error: null,
-    messages: [],
-    lastRun: null,
-    crash: null,
-    download: null,
-    free: null,
-    eta: null,
-    copied: null,
-    imported: false,
+/** Patches one model's slice, leaving the other's as it is. */
+function patchModel(key: OfflineModelKey, patch: Partial<OfflineModelState>) {
+    return (s: OfflineState) => ({ models: { ...s.models, [key]: { ...s.models[key], ...patch } } });
+}
 
-    setEnabled: async (on) => {
-        set({ enabled: on });
-        if (!on) await get().close();
+/** A model whose pin is incomplete can't be fetched; say which part is missing instead of sending the native side a plan it refuses. */
+function planOf(model: OfflineModelEntry): OfflineDownloadPlan {
+    if (!model.plan) {
+        throw new Error(`The ${model.name} download isn't pinned: its repo, revision, file, size or sha256 is cleared in SMALL_MODEL_PIN (modelFiles.ts).`);
+    }
+    return model.plan;
+}
+
+export const useOfflineStore = create<OfflineState>((set, get) => {
+    const native = () => engine();
+
+    /** Reads what this phone has; each figure is read apart so one that fails doesn't hide the rest. */
+    const readDevice = (): void => {
+        const facts: DeviceFacts = { physicalBytes: null, availableBytes: null, freeBytes: null };
+        const failures: string[] = [];
+        const read = (name: keyof DeviceFacts, measure: () => number) => {
+            try {
+                facts[name] = measure();
+            } catch (error) {
+                failures.push(reason(error));
+            }
+        };
+        read('physicalBytes', () => native().physicalMemory());
+        read('availableBytes', () => native().telemetry().availableBytes);
+        read('freeBytes', () => native().freeSpace());
+        set({ device: facts, ...(failures.length > 0 ? { error: failures.join('; ') } : {}) });
+    };
+
+    const readFree = (): void => {
         try {
-            await AsyncStorage.setItem(ENABLED_KEY, on ? '1' : '0');
+            set((s) => ({ device: { ...s.device, freeBytes: native().freeSpace() } }));
         } catch (error) {
             set({ error: reason(error) });
         }
-    },
+    };
 
-    modelFolder: () => engine().defaultModelFolder(),
-
-    modelStatus: () => engine().modelStatus(get().modelFolder()),
-
-    runLogUrl: () => engine().runLogUrl(),
-
-    readCrash: () => {
+    const readCopied = (key: OfflineModelKey): void => {
         try {
-            set({ crash: engine().lastCrash() });
+            set(patchModel(key, { copied: native().copiedModelFolder(OFFLINE_MODELS[key].folder) }));
         } catch (error) {
             set({ error: reason(error) });
         }
-    },
+    };
 
-    load: async (overrides) => {
-        if (get().phase !== 'closed') return;
-        set({ phase: 'loading', error: null, crash: null });
-        try {
-            await engine().load(loadOptions(get().modelFolder(), overrides));
-            set({ phase: 'ready' });
-        } catch (error) {
-            set({ phase: 'closed', error: reason(error) });
-        }
-    },
+    return {
+        enabled: false,
+        hydrated: false,
+        phase: 'closed',
+        error: null,
+        messages: [],
+        lastRun: null,
+        crash: null,
+        selected: DEFAULT_MODEL_KEY,
+        loaded: null,
+        models: { small: emptyModel(), large: emptyModel() },
+        device: { physicalBytes: null, availableBytes: null, freeBytes: null },
 
-    send: async (text) => {
-        const message = text.trim();
-        if (!message || get().phase !== 'ready') return;
-        const runId = newId('run');
-        const replyId = newId('reply');
-        set((s) => ({
-            phase: 'replying',
-            error: null,
-            messages: [...s.messages, { id: newId('user'), role: 'user', text: message }, { id: replyId, role: 'assistant', text: '' }],
-        }));
-        const patchReply = (patch: (m: OfflineMessage) => Partial<OfflineMessage>) =>
-            set((s) => ({ messages: s.messages.map((m) => (m.id === replyId ? { ...m, ...patch(m) } : m)) }));
-        const native = engine();
-        const pieces = native.addListener('onPiece', (event) => {
-            if (event.runId === runId) patchReply((m) => ({ text: m.text + event.text }));
-        });
-        try {
-            const run = await native.chat(runId, message, { maxNew: MAX_REPLY_TOKENS, temperature: TEMPERATURE });
-            patchReply(() => ({ stopped: run.stopped }));
-            set({ lastRun: run });
-        } catch (error) {
-            patchReply(() => ({ failed: reason(error) }));
-            set({ error: reason(error) });
-        } finally {
-            pieces.remove();
-            if (get().phase === 'replying') set({ phase: 'ready' });
-        }
-    },
+        setEnabled: async (on) => {
+            set({ enabled: on });
+            if (!on) await get().close();
+            try {
+                await AsyncStorage.setItem(ENABLED_KEY, on ? '1' : '0');
+            } catch (error) {
+                set({ error: reason(error) });
+            }
+        },
 
-    stop: () => {
-        if (get().phase === 'replying') engine().stop();
-    },
+        select: (key) => {
+            if (get().phase !== 'closed' || get().selected === key) return;
+            set({ selected: key, error: null });
+            AsyncStorage.setItem(MODEL_KEY, key).catch((error: unknown) => set({ error: reason(error) }));
+        },
 
-    reset: async () => {
-        if (get().phase !== 'ready') return;
-        try {
-            await engine().reset();
-            set({ messages: [], error: null });
-        } catch (error) {
-            set({ error: reason(error) });
-        }
-    },
+        modelFolder: (key = get().selected) => native().defaultModelFolder(OFFLINE_MODELS[key].folder),
 
-    close: async () => {
-        if (get().phase === 'closed' || get().phase === 'closing') return;
-        set({ phase: 'closing' });
-        try {
-            await engine().close();
-            set({ phase: 'closed', messages: [] });
-        } catch (error) {
-            set({ phase: 'closed', error: reason(error) });
-        }
-    },
+        modelStatus: (key = get().selected) => native().modelStatus(get().modelFolder(key)),
 
-    watchDownload: () => {
-        const native = engine();
-        const take = (download: OfflineDownloadState) => set({ download, eta: eta.update(download, Date.now()) });
-        try {
-            take(native.downloadState());
-            set({ free: native.freeSpace(), copied: native.copiedModelFolder() });
-        } catch (error) {
-            set({ error: reason(error) });
-        }
-        const events = native.addListener('onDownload', (download) => {
-            const before = get().download?.phase;
-            take(download);
-            // Free space moves only when files land or go; read it again on each change of phase.
-            if (before !== download.phase) {
+        runLogUrl: () => native().runLogUrl(),
+
+        readCrash: () => {
+            try {
+                set({ crash: native().lastCrash() });
+            } catch (error) {
+                set({ error: reason(error) });
+            }
+        },
+
+        load: async (overrides, key = get().selected) => {
+            if (get().phase === 'loading' || get().phase === 'closing' || get().phase === 'replying') return;
+            if (get().phase === 'ready') {
+                if (get().loaded === key) return;
+                // One model in memory at a time: loading the other unloads this one first.
+                await get().close();
+                if (get().phase !== 'closed') return;
+            }
+            const model = OFFLINE_MODELS[key];
+            // The phone's memory moves: read it again, and leave a model it can't hold alone for the card to explain.
+            readDevice();
+            const { device, models } = get();
+            const fit = modelFit(model, { ...device, freeBytes: null }, models[key].download);
+            if (!fit.ok) return;
+            set({ phase: 'loading', loaded: key, error: null, crash: null });
+            try {
+                await native().load(loadOptions(model, get().modelFolder(key), overrides));
+                set({ phase: 'ready' });
+            } catch (error) {
+                set({ phase: 'closed', loaded: null, error: reason(error) });
+            }
+        },
+
+        send: async (text) => {
+            const message = text.trim();
+            if (!message || get().phase !== 'ready') return;
+            const runId = newId('run');
+            const replyId = newId('reply');
+            set((s) => ({
+                phase: 'replying',
+                error: null,
+                messages: [...s.messages, { id: newId('user'), role: 'user', text: message }, { id: replyId, role: 'assistant', text: '' }],
+            }));
+            const patchReply = (patch: (m: OfflineMessage) => Partial<OfflineMessage>) =>
+                set((s) => ({ messages: s.messages.map((m) => (m.id === replyId ? { ...m, ...patch(m) } : m)) }));
+            const engineNative = native();
+            const pieces = engineNative.addListener('onPiece', (event) => {
+                if (event.runId === runId) patchReply((m) => ({ text: m.text + event.text }));
+            });
+            try {
+                const run = await engineNative.chat(runId, message, { maxNew: MAX_REPLY_TOKENS, temperature: TEMPERATURE });
+                patchReply(() => ({ stopped: run.stopped }));
+                set({ lastRun: run });
+            } catch (error) {
+                patchReply(() => ({ failed: reason(error) }));
+                set({ error: reason(error) });
+            } finally {
+                pieces.remove();
+                if (get().phase === 'replying') set({ phase: 'ready' });
+            }
+        },
+
+        stop: () => {
+            if (get().phase === 'replying') native().stop();
+        },
+
+        reset: async () => {
+            if (get().phase !== 'ready') return;
+            try {
+                await native().reset();
+                set({ messages: [], error: null });
+            } catch (error) {
+                set({ error: reason(error) });
+            }
+        },
+
+        close: async () => {
+            if (get().phase === 'closed' || get().phase === 'closing') return;
+            set({ phase: 'closing' });
+            try {
+                await native().close();
+                set({ phase: 'closed', loaded: null, messages: [] });
+            } catch (error) {
+                set({ phase: 'closed', loaded: null, error: reason(error) });
+            }
+        },
+
+        watchDownload: () => {
+            const engineNative = native();
+            const take = (key: OfflineModelKey, download: OfflineDownloadState) => set(patchModel(key, { download, eta: etas[key].update(download, Date.now()) }));
+            readDevice();
+            for (const key of OFFLINE_MODEL_KEYS) {
                 try {
-                    set({ free: native.freeSpace(), copied: native.copiedModelFolder() });
+                    take(key, engineNative.downloadState(OFFLINE_MODELS[key].folder));
                 } catch (error) {
                     set({ error: reason(error) });
                 }
+                readCopied(key);
             }
-        });
-        return () => events.remove();
-    },
+            const events = engineNative.addListener('onDownload', (event: OfflineDownloadEvent) => {
+                const key = modelKeyForFolder(event.model);
+                if (!key) return;
+                const before = get().models[key].download?.phase;
+                take(key, event);
+                // Free space moves only when files land or go; read it again on each change of phase.
+                if (before !== event.phase) {
+                    readFree();
+                    readCopied(key);
+                }
+            });
+            return () => events.remove();
+        },
 
-    startDownload: async () => {
-        set({ error: null });
-        try {
-            await engine().startDownload(MODEL_PLAN);
-        } catch (error) {
-            set({ error: messageOf(error) });
-        }
-    },
+        startDownload: async (key = get().selected) => {
+            set({ error: null });
+            try {
+                await native().startDownload(OFFLINE_MODELS[key].folder, planOf(OFFLINE_MODELS[key]));
+            } catch (error) {
+                set({ error: messageOf(error) });
+            }
+        },
 
-    pauseDownload: async () => {
-        try {
-            await engine().pauseDownload();
-        } catch (error) {
-            set({ error: messageOf(error) });
-        }
-    },
+        pauseDownload: async (key = get().selected) => {
+            try {
+                await native().pauseDownload(OFFLINE_MODELS[key].folder);
+            } catch (error) {
+                set({ error: messageOf(error) });
+            }
+        },
 
-    importCopiedFolder: async () => {
-        set({ error: null });
-        try {
-            await engine().importCopiedFolder(MODEL_PLAN);
-            set({ imported: true });
-        } catch (error) {
-            set({ error: messageOf(error) });
-        }
-        get().lookForCopied();
-    },
+        importCopiedFolder: async (key = get().selected) => {
+            set({ error: null });
+            try {
+                await native().importCopiedFolder(OFFLINE_MODELS[key].folder, planOf(OFFLINE_MODELS[key]));
+                set(patchModel(key, { imported: true }));
+            } catch (error) {
+                set({ error: messageOf(error) });
+            }
+            get().lookForCopied(key);
+        },
 
-    lookForCopied: () => {
-        try {
-            set({ copied: engine().copiedModelFolder() });
-        } catch (error) {
-            set({ error: reason(error) });
-        }
-    },
+        lookForCopied: (key = get().selected) => readCopied(key),
 
-    deleteDownload: async () => {
-        await get().close();
-        try {
-            await engine().deleteDownload();
-            set({ free: engine().freeSpace(), imported: false });
-        } catch (error) {
-            set({ error: messageOf(error) });
-        }
-    },
+        deleteDownload: async (key = get().selected) => {
+            // Only the loaded model is in the way; deleting another leaves the chat alone.
+            if (get().loaded === key) await get().close();
+            try {
+                await native().deleteDownload(OFFLINE_MODELS[key].folder);
+                readFree();
+                set(patchModel(key, { imported: false }));
+            } catch (error) {
+                set({ error: messageOf(error) });
+            }
+        },
 
-    newChat: async () => {
-        const { phase, messages } = get();
-        if (messages.length === 0) return;
-        if (phase === 'ready') return get().reset();
-        if (phase === 'closed') set({ messages: [] });
-    },
-}));
+        newChat: async () => {
+            const { phase, messages } = get();
+            if (messages.length === 0) return;
+            if (phase === 'ready') return get().reset();
+            if (phase === 'closed') set({ messages: [] });
+        },
+    };
+});
 
-/** Reads the saved switch; a build without the engine never touches storage for it. */
+/** Reads the saved switch and model; a build without the engine never touches storage for them. */
 export function hydrateOfflineStore(): Promise<void> {
     if (!offlineEngineAvailable() || useOfflineStore.getState().hydrated) return Promise.resolve();
-    return AsyncStorage.getItem(ENABLED_KEY)
-        .then((raw) => useOfflineStore.setState({ enabled: raw === '1', hydrated: true }))
+    return Promise.all([AsyncStorage.getItem(ENABLED_KEY), AsyncStorage.getItem(MODEL_KEY)])
+        .then(([enabled, model]) => {
+            if (model !== null && !isModelKey(model)) console.error(`The saved offline model "${model}" is not one this build offers; the picker starts on ${DEFAULT_MODEL_KEY}.`);
+            useOfflineStore.setState({ enabled: enabled === '1', selected: isModelKey(model) ? model : DEFAULT_MODEL_KEY, hydrated: true });
+        })
         .catch((err: unknown) => {
             console.error(`Could not read the offline engine switch; it stays off: ${err instanceof Error ? err.message : String(err)}`);
             useOfflineStore.setState({ hydrated: true });

@@ -127,13 +127,57 @@ private func reasonOf(_ error: Error) -> String {
 }
 
 /**
- * The offline model's download: one background URLSession, Wi-Fi only (OfflineModelDownloadSession), one file at a time
- * from a pinned Hugging Face commit into Documents/OfflineModels, with each file's resume data kept in Application
- * Support. A file is size-checked as it lands and sha256-checked at the end; one that doesn't match is fetched again.
- * A launch never resumes on its own: whatever was running reopens paused.
+ * One offline model's download: its own background URLSession, Wi-Fi only (OfflineModelDownloadSession), one file at a
+ * time from a pinned Hugging Face commit into Documents/OfflineModels/<model>, with each file's resume data kept in
+ * Application Support. A file is size-checked as it lands and sha256-checked at the end; one that doesn't match is
+ * fetched again. A launch never resumes on its own: whatever was running reopens paused. Each model has its own
+ * instance and saved state, so one can be ready while another downloads.
  */
 final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
-  static let shared = OfflineModelDownloader()
+  private static let registryLock = NSLock()
+  private static var registry: [String: OfflineModelDownloader] = [:]
+  private static var observer: ((String, [String: Any]) -> Void)?
+
+  /// The downloader for a model folder name, made on first use.
+  static func forModel(_ model: String) throws -> OfflineModelDownloader {
+    try OfflineModelStore.checkName(model)
+    registryLock.lock()
+    defer { registryLock.unlock() }
+    if let found = registry[model] { return found }
+    let made = OfflineModelDownloader(model: model)
+    registry[model] = made
+    return made
+  }
+
+  /// Opens every model with saved state, so a transfer iOS kept going since the last launch is paused and its resume data kept.
+  static func reopenAll() {
+    var names = [OfflineModelStore.modelName]
+    if let support = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false),
+      let entries = try? FileManager.default.contentsOfDirectory(atPath: support.appendingPathComponent("GaiaOfflineEngine", isDirectory: true).path) {
+      for entry in entries where entry.hasPrefix("download-") && entry.hasSuffix(".json") {
+        names.append(String(entry.dropFirst("download-".count).dropLast(".json".count)))
+      }
+    }
+    for name in names { _ = try? forModel(name) }
+  }
+
+  /// One listener for every model's changes, called with the model folder name and its state.
+  static func observe(_ listener: ((String, [String: Any]) -> Void)?) {
+    registryLock.lock()
+    observer = listener
+    registryLock.unlock()
+  }
+
+  private static func notify(_ model: String, _ state: [String: Any]) {
+    registryLock.lock()
+    let listener = observer
+    registryLock.unlock()
+    listener?(model, state)
+  }
+
+  let model: String
+  /// The engine model id its step lines carry.
+  private var modelId: String { OfflineModelStore.modelId(forFolder: model) }
 
   /// Never start a download unless the phone keeps 2 GB free after it (src/features/offline/engineConfig.ts mirrors it).
   static let marginBytes: Int64 = 2_000_000_000
@@ -147,7 +191,6 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
   // Touched only on `queue`.
   private var saved = SavedDownload()
   private var folder: URL?
-  private var listener: (([String: Any]) -> Void)?
   private var onWifi = false
   private var task: URLSessionDownloadTask?
   private var received: Int64 = 0
@@ -162,11 +205,12 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
   private var lastEmit = Date.distantPast
   private var lastPersist = Date.distantPast
 
-  private override init() {
+  private init(model: String) {
+    self.model = model
     super.init()
     do {
-      folder = try OfflineModelStore.defaultFolder()
-      saved = try Self.load()
+      folder = try OfflineModelStore.defaultFolder(model)
+      saved = try Self.load(model)
     } catch {
       saved = SavedDownload(phase: .stopped, error: reasonOf(error))
     }
@@ -178,7 +222,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     let delegateQueue = OperationQueue()
     delegateQueue.maxConcurrentOperationCount = 1
     delegateQueue.underlyingQueue = queue
-    session = URLSession(configuration: OfflineModelDownloadSession.configuration(), delegate: self, delegateQueue: delegateQueue)
+    session = URLSession(configuration: OfflineModelDownloadSession.configuration(for: model), delegate: self, delegateQueue: delegateQueue)
     // Transfers iOS kept going since the last launch: stop them and keep their resume data.
     session.getAllTasks { tasks in
       for case let leftover as URLSessionDownloadTask in tasks {
@@ -201,10 +245,6 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
   }
 
   // MARK: - Called from the module
-
-  func observe(_ listener: (([String: Any]) -> Void)?) {
-    queue.async { self.listener = listener }
-  }
 
   func state() -> [String: Any] {
     queue.sync { snapshot() }
@@ -248,7 +288,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
         try self.adopt(plan)
         promise.resolve(nil)
       } catch {
-        OfflineSteps.log(OfflineModelStore.modelId, "import", "failed", ["reason": reasonOf(error)])
+        OfflineSteps.log(self.modelId, "import", "failed", ["reason": reasonOf(error)])
         promise.reject(engineError("ImportRefused", reasonOf(error)))
       }
     }
@@ -263,15 +303,15 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     case .none, .paused, .stopped: break
     }
     guard let folder else { throw DownloadFailure(reason: saved.error ?? "the app has no Documents folder") }
-    guard let source = try OfflineModelStore.copiedFolder() else {
-      throw DownloadFailure(reason: "there is no \(OfflineModelStore.modelName) folder in the app's files")
+    guard let source = try OfflineModelStore.copiedFolder(model) else {
+      throw DownloadFailure(reason: "there is no \(model) folder in the app's files")
     }
     let merge = Self.lexists(folder)
-    OfflineSteps.log(OfflineModelStore.modelId, "import", "found", ["folder": OfflineModelStore.modelName, "merge": merge])
+    OfflineSteps.log(self.modelId, "import", "found", ["folder": model, "merge": merge])
     generation += 1
     let files = FileManager.default
     try files.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
-    OfflineSteps.log(OfflineModelStore.modelId, "import", "move", ["mode": merge ? "merge" : "rename"])
+    OfflineSteps.log(self.modelId, "import", "move", ["mode": merge ? "merge" : "rename"])
     if merge {
       // A part-done download meets the copy: keep the better of each file, so only what neither has is fetched.
       for file in plan.files {
@@ -302,7 +342,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     refetching = nil
     refetches = [:]
     persist()
-    OfflineSteps.log(OfflineModelStore.modelId, "import", "done", ["files": plan.files.count])
+    OfflineSteps.log(self.modelId, "import", "done", ["files": plan.files.count])
     startCheck(plan)
   }
 
@@ -310,7 +350,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
   private func forgetProgress(of path: String) throws {
     saved.partial[path] = nil
     saved.verified.removeAll { $0 == path }
-    let resume = try OfflineModelDownloadSession.resumeFile(for: path)
+    let resume = try OfflineModelDownloadSession.resumeFile(for: path, model: model)
     if FileManager.default.fileExists(atPath: resume.path) { try FileManager.default.removeItem(at: resume) }
   }
 
@@ -391,7 +431,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     guard let file = plan.files.first(where: { !isWhole($0) }) else { return startCheck(plan) }
     guard !awaitingResume.contains(file.path) else { return }
     do {
-      let resume = try OfflineModelDownloadSession.resumeFile(for: file.path)
+      let resume = try OfflineModelDownloadSession.resumeFile(for: file.path, model: model)
       let next: URLSessionDownloadTask
       if FileManager.default.fileExists(atPath: resume.path) {
         next = session.downloadTask(withResumeData: try Data(contentsOf: resume))
@@ -444,7 +484,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     saved = SavedDownload()
     let files = FileManager.default
     if let folder, files.fileExists(atPath: folder.path) { try files.removeItem(at: folder) }
-    let resume = try OfflineModelDownloadSession.resumeDataFolder()
+    let resume = try OfflineModelDownloadSession.resumeDataFolder(for: model)
     for entry in try files.contentsOfDirectory(at: resume, includingPropertiesForKeys: nil) {
       try files.removeItem(at: entry)
     }
@@ -468,7 +508,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     // After a delete, or for a file the plan no longer has, there is nothing to resume.
     if let data, saved.phase != .none, saved.plan?.files.contains(where: { $0.path == path }) == true {
       do {
-        try data.write(to: try OfflineModelDownloadSession.resumeFile(for: path), options: .atomic)
+        try data.write(to: try OfflineModelDownloadSession.resumeFile(for: path, model: model), options: .atomic)
       } catch {
         logger.error("Resume data for \(path, privacy: .public) couldn't be saved: \(reasonOf(error), privacy: .public)")
       }
@@ -499,7 +539,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
   func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
     guard let file = planFile(downloadTask.taskDescription) else { return }
     do {
-      let resume = try OfflineModelDownloadSession.resumeFile(for: file.path)
+      let resume = try OfflineModelDownloadSession.resumeFile(for: file.path, model: model)
       if FileManager.default.fileExists(atPath: resume.path) { try FileManager.default.removeItem(at: resume) }
       saved.partial[file.path] = nil
       let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
@@ -557,7 +597,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     emit(force: true)
     let gen = generation
     let verified = Set(saved.verified)
-    OfflineSteps.log(OfflineModelStore.modelId, "check", "start", ["files": plan.files.count, "copies": plan.copies.count, "alreadyVerified": verified.count])
+    OfflineSteps.log(self.modelId, "check", "start", ["files": plan.files.count, "copies": plan.copies.count, "alreadyVerified": verified.count])
     checkQueue.async {
       for (index, file) in plan.files.enumerated() {
         guard self.isCurrent(gen) else { return }
@@ -571,12 +611,12 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
         do {
           outcome = try self.check(file, at: url, skipHash: verified.contains(file.path), generation: gen)
         } catch {
-          OfflineSteps.log(OfflineModelStore.modelId, "check", "failed", ["file": file.path, "reason": reasonOf(error)])
+          OfflineSteps.log(self.modelId, "check", "failed", ["file": file.path, "reason": reasonOf(error)])
           self.queue.async { if self.generation == gen { self.stop(reasonOf(error)) } }
           return
         }
         if case .ok = outcome, (index + 1) % 5 == 0 {
-          OfflineSteps.log(OfflineModelStore.modelId, "check", "progress", ["checked": index + 1, "of": plan.files.count])
+          OfflineSteps.log(self.modelId, "check", "progress", ["checked": index + 1, "of": plan.files.count])
         }
         switch outcome {
         case .superseded:
@@ -589,7 +629,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
             self.persist()
           }
         case .mismatch(let why):
-          OfflineSteps.log(OfflineModelStore.modelId, "check", "mismatch", ["file": file.path, "why": why])
+          OfflineSteps.log(self.modelId, "check", "mismatch", ["file": file.path, "why": why])
           self.queue.async {
             guard self.generation == gen else { return }
             do {
@@ -614,9 +654,9 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
           self.emit(force: true)
         }
         do {
-          try Self.place(copy, in: folder)
+          try Self.place(copy, in: folder, modelId: self.modelId)
         } catch {
-          OfflineSteps.log(OfflineModelStore.modelId, "tokenizer", "failed", ["from": copy.from, "to": copy.to, "reason": reasonOf(error)])
+          OfflineSteps.log(self.modelId, "tokenizer", "failed", ["from": copy.from, "to": copy.to, "reason": reasonOf(error)])
           self.queue.async { if self.generation == gen { self.stop(reasonOf(error)) } }
           return
         }
@@ -628,7 +668,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
         self.saved.partial = [:]
         self.refetching = nil
         self.persist()
-        OfflineSteps.log(OfflineModelStore.modelId, "check", "done", ["files": plan.files.count, "copies": plan.copies.count])
+        OfflineSteps.log(self.modelId, "check", "done", ["files": plan.files.count, "copies": plan.copies.count])
         self.emit(force: true)
       }
     }
@@ -660,19 +700,19 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
   }
 
   /// A copy, not a link, so it moves and stays out of backups with the folder; redone only when its size differs.
-  private static func place(_ copy: DownloadCopy, in folder: URL) throws {
+  private static func place(_ copy: DownloadCopy, in folder: URL, modelId: String) throws {
     let source = folder.appendingPathComponent(copy.from)
     let dest = folder.appendingPathComponent(copy.to)
     guard let bytes = Self.size(of: source) else { throw DownloadFailure(reason: "\(copy.from) is missing") }
     if Self.size(of: dest) == bytes {
-      OfflineSteps.log(OfflineModelStore.modelId, "tokenizer", "placed", ["from": copy.from, "to": copy.to, "bytes": bytes, "copied": false])
+      OfflineSteps.log(modelId, "tokenizer", "placed", ["from": copy.from, "to": copy.to, "bytes": bytes, "copied": false])
       return
     }
     let files = FileManager.default
     try files.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
     if files.fileExists(atPath: dest.path) { try files.removeItem(at: dest) }
     try files.copyItem(at: source, to: dest)
-    OfflineSteps.log(OfflineModelStore.modelId, "tokenizer", "placed", ["from": copy.from, "to": copy.to, "bytes": bytes, "copied": true])
+    OfflineSteps.log(modelId, "tokenizer", "placed", ["from": copy.from, "to": copy.to, "bytes": bytes, "copied": true])
   }
 
   // MARK: - Helpers
@@ -715,6 +755,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     }
     let phase = saved.phase == .downloading && !onWifi ? "waitingWifi" : saved.phase.rawValue
     return [
+      "model": model,
       "phase": phase,
       "receivedBytes": Double(whole + partial),
       "totalBytes": Double(plan?.totalBytes ?? 0),
@@ -730,18 +771,19 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     let now = Date()
     guard force || now.timeIntervalSince(lastEmit) >= 0.25 else { return }
     lastEmit = now
-    listener?(snapshot())
+    Self.notify(model, snapshot())
   }
 
-  private static func recordFile() throws -> URL {
+  private static func recordFile(_ model: String) throws -> URL {
     let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
     let dir = support.appendingPathComponent("GaiaOfflineEngine", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    return dir.appendingPathComponent("download.json")
+    // The Large model keeps the file builds 40 to 42 wrote.
+    return dir.appendingPathComponent(model == OfflineModelStore.modelName ? "download.json" : "download-\(model).json")
   }
 
-  private static func load() throws -> SavedDownload {
-    let file = try recordFile()
+  private static func load(_ model: String) throws -> SavedDownload {
+    let file = try recordFile(model)
     guard FileManager.default.fileExists(atPath: file.path) else { return SavedDownload() }
     do {
       return try JSONDecoder().decode(SavedDownload.self, from: Data(contentsOf: file))
@@ -753,7 +795,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
   private func persist() {
     lastPersist = Date()
     do {
-      try JSONEncoder().encode(saved).write(to: try Self.recordFile(), options: .atomic)
+      try JSONEncoder().encode(saved).write(to: try Self.recordFile(model), options: .atomic)
     } catch {
       logger.error("The download state couldn't be saved: \(reasonOf(error), privacy: .public)")
     }

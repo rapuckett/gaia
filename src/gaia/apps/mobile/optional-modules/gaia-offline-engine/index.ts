@@ -26,6 +26,8 @@ export interface OfflineModelStatus {
     hasTokenizer: boolean;
     hasChatTemplate: boolean;
     shards: number;
+    /** *.gguf files, which the llama.cpp model is. */
+    ggufs: number;
     bytes: number;
 }
 
@@ -138,6 +140,11 @@ export interface OfflineDownloadState {
     refetching: string | null;
 }
 
+/** A download's state as the native side announces it, with the model folder it is for. */
+export interface OfflineDownloadEvent extends OfflineDownloadState {
+    model: string;
+}
+
 /** A smoke run asked for by launch arguments (`-GaiaOfflineSmoke <prompt>`, `-GaiaOfflineSmokeSettings K=V,K=V`). */
 export interface OfflineSmokeRequest {
     prompt: string;
@@ -145,30 +152,33 @@ export interface OfflineSmokeRequest {
 }
 
 export interface OfflineEngineNative {
-    /** Documents/OfflineModels/Qwen4-35B-A3B-NVFP4, kept out of backups. */
-    defaultModelFolder(): string;
+    /** Documents/OfflineModels/<model>, kept out of backups. `model` is a folder name (Qwen4-35B-A3B-NVFP4). */
+    defaultModelFolder(model: string): string;
     modelStatus(path: string): OfflineModelStatus;
     telemetry(): OfflineTelemetry;
+    /** The phone's installed memory, in bytes. */
+    physicalMemory(): number;
     /** Free bytes on the volume that holds the model folder, as iOS counts room for important data. */
     freeSpace(): number;
-    downloadState(): OfflineDownloadState;
+    /** Each model has its own download, so one can be ready while another runs. */
+    downloadState(model: string): OfflineDownloadState;
     /**
-     * Starts, or resumes from each file's resume data, into the default model folder. Refused when free space is under what's
+     * Starts, or resumes from each file's resume data, into the model's folder. Refused when free space is under what's
      * left plus 2 GB. Nothing calls it at launch: a download that was running reopens paused.
      */
-    startDownload(plan: OfflineDownloadPlan): Promise<void>;
-    /** Documents/Qwen4-35B-A3B-NVFP4, where Finder's file sharing puts the model folder dragged onto the app; null when absent. */
-    copiedModelFolder(): string | null;
+    startDownload(model: string, plan: OfflineDownloadPlan): Promise<void>;
+    /** Documents/<model>, where Finder's file sharing puts the model folder dragged onto the app; null when absent. */
+    copiedModelFolder(model: string): string | null;
     /**
-     * Moves the copied folder into the default model folder by rename (its files replace any already there), keeps it out of
+     * Moves the copied folder into the model's folder by rename (its files replace any already there), keeps it out of
      * backups, deletes what the plan doesn't list, then checks it as a download is checked: a file that fails its size or
      * sha256 downloads again. Refused while a download runs or is checked, and once the model is ready.
      */
-    importCopiedFolder(plan: OfflineDownloadPlan): Promise<void>;
+    importCopiedFolder(model: string, plan: OfflineDownloadPlan): Promise<void>;
     /** Keeps the running file's resume data. */
-    pauseDownload(): Promise<void>;
-    /** Stops any download and deletes the model folder and every file's resume data. */
-    deleteDownload(): Promise<void>;
+    pauseDownload(model: string): Promise<void>;
+    /** Stops the model's download and deletes its folder and every file's resume data. */
+    deleteDownload(model: string): Promise<void>;
     /** The launch's smoke request; null on an ordinary launch. */
     smokeRequest(): OfflineSmokeRequest | null;
     /** One `GAIA_OFFLINE_SMOKE <step> <detail>` line in the unified log (category smoke). */
@@ -191,7 +201,7 @@ export interface OfflineEngineNative {
     greedyCheck(options: OfflineGreedyOptions): Promise<OfflineRunRecord>;
     addListener(event: 'onPiece', listener: (event: { runId: string; text: string }) => void): EventSubscription;
     addListener(event: 'onRun', listener: (event: OfflineRunRecord) => void): EventSubscription;
-    addListener(event: 'onDownload', listener: (event: OfflineDownloadState) => void): EventSubscription;
+    addListener(event: 'onDownload', listener: (event: OfflineDownloadEvent) => void): EventSubscription;
 }
 
 const native = Platform.OS === 'ios' ? requireOptionalNativeModule<OfflineEngineNative>('GaiaOfflineEngine') : null;

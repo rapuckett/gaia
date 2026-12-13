@@ -21,6 +21,8 @@ export interface ChoiceOption {
     disabled?: boolean;
     /** Why it is disabled; takes the place of `description` as the muted second line. */
     reason?: string;
+    /** A line under the description, which stays: a warning (why the row is disabled, with the real numbers) or a success (its state). */
+    note?: { text: string; tone: 'warning' | 'success' };
     /** Its choice is being applied: a spinner after the label, and the row is announced busy. */
     busy?: boolean;
     /** A control of its own beside the row, outside the row's tap target so a screen reader reaches it separately. */
@@ -50,13 +52,14 @@ export function ChoiceList(props: ChoiceListProps) {
                 const on = picked(o.value);
                 const off = !!o.disabled;
                 const second = off && o.reason ? o.reason : o.description;
+                const spoken = [second, o.note?.text].filter(Boolean).join(' ');
                 const row = (
                     <Pressable
                         key={o.value}
                         testID={props.testID ? `${props.testID}-option-${o.value}` : undefined}
                         onPress={() => toggle(o.value)}
                         accessibilityRole={multiple ? 'checkbox' : 'radio'}
-                        accessibilityLabel={second ? `${o.label}. ${second}` : o.label}
+                        accessibilityLabel={spoken ? `${o.label}. ${spoken}` : o.label}
                         accessibilityHint={o.accessibilityHint}
                         disabled={off}
                         dimmed={false}
@@ -101,6 +104,11 @@ export function ChoiceList(props: ChoiceListProps) {
                                 {second ? (
                                     <Text role="caption" tone="muted">
                                         {second}
+                                    </Text>
+                                ) : null}
+                                {o.note ? (
+                                    <Text role="caption" tone={o.note.tone} testID={props.testID ? `${props.testID}-option-${o.value}-note` : undefined}>
+                                        {o.note.text}
                                     </Text>
                                 ) : null}
                             </View>

@@ -89,7 +89,7 @@ describeNative("the can't-reach-your-PC notice", () => {
     });
 
     it('offers to set up offline chat when the model is not on the phone', async () => {
-        await showGate({ engine: fakeOfflineEngine(READY_FOLDER, { download: downloadState('paused', { receivedBytes: 5 }) }), enabled: true });
+        await showGate({ engine: fakeOfflineEngine(READY_FOLDER, { download: downloadState('paused', { receivedBytes: 5 }), smallDownload: downloadState('none', {}, 'small') }), enabled: true });
         expect(screen.getByText("Offline chat isn't ready: the model isn't on this phone yet.")).toBeTruthy();
         expect(buttons()).toEqual(['Try again', 'Set up offline chat']);
         await fireEvent.press(screen.getByText('Set up offline chat'));

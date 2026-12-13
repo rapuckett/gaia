@@ -3,7 +3,7 @@
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { downloadState, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
@@ -11,10 +11,14 @@ import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import type { OfflineDownloadState } from '../../../optional-modules/gaia-offline-engine';
-import { OFFLINE_MODEL, SPACE_MARGIN_BYTES } from './engineConfig';
-import { MODEL_PLAN } from './modelFiles';
-import { OfflineModelCard } from './OfflineModelCard';
+import { SPACE_MARGIN_BYTES } from './engineConfig';
+import { OFFLINE_MODELS } from './modelFiles';
+import { OfflineModelCard, OfflineModelPicker } from './OfflineModelCard';
 import { useOfflineStore } from './offlineStore';
+
+const LARGE = OFFLINE_MODELS.large;
+const MODEL_PLAN = LARGE.plan!;
+const OFFLINE_MODEL = { bytes: LARGE.bytes };
 
 let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
 jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => mockNative }));
@@ -48,8 +52,11 @@ async function show(download: OfflineDownloadState, free = 120_000_000_000, copi
     return engine;
 }
 
+// The card follows the picker; these cases were written for the Large model's numbers.
+const LARGE_SELECTED = { ...INITIAL, selected: 'large' as const };
+
 describeNative('offline model card', () => {
-    beforeEach(() => useOfflineStore.setState(INITIAL, true));
+    beforeEach(() => useOfflineStore.setState(LARGE_SELECTED, true));
     afterEach(() => {
         mockNative = null;
     });
@@ -66,10 +73,10 @@ describeNative('offline model card', () => {
 
     it('offers Download with the size and free space, and sends the pinned plan', async () => {
         const engine = await show(downloadState('none'));
-        expect(screen.getByText(/The offline model is .*46\.9 GB.*\. It downloads over Wi\u2011Fi only/)).toBeTruthy();
+        expect(screen.getByText(/Large is .*46\.9 GB.*\. It downloads over Wi\u2011Fi only/)).toBeTruthy();
         expect(textOf('offline-space')).toBe('This phone has 120.0 GB free.');
         await fireEvent.press(screen.getByTestId('offline-download'));
-        expect(engine.native.startDownload).toHaveBeenCalledWith(MODEL_PLAN);
+        expect(engine.native.startDownload).toHaveBeenCalledWith(LARGE.folder, MODEL_PLAN);
         await waitFor(() => expect(screen.getByTestId('offline-download-pause')).toBeTruthy());
     });
 
@@ -90,7 +97,7 @@ describeNative('offline model card', () => {
             "Downloading model-00006-of-00011.safetensors again: it didn't match.",
             'pause',
         ],
-        ['ready', downloadState('ready'), 'Ready: 37 files, 46.9 GB.', 'none'],
+        ['ready', downloadState('ready'), 'Large is ready (46.9 GB).', 'none'],
     ])('says where it stands while %s', async (_name, state, line, action) => {
         await show(state);
         expect(textOf('offline-download-status')).toBe(line);
@@ -116,7 +123,7 @@ describeNative('offline model card', () => {
         expect(textOf('offline-download-status')).toBe('Paused. 12.4 GB of 46.9 GB downloaded.');
         expect(engine.native.startDownload).not.toHaveBeenCalled();
         await fireEvent.press(screen.getByTestId('offline-download-resume'));
-        expect(engine.native.startDownload).toHaveBeenCalledWith(MODEL_PLAN);
+        expect(engine.native.startDownload).toHaveBeenCalledWith(LARGE.folder, MODEL_PLAN);
     });
 
     it('asks before Cancel deletes the download, and Keep it keeps it', async () => {
@@ -176,15 +183,15 @@ function testIdsInOrder(): string[] {
 
 const COPIED = '/var/mobile/Containers/Data/Application/APP/Documents/Qwen4-35B-A3B-NVFP4';
 
-describeNative('a model folder copied over USB', () => {
-    beforeEach(() => useOfflineStore.setState(INITIAL, true));
+describeNative('a model folder copied into the app', () => {
+    beforeEach(() => useOfflineStore.setState(LARGE_SELECTED, true));
     afterEach(() => {
         mockNative = null;
     });
 
     it('opens a model an earlier build finished as ready, with no download or copy to offer', async () => {
         const engine = await show(downloadState('ready'), 120_000_000_000, COPIED);
-        expect(textOf('offline-download-status')).toBe('Ready: 37 files, 46.9 GB.');
+        expect(textOf('offline-download-status')).toBe('Large is ready (46.9 GB).');
         expect(screen.getByTestId('offline-load')).not.toBeDisabled();
         expect(screen.queryByTestId('offline-download')).toBeNull();
         expect(screen.queryByTestId('offline-copied')).toBeNull();
@@ -197,15 +204,8 @@ describeNative('a model folder copied over USB', () => {
         expect(textOf('offline-download-status')).toBe('Paused. 21.6 GB of 46.9 GB downloaded.');
         expect(engine.native.startDownload).not.toHaveBeenCalled();
         await fireEvent.press(screen.getByTestId('offline-download-resume'));
-        expect(engine.native.startDownload).toHaveBeenCalledWith(MODEL_PLAN);
+        expect(engine.native.startDownload).toHaveBeenCalledWith(LARGE.folder, MODEL_PLAN);
         await waitFor(() => expect(textOf('offline-download-status')).toBe('21.6 GB of 46.9 GB'));
-    });
-
-    it('puts the copied folder above Download when one is found, with Download below as the other way', async () => {
-        await show(downloadState('none'), 120_000_000_000, COPIED);
-        const order = testIdsInOrder();
-        expect(order.indexOf('offline-copied-use')).toBeGreaterThanOrEqual(0);
-        expect(order.indexOf('offline-copied-use')).toBeLessThan(order.indexOf('offline-download'));
     });
 
     it('fills the bar as the check goes, never full while files are left', async () => {
@@ -215,27 +215,18 @@ describeNative('a model folder copied over USB', () => {
         expect(bar.props.accessibilityValue).toEqual({ min: 0, max: 100, now: 32 });
     });
 
-    it('says how to copy the folder, and that it is not there yet after looking', async () => {
-        const engine = await show(downloadState('none'));
-        expect(textOf('offline-copied-how')).toMatch(/drag the Qwen4-35B-A3B-NVFP4 folder onto GAIA/);
-        expect(screen.queryByTestId('offline-copied-not-yet')).toBeNull();
-        await fireEvent.press(screen.getByTestId('offline-copied-look'));
-        expect(textOf('offline-copied-not-yet')).toBe("GAIA doesn't see Qwen4-35B-A3B-NVFP4 yet. Wait until Finder finishes copying, then look again.");
-        expect(engine.native.copiedModelFolder).toHaveBeenCalled();
-    });
-
     it('merges a copied folder into a part-done download: found, then checking, then ready', async () => {
         const engine = await show(downloadState('paused', { receivedBytes: 21_600_000_000, filesDone: 5 }), 120_000_000_000, COPIED);
         expect(textOf('offline-copied')).toMatch(/^Qwen4-35B-A3B-NVFP4 is on this phone, copied from your Mac\./);
         expect(screen.getByTestId('offline-download-resume')).toBeTruthy();
         await fireEvent.press(screen.getByTestId('offline-copied-use'));
-        expect(engine.native.importCopiedFolder).toHaveBeenCalledWith(MODEL_PLAN);
+        expect(engine.native.importCopiedFolder).toHaveBeenCalledWith(LARGE.folder, MODEL_PLAN);
         await waitFor(() => expect(textOf('offline-download-status')).toBe('Checking the copied files (1 of 37).'));
         expect(screen.queryByTestId('offline-copied')).toBeNull();
         await act(async () => engine.setDownload(downloadState('checking', { receivedBytes: OFFLINE_MODEL.bytes, checked: 12 })));
         expect(textOf('offline-download-status')).toBe('Checking the copied files (12 of 37).');
         await act(async () => engine.setDownload(downloadState('ready')));
-        expect(textOf('offline-download-status')).toBe('Ready: 37 files, 46.9 GB.');
+        expect(textOf('offline-download-status')).toBe('Large is ready (46.9 GB).');
         expect(textOf('offline-copied-ready')).toBe('The copied model folder is in place.');
         expect(screen.getByTestId('offline-load')).not.toBeDisabled();
     });
@@ -255,7 +246,196 @@ describeNative('a model folder copied over USB', () => {
         engine.native.importCopiedFolder.mockRejectedValueOnce(new Error('the model is downloading or being checked; pause it first'));
         await fireEvent.press(screen.getByTestId('offline-copied-use'));
         await waitFor(() => expect(useOfflineStore.getState().error).toBe('the model is downloading or being checked; pause it first'));
-        expect(useOfflineStore.getState().imported).toBe(false);
+        expect(useOfflineStore.getState().models.large.imported).toBe(false);
         expect(screen.getByTestId('offline-copied-use')).toBeTruthy();
+    });
+});
+
+type Json = NonNullable<ReturnType<typeof screen.toJSON>>;
+
+/** The first background fill at or below the element with this testID: what a button is drawn with. */
+function fillOf(testID: string): unknown {
+    const fill = (node: Json | string | null | undefined): unknown => {
+        if (!node || typeof node === 'string') return undefined;
+        if (Array.isArray(node)) return node.map(fill).find((v) => v !== undefined);
+        const style = StyleSheet.flatten(node.props.style) as { backgroundColor?: unknown } | undefined;
+        return style?.backgroundColor ?? (node.children ?? []).map((c) => fill(c as Json)).find((v) => v !== undefined);
+    };
+    const find = (node: Json | string | null | undefined): unknown => {
+        if (!node || typeof node === 'string') return undefined;
+        if (Array.isArray(node)) return node.map(find).find((v) => v !== undefined);
+        if (node.props.testID === testID) return fill(node);
+        return (node.children ?? []).map((c) => find(c as Json)).find((v) => v !== undefined);
+    };
+    return find(screen.toJSON());
+}
+
+const GIB = 1024 ** 3;
+
+async function showPicker(options: Parameters<typeof fakeOfflineEngine>[1] = {}) {
+    const engine = fakeOfflineEngine(READY_FOLDER, options);
+    mockNative = engine.native;
+    await render(
+        <>
+            <OfflineModelPicker />
+            <OfflineModelCard />
+        </>,
+        { wrapper },
+    );
+    return engine;
+}
+
+const rowText = (key: 'small' | 'large') => flat(screen.getByTestId(`offline-picker-option-${key}`)).replace(ISOLATES, '');
+
+describeNative('the Small and Large picker', () => {
+    beforeEach(() => useOfflineStore.setState(INITIAL, true));
+    afterEach(() => {
+        mockNative = null;
+    });
+
+    it('offers Small and Large, Small selected, with the sizes and what each needs', async () => {
+        await showPicker({ download: downloadState('none'), smallDownload: downloadState('none', {}, 'small') });
+        expect(rowText('small')).toBe('SmallQwen3.5 2B · 1.3 GB · quick to download, runs on most phones');
+        expect(rowText('large')).toBe('LargeQwen4 35B · 46.9 GB · smarter, needs 8 GB of memory');
+        expect(screen.getByRole('radio', { name: /^Small\./, checked: true })).toBeTruthy();
+        expect(screen.getByRole('radio', { name: /^Large\./, checked: false })).toBeTruthy();
+        expect(screen.queryByTestId('offline-picker-option-small-note')).toBeNull();
+        expect(screen.queryByTestId('offline-picker-option-large-note')).toBeNull();
+        // The card follows Small: its size, and no Large numbers.
+        expect(screen.getByText(/Small is .*1\.3 GB.*\. It downloads/)).toBeTruthy();
+    });
+
+    it('keeps Large on the list, disabled, with the real numbers, on a 4 GB phone, and picks nothing for the person', async () => {
+        await showPicker({ download: downloadState('none'), smallDownload: downloadState('none', {}, 'small'), physical: 4 * GIB, available: 3_100_000_000 });
+        expect(screen.getByTestId('offline-picker-option-large')).toBeDisabled();
+        expect(flat(screen.getByTestId('offline-picker-option-large-note')).replace(ISOLATES, '')).toBe('Needs 8 GB of memory; this phone has 4 GB.');
+        await fireEvent.press(screen.getByTestId('offline-picker-option-large'));
+        expect(useOfflineStore.getState().selected).toBe('small');
+        expect(screen.getByTestId('offline-picker-option-small')).not.toBeDisabled();
+    });
+
+    it('keeps Large on the list, disabled, when 10.2 GB is free, with what it needs and what the phone has', async () => {
+        await showPicker({ download: downloadState('none'), smallDownload: downloadState('none', {}, 'small'), free: 10_200_000_000 });
+        expect(screen.getByTestId('offline-picker-option-large')).toBeDisabled();
+        expect(flat(screen.getByTestId('offline-picker-option-large-note')).replace(ISOLATES, '')).toBe('Needs 48.9 GB free; this phone has 10.2 GB.');
+        expect(screen.getByTestId('offline-picker-option-small')).not.toBeDisabled();
+        expect(useOfflineStore.getState().selected).toBe('small');
+    });
+
+    it('refuses Small, loudly and in place, when iOS lets the app allocate under 2 GB or storage is short', async () => {
+        await showPicker({ smallDownload: downloadState('none', {}, 'small'), download: downloadState('none'), available: 1_700_000_000 });
+        expect(flat(screen.getByTestId('offline-picker-option-small-note')).replace(ISOLATES, '')).toBe('Needs about 2 GB of free memory; this phone has 1.7 GB available.');
+        expect(screen.getByTestId('offline-download')).toBeDisabled();
+        expect(textOf('offline-fit')).toBe('Needs about 2 GB of free memory; this phone has 1.7 GB available.');
+        // Never switched to Large, which would fit this phone's memory.
+        expect(useOfflineStore.getState().selected).toBe('small');
+    });
+
+    it('says what Small needs for storage: its size plus the 2 GB margin', async () => {
+        await showPicker({ smallDownload: downloadState('none', {}, 'small'), download: downloadState('none'), free: 3_000_000_000 });
+        expect(flat(screen.getByTestId('offline-picker-option-small-note')).replace(ISOLATES, '')).toBe('Needs 3.3 GB free; this phone has 3.0 GB.');
+        expect(screen.getByTestId('offline-download')).toBeDisabled();
+    });
+
+    it('moves the card to the row picked, and back, keeping each model\'s own state', async () => {
+        await showPicker({ smallDownload: downloadState('downloading', { receivedBytes: 700_000_000 }, 'small'), download: downloadState('ready') });
+        expect(textOf('offline-download-status')).toBe('700 MB of 1.3 GB');
+        expect(screen.queryByTestId('offline-load')).toBeNull();
+        await fireEvent.press(screen.getByTestId('offline-picker-option-large'));
+        expect(textOf('offline-download-status')).toBe('Large is ready (46.9 GB).');
+        expect(screen.getByTestId('offline-load')).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('offline-picker-option-small'));
+        expect(textOf('offline-download-status')).toBe('700 MB of 1.3 GB');
+        expect(screen.getByTestId('offline-download-pause')).toBeTruthy();
+    });
+
+    it('marks a row whose model is on the phone Downloaded, selected or not, and a refusal wins over it', async () => {
+        await showPicker({ download: downloadState('ready'), smallDownload: downloadState('none', {}, 'small') });
+        expect(flat(screen.getByTestId('offline-picker-option-large-note'))).toBe('Downloaded');
+        expect(screen.queryByTestId('offline-picker-option-small-note')).toBeNull();
+        expect(useOfflineStore.getState().selected).toBe('small');
+        expect(screen.getByTestId('offline-download')).toBeTruthy();
+        expect(screen.queryByTestId('offline-load')).toBeNull();
+    });
+
+    it('says a Ready model by name, and marks the selected one Downloaded too', async () => {
+        await showPicker({ smallDownload: downloadState('ready', {}, 'small'), download: downloadState('none') });
+        expect(flat(screen.getByTestId('offline-picker-option-small-note'))).toBe('Downloaded');
+        expect(screen.queryByTestId('offline-picker-option-large-note')).toBeNull();
+    });
+
+    it('lets a refusal win over Downloaded on a Ready Large the phone can no longer hold', async () => {
+        await showPicker({ download: downloadState('ready'), smallDownload: downloadState('none', {}, 'small'), physical: 4 * GIB });
+        expect(flat(screen.getByTestId('offline-picker-option-large-note')).replace(ISOLATES, '')).toBe('Needs 8 GB of memory; this phone has 4 GB.');
+    });
+
+    it('says a one-file Small model is ready without a file count', async () => {
+        await showPicker({ smallDownload: downloadState('ready', {}, 'small') });
+        expect(textOf('offline-download-status')).toBe('Small is ready (1.3 GB).');
+        expect(screen.getByTestId('offline-load')).not.toBeDisabled();
+    });
+
+    it('names a folder with no GGUF for Small, and keeps Load off', async () => {
+        const engine = fakeOfflineEngine(READY_FOLDER, { smallDownload: downloadState('ready', {}, 'small') });
+        engine.native.modelStatus.mockImplementation((path: string) => ({ ...READY_FOLDER, ggufs: 0, path }));
+        mockNative = engine.native;
+        await render(<OfflineModelCard />, { wrapper });
+        expect(textOf('offline-folder-problem')).toBe('This folder is missing files the model needs: *.gguf.');
+        expect(screen.getByTestId('offline-load')).toBeDisabled();
+    });
+});
+
+describeNative('Download first, the copied folder below it', () => {
+    beforeEach(() => useOfflineStore.setState({ ...INITIAL, selected: 'large' }, true));
+    afterEach(() => {
+        mockNative = null;
+    });
+
+    it('draws Download, Resume and Load as the primary action, and the copy button as the secondary one', async () => {
+        await show(downloadState('none'), 120_000_000_000, COPIED);
+        const primary = fillOf('offline-download');
+        expect(primary).toBeDefined();
+        expect(fillOf('offline-copied-use')).not.toBe(primary);
+        await screen.unmount();
+
+        await show(downloadState('paused', { receivedBytes: 1_000_000_000 }));
+        expect(fillOf('offline-download-resume')).toBe(primary);
+        await screen.unmount();
+
+        await show(downloadState('stopped', { receivedBytes: 1_000_000_000, error: 'The network connection was lost.' }));
+        expect(fillOf('offline-download-resume')).toBe(primary);
+        await screen.unmount();
+
+        await show(downloadState('ready'));
+        expect(fillOf('offline-load')).toBe(primary);
+    });
+
+    it('puts the copied-folder button below Download, and only when a copy is found', async () => {
+        await show(downloadState('none'), 120_000_000_000, COPIED);
+        const order = testIdsInOrder();
+        expect(order.indexOf('offline-download')).toBeGreaterThanOrEqual(0);
+        expect(order.indexOf('offline-copied-use')).toBeGreaterThan(order.indexOf('offline-download'));
+        await screen.unmount();
+
+        await show(downloadState('paused', { receivedBytes: 1_000_000_000 }), 120_000_000_000, COPIED);
+        const paused = testIdsInOrder();
+        expect(paused.indexOf('offline-copied-use')).toBeGreaterThan(paused.indexOf('offline-download-resume'));
+    });
+
+    it.each<[string, OfflineDownloadState]>([
+        ['nothing downloaded', downloadState('none')],
+        ['paused', downloadState('paused', { receivedBytes: 1_000_000_000 })],
+        ['stopped', downloadState('stopped', { receivedBytes: 1_000_000_000, error: 'x' })],
+    ])('tells nobody to look for a folder or use Finder while %s, and offers no copy when none is there', async (_name, state) => {
+        await show(state);
+        expect(screen.queryByTestId('offline-copied')).toBeNull();
+        expect(screen.queryByTestId('offline-copied-use')).toBeNull();
+        expect(screen.queryByTestId('offline-copied-look')).toBeNull();
+        expect(screen.queryByText(/Finder|cable|Look for the copied folder|USB/)).toBeNull();
+    });
+
+    it('says nothing of Finder or a cable even when a copy is found', async () => {
+        await show(downloadState('none'), 120_000_000_000, COPIED);
+        expect(screen.queryByText(/Finder|cable|USB/)).toBeNull();
     });
 });

@@ -2,22 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 import type { OfflineEngineSettings, OfflineLoadOptions, OfflineModelId } from '../../../optional-modules/gaia-offline-engine';
-import { MODEL_PLAN } from './modelFiles';
+import type { OfflineModelEntry } from './modelFiles';
 
 /** Qwen4-35B-A3B on TensorFold, the large model. */
 export const LARGE_MODEL_ID: OfflineModelId = 'qwen4-35b-a3b';
 
 /** Qwen3.5-2B (a Q4 GGUF) on llama.cpp, the small model. */
 export const SMALL_MODEL_ID: OfflineModelId = 'qwen3.5-2b-q4';
-
-/** The checkpoint the engine runs: Apache-2.0, not gated, 46.9 GB of safetensors. A different quant from the PC's GGUF. */
-export const OFFLINE_MODEL = {
-    repo: MODEL_PLAN.repo,
-    bytes: MODEL_PLAN.files.reduce((sum, f) => sum + f.bytes, 0),
-} as const;
-
-/** The model folder's name on the phone (OfflineModelStore.modelName) and in a Mac's Finder copy. */
-export const OFFLINE_FOLDER = 'Qwen4-35B-A3B-NVFP4';
 
 /** A download never starts unless the phone keeps this much free after it (OfflineModelDownloader.marginBytes). */
 export const SPACE_MARGIN_BYTES = 2_000_000_000;
@@ -50,8 +41,12 @@ export const MEASURED_SETTINGS: Readonly<OfflineEngineSettings> = {
 
 const SETTING_NAME = /^(TF_QWEN4_|TF_WO_)[A-Z0-9_]+$/;
 
-/** The load for a model folder: the measured settings, the cache size, then any per-run overrides (for A/B passes). */
-export function loadOptions(modelDir: string, overrides: OfflineEngineSettings = {}, expertCacheMB = EXPERT_CACHE_MB): OfflineLoadOptions {
+/**
+ * The load for a model folder. The Large model gets the measured settings, the cache size, then any per-run overrides (for
+ * A/B passes); the Small one runs on llama.cpp and takes its own LLAMA_* switches.
+ */
+export function loadOptions(model: OfflineModelEntry, modelDir: string, overrides: OfflineEngineSettings = {}, expertCacheMB = EXPERT_CACHE_MB): OfflineLoadOptions {
+    if (model.key === 'small') return smallModelLoadOptions(modelDir, overrides);
     for (const name of Object.keys(overrides)) {
         if (!SETTING_NAME.test(name)) throw new Error(`${name} is not an engine setting; the engine reads only TF_QWEN4_* and TF_WO_* switches.`);
     }
