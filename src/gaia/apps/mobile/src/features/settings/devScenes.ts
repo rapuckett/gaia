@@ -20,7 +20,7 @@ import type { SectionId } from './sections';
 
 /** A settings pane on a fake PC: which section, and the anchor it opens on. */
 export interface SettingsScene {
-    section: Extract<SectionId, 'advanced' | 'automations' | 'developer' | 'features' | 'general' | 'images' | 'memory' | 'messaging' | 'mode' | 'model' | 'permissions' | 'privacy' | 'setup' | 'skills' | 'voice'>;
+    section: Extract<SectionId, 'about' | 'advanced' | 'automations' | 'developer' | 'features' | 'general' | 'images' | 'memory' | 'messaging' | 'mode' | 'model' | 'permissions' | 'privacy' | 'setup' | 'skills' | 'voice'>;
     target?: string;
     gpuMemory: GpuMemoryStatus | Error;
     status?: FakeClientData['status'];
@@ -477,6 +477,8 @@ const APPLY_DATA: FakeClientData = {
     setupPlan: { ...COMMON.setupPlan!, chat_model: { ...COMMON.setupPlan!.chat_model, downloaded: true }, catalog: (COMMON.setupPlan!.catalog ?? []).map((e) => (e.id === WANT.id ? { ...e, downloaded: true, fits: true } : e)) },
 };
 export const SETTINGS_SCENES: Record<string, SettingsScene> = {
+    // The About pane, ending in the Open source licenses row.
+    about: { section: 'about', gpuMemory: GPU },
     // SET-ADV-02: a stopped server whose hint the PC keyed (service_context, `/dev/settings`, scene advanced-start-hint); without a hint, the Not running line.
     'advanced-start-hint': { section: 'advanced', gpuMemory: GPU, status: { ...DOWN_STATUS, start_instruction: 'Run: lemond', start_hint_key: 'run_command', start_hint_params: { command: 'systemctl --user start lemond' } } as unknown as SystemStatus },
     'advanced-not-installed': { section: 'advanced', gpuMemory: GPU, status: NOT_INSTALLED },
