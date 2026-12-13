@@ -74,6 +74,16 @@ describe('pickBanner', () => {
         expect(down({ lemonade_error: 'timed out', start_command: cmd })).toMatchObject({ id: 'serverHung', title: t('banner.serverHung'), message: t('banner.restartHint'), command: cmd });
         expect(down({ start_instruction: 'Start Lemonade from the Start menu.' })).toMatchObject({ command: 'Start Lemonade from the Start menu.' });
 
+        // The PC's start_hint_key words the hint in our language; an unknown key shows its sentence as sent.
+        expect(down({ start_instruction: 'x', start_hint_key: 'run_command', start_hint_params: { command: 'lemond --serve' } })).toMatchObject({ command: 'Run: lemond --serve' });
+        expect(down({ start_instruction: 'Start it somehow.', start_hint_key: 'brand_new_key' })).toMatchObject({ command: 'Start it somehow.' });
+        // Not installed by key, with no English "gaia init" to match: setup, and nothing while the server hangs.
+        const keyed = down({ start_instruction: 'Install it.', start_hint_key: 'not_installed' });
+        expect(keyed).toMatchObject({ setup: true, message: t('banner.finishSetup') });
+        const hungKeyed = down({ lemonade_error: 'timed out', start_instruction: 'Install it.', start_hint_key: 'not_installed' });
+        expect(hungKeyed?.command).toBeUndefined();
+        expect(hungKeyed?.setup).toBeUndefined();
+
         // No model server set up yet: setup fixes it, and a hung server is never told to run setup.
         const setup = down({ start_instruction: 'Run gaia init to install the model server.' });
         expect(setup?.message).toBe(t('banner.finishSetup'));

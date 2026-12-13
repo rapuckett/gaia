@@ -73,6 +73,14 @@ describeNative('the Fast and light chip', () => {
         expect(screen.getByText(t('setup.agent.openBusyChat', { title: 'Trip plan' }), opts)).toBeTruthy();
     });
 
+    it('says a terminal window is answering when the switch is refused for it', async () => {
+        const updateSettings = jest.fn().mockRejectedValue(new GaiaApiError(409, 'busy', undefined, undefined, { status: 'agent_switch_terminal_busy' }));
+        await show('gaiacpp', false, { updateSettings });
+        await fireEvent.press(await screen.findByTestId('agent-chip'));
+        await fireEvent.press(await screen.findByTestId('agent-menu-gaiapy', opts));
+        expect(await screen.findByText(t('setup.agent.error.terminalBusy'), opts)).toBeTruthy();
+    });
+
     it('shows nothing for the default agent', async () => {
         await show('gaiapy');
         await screen.findByTestId('agent-chip').then(

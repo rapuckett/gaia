@@ -20,7 +20,7 @@ import { SettingsAnchor } from '../targets';
 import { ActionError, LoadAnywaySheet, RawDetails } from './advanced/errors';
 import { ServerControlsSlot } from './advanced/ServerControls';
 import { SetUpLocalButton } from './advanced/SetUpLocalButton';
-import { capabilitiesText, needsLocalSetup, needText, statusFlags } from './advanced/statusText';
+import { capabilitiesText, needsLocalSetup, needText, startHintText, statusFlags } from './advanced/statusText';
 
 /** Settings > Advanced: the PC's status and model actions, then the Logs card; the server controls go in the slot. */
 export default function Advanced() {
@@ -121,9 +121,7 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
           ? t('settings.advanced.notInstalledHint')
           : status.lemonade_error
             ? t('settings.advanced.queryFailed', { reason: isolate(status.lemonade_error, 'ltr') })
-            : status.start_instruction && !/gaia init/i.test(status.start_instruction)
-              ? status.start_instruction
-              : t('settings.advanced.notRunningHint');
+            : (startHintText(t, status) ?? t('settings.advanced.notRunningHint'));
     const serverValue = status.lemonade_running
         ? status.lemonade_version
             ? t.bare('settings.advanced.runningAt', { version: isolate(status.lemonade_version, 'ltr') })

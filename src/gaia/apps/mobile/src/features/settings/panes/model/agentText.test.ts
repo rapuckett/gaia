@@ -10,6 +10,11 @@ const t = translator('en');
 const refused = (reason: string, body: Record<string, unknown> = {}) => new GaiaApiError(409, 'x', undefined, undefined, { reason, ...body });
 
 describe('agent refusals by code', () => {
+    it('words a busy terminal window in our own words', () => {
+        const line = failureLine('setup.agent.saveFailed', refused('agent_switch_terminal_busy'), t);
+        expect(line.text).toContain('GAIA is answering in a terminal window');
+    });
+
     it('words a busy chat in our own words and names the chats', () => {
         const err = refused('agent_switch_chat_busy', { chats: [{ id: 'c1', title: 'Plan', waiting: false }] });
         expect(failureLine('setup.agent.saveFailed', err, t).text).toContain('switching agents now would cut that answer off');

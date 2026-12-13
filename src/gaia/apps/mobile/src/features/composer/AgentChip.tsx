@@ -47,6 +47,7 @@ function refusal(err: unknown, t: Translate): { text: string; detail?: string } 
         return { text: waiting ? t.plural('setup.agent.error.chatWaiting', chats.length) : t('setup.agent.error.chatBusy') };
     }
     if (status === 'agent_switch_setup_busy') return { text: t('setup.agent.error.setupBusy') };
+    if (status === 'agent_switch_terminal_busy') return { text: t('setup.agent.error.terminalBusy') };
     if (status === 'gaiacpp_not_installed') return { text: t('setup.agent.error.notInstalled', { name: programName('gaiacpp') }) };
     return failureLine('setup.agent.saveFailed', err, t);
 }
