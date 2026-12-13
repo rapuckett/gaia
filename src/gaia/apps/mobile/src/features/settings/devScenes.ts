@@ -260,6 +260,8 @@ const fastModes = (): RunModesView => {
     const base = runModes(false);
     return { ...base, modes: base.modes.map((m) => ({ ...m, capabilities: [{ id: 'documents', place: 'local', model: 'nomic-embed', display_name: 'Nomic Embed', unavailable: null, cloud_note: null, settings: null }, ...m.capabilities] })) };
 };
+// SET-MODE-01: a local chat model on a backend GAIA hasn't tested shows "· Untested backend" in the picker.
+const UNTESTED = model('Llama-3.2-3B-Instruct-GGUF-rocm', { display_name: 'Llama 3.2 3B (ROCm)', downloaded: true, backend_untested: true, size_gb: 2.1 });
 const refused = () => Promise.reject(new GaiaApiError(403, PC_ONLY_REFUSAL));
 const TYPED_KEY = 'fw-demo-key-0000';
 // The PC's error echoes the key, so the scene shows it masked on the detail line.
@@ -990,6 +992,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'mode-local': modeScene({}),
     'mode-fast-agent': modeScene({ runModes: fastModes(), settings: { ...SETTINGS, flagship_agent: 'gaiacpp' } }),
     'mode-cloud-in-use': modeScene({ runModes: runModes(true, CHAT_MODEL, true), activeModel: { provider: 'fireworks', model: 'fireworks.kimi-k2', display_name: 'Kimi K2', label: null, remote: true, is_default: false, downloaded: true } }),
+    'mode-untested': modeScene({ runModes: runModes(false, UNTESTED.id), providerModels: { ...cloud(FIREWORKS_MODELS).providerModels, local: { provider: 'local', models: [...MODE_LOCAL, UNTESTED] } } }),
     'mode-no-key': modeScene({ providers: providers(false) }),
     'mode-local-only': modeScene({ providers: blockedProviders }),
     'mode-not-downloaded': modeScene({ runModes: runModes(false, WANT.id) }),

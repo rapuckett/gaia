@@ -133,6 +133,7 @@ import type {
     DocumentContent,
     DocumentEvent,
     DocumentList,
+    DocumentSaved,
     SavedGrant,
     SessionPermissions,
     SessionSearchResponse,
@@ -164,6 +165,7 @@ import type {
     UploadedFile,
     UserInputResult,
     WhatsNewStatus,
+    SetupReport,
 } from './client.types';
 import {
     agentInstallStatusPath,
@@ -180,6 +182,7 @@ import {
     connectorFlowPath,
     connectorConfigurePath,
     connectorDisablePath,
+    connectorEnablePath,
     connectorGrantPath,
     connectorGrantsPath,
     deviceChangesPath,
@@ -777,6 +780,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             return putJson<SpendingReport>(ENDPOINTS.spendingLimit, { limit_usd: limitUsd }, options?.signal);
         },
 
+        createSetupReport(options) {
+            return postJson<SetupReport>(ENDPOINTS.setupReport, undefined, options?.signal);
+        },
+
         allowSpendingThisMonth(options) {
             return postJson<SpendingReport>(ENDPOINTS.spendingAllowMonth, undefined, options?.signal);
         },
@@ -932,6 +939,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         readArtifact(sessionId, path, options) {
             return getJson<DocumentContent>(sessionArtifactsPath(sessionId, 'content', path), options?.signal);
+        },
+
+        saveArtifact(sessionId, path, content, baseVersion, options) {
+            return putJson<DocumentSaved>(sessionArtifactsPath(sessionId, 'content'), { path, content, base_version: baseVersion }, options?.signal);
         },
 
         async *watchArtifact(sessionId, path, options) {
@@ -1145,6 +1156,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         async disableConnector(connectorId, options) {
             await request('POST', connectorDisablePath(connectorId), {}, options?.signal);
+        },
+
+        async enableConnector(connectorId, options) {
+            await request('POST', connectorEnablePath(connectorId), {}, options?.signal);
         },
 
         async disconnectConnector(connectorId, options) {

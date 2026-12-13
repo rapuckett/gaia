@@ -14,8 +14,8 @@ import { motion } from '../tokens/generated';
 import { segmentsFit } from './segments';
 
 export interface SegmentedControlProps {
-    /** `accessibilityLabel` is the full label a screen reader says when `label` is the bare one. */
-    options: { value: string; label: string; accessibilityLabel?: string }[];
+    /** `accessibilityLabel` is the full label a screen reader says when `label` is the bare one; a `disabled` option shows but can't be picked. */
+    options: { value: string; label: string; accessibilityLabel?: string; disabled?: boolean }[];
     value: string;
     onChange: (value: string) => void;
     accessibilityLabel?: string;
@@ -106,6 +106,7 @@ export function SegmentedControl({ options, value, onChange, accessibilityLabel,
                             <View key={o.value} style={{ flex: 1 }}>
                                 <Pressable
                                     onPress={() => onChange(o.value)}
+                                    disabled={o.disabled}
                                     accessibilityRole="radio"
                                     accessibilityLabel={o.accessibilityLabel ?? o.label}
                                     aria-checked={on}
@@ -113,7 +114,7 @@ export function SegmentedControl({ options, value, onChange, accessibilityLabel,
                                     testID={testID ? `${testID}-${o.value}` : undefined}
                                 >
                                     <View style={{ alignItems: 'center', justifyContent: 'center', height: HEIGHT - PAD * 2 }}>
-                                        <Text role="ui" weight={on ? 'semibold' : 'medium'} tone={on ? 'primary' : 'secondary'} numberOfLines={1} compact>
+                                        <Text role="ui" weight={on ? 'semibold' : 'medium'} tone={on ? 'primary' : o.disabled ? 'muted' : 'secondary'} numberOfLines={1} compact>
                                             {o.label}
                                         </Text>
                                     </View>

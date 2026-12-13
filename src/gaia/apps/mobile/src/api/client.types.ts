@@ -74,7 +74,7 @@ import type { FileDiff, TurnChanges, UndoResult, UndoSettings } from '@webui/typ
 import type { ChatRetention, ChatRetentionSaved } from '@webui/types/privacy';
 import type { Automation, AutomationList } from '@webui/services/automationsApi';
 import type { DiscordConnectResult, DiscordStatus } from '@webui/services/messagingApi';
-import type { DocumentContent, DocumentEvent, DocumentList } from '@webui/types/artifact';
+import type { DocumentContent, DocumentEvent, DocumentList, DocumentSaved } from '@webui/types/artifact';
 import type { AgentCapabilities, SessionChanges, SessionEnvironment, SessionGit, SessionOutputs, UndoAllResult } from '@webui/types/sessionPanel';
 import type { DiscoveryFinding, Goal, GoalStats, InferenceInsight, KnowledgeCreateBody, KnowledgeListParams, KnowledgeSaveResult, KnowledgeUpdateBody, MemoryCleared, EmbedderDevice, EmbedderView, MemoryReinitializeResult, MemorySettings, MemorySettingsUpdateResponse, MemoryStore, Priority as GoalPriority } from '@webui/services/memoryApi';
 import type { ImageSettings } from '@webui/services/imageApi';
@@ -194,7 +194,7 @@ export type {
 export type { WhatsNewHighlights, WhatsNewStatus } from '@webui/services/whatsNewApi';
 export type { FileDiff, TurnChanges, UndoResult, UndoSettings } from '@webui/types/changes';
 export type { ChatRetention, ChatRetentionSaved } from '@webui/types/privacy';
-export type { DocumentContent, DocumentEvent, DocumentItem, DocumentList } from '@webui/types/artifact';
+export type { DocumentContent, DocumentEvent, DocumentItem, DocumentList, DocumentSaved } from '@webui/types/artifact';
 export type { ActiveSkill, AgentCapabilities, AgentTool, ChatFileChange, GitRepo, OutputItem, OutputKind, ScopeEntry, SessionChanges, SessionEnvironment, SessionGit, SessionOutputs, SkillOrigin, UndoAllResult } from '@webui/types/sessionPanel';
 export type { BrowseResponse, ConnectorAuthorizeResponse, ConnectorConfigureResponse, ConnectorDeviceAuthResponse, ConnectorTestResponse, CreateSessionRequest, DocumentListResponse, DocumentResponse, FileEntry, FileSearchResponse, FileSearchResult, ModelServerInfo, QuickLink, ProviderSummary, ProviderSummaryList, SessionSearchResponse, SessionSearchResult, ToolConfirmRequest, FilePreviewResponse } from '@webui/types/api.gen';
 
@@ -488,6 +488,13 @@ export interface DocumentStatus {
 
 export type { IndexProgress };
 
+/** A troubleshooting report written on the PC; `path` is left out for a paired phone. */
+export interface SetupReport {
+    name: string;
+    path?: string;
+    size_bytes: number;
+}
+
 /** What `POST /api/setup/run` takes; the web UI's `SetupRunOptions` (services/setupApi.ts). */
 export interface SetupRunOptions {
     acknowledgeLowDisk?: boolean;
@@ -724,6 +731,8 @@ export interface GaiaClient {
     readArtifact(sessionId: string, path: string, options?: RequestOptions): Promise<DocumentContent>;
     /** The document's version now, then again each time it changes on the PC; ends with an `error` event, or throws when the stream drops. */
     watchArtifact(sessionId: string, path: string, options?: RequestOptions): AsyncIterable<DocumentEvent>;
+    /** Saves the user's edit over `baseVersion`; a 409 whose `body.version` is the file's now means it moved on since. */
+    saveArtifact(sessionId: string, path: string, content: string, baseVersion: string, options?: RequestOptions): Promise<DocumentSaved>;
     /** Gives the chat a folder on the PC; rejects with 400 when the PC refuses it (too broad, missing). */
     addEnvironmentFolder(sessionId: string, path: string, options?: RequestOptions): Promise<SessionEnvironment>;
     /** Takes a folder or file away from the chat; rejects with 409 when the PC refuses. */
@@ -795,8 +804,10 @@ export interface GaiaClient {
     configureConnector(connectorId: string, config: Record<string, string | boolean>, options?: RequestOptions): Promise<ConnectorConfigureResponse>;
     /** Starts an MCP server once on the PC and reports whether it started. */
     testConnector(connectorId: string, options?: RequestOptions): Promise<ConnectorTestResponse>;
-    /** Pauses an MCP server; its credentials and grants stay. Turning it back on is PC-only. */
+    /** Pauses an MCP server; its credentials and grants stay. */
     disableConnector(connectorId: string, options?: RequestOptions): Promise<void>;
+    /** Turns a paused MCP server back on. */
+    enableConnector(connectorId: string, options?: RequestOptions): Promise<void>;
     /**
      * Removes a connector's credentials from the PC. Resolves with what the PC reported about the
      * provider-side revoke, `{}` for a connector with no revoke concept, or null when the PC's
@@ -1071,6 +1082,8 @@ export interface GaiaClient {
     getChatSpending(sessionId: string, since: string, model: string | null, options?: RequestOptions): Promise<ChatSpending>;
     /** Sets the monthly limit in dollars; null removes it. Answers with the new report. */
     setSpendingLimit(limitUsd: number | null, options?: RequestOptions): Promise<SpendingReport>;
+    /** Writes the troubleshooting report on the PC; a paired phone gets its file name and size only. */
+    createSetupReport(options?: RequestOptions): Promise<SetupReport>;
     /** Lets cloud chats go on past the limit until the month ends. */
     allowSpendingThisMonth(options?: RequestOptions): Promise<SpendingReport>;
     /** Reads the NPU's setup afresh after a fix on the PC; answers the plan. */

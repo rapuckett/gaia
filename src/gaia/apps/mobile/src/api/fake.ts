@@ -101,6 +101,7 @@ import type {
     SessionGit,
     SessionOutputs,
     DocumentContent,
+    DocumentSaved,
     DocumentEvent,
     DocumentList,
     SessionList,
@@ -140,6 +141,7 @@ import type {
     HarnessView,
     RunModesView,
     WhatsNewStatus,
+    SetupReport,
 } from './client.types';
 import { foldText, splitMatch } from '@webui/utils/chatSearch';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
@@ -330,6 +332,8 @@ export interface FakeClientData {
     /** Each status read answers the next entry (the last one repeats); defaults to idle. */
     setupStatuses?: (SetupRunStatus | Error)[];
     setupPlan?: SetupPlan;
+    /** What createSetupReport answers; an Error is thrown. */
+    setupReport?: SetupReport | Error;
     modelServer?: ModelServerInfo;
     providers?: ProviderSummaryList;
     /** What getSpending answers; setting the limit or allowing the month changes it. */
@@ -389,6 +393,8 @@ export interface FakeClientData {
     artifactContent?: Record<string, DocumentContent | GaiaApiError>;
     /** What watchArtifact sends before it waits, by `chat\npath`; `hang` leaves the stream open after them. */
     artifactEvents?: Record<string, { events: DocumentEvent[]; hang?: boolean }>;
+    /** What each saveArtifact answers, in turn: a `GaiaApiError` is thrown, `hang` never answers. Once used up, a save succeeds with version `saved-<n>` and later reads return the saved text. */
+    artifactSaveAnswers?: (DocumentSaved | GaiaApiError | 'hang')[];
     /** What getOutputs answers, by chat; a chat not listed has produced nothing. */
     outputs?: Record<string, SessionOutputs>;
     /** What getFileStatus answers, by path; a path not listed is reported as unchecked. */
@@ -626,6 +632,8 @@ export interface FakeGaiaClient extends GaiaClient {
     readonly indexedFolders: { folderPath: string; recursive: boolean; sessionId: string }[];
     readonly attached: { sessionId: string; docId: string }[];
     readonly capabilityReads: string[];
+    /** Each saveArtifact call, in order. */
+    readonly artifactSaves: { sessionId: string; path: string; content: string; baseVersion: string }[];
     /** Each folder removal and internet switch, in order. */
     /** Each commit and pull request the phone confirmed, in order. */
     readonly gitActions: { sessionId: string; kind: 'commit' | 'pr'; root: string; text: string }[];
@@ -831,6 +839,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const indexedFolders: FakeGaiaClient['indexedFolders'] = [];
     const attached: FakeGaiaClient['attached'] = [];
     const capabilityReads: string[] = [];
+    const artifactSaves: FakeGaiaClient['artifactSaves'] = [];
     const environmentChanges: FakeGaiaClient['environmentChanges'] = [];
     const gitActions: FakeGaiaClient['gitActions'] = [];
     const memoryActions: string[] = [];
@@ -970,6 +979,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         indexedFolders,
         attached,
         capabilityReads,
+        artifactSaves,
         environmentChanges,
         gitActions,
         memoryActions,
@@ -1153,6 +1163,11 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             spendingLimitSets.push(limitUsd);
             data.spending = { ...data.spending, limit_usd: limitUsd, state: limitUsd === null ? 'no_limit' : 'ok' };
             return data.spending;
+        },
+        async createSetupReport() {
+            if (!data.setupReport) throw new GaiaApiError(503, 'This fake client was given no setup report.');
+            if (data.setupReport instanceof Error) throw data.setupReport;
+            return data.setupReport;
         },
         async allowSpendingThisMonth() {
             if (!data.spending) throw new GaiaApiError(503, 'This fake client was given no spending report.');
@@ -1548,6 +1563,9 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         },
         async disableConnector(connectorId) {
             data.connectors = (data.connectors ?? []).map((c) => (c.id === connectorId && !('error' in c) ? { ...c, enabled: false } : c));
+        },
+        async enableConnector(connectorId) {
+            data.connectors = (data.connectors ?? []).map((c) => (c.id === connectorId && !('error' in c) ? { ...c, enabled: true } : c));
         },
         async disconnectConnector(connectorId, options) {
             const row = (data.connectors ?? []).find((c) => c.id === connectorId);
@@ -2197,6 +2215,19 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             yield* script.events;
             if (!script.hang) return;
             await new Promise<void>((resolve) => options?.signal?.addEventListener('abort', () => resolve(), { once: true }));
+        },
+        async saveArtifact(sessionId, path, content, baseVersion, options) {
+            artifactSaves.push({ sessionId, path, content, baseVersion });
+            const answer = data.artifactSaveAnswers?.shift();
+            if (answer instanceof GaiaApiError) throw answer;
+            if (answer === 'hang') {
+                return new Promise<never>((_, reject) => options?.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true }));
+            }
+            const key = `${sessionId}\n${path}`;
+            const saved = answer ?? { path, version: `saved-${artifactSaves.length}`, size: content.length, modified: 1_764_000_000 + artifactSaves.length };
+            const before = data.artifactContent?.[key];
+            if (before && !(before instanceof GaiaApiError)) data.artifactContent = { ...data.artifactContent, [key]: { ...before, content, version: saved.version, size: saved.size, modified: saved.modified } };
+            return saved;
         },
         async getOutputs(sessionId) {
             return data.outputs?.[sessionId] ?? { session_id: sessionId, items: [] };

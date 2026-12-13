@@ -118,6 +118,13 @@ describeNative('Google in the chat on a paired phone', () => {
         expect(screen.queryByText(/Connect your account on your PC/)).toBeNull();
     });
 
+    it('switches the prompt to the opened line once sign-in starts', async () => {
+        const { wrapper } = setup({ connectors: [google], browserSignInState: state }, loopbackDeps(listener));
+        await render(<ConnectAccountCard data={{ kind: 'connect_account', providers: ['google'] }} />, { wrapper });
+        await fireEvent.press(await screen.findByText('Connect Google'));
+        expect(await screen.findByText(/A browser tab opened for sign-in/)).toBeTruthy();
+    });
+
     it('offers to reconnect the account that failed, and another account beside it, each with its own target', async () => {
         const accounts = [
             { account_id: 'id-a', email: 'avery@example.com', status: 'ok' as const, is_default: true },
@@ -275,7 +282,7 @@ describeNative('Google sign-in from a chat card that remounts', () => {
 
         await fireEvent.press(screen.getByText('Connect Google'));
         expect(await screen.findByTestId('browser-sign-in-block')).toBeTruthy();
-        expect(screen.getByText(PROMPT)).toBeTruthy();
+        expect(screen.getByText(/A browser tab opened for sign-in/)).toBeTruthy();
         expect(client.browserSignIns).toHaveLength(2);
         await fireEvent.press(screen.getByTestId('browser-sign-in-cancel'));
         expect(await screen.findByText('Connect Google')).toBeTruthy();
