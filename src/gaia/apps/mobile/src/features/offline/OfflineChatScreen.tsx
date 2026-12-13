@@ -53,7 +53,7 @@ function MessageRow({ message, streaming }: { message: OfflineMessage; streaming
 }
 
 /** Chat on this phone with no PC: plain text in, the engine's streamed reply out. No GAIA tools and no PC calls. */
-export function OfflineChatScreen({ onBack }: { onBack: () => void }) {
+export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; /** Gallery scenes only. */ initialAsk?: 'cancel' }) {
     const t = useT();
     const phase = useOfflineStore((s) => s.phase);
     const error = useOfflineStore((s) => s.error);
@@ -122,7 +122,7 @@ export function OfflineChatScreen({ onBack }: { onBack: () => void }) {
                     </Stack>
                 ) : null}
                 {phase === 'closed' || phase === 'loading' ? (
-                    <OfflineModelCard />
+                    <OfflineModelCard initialAsk={initialAsk} />
                 ) : (
                     <Row gap="sm" wrap>
                         <Button label={t('mobileApp.offline.unload')} variant="secondary" onPress={() => void store().close()} busy={phase === 'closing'} disabled={replying} testID="offline-unload" />

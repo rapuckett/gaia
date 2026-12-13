@@ -1,0 +1,70 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { render, screen, waitFor } from '@testing-library/react-native';
+import { Platform } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import OfflineGalleryRoute from '@/app/dev/offline';
+import { sheetStore } from '@/ui/overlays/sheetStore';
+
+import { OFFLINE_SCENES } from './devScenes';
+import { offlineEngineAvailable } from './offlineStore';
+
+jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => null }));
+let mockState: string | undefined;
+jest.mock('expo-router', () => ({
+    Redirect: () => null,
+    useLocalSearchParams: () => ({ state: mockState }),
+    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => false }),
+}));
+
+const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+const ISOLATES = /[\u2066-\u2069]/g;
+
+type Node = typeof screen.root | string;
+const strings = (node: Node): string[] => (typeof node === 'string' ? [node] : (node?.children.flatMap(strings) ?? []));
+
+/** Every string on screen, one per line, with direction isolates taken out. */
+const shown = () => strings(screen.root).join('\n').replace(ISOLATES, '');
+
+const mount = () =>
+    render(
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+            <OfflineGalleryRoute />
+        </SafeAreaProvider>,
+    );
+
+/** The words a scene is for, as a screen shows them once the fake engine has answered. */
+const SAYS: Record<string, RegExp> = {
+    'empty-no-model': /^This phone has 87\.3 GB free\.$/,
+    downloading: /^12\.4 GB of 46\.9 GB · about 3 hours left$/,
+    'waiting-wifi': /^Paused until this phone is on Wi\u2011Fi\.$/,
+    paused: /^Paused\. 12\.4 GB of 46\.9 GB downloaded\.$/,
+    checking: /^Checking the downloaded files \(12 of 37\)\.$/,
+    'not-enough-space': /^This phone needs 48\.9 GB free and has 40\.0 GB\.$/,
+    ready: /^Ready: 37 files, 46\.9 GB\.$/,
+    chatting: /^A few names for a dog who loves the trail/,
+    'stopped-error': /^The download stopped: The network connection was lost\. Resume picks up where it left off\.$/,
+    redownloading: /^Downloading model-00006-of-00011\.safetensors again: it didn't match\.$/,
+    'cancel-confirm': /^Delete the download\?$/,
+    'unreachable-no-model': /^Set up offline chat$/,
+    'unreachable-ready': /^Chat on this phone$/,
+};
+
+describeNative('/dev/offline', () => {
+    beforeEach(() => sheetStore.reset());
+
+    it('has a check for every scene', () => {
+        expect(Object.keys(SAYS).sort()).toEqual(Object.keys(OFFLINE_SCENES).sort());
+    });
+
+    it.each(Object.keys(OFFLINE_SCENES))('renders the %s scene on the fake engine', async (name) => {
+        mockState = name;
+        const { unmount } = await mount();
+        await waitFor(() => expect(shown()).toMatch(new RegExp(SAYS[name]!.source, 'm')), { timeout: 8000 });
+        await unmount();
+        // The real module comes back once the scene closes.
+        expect(offlineEngineAvailable()).toBe(false);
+    }, 15000);
+});

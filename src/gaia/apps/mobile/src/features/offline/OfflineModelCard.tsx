@@ -37,7 +37,7 @@ function folderProblem(t: Translate): string | null {
  * The offline model: its size and the phone's free space, then a Wi-Fi-only download with progress, Pause or Resume and
  * Cancel, then Load and Delete. A download never starts, or resumes, unless the phone keeps 2 GB free after it.
  */
-export function OfflineModelCard() {
+export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: opens the Cancel confirmation on mount. */ initialAsk?: 'cancel' } = {}) {
     const t = useT();
     const download = useOfflineStore((s) => s.download);
     const free = useOfflineStore((s) => s.free);
@@ -59,7 +59,7 @@ export function OfflineModelCard() {
     const confirmCancel = async () => {
         const ok = await ask({
             title: t('mobileApp.offline.download.cancelTitle'),
-            body: [t('mobileApp.offline.download.cancelBody', { done: size(download?.receivedBytes ?? 0) })],
+            body: [t('mobileApp.offline.download.cancelBody', { done: size(store().download?.receivedBytes ?? 0) })],
             confirmLabel: t('mobileApp.offline.download.delete'),
             cancelLabel: t('mobileApp.offline.download.keep'),
             danger: true,
@@ -69,13 +69,17 @@ export function OfflineModelCard() {
     const confirmDelete = async () => {
         const ok = await ask({
             title: t('mobileApp.offline.model.deleteTitle'),
-            body: [t('mobileApp.offline.model.deleteBody', { size: size(download?.totalBytes || OFFLINE_MODEL.bytes) })],
+            body: [t('mobileApp.offline.model.deleteBody', { size: size(store().download?.totalBytes || OFFLINE_MODEL.bytes) })],
             confirmLabel: t('mobileApp.offline.download.delete'),
             cancelLabel: t('mobileApp.offline.download.keep'),
             danger: true,
         });
         if (ok) await store().deleteDownload();
     };
+    useEffect(() => {
+        if (initialAsk === 'cancel') void confirmCancel();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const spaceText = spaceLine ? (
         <Text role="caption" tone={tooFull ? 'warning' : 'muted'} testID="offline-space">
