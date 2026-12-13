@@ -42,11 +42,13 @@ export const SPEECH_SCENES = {
     'dictation-old-os': { kind: 'dictation', reason: 'old-os', os: 'android' },
     'dictation-permission': { kind: 'dictation', reason: 'permission', os: 'ios' },
     'dictation-restricted': { kind: 'dictation', reason: 'restricted', os: 'ios' },
+    'dictation-restricted-android': { kind: 'dictation', reason: 'restricted', os: 'android' },
     'mode-language-ios': { kind: 'mode', reason: 'language', os: 'ios' },
     'mode-language-android': { kind: 'mode', reason: 'language', os: 'android' },
     'mode-old-os': { kind: 'mode', reason: 'old-os', os: 'android' },
     'mode-permission': { kind: 'mode', reason: 'permission', os: 'ios' },
     'mode-restricted': { kind: 'mode', reason: 'restricted', os: 'ios' },
+    'mode-restricted-android': { kind: 'mode', reason: 'restricted', os: 'android' },
     'no-target-off': { kind: 'no-target', offline: 'off' },
     'no-target-not-ready': { kind: 'no-target', offline: 'notReady' },
     'no-target-ready': { kind: 'no-target', offline: 'ready' },
@@ -62,7 +64,7 @@ const none = () => undefined;
 /** The composer with the mic pressed once, as a tap would, on a phone that can't recognize speech. */
 function DictationUnavailable({ reason, os }: { reason: Reason; os: SpeechOs }) {
     const [fake] = useState(() => {
-        const f = galleryFake();
+        const f = galleryFake(os);
         UNAVAILABLE[reason](f);
         return f;
     });
@@ -96,10 +98,10 @@ function PressedComposer() {
 function ModeUnavailable({ reason, os }: { reason: Reason; os: SpeechOs }) {
     const [state, setState] = useState<{ availability: Availability } | null>(null);
     useEffect(() => {
-        const fake = galleryFake();
+        const fake = galleryFake(os);
         UNAVAILABLE[reason](fake);
         void fake.recognitionAvailability('en-US').then((availability) => setState({ availability }));
-    }, [reason]);
+    }, [reason, os]);
     const message = state ? speechMessage(state.availability, 'voiceMode', os) : null;
     if (!message) return null;
     return <VoiceUnavailable message={message} language={message.language ? languageName(message.language, LANGUAGES) : undefined} onVoiceSettings={none} onClose={none} />;

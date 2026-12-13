@@ -20,6 +20,7 @@ import { Screen, SheetScope, UIProvider } from '@/ui';
 import { AssistantBubble } from '../chat/messages/AssistantBubble';
 import { PermissionPrompt } from '../chat/permission/PermissionPrompt';
 import { FakeSpeech } from './fakeSpeech';
+import { recognizerStopped, sceneOs } from './sceneText';
 import { SpeechOverride } from './speech';
 import { createVoiceLoop, feedTap } from './voiceLoop';
 import { VoiceScreen } from './VoiceScreen';
@@ -93,7 +94,8 @@ const quietly = (stage: Stage) => {
 
 export const VOICE_SCENES: Record<string, VoiceScene> = {
     warming: { noReady: true },
-    listening: { play: ({ speech }) => speech.emitPartial("Find last week's invoices in my") },
+    // A long pause, so the one partial isn't taken for a finished request.
+    listening: { settings: { silence_ms: 60000 }, play: ({ speech }) => speech.emitPartial("Find last week's invoices in my") },
     thinking: { play: ({ speech }) => (speech.emitPartial(ASK), speech.emitFinal(ASK)) },
     speaking: { play: speaking },
     paused: { play: (stage, c) => (quietly(stage), aTurn(stage), stage.feed(event({ type: 'done' })), setTimeout(c.primaryAction, 30)) },
@@ -103,7 +105,7 @@ export const VOICE_SCENES: Record<string, VoiceScene> = {
     'ptt-held': { settings: { turn_taking: 'push_to_talk' }, play: (_stage, c) => c.holdStart() },
     'captions-off': { play: (stage, c) => (speaking(stage), c.setCaptions(false)) },
     muted: { play: (_stage, c) => c.toggleMute() },
-    'work-sheet': { play: (stage) => (quietly(stage), aTurn(stage), stage.feed(event({ type: 'done' }))) },
+    'work-sheet': { sheet: 'work', play: (stage) => (quietly(stage), aTurn(stage), stage.feed(event({ type: 'done' }))) },
     'quick-settings': { sheet: 'settings' },
     approval: {
         prompt: true,
@@ -115,7 +117,7 @@ export const VOICE_SCENES: Record<string, VoiceScene> = {
     // VOX-17: the phone has no offline voice for the language, so answers are captioned.
     'no-voice': { tag: 'es-MX', play: (stage) => (aTurn(stage), stage.feed(event({ type: 'done' }))) },
     offline: { offline: true, play: (stage) => (stage.speech.emitFinal('Tell me a joke.'), stage.feed(event({ type: 'chunk', content: '<spoken>Why did the phone nap? It was low on battery.</spoken>' }))) },
-    'error-asr_failed': { play: ({ speech }) => speech.emitListenError({ reason: 'failed', detail: 'The audio engine stopped (-10868).' }) },
+    'error-asr_failed': { play: ({ speech }) => speech.emitListenError({ reason: 'failed', detail: recognizerStopped(sceneOs()) }) },
     'error-tts_failed': { play: (stage) => (aTurn(stage), stage.feed(event({ type: 'done' }))) },
     'error-session_lost': { readSettingsFails: new GaiaNetworkError('https://192.168.1.20:4443/api/voice/settings', new Error('The network connection was lost.')) },
     'error-settings_invalid': { readSettingsFails: new VoiceReplyInvalidError('settings', ['chime', 'wake_word']) },
@@ -204,7 +206,7 @@ function VoiceSceneView({ name, scene }: { name: string; scene: VoiceScene }) {
     return (
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>
-                <SpeechOverride.Provider value={{ speech, os: 'ios' }}>
+                <SpeechOverride.Provider value={{ speech, os: sceneOs() }}>
                     <UIProvider>
                         {/* The sheets render under this scene's fake PC, not the app's. */}
                         <SheetScope>

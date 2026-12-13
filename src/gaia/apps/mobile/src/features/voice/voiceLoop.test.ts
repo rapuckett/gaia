@@ -550,6 +550,7 @@ describe('the voice loop on the phone', () => {
         r.feed(chunk('<spoken>Hi there.</spoken>'), done());
         await settle();
         expect(state().error).toBeNull();
+        expect(state().phase).toBe('listening');
         expect(state().log.some((row) => row.kind === 'note' && row.text === en('voice.error.tts_failed'))).toBe(true);
     });
 

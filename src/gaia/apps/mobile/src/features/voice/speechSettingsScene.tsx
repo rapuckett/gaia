@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { FakeSpeech } from './fakeSpeech';
 import { SpeechOverride, type SpeechOs } from './speech';
-import type { Availability, SpeechLanguage, SpeechVoice } from './speechTypes';
+import { sceneOs, sceneVoices } from './sceneText';
+import type { Availability, SpeechLanguage } from './speechTypes';
 import { hydrateVoicePrefs, useVoicePrefs } from './voicePrefs';
 
 const OK: Availability = { ok: true };
@@ -18,28 +19,21 @@ export const LANGUAGES: SpeechLanguage[] = [
     { tag: 'de-DE', name: 'German (Germany)', recognition: missing('de-DE'), speech: OK },
 ];
 
-const VOICES: SpeechVoice[] = [
-    { id: 'gallery.en-US.ava', name: 'Ava', language: 'en-US', quality: 'premium' },
-    { id: 'gallery.en-US.evan', name: 'Evan', language: 'en-US', quality: 'enhanced' },
-    { id: 'gallery.en-US.samantha', name: 'Samantha', language: 'en-US', quality: 'default' },
-    { id: 'gallery.ar-SA.maged', name: 'Maged', language: 'ar-SA', quality: 'enhanced' },
-];
-
 /** The phone's speech in Settings › Voice: `ready` (English chosen), `not-downloaded` (Arabic chosen, not on the phone), `no-voice` (Spanish chosen, no voice). */
 export type SpeechSettingsSeed = 'ready' | 'not-downloaded' | 'no-voice';
 
 const CHOSEN: Record<SpeechSettingsSeed, string | null> = { ready: null, 'not-downloaded': 'ar-SA', 'no-voice': 'es-MX' };
 
-export function galleryFake(): FakeSpeech {
+export function galleryFake(os: SpeechOs = sceneOs()): FakeSpeech {
     const fake = new FakeSpeech();
     fake.languageList = LANGUAGES.map((l) => ({ ...l }));
-    fake.voiceList = VOICES.map((v) => ({ ...v }));
+    fake.voiceList = sceneVoices(os);
     return fake;
 }
 
 /** Puts a fake phone speech under its children, with the scene's language chosen; the saved choice comes back on unmount. */
-export function SpeechScene({ seed, os = 'ios', fake, children }: { seed: SpeechSettingsSeed; os?: SpeechOs; fake?: FakeSpeech; children: ReactNode }) {
-    const speech = useMemo(() => fake ?? galleryFake(), [fake]);
+export function SpeechScene({ seed, os = sceneOs(), fake, children }: { seed: SpeechSettingsSeed; os?: SpeechOs; fake?: FakeSpeech; children: ReactNode }) {
+    const speech = useMemo(() => fake ?? galleryFake(os), [fake, os]);
     const [seeded, setSeeded] = useState(false);
     useEffect(() => {
         let saved: ReturnType<typeof useVoicePrefs.getState> | null = null;

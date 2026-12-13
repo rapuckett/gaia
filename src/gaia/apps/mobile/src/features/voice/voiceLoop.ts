@@ -327,7 +327,9 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
             console.warn('[voice] the phone could not speak a reply', err);
             note('voice.error.tts_failed');
             bargeIn();
-            if (get().phase === 'speaking') set({ phase: get().turnRunning ? 'thinking' : resting() });
+            const { phase, turnRunning } = get();
+            // A reply that finished before the failure has nothing left to wait for.
+            if (phase === 'speaking' || (phase === 'thinking' && !turnRunning)) set({ phase: turnRunning ? 'thinking' : resting() });
         });
     }
 

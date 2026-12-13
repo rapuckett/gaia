@@ -28,6 +28,7 @@ describe('speechMessage', () => {
             expect(message.title).toBe(title);
             expect(message.body.startsWith(body)).toBe(true);
             if (body === 'mobileApp.voice.missing' || body === 'mobileApp.voice.noVoice') expect(message.body).toBe(`${body}.${os}`);
+            if (body === 'mobileApp.voice.restricted.body') expect(message.body).toBe(os === 'android' ? `${body}.android` : body);
         }
     });
 
@@ -40,6 +41,13 @@ describe('speechMessage', () => {
     it('carries the language to name in the text', () => {
         expect(speechMessage({ ok: false, reason: 'language_not_on_device', language: 'ar-SA' }, 'voiceMode', 'ios')!.language).toBe('ar-SA');
         expect(speechMessage({ ok: false, reason: 'no_permission', which: 'microphone' }, 'voiceMode', 'ios')!.language).toBeUndefined();
+    });
+
+    it('names no iOS-only place in the Android words', () => {
+        for (const [, availability] of CASES) {
+            const message = speechMessage(availability, 'voiceMode', 'android')!;
+            expect(t(message.body, { language: 'Arabic' })).not.toMatch(/Screen Time|Dictation Languages|Spoken Content/);
+        }
     });
 
     it('never mentions the PC or a server', () => {
