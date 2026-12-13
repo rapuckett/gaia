@@ -1,8 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { act } from 'react';
-import { createRoot } from 'react-dom/client';
+import { act, type ReactNode } from 'react';
 import { Platform, Text as RNText } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -14,6 +13,7 @@ import { sheetStore } from './sheetStore';
 // The open animation's end, called by the test.
 const mockAnimationEnds: ((finished: boolean) => void)[] = [];
 jest.mock('react-native-reanimated', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { View } = require('react-native');
     return {
         __esModule: true,
@@ -56,6 +56,9 @@ describeWeb('a sheet on the web', () => {
         sheetStore.reset();
         const container = document.createElement('div');
         document.body.appendChild(container);
+        // The app has no react-dom types, and only the web project may load it.
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { createRoot } = require('react-dom/client') as { createRoot(node: Element): { render(tree: ReactNode): void; unmount(): void } };
         const root = createRoot(container);
         await act(async () => {
             root.render(
