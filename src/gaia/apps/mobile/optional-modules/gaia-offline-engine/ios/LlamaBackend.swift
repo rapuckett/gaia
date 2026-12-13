@@ -42,6 +42,8 @@ final class LlamaBackend: OfflineBackend {
   private var gpuLayers: Int32 = -1
   private var threads: Int32?
   private var seed = UInt32(LLAMA_DEFAULT_SEED)
+  /// Heads every conversation: the first turn after a load, a reset or a forgotten conversation opens with it.
+  private var system = ""
 
   private var llamaModel: OpaquePointer?
   private var context: OpaquePointer?
@@ -62,7 +64,7 @@ final class LlamaBackend: OfflineBackend {
     close()
   }
 
-  func prepare(modelDir: String, context: Int, settings: [String: String]) throws {
+  func prepare(modelDir: String, context: Int, settings: [String: String], system: String) throws {
     guard !modelDir.isEmpty else { throw engineError("InvalidOptions", "modelDir is empty.") }
     var isDir: ObjCBool = false
     guard FileManager.default.fileExists(atPath: modelDir, isDirectory: &isDir), isDir.boolValue else {
@@ -97,6 +99,7 @@ final class LlamaBackend: OfflineBackend {
     gpuLayers = layers
     self.threads = threads
     self.seed = seed
+    self.system = system
     appliedSettings = settings
   }
 
@@ -168,9 +171,11 @@ final class LlamaBackend: OfflineBackend {
 
     // The GGUF's template trims what the user wrote; llama's formatter doesn't.
     let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let newConversation = position == 0 && pending.isEmpty
+    let messages: [(role: String, content: String)] = newConversation && !system.isEmpty ? [("system", system), ("user", said)] : [("user", said)]
     let opening: [UInt8]
     do {
-      opening = try Self.render(template, [("user", said)], addAssistant: true)
+      opening = try Self.render(template, messages, addAssistant: true)
     } catch {
       stats.failure = error as? OfflineBackendFailure ?? OfflineBackendFailure(name: "TemplateFailed", code: -1, message: "\(error)")
       return stats
@@ -178,7 +183,7 @@ final class LlamaBackend: OfflineBackend {
     let promptBytes = (replyOpen ? replyClose : []) + opening + (addThinkingOff ? Self.thinkingOff : [])
     let tokens: [llama_token]
     do {
-      tokens = try pending + tokenize(vocab, promptBytes, addSpecial: position == 0 && pending.isEmpty)
+      tokens = try pending + tokenize(vocab, promptBytes, addSpecial: newConversation)
     } catch {
       stats.failure = error as? OfflineBackendFailure ?? OfflineBackendFailure(name: "TokenizeFailed", code: -1, message: "\(error)")
       return stats

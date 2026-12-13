@@ -32,6 +32,7 @@ describeNative('dictation on a phone that cannot recognize speech', () => {
         ['dictation-old-os', t('mobileApp.voice.oldOs.title'), t('mobileApp.voice.oldOs.body')],
         ['dictation-permission', t('mobileApp.voice.noPermission.title'), t('mobileApp.voice.noPermission.body')],
         ['dictation-restricted', t('mobileApp.voice.restricted.title'), t('mobileApp.voice.restricted.body')],
+        ['dictation-restricted-android', t('mobileApp.voice.restricted.title'), t('mobileApp.voice.restricted.body.android')],
     ] as const)('%s: a tap on the mic shows the reason above the box, which keeps its text', async (name, title, body) => {
         await mount(name);
         expect(await screen.findByTestId('dictation-unavailable', {}, { timeout: 3000 })).toBeTruthy();
@@ -50,6 +51,7 @@ describeNative('voice mode on a phone that cannot recognize speech', () => {
         ['mode-old-os', t('mobileApp.voice.oldOs.title')],
         ['mode-permission', t('mobileApp.voice.noPermission.title')],
         ['mode-restricted', t('mobileApp.voice.restricted.title')],
+        ['mode-restricted-android', t('mobileApp.voice.restricted.title')],
     ] as const)('%s replaces the orb with the reason, Voice settings and Close', async (name, title) => {
         await mount(name);
         expect(await screen.findByTestId('voice-unavailable')).toBeTruthy();

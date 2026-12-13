@@ -1,8 +1,11 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { CHAT_CONTEXT, loadOptions, MEASURED_SETTINGS, smallModelLoadOptions } from './engineConfig';
+import { createHash } from 'node:crypto';
+
+import { CHAT_CONTEXT, loadOptions, MEASURED_SETTINGS, smallModelLoadOptions, systemPrompt } from './engineConfig';
 import { OFFLINE_MODELS } from './modelFiles';
+import { OFFLINE_SYSTEM_PROMPT } from './offlineSystemPrompt.gen';
 
 const LARGE = OFFLINE_MODELS.large;
 const SMALL = OFFLINE_MODELS.small;
@@ -21,7 +24,7 @@ describe('offline engine config', () => {
     });
 
     it('loads the small model on llama.cpp with its own switches only', () => {
-        expect(smallModelLoadOptions('/s')).toEqual({ model: 'qwen3.5-2b-q4', modelDir: '/s', context: CHAT_CONTEXT, settings: {} });
+        expect(smallModelLoadOptions('/s')).toEqual({ model: 'qwen3.5-2b-q4', modelDir: '/s', context: CHAT_CONTEXT, settings: {}, system: systemPrompt('qwen3.5-2b-q4') });
         expect(smallModelLoadOptions('/s', { LLAMA_SEED: '7' }).settings).toEqual({ LLAMA_SEED: '7' });
         expect(() => smallModelLoadOptions('/s', { TF_QWEN4_ROUTED: '1' })).toThrow(/TF_QWEN4_ROUTED is not a llama.cpp setting/);
     });
@@ -59,6 +62,20 @@ describe('offline engine config', () => {
     it('sends the Small model through its own load, with llama.cpp switches only', () => {
         expect(loadOptions(SMALL, '/m')).toEqual(smallModelLoadOptions('/m'));
         expect(() => loadOptions(SMALL, '/m', { TF_QWEN4_ROUTED: '1' })).toThrow(/not a llama\.cpp setting/);
+    });
+
+    it('loads both models with the offline system prompt, named by its sha256 and its cost on that model', () => {
+        for (const model of [LARGE, SMALL]) {
+            const { system } = loadOptions(model, '/m');
+            expect(system?.text).toBe(OFFLINE_SYSTEM_PROMPT.text);
+            expect(system?.sha256).toBe(createHash('sha256').update(OFFLINE_SYSTEM_PROMPT.text, 'utf8').digest('hex'));
+            expect(system?.tokens).toBe(OFFLINE_SYSTEM_PROMPT.tokens[model.engineId]);
+            expect(system?.tokens).toBeGreaterThan(0);
+        }
+    });
+
+    it("never takes the engine's system-prompt switch as a setting, so no run's prompt goes unrecorded", () => {
+        expect(() => loadOptions(LARGE, '/m', { TF_QWEN4_SYSTEM: 'Be a pirate.' })).toThrow(/TF_QWEN4_SYSTEM is set from the offline system prompt/);
     });
 
     it('gives each model its own folder', () => {

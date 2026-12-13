@@ -9,6 +9,7 @@ import { Screen, Stack, Text, UIProvider } from '@/ui';
 
 import { FakeSpeech } from './fakeSpeech';
 import type { MicPermission } from './micPermission';
+import { recognizerStopped, sceneOs } from './sceneText';
 import { SpeechOverride } from './speech';
 
 /** `no-pc`: dictation on a phone that isn't paired, which works the same. */
@@ -50,7 +51,7 @@ class ScriptedSpeech extends FakeSpeech {
         }, 120);
         this.timers.add(levels as unknown as ReturnType<typeof setTimeout>);
         if (this.scene === 'error') {
-            this.after(300, () => this.emitListenError({ reason: 'failed', detail: 'The audio engine stopped (-10868).' }));
+            this.after(300, () => this.emitListenError({ reason: 'failed', detail: recognizerStopped(sceneOs()) }));
             return;
         }
         this.after(150, () => this.emitPartial('The demo moved to Thursday.'));
@@ -72,7 +73,7 @@ export function DictationSceneView({ scene }: { scene: DictationScene }) {
     }, [scene]);
     return (
         <UIProvider>
-            <SpeechOverride.Provider value={{ speech, os: 'ios' }}>
+            <SpeechOverride.Provider value={{ speech, os: sceneOs() }}>
                 <ConnectionOverride.Provider value={scene === 'no-pc' ? null : PAIRED}>
                     <Screen scroll keyboard="avoid">
                         <Stack gap="md">

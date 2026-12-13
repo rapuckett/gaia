@@ -18,6 +18,7 @@ What `gaia eval` runs against. The framework that runs it is
 | `prompts/` | The simulator, judge and auto-fixer prompts |
 | `retrieval/` | Datasets and sources for `gaia eval retrieval` |
 | `tasks/` | Outcome-scored tasks for `gaia eval tasks`, and the SWE-bench subsets |
+| `phone/` | The phone app's offline chat tasks, judged on a Mac ([`phone/README.md`](phone/README.md)) |
 | `analysis/` | Snapshots used in eval write-ups |
 | `results/` | Local run output, git-ignored, including the `baseline.json` that `--save-baseline` writes |
 

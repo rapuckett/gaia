@@ -7,6 +7,7 @@ import { Screen, UIProvider } from '@/ui';
 
 import { MicDeniedCard, MicExplainer } from './MicAccess';
 import type { MicPermission, MicStatus } from './micPermission';
+import { sceneOs } from './sceneText';
 import { useMicAccess } from './useMicAccess';
 
 export type MicScene = 'explainer-ios' | 'explainer-android' | 'denied-ios' | 'denied-android' | 'can-ask-again-android' | 'blocked-live';
@@ -44,7 +45,7 @@ export function MicSceneView({ scene }: { scene: MicScene }) {
             {scene === 'denied-ios' ? <MicDeniedCard os="ios" onOpenSettings={none} onNotNow={none} /> : null}
             {scene === 'denied-android' ? <MicDeniedCard os="android" onOpenSettings={none} onNotNow={none} /> : null}
             {scene === 'can-ask-again-android' ? <Live status="denied" os="android" /> : null}
-            {scene === 'blocked-live' ? <Live status="blocked" os="ios" /> : null}
+            {scene === 'blocked-live' ? <Live status="blocked" os={sceneOs()} /> : null}
         </UIProvider>
     );
 }

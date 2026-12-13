@@ -6,7 +6,7 @@ import { waitFor } from '@testing-library/react-native';
 
 import { downloadState, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
 
-import { EXPERT_CACHE_MB, MEASURED_SETTINGS } from './engineConfig';
+import { EXPERT_CACHE_MB, MEASURED_SETTINGS, systemPrompt } from './engineConfig';
 import { OFFLINE_MODELS } from './modelFiles';
 import { useOfflineStore } from './offlineStore';
 import { runOfflineSmokeIfAsked } from './smoke';
@@ -59,6 +59,7 @@ describe('offline smoke run', () => {
             modelDir: READY_FOLDER.path,
             context: 4096,
             settings: { ...MEASURED_SETTINGS, TF_QWEN4_EXPERT_CACHE_MB: String(EXPERT_CACHE_MB), TF_QWEN4_RESIDENT_Q8_FILE: '1' },
+            system: systemPrompt('qwen4-35b-a3b'),
         });
         expect(engine.native.chat).toHaveBeenCalledWith(expect.any(String), SMOKE.prompt, expect.anything());
         engine.emit('Hello there, from the phone.');

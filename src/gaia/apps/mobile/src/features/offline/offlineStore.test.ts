@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { downloadState, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
 
-import { EXPERT_CACHE_MB, MAX_REPLY_TOKENS, MEASURED_SETTINGS } from './engineConfig';
+import { EXPERT_CACHE_MB, MAX_REPLY_TOKENS, MEASURED_SETTINGS, systemPrompt } from './engineConfig';
 import { DEFAULT_MODEL_KEY, OFFLINE_MODELS } from './modelFiles';
 import { hydrateOfflineStore, offlineEngineAvailable, useOfflineStore } from './offlineStore';
 
@@ -63,6 +63,7 @@ describe('offline engine store', () => {
             modelDir: engine.native.defaultModelFolder('Qwen4-35B-A3B-NVFP4'),
             context: 4096,
             settings: { ...MEASURED_SETTINGS, TF_QWEN4_EXPERT_CACHE_MB: String(EXPERT_CACHE_MB) },
+            system: systemPrompt('qwen4-35b-a3b'),
         });
         expect(useOfflineStore.getState().phase).toBe('ready');
     });
@@ -262,7 +263,7 @@ describe('offline engine store', () => {
         it('loads the Small model on llama.cpp from its own folder', async () => {
             const engine = setup();
             await useOfflineStore.getState().load();
-            expect(engine.native.load).toHaveBeenCalledWith({ model: 'qwen3.5-2b-q4', modelDir: engine.native.defaultModelFolder(SMALL.folder), context: 4096, settings: {} });
+            expect(engine.native.load).toHaveBeenCalledWith({ model: 'qwen3.5-2b-q4', modelDir: engine.native.defaultModelFolder(SMALL.folder), context: 4096, settings: {}, system: systemPrompt('qwen3.5-2b-q4') });
             expect(useOfflineStore.getState()).toMatchObject({ phase: 'ready', loaded: 'small' });
         });
 

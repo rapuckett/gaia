@@ -6014,6 +6014,7 @@ const messages: Messages = {
     'mobileApp.voice.noPermission.body': "Erlaube GAIA in den Einstellungen das Mikrofon und die Spracherkennung.",
     'mobileApp.voice.restricted.title': "Spracherkennung ist auf diesem Handy ausgeschaltet",
     'mobileApp.voice.restricted.body': "Bildschirmzeit oder die Einstellungen deiner Organisation blockieren sie. Tippen funktioniert wie gewohnt.",
+    'mobileApp.voice.restricted.body.android': "Ein Arbeitsprofil, die Kindersicherung oder die Einstellungen deiner Organisation blockieren sie. Tippen funktioniert wie gewohnt.",
     'mobileApp.voice.openSettings': "Einstellungen öffnen",
     'mobileApp.voice.voiceSettings': "Spracheinstellungen",
     'mobileApp.voice.noTarget.title': "Der Sprachmodus braucht deinen PC",

@@ -28,6 +28,32 @@ describeNative('voice gallery scenes', () => {
     });
 });
 
+describeNative('voice gallery states', () => {
+    const mount = (state: string) =>
+        render(
+            <SafeAreaProvider initialMetrics={frame}>
+                <VoiceGallery state={state} fallback={() => null} />
+            </SafeAreaProvider>,
+        );
+
+    it('listening stays on Listening past the endpoint pause', async () => {
+        await mount('listening');
+        await screen.findByText("Find last week's invoices in my", {}, { timeout: 3000 });
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        expect(screen.getByTestId('voice-state').props.children).toBe('Listening');
+    });
+
+    it('error-tts_failed goes back to Listening and notes the failure in the log', async () => {
+        await mount('error-tts_failed');
+        await waitFor(() => expect(screen.getByTestId('voice-state').props.children).toBe('Listening'), { timeout: 3000 });
+    });
+
+    it('work-sheet opens What GAIA did', async () => {
+        await mount('work-sheet');
+        expect(await screen.findByTestId('voice-work-sheet', {}, { timeout: 3000 })).toBeTruthy();
+    });
+});
+
 describeNative('dictation gallery scenes', () => {
     const mount = (scene: (typeof DICTATION_SCENES)[number]) =>
         render(
