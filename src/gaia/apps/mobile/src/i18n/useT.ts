@@ -15,6 +15,11 @@ setVariantPrefix('mobileApp.yourPc.');
 
 export { dateLocale, translator, type Translate };
 
+/** The phone's language with its region (`en-US`), as it reports it; '' when it reports none. */
+export function deviceLanguageTag(): string {
+    return getLocales()[0]?.languageTag ?? '';
+}
+
 /** The phone's language as it reports it, shipped by GAIA or not. */
 export function deviceLanguageCode(): string {
     return getLocales()[0]?.languageCode ?? DEFAULT_LOCALE;
