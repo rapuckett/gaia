@@ -21,6 +21,7 @@ jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { 
 const mockRouter = { replace: jest.fn(), back: jest.fn(), push: jest.fn(), canGoBack: jest.fn(() => true) };
 let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => ({
+    useIsFocused: () => true,
     useRouter: () => mockRouter,
     useLocalSearchParams: () => mockParams,
     router: { push: jest.fn() },

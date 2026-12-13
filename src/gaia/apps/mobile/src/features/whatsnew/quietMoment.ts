@@ -14,7 +14,8 @@ export interface QuietInputs {
     drawerOpen: boolean;
     /** A sheet is on screen or waiting; menus are sheets too. */
     sheetUp: boolean;
-    turns: Readonly<Record<string, ChatTurn>>;
+    /** Any chat turn is running or waiting on the person (`anyBusyTurn`). */
+    turnsBusy: boolean;
     voiceOpen: boolean;
     dictating: boolean;
     micPrompt: boolean;
@@ -31,6 +32,10 @@ function busyTurn(turn: ChatTurn): boolean {
     return turn.status !== 'idle' || turn.pendingPermission !== null || turn.pendingQuestion !== null;
 }
 
+export function anyBusyTurn(turns: Readonly<Record<string, ChatTurn>>): boolean {
+    return Object.values(turns).some(busyTurn);
+}
+
 /** True while the person is idle: all of Design's conditions hold at once. */
 export function isQuietNow(i: QuietInputs): boolean {
     return (
@@ -45,6 +50,6 @@ export function isQuietNow(i: QuietInputs): boolean {
         !i.viewerOpen &&
         !i.sheetUp &&
         !i.openedFromOutside &&
-        !Object.values(i.turns).some(busyTurn)
+        !i.turnsBusy
     );
 }
