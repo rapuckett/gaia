@@ -21,8 +21,8 @@ export interface ChoiceOption {
     disabled?: boolean;
     /** Why it is disabled; takes the place of `description` as the muted second line. */
     reason?: string;
-    /** A line in the warning tone under the description, which stays: why the row is disabled, with the real numbers. */
-    warning?: string;
+    /** A line under the description, which stays: a warning (why the row is disabled, with the real numbers) or a success (its state). */
+    note?: { text: string; tone: 'warning' | 'success' };
     /** Its choice is being applied: a spinner after the label, and the row is announced busy. */
     busy?: boolean;
     /** A control of its own beside the row, outside the row's tap target so a screen reader reaches it separately. */
@@ -52,7 +52,7 @@ export function ChoiceList(props: ChoiceListProps) {
                 const on = picked(o.value);
                 const off = !!o.disabled;
                 const second = off && o.reason ? o.reason : o.description;
-                const spoken = [second, o.warning].filter(Boolean).join(' ');
+                const spoken = [second, o.note?.text].filter(Boolean).join(' ');
                 const row = (
                     <Pressable
                         key={o.value}
@@ -106,9 +106,9 @@ export function ChoiceList(props: ChoiceListProps) {
                                         {second}
                                     </Text>
                                 ) : null}
-                                {o.warning ? (
-                                    <Text role="caption" tone="warning" testID={props.testID ? `${props.testID}-option-${o.value}-warning` : undefined}>
-                                        {o.warning}
+                                {o.note ? (
+                                    <Text role="caption" tone={o.note.tone} testID={props.testID ? `${props.testID}-option-${o.value}-note` : undefined}>
+                                        {o.note.text}
                                     </Text>
                                 ) : null}
                             </View>

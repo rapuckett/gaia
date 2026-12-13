@@ -43,11 +43,21 @@ describeNative('ChoiceList', () => {
         expect(JSON.stringify(screen.getByTestId('pick-option-a').toJSON?.() ?? null)).toContain('ActivityIndicator');
     });
 
-    it('shows a warning under a disabled row\'s description, in the warning tone, and says it too', async () => {
-        const options = [{ value: 'a', label: 'A', description: 'Detail', disabled: true, warning: 'Needs 8 GB; this phone has 4 GB.' }];
+    it('shows a note under a disabled row\'s description, in the warning tone, and says it too', async () => {
+        const options = [{ value: 'a', label: 'A', description: 'Detail', disabled: true, note: { text: 'Needs 8 GB; this phone has 4 GB.', tone: 'warning' as const } }];
         await render(<ChoiceList testID="pick" value="b" options={options} onChange={jest.fn()} />, { wrapper: wrap });
         expect(screen.getByText('Detail')).toBeTruthy();
-        expect(screen.getByTestId('pick-option-a-warning')).toHaveTextContent('Needs 8 GB; this phone has 4 GB.');
+        expect(screen.getByTestId('pick-option-a-note')).toHaveTextContent('Needs 8 GB; this phone has 4 GB.');
         expect(screen.getByRole('radio', { name: 'A. Detail Needs 8 GB; this phone has 4 GB.' })).toBeDisabled();
+    });
+
+    it('shows a success note under the description, and says it too', async () => {
+        const options = [{ value: 'a', label: 'A', description: 'Detail', note: { text: 'Downloaded', tone: 'success' as const } }];
+        await render(<ChoiceList testID="pick" value="a" options={options} onChange={jest.fn()} />, { wrapper: wrap });
+        expect(screen.getByTestId('pick-option-a-note')).toHaveTextContent('Downloaded');
+        expect(StyleSheet.flatten(screen.getByTestId('pick-option-a-note').props.style).color).not.toBe(
+            StyleSheet.flatten(screen.getByText('Detail').props.style).color,
+        );
+        expect(screen.getByRole('radio', { name: 'A. Detail Downloaded' })).toBeTruthy();
     });
 });
