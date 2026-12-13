@@ -92,6 +92,9 @@ on:
       - 'eval/ci_lanes.json'
       - 'eval/ci_tiers.json'
       - 'eval/tasks/tasks.json'
+      # test_judge_phone_eval.py builds the phone judge prompt from these.
+      - 'eval/prompts/judge_turn.md'
+      - 'eval/prompts/judge_scenario.md'
       - 'eval/retrieval/**'
       # test_agent_corpus.py stages the corpus and checks its manifest stays out.
       - 'eval/corpus/manifest.json'
@@ -199,6 +202,9 @@ on:
       - 'eval/ci_lanes.json'
       - 'eval/ci_tiers.json'
       - 'eval/tasks/tasks.json'
+      # test_judge_phone_eval.py builds the phone judge prompt from these.
+      - 'eval/prompts/judge_turn.md'
+      - 'eval/prompts/judge_scenario.md'
       - 'eval/retrieval/**'
       # test_agent_corpus.py stages the corpus and checks its manifest stays out.
       - 'eval/corpus/manifest.json'

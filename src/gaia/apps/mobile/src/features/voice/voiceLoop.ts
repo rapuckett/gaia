@@ -161,6 +161,9 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     let unsaid = '';
     /** The reply stopped speaking (barge-in or failure); the rest of it is captioned only. */
     let silenced = false;
+    /** Counts replies (a turn or a fixed line); a failed voice is noted once per reply, not once per chunk. */
+    let reply = 0;
+    let failureNotedFor = -1;
     let replyComplete = false;
     let spokenSoFar = '';
     let spokeThisTurn = false;
@@ -321,11 +324,15 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         if (!speaks() || silenced) return;
         queued.push({ kind, words: words(text) });
         const id = current;
+        const mine = reply;
         const { voiceId, rate } = deps.voice();
         speech.speak(text, { tag: deps.tag, voiceId: voiceId ?? undefined, rate }).catch((err: unknown) => {
             if (current !== id || !alive) return;
             console.warn('[voice] the phone could not speak a reply', err);
-            note('voice.error.tts_failed');
+            if (failureNotedFor !== mine) {
+                failureNotedFor = mine;
+                note('voice.error.tts_failed');
+            }
             bargeIn();
             const { phase, turnRunning } = get();
             // A reply that finished before the failure has nothing left to wait for.
@@ -387,6 +394,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     function sayLine(key: MessageKey): void {
         if (speaks()) {
             silenced = false;
+            reply += 1;
             say(t.bare(key), 'status');
             set({ caption: { kind: 'status', text: t.bare(key), lit: 0 } });
         } else {
@@ -404,6 +412,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         ended = 0;
         unsaid = '';
         silenced = false;
+        reply += 1;
         replyComplete = false;
         spokenSoFar = '';
         spokeThisTurn = false;

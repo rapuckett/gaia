@@ -554,6 +554,21 @@ describe('the voice loop on the phone', () => {
         expect(state().log.some((row) => row.kind === 'note' && row.text === en('voice.error.tts_failed'))).toBe(true);
     });
 
+    it('notes a failed voice once per reply, however many chunks fail', async () => {
+        const r = make({ deps: { voice: () => ({ voiceId: 'gone.voice', rate: 1 }) } });
+        await started(r);
+        const notes = () => state().log.filter((row) => row.kind === 'note' && row.text === en('voice.error.tts_failed')).length;
+        await hear(r, 'hello');
+        r.feed(chunk('<spoken>One. Two. Three.</spoken>'), done());
+        await settle();
+        expect(r.speech.spoken).toHaveLength(0);
+        expect(notes()).toBe(1);
+        await hear(r, 'again');
+        r.feed(chunk('<spoken>Four. Five.</spoken>'), done());
+        await settle();
+        expect(notes()).toBe(2);
+    });
+
     it('closing gives the mic and the voice back', async () => {
         const r = make();
         await started(r);
