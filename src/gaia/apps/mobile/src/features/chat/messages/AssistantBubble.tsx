@@ -9,7 +9,7 @@ import { cleanToolCallContent } from '@webui/utils/toolCallContent';
 import { SERVER_CANCELLED_TEXT, splitCutOff } from '@webui/utils/turnEnding.core';
 
 import type { Message } from '@/api/client.types';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { View } from 'react-native';
 
 import { useLibraryDocs, useSpeechSettings } from '@/data';
@@ -37,6 +37,7 @@ import { MoodEyes } from '../eyes/Eyes';
 import { replyIsFresh, useReplyDone } from '../eyes/replyDone';
 import { AnswerComparison } from '../compare/AnswerComparison';
 import { useAnswerComparison } from '../compare/useAnswerComparison';
+import { sameRowProps } from './sameRow';
 import { splitSpokenLead, withoutSpokenTags } from './spokenLead';
 import { useMessageActions, type MessageContext } from './useMessageActions';
 import { buildCitationIndex, findCitations } from '@webui/utils/citations';
@@ -63,7 +64,7 @@ export interface AssistantBubbleProps {
 // A display formula that fails to draw becomes a code block with a Copy button, which must stay its own element.
 const hasLinks = (text: string) => /\]\(|https?:|`|\[|\$\$/.test(text);
 
-export function AssistantBubble({ message, streaming = false, latencyMs, context, sessionId, newest = false, fixShownBelow = false, continueShown = false }: AssistantBubbleProps) {
+export const AssistantBubble = memo(function AssistantBubble({ message, streaming = false, latencyMs, context, sessionId, newest = false, fixShownBelow = false, continueShown = false }: AssistantBubbleProps) {
     const t = useT();
     const documents = useLibraryDocs();
     const cutOff = streaming ? null : splitCutOff(message.content);
@@ -177,4 +178,4 @@ export function AssistantBubble({ message, streaming = false, latencyMs, context
             ) : null}
         </Stack>
     );
-}
+}, sameRowProps);
