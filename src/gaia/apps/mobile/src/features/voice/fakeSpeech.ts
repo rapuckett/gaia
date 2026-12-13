@@ -10,7 +10,7 @@ import type {
     SpeechListenError,
     SpeechUnavailable,
     SpeechVoice,
-} from './speechTypes';
+} from '../../../modules/gaia-speech';
 
 type Listener = (payload: never) => void;
 
