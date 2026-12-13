@@ -211,6 +211,17 @@ function seedScene(state: ChatGalleryState) {
     if (state === 'question-answered' || state === 'question-answer-failed') useComposerQueueStore.setState({ byChat: {}, drafts: { dev: 'Downloads' } });
 }
 
+const sceneTimers = new Set<ReturnType<typeof setTimeout>>();
+// A scene's staged delays end with its scene, so none outlives the screen.
+const sceneDelay = (ms: number) =>
+    new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+            sceneTimers.delete(timer);
+            resolve();
+        }, ms);
+        sceneTimers.add(timer);
+    });
+
 export function ChatGallery({ state, queued, model }: { state: ChatGalleryState; queued?: string; model?: 'none' }) {
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     const [client] = useState(() => {
@@ -243,7 +254,7 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
         if (state === 'panel-from-meter') {
             // The rows above Context arrive after the panel opens at it, staggered, as a slow PC's do.
             const later = <A extends unknown[], R>(fn: (...args: A) => Promise<R>, ms: number) => async (...args: A) => {
-                await new Promise((resolve) => setTimeout(resolve, ms));
+                await sceneDelay(ms);
                 return fn(...args);
             };
             base.getEnvironment = later(base.getEnvironment, 600);
@@ -262,7 +273,7 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
             };
             // Stop reaches the PC only once the run has seen an event, so one arrives first.
             base.attachToRun = async function* () {
-                await new Promise((resolve) => setTimeout(resolve, 50));
+                await sceneDelay(50);
                 yield STATUS;
                 await gate;
                 yield { type: 'done' } as StreamEvent;
@@ -286,6 +297,8 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
         return () => {
             writeTurn('dev', null);
             useComposerQueueStore.setState({ byChat: {}, drafts: {} });
+            for (const timer of sceneTimers) clearTimeout(timer);
+            sceneTimers.clear();
         };
     }, [state]);
     useEffect(() => {

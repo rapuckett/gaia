@@ -224,6 +224,16 @@ export function useChooseVisionModel() {
     });
 }
 
+/** `mutate(path)` keeps GAIA's own Lemonade's models in a folder on the PC; null goes back to the default. The plan it answers replaces the one shown. */
+export function useChooseModelsFolder() {
+    const client = useGaiaClient();
+    const queryClient = useQueryClient();
+    return useMutation<SetupPlan, Error, string | null>({
+        mutationFn: (path) => requireClient(client).chooseSetupModelsFolder(path),
+        onSuccess: (plan) => queryClient.setQueryData(queryKeys.setupPlan, plan),
+    });
+}
+
 /** This PC's hardware as setup reads it (memory, disk, GPU, NPU); a failed read stays an error for the screen to say so. */
 export function useSetupPreflight() {
     const client = useGaiaClient();

@@ -10,7 +10,7 @@ import { isErrorContent, namesAgentLog } from '@webui/utils/answerErrors.core';
 
 import type { Message } from '@/api/client.types';
 import { useSession } from '@/data';
-import { PcOnlyAction } from '@/features/logs/PcOnlyAction';
+import { SaveReportAction } from '@/features/logs/SaveReportAction';
 import { openPolicyReceipts } from '@/features/notifications/openPolicyReceipts';
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
 import { describeError, describeHttpFailure, useT } from '@/i18n/useT';
@@ -55,11 +55,12 @@ function PcOnlyFailureLines({ showLog, showReport }: { showLog: boolean; showRep
         <>
             {showLog ? <PcOnlyLine text={t('mobileApp.logs.seeLogs')} testID="see-logs" /> : null}
             {showReport ? (
-                <PcOnlyAction
+                <SaveReportAction
                     label={t('setup.logs.report')}
                     icon={Archive}
                     note={t('msg.reportNote')}
-                    detail={t('setup.logs.reportOnPc')}
+                    failedKey="setup.logs.reportFailed"
+                    refusedDetail={t('setup.logs.reportOnPc')}
                     testID="pc-only-report"
                 />
             ) : null}

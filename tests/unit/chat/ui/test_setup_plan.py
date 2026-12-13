@@ -771,7 +771,7 @@ def test_a_models_folder_is_used_and_the_new_plan_returned(
     assert DEFAULT_MODEL_NAME in _plan_ids(r.json())
 
 
-def test_choosing_a_models_folder_answers_only_this_pc(running):
+def test_choosing_a_models_folder_is_refused_over_mobile_access(running):
     app = FastAPI()
     app.include_router(setup_router.router)
     app.state.db = ChatDatabase(":memory:")

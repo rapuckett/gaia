@@ -295,7 +295,8 @@ def ui():
 
     app = FastAPI()
     app.include_router(providers.router)
-    return TestClient(app)
+    # The PC: the cap is PC-wide, so mobile access can't set it.
+    return TestClient(app, client=("127.0.0.1", 50000))
 
 
 def test_ui_reads_no_cap_by_default(ui):

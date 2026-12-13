@@ -468,6 +468,16 @@ class TestConfirmEverywhere:
         assert saved_grants.saved() == []
         assert not live_prompt.handler._confirm_event.is_set()
 
+    def test_without_the_prompts_id_it_is_refused_and_answers_nothing(
+        self, client, live_prompt
+    ):
+        live_prompt.ask()
+        resp = _everywhere(client, live_prompt, None)
+        assert resp.status_code == 422
+        assert "confirm_id" in resp.json()["detail"]
+        assert saved_grants.saved() == []
+        assert not live_prompt.handler._confirm_event.is_set()
+
     def test_mobile_access_cannot_save_for_every_chat(self, client, live_prompt):
         confirm_id = live_prompt.ask()
         resp = client.post(

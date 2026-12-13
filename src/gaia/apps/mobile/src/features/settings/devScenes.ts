@@ -34,6 +34,8 @@ export interface SettingsScene {
     keyEntry?: { replacing?: boolean; typed?: string; submit?: boolean; gateway?: GatewayFields };
     /** Opens Use my own server with this typed (the key masked), and its confirm sheet up when `confirming`. */
     ownServer?: OwnServerSeed;
+    /** Opens the Model pane on Add provider, with this picked and typed (the key masked), and Add and connect pressed when `submit`. */
+    addProvider?: { choice?: string; name?: string; baseUrl?: string; typed?: string; submit?: boolean };
     /** Opens the models search field with this text typed in. */
     search?: string;
     /** Opens this model's Details section expanded. */
@@ -258,6 +260,8 @@ const fastModes = (): RunModesView => {
     const base = runModes(false);
     return { ...base, modes: base.modes.map((m) => ({ ...m, capabilities: [{ id: 'documents', place: 'local', model: 'nomic-embed', display_name: 'Nomic Embed', unavailable: null, cloud_note: null, settings: null }, ...m.capabilities] })) };
 };
+// SET-MODE-01: a local chat model on a backend GAIA hasn't tested shows "· Untested backend" in the picker.
+const UNTESTED = model('Llama-3.2-3B-Instruct-GGUF-rocm', { display_name: 'Llama 3.2 3B (ROCm)', downloaded: true, backend_untested: true, size_gb: 2.1 });
 const refused = () => Promise.reject(new GaiaApiError(403, PC_ONLY_REFUSAL));
 const TYPED_KEY = 'fw-demo-key-0000';
 // The PC's error echoes the key, so the scene shows it masked on the detail line.
@@ -291,6 +295,14 @@ const gatewayScene = (amd: Partial<ProviderSummary>, scene: Partial<SettingsScen
         ...scene,
     });
 };
+// Add provider: another OpenAI-compatible API typed in, with a placeholder key the field masks.
+const ADD_KEY = 'sk-demo-0000-0000';
+const ADD_OTHER = { choice: 'other', name: 'Example AI', baseUrl: 'https://api.example.com/v1', typed: ADD_KEY };
+// The PC's error echoes the key, so the scene shows it masked on the detail line.
+const addRejected = () => Promise.reject(new GaiaApiError(422, `Example AI rejected the key ${ADD_KEY}: 401 Unauthorized.`));
+const addScene = (addProvider: NonNullable<SettingsScene['addProvider']>, over: Partial<SettingsScene> = {}): SettingsScene => ({
+    section: 'model', gpuMemory: GPU, addProvider, data: { providers: providers(false), ...local([HAVE]) }, ...over,
+});
 const GATEWAY_TYPED: GatewayFields = { base_url: 'https://gateway.example.com/v1', auth_header_name: 'X-Api-Key' };
 const GATEWAY_KEY = 'gw-demo-key-0000';
 // The PC's answers to a paired phone's gateway move, as the providers router words them.
@@ -455,14 +467,39 @@ const downScene = (own: boolean, provider: string): SettingsScene => {
         },
     };
 };
+const APPLY_DATA: FakeClientData = {
+    ...local([HAVE, WANT]), setupStatus: { state: 'idle' },
+    // The fake PC answers Apply with this plan, so its chat model is downloaded and the switch is tried.
+    setupPlan: { ...COMMON.setupPlan!, chat_model: { ...COMMON.setupPlan!.chat_model, downloaded: true }, catalog: (COMMON.setupPlan!.catalog ?? []).map((e) => (e.id === WANT.id ? { ...e, downloaded: true, fits: true } : e)) },
+};
 export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'advanced-not-installed': { section: 'advanced', gpuMemory: GPU, status: NOT_INSTALLED },
     'model-server-down-own': downScene(true, 'local'),
     'model-server-down-yours-local': downScene(false, 'local'),
     'model-server-down-yours-gateway': downScene(false, 'amd'),
     // SET-MODEL-02: the top of the pane: the provider chips in one scrolling row, and the in-use model by its display name.
-    // SET-MODEL-42: a provider added on the PC: its tab, the untested line, its host and the notice, with no Add or Remove.
+    // SET-MODEL-42: a provider added on the PC: its tab, the untested line, its host and the notice, and Remove provider.
     'model-custom-provider': {
+        section: 'model', gpuMemory: GPU, provider: 'venice',
+        data: {
+            providers: {
+                providers: [
+                    ...providers(false).providers,
+                    { id: 'venice', name: 'Venice', remote: true, custom: true, host: 'api.venice.ai', privacy_notice: 'Chat history is sent to Venice (api.venice.ai). Usage may incur charges.', configured: true, blocked: false },
+                ],
+                lemonade_error: null,
+            },
+            providerModels: { venice: { provider: 'venice', models: [model('venice.llama-3.3-70b', { display_name: 'Llama 3.3 70B', downloaded: true })] }, local: { provider: 'local', models: [HAVE] } },
+        },
+    },
+    // SET-MODEL-41: Add provider opened: Venice picked, its address, and the empty key field (Add and connect disabled).
+    'model-add-provider': addScene({}),
+    // SET-MODEL-41: another OpenAI-compatible API typed in, its placeholder key masked; Key header closed.
+    'model-add-provider-other': addScene(ADD_OTHER),
+    // SET-MODEL-41: the PC couldn't connect with the key: our sentence, the PC's words under it with the key masked, the form kept.
+    'model-add-provider-failed': addScene({ ...ADD_OTHER, submit: true }, { override: { addProvider: addRejected } }),
+    // SET-MODEL-43: an added provider's Remove provider (`#tap=model-provider-remove` asks first, in the PC's words).
+    'model-provider-remove': {
         section: 'model', gpuMemory: GPU, provider: 'venice',
         data: {
             providers: {
@@ -600,6 +637,13 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'model-local-remove': {
         section: 'model', target: 'models-on-pc', gpuMemory: GPU,
         data: { ...local([HAVE, WANT]), setupPlan: { ...COMMON.setupPlan!, catalog: (COMMON.setupPlan!.catalog ?? []).map((e) => (e.id === WANT.id ? { ...e, downloaded: true, fits: true } : e)) } },
+    },
+    // SET-MODEL-34: Qwen is downloaded; pick it as the default and Apply (`#tap=local-models-toggle,default-chat-model,default-chat-model-option-Qwen3.6-35B-A3B-GGUF,local-apply`).
+    // The switch worked: "Applied". The switch failed: "Saved as the default, but GAIA couldn't switch to it now: {reason}".
+    'model-apply-switched': { section: 'model', target: 'models-on-pc', gpuMemory: GPU, data: APPLY_DATA },
+    'model-apply-not-switched': {
+        section: 'model', target: 'models-on-pc', gpuMemory: GPU,
+        data: { ...APPLY_DATA, selectError: new GaiaApiError(500, 'Not enough free memory to load the model.') },
     },
     // SET-MODEL-29: an NPU model whose setup is not ready.
     'model-npu-not-ready': { section: 'model', target: 'models-on-pc', gpuMemory: GPU, data: local([HAVE, NPU_MODEL]) },
@@ -748,6 +792,8 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-ADV-06, 07: the status card's model actions: not downloaded (Download), another model loaded or a window too small (Load model).
     'adv-not-downloaded': running({ model_loaded: null, model_downloaded: false }),
     'adv-wrong-model': running({ model_loaded: 'Llama-3.2-3B-Instruct-GGUF', expected_model_loaded: false }),
+    // SET-ADV-01: the server isn't running and says why: "Could not query it: {reason}".
+    'adv-query-failed': running({ lemonade_running: false, lemonade_error: 'connect ECONNREFUSED 192.168.1.20:13305', model_loaded: null }),
     'adv-small-context': running({ context_size_sufficient: false, model_context_size: 4096 }),
     // SET-ADV-08: More details is closed until opened (`#expand`); the second warns on a CPU device and a small window.
     'advanced-top': { ...running({}), data: { modelServer: SERVER, lemonadeTarget: TARGET } },
@@ -960,6 +1006,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'mode-local': modeScene({}),
     'mode-fast-agent': modeScene({ runModes: fastModes(), settings: { ...SETTINGS, flagship_agent: 'gaiacpp' } }),
     'mode-cloud-in-use': modeScene({ runModes: runModes(true, CHAT_MODEL, true), activeModel: { provider: 'fireworks', model: 'fireworks.kimi-k2', display_name: 'Kimi K2', label: null, remote: true, is_default: false, downloaded: true } }),
+    'mode-untested': modeScene({ runModes: runModes(false, UNTESTED.id), providerModels: { ...cloud(FIREWORKS_MODELS).providerModels, local: { provider: 'local', models: [...MODE_LOCAL, UNTESTED] } } }),
     'mode-no-key': modeScene({ providers: providers(false) }),
     'mode-local-only': modeScene({ providers: blockedProviders }),
     'mode-not-downloaded': modeScene({ runModes: runModes(false, WANT.id) }),

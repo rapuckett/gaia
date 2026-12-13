@@ -9,7 +9,7 @@ import type { Message, StreamEvent } from '@/api/client.types';
 
 let nextId = 1;
 const at = (minutes: number) => new Date(Date.UTC(2026, 10, 13, 14, minutes, 9)).toISOString();
-const msg = (role: 'user' | 'assistant', content: string, minutes: number): Message => ({
+const msg = (role: 'user' | 'assistant' | 'system', content: string, minutes: number): Message => ({
     id: nextId++,
     session_id: 'dev',
     role,
@@ -196,11 +196,10 @@ export type MessagesFixture =
     | 'media'
     | 'policy'
     | 'policy-receipt'
-    | 'prescan'
-    | 'prescan-empty'
-    | 'prescan-invalid'
     | 'recording'
     | 'route'
+    | 'run-lost'
+    | 'schedule-run'
     | 'route-degraded'
     | 'short'
     | 'spoken-lead'
@@ -210,28 +209,6 @@ export type MessagesFixture =
     | 'math-wide'
     | 'math-failed'
     | 'math-answer';
-
-export const PRESCAN_PAYLOAD = {
-    kind: 'email_pre_scan',
-    urgent: [
-        { message_id: 'm1', sender: 'Ada Lovelace <ada@example.com>', subject: 'Server down, need a decision before noon', why: 'Priority sender' },
-    ],
-    actionable: [
-        { message_id: 'm2', sender: 'Grace Hopper <grace@example.com>', subject: 'Review the Q4 budget draft', why: 'Asks for your feedback by Friday' },
-    ],
-    informational_count: 14,
-    suggested_archives: [
-        { message_id: 'm4', sender: 'Weekly Digest <news@example.com>', subject: 'Your weekly digest is here', reason: 'Newsletter you never open' },
-    ],
-    suggested_drafts: [],
-    preferences_applied: { priority_senders: ['ada@example.com'], low_priority_senders: ['news@example.com'], category_defaults: { promotions: 'archive' } },
-};
-
-const prescanMessages = (question: string, answer: string, data: unknown): Message[] => [
-    msg('user', question, 0),
-    withCards(msg('assistant', answer, 1), [{ render: 'email_pre_scan', data }]),
-];
-
 
 const ACTIVITY = [
     msg('user', 'Transcribe the standup recording, then tidy my notes.', 0),
@@ -379,14 +356,16 @@ export const FIXTURES: Record<MessagesFixture, { messages: Message[]; live?: Mes
     media: { messages: MEDIA },
     policy: { messages: POLICY },
     'policy-receipt': { messages: POLICY },
-    prescan: { messages: prescanMessages('Scan my inbox.', 'Three emails need a look; the rest can wait.', { ok: true, data: PRESCAN_PAYLOAD }) },
-    'prescan-empty': {
-        messages: prescanMessages('Scan my inbox.', 'Nothing needs you right now.', {
-            ok: true,
-            data: { ...PRESCAN_PAYLOAD, urgent: [], actionable: [], suggested_archives: [], informational_count: 0, preferences_applied: {} },
-        }),
+    'run-lost': { messages: [msg('user', 'Summarize this morning\'s unread mail.', 0)] },
+    'schedule-run': {
+        messages: [
+            msg('system', '[schedule-run] Run #1 \u00b7 2026-12-11 09:00 UTC', 0),
+            msg('assistant', 'Two messages need a reply today: the budget review and the vendor contract.', 1),
+            msg('system', '[schedule-run] Run #2 \u00b7 2026-12-12 09:00 UTC', 2),
+            msg('assistant', 'Nothing new since yesterday.', 3),
+            msg('system', 'Schedule paused.', 4),
+        ],
     },
-    'prescan-invalid': { messages: prescanMessages('Scan my inbox.', 'The scan result was unreadable.', { ok: true, data: { kind: 'email_pre_scan' } }) },
     route: { messages: ROUTED('The three-year total is lower on the annual plan.', { model: 'Qwen3.6-35B-A3B-GGUF', reason: 'Needs careful comparison, so the larger model answered.' }) },
     'route-degraded': {
         messages: ROUTED('The three-year total is lower on the annual plan.', {

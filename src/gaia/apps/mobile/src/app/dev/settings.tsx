@@ -23,6 +23,7 @@ import { SeedCheckPending, SeedCustomReport } from '@/features/settings/panes/mo
 import { SeedAddedModel, SeedModelSearch, SeedTightUse } from '@/features/settings/panes/model/ModelList';
 import { SeedOpenDetails } from '@/features/settings/panes/model/ModelRow';
 import { SeedProviderKey } from '@/features/settings/panes/model/ProviderKey';
+import { SeedAddProvider } from '@/features/settings/panes/model/AddCloudProvider';
 import { SeedReloadUnconfirmed } from '@/features/settings/panes/model/ContextSize';
 import { SectionErrorBoundary } from '@/features/settings/SectionErrorBoundary';
 import { BackToSection, SAVE_CLEARANCE } from '@/features/settings/SettingsSectionScreen';
@@ -62,6 +63,7 @@ function SettingsView({ found }: { found: SettingsScene }) {
                         <Screen scroll scrollRef={scrollRef} keyboard="avoid" keyboardOffset={SAVE_CLEARANCE} header={found.from ? <BackToSection from={found.from} /> : undefined}>
                             <SettingsTargets section={found.section} target={found.target} scrollRef={scrollRef}>
                                 <SeedProviderKey.Provider value={found.keyEntry ?? null}>
+                                <SeedAddProvider.Provider value={found.addProvider ?? null}>
                                 <SeedOwnServer.Provider value={found.ownServer ?? null}>
                                 <SeedAddedModel.Provider value={found.addedModel ?? null}>
                                     <SeedModelSearch.Provider value={found.search ?? ''}>
@@ -99,6 +101,7 @@ function SettingsView({ found }: { found: SettingsScene }) {
                                     </SeedModelSearch.Provider>
                                 </SeedAddedModel.Provider>
                                 </SeedOwnServer.Provider>
+                                </SeedAddProvider.Provider>
                                 </SeedProviderKey.Provider>
                             </SettingsTargets>
                         </Screen>

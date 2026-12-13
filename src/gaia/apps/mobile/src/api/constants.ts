@@ -88,9 +88,11 @@ export const ENDPOINTS = {
     modelServer: '/api/system/model-server',
     modelServerBackend: '/api/system/model-server/backend',
     modelServerExperimental: '/api/system/model-server/experimental',
+    provider: '/api/providers/{provider}',
     providerConnect: '/api/providers/{provider}/connect',
     providerKey: '/api/providers/{provider}/key',
     providerModels: '/api/providers/{provider}/models',
+    providers: '/api/providers',
     providersActive: '/api/providers/active',
     providersKeyStoreRetry: '/api/providers/key-store/retry',
     providersList: '/api/providers/list',
@@ -143,10 +145,12 @@ export const ENDPOINTS = {
     setupModelDownload: '/api/setup/models/download',
     setupModelRemove: '/api/setup/models/remove',
     setupModelSkip: '/api/setup/models/skip',
+    setupModelsFolder: '/api/setup/models-folder',
     setupNeeds: '/api/setup/needs/{job}',
     setupNpuMemlockFix: '/api/setup/npu/memlock-fix',
     setupNpuRecheck: '/api/setup/npu/recheck',
     setupPlan: '/api/setup/plan',
+    setupReport: '/api/setup/report',
     setupRun: '/api/setup/run',
     setupStatus: '/api/setup/status',
     setupVisionModel: '/api/setup/vision-model',
@@ -188,6 +192,7 @@ export const ENDPOINTS = {
     connectorAuthorizeDevice: '/api/connectors/{connector_id}/authorize-device',
     connectorConfigure: '/api/connectors/{connector_id}/configure',
     connectorDisable: '/api/connectors/{connector_id}/disable',
+    connectorEnable: '/api/connectors/{connector_id}/enable',
     connectorFlow: '/api/connectors/_flows/{flow_id}',
     connectorFlowComplete: '/api/connectors/flows/{flow_id}/complete',
     connectorGrant: '/api/connectors/{connector_id}/grants/{agent_id:path}',
@@ -286,6 +291,10 @@ export function connectorConfigurePath(connectorId: string): string {
 
 export function connectorDisablePath(connectorId: string): string {
     return ENDPOINTS.connectorDisable.replace('{connector_id}', encodeURIComponent(connectorId));
+}
+
+export function connectorEnablePath(connectorId: string): string {
+    return ENDPOINTS.connectorEnable.replace('{connector_id}', encodeURIComponent(connectorId));
 }
 
 export function connectorPath(connectorId: string, options?: { all?: boolean }): string {
@@ -393,6 +402,10 @@ export function chatPermissionsPath(sessionId: string): string {
 
 export function providerConnectPath(provider: string): string {
     return ENDPOINTS.providerConnect.replace('{provider}', encodeURIComponent(provider));
+}
+
+export function providerPath(provider: string): string {
+    return ENDPOINTS.provider.replace('{provider}', encodeURIComponent(provider));
 }
 
 export function providerKeyPath(provider: string): string {

@@ -4784,3 +4784,127 @@ def test_a_failed_add_says_what_it_could_not_take_back(client, lemonade, keys):
     assert "its registration in Lemonade" in detail
     # The other steps still ran.
     assert "cloud_providers" not in _saved_config()
+
+
+# ── Adding and removing a provider from a paired device ────────────────────
+
+
+def _caller_client(db, tmp_path, who):
+    """A pending device, a listener caller with no device, or mobile access."""
+    from gaia.ui.devices.access import DeviceAccess
+    from gaia.ui.security import (
+        DEVICE_SCOPE_KEY,
+        LAN_LISTENER,
+        LISTENER_SCOPE_KEY,
+        DevicePrincipal,
+    )
+
+    app = FastAPI()
+    app.include_router(providers.router)
+    app.state.db = db
+    app.state.devices = DeviceAccess(app, folder=tmp_path / "devices")
+    if who == "tunnel":
+        return TestClient(
+            app,
+            client=("127.0.0.1", 50000),
+            headers={"X-Gaia-UI": "1", "X-Forwarded-For": "203.0.113.9"},
+        )
+
+    async def on_listener(scope, receive, send):
+        scope[LISTENER_SCOPE_KEY] = LAN_LISTENER
+        if who == "pending":
+            scope[DEVICE_SCOPE_KEY] = DevicePrincipal("phone-2", False)
+        await app(scope, receive, send)
+
+    return TestClient(
+        on_listener, client=("127.0.0.1", 50000), headers={"X-Gaia-UI": "1"}
+    )
+
+
+def _device_changes(db, device="phone-1"):
+    rows, _ = db.device_changes(device, 20)
+    return [(c["kind"], c["params"]) for c in reversed(rows)]
+
+
+def test_an_allowed_device_adds_a_provider_and_its_key_goes_nowhere_else(
+    client, device_client, db, lemonade, keys, caplog
+):
+    from gaia.security import audit_logger
+
+    caplog.set_level(logging.DEBUG)
+    audit_logger.addHandler(caplog.handler)
+    try:
+        resp = device_client.post("/api/providers", json=ADD_BODY)
+    finally:
+        audit_logger.removeHandler(caplog.handler)
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["id"] == "venice"
+    assert keys["remembered"] == [("venice", KEY)]
+    assert [e["id"] for e in _saved_config()["cloud_providers"]] == ["venice"]
+    changes = _device_changes(db)
+    assert ("providerAdded", {"provider": "Venice", "provider_id": "venice"}) in (
+        changes
+    )
+    assert "device:phone-1" in caplog.text
+    for where in (resp.text, caplog.text, json.dumps(changes)):
+        assert KEY not in where
+
+
+def test_an_allowed_device_removes_an_added_provider_and_it_is_listed(
+    client, device_client, db, lemonade, keys
+):
+    assert client.post("/api/providers", json=ADD_BODY).status_code == 200
+    lemonade.answers[("POST", "uninstall")] = (200, {"status": "success"})
+
+    resp = device_client.delete("/api/providers/venice")
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["removed"] == "venice"
+    assert "venice" not in keys["stored"]
+    assert "cloud_providers" not in _saved_config()
+    assert _device_changes(db) == [
+        ("providerRemoved", {"provider": "Venice", "provider_id": "venice"})
+    ]
+
+
+def test_the_pcs_own_add_and_remove_are_not_device_changes(client, db, lemonade, keys):
+    assert client.post("/api/providers", json=ADD_BODY).status_code == 200
+    lemonade.answers[("POST", "uninstall")] = (200, {"status": "success"})
+    assert client.delete("/api/providers/venice").status_code == 200
+    assert _device_changes(db) == []
+
+
+@pytest.mark.parametrize("who", ["tunnel", "pending", "no_device"])
+def test_only_the_pc_or_an_allowed_device_adds_or_removes_a_provider(
+    client, db, lemonade, keys, tmp_path, who
+):
+    caller = _caller_client(db, tmp_path, who)
+
+    added = caller.post("/api/providers", json={**ADD_BODY, "name": "Other"})
+    assert added.status_code == 403, added.text
+    assert KEY not in added.text
+    assert lemonade.calls == []
+    assert keys["remembered"] == []
+
+    assert client.post("/api/providers", json=ADD_BODY).status_code == 200
+    calls = len(lemonade.calls)
+    removed = caller.delete("/api/providers/venice")
+    assert removed.status_code == 403, removed.text
+    assert len(lemonade.calls) == calls
+    assert [e["id"] for e in _saved_config()["cloud_providers"]] == ["venice"]
+    assert _device_changes(db, "phone-2") == []
+
+
+def test_a_devices_failed_add_keeps_nothing_and_lists_nothing(
+    device_client, db, lemonade, keys
+):
+    lemonade.answers[("POST", "cloud/auth")] = (200, {"models_discovered": False})
+    lemonade.answers[("POST", "uninstall")] = (200, {"status": "success"})
+
+    resp = device_client.post("/api/providers", json=ADD_BODY)
+
+    assert resp.status_code == 401
+    assert KEY not in resp.text
+    assert "cloud_providers" not in _saved_config()
+    assert [k for k, _ in _device_changes(db)] == []

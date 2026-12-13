@@ -10,6 +10,7 @@ import { contentWidth } from '@/ui/tokens/space';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
 import { SETUP_SCENES } from './devScenes';
+import { useKeyAccepted } from './keyAccepted';
 import { SetupSceneView } from './SetupSceneView';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
@@ -30,7 +31,10 @@ const NEW_SCENES: Record<string, string> = {
     'confirm/no-fit-tight': 'Use it anyway',
     'confirm/server-low-disk': 'Download anyway',
     'confirm/server-no-fit': 'Use it anyway',
-    'check/found': 'Use models already on this PC',
+    'check/found': 'Use models already on your PC',
+    'check/models-folder': 'Use this folder',
+    'check/models-folder-custom': 'Go back to the usual folder',
+    'check/models-folder-invalid': 'No Lemonade models are in /Users/Shared/GAIA demo/Downloads',
     'check/found-remote': 'What setup found',
     'models/found': 'On this PC, checked during setup',
     'models/remote': 'Your model server already has image models',
@@ -42,6 +46,7 @@ const NEW_SCENES: Record<string, string> = {
     'download/finish-cancelled': 'Finish setup',
     'download/row-actions': 'Skip this model',
     'download/optional-added': 'Added',
+    'download/key-accepted': 'Key accepted. Answers will come from kimi-k2.',
     'download/lost': 'Lost contact with GAIA',
     'download/verify-failed': 'Retry deletes it and downloads it again.',
     'models/tight': 'Leaves your other apps little memory',
@@ -73,6 +78,14 @@ describeNative('setup gallery scenes', () => {
         expect(found).toBeDefined();
         await render(<SetupSceneView found={found!} />, { wrapper: wrap });
         expect((await screen.findAllByText(new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), undefined, { timeout: 4000 })).length).toBeGreaterThan(0);
+    });
+
+    it('leaves the key-accepted flag as it found it once the scene closes', async () => {
+        const view = await render(<SetupSceneView found={SETUP_SCENES['download/key-accepted']!} />, { wrapper: wrap });
+        await screen.findAllByText(/Key accepted/);
+        expect(useKeyAccepted.getState().accepted).toBe(true);
+        await view.unmount();
+        expect(useKeyAccepted.getState().accepted).toBe(false);
     });
 
     it('offers the language on the first step', async () => {

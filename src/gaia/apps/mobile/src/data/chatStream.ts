@@ -28,7 +28,6 @@ import {
     IDLE_TURN,
     openTurn,
     readTurn,
-    useChatStreamStore,
     writeTurn,
     type ChatStreamStatus,
     type ChatTurn,
@@ -36,9 +35,10 @@ import {
     type PermissionRequest,
     type QuestionRequest,
 } from '@/state/chatStreams';
+import { useChatTurn } from '@/state/chatStreamSelectors';
 
 import { useGaiaClient } from './GaiaClientProvider';
-import { markBackendStalled, queryKeys } from './queries';
+import { clearBackendStalled, markBackendStalled, queryKeys } from './queries';
 
 export type { ChatStreamStatus, ConfirmationRequest, PermissionRequest, QuestionRequest } from '@/state/chatStreams';
 
@@ -221,6 +221,20 @@ function awaitReply(queryClient: QueryClient, sessionId: string, holds: (list: M
     reread(0);
 }
 
+/** A re-attach that brought no content and whose chat still ends on the person's message: its run died with GAIA. */
+function lostRunError(queryClient: QueryClient, sessionId: string, run: Run, liveText: string): GaiaError | null {
+    if (run.kind !== 'attach' || liveText) return null;
+    const last = queryClient.getQueryData<MessageList>(queryKeys.messages(sessionId))?.messages.at(-1);
+    return last?.role === 'user' ? new GaiaStreamError('chatError.runLost') : null;
+}
+
+/** After the transcript is re-read: an idle chat with no run and no other note says the lost run's answer is gone. */
+function noteLostRun(queryClient: QueryClient, sessionId: string, run: Run): void {
+    if (runs.has(sessionId) || readTurn(sessionId) !== IDLE_TURN) return;
+    const error = lostRunError(queryClient, sessionId, run, '');
+    if (error) writeTurn(sessionId, { ...IDLE_TURN, error });
+}
+
 /** The sent message, shown in the transcript until the re-read brings GAIA's own copy; its temporary id, if shown. */
 async function showSentMessage(queryClient: QueryClient, sessionId: string, content: string): Promise<number | undefined> {
     const key = queryKeys.messages(sessionId);
@@ -288,6 +302,7 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
             if (!isCurrent(sessionId, run)) return;
             if (!run.sawEvent) {
                 run.sawEvent = true;
+                clearBackendStalled(deps.queryClient);
                 settleQueued(run, { taken: true });
                 stopAwaitingReply(sessionId);
                 update(sessionId, run, openTurn);
@@ -345,7 +360,9 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
     if (!run.sawEvent && run.reconnects === 0 && !run.resumed) {
         finishRun(sessionId);
         // No turn is running, but one that ended just now may be missing from a transcript read before it.
-        void deps.queryClient.invalidateQueries({ queryKey: queryKeys.messages(sessionId) }, { cancelRefetch: false });
+        void deps.queryClient
+            .invalidateQueries({ queryKey: queryKeys.messages(sessionId) }, { cancelRefetch: false })
+            .then(() => noteLostRun(deps.queryClient, sessionId, run));
         return;
     }
     expirePendingPrompts(sessionId);
@@ -378,6 +395,8 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
                   }
                 : null,
         );
+        // The transcript is re-read by now; a turn left idle with no note may have lost its answer.
+        noteLostRun(deps.queryClient, sessionId, run);
     });
 }
 
@@ -586,9 +605,33 @@ export interface ChatStream {
  * opening a chat whose turn is still running picks it up from its start.
  */
 export function useChatStream(sessionId: string): ChatStream {
+    const actions = useChatActions(sessionId);
+    const turn = useChatTurn(sessionId);
+    return useMemo(
+        () => ({
+            ...actions,
+            status: turn.status,
+            liveText: turn.liveText,
+            events: turn.events,
+            pendingPermission: turn.pendingPermission,
+            pendingQuestion: turn.pendingQuestion,
+            pendingConfirmation: turn.pendingConfirmation,
+            error: turn.error,
+            stopState: turn.stopState,
+            stopError: turn.stopError,
+            reconnecting: turn.reconnecting ?? 0,
+            failed: turn.failed,
+            failure: turn.failure,
+            policyAlert: turn.policyAlert,
+        }),
+        [actions, turn],
+    );
+}
+
+/** Send, stop and retry for the chat, and the shared connection to its turn; reads none of the turn, so a token never re-renders the caller. */
+export function useChatActions(sessionId: string): Pick<ChatStream, 'send' | 'stop' | 'retry'> {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
-    const turn = useChatStreamStore((state) => state.turns[sessionId] ?? IDLE_TURN);
 
     useEffect(() => {
         if (!client || !sessionId) return undefined;
@@ -616,25 +659,5 @@ export function useChatStream(sessionId: string): ChatStream {
         [client, queryClient, sessionId],
     );
 
-    return useMemo(
-        () => ({
-            send,
-            stop,
-            retry,
-            status: turn.status,
-            liveText: turn.liveText,
-            events: turn.events,
-            pendingPermission: turn.pendingPermission,
-            pendingQuestion: turn.pendingQuestion,
-            pendingConfirmation: turn.pendingConfirmation,
-            error: turn.error,
-            stopState: turn.stopState,
-            stopError: turn.stopError,
-            reconnecting: turn.reconnecting ?? 0,
-            failed: turn.failed,
-            failure: turn.failure,
-            policyAlert: turn.policyAlert,
-        }),
-        [send, stop, retry, turn],
-    );
+    return useMemo(() => ({ send, stop, retry }), [send, stop, retry]);
 }

@@ -3,7 +3,7 @@
 
 import { downloadsActive, isMoving, scopedStatus, sortedModels, STATE_KEY } from '@webui/components/setup/downloadModel';
 import { overallFromPlan } from '@webui/components/setup/selection';
-import type { SetupComponent, SetupModelProgress, SetupModelState, SetupPlan, SetupRunStatus } from '@webui/types';
+import type { DownloadProgress, SetupComponent, SetupModelProgress, SetupModelState, SetupPlan, SetupRunStatus } from '@webui/types';
 
 import type { Translate } from '@/i18n/useT';
 
@@ -64,15 +64,30 @@ export function downloadView(status: SetupRunStatus | null, plan: SetupPlan | un
 }
 
 /** What the progress chip shows: "Downloading {done} of {count} · {pct}%", a failure, or nothing. */
-export type ChipView = { kind: 'moving'; done: number; count: number; percent: number } | { kind: 'failed' } | null;
+export type ChipView =
+    | { kind: 'moving'; done: number; count: number; percent: number }
+    | { kind: 'failed'; dismissModel: string | null }
+    | null;
 
-export function chipView(raw: SetupRunStatus | null | undefined, queued = 0, started: readonly string[] = []): ChipView {
+/** `background` is the status's `download_progress`: a pull Settings started, outside the setup run. */
+export function chipView(
+    raw: SetupRunStatus | null | undefined,
+    queued = 0,
+    started: readonly string[] = [],
+    background: DownloadProgress | null | undefined = null,
+): ChipView {
     const status = scopedStatus(raw ?? null, started);
     const models = (status?.models ?? []).filter((m) => m.state !== 'skipped');
-    const moving = isMoving(status) || queued > 0;
-    const failed = models.some((m) => m.state === 'failed') && status?.state !== 'running';
-    if (!moving && !failed) return null;
-    if (failed && !moving) return { kind: 'failed' };
+    const setupMoving = isMoving(status) || queued > 0;
+    const backgroundMoving = background?.state === 'starting' || background?.state === 'downloading';
+    const moving = setupMoving || backgroundMoving;
+    const setupFailed = models.some((m) => m.state === 'failed') && status?.state !== 'running';
+    const backgroundFailed = background?.state === 'error';
+    if (!moving && !setupFailed && !backgroundFailed) return null;
+    // Only a Settings pull has a failure the PC can forget; a setup run's failure answers to the run.
+    if (!moving) return { kind: 'failed', dismissModel: backgroundFailed && background?.model_name ? background.model_name : null };
+    // A Settings pull is one model; stale setup rows must not label it "2 of 2".
+    if (!setupMoving) return { kind: 'moving', done: 1, count: 1, percent: background?.percent ?? 0 };
     // A failed or cancelled row isn't downloading, so it isn't one of the "N of M"; waiting models are.
     const counted = models.filter((m) => m.state !== 'failed' && m.state !== 'cancelled');
     const count = counted.length + queued;

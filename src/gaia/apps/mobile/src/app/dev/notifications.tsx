@@ -7,6 +7,7 @@ import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import { GaiaClientProvider } from '@/data';
+import { markBackendStalled, queryKeys } from '@/data/queries';
 import { ChatAlertNotice, ConnectionBanner } from '@/features/banners/ConnectionBanner';
 import { devGalleryEnabled } from '@/features/dev/devGallery';
 import { KeyedScene } from '@/features/dev/KeyedScene';
@@ -92,6 +93,19 @@ function NotificationsView({ found }: { found: NotificationScene }) {
     useEffect(() => {
         seed(found, t);
     }, [found, t]);
+    useEffect(() => {
+        if (!found.stalled) return;
+        const stall = () => {
+            if (queryClient.getQueryState(queryKeys.systemStatus)?.status !== 'success') return false;
+            markBackendStalled(queryClient);
+            return true;
+        };
+        if (stall()) return;
+        const unsubscribe = queryClient.getQueryCache().subscribe(() => {
+            if (stall()) unsubscribe();
+        });
+        return unsubscribe;
+    }, [found, queryClient]);
     return (
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>

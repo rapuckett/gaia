@@ -16,7 +16,7 @@ export function AgentWait({ agent }: { agent: ReturnType<typeof useAgentFirst> }
     const { job, error, saving } = agent;
     const failed = job?.state === 'failed';
     const pcOnly = isPcRefusal(agent.failure) || isPcRefusal(error);
-    const current = programName(agent.pick?.current ?? 'gaiapy');
+    const current = programName(agent.pick?.current ?? 'gaiacpp');
     const saveFailed = error && !isPcRefusal(error) ? failureLine('setup.agent.saveFailed', error, t) : null;
     return (
         <Stack gap="md" testID="setup-agent-wait">

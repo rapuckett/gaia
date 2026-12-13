@@ -20,12 +20,12 @@ import {
 import { describeDetail, describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Card, Disclosure, Icon, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
 import { Check, Clock, Minus, ShieldQuestion, X } from '@/ui/icons';
-import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 
 import { SetupFooter } from '../SetupFooter';
 import type { SetupStepContext } from '../SetupScreen';
 import { CheckFound } from './CheckFound';
 import { CheckOffer } from './CheckOffer';
+import { ModelsFolderForm } from './ModelsFolderForm';
 import { OtherServerForm } from './OtherServerForm';
 import { usePlanScreenRequest } from './planScreenRequest';
 import { offerSettled, offerState } from './offerState';
@@ -292,11 +292,8 @@ export function CheckStep({ ctx }: { ctx: SetupStepContext }) {
             ) : null}
             {showOffer ? <CheckOffer state={offer} /> : null}
             {showOtherServer ? <OtherServerForm onChosen={chooseOtherServer} /> : null}
-            {checksDone && !ctx.locked && planData && planData.lemonade.mode !== 'external' ? (
-                <Stack gap="sm" testID="check-models-folder">
-                    <Text weight="medium">{t('setup.modelsFolder.title')}</Text>
-                    <PcOnlyNotice testID="check-models-folder-pc-only" />
-                </Stack>
+            {checksDone && !ctx.locked && planData && planData.lemonade.mode !== 'external' && planData.lemonade.reachable ? (
+                <ModelsFolderForm folder={planData.lemonade.models_folder ?? null} />
             ) : null}
             {footer ? <SetupFooter>{footer}</SetupFooter> : null}
         </Stack>

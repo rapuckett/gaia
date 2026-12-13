@@ -3,7 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { BackHandler, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { translator } from '@/i18n/useT';
@@ -176,7 +176,7 @@ describeNative('chat, new-chat, composer and permission scenes', () => {
 
     it('new-chat-warmup shows the progress line', async () => {
         await open('composer', { state: 'new-chat-warmup' });
-        expect(await screen.findByText(/Gemma-4-E4B-it-GGUF/, opts)).toBeTruthy();
+        expect(await screen.findByText(/Gemma 4 E4B/, opts)).toBeTruthy();
     });
 
     it('new-chat-send-error puts the opening message back in the box', async () => {
