@@ -11,6 +11,21 @@ Lets the phone chat with no PC, on one of two engines, picked by the model a loa
 Plain chat only: no GAIA tools and no PC calls. It is a spike: nothing
 shows in a build made without the flag, and it is offered to no one until phone evals exist.
 
+## System prompt
+
+Every load carries the offline system prompt (`system` in the load options), and it heads every
+conversation until the model closes. It is generated from the PC flagship's compact-tier prompt
+with the tool, document, memory and file parts cut (`util/gen_offline_system_prompt.py`, into
+`src/features/offline/offlineSystemPrompt.gen.ts`), and `loadOptions` in `engineConfig.ts` adds it,
+so the offline chat and the eval runner load the same one.
+
+- TensorFold reads it from `TF_QWEN4_SYSTEM` at `tf_qwen4_open` (`tfqwen4.h`); the module sets
+  that variable from the load and refuses it as a setting, so no run goes unrecorded.
+- llama.cpp formats it as the conversation's first message through `llama_chat_apply_template`.
+- The load sends its sha256 and token cost too. The module refuses a load whose text doesn't
+  hash to that sha256, and every chat run record carries `systemPrompt: {sha256, tokens}`
+  (null for a load with none, and for greedy checks).
+
 ## The flag
 
 `GAIA_OFFLINE_ENGINE=1` on `npx expo prebuild` is the only switch. Without it (the default, and
@@ -87,7 +102,8 @@ in an xcframework that holds both slices.
 
 The llama.cpp engine loads every layer onto the GPU with the weights memory-mapped, at a 4096-token
 context unless the load asks for another. Each turn adds only its new tokens to llama's memory,
-formatted with the GGUF's own chat template through `llama_chat_apply_template`, followed by the
+formatted with the GGUF's own chat template through `llama_chat_apply_template` (a conversation's
+first turn opens with the system prompt), followed by the
 empty `<think>` block Qwen3.5's template writes when thinking is off. A reply ends at an
 end-of-generation token, at `maxNew`, or at a stop; temperature 0 is greedy, above it the sampler
 chain is temperature then a seeded draw. A load may set `LLAMA_N_BATCH` (512), `LLAMA_N_GPU_LAYERS`
@@ -134,7 +150,7 @@ Every turn and greedy check writes one JSON line, naming its `model` and with no
 (`GAIA_OFFLINE_RUN`, subsystem `ai.amd.gaia.offline-engine`): decode tok/s, time to first token,
 prefill time and rate, tokens, the run's peak footprint and lowest `os_proc_available_memory`, and
 thermal state, battery level and state, and Low Power Mode at the start and end, plus the engine
-settings it loaded with. Settings > Developer > **Share run log** sends the file through the share
+settings and the system prompt's sha256 and token cost it loaded with. Settings > Developer > **Share run log** sends the file through the share
 sheet (AirDrop, Save to Files, Mail).
 
 Each step also writes a line, to the unified log as `GAIA_OFFLINE_STEP <step> <phase> <json>` and
