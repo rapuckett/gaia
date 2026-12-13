@@ -196,6 +196,8 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
     // Where this release has no gaiacpp to offer, the default is gaiapy, so that one is recommended.
     const recommended: FlagshipAgent = agentOff(cpp) ? 'gaiapy' : 'gaiacpp';
     const busy = inSettings && (save.isPending || downloading);
+    // A terminal session can start the other program than the one saved here.
+    const otherRuns = !!listing.running && listing.running !== listing.current;
 
     const choose = (id: FlagshipAgent) => {
         const p = program(id);
@@ -206,7 +208,7 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
             return;
         }
         if (busy || agentNeedsDownload(p, true)) return;
-        if (id !== listing.current) switchTo(id);
+        if (id !== listing.current || otherRuns) switchTo(id);
     };
 
     return card(
@@ -269,6 +271,13 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
                     return row;
                 })}
             </Stack>
+            {inSettings && otherRuns && !save.isPending ? (
+                <View accessibilityLiveRegion="polite" testID="agent-choice-running-other">
+                    <Text role="caption" tone="secondary">
+                        {t('settings.agent.runningOther', { running: programName(listing.running ?? ''), current: programName(listing.current) })}
+                    </Text>
+                </View>
+            ) : null}
             {downloadPcOnly ? <PcOnlyNotice testID="agent-choice-download-pc-only" /> : null}
             {job && (job.state === 'downloading' || job.state === 'failed') ? (
                 <AgentDownloadRow

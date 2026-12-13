@@ -866,6 +866,8 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'setup-chat-unusable': { section: 'setup', gpuMemory: GPU, data: { activeModel: { provider: 'fireworks', model: 'fireworks.deepseek-v4p1-flash', display_name: 'DeepSeek V4.1 Flash', label: 'DeepSeek V4.1 Flash', remote: true, is_default: true, restore: { status: 'failed', message: "Couldn't restore your last model, deepseek-v4p1-flash: it has no working key. Pick a model to continue.", model: 'deepseek-v4p1-flash', reason: 'it has no working key', reason_code: 'no_key', model_id: 'fireworks.deepseek-v4p1-flash' } } } },
     'model-agent-compare': { section: 'model', gpuMemory: GPU, agentCompareOpen: true },
     'model-agent-blocked': { section: 'model', gpuMemory: GPU, data: { agentPrograms: agentListing('gaiapy', { can_download: false, size_bytes: null, unavailable_reason: "GAIA couldn't reach the download server.", unavailable_code: 'unreachable' }) } },
+    // MS-AGENT-01: saved gaiapy, but a terminal session started gaiacpp; the note says so (route /dev/settings, scene model-agent-running-other).
+    'model-agent-running-other': { section: 'model', gpuMemory: GPU, data: { agentPrograms: { ...agentListing('gaiapy', { installed: true, can_download: false }), running: 'gaiacpp' } } },
     'model-agent-unknown': { section: 'model', gpuMemory: GPU, data: { agentPrograms: { ...AGENT_PROGRAMS, current: 'gaiacode' } } },
     'model-agent-pc-only': { section: 'model', gpuMemory: GPU, data: { agentPrograms: new GaiaApiError(403, PC_ONLY_REFUSAL) } },
     'model-agent-load-failed': { section: 'model', gpuMemory: GPU, data: { agentPrograms: new GaiaNetworkError('http://pc.local:4200/api/agent-programs', new Error('Network request failed')) } },
