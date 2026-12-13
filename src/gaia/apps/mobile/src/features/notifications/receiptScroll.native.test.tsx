@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Dimensions, Platform, ScrollView } from 'react-native';
+import { render, screen, waitFor } from '@testing-library/react-native';
+import { FlatList, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -39,17 +39,16 @@ const mount = async (receiptId?: string) => {
 
 describeNative('notification center receipt scroll', () => {
     beforeEach(() => {
-        scrollTo = jest.spyOn(ScrollView.prototype as never, 'scrollTo' as never) as unknown as jest.Mock;
-        scrollTo.mockReset();
+        scrollTo = jest.spyOn(FlatList.prototype, 'scrollToIndex').mockImplementation(() => undefined) as unknown as jest.Mock;
+        scrollTo.mockClear();
     });
 
     it('scrolls to the notification that holds the receipt', async () => {
         const { items } = await mount(items0());
         const target = items.find((n) => n.receiptId)!;
-        await act(async () => {
-            fireEvent(screen.getByTestId(`ntf-${target.id}`), 'layout', { nativeEvent: { layout: { x: 0, y: 1500, width: 390, height: 200 } } });
-        });
-        expect(scrollTo).toHaveBeenCalledWith({ y: 1500 - (Dimensions.get('window').height - 200) / 2, animated: true });
+        const visible = useNotificationStore.getState().items.filter((n) => n.type === 'policy_alert');
+        const index = visible.findIndex((n) => n.id === target.id);
+        await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ index, viewPosition: 0.5, animated: true }));
         expect(screen.queryByTestId('ntf-receipt-missing')).toBeNull();
     });
 
