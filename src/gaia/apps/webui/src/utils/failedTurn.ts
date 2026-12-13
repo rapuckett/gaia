@@ -108,6 +108,11 @@ export function retryWontHelp(content: string): boolean {
     return kindOf(text) === 'modelUnavailable' || WONT_HELP_RE.test(text);
 }
 
+/** The catalog key for a failed card's lead: an unclassified failure that cannot be retried must not say "try again". */
+export function failedTurnBodyKey(kind: FailedTurnKind, retryable: boolean): MessageKey {
+    return kind === 'unknown' && !retryable ? 'failedTurn.unknown.noRetryBody' : (`failedTurn.${kind}.body` as MessageKey);
+}
+
 /** The server's own words for Details, without the wrapper the app adds. */
 export function failedTurnDetails(content: string): string {
     const text = content.trim();
