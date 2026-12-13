@@ -56,7 +56,13 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
     const line = download ? statusLine(download, eta, t, imported) : null;
     // The folder is listed once per finished download, not per progress event.
     const problem = useMemo(() => (phase === 'ready' ? folderProblem(t) : null), [phase, t]);
-    const fraction = download && download.totalBytes > 0 ? Math.min(1, download.receivedBytes / download.totalBytes) : 0;
+    // Every byte is here while checking, so the bar follows the files checked, short of full until the check ends.
+    const checking = phase === 'checking' && !!download && download.fileCount > 0;
+    const fraction = checking
+        ? Math.min(download.checked, download.fileCount - 1) / download.fileCount
+        : download && download.totalBytes > 0
+          ? Math.min(1, download.receivedBytes / download.totalBytes)
+          : 0;
 
     const confirmCancel = async () => {
         const ok = await ask({
@@ -112,7 +118,10 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
                     </>
                 ) : null}
                 {phase !== 'none' && phase !== 'ready' ? (
-                    <ProgressLine value={fraction} accessibilityLabel={t('mobileApp.offline.download.progressLabel', { percent: Math.floor(fraction * 100) })} />
+                    <ProgressLine
+                        value={fraction}
+                        accessibilityLabel={checking && line ? line.text : t('mobileApp.offline.download.progressLabel', { percent: Math.floor(fraction * 100) })}
+                    />
                 ) : null}
                 {line ? (
                     <Text role="caption" tone={line.tone} testID="offline-download-status">

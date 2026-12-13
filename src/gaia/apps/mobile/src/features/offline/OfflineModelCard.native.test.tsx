@@ -208,6 +208,13 @@ describeNative('a model folder copied over USB', () => {
         expect(order.indexOf('offline-copied-use')).toBeLessThan(order.indexOf('offline-download'));
     });
 
+    it('fills the bar as the check goes, never full while files are left', async () => {
+        await show(downloadState('checking', { receivedBytes: OFFLINE_MODEL.bytes, checked: 12 }));
+        const bar = screen.getByRole('progressbar');
+        expect(bar.props.accessibilityLabel.replace(ISOLATES, '')).toBe('Checking the downloaded files (12 of 37).');
+        expect(bar.props.accessibilityValue).toEqual({ min: 0, max: 100, now: 32 });
+    });
+
     it('says how to copy the folder, and that it is not there yet after looking', async () => {
         const engine = await show(downloadState('none'));
         expect(textOf('offline-copied-how')).toMatch(/drag the Qwen4-35B-A3B-NVFP4 folder onto GAIA/);
