@@ -3,7 +3,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { latencyByMessage } from '@webui/utils/answerStats.core';
 
@@ -41,6 +41,12 @@ export interface MessageListViewProps {
     /** A chat that can't be continued leaves out the line that says to send a message. */
     readOnly?: boolean;
 }
+
+// A long chat draws a few screens around the view, not the whole history.
+const WINDOW_SIZE = 7;
+const INITIAL_ROWS = 8;
+const BATCH_ROWS = 6;
+const RETRY_MS = 120;
 
 /** A chat with no messages: the new-chat greeting's look, smaller. */
 export function EmptyChat({ readOnly }: { readOnly: boolean }) {
@@ -111,6 +117,20 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
         },
         [shown, collapseTo, sessionId, newestReply, fixShownBelowId, continueShownId, latency],
     );
+    // A row outside the rendered window has no measured offset: go near it, then ask again once it has drawn.
+    const retried = useRef<number | null>(null);
+    const onScrollToIndexFailed = useCallback(
+        ({ averageItemLength, index }: { averageItemLength: number; index: number }) => {
+            listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: true });
+            if (retried.current === index) {
+                retried.current = null;
+                return;
+            }
+            retried.current = index;
+            setTimeout(() => bringIntoView(index), RETRY_MS);
+        },
+        [listRef, bringIntoView],
+    );
     const header = useMemo(() => (live ? <>{live}</> : undefined), [live]);
 
     useEffect(
@@ -118,10 +138,11 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
             registerJumpToMessage((messageId) => {
                 const index = shown.findIndex((m) => m.id === messageId);
                 if (index < 0) return false;
+                retried.current = null;
                 bringIntoView(index);
                 return true;
             }),
-        [shown, bringIntoView],
+        [shown, bringIntoView, retried],
     );
 
     if (loading) return <ListSkeleton rows={6} label={t('chat.loadingMessages')} />;
@@ -151,9 +172,11 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
                 onScroll={onScroll}
                 scrollEventThrottle={64}
                 maintainVisibleContentPosition={following ? undefined : { minIndexForVisible: 0 }}
-                onScrollToIndexFailed={({ averageItemLength, index }) =>
-                    listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: true })
-                }
+                windowSize={WINDOW_SIZE}
+                initialNumToRender={INITIAL_ROWS}
+                maxToRenderPerBatch={BATCH_ROWS}
+                removeClippedSubviews={Platform.OS === 'android'}
+                onScrollToIndexFailed={onScrollToIndexFailed}
             />
             <JumpButton visible={showJump} onPress={jumpToBottom} areaHeight={areaHeight} />
         </View>

@@ -4,6 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
+import { FlatList } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { Message } from '@/api/client.types';
@@ -14,6 +15,8 @@ import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { ChatScreen } from './ChatScreen';
+import { jumpToMessage } from './messages/jumpToMessage';
+import { MessageListView } from './messages/MessageList';
 import { ResourceStrip } from './header/ResourceStrip';
 import { PanelBody } from './session-panel/SessionPanel';
 
@@ -126,6 +129,23 @@ describe('streaming a reply', () => {
         const afterStart = mockCalls.panel;
         await streamTokens();
         expect(mockCalls.panel).toBe(afterStart);
+        queryClient.clear();
+    }, 30_000);
+});
+
+describe('jumping to an old message', () => {
+    it('reaches a row outside the first window and asks again once it has drawn', async () => {
+        const toOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset');
+        const rows = Array.from({ length: 80 }, (_, i) => message(i + 1));
+        const { Wrap, queryClient } = wrapper(createFakeClient({ sessions: [SESSION] }));
+        await render(<MessageListView messages={rows} sessionId={CHAT} />, { wrapper: Wrap });
+        await screen.findByText('Message number 80');
+        expect(screen.queryByText('Message number 2')).toBeNull();
+
+        expect(jumpToMessage(2)).toBe(true);
+        await waitFor(() => expect(toOffset.mock.calls.length).toBeGreaterThanOrEqual(2));
+        expect(jumpToMessage(999)).toBe(false);
+        toOffset.mockRestore();
         queryClient.clear();
     }, 30_000);
 });
