@@ -17,7 +17,7 @@ export interface ModelScene {
     /** The list the What's new sheet shows. */
     whatsNew?: WhatsNewNote;
     data?: FakeClientData;
-    sheet?: { confirming?: boolean; logRefused?: boolean };
+    sheet?: { confirming?: boolean };
     need?: ModelNeed;
     needInitial?: NeedPromptInitial;
     downAsked?: boolean;
@@ -137,7 +137,6 @@ export const MODEL_SCENES: Record<string, ModelScene> = {
     'sheet-idle': { view: 'sheet', data: model({ state: 'idle', memory: { source: 'AMD iGPU', total_gb: 16, free_gb: 14.2, model_gb: null } }) },
     'sheet-loaded': { view: 'sheet', data: model({}) },
     'sheet-loaded-answering': { view: 'sheet', data: model({ busy: true, busy_reason: 'request' }) },
-    'sheet-log-refused': { view: 'sheet', data: model({}), sheet: { logRefused: true } },
     'sheet-memory-unknown': { view: 'sheet', data: model({ memory: null, memory_error: null }) },
     'sheet-npu': { view: 'sheet', data: model({ display_name: 'Gemma 4 E4B (NPU)', placement: { device: 'npu', backend: 'flm', label: 'NPU · FLM', source: 'reported', warning: null }, memory: { source: 'system memory', total_gb: 32, free_gb: 11, model_gb: 9.1 } }) },
     'sheet-placement-warning': { view: 'sheet', data: model({ placement: { device: 'cpu', backend: 'cpu', label: 'CPU', source: 'reported', warning: 'The model runs on the CPU, not the GPU, so answers will be slow.' } }) },

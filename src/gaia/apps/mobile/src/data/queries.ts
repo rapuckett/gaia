@@ -191,6 +191,11 @@ export function markBackendStalled(queryClient: QueryClient): void {
     statusHealthFor(queryClient).stall();
 }
 
+/** A send got its start: the stall is over. */
+export function clearBackendStalled(queryClient: QueryClient): void {
+    statusHealthFor(queryClient).unstall();
+}
+
 const statusHealthByClient = new WeakMap<QueryClient, StatusHealthTracker>();
 
 /** One tracker per query client, so every screen reading the status sees the same streak. */

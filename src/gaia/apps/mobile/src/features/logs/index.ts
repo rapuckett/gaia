@@ -4,3 +4,4 @@
 export { LogsCard } from './LogsCard';
 export { LogsScreen } from './LogsScreen';
 export { PcOnlyAction } from './PcOnlyAction';
+export { SaveReportAction } from './SaveReportAction';

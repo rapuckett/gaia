@@ -164,6 +164,7 @@ describeNative('/dev/settings', () => {
         ['adv-target-env', /set by LEMONADE_BASE_URL/],
         ['adv-target-env-ignored', /GAIA ignores the address set outside the app/],
         ['adv-target-error', 'Could not read which model server GAIA uses'],
+        ['mode-untested', /Llama 3\.2 3B \(ROCm\) · Untested backend/],
         ['adv-not-downloaded', 'Model not downloaded.'],
         ['adv-wrong-model', 'Wrong model loaded.'],
         ['adv-small-context', 'Context window too small.'],
@@ -355,6 +356,25 @@ describeNative('/dev/settings', () => {
         expect(screen.queryByTestId('local-remove-Gemma-4-E4B-it-GGUF')).toBeNull();
         fireEvent.press(await screen.findByTestId('local-remove-Qwen3.6-35B-A3B-GGUF'));
         expect(await screen.findByTestId('confirm-ok')).toBeTruthy();
+    });
+
+    it.each([
+        ['model-apply-switched', 'local-notice-ok', /Saved\./],
+        ['model-apply-not-switched', 'local-notice-not-switched', /couldn.t switch to it now: .*Not enough free memory/],
+    ])('%s ends on the right notice after picking Qwen and Apply', async (name, id, text) => {
+        mockState = name;
+        await mount();
+        fireEvent.press(await screen.findByTestId('local-models-toggle'));
+        fireEvent.press(await screen.findByTestId('default-chat-model'));
+        fireEvent.press(await screen.findByTestId('default-chat-model-option-Qwen3.6-35B-A3B-GGUF', { includeHiddenElements: true }));
+        fireEvent.press(await screen.findByTestId('local-apply'));
+        expect(await screen.findByTestId(id, undefined, { timeout: 4000 })).toHaveTextContent(text);
+    });
+
+    it('adv-query-failed gives the server reason', async () => {
+        mockState = 'adv-query-failed';
+        await mount();
+        expect(await screen.findByText(/Could not query it: .*ECONNREFUSED/)).toBeTruthy();
     });
 
     it('model-tight-use-confirm opens with the tight question up', async () => {

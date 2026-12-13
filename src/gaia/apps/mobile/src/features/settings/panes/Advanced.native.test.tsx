@@ -95,6 +95,25 @@ describeNative('Advanced pane', () => {
         expect(value).toMatchObject({ flexShrink: 0, maxWidth: '100%', marginStart: 'auto' });
     });
 
+    it('says why the model server could not be queried when the PC reports an error', async () => {
+        const status = { ...WRONG_MODEL, lemonade_running: false, lemonade_error: 'Connection refused', lemonade_version: null } as unknown as SystemStatus;
+        const client = createFakeClient({ status });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={client}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <SheetHost><Advanced /></SheetHost>
+                        </ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        expect(await screen.findByText(/Could not query it: .*Connection refused/)).toBeTruthy();
+        queryClient.clear();
+    });
+
     it('lists every GPU the model server reports, with the memory beside the one it sized', async () => {
         const status = { ...WRONG_MODEL, gpu_name: 'Radeon A', gpu_names: ['Radeon A', 'Radeon B'], gpu_vram_gb: 48 } as SystemStatus;
         const client = createFakeClient({ status });

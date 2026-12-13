@@ -10,7 +10,7 @@ import {
 } from '@webui/components/setup/selection';
 import type { SetupCatalogEntry, SetupModelProgress, SetupPlan } from '@webui/types';
 
-import { useRemoveSetupModel, useSaveModelChoices, useSetupPlan, useSetupStatus } from '@/data';
+import { useRemoveSetupModel, useSaveModelChoices, useSelectModel, useSetupPlan, useSetupStatus } from '@/data';
 import { plainOr, serverText, useLocaleCode, useT } from '@/i18n/useT';
 import { Badge, Button, Disclosure, Notice, Row, Select, SettingsGroup, Spinner, Stack, Text } from '@/ui';
 
@@ -21,6 +21,7 @@ import { useConfirmSheet } from '../../../setup/sheets/ConfirmSheet';
 import { lowDiskRequest, noFitAsk, serverConfirmRequest, setupConfirmFrom } from '../../../setup/sheets/setupConfirm';
 import { useDownloadQueue } from './downloadQueue';
 import { LocalError } from './LocalError';
+import { errorText } from './modelText';
 
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((x) => b.has(x));
 
@@ -90,6 +91,7 @@ export function LocalModels() {
     const plan = planQuery.data;
     const statusQuery = useSetupStatus();
     const save = useSaveModelChoices();
+    const select = useSelectModel();
     const remove = useRemoveSetupModel();
     const enqueue = useDownloadQueue((s) => s.enqueue);
     const { ask, sheet } = useConfirmSheet();
@@ -123,7 +125,7 @@ export function LocalModels() {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch is stable enough; only a changed ready set matters
     }, [readyIds]);
 
-    const busy = save.isPending || remove.isPending;
+    const busy = save.isPending || select.isPending || remove.isPending;
     const force = !!planQuery.error || notice?.ok === false;
     const open = force || (picked ?? false);
     const catalog = catalogOf(plan ?? null);
@@ -149,11 +151,23 @@ export function LocalModels() {
             return;
         }
         try {
+            const defaultChanged = !!sel.defaultChat && sel.defaultChat !== plan.chat_model.id;
             const latest = await save.mutateAsync({ plan, selection: sel, acknowledgeNoFit: ackNoFit });
             const ids = pendingDownloads(catalogOf(latest), sel).map((e) => e.id).filter((id) => progress[id]?.state !== 'downloading');
             setSelection({ ...sel, defaultChat: latest.chat_model.id });
             if (ids.length) enqueue(ids, true);
-            setNotice({ ok: true, text: t('settings.models.applied') });
+            // The last model picked outranks the default, so a new default that is on this PC is picked too.
+            let notSwitched: string | null = null;
+            if (defaultChanged && latest.chat_model.downloaded) {
+                try {
+                    await select.mutateAsync(latest.chat_model.id);
+                } catch (err) {
+                    notSwitched = errorText(err, t);
+                }
+            }
+            setNotice(notSwitched === null
+                ? { ok: true, text: t('settings.models.applied') }
+                : { ok: false, text: t('settings.models.appliedNotSwitched', { reason: notSwitched }) });
         } catch (err) {
             const detail = setupConfirmFrom(err);
             if (detail && !ackNoFit) {
@@ -252,7 +266,11 @@ export function LocalModels() {
                         </>
                     ) : null}
                     {notice?.ok ? <Notice tone="success" message={notice.text} testID="local-notice-ok" /> : null}
-                    {notice && !notice.ok ? <LocalError error={notice.error} /> : null}
+                    {notice && !notice.ok
+                        ? notice.text
+                            ? <Notice tone="warning" message={notice.text} testID="local-notice-not-switched" />
+                            : <LocalError error={notice.error} />
+                        : null}
                 </Stack>
             </SettingsGroup>
             {sheet}

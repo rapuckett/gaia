@@ -16,6 +16,7 @@ jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { push: (hre
 jest.mock('@/data', () => ({
     useSession: () => ({ data: { inference_remote: !mockLocal ? undefined : false } }),
     useStartScreen: () => ({ data: undefined, dataUpdatedAt: 0, refetch: () => undefined }),
+    useSaveSetupReport: () => ({ mutate: jest.fn(), reset: jest.fn(), isPending: false, data: undefined, error: null }),
 }));
 
 const t = translator('en');

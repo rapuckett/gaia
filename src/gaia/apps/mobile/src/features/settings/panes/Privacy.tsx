@@ -16,7 +16,7 @@ import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Card, Disclosure, IconButton, Ltr, Notice, Row, Stack, Switch, Text } from '@/ui';
 import { Archive, Check, Copy } from '@/ui/icons';
 
-import { PcOnlyAction } from '@/features/logs/PcOnlyAction';
+import { SaveReportAction } from '@/features/logs/SaveReportAction';
 import { PcOnlyNotice } from '../PcOnlyNotice';
 import { modelLabel } from './model/modelText';
 import { SettingsAnchor } from '../targets';
@@ -213,11 +213,12 @@ function TroubleshootingReport() {
                     <Text role="caption" tone="secondary">
                         {t('settings.privacy.reportNote')}
                     </Text>
-                    <PcOnlyAction
+                    <SaveReportAction
                         label={t('setup.logs.report')}
                         icon={Archive}
                         full={false}
-                        detail={t('setup.logs.reportOnPc')}
+                        failedKey="setup.logs.reportFailed"
+                        refusedDetail={t('setup.logs.reportOnPc')}
                         testID="privacy-report-pc-only"
                     />
                 </Stack>

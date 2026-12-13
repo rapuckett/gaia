@@ -14,6 +14,7 @@ import type { SetupStage } from './flow';
 import { DownloadChip } from './DownloadChip';
 import { useConfirmSheet } from './sheets/ConfirmSheet';
 import { lowDiskRequest, noFitRequest, serverConfirmRequest, type ConfirmRequest } from './sheets/setupConfirm';
+import { useKeyAccepted } from './keyAccepted';
 import { useQueuedModels } from './optionalModels';
 import { SeedAgentCompare } from '@/features/settings/panes/model/AgentChoice';
 import { AgentWait } from './steps/AgentWait';
@@ -23,6 +24,7 @@ import { SETUP_KEYBOARD_CLEARANCE, SetupScrollContext } from './setupScroll';
 import { SetupScreen, type SetupStepContext } from './SetupScreen';
 import { SETUP_STEPS } from './steps';
 import { SeedOffer } from './steps/CheckOffer';
+import { SeedModelsFolder } from './steps/ModelsFolderForm';
 import { SeedOtherServer } from './steps/OtherServerForm';
 import { usePlanScreenRequest } from './steps/planScreenRequest';
 import { usePlanSelection } from './steps/planSelection';
@@ -102,6 +104,7 @@ export function SetupSceneView({ found }: { found: SetupScene }) {
     useLayoutEffect(() => {
         // The plan step opens this screen on arrival, as it does when another step asks for it.
         useQueuedModels.setState({ ids: found.queued ?? [] });
+        useKeyAccepted.getState().set(!!found.keyAccepted);
         // A scene seeds its own selection from its plan.
         usePlanSelection.getState().setSelection(null);
         if (found.screen) usePlanScreenRequest.getState().request({ screen: found.screen, from: 'check' });
@@ -109,6 +112,8 @@ export function SetupSceneView({ found }: { found: SetupScene }) {
         setSeeded(true);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- a scene is seeded once, on arrival
     }, []);
+    // The store is global: leave it as other scenes and tests expect it.
+    useEffect(() => () => useKeyAccepted.getState().set(false), []);
     if (!seeded) return null;
     return (
         <QueryClientProvider client={queryClient}>
@@ -125,9 +130,11 @@ export function SetupSceneView({ found }: { found: SetupScene }) {
                                         {found.chip ? <DownloadChip onPress={noop} /> : null}
                                         <SeedOffer.Provider value={found.offer ?? null}>
                                           <SeedOtherServer.Provider value={found.otherServer ?? null}>
+                                          <SeedModelsFolder.Provider value={found.modelsFolder ?? null}>
                                             <SeedAgentCompare.Provider value={!!found.agentCompareOpen}>
                                                 {found.agentWait ? <SceneAgentWait kind={found.agentWait} /> : <SceneStep stage={found.stage} />}
                                             </SeedAgentCompare.Provider>
+                                          </SeedModelsFolder.Provider>
                                           </SeedOtherServer.Provider>
                                         </SeedOffer.Provider>
                                         {found.confirm ? <ConfirmOpen kind={found.confirm} /> : null}

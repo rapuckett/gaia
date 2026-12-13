@@ -37,10 +37,10 @@ const layout = (y: number, height: number) => ({ nativeEvent: { layout: { x: 0, 
             } as never);
         useSessionPanelStore.setState({ scrollRequest: null, bodyHeight: 0 });
     });
-    afterEach(() => {
+    afterEach(async () => {
         scrollTo.mockRestore();
         measure.mockRestore();
-        sheetStore.reset();
+        await act(() => sheetStore.reset());
     });
 
     const metrics = { frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -123,8 +123,8 @@ const layout = (y: number, height: number) => ({ nativeEvent: { layout: { x: 0, 
 
 (Platform.OS === 'web' ? describe.skip : describe)('/dev/chat?state=panel-from-meter inside the app, as the web gallery shows it', () => {
     const appQueries = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-    afterEach(() => {
-        sheetStore.reset();
+    afterEach(async () => {
+        await act(() => sheetStore.reset());
         appQueries.clear();
     });
 

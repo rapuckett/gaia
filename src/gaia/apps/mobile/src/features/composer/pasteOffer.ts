@@ -55,5 +55,5 @@ export async function pastedTextFile({ body, lines }: LargePaste): Promise<Picke
     const file = new DeviceFile(Paths.cache, name);
     file.create({ overwrite: true });
     await file.write(body);
-    return { ...base, uri: file.uri, size: body.length };
+    return { ...base, uri: file.uri, size: new TextEncoder().encode(body).length };
 }

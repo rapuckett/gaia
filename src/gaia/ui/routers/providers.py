@@ -75,9 +75,9 @@ from ..public_address import public_addresses, public_https_host
 from ..security import (
     allowed_device,
     audit_approval,
+    detail_for,
     is_local_pc,
     refuse_on_device_listener,
-    require_local_pc,
     require_pc_or_allowed_device,
     require_ui_header,
 )
@@ -3111,15 +3111,17 @@ class AddProviderRequest(BaseModel):
     auth_header_prefix: Optional[str] = None
 
 
-# Sends chats and a key to a host the user typed, so only the PC adds one.
+# Sends chats and a key to a host the user typed: never over mobile access.
 @router.post(
     "/api/providers",
-    dependencies=[Depends(require_ui_header), Depends(require_local_pc)],
+    dependencies=[Depends(require_ui_header), Depends(require_pc_or_allowed_device)],
 )
 def add_provider(body: AddProviderRequest, request: Request) -> Dict[str, Any]:
     """Save, register and connect an OpenAI-compatible provider.
 
     Nothing is kept unless its key lists models, so a typo leaves no dead tab.
+    The PC or a paired device the PC allowed; a device's add is audited and
+    listed on the PC, by name, never with its key.
     """
     from gaia.config import GaiaConfigError
     from gaia.llm import cloud_providers
@@ -3163,11 +3165,16 @@ def add_provider(body: AddProviderRequest, request: Request) -> Dict[str, Any]:
     try:
         cloud_providers.save(entry)
     except cloud_providers.CloudProviderError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from e
+        raise HTTPException(
+            status_code=409, detail=_caller_detail(e, str(e), request, key)
+        ) from e
     except GaiaConfigError as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(
+            status_code=500,
+            detail=detail_for(request, _caller_detail(e, str(e), request, key)),
+        ) from e
     try:
-        return connect_provider(entry["id"], ConnectRequest(api_key=key), request)
+        view = connect_provider(entry["id"], ConnectRequest(api_key=key), request)
     except HTTPException as e:
         left = _undo_add(entry["id"])
         if left:
@@ -3179,6 +3186,17 @@ def add_provider(body: AddProviderRequest, request: Request) -> Dict[str, Any]:
         # Not an answer the route words itself: take the provider back, then let it surface.
         _undo_add(entry["id"])
         raise
+    finally:
+        del key
+    if not is_local_pc(request):
+        audit_approval(request, f"provider {entry['name']} added")
+        record_device_change(
+            request,
+            "providerAdded",
+            provider=name_label(entry["name"]),
+            provider_id=entry["id"],
+        )
+    return view
 
 
 def _undo_add(provider: str) -> Optional[str]:
@@ -3244,15 +3262,16 @@ def _forget_saved_key(provider: str) -> None:
 
 @router.delete(
     "/api/providers/{provider}",
-    dependencies=[Depends(require_ui_header), Depends(require_local_pc)],
+    dependencies=[Depends(require_ui_header), Depends(require_pc_or_allowed_device)],
 )
 def remove_provider(
-    provider: str, db: ChatDatabase = Depends(get_db)
+    provider: str, request: Request, db: ChatDatabase = Depends(get_db)
 ) -> Dict[str, Any]:
     """Remove a provider the user added: its registration, key and saved entry.
 
     A chat model on it stops being the pick; chat goes back to the model picked
-    before, as removing an added local model does.
+    before, as removing an added local model does. The PC or a paired device
+    the PC allowed; a device's removal is audited and listed on the PC.
     """
     from gaia.config import GaiaConfigError
     from gaia.connectors.errors import ConnectorsError
@@ -3265,16 +3284,19 @@ def remove_provider(
             detail=f"{_name(provider)} is built in, so it can't be removed. Remove its key instead.",
         )
     before = _running_model(db)
+    name = _name(provider)
     try:
         _unregister(provider)
         _forget_saved_key(provider)
         cleared = cloud_providers.forget(provider)
     except ProviderError as e:
-        _raise(e)
+        _raise(e, request)
     except ConnectorsError as e:
-        raise HTTPException(status_code=503, detail=str(e)) from e
+        raise HTTPException(
+            status_code=503, detail=_caller_detail(e, str(e), request)
+        ) from e
     except GaiaConfigError as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail=detail_for(request, str(e))) from e
     on_it = f"{provider}."
     if (db.get_setting(PICKED_MODEL_SETTING) or "").startswith(on_it):
         db.set_setting(PICKED_MODEL_SETTING, None)
@@ -3287,7 +3309,12 @@ def remove_provider(
                     {"last_provider": provider_of(after), "last_model": after}
                 )
             except ProviderError as e:
-                _raise(e)
+                _raise(e, request)
+    if not is_local_pc(request):
+        audit_approval(request, f"provider {name} removed")
+        record_device_change(
+            request, "providerRemoved", provider=name_label(name), provider_id=provider
+        )
     now = _running_model(db)
     if now and provider_of(now) == LOCAL and now != before:
         from gaia.ui import warmup

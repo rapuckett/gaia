@@ -12,7 +12,7 @@ import { Archive, FileText } from '@/ui/icons';
 import { SettingsHeader } from '../settings/SettingsHeader';
 import { LogTabs } from './LogTabs';
 import { LogView } from './LogView';
-import { PcOnlyAction } from './PcOnlyAction';
+import { SaveReportAction } from './SaveReportAction';
 
 /** The PC's logs on the phone: a tab per group, a file picker when a group has several, and the followed log under them. */
 export function LogsScreen({ onBack, active = true, initialSource, initialFollow, initialProblemsOnly }: {
@@ -59,18 +59,20 @@ export function LogsScreen({ onBack, active = true, initialSource, initialFollow
                     initialProblemsOnly={initialProblemsOnly}
                 />
                 <Divider />
-                <PcOnlyAction
+                <SaveReportAction
                     label={t('logs.saveAll')}
                     icon={Archive}
                     note={t('mobileApp.logs.reportNote')}
-                    detail={t('mobileApp.logs.saveAllOnPc')}
+                    failedKey="logs.saveAllFailed"
+                    refusedDetail={t('mobileApp.logs.saveAllOnPc')}
                     full={false}
                     testID="logs-save-all"
                 />
-                <PcOnlyAction
+                <SaveReportAction
                     label={t('setup.logs.report')}
                     icon={FileText}
-                    detail={t('setup.logs.reportOnPc')}
+                    failedKey="setup.logs.reportFailed"
+                    refusedDetail={t('setup.logs.reportOnPc')}
                     full={false}
                     testID="logs-report"
                 />

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'rea
 import { Keyboard, View, type ScrollView, TextInput } from 'react-native';
 
 import type { PermissionMode } from '@/api/client.types';
-import { useCreateSession, useDocuments, useGaiaClient, useMemorySettings, useStartScreen, useSystemStatus } from '@/data';
+import { useCreateSession, useDocuments, useGaiaClient, useMemorySettings, useModelDisplayName, useStartScreen, useSystemStatus } from '@/data';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { HarnessNotice } from '@/features/banners/HarnessNotice';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
@@ -15,6 +15,7 @@ import { AgentChip, Composer, FolderChip, InternetChip, PermissionChip, PrivateC
 import { useNextChatDocs } from '@/features/documents';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
+import { openSettings } from '@/features/settings/openSettings';
 import { useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
 import { useLastChatStore } from '@/state/lastChat';
@@ -34,7 +35,7 @@ import { setupError } from './setupFailed';
 import { showWarmUp, startingReason } from './starting';
 import { TryChips } from './TryChips';
 import { useAssistantNotice, useFirstSend } from './useNewChat';
-import { shortModelName, warmUpLine, warmUpProgress } from './warmUp';
+import { warmUpLine, warmUpProgress } from './warmUp';
 
 // How long the starter row holds its space for the PC's tasks.
 const STARTERS_WAIT_MS = 3_000;
@@ -222,6 +223,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const briefShown = !!briefCard && indexed.length > 0 && !state.sending;
     const failedSetup = setupError(status);
     const warming = warmUpProgress(status?.warm_up);
+    const modelName = useModelDisplayName();
     const [greeting, gloss] = bracketParts(t(greetingKey(new Date())));
 
     // Dots dim behind the greeting and composer, as on the desktop; padding matches its 40 and 24 px.
@@ -346,6 +348,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         title={t('newChat.setupFailed.title')}
                         message={t('newChat.setupFailed.hint')}
                         detail={failedSetup}
+                        action={{ label: t('newChat.setupFailed.choose'), onPress: () => openSettings('model') }}
                     />
                 )}
                 {!state.sending && !pcMissing && (
@@ -367,7 +370,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                     <DocumentBriefCard count={indexed.length} onPress={askAboutDocuments} />
                 )}
                 {warming !== null && showWarmUp(status) && (
-                    <ProgressLine label={warmUpLine(warming, t, shortModelName)} />
+                    <ProgressLine label={warmUpLine(warming, t, modelName)} />
                 )}
                 {routeNotice !== null && (
                     <Notice
