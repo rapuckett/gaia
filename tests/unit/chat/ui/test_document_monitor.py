@@ -186,7 +186,9 @@ class TestDocumentMonitor:
             index_called.set()
             return 10
 
-        monitor = DocumentMonitor(db=db, index_fn=tracking_index, interval=0.5)
+        monitor = DocumentMonitor(
+            db=db, index_fn=tracking_index, interval=0.05, startup_delay=0.0
+        )
 
         await monitor.start()
         try:
@@ -222,12 +224,14 @@ class TestDocumentMonitor:
             call_count[0] += 1
             return 10
 
-        monitor = DocumentMonitor(db=db, index_fn=tracking_index, interval=0.5)
+        monitor = DocumentMonitor(
+            db=db, index_fn=tracking_index, interval=0.05, startup_delay=0.0
+        )
 
         await monitor.start()
         try:
             # Wait for at least 2 check cycles
-            await asyncio.sleep(3.0)
+            await asyncio.sleep(0.5)
             # Should not have been called since file didn't change
             assert call_count[0] == 0
         finally:
@@ -245,11 +249,13 @@ class TestDocumentMonitor:
             file_mtime=1000.0,
         )
 
-        monitor = DocumentMonitor(db=db, index_fn=_dummy_index, interval=0.5)
+        monitor = DocumentMonitor(
+            db=db, index_fn=_dummy_index, interval=0.05, startup_delay=0.0
+        )
 
         await monitor.start()
         try:
-            await asyncio.sleep(2.0)
+            await asyncio.sleep(0.3)
             # Should not crash; doc status should remain unchanged
             # (we log a warning but don't modify the record)
         finally:
@@ -280,13 +286,14 @@ class TestDocumentMonitor:
         monitor = DocumentMonitor(
             db=db,
             index_fn=tracking_index,
-            interval=0.5,
+            interval=0.05,
+            startup_delay=0.0,
             active_tasks=active_tasks,
         )
 
         await monitor.start()
         try:
-            await asyncio.sleep(2.0)
+            await asyncio.sleep(0.5)
             assert call_count[0] == 0
         finally:
             await monitor.stop()
@@ -318,7 +325,9 @@ class TestDocumentMonitor:
             index_called.set()
             return 0
 
-        monitor = DocumentMonitor(db=db, index_fn=zero_chunk_index, interval=0.5)
+        monitor = DocumentMonitor(
+            db=db, index_fn=zero_chunk_index, interval=0.05, startup_delay=0.0
+        )
 
         await monitor.start()
         try:

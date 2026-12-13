@@ -465,6 +465,39 @@ def pytest_configure(config):  # noqa: D103 — pytest hook
     )
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _no_spinner_clear_wait():
+    """Skip the terminal spinner's 0.15 s clear wait; no test reads a terminal.
+
+    Every agent step stops and restarts the spinner, so the real wait added
+    about a second to each test that ran the agent loop.
+    """
+    from gaia.agents.base.console import AgentConsole
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(AgentConsole, "progress_clear_s", 0.0)
+        yield
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _fast_server_shutdown():
+    """Make a stand-in HTTP server stop in milliseconds instead of half a second.
+
+    ``serve_forever`` checks for ``shutdown()`` every 0.5 s by default, so every
+    test fixture that ran a fake server paid that at teardown.
+    """
+    import socketserver
+
+    real = socketserver.BaseServer.serve_forever
+
+    def serve_forever(self, poll_interval: float = 0.01) -> None:
+        real(self, poll_interval)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(socketserver.BaseServer, "serve_forever", serve_forever)
+        yield
+
+
 _REAL_DEFAULT_HARNESS = {}
 
 
