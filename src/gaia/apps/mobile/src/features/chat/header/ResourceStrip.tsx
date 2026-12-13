@@ -16,7 +16,7 @@ import {
 } from '@webui/utils/resourceTiles.core';
 
 import { useActiveModel, useChatPerformance, useLocalModels, useResourceUsage } from '@/data';
-import { IDLE_TURN, useChatStreamStore } from '@/state/chatStreams';
+import { useChatEvents, useChatStatus } from '@/state/chatStreamSelectors';
 import { useT } from '@/i18n/useT';
 import { Card, IconButton, Notice, Pressable, Row, ScrollFade, SmallButton, Stack, Text, useTheme } from '@/ui';
 import { SlidersHorizontal, X } from '@/ui/icons';
@@ -37,13 +37,13 @@ export function ResourceStrip({ sessionId = '', onClose, initial, holdHint = fal
     const [chooserOpen, setChooserOpen] = useState(initial?.chooser ?? false);
     const [tipKind, setTipKind] = useState<TileKind | null>(initial?.tip ?? null);
 
-    const turn = useChatStreamStore((s) => s.turns[sessionId] ?? IDLE_TURN);
-    const busy = turn.status !== 'idle';
+    const events = useChatEvents(sessionId);
+    const busy = useChatStatus(sessionId) !== 'idle';
     const perf = useChatPerformance(sessionId, { enabled: sessionId !== '', live: busy });
     const stats = useMemo(() => modelStats(perf.data?.turns ?? []), [perf.data]);
     const active = useActiveModel();
     const localModels = useLocalModels(true);
-    const live = useLiveSpeed(sessionId, turn.events, busy);
+    const live = useLiveSpeed(sessionId, events, busy);
     const writing = live != null;
 
     const { showHardware, reveal } = choices;
