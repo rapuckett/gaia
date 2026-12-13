@@ -236,7 +236,7 @@ describe('What GAIA knows about you', () => {
         expect(screen.queryByRole('textbox', { name: 'Edit memory' })).not.toBeInTheDocument();
         expect(screen.queryByDisplayValue(/Bank PIN/)).not.toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', { name: /Sensitive — show/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Show sensitive memory' }));
         fireEvent.click(screen.getByRole('button', { name: 'Edit: Bank PIN hint is the dog' }));
         expect(screen.getByRole('textbox', { name: 'Edit memory' })).toHaveValue('Bank PIN hint is the dog');
     });

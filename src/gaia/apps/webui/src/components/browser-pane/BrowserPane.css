@@ -134,6 +134,7 @@
 }
 
 .bp-tab-close {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -143,6 +144,12 @@
     margin-inline-end: 4px;
     border-radius: var(--radius-sm);
     color: var(--text-muted);
+}
+
+.bp-tab-close::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
 }
 
 .bp-tab-close:hover {

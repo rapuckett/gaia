@@ -96,3 +96,33 @@ it('labels a conversation search hit by its chat title', async () => {
     expect(screen.getByText('Remember teal and Calgary office')).toBeInTheDocument();
     expect(screen.queryByText(/c2639b15/)).not.toBeInTheDocument();
 });
+
+it('opens a conversation row from the keyboard', async () => {
+    render(<MemoryDashboard />);
+    fireEvent.click(screen.getByRole('tab', { name: /Advanced/ }));
+    const row = (await screen.findByText('Remember teal and Calgary office')).closest('.mem-conv-item') as HTMLElement;
+
+    expect(row).toHaveAttribute('tabindex', '0');
+    fireEvent.keyDown(row, { key: 'Enter' });
+
+    expect(mockedApi.getConversationDetail).toHaveBeenCalledWith(TITLED_ID);
+});
+
+it('names the knowledge row action buttons', async () => {
+    mockedApi.getKnowledge.mockResolvedValue({
+        items: [{
+            id: 'k1', category: 'fact', content: 'Likes teal', domain: null, source: 'user',
+            confidence: 0.8, metadata: null, use_count: 0, context: 'global', sensitive: false,
+            entity: null, created_at: '2026-10-01T10:00:00+00:00', updated_at: '2026-10-01T10:00:00+00:00',
+            last_used: null, due_at: null, reminded_at: null, superseded_by: null,
+        }],
+        total: 1, offset: 0, limit: 25,
+    } as never);
+    render(<MemoryDashboard />);
+    fireEvent.click(screen.getByRole('tab', { name: /Advanced/ }));
+    await screen.findByText('Likes teal');
+
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mark sensitive' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Copy ID/i })).toBeInTheDocument();
+});
