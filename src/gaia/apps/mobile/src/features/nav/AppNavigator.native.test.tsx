@@ -14,6 +14,7 @@ let mockPath = '/';
 let mockGallery = false;
 
 jest.mock('expo-router', () => ({
+    useIsFocused: () => true,
     Slot: () => {
         const { ScreenHeader } = jest.requireActual('./ScreenHeader');
         return <ScreenHeader title="Home" />;

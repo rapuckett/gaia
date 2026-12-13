@@ -19,6 +19,7 @@ import type { PairedPc, PairingService } from './service';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 jest.mock('expo-router', () => ({
+    useIsFocused: () => true,
     useNavigation: () => ({ openDrawer: jest.fn(), goBack: jest.fn(), canGoBack: () => false }),
     useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
 }));

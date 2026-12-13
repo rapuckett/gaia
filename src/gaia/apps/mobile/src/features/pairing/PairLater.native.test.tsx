@@ -23,6 +23,7 @@ import { setPairingService } from './registry';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
+    useIsFocused: () => true,
     useRouter: () => ({ push: mockPush, back: jest.fn(), replace: jest.fn() }),
     useNavigation: () => ({ openDrawer: jest.fn() }),
 }));

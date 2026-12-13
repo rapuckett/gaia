@@ -8,6 +8,7 @@ import { useAutomationAction, useAutomations, useDeleteAutomation, useDeleteSche
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { SCHEDULES_POLL_MS } from '@/api/constants';
 import { describeHttpFailure, useT } from '@/i18n/useT';
+import { useScreenFocused } from '@/platform/useScreenFocused';
 import { Button, ErrorState, Icon, IconButton, List, ListSkeleton, Notice, Row, Screen, Stack, Text, useTheme } from '@/ui';
 import { Clock, Plus, X } from '@/ui/icons';
 
@@ -83,12 +84,13 @@ export interface SchedulesScreenProps {
 export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: SchedulesScreenProps) {
     const t = useT();
     const { space } = useTheme();
-    const query = useSchedules();
+    const focused = useScreenFocused();
+    const query = useSchedules({ focused });
     const failure = useQueryFailure(query);
     const update = useUpdateScheduleStatus();
     const run = useRunSchedule();
     const remove = useDeleteSchedule();
-    const automationsQuery = useAutomations(SCHEDULES_POLL_MS);
+    const automationsQuery = useAutomations(focused ? SCHEDULES_POLL_MS : undefined);
     const automationsFailure = useQueryFailure(automationsQuery);
     const automationAction = useAutomationAction();
     const removeAutomation = useDeleteAutomation();

@@ -19,6 +19,7 @@ jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 let mockState: string | undefined;
 jest.mock('expo-router', () => ({
+    useIsFocused: () => true,
     Redirect: () => null,
     useLocalSearchParams: () => ({ state: mockState }),
     useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => false }),
