@@ -6,6 +6,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { Platform, View } from 'react-native';
 
 import { latencyByMessage } from '@webui/utils/answerStats.core';
+import { parseScheduleRunMarker } from '@webui/utils/scheduleRun.core';
 
 import type { Message } from '@/api/client.types';
 import { useChatActions, useMessages } from '@/data';
@@ -18,6 +19,7 @@ import { AssistantBubble } from './AssistantBubble';
 import { JumpButton } from './JumpButton';
 import { registerJumpToMessage } from './jumpToMessage';
 import { MessageActionsContext } from './MessageActionsContext';
+import { ScheduleRunDivider } from './ScheduleRunDivider';
 import { UserBubble } from './UserBubble';
 import { useFollowScroll } from './useFollowScroll';
 import type { MessageContext } from './useMessageActions';
@@ -72,7 +74,7 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
     const { listRef, following, showJump, onScroll, jumpToBottom } = useFollowScroll<Message>();
     const [areaHeight, setAreaHeight] = useState(0);
     const latency = useMemo(() => latencyByMessage(messages), [messages]);
-    const shown = useMemo(() => messages.filter((m) => m.role !== 'system').reverse(), [messages]);
+    const shown = useMemo(() => messages.filter((m) => m.role !== 'system' || parseScheduleRunMarker(m.content)).reverse(), [messages]);
     const newestReply = shown.find((m) => m.role === 'assistant')?.id;
 
     const shownRef = useRef(shown);
@@ -100,6 +102,10 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
 
     const renderItem = useCallback(
         ({ item, index }: { item: Message; index: number }) => {
+            if (item.role === 'system') {
+                const run = parseScheduleRunMarker(item.content);
+                return run ? <ScheduleRunDivider n={run.n} time={run.time} /> : null;
+            }
             const context = contextOf(shown, index);
             return item.role === 'user' ? (
                 <UserBubble message={item} onCollapse={collapseTo(item.id)} context={context} />
