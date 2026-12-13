@@ -3,11 +3,14 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { View, useWindowDimensions } from 'react-native';
 
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import type { DeviceChange } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
+import { ChatDrawerContent } from '@/features/chats/ChatDrawerContent';
+import { NAV_ENTRIES } from '@/features/chats/navEntries';
 import { ConnectionBanner } from '@/features/banners/ConnectionBanner';
 import { NewChatScreen } from '@/features/new-chat';
 import { useT } from '@/i18n/useT';
@@ -47,8 +50,8 @@ export interface PairingScene {
     pasteCode?: 'wrong' | 'expired';
     /** "Pair again" asking the PC, finding it unreachable, a different device answering, or the PC no longer knowing this phone (How to pair). */
     pairAgain?: 'checking' | 'unreachable' | 'otherDevice' | 'forgotten';
-    /** The start screen after "Look around first" (no PC, the pair notice on top, Send asking to pair), or a PC-only screen as it shows then: the pair prompt and no notice. */
-    browsing?: 'home' | 'needs-pc';
+    /** The start screen after "Look around first" (no PC, no pair notice, Send asking to pair), a PC-only screen as it shows then (the pair prompt), or the drawer with its Pair with your PC line. */
+    browsing?: 'home' | 'needs-pc' | 'drawer';
 }
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -115,6 +118,7 @@ export const PAIRING_SCENES: Record<string, PairingScene> = {
     'pair-again-other-device': { name: 'Studio PC', chosen: HOME, pairAgain: 'otherDevice' },
     'browsing-home': { name: 'Studio PC', chosen: HOME, browsing: 'home' },
     'browsing-needs-pc': { name: 'Studio PC', chosen: HOME, browsing: 'needs-pc' },
+    'browsing-drawer': { name: 'Studio PC', chosen: HOME, browsing: 'drawer' },
 };
 
 function connectionOf(scene: PairingScene): ConnectionConfig {
@@ -167,8 +171,10 @@ const EXPIRED_CODE = JSON.stringify({
 });
 
 /** The start screen with no PC, as after "Look around first"; the gallery's own connection is left alone. */
-function BrowsingSceneView({ screen }: { screen: 'home' | 'needs-pc' }) {
+function BrowsingSceneView({ screen }: { screen: 'home' | 'needs-pc' | 'drawer' }) {
     const t = useT();
+    // The drawer fills the window, as it does in the navigator.
+    const { height } = useWindowDimensions();
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     // Mounts once seeded: a store write while rendering would update RootLayout and the gate mid-render.
     const seeded = useConnectionStore((s) => s.browsing);
@@ -183,7 +189,15 @@ function BrowsingSceneView({ screen }: { screen: 'home' | 'needs-pc' }) {
             <GaiaClientProvider client={null}>
                 <UIProvider>
                     <ScreenBannerProvider banner={<ConnectionBanner />}>
-                        {screen === 'home' ? <NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} /> : <NeedsPcScreen title={t('sidebar.documents')} />}
+                        {screen === 'home' ? (
+                            <NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} />
+                        ) : screen === 'drawer' ? (
+                            <View style={{ flex: 1, height }}>
+                                <ChatDrawerContent onSelect={() => undefined} onClose={() => undefined} onNewChat={() => undefined} routeNames={NAV_ENTRIES.map((e) => e.route)} />
+                            </View>
+                        ) : (
+                            <NeedsPcScreen title={t('sidebar.documents')} />
+                        )}
                     </ScreenBannerProvider>
                 </UIProvider>
             </GaiaClientProvider>

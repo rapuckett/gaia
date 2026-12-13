@@ -7,7 +7,7 @@ import { useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
 import type { ComponentProps, ReactNode } from 'react';
 
-import { Button, EmptyState, Notice, Screen, Stack, Text } from '@/ui';
+import { Button, EmptyState, Screen, Stack, Text } from '@/ui';
 import { Monitor } from '@/ui/icons';
 
 /** True while no PC is connected: everything read from or sent to the PC waits for pairing. */
@@ -15,7 +15,7 @@ export function usePcMissing(): boolean {
     return useGaiaClient() === null;
 }
 
-/** The person chose "Look around first" and no PC is connected yet: the app-wide pair notice and the drawer's line show. */
+/** The person chose "Look around first" and no PC is connected yet: the drawer's pair line shows. */
 export function useLookingAround(): boolean {
     const browsing = useConnectionStore((s) => s.browsing);
     return usePcMissing() && browsing;
@@ -38,7 +38,7 @@ export function NeedsPc({ message }: { message?: string }) {
     );
 }
 
-/** A whole screen of the pair prompt; it carries the Pair button, so the app's pair notice stays off it. */
+/** A whole screen of the pair prompt; it carries the Pair button. */
 export function NeedsPcPage({ header, width = 'flow' }: { header?: ReactNode; width?: ComponentProps<typeof Screen>['width'] }) {
     return (
         <Screen width={width} header={header} banner={null}>
@@ -55,19 +55,5 @@ export function NeedsPcLine({ message }: { message: string }) {
             <Text role="label" tone="muted">{message}</Text>
             <Button size="sm" label={t('mobileApp.noPc.pair')} onPress={pair} />
         </Stack>
-    );
-}
-
-/** The app banner's notice while the person looks around with no PC: not dismissable, it goes once a PC is paired. */
-export function NoPcNotice() {
-    const t = useT();
-    return (
-        <Notice
-            tone="info"
-            title={t('mobileApp.noPc.title')}
-            message={t('mobileApp.noPc.body')}
-            action={{ label: t('mobileApp.noPc.pair'), onPress: pair }}
-            testID="banner-no-pc"
-        />
     );
 }
