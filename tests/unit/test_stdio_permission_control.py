@@ -47,10 +47,11 @@ def drive(state, decisions, agent=None, timeout=10.0):
     """Run one turn, feeding *decisions* once the prompt is actually on the wire."""
     agent = agent or GatedAgent()
     out = io.StringIO()
+    turn_over = threading.Event()
 
     def respond():
         deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
+        while time.monotonic() < deadline and not turn_over.is_set():
             if "needs_confirmation" in out.getvalue():
                 break
             time.sleep(0.01)
@@ -64,6 +65,7 @@ def drive(state, decisions, agent=None, timeout=10.0):
     try:
         run_turn(agent, "go", out, state=state)
     finally:
+        turn_over.set()
         responder.join(timeout=timeout)
     return [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
 
