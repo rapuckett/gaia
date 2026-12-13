@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { loadAsync } from 'expo-font';
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
 import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
@@ -27,6 +28,13 @@ export const fontFiles = {
     [`${MONO}_500`]: JetBrainsMono_500Medium,
     [`${GREETING}_300`]: Fraunces_300Light,
 };
+
+/** Starts the downloads at app start so they overlap the saved-language read; useFonts in UIProvider reuses them and reports any failure. */
+export function preloadFonts(): void {
+    loadAsync(fontFiles).catch((err: unknown) => {
+        console.error(`Preloading the UI fonts failed; the UI will retry: ${err instanceof Error ? err.message : String(err)}`);
+    });
+}
 
 const SANS_WEIGHT: Record<Weight, number> = { regular: 400, medium: 500, semibold: 600, bold: 700 };
 
