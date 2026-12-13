@@ -5419,6 +5419,12 @@ for (const locale of ['ar', 'en']) {
         await page.getByRole('button', { name: /Settings/ }).first().click();
         const dialog = page.getByRole('dialog');
         await dialog.locator('[data-section="setup"]').click();
+        // The status and its detail sit on separate lines, never as one run-on sentence.
+        const summary = dialog.locator('.settings-setup-summary');
+        const statusTitle = await summary.locator('strong').boundingBox();
+        const statusDetail = await summary.locator('.settings-hint').first().boundingBox();
+        if (!statusTitle || !statusDetail) throw new Error('the Setup status has no title and detail to compare');
+        expect(statusDetail.y, 'the status detail runs on from its title').toBeGreaterThanOrEqual(statusTitle.y + statusTitle.height - 1);
         await dialog.locator('.settings-setup-row').filter({ hasText: /Context window|نافذة السياق/ }).click();
         // The setting itself, not the top of the Model tab (#7403).
         await expect(page.locator('#ctx-size')).toBeFocused();
