@@ -2,13 +2,16 @@
 // SPDX-License-Identifier: MIT
 
 import type { OfflineEngineSettings, OfflineLoadOptions } from '../../../optional-modules/gaia-offline-engine';
+import { MODEL_PLAN } from './modelFiles';
 
 /** The checkpoint the engine runs: Apache-2.0, not gated, 46.9 GB of safetensors. A different quant from the PC's GGUF. */
 export const OFFLINE_MODEL = {
-    repo: 'RadixArk/Qwen4-35B-A3B-NVFP4',
-    folderName: 'Qwen4-35B-A3B-NVFP4',
-    bytes: 46_900_000_000,
+    repo: MODEL_PLAN.repo,
+    bytes: MODEL_PLAN.files.reduce((sum, f) => sum + f.bytes, 0),
 } as const;
+
+/** A download never starts unless the phone keeps this much free after it (OfflineModelDownloader.marginBytes). */
+export const SPACE_MARGIN_BYTES = 2_000_000_000;
 
 /** The expert cache measured on an iPhone 16 Pro Max (~4.3 GiB peak); larger ones ran out of memory or were slower. */
 export const EXPERT_CACHE_MB = 1536;
@@ -49,46 +52,4 @@ export function loadOptions(modelDir: string, overrides: OfflineEngineSettings =
         context: CHAT_CONTEXT,
         settings: { ...MEASURED_SETTINGS, TF_QWEN4_EXPERT_CACHE_MB: String(expertCacheMB), ...overrides },
     };
-}
-
-/** One file of the model repo, as a download lists it. */
-export interface OfflineModelFile {
-    path: string;
-    bytes: number;
-    /** The Hugging Face LFS sha256, checked once the file is whole. */
-    sha256?: string;
-}
-
-/** What a download fetches; `revision` is a commit, so a moved branch can't change the files under a half-done download. */
-export interface OfflineDownloadPlan {
-    repo: string;
-    revision: string;
-    files: OfflineModelFile[];
-}
-
-export interface OfflineDownloadProgress {
-    receivedBytes: number;
-    totalBytes: number;
-    finishedFiles: string[];
-    /** Waiting for Wi-Fi: the download never uses cellular, a hotspot or Low Data Mode. */
-    waitingForWifi: boolean;
-}
-
-/**
- * The model download's contract (the native side is OfflineModelDownloading): resumable, Wi-Fi only, in a background
- * URLSession into Documents/OfflineModels, which is kept out of backups. Nothing implements it yet.
- */
-export interface OfflineModelDownload {
-    start(plan: OfflineDownloadPlan): Promise<void>;
-    /** Keeps each file's resume data. */
-    pause(): Promise<void>;
-    /** Deletes the partial files and their resume data. */
-    cancel(): Promise<void>;
-    progress(): OfflineDownloadProgress;
-}
-
-/** A file's URL on Hugging Face at a pinned commit. */
-export function modelFileUrl(plan: Pick<OfflineDownloadPlan, 'repo' | 'revision'>, path: string): string {
-    if (!/^[0-9a-f]{40}$/.test(plan.revision)) throw new Error(`The download needs a 40-character commit id, not "${plan.revision}".`);
-    return `https://huggingface.co/${plan.repo}/resolve/${plan.revision}/${path.split('/').map(encodeURIComponent).join('/')}`;
 }
