@@ -10,7 +10,7 @@ import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 
 import { GaiaClientProvider } from './GaiaClientProvider';
-import { useProviderModels } from './modelMenu';
+import { modelMenuKeys, useModelDisplayName, useProviderModels } from './modelMenu';
 
 describe('the model menu list', () => {
     beforeEach(() => jest.useFakeTimers());
@@ -44,6 +44,31 @@ describe('the model menu list', () => {
         expect(calls).toHaveBeenCalledTimes(settled);
         expect(menu.result.current.isError).toBe(true);
         await menu.unmount();
+        queryClient.clear();
+    });
+});
+
+describe('reading cached model names', () => {
+    it('never registers a fetcher: invalidating the caches raises no skipToken error, and a changed cache renames the model', async () => {
+        const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+        queryClient.setQueryData(modelMenuKeys.models('local'), { models: [{ id: 'm1', display_name: 'Old name' }] });
+        const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+        const names = await renderHook(() => useModelDisplayName(), { wrapper });
+        expect(names.result.current('m1')).toBe('Old name');
+
+        await act(async () => {
+            await queryClient.invalidateQueries({ queryKey: modelMenuKeys.active });
+            await queryClient.invalidateQueries({ queryKey: modelMenuKeys.models('local') });
+        });
+        await act(async () => {
+            queryClient.setQueryData(modelMenuKeys.models('local'), { models: [{ id: 'm1', display_name: 'New name' }] });
+        });
+
+        expect(names.result.current('m1')).toBe('New name');
+        expect(errors.mock.calls.flat().map(String).join('\n')).not.toContain('skipToken');
+        errors.mockRestore();
+        await names.unmount();
         queryClient.clear();
     });
 });
