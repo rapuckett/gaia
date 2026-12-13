@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Info, Keyboard, List, Mic, MicOff, Pause, Square, Volume2, Wrench, X } from 'lucide-react';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useT } from '../../i18n/useT';
 import { dominantDirection } from '../../i18n/textDirection.core';
 import { VoiceQuickSettings } from './VoiceQuickSettings';
@@ -131,8 +132,10 @@ export function VoiceScreen({ phone, prompt }: { phone: boolean; prompt?: ReactN
     const phoneNotice = useVoiceStore((s) => s.phoneNotice);
     const [sheet, setSheet] = useState(false);
     const bigRef = useRef<HTMLButtonElement>(null);
+    const screenRef = useRef<HTMLDivElement>(null);
 
     useEscapeToClose(true, closeVoice);
+    useFocusTrap(screenRef, true);
     useEffect(() => { bigRef.current?.focus(); }, []);
 
     // Push-to-talk: hold Space.
@@ -199,6 +202,7 @@ export function VoiceScreen({ phone, prompt }: { phone: boolean; prompt?: ReactN
 
     return (
         <div
+            ref={screenRef}
             className={`voice-screen${phone ? ' is-phone' : ''}${hasLog && !phone ? ' has-log' : ''}`}
             role="dialog"
             aria-modal="true"
