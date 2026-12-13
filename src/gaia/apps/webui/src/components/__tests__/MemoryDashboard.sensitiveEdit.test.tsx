@@ -62,7 +62,7 @@ async function renderHiddenRow() {
     render(<MemoryDashboard />);
     fireEvent.click(screen.getByRole('tab', { name: /Advanced/ }));
     await waitFor(() => expect(mockedApi.getKnowledge).toHaveBeenCalled());
-    const reveal = await screen.findByRole('button', { name: /Sensitive — show/ });
+    const reveal = await screen.findByRole('button', { name: 'Show sensitive memory' });
     return reveal.closest('tr')!;
 }
 
@@ -109,7 +109,7 @@ describe('Advanced knowledge table — hidden sensitive entries', () => {
         const user = userEvent.setup();
         const row = await renderHiddenRow();
 
-        await user.click(within(row).getByRole('button', { name: /Sensitive — show/ }));
+        await user.click(within(row).getByRole('button', { name: 'Show sensitive memory' }));
         expect(within(row).getByText(SECRET)).toBeInTheDocument();
 
         const pencil = editButton(row);
@@ -127,14 +127,14 @@ describe('Advanced knowledge table — hidden sensitive entries', () => {
         const user = userEvent.setup();
         const row = await renderHiddenRow();
 
-        await user.click(within(row).getByRole('button', { name: /Sensitive — show/ }));
+        await user.click(within(row).getByRole('button', { name: 'Show sensitive memory' }));
         await user.click(editButton(row));
         expect(document.querySelector('.mem-inline-form')).not.toBeNull();
 
         // Clicking the revealed text hides it again.
         await user.click(within(row).getByText(SECRET));
 
-        expect(within(row).getByRole('button', { name: /Sensitive — show/ })).toBeInTheDocument();
+        expect(within(row).getByRole('button', { name: 'Show sensitive memory' })).toBeInTheDocument();
         expect(editButton(row)).toBeDisabled();
         expect(document.querySelector('.mem-inline-form')).toBeNull();
         expect(secretLeaks()).toBe(false);
@@ -156,7 +156,7 @@ describe('Advanced knowledge table — hidden sensitive entries', () => {
         await user.click(within(row).getByTitle('Mark sensitive'));
 
         expect(mockedApi.editKnowledge).toHaveBeenCalledWith('k1', { sensitive: true });
-        await screen.findByRole('button', { name: /Sensitive — show/ });
+        await screen.findByRole('button', { name: 'Show sensitive memory' });
         expect(document.querySelector('.mem-inline-form')).toBeNull();
         expect(secretLeaks()).toBe(false);
     });
@@ -165,7 +165,7 @@ describe('Advanced knowledge table — hidden sensitive entries', () => {
         const user = userEvent.setup();
         const row = await renderHiddenRow();
 
-        await user.click(within(row).getByRole('button', { name: /Sensitive — show/ }));
+        await user.click(within(row).getByRole('button', { name: 'Show sensitive memory' }));
         await user.click(editButton(row));
         mockedApi.getKnowledge.mockResolvedValue({
             items: [{ ...ENTRY, sensitive: false }], total: 1, offset: 0, limit: 25,
