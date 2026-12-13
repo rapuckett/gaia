@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { NavigationContext } from 'expo-router/build/react-navigation/native/index';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -37,6 +37,12 @@ const mount = (state: SessionPanelGalleryState) =>
         expect(screen.queryByText("Review this chat's changes")).toBeNull();
     });
 
+    it('loaded reads the folders and the model with no session error', async () => {
+        await mount('loaded');
+        expect((await screen.findAllByText(/Gemma 4 E4B/)).length).toBeGreaterThan(0);
+        expect(screen.queryByText(/Session not found|Not known yet/)).toBeNull();
+    });
+
     it('runsOnCpp says it runs on gaiacpp, with no folder error', async () => {
         await mount('runsOnCpp');
         expect((await screen.findAllByText(/gaiacpp/)).length).toBeGreaterThan(0);
@@ -59,10 +65,21 @@ const mount = (state: SessionPanelGalleryState) =>
         expect(screen.queryByText(/Session not found|Couldn.t read the model.s status|no model status/)).toBeNull();
     });
 
-    it.each(['ctxSizePicker', 'ctxSizeWarn', 'ctxSizeWarnNoSummaries', 'ctxSizeReloading'] as const)('%s: opens with the Context section as the scroll target', async (state) => {
+    it.each(['ctxMeasuring', 'ctxNormal', 'ctxEstimated', 'ctxFilling', 'ctxChat', 'ctxNoTurn', 'ctxAgentOld', 'ctxMeasureFailed', 'ctxSizePicker', 'ctxSizeWarn', 'ctxSizeWarnNoSummaries', 'ctxSizeReloading'] as const)('%s: opens with the Context section expanded and as the scroll target', async (state) => {
         await mount(state);
         expect((await screen.findAllByText(/Gemma 4 E4B/)).length).toBeGreaterThan(0);
+        expect(useSessionPanelStore.getState().sections.context).toBe(true);
         expect(useSessionPanelStore.getState().scrollRequest?.id).toBe('context');
+    });
+
+    it('ctxSizePicker: the Context toggle collapses the open section and a second press expands it again', async () => {
+        await mount('ctxSizePicker');
+        await screen.findByTestId('ctx-size-select');
+        fireEvent.press(screen.getByTestId('panel-section-context-toggle'));
+        expect(useSessionPanelStore.getState().sections.context).toBe(false);
+        await waitFor(() => expect(screen.queryByTestId('ctx-size-select')).toBeNull());
+        fireEvent.press(screen.getByTestId('panel-section-context-toggle'));
+        expect(await screen.findByTestId('ctx-size-select')).toBeTruthy();
     });
 
     it('ctxSizePicker shows the picker with no warning', async () => {

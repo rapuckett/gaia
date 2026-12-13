@@ -40,6 +40,13 @@ describeNative('/dev/settings', () => {
         expect(screen.queryByText(/^No settings scene/)).toBeNull();
     });
 
+    it('adv-own-server-needs-key shows the needs-the-key notice after the confirm tap', async () => {
+        mockState = 'adv-own-server-needs-key';
+        await mount();
+        await fireEvent.press(await screen.findByTestId('own-server-confirm'));
+        expect(await screen.findByTestId('advanced-server-needs-key')).toBeTruthy();
+    });
+
     it('advanced-top shows the status summary, then the model server rows', async () => {
         mockState = 'advanced-top';
         await mount();
