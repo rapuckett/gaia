@@ -1,0 +1,168 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import AVFoundation
+import ExpoModulesCore
+import Speech
+
+/// Why the phone can't do it on the device; the JS side names the fix.
+enum SpeechRefusal {
+  case languageNotOnDevice(String)
+  case noPermission(String)
+  case restricted
+  case noOfflineVoice(String)
+
+  /// The listenError payload.
+  var event: [String: Any] {
+    switch self {
+    case .languageNotOnDevice(let language): return ["reason": "language_not_on_device", "language": language]
+    case .noPermission(let which): return ["reason": "no_permission", "which": which]
+    case .restricted: return ["reason": "restricted"]
+    case .noOfflineVoice(let language): return ["reason": "no_offline_voice", "language": language]
+    }
+  }
+
+  var availability: [String: Any] { event.merging(["ok": false]) { _, new in new } }
+}
+
+func available(_ refusal: SpeechRefusal?) -> [String: Any] {
+  refusal?.availability ?? ["ok": true]
+}
+
+func speechError(_ code: String, _ message: String) -> Exception {
+  Exception(name: code, description: message, code: code)
+}
+
+func bcp47(_ locale: Locale) -> String {
+  locale.identifier(.bcp47)
+}
+
+/// `language` (a BCP 47 tag the OS gave) serves `tag`: the same tag, or the same language when `tag` names no region.
+func languageServes(_ language: String, _ tag: String) -> Bool {
+  let have = language.replacingOccurrences(of: "_", with: "-").lowercased()
+  let want = tag.replacingOccurrences(of: "_", with: "-").lowercased()
+  if have == want { return true }
+  return !want.contains("-") && have.split(separator: "-").first.map(String.init) == want
+}
+
+enum SpeechPermissions {
+  private enum Mic { case granted, denied, undetermined }
+
+  private static func mic() -> Mic {
+    if #available(iOS 17.0, *) {
+      switch AVAudioApplication.shared.recordPermission {
+      case .granted: return .granted
+      case .denied: return .denied
+      default: return .undetermined
+      }
+    }
+    switch AVAudioSession.sharedInstance().recordPermission {
+    case .granted: return .granted
+    case .denied: return .denied
+    default: return .undetermined
+    }
+  }
+
+  /// What was refused; permissions never asked don't count, since `listen` asks for them.
+  static func refusal() -> SpeechRefusal? {
+    if mic() == .denied { return .noPermission("microphone") }
+    switch SFSpeechRecognizer.authorizationStatus() {
+    case .denied: return .noPermission("speech")
+    case .restricted: return .restricted
+    default: return nil
+    }
+  }
+
+  /// Asks for whichever hasn't been asked, then reports what is still refused.
+  static func request() async -> SpeechRefusal? {
+    if mic() == .undetermined {
+      _ = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
+        if #available(iOS 17.0, *) {
+          AVAudioApplication.requestRecordPermission { done.resume(returning: $0) }
+        } else {
+          AVAudioSession.sharedInstance().requestRecordPermission { done.resume(returning: $0) }
+        }
+      }
+    }
+    if SFSpeechRecognizer.authorizationStatus() == .notDetermined {
+      _ = await withCheckedContinuation { (done: CheckedContinuation<SFSpeechRecognizerAuthorizationStatus, Never>) in
+        SFSpeechRecognizer.requestAuthorization { done.resume(returning: $0) }
+      }
+    }
+    if mic() != .granted { return .noPermission("microphone") }
+    switch SFSpeechRecognizer.authorizationStatus() {
+    case .authorized: return nil
+    case .restricted: return .restricted
+    default: return .noPermission("speech")
+    }
+  }
+}
+
+/// One audio session for listening and speaking: play-and-record while listening (so speech can play over it), spoken
+/// audio while only speaking, and handed back when both are done.
+final class SpeechAudioSession {
+  static let shared = SpeechAudioSession()
+
+  private enum Mode { case idle, playback, record }
+
+  private let lock = NSLock()
+  private var listening = false
+  private var speaking = false
+  private var mode = Mode.idle
+
+  func beginListening() throws {
+    try update(listening: true, speaking: nil)
+  }
+
+  func endListening() {
+    settle(listening: false, speaking: nil)
+  }
+
+  func beginSpeaking() throws {
+    try update(listening: nil, speaking: true)
+  }
+
+  func endSpeaking() {
+    settle(listening: nil, speaking: false)
+  }
+
+  private func settle(listening: Bool?, speaking: Bool?) {
+    do {
+      try update(listening: listening, speaking: speaking)
+    } catch {
+      // Nothing is recording or playing any more; another app resuming late is all this costs.
+      NSLog("GaiaSpeech: couldn't hand the audio session back: %@", error.localizedDescription)
+    }
+  }
+
+  private func update(listening: Bool?, speaking: Bool?) throws {
+    lock.lock()
+    defer { lock.unlock() }
+    let before = (self.listening, self.speaking)
+    if let listening { self.listening = listening }
+    if let speaking { self.speaking = speaking }
+    let session = AVAudioSession.sharedInstance()
+    do {
+      if self.listening {
+        guard mode != .record else { return }
+        try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
+        try session.setActive(true)
+        mode = .record
+      } else if self.speaking {
+        // Speech that started while listening stays on play-and-record: switching mid-sentence would cut it.
+        guard mode == .idle else { return }
+        try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        try session.setActive(true)
+        mode = .playback
+      } else if mode != .idle {
+        mode = .idle
+        try session.setActive(false, options: .notifyOthersOnDeactivation)
+      }
+    } catch {
+      (self.listening, self.speaking) = before
+      throw speechError(
+        "audio_busy",
+        "The phone's audio is in use by a call or another app (\(error.localizedDescription)). End it and try again.")
+    }
+  }
+}
