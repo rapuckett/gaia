@@ -43,6 +43,16 @@ export GAIA_OFFLINE_ENGINE_DIR=/path/to/tensorfold
 With `GAIA_OFFLINE_ENGINE=1`, `pod install` fails when `GAIA_OFFLINE_ENGINE_DIR` is unset or the
 library or header is missing, and names what it looked for.
 
+A simulator build links `zig-out/ios-sim/libtfqwen4.a` instead, from the same checkout:
+
+```sh
+"$ZIG" build qwen4-app-lib-sim -Dios-zig-lib=/tmp/zig-lib-ios
+# zig-out/ios-sim/libtfqwen4.a (aarch64 iOS Simulator); zig-out/ios/ is untouched
+```
+
+The podspec picks each SDK's folder, so device builds link exactly what they did before. Without the
+simulator slice, `pod install` warns and a simulator build stops before compiling, naming the command.
+
 ## Model files
 
 The model folder is `Documents/OfflineModels/Qwen4-35B-A3B-NVFP4`, kept out of iCloud and device
@@ -104,6 +114,20 @@ it when the step ends. When the next launch finds it, the last process died duri
 module appends `{"kind":"crash_suspected","step":...,"startedAt":...}` to `runs.jsonl`, logs
 `GAIA_OFFLINE_STEP crash_suspected <step>`, and removes the file. While that is the log's newest
 entry, the offline chat screen says which step the last run stopped in.
+
+## Simulator smoke run
+
+A flagged build launched with `-GaiaOfflineSmoke "<prompt>"` (optionally
+`-GaiaOfflineSmokeSettings K=V,K=V` for engine switches) runs the whole path with no UI: it turns
+the developer switch on, uses a `Qwen4-35B-A3B-NVFP4` folder in `Documents/` (import and check),
+loads the model, sends the prompt, and confirms `runs.jsonl` is ready to share. Each step logs
+`GAIA_OFFLINE_SMOKE <step> <detail>` (category `smoke`), ending in `done` or `fail`. A check that
+would download a file pauses and fails instead. Only launch arguments start it, never a saved
+setting, and builds without the flag have no engine module, so it can't run there.
+
+```sh
+xcrun simctl launch <device> <bundle id> -GaiaOfflineSmoke "Say hello in five words."
+```
 
 ## Settings
 
