@@ -101,6 +101,11 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
         void runScheduleNow(schedule.name);
     }, [schedule.name, runScheduleNow]);
 
+    const detailsId = useId();
+    const toggleCard = useCallback(() => {
+        selectSchedule(isSelected ? null : schedule.name);
+    }, [isSelected, schedule.name, selectSchedule]);
+
     const handleDelete = useCallback((e: React.MouseEvent) => {
         e.stopPropagation();
         onDelete(schedule);
@@ -128,20 +133,21 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
     return (
         <div
             className={`schedule-card ${isSelected ? 'selected' : ''} ${justRan ? 'just-ran' : ''}`}
-            tabIndex={0}
-            onClick={() => selectSchedule(isSelected ? null : schedule.name)}
-            onKeyDown={(e) => {
-                if (e.target !== e.currentTarget) return;
-                if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    selectSchedule(isSelected ? null : schedule.name);
-                }
+            onClick={(e) => {
+                if ((e.target as Element).closest('button, a, input')) return;
+                toggleCard();
             }}
         >
-            <div className="schedule-card-header">
+            <button
+                type="button"
+                className="schedule-card-header"
+                aria-expanded={isSelected}
+                aria-controls={detailsId}
+                onClick={(e) => { e.stopPropagation(); toggleCard(); }}
+            >
                 <span className="schedule-card-name" dir="auto" title={schedule.name}>{schedule.name}</span>
                 <span className={`schedule-card-status ${schedule.status}`}>{t(STATUS_LABEL[schedule.status])}</span>
-            </div>
+            </button>
             <div className="schedule-card-prompt" dir="auto" title={schedule.prompt}>{schedule.prompt}</div>
             <div className="schedule-card-meta">
                 <span title={stripIsolates(described ?? schedule.description)}><Clock size={11} /> {described ?? <bdi>{schedule.description}</bdi>}</span>
@@ -183,7 +189,7 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
                 </button>
             </div>
             {isSelected && (
-                <div className="schedule-results">
+                <div className="schedule-results" id={detailsId}>
                     <h4>{t('schedules.history')}</h4>
                     {resultsLoading ? (
                         <p className="schedule-results-empty">{t('schedules.historyLoading')}</p>
