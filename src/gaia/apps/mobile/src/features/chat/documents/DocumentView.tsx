@@ -16,7 +16,7 @@ import { useDeviceRefused } from '@/api/routeAccess';
 import { useDirection, useT } from '@/i18n/useT';
 import { useChatStreamStore } from '@/state/chatStreams';
 import { Button, EmptyState, ErrorState, IconButton, LoadingState, Notice, Row, Screen, SegmentedControl, Sheet, SheetScope, Stack, StatusDot, Text, UpButton, useTheme, type StatusTone } from '@/ui';
-import { NUMBER_PAD_DONE_BAR_FOOTPRINT, setNumberPadFocused } from '@/ui/controls/NumberPadDoneBar';
+import { NUMBER_PAD_DONE_BAR_FOOTPRINT, NumberPadDoneBar, setNumberPadFocused } from '@/ui/controls/NumberPadDoneBar';
 import { Check, Copy, FileText } from '@/ui/icons';
 import { contentDir, inputAlign } from '@/ui/text/direction';
 import { a11yVisibility } from '@/ui/theme/a11y';
@@ -89,6 +89,8 @@ export function DocumentView(props: DocumentViewProps) {
                         testID="document-view"
                     >
                         <DocumentScreen {...props} backRef={back} leaveRef={leave} />
+                        {/* The app's own bar sits in the window under this Modal, so the keyboard here needs its own. */}
+                        <NumberPadDoneBar />
                     </View>
                 </SheetScope>
             </SafeAreaProvider>
