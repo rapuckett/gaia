@@ -441,7 +441,8 @@
 /* ── Links ────────────────────────────────────────────────────── */
 .md-link {
     color: var(--accent);
-    text-decoration: none;
+    text-decoration: underline;
+    text-underline-offset: 2px;
     border-bottom: 1px solid transparent;
     transition: border-color var(--duration) var(--ease);
 }
