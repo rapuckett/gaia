@@ -465,6 +465,20 @@ def pytest_configure(config):  # noqa: D103 — pytest hook
     )
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _no_spinner_clear_wait():
+    """Skip the terminal spinner's 0.15 s clear wait; no test reads a terminal.
+
+    Every agent step stops and restarts the spinner, so the real wait added
+    about a second to each test that ran the agent loop.
+    """
+    from gaia.agents.base.console import AgentConsole
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(AgentConsole, "progress_clear_s", 0.0)
+        yield
+
+
 _REAL_DEFAULT_HARNESS = {}
 
 
