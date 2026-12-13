@@ -5530,6 +5530,7 @@ const messages: Messages = {
     'mobileApp.schedules.automationsLink': 'Lembretes e alertas que você define na conversa',
     'mobileApp.schedules.openChatHint': 'Abre a conversa dele',
     'mobileApp.a11y.named': '{action}: {name}',
+    'mobileApp.runMode.chipAria': 'Modelo: {name}, {place}',
     'mobileApp.resources.closeStrip': 'Fechar a barra de uso de recursos',
     'mobileApp.schedules.emptyTitle': 'Nenhuma tarefa agendada ainda',
     'mobileApp.schedules.emptyHint': 'Crie uma para o GAIA executar um trabalho para você em um horário, como um resumo matinal.',
