@@ -218,7 +218,7 @@ describe('ChatHeader on a narrow window', () => {
         await fireEvent.press(screen.getByRole('button', { name: 'More' }));
         await fireEvent.press(await screen.findByTestId('export-chat'));
         expect(exportChat).toHaveBeenCalledWith(expect.anything(), 'chat-1', 'A chat');
-        expect(screen.getByRole('button', { name: translator('en')('composer.privateOn') })).toBeTruthy();
+        expect(await screen.findByRole('button', { name: translator('en')('composer.privateOn') })).toBeTruthy();
     });
 
     it('shows More as busy while an export is pending, after the menu has closed', async () => {
