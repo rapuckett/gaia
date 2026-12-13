@@ -96,7 +96,7 @@ function NotificationsView({ found }: { found: NotificationScene }) {
     useEffect(() => {
         if (!found.stalled) return;
         const stall = () => {
-            if (queryClient.getQueryState(queryKeys.systemStatus)?.status !== 'error') return false;
+            if (queryClient.getQueryState(queryKeys.systemStatus)?.status !== 'success') return false;
             markBackendStalled(queryClient);
             return true;
         };

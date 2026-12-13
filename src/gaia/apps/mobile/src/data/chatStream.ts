@@ -38,7 +38,7 @@ import {
 import { useChatTurn } from '@/state/chatStreamSelectors';
 
 import { useGaiaClient } from './GaiaClientProvider';
-import { markBackendStalled, queryKeys } from './queries';
+import { clearBackendStalled, markBackendStalled, queryKeys } from './queries';
 
 export type { ChatStreamStatus, ConfirmationRequest, PermissionRequest, QuestionRequest } from '@/state/chatStreams';
 
@@ -302,6 +302,7 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
             if (!isCurrent(sessionId, run)) return;
             if (!run.sawEvent) {
                 run.sawEvent = true;
+                clearBackendStalled(deps.queryClient);
                 settleQueued(run, { taken: true });
                 stopAwaitingReply(sessionId);
                 update(sessionId, run, openTurn);

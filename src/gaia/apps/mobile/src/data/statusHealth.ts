@@ -14,9 +14,11 @@ export interface StatusHealth {
     lost: boolean;
     /** The latest answer was slow but the streak hasn't reached the threshold: show no banner yet. */
     slowPending: boolean;
+    /** A send got no start in time: show the slow banner even while status reads succeed, as the web's `backendStalled`. */
+    stalled: boolean;
 }
 
-const CLEAR: StatusHealth = { slow: false, lost: false, slowPending: false };
+const CLEAR: StatusHealth = { slow: false, lost: false, slowPending: false, stalled: false };
 
 /** A timeout or a gateway's 504 is slow; a refused request is unreachable; any other HTTP error is a failing PC. */
 export function classifyStatusError(error: unknown, timedOut: boolean): StatusOutcome {
@@ -38,7 +40,7 @@ export function createStatusHealth(now: () => number = Date.now) {
     const listeners = new Set<() => void>();
 
     const set = (next: StatusHealth) => {
-        if (next.slow === health.slow && next.lost === health.lost && next.slowPending === health.slowPending) return;
+        if (next.slow === health.slow && next.lost === health.lost && next.slowPending === health.slowPending && next.stalled === health.stalled) return;
         health = next;
         listeners.forEach((l) => l());
     };
@@ -55,15 +57,18 @@ export function createStatusHealth(now: () => number = Date.now) {
             streak += 1;
             since ??= now();
             if (now() - since >= STATUS_LOST_MS) {
-                set({ slow: false, lost: true, slowPending: false });
+                set({ slow: false, lost: true, slowPending: false, stalled: false });
                 return;
             }
             const slow = afterOutage || streak >= STATUS_SLOW_STREAK;
-            set({ slow, lost: false, slowPending: !slow });
+            set({ slow, lost: false, slowPending: !slow, stalled: health.stalled });
         },
-        /** A send that got no start in time: GAIA is stuck, so say slow now; the next answered status clears it. */
+        /** A send that got no start in time: GAIA is stuck, so say slow now; any status outcome or the next send's start clears it. */
         stall(): void {
-            set({ slow: true, lost: false, slowPending: false });
+            set({ ...health, stalled: true });
+        },
+        unstall(): void {
+            set({ ...health, stalled: false });
         },
         get: (): StatusHealth => health,
         subscribe(listener: () => void): () => void {
