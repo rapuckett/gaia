@@ -13,6 +13,10 @@ const P = 'settings.devices.change.';
 const KEYS = {
     providerKeySet: `${P}providerKeySet`,
     providerKeyRemoved: `${P}providerKeyRemoved`,
+    providerAdded: `${P}providerAdded`,
+    providerRemoved: `${P}providerRemoved`,
+    modelsFolderSet: `${P}modelsFolderSet`,
+    modelsFolderReset: `${P}modelsFolderReset`,
     gatewayChanged: `${P}gatewayChanged`,
     localOnlyOff: `${P}localOnlyOff`,
     permissionsDefault: `${P}permissionsDefault`,

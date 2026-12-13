@@ -15,7 +15,12 @@ from ..database import ChatDatabase
 from ..dependencies import get_db
 from ..devices.changes import record_device_change
 from ..models import WireModel
-from ..security import audit_approval, from_local_pc, require_local_pc
+from ..security import (
+    allowed_device,
+    audit_approval,
+    from_local_pc,
+    require_pc_or_allowed_device,
+)
 
 router = APIRouter(tags=["spending"])
 
@@ -54,7 +59,7 @@ class SpendingReport(WireModel):
     state: Literal["no_limit", "allowed_over", "reached", "near", "ok"]
     by_model: List[SpendingModelRow]
     price_source: str
-    # False over mobile access: a paired phone may only lower the limit.
+    # False over mobile access, which may only lower the limit.
     may_raise: bool
 
 
@@ -118,13 +123,17 @@ class PriceListResponse(WireModel):
     note: Optional[str]
 
 
+def _may_raise(request: Request) -> bool:
+    """The PC or an allowed paired device; mobile access may only lower the limit."""
+    return from_local_pc(request) or allowed_device(request) is not None
+
+
 def _report(db: ChatDatabase, request: Request) -> Dict[str, Any]:
     try:
         report = spending.month_report(db)
     except ValueError as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
-    # A paired phone may only lower the limit; raising it is the desktop's call.
-    report["may_raise"] = from_local_pc(request)
+    report["may_raise"] = _may_raise(request)
     return report
 
 
@@ -176,9 +185,10 @@ def set_spending_limit(
 ) -> Dict[str, Any]:
     """Set or clear the monthly limit for cloud chats.
 
-    Off the desktop (a paired phone), only a lower limit is accepted.
+    The PC or an allowed paired device may set any limit; over mobile access
+    only a lower one is accepted.
     """
-    if not from_local_pc(request):
+    if not _may_raise(request):
         try:
             current = spending.get_limit(db)
         except ValueError as e:
@@ -187,7 +197,8 @@ def set_spending_limit(
             raise HTTPException(
                 status_code=403,
                 detail="Raise or remove the spending limit on the PC running "
-                "GAIA. Over mobile access it can only be lowered.",
+                "GAIA or on a paired device the PC allowed. Over mobile access "
+                "it can only be lowered.",
             )
     try:
         spending.set_limit(db, body.limit_usd)
@@ -205,12 +216,15 @@ def set_spending_limit(
     "/api/spending/allow-month",
     response_model=SpendingReport,
     response_model_exclude_unset=True,
-    dependencies=[Depends(require_local_pc)],
+    dependencies=[Depends(require_pc_or_allowed_device)],
 )
 def allow_spending_this_month(
     request: Request, db: ChatDatabase = Depends(get_db)
 ) -> Dict[str, Any]:
-    """Let cloud chats go on past the limit until the month ends (desktop only)."""
+    """Let cloud chats go on past the limit until the month ends.
+
+    The PC or a paired device the PC allowed; never mobile access.
+    """
     spending.allow_this_month(db)
     audit_approval(request, "cloud spending allowed past the limit this month")
     record_device_change(request, "spendingAllowedMonth")

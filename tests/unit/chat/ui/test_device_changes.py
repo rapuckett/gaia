@@ -427,15 +427,15 @@ def test_spending_and_chat_mode_changes_from_a_device_are_listed(paired):
     session_id = app.state.db.create_session(title="Phone chat")["id"]
     for name in ("pc", "phone"):
         client = clients[name]
-        # A paired phone may only lower the limit; raising it is the PC's call.
-        allowed = 200 if name == "pc" else 403
-        for limit, status in ((5.0, 200), (None, allowed)):
+        # An allowed device may raise or remove the limit, as the PC may.
+        for limit in (5.0, 7.5, None):
             resp = client.put(
                 "/api/spending/limit", json={"limit_usd": limit}, headers=UI
             )
-            assert resp.status_code == status, resp.text
+            assert resp.status_code == 200, resp.text
+            assert resp.json()["may_raise"] is True
         resp = client.post("/api/spending/allow-month", headers=UI)
-        assert resp.status_code == allowed, resp.text
+        assert resp.status_code == 200, resp.text
         for mode in ("full_access", "ask"):
             resp = client.put(
                 f"/api/chat/permissions/{session_id}", json={"mode": mode}, headers=UI
@@ -444,6 +444,9 @@ def test_spending_and_chat_mode_changes_from_a_device_are_listed(paired):
     assert _kinds(clients, phone) == [
         ("chatPermissionsAsk", {}),
         ("chatPermissionsFull", {}),
+        ("spendingAllowedMonth", {}),
+        ("spendingLimitCleared", {}),
+        ("spendingLimitSet", {"limit": 7.5}),
         ("spendingLimitSet", {"limit": 5.0}),
     ]
 
@@ -716,6 +719,110 @@ def test_every_chat_mode_has_a_device_change_kind():
     from gaia.ui.routers import chat
 
     assert set(chat._CHAT_MODE_CHANGES) == set(permissions.MODES)
+
+
+def _pending_client(app):
+    """A paired device the PC hasn't allowed yet, on the device listener."""
+    access = app.state.devices
+    invite, _ = access.pairing.open()
+    device = access.redeem(invite, "Watch", "ios", "192.168.1.21")
+    listener = ListenerScopeMiddleware(DeviceGate(app, access, allow_loopback=True))
+    return TestClient(
+        listener, client=PC, headers={"Authorization": f"Bearer {device['token']}"}
+    )
+
+
+@pytest.fixture
+def models_folder(tmp_path, monkeypatch):
+    """A folder of Lemonade models on the PC; the live server switch is faked."""
+    from gaia.llm import models_folder as mf
+    from gaia.ui.routers import setup as setup_router
+
+    from ...test_daemon_setup_routes import PLAN
+
+    folder = tmp_path / "Lemonade Models" / "hub"
+    (folder / "models--org--name").mkdir(parents=True)
+    live = []
+    monkeypatch.setattr(mf, "_require_own_server", lambda: None)
+    monkeypatch.setattr(mf, "_set_live", live.append)
+    monkeypatch.setattr(setup_router, "build_plan", lambda **_: dict(PLAN))
+    return folder, live
+
+
+def test_models_folder_from_a_device_is_checked_audited_and_listed_by_name(
+    paired, models_folder
+):
+    app, _, clients, phone, _ = paired
+    folder, live = models_folder
+
+    with _audited() as lines:
+        resp = clients["phone"].post(
+            "/api/setup/models-folder", json={"path": str(folder.parent)}, headers=UI
+        )
+        assert resp.status_code == 200, resp.text
+        back = clients["phone"].post(
+            "/api/setup/models-folder", json={"path": None}, headers=UI
+        )
+        assert back.status_code == 200, back.text
+
+    assert live == [str(folder.resolve()), "auto"]
+    assert _kinds(clients, phone) == [
+        ("modelsFolderReset", {}),
+        ("modelsFolderSet", {"folder": "hub"}),
+    ]
+    assert str(folder) not in json.dumps(_kinds(clients, phone))
+    assert len(lines) == 2 and all(f"device:{phone}" in line for line in lines)
+    assert not any(str(folder.parent) in line for line in lines)
+
+
+def test_a_devices_models_folder_error_hides_the_pcs_folders(paired, models_folder):
+    app, _, clients, phone, _ = paired
+    empty = os.path.join(os.path.expanduser("~"), "no-models-here-" + uuid.uuid4().hex)
+
+    resp = clients["phone"].post(
+        "/api/setup/models-folder", json={"path": empty}, headers=UI
+    )
+
+    assert resp.status_code == 422
+    assert os.path.expanduser("~") not in resp.json()["detail"]
+    assert _kinds(clients, phone) == []
+    pc = clients["pc"].post(
+        "/api/setup/models-folder", json={"path": empty}, headers=UI
+    )
+    assert pc.status_code == 422 and empty in pc.json()["detail"]
+
+
+@pytest.mark.parametrize("who", ["tunnel", "pending"])
+def test_models_folder_stays_refused_to_mobile_access_and_pending_devices(
+    paired, models_folder, who
+):
+    app, _, clients, phone, _ = paired
+    folder, live = models_folder
+    caller = clients["tunnel"] if who == "tunnel" else _pending_client(app)
+
+    resp = caller.post(
+        "/api/setup/models-folder", json={"path": str(folder)}, headers=UI
+    )
+
+    assert resp.status_code == 403, resp.text
+    assert live == []
+
+
+def test_spending_raise_and_allowance_stay_refused_to_mobile_access_and_pending(
+    paired,
+):
+    app, _, clients, phone, _ = paired
+    for caller in (clients["tunnel"], _pending_client(app)):
+        assert caller.put(
+            "/api/spending/limit", json={"limit_usd": 5.0}, headers=UI
+        ).status_code in (200, 403)
+        resp = caller.put("/api/spending/limit", json={"limit_usd": None}, headers=UI)
+        assert resp.status_code == 403, resp.text
+        resp = caller.post("/api/spending/allow-month", headers=UI)
+        assert resp.status_code == 403, resp.text
+    assert clients["tunnel"].get("/api/spending").json()["may_raise"] is False
+    assert clients["phone"].get("/api/spending").json()["may_raise"] is True
+    assert _kinds(clients, phone) == []
 
 
 def test_model_server_and_download_changes_from_a_device_are_listed(
