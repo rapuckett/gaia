@@ -479,6 +479,25 @@ def _no_spinner_clear_wait():
         yield
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _fast_server_shutdown():
+    """Make a stand-in HTTP server stop in milliseconds instead of half a second.
+
+    ``serve_forever`` checks for ``shutdown()`` every 0.5 s by default, so every
+    test fixture that ran a fake server paid that at teardown.
+    """
+    import socketserver
+
+    real = socketserver.BaseServer.serve_forever
+
+    def serve_forever(self, poll_interval: float = 0.01) -> None:
+        real(self, poll_interval)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(socketserver.BaseServer, "serve_forever", serve_forever)
+        yield
+
+
 _REAL_DEFAULT_HARNESS = {}
 
 
