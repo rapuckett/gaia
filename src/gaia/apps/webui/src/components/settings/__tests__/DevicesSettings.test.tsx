@@ -178,6 +178,13 @@ describe('DevicesSettings', () => {
         ['chatRetentionChanged', { days: 0, previous_days: 30 }, /^Turned off deleting old chats · 5m ago$/],
         ['memoryPruned', { days: 30, removed: 6 }, /^Deleted .*6.* memory items older than .*30.* days · 5m ago$/],
         ['memoryPruned', { days: 90, removed: 1 }, /^Deleted 1 memory item older than .*90.* days · 5m ago$/],
+        ['experimentalBackendsOff', {}, /^Turned off Experimental backends · 5m ago$/],
+        ['llamacppBackendChanged', { backend: 'vulkan' }, /^Set the llama.cpp backend to .*vulkan.* · 5m ago$/],
+        ['modelDownloaded', { model: 'Qwen3.5-4B-GGUF' }, /^Started downloading the model .*Qwen3.5-4B-GGUF.* · 5m ago$/],
+        ['contextCapRemoved', {}, /^Removed the context cap · 5m ago$/],
+        ['contextSizeSet', { model: 'Gemma 4 E4B', size: 65536 }, /^Set the context size for .*Gemma 4 E4B.* to .*65536.* tokens · 5m ago$/],
+        ['thinkingLevelDefault', { model: 'Qwen4' }, /^Set thinking for .*Qwen4.* back to the model's default · 5m ago$/],
+        ['historyCompactionOn', {}, /^Turned on summarizing long chats · 5m ago$/],
     ])('names the %s change from its params (%j)', async (kind, params, expected) => {
         const at = new Date(Date.now() - 5 * 60_000).toISOString();
         replies['GET /devices'] = { body: { devices: [PAIRED] } };
