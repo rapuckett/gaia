@@ -59,6 +59,7 @@ describe('changeText', () => {
         ['runModeChanged', { mode: 'local', model: 'Qwen3 4B' }, 'Switched chats to Local, on Qwen3 4B'],
         ['chatPermissionsAuto', {}, 'Set a chat to auto'],
         ['savedGrantAdded', { action: 'git push' }, 'Always allowed git push in every chat'],
+        ['documentSaved', { name: 'notes.md', session: 's1' }, 'Edited the document notes.md'],
         ['savedGrantsRemoved', { all: true }, 'Removed everything allowed in every chat'],
         ['savedGrantsRemoved', { count: 1 }, 'Removed 1 action allowed in every chat'],
         ['savedGrantsRemoved', { count: 4 }, 'Removed 4 actions allowed in every chat'],
