@@ -212,6 +212,19 @@ describeNative('ConnectorsScreen server text', () => {
         await expectSplit('mcp process crashed');
     });
 
+    it('turning a paused server back on calls the PC, and a failure keeps its reason off the sentence', async () => {
+        const { client, data, wrap } = setup([{ ...slack, enabled: false } as ConnectorRow]);
+        data.agents = [];
+        const enable = jest.fn(() => Promise.reject(new GaiaApiError(500, 'mcp process crashed')));
+        client.enableConnector = enable;
+        await render(<ConnectorsScreen />, { wrapper: wrap });
+        fireEvent.press(await screen.findByLabelText(/^Slack(,|$)/));
+        fireEvent.press(await screen.findByLabelText('Enable this MCP server'));
+        await expectSplit('mcp process crashed');
+        expect(enable).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText(/Your PC turns servers back on/)).toBeNull();
+    });
+
     it('a failed access load keeps the PC reason off the sentence', async () => {
         await open((client) => {
             client.listConnectorGrants = () => Promise.reject(new GaiaApiError(500, 'grant store locked'));

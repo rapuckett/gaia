@@ -189,6 +189,7 @@ export const ENDPOINTS = {
     connectorAuthorizeDevice: '/api/connectors/{connector_id}/authorize-device',
     connectorConfigure: '/api/connectors/{connector_id}/configure',
     connectorDisable: '/api/connectors/{connector_id}/disable',
+    connectorEnable: '/api/connectors/{connector_id}/enable',
     connectorFlow: '/api/connectors/_flows/{flow_id}',
     connectorFlowComplete: '/api/connectors/flows/{flow_id}/complete',
     connectorGrant: '/api/connectors/{connector_id}/grants/{agent_id:path}',
@@ -287,6 +288,10 @@ export function connectorConfigurePath(connectorId: string): string {
 
 export function connectorDisablePath(connectorId: string): string {
     return ENDPOINTS.connectorDisable.replace('{connector_id}', encodeURIComponent(connectorId));
+}
+
+export function connectorEnablePath(connectorId: string): string {
+    return ENDPOINTS.connectorEnable.replace('{connector_id}', encodeURIComponent(connectorId));
 }
 
 export function connectorPath(connectorId: string, options?: { all?: boolean }): string {

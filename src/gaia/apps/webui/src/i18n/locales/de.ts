@@ -5590,7 +5590,6 @@ const messages: Messages = {
     'mobileApp.connectors.codeNotHttps': 'Dein PC hat eine Anmeldeseite ohne https gesendet, deshalb öffnet dieses Handy sie nicht. Melde dich auf deinem PC an.',
     'mobileApp.connectors.codeOpen': 'Anmeldeseite öffnen',
     'mobileApp.connectors.revokeUnreported': 'Getrennt. Dein PC hat nicht gemeldet, ob der Anbieter den Widerruf bestätigt hat, daher kann es noch in den App-Berechtigungen deines Kontos auftauchen.',
-    'mobileApp.connectors.enablePcOnly': 'Dein PC schaltet Server wieder ein. Aktiviere diesen auf dem PC, auf dem GAIA läuft.',
     'mobileApp.connectors.googlePcOnly': 'Dieses Handy kann keine Google-Konten verbinden. Verbinde Google auf dem PC, auf dem GAIA läuft.',
     'mobileApp.connectors.browserDenied': 'Du hast GAIA bei {name} nicht erlaubt, daher wurde nichts verbunden. Drücke „Verbinden“, um es erneut zu versuchen.',
     'mobileApp.connectors.browserExpired': 'Dein PC hat diese Anmeldung nicht mehr: Sie ist abgelaufen, oder eine anderswo gestartete Anmeldung hat sie ersetzt. Drücke „Verbinden“, um neu zu beginnen.',

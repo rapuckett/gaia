@@ -5788,7 +5788,6 @@ export const enMessages = {
     'mobileApp.connectors.codeNotHttps': "Your PC sent a sign-in page that isn't https, so this phone won't open it. Sign in on your PC.",
     'mobileApp.connectors.codeOpen': 'Open sign-in page',
     'mobileApp.connectors.revokeUnreported': "Disconnected. Your PC didn't say whether the provider confirmed the revoke, so it may still show in your account's app permissions.",
-    'mobileApp.connectors.enablePcOnly': "Your PC turns servers back on. Enable this one on the PC running GAIA.",
     'mobileApp.connectors.googlePcOnly': "This phone can't connect Google accounts. Connect Google on the PC running GAIA.",
     'mobileApp.connectors.browserDenied': "You didn't allow GAIA at {name}, so nothing was connected. Press Connect to try again.",
     'mobileApp.connectors.browserExpired': "Your PC no longer has this sign-in: it expired, or a sign-in started elsewhere replaced it. Press Connect to start again.",

@@ -180,6 +180,7 @@ import {
     connectorFlowPath,
     connectorConfigurePath,
     connectorDisablePath,
+    connectorEnablePath,
     connectorGrantPath,
     connectorGrantsPath,
     deviceChangesPath,
@@ -1148,6 +1149,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         async disableConnector(connectorId, options) {
             await request('POST', connectorDisablePath(connectorId), {}, options?.signal);
+        },
+
+        async enableConnector(connectorId, options) {
+            await request('POST', connectorEnablePath(connectorId), {}, options?.signal);
         },
 
         async disconnectConnector(connectorId, options) {

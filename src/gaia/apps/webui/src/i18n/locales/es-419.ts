@@ -5848,7 +5848,6 @@ const messages: Messages = {
     'mobileApp.connectors.codeNotHttps': 'Tu PC envió una página de inicio de sesión que no es https, así que este celular no la abre. Inicia sesión en tu PC.',
     'mobileApp.connectors.codeOpen': 'Abrir página de inicio de sesión',
     'mobileApp.connectors.revokeUnreported': 'Desconectado. Tu PC no dijo si el proveedor confirmó la revocación, así que puede seguir apareciendo en los permisos de apps de tu cuenta.',
-    'mobileApp.connectors.enablePcOnly': 'Tu PC vuelve a activar los servidores. Activa este en la PC donde se ejecuta GAIA.',
     'mobileApp.connectors.googlePcOnly': 'Este celular no puede conectar cuentas de Google. Conecta Google en la PC donde se ejecuta GAIA.',
     'mobileApp.connectors.browserDenied': 'No permitiste a GAIA en {name}, así que no se conectó nada. Toca Conectar para intentarlo de nuevo.',
     'mobileApp.connectors.browserExpired': 'Tu PC ya no tiene este inicio de sesión: venció, o uno iniciado en otro lugar lo reemplazó. Toca Conectar para empezar de nuevo.',

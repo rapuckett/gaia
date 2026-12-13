@@ -5848,7 +5848,6 @@ const messages: Messages = {
     'mobileApp.connectors.codeNotHttps': 'Seu PC enviou uma página de login que não é https, então este celular não a abre. Entre no seu PC.',
     'mobileApp.connectors.codeOpen': 'Abrir página de login',
     'mobileApp.connectors.revokeUnreported': 'Desconectado. Seu PC não disse se o provedor confirmou a revogação, então ele ainda pode aparecer nas permissões de apps da sua conta.',
-    'mobileApp.connectors.enablePcOnly': 'Seu PC reativa os servidores. Ative este no PC que executa o GAIA.',
     'mobileApp.connectors.googlePcOnly': 'Este celular não pode conectar contas do Google. Conecte o Google no PC que executa o GAIA.',
     'mobileApp.connectors.browserDenied': 'Você não permitiu o GAIA em {name}, então nada foi conectado. Toque em Conectar para tentar de novo.',
     'mobileApp.connectors.browserExpired': 'Seu PC não tem mais este login: ele expirou, ou um login iniciado em outro lugar o substituiu. Toque em Conectar para recomeçar.',

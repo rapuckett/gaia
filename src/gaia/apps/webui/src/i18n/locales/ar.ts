@@ -5783,7 +5783,6 @@ const messages: Messages = {
     'mobileApp.connectors.codeNotHttps': 'أرسل الكمبيوتر لديك صفحة تسجيل دخول لا تستخدم https، لذا لن يفتحها هذا الهاتف. سجّل الدخول من الكمبيوتر.',
     'mobileApp.connectors.codeOpen': 'فتح صفحة تسجيل الدخول',
     'mobileApp.connectors.revokeUnreported': 'تم الفصل. لم يُبلغ الكمبيوتر إن كان المزوّد قد أكّد إلغاء الوصول، لذا قد يظل ظاهرًا في أذونات التطبيقات بحسابك.',
-    'mobileApp.connectors.enablePcOnly': 'يعيد الكمبيوتر تشغيل الخوادم. فعّل هذا الخادم من الكمبيوتر الذي يشغّل GAIA.',
     'mobileApp.connectors.googlePcOnly': 'لا يستطيع هذا الهاتف ربط حسابات Google. اربط Google من الكمبيوتر الذي يشغّل GAIA.',
     'mobileApp.connectors.browserDenied': 'لم تسمح لـ GAIA في {name}، لذا لم يُربط أي حساب. اضغط «اتصال» للمحاولة مرة أخرى.',
     'mobileApp.connectors.browserExpired': 'لم يعد تسجيل الدخول هذا موجودًا على الكمبيوتر لديك: انتهت مهلته، أو حلّ محله تسجيل دخول بدأ من مكان آخر. اضغط «اتصال» للبدء من جديد.',

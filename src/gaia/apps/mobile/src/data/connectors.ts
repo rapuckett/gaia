@@ -118,15 +118,16 @@ export function useChangeConnectorAccess(connectorId: string) {
 export function useConnectorServerAction(connectorId: string, onDisconnected?: (outcome: DisconnectOutcome | null) => void) {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
-    return useMutation<DisconnectOutcome | null | undefined, Error, 'disable' | 'disconnect' | 'disconnectAll'>({
+    return useMutation<DisconnectOutcome | null | undefined, Error, 'enable' | 'disable' | 'disconnect' | 'disconnectAll'>({
         mutationFn: (action) => {
             const c = requireClient(client);
             if (action === 'disable') return c.disableConnector(connectorId).then(() => undefined);
+            if (action === 'enable') return c.enableConnector(connectorId).then(() => undefined);
             return c.disconnectConnector(connectorId, action === 'disconnectAll' ? { all: true } : undefined);
         },
         // Runs even after the tile moved to another group and remounted.
         onSuccess: (outcome, action) => {
-            if (action !== 'disable') onDisconnected?.(outcome ?? null);
+            if (action === 'disconnect' || action === 'disconnectAll') onDisconnected?.(outcome ?? null);
         },
         onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.connectors }),
     });

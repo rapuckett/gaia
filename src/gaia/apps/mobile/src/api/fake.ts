@@ -1538,6 +1538,9 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         async disableConnector(connectorId) {
             data.connectors = (data.connectors ?? []).map((c) => (c.id === connectorId && !('error' in c) ? { ...c, enabled: false } : c));
         },
+        async enableConnector(connectorId) {
+            data.connectors = (data.connectors ?? []).map((c) => (c.id === connectorId && !('error' in c) ? { ...c, enabled: true } : c));
+        },
         async disconnectConnector(connectorId, options) {
             const row = (data.connectors ?? []).find((c) => c.id === connectorId);
             const held = row && !('error' in row) ? (row.accounts ?? []) : [];

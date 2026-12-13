@@ -276,6 +276,7 @@ describe('endpoints', () => {
         connectorAuthorizeDevice: ['POST'],
         connectorConfigure: ['POST'],
         connectorDisable: ['POST'],
+        connectorEnable: ['POST'],
         connectorFlow: ['DELETE'],
         connectorFlowComplete: ['POST'],
         connectorGrant: ['DELETE', 'PUT'],

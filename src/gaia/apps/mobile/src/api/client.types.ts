@@ -787,8 +787,10 @@ export interface GaiaClient {
     configureConnector(connectorId: string, config: Record<string, string | boolean>, options?: RequestOptions): Promise<ConnectorConfigureResponse>;
     /** Starts an MCP server once on the PC and reports whether it started. */
     testConnector(connectorId: string, options?: RequestOptions): Promise<ConnectorTestResponse>;
-    /** Pauses an MCP server; its credentials and grants stay. Turning it back on is PC-only. */
+    /** Pauses an MCP server; its credentials and grants stay. */
     disableConnector(connectorId: string, options?: RequestOptions): Promise<void>;
+    /** Turns a paused MCP server back on. */
+    enableConnector(connectorId: string, options?: RequestOptions): Promise<void>;
     /**
      * Removes a connector's credentials from the PC. Resolves with what the PC reported about the
      * provider-side revoke, `{}` for a connector with no revoke concept, or null when the PC's
