@@ -113,7 +113,7 @@ describeNative('ConnectorsScreen OAuth account', () => {
 });
 
 describeNative('ConnectorsScreen MCP server', () => {
-    it('pauses a server from the phone, and refuses to turn it back on with the PC-only text', async () => {
+    it('pauses a server from the phone, and turns it back on', async () => {
         const { client, queryClient, wrap } = setup([slack]);
         await render(<ConnectorsScreen />, { wrapper: wrap });
         fireEvent.press(await screen.findByLabelText(/^Slack(,|$)/));
@@ -121,8 +121,8 @@ describeNative('ConnectorsScreen MCP server', () => {
         await waitFor(async () => expect(((await client.listConnectors()).connectors[0] as ConnectorRow).enabled).toBe(false));
 
         fireEvent.press(await screen.findByText('Enable this MCP server'));
-        expect(await screen.findByText(/^Do this on your PC\./)).toBeTruthy();
-        expect(((await client.listConnectors()).connectors[0] as ConnectorRow).enabled).toBe(false);
+        await waitFor(async () => expect(((await client.listConnectors()).connectors[0] as ConnectorRow).enabled).toBe(true));
+        expect(screen.queryByText(/^Do this on your PC\./)).toBeNull();
         queryClient.clear();
     });
 
@@ -213,13 +213,12 @@ describeNative('ConnectorsScreen server text', () => {
     });
 
     it('turning a paused server back on calls the PC, and a failure keeps its reason off the sentence', async () => {
-        const { client, data, wrap } = setup([{ ...slack, enabled: false } as ConnectorRow]);
-        data.agents = [];
+        const { client, wrap } = setup([{ ...slack, enabled: false } as ConnectorRow]);
         const enable = jest.fn(() => Promise.reject(new GaiaApiError(500, 'mcp process crashed')));
         client.enableConnector = enable;
         await render(<ConnectorsScreen />, { wrapper: wrap });
         fireEvent.press(await screen.findByLabelText(/^Slack(,|$)/));
-        fireEvent.press(await screen.findByLabelText('Enable this MCP server'));
+        fireEvent.press(await screen.findByText('Enable this MCP server'));
         await expectSplit('mcp process crashed');
         expect(enable).toHaveBeenCalledTimes(1);
         expect(screen.queryByText(/Your PC turns servers back on/)).toBeNull();

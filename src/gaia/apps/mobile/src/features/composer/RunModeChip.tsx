@@ -50,7 +50,9 @@ export function RunModeChip({ sessionId, turnRunning = false, initialOpen = fals
     }, [open, queryClient]);
     // The effect must not re-run (and re-send the switch) when the language changes.
     const tRef = useRef(t);
-    tRef.current = t;
+    useEffect(() => {
+        tRef.current = t;
+    }, [t]);
     useEffect(() => {
         if (turnRunning || !queued) return;
         mutate(queued.model, {

@@ -43,7 +43,7 @@ const NEW_SCENES: Record<string, string> = {
     'download/finish-cancelled': 'Finish setup',
     'download/row-actions': 'Skip this model',
     'download/optional-added': 'Added',
-    'download/key-accepted': 'Key accepted. Answers will come from Kimi K2.',
+    'download/key-accepted': 'Key accepted. Answers will come from kimi-k2.',
     'download/lost': 'Lost contact with GAIA',
     'download/verify-failed': 'Retry deletes it and downloads it again.',
     'models/tight': 'Leaves your other apps little memory',
