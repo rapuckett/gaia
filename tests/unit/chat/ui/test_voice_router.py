@@ -310,6 +310,8 @@ def test_a_speech_backlog_past_the_cap_ends_the_session_with_a_reason(
             (error,) = [e for e in events if e["type"] == "error"]
             assert error["code"] == "bad_request"
             assert "Interrupt or wait" in error["message"]
+            # Free the stuck synthesis now: leaving the socket joins its thread.
+            stuck.set()
     finally:
         stuck.set()
 
