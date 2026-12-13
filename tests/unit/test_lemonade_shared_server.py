@@ -199,7 +199,9 @@ def _run_bounded(fn, n, limit):
 # ── B1: a stalled /health must not freeze agent construction ─────────────
 
 
-def test_ensure_ready_reports_a_stalled_server_as_busy(isolated_home, stalled, short_probe):
+def test_ensure_ready_reports_a_stalled_server_as_busy(
+    isolated_home, stalled, short_probe
+):
     """Two agents built against a server that accepts and never answers both
     come back within the probe timeouts instead of waiting 15 minutes."""
     results, errors, elapsed = _run_bounded(
@@ -316,7 +318,9 @@ def test_load_wait_zero_fails_at_once(isolated_home, fake, quick_probes, monkeyp
 # ── A busy server is never mistaken for a stopped one ────────────────────
 
 
-def test_launch_server_does_not_take_over_a_busy_server(isolated_home, stalled, short_probe):
+def test_launch_server_does_not_take_over_a_busy_server(
+    isolated_home, stalled, short_probe
+):
     client = lc.LemonadeClient(base_url=stalled.base_url, verbose=False)
     with (
         patch.object(client, "_classify_port_listeners") as classify,
@@ -327,7 +331,9 @@ def test_launch_server_does_not_take_over_a_busy_server(isolated_home, stalled, 
     stop.assert_not_called()
 
 
-def test_initialize_does_not_start_over_a_busy_server(isolated_home, stalled, short_probe):
+def test_initialize_does_not_start_over_a_busy_server(
+    isolated_home, stalled, short_probe
+):
     client = lc.LemonadeClient(base_url=stalled.base_url, verbose=False)
     with (
         patch.object(client, "_check_lemonade_installed", return_value=True),
@@ -338,7 +344,9 @@ def test_initialize_does_not_start_over_a_busy_server(isolated_home, stalled, sh
     launch.assert_not_called()
 
 
-def test_initialize_reports_a_busy_remote_server_as_busy(isolated_home, stalled, short_probe):
+def test_initialize_reports_a_busy_remote_server_as_busy(
+    isolated_home, stalled, short_probe
+):
     """The install check must not turn a busy remote server into "not
     reachable" before initialize() gets to say it is busy."""
     client = lc.LemonadeClient(base_url=stalled.base_url, verbose=False)
@@ -365,7 +373,9 @@ def test_a_remote_server_that_is_down_is_still_not_reachable(isolated_home):
         assert client._check_lemonade_installed() is False
 
 
-def test_auto_start_does_not_launch_over_a_busy_server(isolated_home, stalled, short_probe):
+def test_auto_start_does_not_launch_over_a_busy_server(
+    isolated_home, stalled, short_probe
+):
     with patch.object(lc.LemonadeClient, "launch_server") as launch:
         lc.create_lemonade_client(
             host="127.0.0.1", port=stalled.port, auto_start=True, verbose=False
