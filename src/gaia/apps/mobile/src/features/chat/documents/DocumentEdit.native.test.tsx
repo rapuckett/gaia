@@ -263,6 +263,16 @@ describeNative('editing a document', () => {
         expect(client.artifactSaves).toEqual([]);
     });
 
+    it('leaves on the screen reader\'s escape the way Up does: saving first', async () => {
+        const onClose = jest.fn();
+        const { client, ui } = open({}, { initialView: 'edit', onClose, autosaveMs: 60_000 });
+        await render(ui);
+        await typeInEditor(MINE);
+        await fireEvent(screen.getByTestId('document-view'), 'accessibilityEscape');
+        await waitFor(() => expect(onClose).toHaveBeenCalled(), WAIT);
+        expect(client.artifactSaves).toEqual([{ sessionId: CHAT, path: PLAN, content: MINE, baseVersion: 'v1' }]);
+    });
+
     it('asks before leaving text it cannot save, and keeps it for the next open', async () => {
         keepUnsavedDocument(CHAT, PLAN, { text: MINE, base: 'v0' });
         const onClose = jest.fn();

@@ -75,12 +75,20 @@ export function DocumentView(props: DocumentViewProps) {
     const t = useT();
     // The screen decides what Back means: leave Edit first, and never drop unsaved text.
     const back = useRef<() => void>(props.onClose);
+    const leave = useRef<() => void>(props.onClose);
     return (
         <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => back.current()} supportedOrientations={['portrait', 'landscape']}>
             <SafeAreaProvider>
                 <SheetScope>
-                    <View style={{ flex: 1 }} accessibilityViewIsModal aria-modal accessibilityLabel={t('docPane.label')} testID="document-view">
-                        <DocumentScreen {...props} backRef={back} />
+                    <View
+                        style={{ flex: 1 }}
+                        accessibilityViewIsModal
+                        aria-modal
+                        accessibilityLabel={t('docPane.label')}
+                        onAccessibilityEscape={() => leave.current()}
+                        testID="document-view"
+                    >
+                        <DocumentScreen {...props} backRef={back} leaveRef={leave} />
                     </View>
                 </SheetScope>
             </SafeAreaProvider>
@@ -173,7 +181,7 @@ function LeaveSheet({ open, name, onStay, onLeave }: { open: boolean; name: stri
     );
 }
 
-export function DocumentScreen({ sessionId, path, onClose, initialView = 'preview', autosaveMs = AUTOSAVE_MS, backRef }: DocumentViewProps & { backRef?: { current: () => void } }) {
+export function DocumentScreen({ sessionId, path, onClose, initialView = 'preview', autosaveMs = AUTOSAVE_MS, backRef, leaveRef }: DocumentViewProps & { backRef?: { current: () => void }; leaveRef?: { current: () => void } }) {
     const t = useT();
     const rtlUi = useDirection() === 'rtl';
     const turn = useChatStreamStore((s) => s.turns[sessionId]);
@@ -275,6 +283,8 @@ export function DocumentScreen({ sessionId, path, onClose, initialView = 'previe
     };
     useEffect(() => {
         if (backRef) backRef.current = handleBack;
+        // VoiceOver's scrub leaves the screen as Up does: saved first, or asked about.
+        if (leaveRef) leaveRef.current = requestLeave;
     });
 
     const onEdit = (next: string) => {
