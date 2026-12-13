@@ -43,22 +43,36 @@ final class OfflineEngine {
         }
         try Self.validate(modelDir: options.modelDir, context: options.context)
         try self.apply(options.settings)
-        let before = OfflineTelemetry.sample()
-        var stats = TFQwen4Stats()
-        let opened = options.modelDir.withCString { tf_qwen4_open($0, options.context, &stats) }
-        guard let opened else {
-          throw engineError("LoadFailed", "The offline model at \(options.modelDir) did not load: \(Self.errorName(stats)).")
-        }
-        self.session = opened
-        self.loadSeconds = stats.load_seconds
-        promise.resolve([
-          "loadSeconds": stats.load_seconds,
-          "before": before.dictionary,
-          "after": OfflineTelemetry.sample().dictionary,
-        ])
       } catch {
+        OfflineSteps.log("open", "failed", ["error": offlineErrorCode(error)])
         promise.reject(error)
+        return
       }
+      let before = OfflineTelemetry.sample()
+      var stats = TFQwen4Stats()
+      OfflineSteps.log("open", "start", ["context": options.context])
+      OfflineBreadcrumb.enter("open")
+      let opened = options.modelDir.withCString { tf_qwen4_open($0, options.context, &stats) }
+      OfflineBreadcrumb.leave()
+      guard let opened else {
+        let name = Self.errorName(stats)
+        OfflineSteps.log("open", "failed", [
+          "error": name,
+          "code": Int(stats.error_code),
+          "message": "tf_qwen4_open returned no session",
+          "loadSeconds": stats.load_seconds,
+        ])
+        promise.reject(engineError("LoadFailed", "The offline model at \(options.modelDir) did not load: \(name)."))
+        return
+      }
+      self.session = opened
+      self.loadSeconds = stats.load_seconds
+      OfflineSteps.log("open", "ok", ["loadSeconds": stats.load_seconds])
+      promise.resolve([
+        "loadSeconds": stats.load_seconds,
+        "before": before.dictionary,
+        "after": OfflineTelemetry.sample().dictionary,
+      ])
     }
   }
 
@@ -73,9 +87,16 @@ final class OfflineEngine {
         promise.reject(engineError("InvalidOptions", "maxNew must be at least 1, not \(options.maxNew)."))
         return
       }
-      let turn = TurnBox(runId: runId, emit: self.emit, shouldStop: { self.isStopRequested() })
+      // The engine hands back no point between prefill and the first token, so the first piece ends both.
+      let turn = TurnBox(runId: runId, emit: self.emit, shouldStop: { self.isStopRequested() }, onFirstPiece: { seconds in
+        OfflineSteps.log("prefill", "done", ["runId": runId, "seconds": seconds])
+        OfflineSteps.log("first_token", "done", ["runId": runId, "seconds": seconds])
+        OfflineBreadcrumb.enter("stream")
+      })
       let user = Unmanaged.passRetained(turn).toOpaque()
       var stats = TFQwen4Stats()
+      OfflineSteps.log("prefill", "start", ["runId": runId, "maxNew": options.maxNew])
+      OfflineBreadcrumb.enter("prefill")
       let rc = text.withCString { cText in
         tf_qwen4_chat(session, cText, strlen(cText), options.maxNew, Float(options.temperature), { user, utf8, len in
           let turn = Unmanaged<TurnBox>.fromOpaque(user!).takeUnretainedValue()
@@ -83,6 +104,8 @@ final class OfflineEngine {
         }, user, &stats)
       }
       Unmanaged<TurnBox>.fromOpaque(user).release()
+      self.logTurnEnd(runId: runId, turn: turn, stats: stats, rc: rc)
+      OfflineBreadcrumb.leave()
       let record = self.record(kind: "chat", runId: runId, turn: turn, stats: stats, rc: rc)
       if rc == 0 {
         promise.resolve(record)
@@ -110,7 +133,9 @@ final class OfflineEngine {
   func close(_ promise: Promise) {
     setStop(true)
     queue.async {
+      let loaded = self.session != nil
       if let session = self.session { tf_qwen4_close(session) }
+      OfflineSteps.log("close", "done", ["loaded": loaded])
       self.session = nil
       self.loadSeconds = nil
       promise.resolve(nil)
@@ -191,6 +216,30 @@ final class OfflineEngine {
 
   // MARK: - Records
 
+  /// A turn that never streamed a piece ended in prefill.
+  private func logTurnEnd(runId: String, turn: TurnBox, stats: TFQwen4Stats, rc: Int32) {
+    let tokens = Int(stats.generated)
+    if turn.firstPieceAt == nil {
+      if rc != 0 {
+        OfflineSteps.log("prefill", "failed", ["runId": runId, "reason": Self.errorName(stats), "code": Int(stats.error_code)])
+        return
+      }
+      OfflineSteps.log("prefill", "done", ["runId": runId, "seconds": stats.prefill_seconds, "pieces": 0])
+    }
+    if rc != 0 {
+      OfflineSteps.log("stream", "failed", ["runId": runId, "reason": Self.errorName(stats), "code": Int(stats.error_code), "tokens": tokens])
+    } else if turn.stopped {
+      OfflineSteps.log("stream", "stopped", ["runId": runId, "tokens": tokens])
+    } else {
+      OfflineSteps.log("stream", "done", [
+        "runId": runId,
+        "tokens": tokens,
+        "prefillSeconds": stats.prefill_seconds,
+        "decodeSeconds": stats.decode_seconds,
+      ])
+    }
+  }
+
   private func record(kind: String, runId: String, turn: TurnBox, stats: TFQwen4Stats, rc: Int32) -> [String: Any] {
     let end = OfflineTelemetry.sample()
     let name = rc == 0 ? nil : Self.errorName(stats)
@@ -230,41 +279,10 @@ final class OfflineEngine {
       let data = try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys])
       let line = String(decoding: data, as: UTF8.self)
       logger.log("GAIA_OFFLINE_RUN \(line, privacy: .public)")
-      let file = try Self.runLog()
-      let handle = try FileHandle(forWritingTo: file)
-      do {
-        try handle.seekToEnd()
-        try handle.write(contentsOf: data + Data("\n".utf8))
-      } catch {
-        try handle.close()
-        throw error
-      }
-      try handle.close()
+      try OfflineRunLog.append(data)
     } catch {
       logger.error("GAIA_OFFLINE_RUN could not be written: \(error.localizedDescription, privacy: .public)")
     }
-  }
-
-  static func runLog() throws -> URL {
-    let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-    let dir = support.appendingPathComponent("GaiaOfflineEngine", isDirectory: true)
-    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    let file = dir.appendingPathComponent("runs.jsonl")
-    if !FileManager.default.fileExists(atPath: file.path) {
-      guard FileManager.default.createFile(atPath: file.path, contents: nil) else {
-        throw engineError("RunLog", "Could not create \(file.path).")
-      }
-    }
-    return file
-  }
-
-  /// runs.jsonl as a file URL once a run has written to it; nil before the first run.
-  static func writtenRunLog() throws -> URL? {
-    let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-    let file = support.appendingPathComponent("GaiaOfflineEngine/runs.jsonl")
-    guard FileManager.default.fileExists(atPath: file.path) else { return nil }
-    let size = (try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value ?? 0
-    return size > 0 ? file : nil
   }
 
   static func errorName(_ stats: TFQwen4Stats) -> String {
@@ -284,18 +302,24 @@ final class TurnBox {
   private(set) var minAvailable: UInt64
   private let emit: (String, [String: Any]) -> Void
   private let shouldStop: () -> Bool
+  private let onFirstPiece: ((TimeInterval) -> Void)?
 
-  init(runId: String, emit: @escaping (String, [String: Any]) -> Void, shouldStop: @escaping () -> Bool) {
+  init(runId: String, emit: @escaping (String, [String: Any]) -> Void, shouldStop: @escaping () -> Bool, onFirstPiece: ((TimeInterval) -> Void)? = nil) {
     self.runId = runId
     self.emit = emit
     self.shouldStop = shouldStop
+    self.onFirstPiece = onFirstPiece
     peakFootprint = start.footprintBytes
     minAvailable = start.availableBytes
   }
 
   /// Returns nonzero to end the turn, as TFQwen4Piece expects.
   func piece(_ utf8: UnsafePointer<CChar>?, _ len: Int) -> Int32 {
-    if firstPieceAt == nil { firstPieceAt = Date() }
+    if firstPieceAt == nil {
+      let now = Date()
+      firstPieceAt = now
+      onFirstPiece?(now.timeIntervalSince(startedAt))
+    }
     if let now = OfflineTelemetry.footprint()?.now { peakFootprint = max(peakFootprint ?? 0, now) }
     minAvailable = min(minAvailable, OfflineTelemetry.availableMemory())
     if let utf8, len > 0 {
