@@ -14,11 +14,13 @@ import { useSchedules } from './schedules';
 
 function wrapperFor(client: ReturnType<typeof createFakeClient>) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-    return ({ children }: { children: ReactNode }) => (
-        <QueryClientProvider client={queryClient}>
-            <GaiaClientProvider client={client}>{children}</GaiaClientProvider>
-        </QueryClientProvider>
-    );
+    return function Wrapper({ children }: { children: ReactNode }) {
+        return (
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={client}>{children}</GaiaClientProvider>
+            </QueryClientProvider>
+        );
+    };
 }
 
 describe('screen polls while the screen is hidden under another', () => {
@@ -28,7 +30,7 @@ describe('screen polls while the screen is hidden under another', () => {
     it('re-reads the schedules only while focused', async () => {
         const client = createFakeClient({});
         const list = jest.spyOn(client, 'listSchedules');
-        const view = await renderHook(({ focused }) => useSchedules({ focused }), { wrapper: wrapperFor(client), initialProps: { focused: false } });
+        const view = await renderHook(({ focused }: { focused: boolean }) => useSchedules({ focused }), { wrapper: wrapperFor(client), initialProps: { focused: false } });
         await act(async () => {});
         expect(list).toHaveBeenCalledTimes(1);
         await act(async () => { jest.advanceTimersByTime(SCHEDULES_POLL_MS * 3); });
@@ -42,7 +44,7 @@ describe('screen polls while the screen is hidden under another', () => {
     it('re-reads the resource use only while focused', async () => {
         const client = createFakeClient({});
         const read = jest.spyOn(client, 'getResourceUsage');
-        const view = await renderHook(({ focused }) => useResourceUsage(true, { focused }), { wrapper: wrapperFor(client), initialProps: { focused: false } });
+        const view = await renderHook(({ focused }: { focused: boolean }) => useResourceUsage(true, { focused }), { wrapper: wrapperFor(client), initialProps: { focused: false } });
         await act(async () => {});
         const first = read.mock.calls.length;
         expect(first).toBe(1);
