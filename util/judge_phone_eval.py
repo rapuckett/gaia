@@ -533,6 +533,7 @@ def _git_head(start: Path) -> str | None:
                 ["git", "-C", str(parent), "rev-parse", "HEAD"],
                 capture_output=True,
                 text=True,
+                timeout=30,
                 check=False,
                 env={"PATH": os.environ.get("PATH", "")},
             )
