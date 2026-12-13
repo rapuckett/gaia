@@ -69,7 +69,6 @@ export type SessionPanelGalleryState =
     | 'sp34Plain'
     | 'sp34Session';
 
-const CONTEXT_SIZE_STATES: readonly SessionPanelGalleryState[] = ['ctxSizePicker', 'ctxSizeWarn', 'ctxSizeWarnNoSummaries', 'ctxSizeReloading'];
 const CONTEXT_STATES: readonly SessionPanelGalleryState[] = ['ctxMeasuring', 'ctxNormal', 'ctxEstimated', 'ctxFilling', 'ctxChat', 'ctxNoTurn', 'ctxAgentOld', 'ctxMeasureFailed', 'ctxSizePicker', 'ctxSizeWarn', 'ctxSizeWarnNoSummaries', 'ctxSizeReloading'];
 
 const ENV_STATES: readonly SessionPanelGalleryState[] = ['envFolders', 'envRemove', 'envOffline', 'envFullWaiting', 'envFull', 'envEmpty', 'envWorkspace', 'envWorkspaceSandboxed', 'envPick', 'envPickRefused'];
@@ -555,7 +554,7 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
                   : null,
         );
         store.setSection('context', ctx);
-        if (CONTEXT_SIZE_STATES.includes(state)) store.reveal('context');
+        if (ctx) store.reveal('context');
         store.setContextSeed(state === 'ctxSizeWarn' || state === 'ctxSizeWarnNoSummaries' ? { phase: 'warn', size: 65536 } : state === 'ctxSizeReloading' ? { phase: 'reloading', size: 32768 } : null);
         store.setEnvPicking(state === 'envPick' || state === 'envPickRefused');
         store.setEnvConfirm(state === 'envRemove' ? { kind: 'remove', path: ENVIRONMENT.folders[0]!.path } : state === 'envFull' ? { kind: 'full' } : null);
