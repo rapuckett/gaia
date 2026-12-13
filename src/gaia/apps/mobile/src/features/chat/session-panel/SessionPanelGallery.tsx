@@ -23,6 +23,7 @@ import { SessionPanel } from './SessionPanel';
 export type SessionPanelGalleryState =
     | 'loaded'
     | 'runsOnCpp'
+    | 'runsOnPy'
     | 'empty'
     | 'error'
     | 'notRunning'
@@ -412,7 +413,7 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
         const chg = CHANGES_STATES.includes(state);
         const sp34 = SP34_STATES.includes(state);
         const rich = sp34 && state !== 'sp34Plain';
-        const seeded = env || chg || state === 'runsOnCpp' || sp34;
+        const seeded = env || chg || state === 'runsOnCpp' || state === 'runsOnPy' || sp34;
         const environment: SessionEnvironment =
             sp34
               ? rich ? SP34_ENV : { ...ENVIRONMENT, folders: ENVIRONMENT.folders.slice(0, 1) }
@@ -466,12 +467,12 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
             compacted: { ctx_size: 65536, history_budget: 55000, turns_folded: 8, tokens_before: 56000, tokens_after: 29000, summary_tokens: 1200, fits: true },
             chatPerformance: state === 'ctxNoTurn' ? { ...PERFORMANCE, latest_message_id: null, turns: [] } : ctx ? PERFORMANCE : undefined,
             capabilities:
-                state === 'loaded' || state === 'runsOnCpp'
+                state === 'loaded' || state === 'runsOnCpp' || state === 'runsOnPy'
                     ? {
                           dev: {
                               session_id: 'dev',
                               agent_type: 'gaia',
-                              ...(state === 'runsOnCpp' ? { program: 'gaiacpp' as const } : {}),
+                              ...(state === 'runsOnCpp' ? { program: 'gaiacpp' as const } : state === 'runsOnPy' ? { program: 'gaiapy' as const } : {}),
                               tools: TOOLS,
                               skills: [
                                   { name: 'coding', how: 'model' },

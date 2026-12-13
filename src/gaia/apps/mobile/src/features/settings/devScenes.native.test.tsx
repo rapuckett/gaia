@@ -357,6 +357,25 @@ describeNative('/dev/settings', () => {
         expect(await screen.findByTestId('confirm-ok')).toBeTruthy();
     });
 
+    it.each([
+        ['model-apply-switched', 'local-notice-ok', /Saved\./],
+        ['model-apply-not-switched', 'local-notice-not-switched', /couldn.t switch to it now: .*Not enough free memory/],
+    ])('%s ends on the right notice after picking Qwen and Apply', async (name, id, text) => {
+        mockState = name;
+        await mount();
+        fireEvent.press(await screen.findByTestId('local-models-toggle'));
+        fireEvent.press(await screen.findByTestId('default-chat-model'));
+        fireEvent.press(await screen.findByTestId('default-chat-model-option-Qwen3.6-35B-A3B-GGUF', { includeHiddenElements: true }));
+        fireEvent.press(await screen.findByTestId('local-apply'));
+        expect(await screen.findByTestId(id, undefined, { timeout: 4000 })).toHaveTextContent(text);
+    });
+
+    it('adv-query-failed gives the server reason', async () => {
+        mockState = 'adv-query-failed';
+        await mount();
+        expect(await screen.findByText(/Could not query it: .*ECONNREFUSED/)).toBeTruthy();
+    });
+
     it('model-tight-use-confirm opens with the tight question up', async () => {
         mockState = 'model-tight-use-confirm';
         await mount();
