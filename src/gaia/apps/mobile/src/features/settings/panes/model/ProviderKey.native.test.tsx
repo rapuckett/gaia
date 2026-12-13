@@ -290,13 +290,13 @@ describeNative('Provider key', () => {
         queryClient.clear();
     });
 
-    it('a provider added on the PC takes a key here, but its key is removed only on the PC', async () => {
+    it('an added provider\'s key is replaced and removed here, as on the PC', async () => {
         const added: ProviderRow = { ...stored, id: 'venice', name: 'Venice', custom: true, host: 'api.venice.ai' };
         const { queryClient, wrap } = setup(added);
         await render(<ProviderKey provider={added} connected />, { wrapper: wrap });
 
         expect(screen.getByTestId('provider-key-replace')).toBeTruthy();
-        expect(screen.queryByTestId('provider-key-remove')).toBeNull();
+        expect(screen.getByTestId('provider-key-remove')).toBeTruthy();
         queryClient.clear();
     });
 
