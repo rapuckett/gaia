@@ -76,6 +76,7 @@ export function RunModeChip({ sessionId, turnRunning = false, initialOpen = fals
             : !mode
               ? t('modelStatus.unknownPlace')
               : `${isolate(name, 'ltr')} · ${active?.remote ? t('modelStatus.runsRemote', { name: active.provider_name || active.provider }) : t('modelStatus.runsHere')}`;
+    const spoken = t('mobileApp.runMode.chipAria', { name: isolate(name, 'ltr'), place: label });
     return (
         <>
             <ControlChip
@@ -87,7 +88,7 @@ export function RunModeChip({ sessionId, turnRunning = false, initialOpen = fals
                 menu
                 chip="model"
                 onPress={() => setOpen(true)}
-                accessibilityLabel={queued ? `${label}. ${t('modelChip.queuedTitle', { model: isolate(queued.name, 'ltr') })}` : label}
+                accessibilityLabel={queued ? `${spoken}. ${t('modelChip.queuedTitle', { model: isolate(queued.name, 'ltr') })}` : spoken}
                 testID="run-mode-chip"
             />
             <RunModeMenu

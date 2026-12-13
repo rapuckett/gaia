@@ -168,6 +168,7 @@ describeNative('a long run of steps', () => {
         expect(screen.getByTestId('steps-window')).toBeTruthy();
         expect(screen.getByTestId('steps-window').props.accessibilityLabel).toBe('Steps so far');
         expect(screen.getByTestId('steps-window').props.accessible).toBeUndefined();
+        expect(screen.getByRole('header', { name: 'Steps so far' }).props.accessible).toBe(true);
         expect(screen.getByText('Step 1')).toBeTruthy();
         expect(screen.getByText('Step 12', { exact: false })).toBeTruthy();
     });

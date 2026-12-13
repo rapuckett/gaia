@@ -133,7 +133,7 @@ export function ResourceStrip({ sessionId = '', onClose, initial, holdHint = fal
                             ) : null}
                         </View>
                         <IconButton icon={SlidersHorizontal} size="sm" label={t('resources.choose')} onPress={() => setChooserOpen(true)} testID="resources-choose" />
-                        <IconButton icon={X} size="sm" label={t('resources.hide')} onPress={onClose} testID="resources-close" />
+                        <IconButton icon={X} size="sm" label={t('mobileApp.resources.closeStrip')} onPress={onClose} testID="resources-close" />
                     </Row>
                 </Card>
             </Stack>
