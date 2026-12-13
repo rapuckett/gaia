@@ -59,7 +59,7 @@ import { useLogsStore } from '../stores/logsStore';
 import { CLAIMS_ESCAPE } from '../hooks/useEscapeToClose';
 import { useCopyFeedback } from '../hooks/useCopyFeedback';
 import { dropAnswerDrafts } from '../utils/answerDrafts';
-import { describeFailedTurn, failedTurnDetails, serverMessageText } from '../utils/failedTurn';
+import { describeFailedTurn, failedTurnBodyKey, failedTurnDetails, retryWontHelp, serverMessageText } from '../utils/failedTurn';
 import { splitUploadedImages } from '../utils/messageImages';
 import { ImageThumbs } from './ImageThumbs';
 import {
@@ -595,7 +595,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                         </>
                     ) : failedTurn?.raw ? (
                         <>
-                            <p className="msg-failed-lead">{t(`failedTurn.${failedTurn.kind}.body`)}</p>
+                            <p className="msg-failed-lead">{t(failedTurnBodyKey(failedTurn.kind, message.retryable ?? !retryWontHelp(message.content)))}</p>
                             <details className="msg-failed-details">
                                 <summary>{t('failedTurn.details')}</summary>
                                 <RenderedContent content={failedTurnDetails(cleanedContent)} />
