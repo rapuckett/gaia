@@ -206,7 +206,7 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
                                 <Text role="ui" weight="medium">
                                     {t('voice.did')}
                                 </Text>
-                                <View style={{ minWidth: 22, height: 22, paddingHorizontal: space.xs, borderRadius: 11, backgroundColor: colors.bgTertiary, alignItems: 'center', justifyContent: 'center' }}>
+                                <View style={{ minWidth: 22, minHeight: 22, paddingHorizontal: space.xs, borderRadius: 11, backgroundColor: colors.bgTertiary, alignItems: 'center', justifyContent: 'center' }}>
                                     <Text role="caption" tone="secondary" dir="ltr">
                                         {String(tools)}
                                     </Text>

@@ -58,7 +58,7 @@ export function PanelSection({ id, title, summary, summaryTone = 'muted', divide
                 accessibilityLabel={title}
                 accessibilityValue={summary ? { text: summary } : undefined}
                 aria-expanded={open}
-                minSize={40}
+                minSize={48}
                 testID={`panel-section-${id}-toggle`}
             >
                 <Row gap="sm">
