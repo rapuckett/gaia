@@ -1691,6 +1691,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             return postJson<SetupPlan>(ENDPOINTS.setupVisionModel, { model_id: modelId }, options?.signal);
         },
 
+        chooseSetupModelsFolder(path, options) {
+            return postJson<SetupPlan>(ENDPOINTS.setupModelsFolder, { path }, options?.signal);
+        },
+
         skipSetupModel(modelId, skipped, options) {
             return postJson<SetupPlan>(ENDPOINTS.setupModelSkip, { model_id: modelId, skipped }, options?.signal);
         },

@@ -1064,6 +1064,8 @@ export interface GaiaClient {
     chooseSetupChatModel(modelId: string, acknowledgeNoFit: boolean, options?: RequestOptions): Promise<SetupPlan>;
     /** Saves the model that reads images; null goes back to GAIA's choice. Returns the new plan. */
     chooseSetupVisionModel(modelId: string | null, options?: RequestOptions): Promise<SetupPlan>;
+    /** Keeps GAIA's own Lemonade's models in a folder on the PC another Lemonade filled; null goes back to the default. Returns the new plan. */
+    chooseSetupModelsFolder(path: string | null, options?: RequestOptions): Promise<SetupPlan>;
     /** Skips one of setup's models, or takes it back. Returns the new plan. */
     skipSetupModel(modelId: string, skipped: boolean, options?: RequestOptions): Promise<SetupPlan>;
     /** The GPU's share of this PC's memory, and whether it can be changed. */

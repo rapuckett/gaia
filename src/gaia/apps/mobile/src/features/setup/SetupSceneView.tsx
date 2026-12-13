@@ -23,6 +23,7 @@ import { SETUP_KEYBOARD_CLEARANCE, SetupScrollContext } from './setupScroll';
 import { SetupScreen, type SetupStepContext } from './SetupScreen';
 import { SETUP_STEPS } from './steps';
 import { SeedOffer } from './steps/CheckOffer';
+import { SeedModelsFolder } from './steps/ModelsFolderForm';
 import { SeedOtherServer } from './steps/OtherServerForm';
 import { usePlanScreenRequest } from './steps/planScreenRequest';
 import { usePlanSelection } from './steps/planSelection';
@@ -125,9 +126,11 @@ export function SetupSceneView({ found }: { found: SetupScene }) {
                                         {found.chip ? <DownloadChip onPress={noop} /> : null}
                                         <SeedOffer.Provider value={found.offer ?? null}>
                                           <SeedOtherServer.Provider value={found.otherServer ?? null}>
+                                          <SeedModelsFolder.Provider value={found.modelsFolder ?? null}>
                                             <SeedAgentCompare.Provider value={!!found.agentCompareOpen}>
                                                 {found.agentWait ? <SceneAgentWait kind={found.agentWait} /> : <SceneStep stage={found.stage} />}
                                             </SeedAgentCompare.Provider>
+                                          </SeedModelsFolder.Provider>
                                           </SeedOtherServer.Provider>
                                         </SeedOffer.Provider>
                                         {found.confirm ? <ConfirmOpen kind={found.confirm} /> : null}

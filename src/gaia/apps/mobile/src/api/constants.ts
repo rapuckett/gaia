@@ -143,6 +143,7 @@ export const ENDPOINTS = {
     setupModelDownload: '/api/setup/models/download',
     setupModelRemove: '/api/setup/models/remove',
     setupModelSkip: '/api/setup/models/skip',
+    setupModelsFolder: '/api/setup/models-folder',
     setupNeeds: '/api/setup/needs/{job}',
     setupNpuMemlockFix: '/api/setup/npu/memlock-fix',
     setupNpuRecheck: '/api/setup/npu/recheck',

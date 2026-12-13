@@ -351,6 +351,8 @@ export interface FakeClientData {
     lemonadeTarget?: LemonadeTarget | Error;
     /** Thrown by setModelServerBackend and setLemonadeTarget, as the PC's 403 is. */
     serverChangeError?: Error;
+    /** Thrown by chooseSetupModelsFolder. */
+    modelsFolderError?: Error;
     /** What getMcpStatus answers. */
     mcpServers?: MCPServerStatus[];
     /** What detectLemonade answers; an Error is thrown. */
@@ -592,6 +594,8 @@ export interface FakeGaiaClient extends GaiaClient {
     readonly gatewayConnects: { provider: string; gateway: GatewayFields }[];
     /** The providers whose saved key forgetProviderKey cleared, in order. */
     readonly keyRemovals: string[];
+    /** The models folders chooseSetupModelsFolder was asked for, in order; null is the default. */
+    readonly modelsFolderChoices: (string | null)[];
     /** Every Discord write, in order; a connect is recorded without its token. */
     readonly discordActions: ('connect' | 'start' | 'takeOver' | 'stop' | 'restart' | 'forgetAlways' | 'pair' | 'disconnect')[];
     /** The GPU memory changes asked for, in order: an apply with its size, or a revert. */
@@ -779,6 +783,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const keyedConnects: string[] = [];
     const gatewayConnects: FakeGaiaClient['gatewayConnects'] = [];
     const keyRemovals: string[] = [];
+    const modelsFolderChoices: (string | null)[] = [];
     const discordActions: FakeGaiaClient['discordActions'] = [];
     const discordNow = (): DiscordStatus => {
         if (!data.discordStatus) throw new GaiaApiError(503, 'This fake client was given no Discord status.');
@@ -933,6 +938,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         keyedConnects,
         gatewayConnects,
         keyRemovals,
+        modelsFolderChoices,
         discordActions,
         gpuMemoryChanges,
         get npuMemlockFixes() {
@@ -2399,6 +2405,13 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         async chooseSetupVisionModel(modelId) {
             setupChoices.push({ kind: 'vision', modelId });
             return data.setupPlan as SetupPlan;
+        },
+        async chooseSetupModelsFolder(path) {
+            modelsFolderChoices.push(path);
+            if (data.modelsFolderError) throw data.modelsFolderError;
+            if (!data.setupPlan) throw new GaiaApiError(503, 'This fake client was given no setup plan.');
+            data.setupPlan = { ...data.setupPlan, lemonade: { ...data.setupPlan.lemonade, models_folder: path } };
+            return data.setupPlan;
         },
         async skipSetupModel(modelId, skipped) {
             setupChoices.push({ kind: 'skip', modelId, flag: skipped });

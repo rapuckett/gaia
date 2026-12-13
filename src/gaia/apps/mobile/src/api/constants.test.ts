@@ -230,6 +230,7 @@ describe('endpoints', () => {
         setupModelDownload: ['POST'],
         setupModelRemove: ['POST'],
         setupModelSkip: ['POST'],
+        setupModelsFolder: ['POST'],
         setupNeeds: ['GET'],
         setupNpuMemlockFix: ['POST'],
         setupNpuRecheck: ['POST'],
