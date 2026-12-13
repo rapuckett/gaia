@@ -34,8 +34,8 @@ public class GaiaOfflineEngineModule: Module {
 
     Events("onPiece", "onRun", "onDownload")
 
-    OnCreate {
-      OfflineModelDownloader.shared.observe { [weak self] state in self?.sendEvent("onDownload", state) }
+    OnCreate { [weak self] in
+      OfflineModelDownloader.shared.observe { state in self?.sendEvent("onDownload", state) }
     }
 
     Function("defaultModelFolder") { () throws -> String in
