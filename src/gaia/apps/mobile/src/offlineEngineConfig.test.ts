@@ -6,7 +6,7 @@ import type { ExpoConfig } from 'expo/config';
 
 import appConfig, { readOfflineEngine } from '../app.config';
 
-const { withSearchPath } = require('../plugins/withOfflineEngine');
+const { setDeploymentTarget, withSearchPath } = require('../plugins/withOfflineEngine');
 
 const ENTITLEMENT = 'com.apple.developer.kernel.increased-memory-limit';
 
@@ -27,22 +27,43 @@ function configWith(flag: string | undefined): ExpoConfig {
 
 const plugins = (config: ExpoConfig) => (config.plugins ?? []).map((p) => (Array.isArray(p) ? p[0] : p));
 
+function pluginOptions(config: ExpoConfig, name: string): unknown {
+    const entry = (config.plugins ?? []).find((p) => Array.isArray(p) && p[0] === name);
+    return Array.isArray(entry) ? entry[1] : undefined;
+}
+
 const PODFILE = ["target 'GAIA' do", '  use_expo_modules!', '', '  config = use_native_modules!(config_command)', 'end', ''].join('\n');
 
 describe('the offline engine build flag', () => {
-    it('leaves the default build without the engine, its plugin or the memory entitlement', () => {
+    it("leaves the default build without the engine, its plugin, the memory entitlement or a raised iOS minimum", () => {
         for (const flag of [undefined, '', '0']) {
             const config = configWith(flag);
             expect(config.ios?.entitlements).toBeUndefined();
             expect(plugins(config)).not.toContain('./plugins/withOfflineEngine');
+            // Expo's template minimum (16.4) stands: nothing else in the config sets one.
+            expect(plugins(config)).not.toContain('expo-build-properties');
+            expect(JSON.stringify(config)).not.toMatch(/deploymentTarget/i);
         }
     });
 
-    it('links the engine and asks for the larger memory limit with GAIA_OFFLINE_ENGINE=1', () => {
+    it('links the engine, asks for the larger memory limit and needs iOS 17 with GAIA_OFFLINE_ENGINE=1', () => {
         const config = configWith('1');
         expect(config.ios?.entitlements).toEqual({ [ENTITLEMENT]: true });
-        expect(plugins(config)).toContain('./plugins/withOfflineEngine');
+        expect(pluginOptions(config, './plugins/withOfflineEngine')).toEqual({ iosDeploymentTarget: '17.0' });
         expect(config.android?.package).toBe('ai.amd.gaia.mobile');
+    });
+
+    it("raises every app build configuration's iOS minimum, and fails when the project names none", () => {
+        const section = {
+            A: { isa: 'XCBuildConfiguration', buildSettings: { IPHONEOS_DEPLOYMENT_TARGET: '16.4', PRODUCT_NAME: 'GAIA' } },
+            A_comment: 'Debug',
+            B: { isa: 'XCBuildConfiguration', buildSettings: { IPHONEOS_DEPLOYMENT_TARGET: '16.4' } },
+            C: { isa: 'XCBuildConfiguration', buildSettings: { SDKROOT: 'iphoneos' } },
+        };
+        expect(setDeploymentTarget(section, '17.0')).toBe(2);
+        expect([section.A.buildSettings.IPHONEOS_DEPLOYMENT_TARGET, section.B.buildSettings.IPHONEOS_DEPLOYMENT_TARGET]).toEqual(['17.0', '17.0']);
+        expect(section.C.buildSettings).toEqual({ SDKROOT: 'iphoneos' });
+        expect(() => setDeploymentTarget({ C: section.C }, '17.0')).toThrow(/no IPHONEOS_DEPLOYMENT_TARGET/);
     });
 
     it('refuses any other value instead of guessing', () => {

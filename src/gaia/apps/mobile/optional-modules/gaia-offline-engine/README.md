@@ -15,9 +15,10 @@ every TestFlight and Android build):
 - `app.config.ts` adds no entitlement and no plugin;
 - the JS finds no native module, so Settings › Developer shows no switch and `/offline` sends you home.
 
-With it, `plugins/withOfflineEngine.js` adds this folder to `use_expo_modules!` in the Podfile,
-`app.config.ts` adds `com.apple.developer.kernel.increased-memory-limit` (the App ID must grant it
-too), and the podspec links `libtfqwen4.a`. Settings › Developer then has an "Offline engine
+With it, `plugins/withOfflineEngine.js` adds this folder to `use_expo_modules!` in the Podfile and
+raises the iOS deployment target from 16.4 to 17.0 (the engine library's minimum), `app.config.ts`
+adds `com.apple.developer.kernel.increased-memory-limit` (the App ID must grant it too), and the
+podspec links `libtfqwen4.a`. Settings › Developer then has an "Offline engine
 (experimental)" switch, which opens the offline chat.
 
 ## The engine

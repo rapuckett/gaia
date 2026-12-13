@@ -28,6 +28,9 @@ const PHOTOS_ADD_USE = 'GAIA saves the images you choose to your photo library.'
 const BACKGROUND_LIGHT = '#FAF9F7';
 const BACKGROUND_DARK = '#1A1917';
 
+// libtfqwen4.a's minimum iOS; only the offline-engine build raises the app's to it.
+const OFFLINE_ENGINE_IOS = '17.0';
+
 const LOCAL_NETWORK_USE = 'GAIA uses this to talk to your PC directly over your home Wi\u2011Fi.';
 
 export function readAppEnv(value: string | undefined): AppEnv {
@@ -240,7 +243,7 @@ export default function appConfig(): ExpoConfig {
             './plugins/withNinjaJobs',
             './plugins/withWorkManagerKeep',
             ['./plugins/withPush', { ios: push?.ios ? { bundleId: iosId } : null, android: push?.android ? { scheme: id } : null }],
-            ...(offlineEngine ? ['./plugins/withOfflineEngine'] : []),
+            ...(offlineEngine ? [['./plugins/withOfflineEngine', { iosDeploymentTarget: OFFLINE_ENGINE_IOS }] as [string, unknown]] : []),
         ],
         // Expo's config turns a null in `extra` into {}, so a platform without push is left out instead.
         extra: push
