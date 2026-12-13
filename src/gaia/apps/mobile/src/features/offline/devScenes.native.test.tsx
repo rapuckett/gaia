@@ -52,7 +52,7 @@ const SAYS: Record<string, RegExp> = {
     'import-waiting': /^Or copy it from your Mac: connect this phone with a cable, select it in Finder, open Files, and drag the Qwen4-35B-A3B-NVFP4 folder onto GAIA\. Wait until Finder finishes\.$/,
     'import-found': /^Use the copied model folder$/,
     'import-checking': /^Checking the copied files \(12 of 37\)\.$/,
-    'import-bad-hash': /^model-00006-of-00011\.safetensors in the copied folder didn't match, so it's downloading again over Wi\u2011Fi\. To copy that file again instead/,
+    'import-bad-hash': /^model-00006-of-00011\.safetensors from the copied folder didn't match, so GAIA is downloading just that file again over Wi\u2011Fi\.$/,
     'import-done': /^The copied model folder is in place\.$/,
     'share-log': /^Each offline reply adds a line: speed, time to first word, memory, heat and battery\. It never holds what you or the model wrote\.$/,
     'share-log-empty': /^No run log yet: it starts with the first offline reply\.$/,

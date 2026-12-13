@@ -6495,7 +6495,7 @@ const messages: Messages = {
     'mobileApp.offline.copied.look': "Buscar la carpeta copiada",
     'mobileApp.offline.copied.notYet': "GAIA aún no ve {folder}. Espera a que Finder termine de copiar y vuelve a buscar.",
     'mobileApp.offline.copied.checking': "Revisando los archivos copiados ({n} de {count}).",
-    'mobileApp.offline.copied.mismatch': "{file} en la carpeta copiada no coincidió, así que se está descargando otra vez por Wi\u2011Fi. Para copiar ese archivo otra vez en su lugar, toca Pausar, arrastra en Finder una carpeta {folder} que tenga solo ese archivo sobre GAIA y luego toca Usar la carpeta del modelo copiada.",
+    'mobileApp.offline.copied.mismatch': "{file} de la carpeta copiada no coincidió, así que GAIA está descargando solo ese archivo otra vez por Wi\u2011Fi.",
     'mobileApp.offline.copied.ready': "La carpeta del modelo copiada está en su lugar.",
     'mobileApp.settings.changeAgent': 'Cambiar de agente',
     'mobileApp.plain.mem.store.loadFailed': "No se pudo saber la memoria de qué agente mostrar.",

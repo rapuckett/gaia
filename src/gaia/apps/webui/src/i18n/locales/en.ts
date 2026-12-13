@@ -6462,7 +6462,7 @@ export const enMessages = {
     'mobileApp.offline.copied.look': "Look for the copied folder",
     'mobileApp.offline.copied.notYet': "GAIA doesn't see {folder} yet. Wait until Finder finishes copying, then look again.",
     'mobileApp.offline.copied.checking': "Checking the copied files ({n} of {count}).",
-    'mobileApp.offline.copied.mismatch': "{file} in the copied folder didn't match, so it's downloading again over Wi\u2011Fi. To copy that file again instead, tap Pause, drag a {folder} folder holding just that file onto GAIA in Finder, then tap Use the copied model folder.",
+    'mobileApp.offline.copied.mismatch': "{file} from the copied folder didn't match, so GAIA is downloading just that file again over Wi\u2011Fi.",
     'mobileApp.offline.copied.ready': "The copied model folder is in place.",
     'mobileApp.mem.goals.suggested.one': 'GAIA suggested a goal. Review it before it runs.',
     'mobileApp.mem.goals.suggested.other': 'GAIA suggested {n} goals. Review them before they run.',

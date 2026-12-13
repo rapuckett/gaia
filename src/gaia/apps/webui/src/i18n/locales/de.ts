@@ -6264,7 +6264,7 @@ const messages: Messages = {
     'mobileApp.offline.copied.look': "Nach dem kopierten Ordner suchen",
     'mobileApp.offline.copied.notYet': "GAIA sieht {folder} noch nicht. Warte, bis der Finder mit dem Kopieren fertig ist, und suche dann erneut.",
     'mobileApp.offline.copied.checking': "Die kopierten Dateien werden geprüft ({n} von {count}).",
-    'mobileApp.offline.copied.mismatch': "{file} im kopierten Ordner stimmte nicht überein und wird deshalb erneut über WLAN geladen. Um stattdessen nur diese Datei neu zu kopieren, tippe auf „Pausieren“, ziehe im Finder einen Ordner {folder} mit nur dieser Datei auf GAIA und tippe dann auf „Kopierten Modellordner verwenden“.",
+    'mobileApp.offline.copied.mismatch': "{file} aus dem kopierten Ordner stimmte nicht überein, deshalb lädt GAIA nur diese Datei erneut über WLAN.",
     'mobileApp.offline.copied.ready': "Der kopierte Modellordner ist an seinem Platz.",
     'mobileApp.mem.goals.suggested.one': 'GAIA hat ein Ziel vorgeschlagen. Sieh es dir an, bevor es ausgeführt wird.',
     'mobileApp.mem.goals.suggested.other': 'GAIA hat {n} Ziele vorgeschlagen. Sieh sie dir an, bevor sie ausgeführt werden.',

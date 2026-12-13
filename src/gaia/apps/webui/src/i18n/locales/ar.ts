@@ -6457,7 +6457,7 @@ const messages: Messages = {
     'mobileApp.offline.copied.look': "ابحث عن المجلد المنسوخ",
     'mobileApp.offline.copied.notYet': "لا يرى GAIA المجلد {folder} بعد. انتظر حتى ينتهي Finder من النسخ، ثم ابحث مرة أخرى.",
     'mobileApp.offline.copied.checking': "جارٍ فحص الملفات المنسوخة ({n} من {count}).",
-    'mobileApp.offline.copied.mismatch': "الملف {file} في المجلد المنسوخ غير مطابق، لذا يُنزَّل مجددًا عبر Wi\u2011Fi. لنسخ هذا الملف مجددًا بدلًا من ذلك، اضغط إيقاف مؤقت، واسحب مجلدًا باسم {folder} يحتوي هذا الملف فقط إلى GAIA في Finder، ثم اضغط استخدم مجلد النموذج المنسوخ.",
+    'mobileApp.offline.copied.mismatch': "الملف {file} من المجلد المنسوخ غير مطابق، لذا يُنزّل GAIA هذا الملف وحده مجددًا عبر Wi\u2011Fi.",
     'mobileApp.offline.copied.ready': "مجلد النموذج المنسوخ في مكانه.",
     'mobileApp.mem.goals.suggested.one': 'اقترح GAIA هدفًا. راجعه قبل تشغيله.',
     'mobileApp.mem.goals.suggested.other': 'اقترح GAIA أهدافًا ({n}). راجعها قبل تشغيلها.',

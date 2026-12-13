@@ -213,12 +213,12 @@ describeNative('a model folder copied over USB', () => {
         expect(screen.getByTestId('offline-load')).not.toBeDisabled();
     });
 
-    it('names a copied file that failed its check, in the danger tone, while it downloads again', async () => {
+    it('names a copied file that failed its check while just that file downloads again', async () => {
         const engine = await show(downloadState('none'), 120_000_000_000, COPIED);
         await fireEvent.press(screen.getByTestId('offline-copied-use'));
         await act(async () => engine.setDownload(downloadState('downloading', { receivedBytes: 41_900_000_000, refetching: 'model-00006-of-00011.safetensors' })));
-        expect(textOf('offline-download-status')).toMatch(
-            /^model-00006-of-00011\.safetensors in the copied folder didn't match, so it's downloading again over Wi\u2011Fi\. To copy that file again instead, tap Pause/,
+        expect(textOf('offline-download-status')).toBe(
+            "model-00006-of-00011.safetensors from the copied folder didn't match, so GAIA is downloading just that file again over Wi\u2011Fi.",
         );
         expect(screen.getByTestId('offline-download-pause')).toBeTruthy();
     });

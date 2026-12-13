@@ -8,7 +8,7 @@ import { pluralCategory } from '@/i18n/plural';
 import type { Translate } from '@/i18n/useT';
 
 import type { OfflineDownloadState } from '../../../optional-modules/gaia-offline-engine';
-import { OFFLINE_FOLDER, OFFLINE_MODEL, SPACE_MARGIN_BYTES } from './engineConfig';
+import { OFFLINE_MODEL, SPACE_MARGIN_BYTES } from './engineConfig';
 
 /** Seconds of steady downloading before an estimate shows, so it never jumps around early. */
 export const ETA_AFTER_S = 60;
@@ -69,7 +69,7 @@ export function spaceNeeded(state: OfflineDownloadState | null): number {
 
 export interface StatusLine {
     text: string;
-    tone: 'secondary' | 'danger' | 'success';
+    tone: 'secondary' | 'warning' | 'danger' | 'success';
 }
 
 /** The card's one status line for a running, paused, stopped or finished download; null before it starts. */
@@ -81,7 +81,7 @@ export function statusLine(state: OfflineDownloadState, eta: number | null, t: T
             return null;
         case 'downloading': {
             if (state.refetching && imported) {
-                return { text: t('mobileApp.offline.copied.mismatch', { file: isolate(state.refetching, 'ltr'), folder: isolate(OFFLINE_FOLDER, 'ltr') }), tone: 'danger' };
+                return { text: t('mobileApp.offline.copied.mismatch', { file: isolate(state.refetching, 'ltr') }), tone: 'warning' };
             }
             if (state.refetching) return { text: t('mobileApp.offline.download.refetch', { file: isolate(state.refetching, 'ltr') }), tone: 'secondary' };
             const progress = t('mobileApp.offline.download.progress', { done, total });
