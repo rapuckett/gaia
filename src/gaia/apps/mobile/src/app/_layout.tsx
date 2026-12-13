@@ -1,6 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+// First, so every size read sees the web gallery's ?fontScale= (dev builds on web only).
+import '@/features/dev/webFontScale';
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { usePathname } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -30,6 +32,7 @@ import { useDirection, useLocaleCode } from '@/i18n/useT';
 import { applyDirection } from '@/platform/direction';
 import { checkSystemLanguage } from '@/state/systemLanguage';
 import { platformFetch } from '@/platform/fetch';
+import { preloadFonts } from '@/platform/preloadFonts';
 import { useConnectionStore } from '@/state/connection';
 import { useLocaleStore } from '@/state/locale';
 import { ScreenBannerProvider, UIProvider } from '@/ui';
@@ -37,6 +40,7 @@ import { ScreenBannerProvider, UIProvider } from '@/ui';
 // Before the first render, so the pairing screens and the saved PC use the pinned transport.
 installPinnedPairing();
 installPush();
+preloadFonts();
 
 // Files a crash or a kill left in the cache (shared images, opened PC files, played audio).
 if (Platform.OS !== 'web') {

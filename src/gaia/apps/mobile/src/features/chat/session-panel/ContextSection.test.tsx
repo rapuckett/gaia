@@ -94,9 +94,9 @@ describe('a context reading with no figure', () => {
         expect(await screen.findByText(sentence)).toBeTruthy();
     });
 
-    it('shows an unknown reason as the PC sent it', async () => {
+    it('shows an unknown reason as the PC sent it, kept left to right', async () => {
         await show({ available: false, reason: 'The agent crashed.', reason_code: 'something_new' });
-        expect(await screen.findByText('The agent crashed.')).toBeTruthy();
+        expect(await screen.findByText(/^[\u2066-\u2069]?The agent crashed\.[\u2066-\u2069]?$/)).toBeTruthy();
     });
 });
 

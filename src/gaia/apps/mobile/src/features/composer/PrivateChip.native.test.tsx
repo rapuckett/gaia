@@ -42,6 +42,13 @@ describeNative('PrivateChip menu', () => {
         expect(screen.getByText(/Not saved to memory/, opts)).toBeTruthy();
     });
 
+    it('reports whether its menu is open', async () => {
+        await render(<Harness />);
+        expect(screen.getByTestId('private-chip', opts)).toBeCollapsed();
+        await fireEvent.press(screen.getByTestId('private-chip', opts));
+        expect(screen.getByTestId('private-chip', opts)).toBeExpanded();
+    });
+
     it('choosing Private chat sets the flag and the chip shows it', async () => {
         await render(<Harness />);
         await fireEvent.press(screen.getByTestId('private-chip', opts));
