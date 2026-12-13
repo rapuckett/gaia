@@ -14,6 +14,7 @@ import { openLinkFromPress } from '@/platform/openLink';
 import { Button, Card, ChoiceList, Ltr, Notice, Spinner, Stack, Row, Text, TextField, type ChoiceOption } from '@/ui';
 
 import { shortModelName } from '../../new-chat/warmUp';
+import { useKeyAccepted } from '../keyAccepted';
 import { SetupFooter } from '../SetupFooter';
 import { formatPrice } from './cloudPrice';
 import { localSearchModels, localSearchSize } from './localSearch';
@@ -178,7 +179,12 @@ export const KeyScreen: PlanScreen = ({ ctx, close }) => {
                     provider: choice, wanted: shownPick, wantedName: shownPick ? shortModelName(shownPick) : undefined, keySent,
                     skips: localModels.filter((e) => e.skipped === localSearch).map((e) => ({ id: e.id, skipped: !localSearch })),
                 },
-                { onSuccess: () => ctx.startedRun() },
+                {
+                    onSuccess: () => {
+                        useKeyAccepted.getState().set(true);
+                        ctx.startedRun();
+                    },
+                },
             );
         if (!typed) return run(false);
         sendKey.send(choice, typed, { onWaiting: () => undefined, stopped: () => !mounted.current }).then(
