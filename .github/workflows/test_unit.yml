@@ -95,6 +95,8 @@ on:
       # test_judge_phone_eval.py builds the phone judge prompt from these.
       - 'eval/prompts/judge_turn.md'
       - 'eval/prompts/judge_scenario.md'
+      # test_phone_eval_export_fixture.py checks the phone export against this task set.
+      - 'eval/phone/offline_tasks.json'
       - 'eval/retrieval/**'
       # test_agent_corpus.py stages the corpus and checks its manifest stays out.
       - 'eval/corpus/manifest.json'
@@ -205,6 +207,8 @@ on:
       # test_judge_phone_eval.py builds the phone judge prompt from these.
       - 'eval/prompts/judge_turn.md'
       - 'eval/prompts/judge_scenario.md'
+      # test_phone_eval_export_fixture.py checks the phone export against this task set.
+      - 'eval/phone/offline_tasks.json'
       - 'eval/retrieval/**'
       # test_agent_corpus.py stages the corpus and checks its manifest stays out.
       - 'eval/corpus/manifest.json'
