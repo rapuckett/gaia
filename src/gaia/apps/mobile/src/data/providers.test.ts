@@ -5,7 +5,7 @@ import { keyStoreOf } from '@webui/utils/keyStore';
 
 import type { ProviderSummary, ProviderSummaryList } from '@/api/client.types';
 
-import { providerRows } from './providers';
+import { echoesSecret, providerRows } from './providers';
 
 const summary = (p: Partial<ProviderSummary> & Pick<ProviderSummary, 'id'>): ProviderSummary => ({
     name: p.id,
@@ -57,5 +57,20 @@ describe('keyStoreOf', () => {
         expect(keyStoreOf(summary({ id: 'fireworks', key_state: 'store_locked' }))).toBe('locked');
         expect(keyStoreOf({ key_state: 'waiting_for_os_permission' })).toBe('waiting');
         expect(keyStoreOf(summary({ id: 'fireworks', key_state: 'unknown' }))).toBeNull();
+    });
+});
+
+describe('echoesSecret', () => {
+    const KEY = 'sk-test-not-a-real-key';
+    it('finds the key, or any eight characters of it in a row', () => {
+        expect(echoesSecret(`bad key ${KEY}`, KEY)).toBe(true);
+        expect(echoesSecret('Incorrect API key provided: sk-test-n****-key', KEY)).toBe(true);
+        expect(echoesSecret('Example AI rejected the key ••••: 401 Unauthorized.', KEY)).toBe(false);
+    });
+
+    it('takes a key shorter than a run whole, and nothing from an empty one', () => {
+        expect(echoesSecret('the key abc was refused', 'abc')).toBe(true);
+        expect(echoesSecret('the key ab was refused', 'abc')).toBe(false);
+        expect(echoesSecret('anything', '   ')).toBe(false);
     });
 });

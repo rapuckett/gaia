@@ -34,6 +34,8 @@ export interface SettingsScene {
     keyEntry?: { replacing?: boolean; typed?: string; submit?: boolean; gateway?: GatewayFields };
     /** Opens Use my own server with this typed (the key masked), and its confirm sheet up when `confirming`. */
     ownServer?: OwnServerSeed;
+    /** Opens the Model pane on Add provider, with this picked and typed (the key masked), and Add and connect pressed when `submit`. */
+    addProvider?: { choice?: string; name?: string; baseUrl?: string; typed?: string; submit?: boolean };
     /** Opens the models search field with this text typed in. */
     search?: string;
     /** Opens this model's Details section expanded. */
@@ -291,6 +293,14 @@ const gatewayScene = (amd: Partial<ProviderSummary>, scene: Partial<SettingsScen
         ...scene,
     });
 };
+// Add provider: another OpenAI-compatible API typed in, with a placeholder key the field masks.
+const ADD_KEY = 'sk-demo-0000-0000';
+const ADD_OTHER = { choice: 'other', name: 'Example AI', baseUrl: 'https://api.example.com/v1', typed: ADD_KEY };
+// The PC's error echoes the key, so the scene shows it masked on the detail line.
+const addRejected = () => Promise.reject(new GaiaApiError(422, `Example AI rejected the key ${ADD_KEY}: 401 Unauthorized.`));
+const addScene = (addProvider: NonNullable<SettingsScene['addProvider']>, over: Partial<SettingsScene> = {}): SettingsScene => ({
+    section: 'model', gpuMemory: GPU, addProvider, data: { providers: providers(false), ...local([HAVE]) }, ...over,
+});
 const GATEWAY_TYPED: GatewayFields = { base_url: 'https://gateway.example.com/v1', auth_header_name: 'X-Api-Key' };
 const GATEWAY_KEY = 'gw-demo-key-0000';
 // The PC's answers to a paired phone's gateway move, as the providers router words them.
@@ -461,8 +471,28 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'model-server-down-yours-local': downScene(false, 'local'),
     'model-server-down-yours-gateway': downScene(false, 'amd'),
     // SET-MODEL-02: the top of the pane: the provider chips in one scrolling row, and the in-use model by its display name.
-    // SET-MODEL-42: a provider added on the PC: its tab, the untested line, its host and the notice, with no Add or Remove.
+    // SET-MODEL-42: a provider added on the PC: its tab, the untested line, its host and the notice, and Remove provider.
     'model-custom-provider': {
+        section: 'model', gpuMemory: GPU, provider: 'venice',
+        data: {
+            providers: {
+                providers: [
+                    ...providers(false).providers,
+                    { id: 'venice', name: 'Venice', remote: true, custom: true, host: 'api.venice.ai', privacy_notice: 'Chat history is sent to Venice (api.venice.ai). Usage may incur charges.', configured: true, blocked: false },
+                ],
+                lemonade_error: null,
+            },
+            providerModels: { venice: { provider: 'venice', models: [model('venice.llama-3.3-70b', { display_name: 'Llama 3.3 70B', downloaded: true })] }, local: { provider: 'local', models: [HAVE] } },
+        },
+    },
+    // SET-MODEL-41: Add provider opened: Venice picked, its address, and the empty key field (Add and connect disabled).
+    'model-add-provider': addScene({}),
+    // SET-MODEL-41: another OpenAI-compatible API typed in, its placeholder key masked; Key header closed.
+    'model-add-provider-other': addScene(ADD_OTHER),
+    // SET-MODEL-41: the PC couldn't connect with the key: our sentence, the PC's words under it with the key masked, the form kept.
+    'model-add-provider-failed': addScene({ ...ADD_OTHER, submit: true }, { override: { addProvider: addRejected } }),
+    // SET-MODEL-43: an added provider's Remove provider (`#tap=model-provider-remove` asks first, in the PC's words).
+    'model-provider-remove': {
         section: 'model', gpuMemory: GPU, provider: 'venice',
         data: {
             providers: {

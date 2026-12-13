@@ -109,6 +109,7 @@ import type {
     ModelNeed,
     ModelServerInfo,
     PreflightReport,
+    ProviderAdded,
     ProviderConnected,
     ProviderSummaryList,
     RetryChoice,
@@ -207,6 +208,7 @@ import {
     chatPermissionsPath,
     providerConnectPath,
     providerKeyPath,
+    providerPath,
     localCustomModelPath,
     skillPath,
     providerModelsPath,
@@ -1657,6 +1659,14 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             // A blank body keeps the key the PC already holds; the gateway's address and header only ever travel with a new key.
             const body = options?.apiKey ? { api_key: options.apiKey, ...options.gateway } : {};
             return postJson<ProviderConnected>(providerConnectPath(provider), body, options?.signal);
+        },
+
+        addProvider(body, options) {
+            return postJson<ProviderAdded>(ENDPOINTS.providers, body, options?.signal);
+        },
+
+        removeProvider(provider, options) {
+            return deleteJson<{ removed: string; cleared: string[] }>(providerPath(provider), options?.signal);
         },
 
         forgetProviderKey(provider, options) {
