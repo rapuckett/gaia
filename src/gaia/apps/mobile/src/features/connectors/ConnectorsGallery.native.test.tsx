@@ -5,6 +5,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { BROWSER_SIGN_IN_HANDOFF_MS } from '@/api/constants';
 import { useConnectionStore } from '@/state/connection';
 
 import { ConnectorsGallery, type ConnectorScene } from './ConnectorsGallery';
@@ -29,6 +30,8 @@ const mount = (state: ConnectorScene) =>
 
 describeNative('/dev/connectors scenes', () => {
     afterEach(() => useConnectionStore.setState({ connection: null }));
+    // An unmounted scene's sign-in ends after its handoff wait; let that timer run out before the worker exits.
+    afterAll(() => new Promise((resolve) => setTimeout(resolve, BROWSER_SIGN_IN_HANDOFF_MS + 100)));
 
     it("googleReady shows Google's Connect without touching the app's connection", async () => {
         await mount('googleReady');
