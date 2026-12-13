@@ -8,7 +8,7 @@ import { isolate } from '@webui/i18n/registry';
 
 import { shareFile } from '@/features/share/shareFile';
 import { describeError, useT } from '@/i18n/useT';
-import { Button, Card, Row, SmallButton, Stack, Switch, Text } from '@/ui';
+import { Button, Card, Row, Stack, Switch, Text } from '@/ui';
 
 import { hydrateOfflineStore, useOfflineStore } from './offlineStore';
 
@@ -36,7 +36,7 @@ export function OfflineEngineCard() {
                 />
                 {enabled ? (
                     <Row>
-                        <SmallButton label={t('mobileApp.offline.open')} onPress={() => router.push('/offline')} testID="developer-offline-engine-open" />
+                        <Button label={t('mobileApp.offline.open')} variant="secondary" onPress={() => router.push('/offline')} testID="developer-offline-engine-open" />
                     </Row>
                 ) : null}
                 <RunLogShare />
