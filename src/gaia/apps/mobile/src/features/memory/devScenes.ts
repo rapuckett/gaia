@@ -5,7 +5,7 @@ import { createFakeClient, type ProfileScript } from '@/api/fake';
 import type { GaiaClient, Goal, MemoryActivityDay, MemoryConversation, MemoryKnowledgeEntry, MemoryKnowledgeItem, MemoryStats, MemoryStore, MemoryToolStat, MemoryTurn, MemoryUpcomingItem, ProfileStreamEvent } from '@/api/client.types';
 import { GaiaApiError, GaiaError, GaiaNetworkError } from '@/api/errors';
 
-export type MemoryScene = 'on' | 'off' | 'loading' | 'failed' | 'actionFails' | 'statsEmpty' | 'statsNulls' | 'statsManyTools' | 'aboutEmpty' | 'aboutFailed' | 'aboutMany' | 'aboutShowMore' | 'goalsEmpty' | 'goalsRetry' | 'goalsFailed' | 'goalsStoreError' | 'goalsStoreDamaged' | 'knowledgeRich' | 'knowledgeEmpty' | 'knowledgeFailed' | 'knowledgeMany' | 'profileIdle' | 'profileScanning' | 'profileReview' | 'profileScanningFull' | 'profileReviewFull' | 'profileFailedFull' | 'profileSavedFull' | 'profileSaved' | 'profileInferring' | 'profileInferenceReview' | 'profileFailed' | 'profileOff' | 'discoveryOff' | 'profilePaired' | 'profileConsentRest' | 'profileConsentConfirm' | 'profileConsentRace' | 'storeNative' | 'storeUnknown' | 'storeFailed';
+export type MemoryScene = 'on' | 'off' | 'loading' | 'failed' | 'actionFails' | 'statsEmpty' | 'statsNulls' | 'statsManyTools' | 'aboutEmpty' | 'aboutFailed' | 'aboutMany' | 'aboutShowMore' | 'goalsEmpty' | 'goalsRetry' | 'goalsFailed' | 'goalsStoreError' | 'goalsStoreDamaged' | 'knowledgeRich' | 'knowledgeEmpty' | 'knowledgeFailed' | 'knowledgeMany' | 'profileIdle' | 'profileScanning' | 'profileReview' | 'profileSensitive' | 'profileSensitiveShown' | 'profileScanningFull' | 'profileReviewFull' | 'profileFailedFull' | 'profileSavedFull' | 'profileSaved' | 'profileInferring' | 'profileInferenceReview' | 'profileFailed' | 'profileOff' | 'discoveryOff' | 'profilePaired' | 'profileConsentRest' | 'profileConsentConfirm' | 'profileConsentRace' | 'storeNative' | 'storeUnknown' | 'storeFailed';
 
 export const SAMPLE_MEMORY_STATS: MemoryStats = {
     knowledge: {
@@ -168,10 +168,10 @@ export const SAMPLE_GOALS: Goal[] = [
     goal('g6', 'Plan the garden', 'Draft a planting calendar.', 'completed'),
 ];
 
-const finding = (source: string, content: string, confidence = 0.8): ProfileStreamEvent => ({
+const finding = (source: string, content: string, confidence = 0.8, sensitive?: boolean): ProfileStreamEvent => ({
     type: 'finding',
     source,
-    item: { content, category: 'profile', context: 'global', confidence, _source_name: source },
+    item: { content, category: 'profile', context: 'global', confidence, _source_name: source, ...(sensitive ? { sensitive } : {}) },
 });
 
 const DISCOVERY_SO_FAR: ProfileStreamEvent[] = [
@@ -188,6 +188,17 @@ const DISCOVERY_DONE: ProfileScript = {
         finding('browser_bookmarks', 'Bookmarks cooking blogs and Calgary transit pages', 0.6),
         finding('shell_config', 'Uses PowerShell 7 with a custom prompt', 0.7),
         { type: 'done', total: 4 },
+    ],
+};
+
+/** One finding the PC marked sensitive beside a plain one; the sensitive text is made up for the gallery. */
+const DISCOVERY_SENSITIVE: ProfileScript = {
+    events: [
+        { type: 'log', message: 'Scanning Personal files...' },
+        finding('personal_files', 'Sample sensitive finding: demo text, not real data', 0.7, true),
+        { type: 'log', message: 'Scanning Installed applications...' },
+        finding('installed_apps', 'Uses Visual Studio Code, Firefox and Blender'),
+        { type: 'done', total: 2 },
     ],
 };
 
@@ -230,6 +241,8 @@ const INSIGHTS_DONE: ProfileScript = {
 const PROFILE_SCRIPTS: Partial<Record<MemoryScene, { discovery?: ProfileScript; inference?: ProfileScript }>> = {
     profileScanning: { discovery: { events: DISCOVERY_SO_FAR, hang: true } },
     profileReview: { discovery: DISCOVERY_DONE },
+    profileSensitive: { discovery: DISCOVERY_SENSITIVE },
+    profileSensitiveShown: { discovery: DISCOVERY_SENSITIVE },
     profileScanningFull: { discovery: { events: FULL_SCAN.slice(0, 24), hang: true } },
     profileFailedFull: { discovery: { events: FULL_SCAN.slice(0, 30), error: new GaiaNetworkError('http://192.168.1.20:4200/api/memory/stream-discovery', new Error('Network request failed')) } },
     profileReviewFull: { discovery: { events: [...FULL_SCAN, { type: 'done', total: FULL_SCAN.filter((e) => e.type === 'finding').length }] } },
@@ -242,9 +255,10 @@ const PROFILE_SCRIPTS: Partial<Record<MemoryScene, { discovery?: ProfileScript; 
     profileFailed: { discovery: { events: DISCOVERY_SO_FAR.slice(0, 2), error: new GaiaNetworkError('http://192.168.1.20:4200/api/memory/stream-discovery', new Error('Network request failed')) } },
 };
 
-/** The Profile setup state a scene starts in: which card runs on its own, and whether the result is saved. */
-export function profileSceneStart(scene: MemoryScene): { kind: 'discovery' | 'inference'; save?: boolean } | null {
-    if (scene === 'profileScanning' || scene === 'profileReview' || scene === 'profileScanningFull' || scene === 'profileReviewFull' || scene === 'profileFailedFull' || scene === 'profileFailed' || scene === 'profilePaired' || scene === 'profileConsentConfirm' || scene === 'profileConsentRace') return { kind: 'discovery' };
+/** The Profile setup state a scene starts in: which card runs on its own, and whether the result is saved or its sensitive findings shown. */
+export function profileSceneStart(scene: MemoryScene): { kind: 'discovery' | 'inference'; save?: boolean; reveal?: boolean } | null {
+    if (scene === 'profileSensitiveShown') return { kind: 'discovery', reveal: true };
+    if (scene === 'profileScanning' || scene === 'profileReview' || scene === 'profileSensitive' || scene === 'profileScanningFull' || scene === 'profileReviewFull' || scene === 'profileFailedFull' || scene === 'profileFailed' || scene === 'profilePaired' || scene === 'profileConsentConfirm' || scene === 'profileConsentRace') return { kind: 'discovery' };
     if (scene === 'profileSaved' || scene === 'profileSavedFull') return { kind: 'discovery', save: true };
     if (scene === 'profileInferring' || scene === 'profileInferenceReview') return { kind: 'inference' };
     return null;

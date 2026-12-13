@@ -45,6 +45,7 @@
 }
 
 .connector-retry-banner__dismiss {
+    position: relative;
     flex-shrink: 0;
     width: 20px;
     height: 20px;
@@ -55,6 +56,12 @@
     font-size: 16px;
     cursor: pointer;
     border-radius: var(--radius-sm);
+}
+
+.connector-retry-banner__dismiss::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
 }
 .connector-retry-banner__dismiss:hover {
     color: var(--text-primary);

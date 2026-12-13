@@ -427,15 +427,15 @@ def test_spending_and_chat_mode_changes_from_a_device_are_listed(paired):
     session_id = app.state.db.create_session(title="Phone chat")["id"]
     for name in ("pc", "phone"):
         client = clients[name]
-        # A paired phone may only lower the limit; raising it is the PC's call.
-        allowed = 200 if name == "pc" else 403
-        for limit, status in ((5.0, 200), (None, allowed)):
+        # An allowed device may raise or remove the limit, as the PC may.
+        for limit in (5.0, 7.5, None):
             resp = client.put(
                 "/api/spending/limit", json={"limit_usd": limit}, headers=UI
             )
-            assert resp.status_code == status, resp.text
+            assert resp.status_code == 200, resp.text
+            assert resp.json()["may_raise"] is True
         resp = client.post("/api/spending/allow-month", headers=UI)
-        assert resp.status_code == allowed, resp.text
+        assert resp.status_code == 200, resp.text
         for mode in ("full_access", "ask"):
             resp = client.put(
                 f"/api/chat/permissions/{session_id}", json={"mode": mode}, headers=UI
@@ -444,8 +444,46 @@ def test_spending_and_chat_mode_changes_from_a_device_are_listed(paired):
     assert _kinds(clients, phone) == [
         ("chatPermissionsAsk", {}),
         ("chatPermissionsFull", {}),
+        ("spendingAllowedMonth", {}),
+        ("spendingLimitCleared", {}),
+        ("spendingLimitSet", {"limit": 7.5}),
         ("spendingLimitSet", {"limit": 5.0}),
     ]
+
+
+def test_a_chat_mode_the_running_agent_misses_is_still_audited_and_listed(paired):
+    """The mode is saved before the relayed run is told, so a 502 keeps the record."""
+    from gaia.daemon.sidecars.errors import SidecarError
+    from gaia.ui import _chat_helpers
+    from gaia.ui.sse_handler import SSEOutputHandler
+
+    app, _, clients, phone, _ = paired
+    session_id = app.state.db.create_session(title="Phone chat")["id"]
+
+    class _Proxy:
+        def set_bypass(self, _session, _enabled):
+            raise SidecarError("sidecar at /Users/alice/.gaia is gone")
+
+    handler = SSEOutputHandler()
+    handler.active_relay_proxy = _Proxy()
+    handler.active_relay_mode_session = "side-1"
+    _chat_helpers._active_sse_handlers[session_id] = handler
+    try:
+        with _audited() as lines:
+            resp = clients["phone"].put(
+                f"/api/chat/permissions/{session_id}",
+                json={"mode": "full_access"},
+                headers=UI,
+            )
+    finally:
+        _chat_helpers._active_sse_handlers.pop(session_id, None)
+    assert resp.status_code == 502
+    assert "alice" not in resp.json()["detail"]
+    assert "[a home folder]" in resp.json()["detail"]
+    assert lines == [
+        f"APPROVAL | chat {session_id} set to full_access | by device:{phone}"
+    ]
+    assert _kinds(clients, phone) == [("chatPermissionsFull", {})]
 
 
 def test_memory_wipe_scrub_failure_hides_the_file_path_from_a_device(
@@ -681,3 +719,206 @@ def test_every_chat_mode_has_a_device_change_kind():
     from gaia.ui.routers import chat
 
     assert set(chat._CHAT_MODE_CHANGES) == set(permissions.MODES)
+
+
+def _pending_client(app):
+    """A paired device the PC hasn't allowed yet, on the device listener."""
+    access = app.state.devices
+    invite, _ = access.pairing.open()
+    device = access.redeem(invite, "Watch", "ios", "192.168.1.21")
+    listener = ListenerScopeMiddleware(DeviceGate(app, access, allow_loopback=True))
+    return TestClient(
+        listener, client=PC, headers={"Authorization": f"Bearer {device['token']}"}
+    )
+
+
+@pytest.fixture
+def models_folder(tmp_path, monkeypatch):
+    """A folder of Lemonade models on the PC; the live server switch is faked."""
+    from gaia.llm import models_folder as mf
+    from gaia.ui.routers import setup as setup_router
+
+    from ...test_daemon_setup_routes import PLAN
+
+    folder = tmp_path / "Lemonade Models" / "hub"
+    (folder / "models--org--name").mkdir(parents=True)
+    live = []
+    monkeypatch.setattr(mf, "_require_own_server", lambda: None)
+    monkeypatch.setattr(mf, "_set_live", live.append)
+    monkeypatch.setattr(setup_router, "build_plan", lambda **_: dict(PLAN))
+    return folder, live
+
+
+def test_models_folder_from_a_device_is_checked_audited_and_listed_by_name(
+    paired, models_folder
+):
+    app, _, clients, phone, _ = paired
+    folder, live = models_folder
+
+    with _audited() as lines:
+        resp = clients["phone"].post(
+            "/api/setup/models-folder", json={"path": str(folder.parent)}, headers=UI
+        )
+        assert resp.status_code == 200, resp.text
+        back = clients["phone"].post(
+            "/api/setup/models-folder", json={"path": None}, headers=UI
+        )
+        assert back.status_code == 200, back.text
+
+    assert live == [str(folder.resolve()), "auto"]
+    assert _kinds(clients, phone) == [
+        ("modelsFolderReset", {}),
+        ("modelsFolderSet", {"folder": "hub"}),
+    ]
+    assert str(folder) not in json.dumps(_kinds(clients, phone))
+    assert len(lines) == 2 and all(f"device:{phone}" in line for line in lines)
+    assert not any(str(folder.parent) in line for line in lines)
+
+
+def test_a_devices_models_folder_error_hides_the_pcs_folders(paired, models_folder):
+    app, _, clients, phone, _ = paired
+    empty = os.path.join(os.path.expanduser("~"), "no-models-here-" + uuid.uuid4().hex)
+
+    resp = clients["phone"].post(
+        "/api/setup/models-folder", json={"path": empty}, headers=UI
+    )
+
+    assert resp.status_code == 422
+    assert os.path.expanduser("~") not in resp.json()["detail"]
+    assert _kinds(clients, phone) == []
+    pc = clients["pc"].post(
+        "/api/setup/models-folder", json={"path": empty}, headers=UI
+    )
+    assert pc.status_code == 422 and empty in pc.json()["detail"]
+
+
+@pytest.mark.parametrize("who", ["tunnel", "pending"])
+def test_models_folder_stays_refused_to_mobile_access_and_pending_devices(
+    paired, models_folder, who
+):
+    app, _, clients, phone, _ = paired
+    folder, live = models_folder
+    caller = clients["tunnel"] if who == "tunnel" else _pending_client(app)
+
+    resp = caller.post(
+        "/api/setup/models-folder", json={"path": str(folder)}, headers=UI
+    )
+
+    assert resp.status_code == 403, resp.text
+    assert live == []
+
+
+def test_spending_raise_and_allowance_stay_refused_to_mobile_access_and_pending(
+    paired,
+):
+    app, _, clients, phone, _ = paired
+    for caller in (clients["tunnel"], _pending_client(app)):
+        assert caller.put(
+            "/api/spending/limit", json={"limit_usd": 5.0}, headers=UI
+        ).status_code in (200, 403)
+        resp = caller.put("/api/spending/limit", json={"limit_usd": None}, headers=UI)
+        assert resp.status_code == 403, resp.text
+        resp = caller.post("/api/spending/allow-month", headers=UI)
+        assert resp.status_code == 403, resp.text
+    assert clients["tunnel"].get("/api/spending").json()["may_raise"] is False
+    assert clients["phone"].get("/api/spending").json()["may_raise"] is True
+    assert _kinds(clients, phone) == []
+
+
+def test_model_server_and_download_changes_from_a_device_are_listed(
+    paired, monkeypatch
+):
+    from gaia.ui.models import ModelServerInfo
+    from gaia.ui.routers import system
+
+    app, _, clients, phone, _ = paired
+    monkeypatch.setattr(
+        system,
+        "_read_model_server",
+        lambda _custom: ModelServerInfo(base_url="http://x", owner="gaia"),
+    )
+
+    async def pull_body(_model):
+        return {}
+
+    async def no_pull(*_args):
+        return None
+
+    monkeypatch.setattr(system, "_pull_body", pull_body)
+    monkeypatch.setattr(system, "_stream_lemonade_pull", no_pull)
+    for name in ("pc", "phone"):
+        client = clients[name]
+        for enabled in (True, False):
+            resp = client.put(
+                "/api/system/model-server/experimental",
+                json={"enabled": enabled},
+                headers=UI,
+            )
+            assert resp.status_code == 200, resp.text
+        resp = client.put(
+            "/api/system/model-server/backend", json={"backend": "auto"}, headers=UI
+        )
+        assert resp.status_code == 200, resp.text
+        resp = client.post(
+            "/api/system/download-model",
+            json={"model_name": "Qwen3.5-4B-GGUF"},
+            headers=UI,
+        )
+        assert resp.status_code == 202, resp.text
+    assert _kinds(clients, phone) == [
+        ("modelDownloaded", {"model": "Qwen3.5-4B-GGUF"}),
+        ("llamacppBackendChanged", {"backend": "auto"}),
+        ("experimentalBackendsOff", {}),
+        ("experimentalBackendsOn", {}),
+    ]
+
+
+def test_pc_wide_model_settings_are_closed_to_the_tunnel_and_listed(
+    paired, monkeypatch
+):
+    from fastapi import HTTPException
+
+    from gaia.llm import context_choice, model_fit, thinking_choice
+    from gaia.ui.routers import providers
+
+    app, _, clients, phone, _ = paired
+    model = "Phone-Test-GGUF"
+    monkeypatch.setattr(providers, "_is_cloud", lambda _m: False)
+    monkeypatch.setattr(providers, "_read_system_info", lambda: {})
+    monkeypatch.setattr(model_fit, "capacity_from_system_info", lambda _info: None)
+    monkeypatch.setattr(providers, "_trained_window", lambda _m: None)
+    monkeypatch.setattr(context_choice, "save_context_size", lambda *_a, **_k: None)
+    monkeypatch.setattr(thinking_choice, "save_thinking_level", lambda *_a: None)
+    monkeypatch.setattr(providers, "_thinking_view", lambda m: {"model": m})
+
+    def no_view(_m):
+        raise HTTPException(status_code=503, detail="Lemonade isn't answering")
+
+    # The change is listed once saved, even when the view after it can't be read.
+    monkeypatch.setattr(providers, "_context_view", no_view)
+    calls = [
+        ("/api/providers/context-cap", {"max_context_tokens": 32768}),
+        ("/api/providers/context-cap", {"max_context_tokens": None}),
+        ("/api/providers/local/context", {"model": model, "ctx_size": 65536}),
+        ("/api/providers/local/context", {"model": model, "ctx_size": None}),
+        ("/api/providers/local/thinking", {"model": model, "level": "high"}),
+        ("/api/providers/local/thinking", {"model": model, "level": None}),
+        ("/api/settings", {"history_compaction": False}),
+        ("/api/settings", {"history_compaction": True}),
+    ]
+    for path, body in calls:
+        assert clients["tunnel"].put(path, json=body, headers=UI).status_code == 403
+        for name in ("pc", "phone"):
+            resp = clients[name].put(path, json=body, headers=UI)
+            assert resp.status_code in (200, 503), (name, path, resp.text)
+    shown = providers.display_name(model)
+    assert _kinds(clients, phone) == [
+        ("historyCompactionOn", {}),
+        ("historyCompactionOff", {}),
+        ("thinkingLevelDefault", {"model": shown}),
+        ("thinkingLevelSet", {"model": shown, "level": "high"}),
+        ("contextSizeAutomatic", {"model": shown}),
+        ("contextSizeSet", {"model": shown, "size": 65536}),
+        ("contextCapRemoved", {}),
+        ("contextCapSet", {"size": 32768}),
+    ]

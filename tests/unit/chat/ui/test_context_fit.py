@@ -140,9 +140,30 @@ def _chat(db, turns=12, size=1500):
     return sid
 
 
-def _http():
+def _http(device=False):
+    """A request from the PC, or from an allowed paired device."""
+    from starlette.requests import Request
+
+    from gaia.ui.security import (
+        DEVICE_SCOPE_KEY,
+        LAN_LISTENER,
+        LISTENER_SCOPE_KEY,
+        DevicePrincipal,
+    )
+
     state = SimpleNamespace(session_locks={})
-    return SimpleNamespace(app=SimpleNamespace(state=state))
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/",
+        "headers": [],
+        "client": ("127.0.0.1", 50000),
+        "app": SimpleNamespace(state=state),
+    }
+    if device:
+        scope[LISTENER_SCOPE_KEY] = LAN_LISTENER
+        scope[DEVICE_SCOPE_KEY] = DevicePrincipal("phone-1", True)
+    return Request(scope)
 
 
 def _measured(sid, system=3000, tools=2000):
@@ -159,7 +180,7 @@ def _measured(sid, system=3000, tools=2000):
 async def test_fit_reports_the_history_and_whether_a_smaller_window_holds_it(db):
     sid = _chat(db)
     _measured(sid)
-    view = await chat.get_context_fit(sid, ctx_size=32768, db=db)
+    view = await chat.get_context_fit(sid, _http(), ctx_size=32768, db=db)
     assert view["local"] is True and view["model"] == MODEL
     assert view["window"] == WINDOW
     assert view["turns"] == 12
@@ -174,7 +195,7 @@ async def test_fit_reports_the_history_and_whether_a_smaller_window_holds_it(db)
 
 async def test_a_larger_window_fits(db):
     sid = _chat(db, turns=2, size=200)
-    view = await chat.get_context_fit(sid, ctx_size=131072, db=db)
+    view = await chat.get_context_fit(sid, _http(), ctx_size=131072, db=db)
     assert view["fit"]["fits"] is True
     assert view["fit"]["turns_hidden"] == 0
     assert view["overhead_measured"] is False
@@ -183,11 +204,11 @@ async def test_a_larger_window_fits(db):
 async def test_fit_names_why_summaries_cannot_run(db, monkeypatch):
     sid = _chat(db, turns=1)
     monkeypatch.setattr(helpers, "_turn_program", lambda agent_type: "gaiacpp")
-    view = await chat.get_context_fit(sid, db=db)
+    view = await chat.get_context_fit(sid, _http(), db=db)
     assert view["summaries"] == {"available": False, "blocker": "harness"}
     monkeypatch.setattr(helpers, "_turn_program", lambda agent_type: "gaiapy")
     monkeypatch.setenv(hc.COMPACTION_ENV_VAR, "off")
-    view = await chat.get_context_fit(sid, db=db)
+    view = await chat.get_context_fit(sid, _http(), db=db)
     assert view["summaries"] == {"available": False, "blocker": "locked"}
 
 
@@ -196,23 +217,42 @@ async def test_summaries_turned_off_are_named_whichever_agent_runs(db, monkeypat
     sid = _chat(db, turns=1)
     monkeypatch.setattr(helpers, "_turn_program", lambda agent_type: "gaiacpp")
     monkeypatch.setenv(hc.COMPACTION_ENV_VAR, "off")
-    view = await chat.get_context_fit(sid, db=db)
+    view = await chat.get_context_fit(sid, _http(), db=db)
     assert view["summaries"] == {"available": False, "blocker": "locked"}
 
 
 async def test_a_cloud_model_has_no_window_to_fit(db, monkeypatch):
     sid = _chat(db, turns=1)
     monkeypatch.setattr(helpers, "_ui_cloud_provider", lambda model: "fireworks")
-    assert await chat.get_context_fit(sid, ctx_size=32768, db=db) == {
+    assert await chat.get_context_fit(sid, _http(), ctx_size=32768, db=db) == {
         "model": MODEL,
         "local": False,
         "summaries": {"available": True, "blocker": None},
     }
 
 
+async def test_a_summary_read_error_names_no_pc_folder_to_a_device(db, monkeypatch):
+    sid = _chat(db, turns=1)
+    raw = "/Users/alice/.gaia/summaries/chat.json is damaged"
+
+    def broken(*_a, **_k):
+        raise hc.CompactionError(raw)
+
+    monkeypatch.setattr(hc, "replayed_cost", broken)
+    for device, shown in ((False, raw), (True, None)):
+        with pytest.raises(HTTPException) as err:
+            await chat.get_context_fit(sid, _http(device=device), db=db)
+        assert err.value.status_code == 503
+        if shown:
+            assert shown in err.value.detail
+        else:
+            assert "alice" not in err.value.detail
+            assert "[a home folder]" in err.value.detail
+
+
 async def test_fit_for_an_unknown_chat_is_404(db):
     with pytest.raises(HTTPException) as err:
-        await chat.get_context_fit("nope", db=db)
+        await chat.get_context_fit("nope", _http(), db=db)
     assert err.value.status_code == 404
 
 
@@ -273,7 +313,7 @@ async def test_compact_folds_so_the_history_fits_and_the_next_turn_reuses_it(
     record = hc.SummaryStore(f"session:{sid}").records()[-1]
     assert view[0][0]["content"].startswith(hc.render_block(record.text))
     assert NOTES in record.text
-    fit = await chat.get_context_fit(sid, ctx_size=32768, db=db)
+    fit = await chat.get_context_fit(sid, _http(), ctx_size=32768, db=db)
     assert fit["fit"]["fits"] is True
 
 

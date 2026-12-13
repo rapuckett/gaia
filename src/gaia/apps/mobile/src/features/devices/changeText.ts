@@ -13,6 +13,10 @@ const P = 'settings.devices.change.';
 const KEYS = {
     providerKeySet: `${P}providerKeySet`,
     providerKeyRemoved: `${P}providerKeyRemoved`,
+    providerAdded: `${P}providerAdded`,
+    providerRemoved: `${P}providerRemoved`,
+    modelsFolderSet: `${P}modelsFolderSet`,
+    modelsFolderReset: `${P}modelsFolderReset`,
     gatewayChanged: `${P}gatewayChanged`,
     localOnlyOff: `${P}localOnlyOff`,
     permissionsDefault: `${P}permissionsDefault`,
@@ -57,6 +61,18 @@ const KEYS = {
     spendingLimitCleared: `${P}spendingLimitCleared`,
     spendingLimitSet: `${P}spendingLimitSet`,
     undoLimitsChanged: `${P}undoLimitsChanged`,
+    experimentalBackendsOn: `${P}experimentalBackendsOn`,
+    experimentalBackendsOff: `${P}experimentalBackendsOff`,
+    llamacppBackendChanged: `${P}llamacppBackendChanged`,
+    modelDownloaded: `${P}modelDownloaded`,
+    contextCapSet: `${P}contextCapSet`,
+    contextCapRemoved: `${P}contextCapRemoved`,
+    contextSizeSet: `${P}contextSizeSet`,
+    contextSizeAutomatic: `${P}contextSizeAutomatic`,
+    thinkingLevelSet: `${P}thinkingLevelSet`,
+    thinkingLevelDefault: `${P}thinkingLevelDefault`,
+    historyCompactionOn: `${P}historyCompactionOn`,
+    historyCompactionOff: `${P}historyCompactionOff`,
 } as const satisfies Record<string, MessageKey>;
 
 const DISCORD_ACTIONS = {

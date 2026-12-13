@@ -144,6 +144,7 @@
 .dp-tab:not(.active) .dp-tab-name:hover { background: var(--bg-hover); color: var(--text-primary); }
 
 .dp-tab-close {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -153,6 +154,12 @@
     margin-inline-end: 4px;
     border-radius: 4px;
     color: var(--text-muted);
+}
+
+.dp-tab-close::before {
+    content: '';
+    position: absolute;
+    inset: -3px;
 }
 
 .dp-tab-close:hover { background: var(--bg-active); color: var(--text-primary); }

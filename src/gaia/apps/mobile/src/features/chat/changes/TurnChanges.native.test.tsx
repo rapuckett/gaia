@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform, StyleSheet } from 'react-native';
 
 import type { TurnChanges as Turn } from '@/api/client.types';
@@ -145,11 +145,11 @@ const turn: Turn = {
 
     it('says nothing when the turn ran no changing tool, or ran on the full agent', async () => {
         const { unmount } = await show({ ranChangingTool: false, agentProgram: 'gaiacpp' });
-        await new Promise((r) => setTimeout(r, 50));
+        await act(() => new Promise((r) => setTimeout(r, 50)));
         expect(screen.queryByText(t('turnChanges.nativeNoUndoShort'))).toBeNull();
-        unmount();
+        await unmount();
         await show({ ranChangingTool: true, agentProgram: 'gaiapy' });
-        await new Promise((r) => setTimeout(r, 50));
+        await act(() => new Promise((r) => setTimeout(r, 50)));
         expect(screen.queryByText(t('turnChanges.nativeNoUndoShort'))).toBeNull();
     });
 });

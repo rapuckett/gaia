@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo } from 'react-native';
 
 import {
+    useActiveModel,
     useCancelSetup,
     useDownloadSetupModel,
     useRedownloadSetupModel,
@@ -22,6 +23,8 @@ import {
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Card, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
 
+import { shortModelName } from '../../new-chat/warmUp';
+import { useKeyAccepted } from '../keyAccepted';
 import { useFlushQueuedModels, useQueuedModels } from '../optionalModels';
 import { SetupFooter } from '../SetupFooter';
 import type { SetupStepContext } from '../SetupScreen';
@@ -50,6 +53,9 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
     const queued = useQueuedModels((s) => s.ids);
     const toggleQueued = useQueuedModels((s) => s.toggle);
     const flushError = useFlushQueuedModels(ctx.run);
+    const keyAccepted = useKeyAccepted((s) => s.accepted);
+    const active = useActiveModel().data;
+    const cloudModel = keyAccepted && active?.remote && active.model ? active.model : null;
 
     const plan = ctx.plan;
     const view = useMemo(() => downloadView(ctx.run, plan), [ctx.run, plan]);
@@ -186,7 +192,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
     const extras = view ? extrasLeftIds(view.run, view.active, isExtra).filter((id) => !skipped.has(id)) : [];
     const extrasNote = extras.length > 0 && !view?.componentFailed;
     const finishWithout = extrasNote ? (
-        <Button label={t('mobileApp.setup.skipExtras')} disabled={busy} onPress={() => void finishWithoutExtras(extras)} testID="download-finish-without-extras" />
+        <Button label={t('setup.download.finishWithoutExtras')} disabled={busy} onPress={() => void finishWithoutExtras(extras)} testID="download-finish-without-extras" />
     ) : null;
 
     let footer: ReactNode = null;
@@ -256,6 +262,9 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
         <Stack gap="md">
             <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.download.title')}</Text>
             <Text tone="secondary">{t('setup.download.lede')}</Text>
+            {cloudModel ? (
+                <Notice tone="success" message={t('setup.key.accepted', { model: shortModelName(cloudModel) })} testID="download-key-accepted" />
+            ) : null}
 
             {!view ? (
                 <Row gap="sm" align="center">
