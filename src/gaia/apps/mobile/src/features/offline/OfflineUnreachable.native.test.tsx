@@ -33,6 +33,11 @@ jest.mock('@/features/setup/SetupScreen', () => ({ SetupScreen: () => null }));
 jest.mock('@/features/setup/StartupScreen', () => ({ StartupScreen: () => null }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
+
+type Node = ReturnType<typeof screen.getByTestId> | string;
+const flat = (node: Node): string => (typeof node === 'string' ? node : node.children.map(flat).join(''));
+/** The notice's buttons, in reading order. */
+const buttons = () => screen.getAllByRole('button').map(flat);
 const INITIAL = useOfflineStore.getState();
 
 /** Stands in for a `Screen`: the gate's notice reaches it through the banner context. */
@@ -75,8 +80,7 @@ describeNative("the can't-reach-your-PC notice", () => {
     it('stays as it was with the developer switch off', async () => {
         await showGate({ engine: fakeOfflineEngine(), enabled: false });
         expect(screen.queryByTestId('offline-unreachable')).toBeNull();
-        expect(screen.queryByText('Set up offline chat')).toBeNull();
-        expect(screen.queryByText('Chat on this phone')).toBeNull();
+        expect(buttons()).toEqual(['Try again']);
     });
 
     it('stays as it was in a build without the engine, even with the switch saved on', async () => {
@@ -87,6 +91,7 @@ describeNative("the can't-reach-your-PC notice", () => {
     it('offers to set up offline chat when the model is not on the phone', async () => {
         await showGate({ engine: fakeOfflineEngine(READY_FOLDER, { download: downloadState('paused', { receivedBytes: 5 }) }), enabled: true });
         expect(screen.getByText("Offline chat isn't ready: the model isn't on this phone yet.")).toBeTruthy();
+        expect(buttons()).toEqual(['Try again', 'Set up offline chat']);
         await fireEvent.press(screen.getByText('Set up offline chat'));
         expect(mockPush).toHaveBeenCalledWith('/offline');
     });
@@ -95,6 +100,7 @@ describeNative("the can't-reach-your-PC notice", () => {
         const engine = fakeOfflineEngine(READY_FOLDER, { download: downloadState('ready') });
         await showGate({ engine, enabled: true });
         expect(screen.getByText('You can keep chatting on this phone while your PC is away.')).toBeTruthy();
+        expect(buttons()).toEqual(['Try again', 'Chat on this phone']);
         expect(mockPush).not.toHaveBeenCalled();
         expect(engine.native.load).not.toHaveBeenCalled();
         await fireEvent.press(screen.getByText('Chat on this phone'));

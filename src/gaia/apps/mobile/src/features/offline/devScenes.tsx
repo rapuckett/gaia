@@ -10,7 +10,7 @@ import { downloadState, fakeOfflineEngine, READY_FOLDER } from '@/test-support/f
 import type { OfflineDownloadState } from '../../../optional-modules/gaia-offline-engine';
 import { OfflineChatScreen } from './OfflineChatScreen';
 import { setGalleryOfflineEngine, useGalleryOfflineEngineSet, useOfflineStore } from './offlineStore';
-import { useOfflineUnreachableLine } from './OfflineUnreachable';
+import { OfflineUnreachableLine } from './OfflineUnreachable';
 
 export interface OfflineScene {
     view: 'screen' | 'unreachable';
@@ -77,12 +77,11 @@ function Script({ scene, fake }: { scene: OfflineScene; fake: ReturnType<typeof 
 /** The "Can't reach your PC" notice as the setup gate shows it, with the developer switch on. */
 function UnreachableNotice() {
     const t = useT();
-    const line = useOfflineUnreachableLine();
     return (
         <Screen scroll banner={null}>
             <Stack padding="lg">
-                <Notice tone="warning" title={t('mobileApp.pairing.off.title')} message={t('mobileApp.pairing.unreachable.body')} action={{ label: t('mobileApp.pairing.off.retry'), onPress: () => undefined }}>
-                    {line}
+                <Notice tone="warning" title={t('mobileApp.pairing.off.title')} message={t('mobileApp.pairing.unreachable.body')}>
+                    <OfflineUnreachableLine retry={{ label: t('mobileApp.pairing.off.retry'), onPress: () => undefined }} />
                 </Notice>
             </Stack>
         </Screen>

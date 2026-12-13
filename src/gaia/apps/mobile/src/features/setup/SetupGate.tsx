@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { GaiaApiError, GaiaNetworkError, GaiaPinMismatchError } from '@/api/errors';
 import { useGaiaClient, useSetupGate } from '@/data';
 import { devGalleryEnabled } from '@/features/dev/devGallery';
-import { useOfflineUnreachableLine } from '@/features/offline';
+import { OfflineUnreachableLine, useOfflineUnreachable } from '@/features/offline';
 import { PinMismatchScreen, usePairAgain } from '@/features/pairing';
 import { hasTailnetRoute } from '@/features/pairing/routes';
 import { describeErrorWith, serverText, technicalDetail, useT } from '@/i18n/useT';
@@ -47,7 +47,7 @@ export function SetupGate({
     const pairAgain = usePairAgain(useCallback(() => void recheck(), [recheck]));
     const ambientBanner = useScreenBanner();
     const serverBanner = isServerDownBanner(useBannerPick().picked);
-    const offlineLine = useOfflineUnreachableLine();
+    const offline = useOfflineUnreachable();
 
     useEffect(() => registerReopenSetup(open), [open]);
 
@@ -84,14 +84,15 @@ export function SetupGate({
 
     // One cause, one message: the server card in the app banner says it on chat and home, the Model pane on Settings.
     const serverDownSaid = gate.state === 'serverDown' && !gate.modelListUnread && (serverBanner || isSettingsRoute(route));
+    const retry = { label: t('mobileApp.pairing.off.retry'), onPress: () => void recheck() };
     const notice = serverDownSaid ? null : unreachable ? (
         <Notice
             tone="warning"
             title={t('mobileApp.pairing.off.title')}
             message={t(hasTailnetRoute(connection) ? 'mobileApp.pairing.unreachable.away' : 'mobileApp.pairing.unreachable.body')}
-            action={{ label: t('mobileApp.pairing.off.retry'), onPress: () => void recheck() }}
+            action={offline ? undefined : retry}
         >
-            {offlineLine}
+            {offline ? <OfflineUnreachableLine retry={retry} /> : null}
         </Notice>
     ) :
         gate.state === 'serverDown' ? (

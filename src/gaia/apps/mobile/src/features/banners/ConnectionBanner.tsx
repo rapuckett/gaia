@@ -9,7 +9,7 @@ import { useGaiaClient, useModelActions } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { useT } from '@/i18n/useT';
 import { openChat } from '@/features/nav/navigation';
-import { useOfflineUnreachableLine } from '@/features/offline';
+import { OfflineUnreachableLine, useOfflineUnreachable } from '@/features/offline';
 import { NoPcNotice, useLookingAround } from '@/features/pairing/NeedsPc';
 import { reopenSetup } from '@/features/setup/reopenSetup';
 import { useGateRecheck } from '@/features/setup/gateRecheck';
@@ -84,9 +84,20 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
     const alert = useChatAlertBannerStore((s) => s.alert);
     useAnnounce([alert?.title, alert?.message, banner?.title, banner?.message].filter(Boolean).join('. '));
     const lookingAround = useLookingAround();
-    const offlineLine = useOfflineUnreachableLine();
+    const offline = useOfflineUnreachable();
     if (lookingAround) return <NoPcNotice />;
     if (!banner && !alert) return null;
+    const action = !banner
+        ? undefined
+        : banner.downloadRetry
+          ? { label: t('docs.retry'), onPress: () => void redownload.download(false) }
+          : banner.pickRetry && client
+            ? { label: t('banner.pickLoad.retry'), onPress: () => void usePickLoadStore.getState().retry(client) }
+            : banner.retry
+              ? { label: t('settings.key.checkAgain'), onPress: () => void refetch() }
+              : undefined;
+    // With offline chat on offer, the retry moves into its row so it stays the first button.
+    const offlineHere = offline && banner?.id === 'unreachable';
     return (
         <Stack gap="sm">
             {alert ? <ChatAlertNotice alert={alert} /> : null}
@@ -110,17 +121,9 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
                         detail={banner.detail ?? banner.command}
                         dismissLabel={banner.id === 'download' ? t('download.dismissFailed') : undefined}
                         onDismiss={banner.dismissible ? () => void dismissBanner(banner) : undefined}
-                        action={
-                            banner.downloadRetry
-                                ? { label: t('docs.retry'), onPress: () => void redownload.download(false) }
-                                : banner.pickRetry && client
-                                  ? { label: t('banner.pickLoad.retry'), onPress: () => void usePickLoadStore.getState().retry(client) }
-                                  : banner.retry
-                                    ? { label: t('settings.key.checkAgain'), onPress: () => void refetch() }
-                                    : undefined
-                        }
+                        action={offlineHere ? undefined : action}
                     >
-                        {banner.id === 'unreachable' ? offlineLine : null}
+                        {offlineHere ? <OfflineUnreachableLine retry={action} /> : null}
                     </Notice>
                     )}
                     {banner.details ? <BannerDetails text={banner.details} /> : null}
