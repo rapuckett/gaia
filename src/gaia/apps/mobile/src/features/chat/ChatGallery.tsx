@@ -38,10 +38,11 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `code-card-ax`: the script, with Always allow, where its heading, warnings and answers can't fit above the composer, as at the largest accessibility text sizes: it opens full screen, Deny and the timer fixed at the bottom (`#scroll=perm-modal-scroll:<px>`, `#tap=perm-show-details`). The web has no text size, so its scene is short instead.
  * `pinned-notices`, `pinned-notices-keyboard` (DP7 PRM-01): the lighter-mode notice, the resource strip and the live-stats hint all eligible with an approval card waiting, which hides them so the card gets the room; the second shows the keyboard up, which hides them too.
  * `panel-from-meter` (CMP-37): an idle chat whose context meter shows; tap it, then Change context size: the panel opens at Context (`#tap=context-meter`, `#tap=context-change-size`).
+ * `long-title`: a long chat title, to see how much room the header's actions leave it (narrow windows fold Download and the private toggle into More; `#tap=header-more` opens the menu).
  * `?queued=<model id>`: the chip shows a model switch waiting for the turn to end ("name → id").
  * `?model=none`: the PC reports no model, so the chip shows its fallback name. Otherwise it shows Gemma 4 E4B, running on the PC.
  */
-export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'failed-no-retry', 'failed-no-retry-unknown', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'panel-from-meter'] as const;
+export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'failed-no-retry', 'failed-no-retry-unknown', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'panel-from-meter', 'long-title'] as const;
 export type ChatGalleryState = (typeof CHAT_STATES)[number];
 
 /** The web has no soft keyboard, so its scene shrinks the screen by a typical iPhone keyboard (844 - 336 pt). */
@@ -234,7 +235,7 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     const [client] = useState(() => {
         const base = createFakeClient({
-            sessions: [state === 'empty-retired' ? { ...SESSION, agent_type: 'chat' } : SESSION],
+            sessions: [state === 'empty-retired' ? { ...SESSION, agent_type: 'chat' } : state === 'long-title' ? { ...SESSION, title: 'Quarterly planning review notes' } : SESSION],
             activeModel: model === 'none' ? undefined : ACTIVE_MODEL,
             localModel: model === 'none' ? undefined : LOCAL_MODEL,
             messages: { dev: state.startsWith('permission-') ? [...MANY_MESSAGES] : state === 'agent-recovery' ? [FIXTURES.short.messages[0]!, FAILED_REPLY] : state === 'agent-native-failed' ? [FIXTURES.short.messages[0]!, NATIVE_FAILED_REPLY] : state === 'agent-native-failed-model' ? [FIXTURES.short.messages[0]!, { ...NATIVE_FAILED_REPLY, failure: 'model_unavailable' }] : state === 'failed-no-retry' ? [FIXTURES.short.messages[0]!, NO_RETRY_REPLY] : state === 'failed-no-retry-unknown' ? [FIXTURES.short.messages[0]!, NO_RETRY_UNKNOWN_REPLY] : state.startsWith('empty') ? [] : [FIXTURES.short.messages[0]!] },

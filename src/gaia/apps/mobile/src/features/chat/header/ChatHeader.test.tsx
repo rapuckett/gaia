@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { AccessibilityInfo, Platform, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Dimensions, Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { textOf, walk } from '@/test-support/a11y';
@@ -12,7 +12,8 @@ import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
-import { ThemeProvider, useAppearance } from '@/ui';
+import { exportChat } from '@/features/share/exportChat';
+import { SheetScope, ThemeProvider, UIProvider, useAppearance } from '@/ui';
 
 import { ChatHeader } from './ChatHeader';
 
@@ -24,6 +25,8 @@ jest.mock('@/features/nav/ScreenHeader', () => ({
         </>
     ),
 }));
+
+jest.mock('@/features/share/exportChat', () => ({ exportChat: jest.fn(() => Promise.resolve()) }));
 
 const SESSION = {
     id: 'chat-1',
@@ -173,5 +176,73 @@ describe('ChatHeader failures keep the PC text off the sentence', () => {
         expect(screen.getByText(/Couldn't remove .*report\.pdf.* from this chat\.$/)).toBeTruthy();
         expect(screen.queryByText(new RegExp(PC_TEXT + '.*chat'))).toBeNull();
         expect(StyleSheet.flatten(screen.getByText(PC_TEXT).props.style)).toMatchObject({ writingDirection: 'ltr' });
+    });
+});
+
+describe('ChatHeader on a narrow window', () => {
+    let saved: ReturnType<typeof Dimensions.get>;
+    beforeAll(() => {
+        saved = Dimensions.get('window');
+    });
+    afterEach(() => Dimensions.set({ window: saved }));
+    const mountAt = async (width: number, onPanel: () => void = () => undefined) => {
+        Dimensions.set({ window: { ...saved, width, height: 667 } });
+        const client = createFakeClient({ sessions: [SESSION] });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={client}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width, height: 667 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <UIProvider>
+                                <SheetScope>
+                                    <ChatHeader sessionId="chat-1" onOpenSessionPanel={onPanel} />
+                                </SheetScope>
+                            </UIProvider>
+                        </ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        await screen.findByTestId('resources-toggle');
+    };
+
+    it('below 400 pt keeps two actions and a More button, with Download and the eye in its menu', async () => {
+        await mountAt(375);
+        expect(screen.getByTestId('resources-toggle')).toBeTruthy();
+        expect(screen.getByTestId('session-panel-toggle')).toBeTruthy();
+        expect(screen.queryByTestId('private-toggle')).toBeNull();
+        expect(screen.queryByTestId('export-chat')).toBeNull();
+        expect(screen.getByRole('button', { name: 'More' })).toBeTruthy();
+
+        await fireEvent.press(screen.getByRole('button', { name: 'More' }));
+        await fireEvent.press(await screen.findByTestId('export-chat'));
+        expect(exportChat).toHaveBeenCalledWith(expect.anything(), 'chat-1', 'A chat');
+        expect(screen.getByRole('button', { name: translator('en')('composer.privateOn') })).toBeTruthy();
+    });
+
+    it('shows More as busy while an export is pending, after the menu has closed', async () => {
+        (exportChat as jest.Mock).mockReturnValueOnce(new Promise(() => undefined));
+        await mountAt(375);
+        await fireEvent.press(screen.getByTestId('header-more'));
+        await fireEvent.press(await screen.findByTestId('export-chat'));
+        await waitFor(() => expect(screen.getByTestId('header-more').props.accessibilityState.busy).toBe(true));
+    });
+
+    it('at 320 pt keeps only activity and More, with the panel first in the menu', async () => {
+        const onPanel = jest.fn();
+        await mountAt(320, onPanel);
+        expect(screen.getByTestId('resources-toggle')).toBeTruthy();
+        expect(screen.getByTestId('header-more')).toBeTruthy();
+        expect(screen.queryByTestId('session-panel-toggle')).toBeNull();
+        await fireEvent.press(screen.getByTestId('header-more'));
+        await fireEvent.press(await screen.findByTestId('session-panel-toggle'));
+        expect(onPanel).toHaveBeenCalledTimes(1);
+    });
+
+    it('at 430 pt shows the four icons and no More', async () => {
+        await mountAt(430);
+        for (const id of ['resources-toggle', 'private-toggle', 'export-chat', 'session-panel-toggle']) expect(screen.getByTestId(id)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
     });
 });

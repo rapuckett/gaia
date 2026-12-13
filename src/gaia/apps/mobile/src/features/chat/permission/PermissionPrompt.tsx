@@ -53,7 +53,7 @@ import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
 import { Button, Disclosure, FirstLine, HScroll, Icon, Notice, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Text, useTheme, VScrollFade, type ButtonProps } from '@/ui';
-import { ChevronRight, Circle, CircleCheck, ShieldQuestion } from '@/ui/icons';
+import { ChevronRight, Circle, CircleCheck, ShieldAlert, ShieldQuestion } from '@/ui/icons';
 
 import { useKeyboardUp } from '../header/useKeyboardUp';
 import { useApprovalArm } from './useApprovalArm';
@@ -107,6 +107,8 @@ const SIDE_BY_SIDE_MIN_WIDTH = 600;
 const BODY_HEIGHT_SHARE = 0.35;
 /** About three lines of code: with less room the details move to a sheet. */
 export const MIN_BODY_HEIGHT = 96;
+/** Windows shorter than this (an SE) keep the every-chat choice inside the details. */
+export const COMPACT_HEIGHT = 700;
 
 // At accessibility text sizes the heading and buttons stop growing here, and the warnings and code at NOTE_MAX_SCALE,
 // so the card fits above the composer more often.
@@ -649,6 +651,7 @@ export function PermissionPrompt({
         prompt.tool === PROJECT_TRUST_TOOL ? 'prompt.trust.allow' : prompt.tool === PATH_ACCESS_TOOL ? 'prompt.allowForChat' : 'prompt.allowOnce',
     );
     const wide = width >= SIDE_BY_SIDE_MIN_WIDTH;
+    const shortWindow = height < COMPACT_HEIGHT;
     const bodyMax = Math.max(MIN_BODY_HEIGHT, Math.round(height * BODY_HEIGHT_SHARE));
 
     // A tap that lands before the card settles was aimed at whatever was there before; it does nothing.
@@ -793,6 +796,7 @@ export function PermissionPrompt({
                         )}
                     </Text>
                 ) : null}
+                {shortWindow ? everywhereChoice : null}
             </Stack>
         </View>
     );
@@ -823,6 +827,20 @@ export function PermissionPrompt({
                 </Row>
             </Pressable>
         ) : null;
+    // The checkbox is behind Show details on a short window, so a ticked Keep says so beside the answers.
+    const keptCue =
+        shortWindow && everywhere && scope && onEverywhere && !expired ? (
+            <Row gap="sm" align="start" testID="perm-kept-cue">
+                <FirstLine role="caption" maxScale={CARD_MAX_SCALE}>
+                    <Icon icon={ShieldAlert} size="sm" tone="warning" />
+                </FirstLine>
+                <Stack flex={1}>
+                    <Text role="caption" tone="warning" maxScale={CARD_MAX_SCALE}>
+                        {t('mobileApp.approval.keptEverywhere')}
+                    </Text>
+                </Stack>
+            </Row>
+        ) : null;
     const failure = errorPcOnly ? (
         <PcOnlyNotice testID="perm-pc-only" />
     ) : error ? (
@@ -837,7 +855,8 @@ export function PermissionPrompt({
     ) : (
         <Stack gap="sm">
             <CallWarnings warnings={facts.warnings} />
-            {compact ? null : everywhereChoice}
+            {compact || shortWindow ? null : everywhereChoice}
+            {compact ? null : keptCue}
             {compact ? (
                 compactButtons
             ) : wide ? (
@@ -923,7 +942,8 @@ export function PermissionPrompt({
                                     </View>
                                     <CallWarnings warnings={facts.warnings} />
                                     {showDetails(guarded(() => setSheetOpen(true)))}
-                                    {everywhereChoice}
+                                    {shortWindow ? null : everywhereChoice}
+                                    {keptCue}
                                     <Stack gap="sm">{choices.filter((c) => c !== 'deny').map((choice) => answerButton(choice, { full: true, wrap: true }))}</Stack>
                                     {failure}
                                 </Stack>

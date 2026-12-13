@@ -24,6 +24,7 @@ const CAMERA_USE = 'GAIA uses the camera to scan the pairing code on your PC and
 const MICROPHONE_USE = 'GAIA uses the microphone so you can talk to it. Your voice goes to your PC, like your messages.';
 const PHOTOS_USE = 'GAIA opens your photo library so you can attach photos to a chat.';
 const PHOTOS_ADD_USE = 'GAIA saves the images you choose to your photo library.';
+const SPEECH_RECOGNITION_USE = 'GAIA turns what you say into text with speech recognition that runs on this phone. Your voice never leaves it.';
 // bgPrimary light and dark in src/ui/tokens/generated.ts; Expo's config loader can't import it, so src/appConfig.test.ts checks the copies.
 const BACKGROUND_LIGHT = '#FAF9F7';
 const BACKGROUND_DARK = '#1A1917';
@@ -179,6 +180,7 @@ export default function appConfig(): ExpoConfig {
                     : { NSAllowsArbitraryLoads: false },
                 NSLocalNetworkUsageDescription: LOCAL_NETWORK_USE,
                 NSPhotoLibraryAddUsageDescription: PHOTOS_ADD_USE,
+                NSSpeechRecognitionUsageDescription: SPEECH_RECOGNITION_USE,
                 // The native transport's copy of the relay domain, so it checks relay origins without trusting JavaScript.
                 ...(relayDomain ? { GAIARelayDomain: relayDomain } : {}),
                 // Finder's file sharing, so the offline model can be copied in over USB instead of downloaded.

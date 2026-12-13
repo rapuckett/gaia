@@ -54,9 +54,11 @@ export interface NewChatScreenProps {
     initialPicking?: boolean;
     /** Starts with the Internet chip off (developer gallery). */
     initialInternetOff?: boolean;
+    /** With no PC, starts with the pair line shown, as after one Send press (developer gallery). */
+    initialAskedToPair?: boolean;
 }
 
-export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', prompt, initialHeld, initialPicking, initialInternetOff }: NewChatScreenProps) {
+export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', prompt, initialHeld, initialPicking, initialInternetOff, initialAskedToPair }: NewChatScreenProps) {
     const t = useT();
     const status = useSystemStatus().data;
     const createSession = useCreateSession();
@@ -301,6 +303,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         disabledReason={startingReason(status, t) ?? undefined}
                         attachments={pcMissing ? undefined : attachments}
                         pairFirst={pcMissing}
+                        initialAskedToPair={initialAskedToPair}
                         wrap={research.wrap}
                         prepare={research.prepare}
                         placeholder={research.placeholder}

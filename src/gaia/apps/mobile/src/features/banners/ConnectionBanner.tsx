@@ -10,7 +10,7 @@ import { queryKeys } from '@/data/queries';
 import { useT } from '@/i18n/useT';
 import { openChat } from '@/features/nav/navigation';
 import { OfflineUnreachableLine, useOfflineUnreachable } from '@/features/offline';
-import { NoPcNotice, useLookingAround } from '@/features/pairing/NeedsPc';
+import { useLookingAround } from '@/features/pairing/NeedsPc';
 import { reopenSetup } from '@/features/setup/reopenSetup';
 import { useGateRecheck } from '@/features/setup/gateRecheck';
 import { useAnnounce } from '@/platform/useAnnounce';
@@ -56,7 +56,7 @@ function BannerDetails({ text }: { text: string }) {
     );
 }
 
-/** The banner for the top of a `Screen`: a chat alert, then connection trouble; nothing while all is well. Looking around with no PC, the pair prompt. */
+/** The banner for the top of a `Screen`: a chat alert, then connection trouble; nothing while all is well. Looking around with no PC, nothing: pairing waits in the drawer. */
 export function ConnectionBanner({ hideServerDown = false }: { /** Settings carries the model server's state in its own pane, so no server-down card sits above it. */ hideServerDown?: boolean } = {}) {
     const t = useT();
     const client = useGaiaClient();
@@ -85,7 +85,7 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
     useAnnounce([alert?.title, alert?.message, banner?.title, banner?.message].filter(Boolean).join('. '));
     const lookingAround = useLookingAround();
     const offline = useOfflineUnreachable();
-    if (lookingAround) return <NoPcNotice />;
+    if (lookingAround) return null;
     if (!banner && !alert) return null;
     const action = !banner
         ? undefined

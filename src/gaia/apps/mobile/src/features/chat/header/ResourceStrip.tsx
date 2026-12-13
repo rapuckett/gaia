@@ -124,12 +124,12 @@ export function ResourceStrip({ sessionId = '', onClose, initial, holdHint = fal
                                     {t('resources.noneShown')}
                                 </Text>
                             ) : (
-                                <Text role="label" tone={error ? 'danger' : 'muted'}>
+                                <Text role="label" tone="muted" numberOfLines={1} accessibilityLabel={error ? t('resources.error') : undefined}>
                                     {error ? t('resources.error') : t('resources.reading')}
                                 </Text>
                             )}
                             {error && known ? (
-                                <Text role="label" tone="warning">
+                                <Text role="label" tone="muted" numberOfLines={1} accessibilityLabel={t('resources.error')}>
                                     {t('resources.error')}
                                 </Text>
                             ) : null}

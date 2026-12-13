@@ -170,6 +170,14 @@ describe('app config', () => {
         expect(splash.dark.backgroundColor).toBe(colors.dark.bgPrimary);
     });
 
+    it('asks for speech recognition in every build, saying it stays on the phone', () => {
+        for (const env of ['development', 'production'] as const) {
+            const text = configFor(env).ios?.infoPlist?.NSSpeechRecognitionUsageDescription as string | undefined;
+            expect(text).toMatch(/on this phone/);
+            expect(text).not.toMatch(/\bPC\b|server/i);
+        }
+    });
+
     it('localizes every iOS permission prompt and the app name in Arabic', () => {
         const config = configFor('development');
         const file = (config.locales as Record<string, string> | undefined)?.ar;
