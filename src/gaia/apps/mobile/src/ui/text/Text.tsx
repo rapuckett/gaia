@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { Children, createContext, useContext, useState, type ReactNode } from 'react';
+import { Children, createContext, useContext, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Platform, Text as RNText, View, type AccessibilityRole, type TextLayoutEvent, type TextStyle } from 'react-native';
 import { glossParts, stripIsolates } from '@webui/i18n/registry';
 import { useDirection } from '@/i18n/useT';
@@ -55,6 +55,8 @@ export interface TextProps {
     accessibilityHint?: string;
     accessibilityRole?: AccessibilityRole;
     testID?: string;
+    /** The text's native view, to move a screen reader's focus to it. */
+    ref?: Ref<ComponentRef<typeof RNText>>;
 }
 
 const InsideText = createContext(false);
@@ -185,6 +187,7 @@ export function Text({
     accessibilityHint,
     accessibilityRole,
     testID,
+    ref,
 }: TextProps) {
     const { colors, type, space } = useTheme();
     const uiDir = useDirection();
@@ -277,6 +280,7 @@ export function Text({
     const main = (
         <InsideText.Provider value>
             <RNText
+                ref={ref}
                 style={style}
                 {...webDir}
                 numberOfLines={lines}

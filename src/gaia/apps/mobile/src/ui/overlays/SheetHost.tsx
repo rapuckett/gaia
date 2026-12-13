@@ -1,11 +1,11 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, BackHandler, findNodeHandle, Pressable as RNPressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
+import { AccessibilityInfo, BackHandler, findNodeHandle, Pressable as RNPressable, ScrollView, Text as RNText, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '@/i18n/useT';
 import { IconButton } from '../controls/IconButton';
@@ -125,19 +125,30 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
     const progress = useSharedValue(0);
     const drag = useSharedValue(0);
     const latest = useRef(entry);
+    const isCovered = useRef(covered);
     useEffect(() => {
         latest.current = entry;
+        isCovered.current = covered;
     });
-    const titleRef = useRef<ComponentRef<typeof View>>(null);
-    const focused = useRef(false);
-    // Runs from the first layout of the title (or of the body, without one), so the node exists and is placed.
-    const focusFirst = () => {
-        if (focused.current || covered || !latest.current.open) return;
+    const titleRef = useRef<ComponentRef<typeof RNText>>(null);
+    // The screen reader moves to the title (else the body) once the open animation has ended and it is laid out, whichever is last.
+    const focus = useRef({ arrived: false, placed: false, done: false });
+    const focusFirst = useCallback(() => {
+        const f = focus.current;
+        if (f.done || !f.arrived || !f.placed || isCovered.current || !latest.current.open) return;
         const node = findNodeHandle((latest.current.title ? titleRef : content).current);
-        if (node === null) return;
-        focused.current = true;
+        if (node == null) return;
+        f.done = true;
         AccessibilityInfo.setAccessibilityFocus(node);
-    };
+    }, []);
+    const onPlaced = useCallback(() => {
+        focus.current.placed = true;
+        focusFirst();
+    }, [focusFirst]);
+    const onArrived = useCallback(() => {
+        focus.current.arrived = true;
+        focusFirst();
+    }, [focusFirst]);
 
     const dismiss = () => {
         if (latest.current.dismissible && latest.current.open) latest.current.onClose();
@@ -152,11 +163,16 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
     useEffect(() => {
         const ms = reduced ? 0 : entry.open ? motion.duration.standard : motion.duration.Fast;
         const config = { duration: ms, easing: Easing.bezier(...motion.easing.standard) };
-        progress.value = withTiming(entry.open ? 1 : 0, config);
+        const opening = entry.open;
+        focus.current.arrived = false;
+        if (!opening) focus.current.done = false;
+        progress.value = withTiming(opening ? 1 : 0, config, (finished) => {
+            if (finished && opening) runOnJS(onArrived)();
+        });
         if (entry.open) return;
         const timer = setTimeout(() => sheetStore.finished(entry.id), ms);
         return () => clearTimeout(timer);
-    }, [entry.open, entry.id, reduced, progress]);
+    }, [entry.open, entry.id, reduced, progress, onArrived]);
 
     const pan = usePanGesture({
         runOnJS: true,
@@ -190,9 +206,9 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
             )}
             {entry.title || (wide && entry.dismissible) ? (
                 <Row gap="sm" justify="between">
-                    <View ref={titleRef} collapsable={false} accessible={!!entry.title} onLayout={focusFirst} style={{ flex: 1, minWidth: 0, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
+                    <View onLayout={entry.title ? onPlaced : undefined} style={{ flex: 1, minWidth: 0, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
                         {entry.title ? (
-                            <Text role="title" weight="semibold" accessibilityRole="header" maxScale={entry.maxScale}>
+                            <Text ref={titleRef} role="title" weight="semibold" accessibilityRole="header" maxScale={entry.maxScale}>
                                 {entry.title}
                             </Text>
                         ) : null}
@@ -256,7 +272,7 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
                         style={{ flexGrow: 0 }}
                         contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.lg }}
                     >
-                        <View ref={content} collapsable={false} onLayout={entry.title ? undefined : focusFirst}>
+                        <View ref={content} collapsable={false} onLayout={entry.title ? undefined : onPlaced}>
                             {entry.children}
                         </View>
                     </ScrollView>
