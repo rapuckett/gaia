@@ -48,7 +48,7 @@ function StatusRow({ label, value, ok, hint }: { label: string; value: ReactNode
                     testID="advanced-status-row"
                     valueTestID="advanced-status-value"
                     label={<Text role="label">{label}</Text>}
-                    value={<Text role="label" weight="semibold" mono tone={ok ? 'success' : 'warning'}>{value}</Text>}
+                    value={<Text role="label" weight="semibold" tabular tone={ok ? 'success' : 'warning'}>{value}</Text>}
                 />
                 {hint ? <Text role="caption" tone="muted" align={stacked ? 'start' : 'end'}>{hint}</Text> : null}
             </Stack>

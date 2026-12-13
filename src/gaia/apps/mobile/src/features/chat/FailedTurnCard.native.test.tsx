@@ -22,11 +22,11 @@ jest.mock('@/data', () => ({
 const t = translator('en');
 const reply = (content: string) => ({ id: 1, session_id: 's1', role: 'assistant', content, failed: true }) as Message;
 
-const mount = (content: string, latest = true) =>
+const mount = (content: string, latest = true, patch: Partial<Message> = {}) =>
     render(
         <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
             <ThemeProvider>
-                <SavedReplyErrors message={reply(content)} latest={latest} />
+                <SavedReplyErrors message={{ ...reply(content), ...patch }} latest={latest} />
             </ThemeProvider>
         </SafeAreaProvider>,
     );
@@ -67,6 +67,18 @@ describe('failed reply names its cause', () => {
         await fireEvent.press(screen.getByTestId('failed-details-toggle'));
         expect(screen.getByText(/Error: upstream reset/)).toBeTruthy();
         expect(screen.queryByTestId('open-settings-model')).toBeNull();
+    });
+
+    it('unknown that asking again cannot fix says so, and does not tell the user to try again', async () => {
+        await mount("Failed to start the query run: Error: upstream broke. Trying again won't help.");
+        expect(screen.getByText(t('failedTurn.unknown.noRetryBody'))).toBeTruthy();
+        expect(screen.queryByText(t('failedTurn.unknown.body'))).toBeNull();
+        expect(screen.queryByTestId('try-again')).toBeNull();
+    });
+
+    it('unknown the PC marks not retryable uses the no-retry body; one it marks retryable keeps the old body', async () => {
+        await mount('Failed to start the query run: Error: upstream reset', true, { retryable: false } as Partial<Message>);
+        expect(screen.getByText(t('failedTurn.unknown.noRetryBody'))).toBeTruthy();
     });
 
     it('Open Settings opens Agent & model for a model failure', async () => {

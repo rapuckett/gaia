@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 
-import { describeFailedTurn, failedTurnDetails, type FailedTurn } from '@webui/utils/failedTurn';
+import { describeFailedTurn, failedTurnBodyKey, failedTurnDetails, type FailedTurn } from '@webui/utils/failedTurn';
 
 import { useT } from '@/i18n/useT';
 import { openSettings } from '@/features/settings/openSettings';
@@ -25,12 +25,12 @@ export function causeTitleKey(turn: FailedTurn) {
 }
 
 /** What a failed reply says in place of the server's text: the cause in plain words, the server's words under Details. */
-export function FailedLead({ turn, content }: { turn: FailedTurn; content: string }) {
+export function FailedLead({ turn, content, retryable }: { turn: FailedTurn; content: string; retryable: boolean }) {
     const t = useT();
     const [open, setOpen] = useState(false);
     return (
         <Stack gap="xs" testID="failed-lead">
-            <Text role="body">{t(`failedTurn.${turn.kind}.body`)}</Text>
+            <Text role="body">{t(failedTurnBodyKey(turn.kind, retryable))}</Text>
             <Disclosure title={t('failedTurn.details')} open={open} onToggle={() => setOpen((v) => !v)} headerTestID="failed-details-toggle">
                 <Text role="caption" tone="muted" selectable testID="failed-details-text">
                     <Ltr>{failedTurnDetails(content)}</Ltr>
