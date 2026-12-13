@@ -4,7 +4,7 @@
 import { enMessages } from '@webui/i18n/locales/en';
 import { render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Dimensions, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { GaiaNotification } from '@webui/types/agent';
@@ -49,7 +49,24 @@ function accessibleAncestors(node: { parent: unknown; props: Record<string, unkn
     return n;
 }
 
-describeNative('permission card, screen reader', () => {
+function within(node: { parent: unknown; props: Record<string, unknown> }, testID: string): boolean {
+    for (let up = node.parent as typeof node | null; up; up = up.parent as typeof node | null) if (up.props.testID === testID) return true;
+    return false;
+}
+
+let saved: ReturnType<typeof Dimensions.get>;
+const setHeight = (height: number) => Dimensions.set({ window: { ...saved, width: 375, height, fontScale: 1 } });
+beforeAll(() => {
+    saved = Dimensions.get('window');
+});
+afterEach(() => Dimensions.set({ window: saved }));
+
+describeNative.each([
+    ['regular height', 844],
+    ['compact height', 568],
+])('permission card, screen reader, at %s', (_name, height) => {
+    beforeEach(() => setHeight(height));
+
     it('exposes Keep for every chat as a checkbox with its checked state', async () => {
         await mount(true);
         const box = screen.getByRole('checkbox', { name: enMessages['prompt.everywhere'] });
@@ -61,5 +78,25 @@ describeNative('permission card, screen reader', () => {
     it('reports it unchecked', async () => {
         await mount(false);
         expect(screen.getByRole('checkbox', { name: enMessages['prompt.everywhere'], checked: false })).toBeTruthy();
+    });
+});
+
+describeNative('permission card, where Keep for every chat sits', () => {
+    it('is inside Show details on a compact window, and Deny stays in the card', async () => {
+        setHeight(568);
+        await mount(false);
+        const box = screen.getByTestId('perm-everywhere');
+        expect(within(box as never, 'perm-details-body')).toBe(true);
+        expect(screen.queryByTestId('perm-modal')).toBeNull();
+        expect(within(screen.getByTestId('perm-deny') as never, 'perm-card')).toBe(true);
+        expect(within(screen.getByTestId('perm-deny') as never, 'perm-modal-bar')).toBe(false);
+    });
+
+    it('stays beside the answers on a regular window', async () => {
+        setHeight(844);
+        await mount(false);
+        const box = screen.getByTestId('perm-everywhere');
+        expect(within(box as never, 'perm-details-body')).toBe(false);
+        expect(within(box as never, 'perm-answers')).toBe(true);
     });
 });
