@@ -61,6 +61,18 @@ const KEYS = {
     spendingLimitCleared: `${P}spendingLimitCleared`,
     spendingLimitSet: `${P}spendingLimitSet`,
     undoLimitsChanged: `${P}undoLimitsChanged`,
+    experimentalBackendsOn: `${P}experimentalBackendsOn`,
+    experimentalBackendsOff: `${P}experimentalBackendsOff`,
+    llamacppBackendChanged: `${P}llamacppBackendChanged`,
+    modelDownloaded: `${P}modelDownloaded`,
+    contextCapSet: `${P}contextCapSet`,
+    contextCapRemoved: `${P}contextCapRemoved`,
+    contextSizeSet: `${P}contextSizeSet`,
+    contextSizeAutomatic: `${P}contextSizeAutomatic`,
+    thinkingLevelSet: `${P}thinkingLevelSet`,
+    thinkingLevelDefault: `${P}thinkingLevelDefault`,
+    historyCompactionOn: `${P}historyCompactionOn`,
+    historyCompactionOff: `${P}historyCompactionOff`,
 } as const satisfies Record<string, MessageKey>;
 
 const DISCORD_ACTIONS = {

@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 
 from gaia.installer.model_choice import (
     ROLE_CHAT,
@@ -64,6 +65,7 @@ from ..setup_runner import (
     SetupError,
     agent_ui_chat_model,
     check,
+    device_copy_of_report,
     is_initialized,
     runner,
     step_labels,
@@ -735,7 +737,19 @@ def setup_report_file(request: Request, name: str) -> FileResponse:
         raise missing
     if device:
         audit_approval(request, f"troubleshooting report {name} downloaded")
-    return FileResponse(path, media_type="application/gzip", filename=name)
+    if is_local_pc(request):
+        return FileResponse(path, media_type="application/gzip", filename=name)
+    # Off the PC, the logs also lose email addresses and the PC's folders.
+    try:
+        copy = device_copy_of_report(path)
+    except SetupError as e:
+        raise HTTPException(status_code=500, detail=hide_pc_folders(str(e))) from e
+    return FileResponse(
+        copy,
+        media_type="application/gzip",
+        filename=name,
+        background=BackgroundTask(copy.unlink, missing_ok=True),
+    )
 
 
 _MODEL_JOBS = ("chat", "vision", "embedding", "speech", "voice", "image_creation")

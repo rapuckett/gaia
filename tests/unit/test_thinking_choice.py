@@ -203,7 +203,7 @@ def client(monkeypatch):
     monkeypatch.setattr(providers, "_is_cloud", lambda m: m.startswith("cloud."))
     app = FastAPI()
     app.include_router(providers.router)
-    return TestClient(app, headers={"X-Gaia-UI": "1"})
+    return TestClient(app, client=("127.0.0.1", 50000), headers={"X-Gaia-UI": "1"})
 
 
 def test_the_endpoint_lists_levels_and_saves_a_choice(client):
