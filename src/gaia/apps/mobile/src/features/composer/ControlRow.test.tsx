@@ -58,7 +58,7 @@ describe('composer control row in Arabic', () => {
     });
 
     it('forces a model chip label left to right only when it is a model id, never the fallback word', async () => {
-        const dirs: Array<unknown> = [];
+        const dirs: unknown[] = [];
         for (const value of ['ltr', undefined] as const) {
             const r = createRoot();
             await act(async () =>
