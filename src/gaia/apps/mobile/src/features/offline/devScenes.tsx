@@ -9,7 +9,7 @@ import { downloadState, fakeOfflineEngine, READY_FOLDER } from '@/test-support/f
 
 import type { OfflineDownloadState } from '../../../optional-modules/gaia-offline-engine';
 import { OfflineChatScreen } from './OfflineChatScreen';
-import { setGalleryOfflineEngine, useOfflineStore } from './offlineStore';
+import { setGalleryOfflineEngine, useGalleryOfflineEngineSet, useOfflineStore } from './offlineStore';
 import { useOfflineUnreachableLine } from './OfflineUnreachable';
 
 export interface OfflineScene {
@@ -93,11 +93,11 @@ const INITIAL = useOfflineStore.getState();
 
 export function OfflineSceneView({ scene }: { scene: OfflineScene }) {
     const [fake] = useState(() => fakeOfflineEngine(READY_FOLDER, { download: scene.download, free: scene.free ?? FREE }));
-    const [seeded, setSeeded] = useState(false);
+    // The screens mount only once the fake engine is in, so their own effects never reach for the native module.
+    const seeded = useGalleryOfflineEngineSet();
     useEffect(() => {
-        setGalleryOfflineEngine(fake.native);
         useOfflineStore.setState({ ...INITIAL, enabled: true, hydrated: true }, true);
-        setSeeded(true);
+        setGalleryOfflineEngine(fake.native);
         return () => {
             setGalleryOfflineEngine(null);
             useOfflineStore.setState(INITIAL, true);

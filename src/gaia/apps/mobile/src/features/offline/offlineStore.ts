@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 
 import {
@@ -19,10 +20,22 @@ const ENABLED_KEY = 'gaia.mobile.offlineEngine.enabled';
 
 // The dev gallery's stand-in for the native module; null everywhere else.
 let galleryEngine: OfflineEngineNative | null = null;
+const galleryListeners = new Set<() => void>();
 
 /** Drives the offline screens with a fake engine in `/dev/offline` scenes; null puts the real module back. */
 export function setGalleryOfflineEngine(native: OfflineEngineNative | null): void {
     galleryEngine = native;
+    galleryListeners.forEach((listener) => listener());
+}
+
+const subscribeGallery = (listener: () => void) => {
+    galleryListeners.add(listener);
+    return () => void galleryListeners.delete(listener);
+};
+
+/** True while a gallery scene's fake engine stands in for the native module. */
+export function useGalleryOfflineEngineSet(): boolean {
+    return useSyncExternalStore(subscribeGallery, () => galleryEngine !== null);
 }
 
 function currentEngine(): OfflineEngineNative | null {
