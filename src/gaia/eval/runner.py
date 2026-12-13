@@ -3217,6 +3217,8 @@ class HarnessMismatchError(ScorecardMismatchError):
 #: What a scorecard without a ``harness`` ran: every run before harnesses were
 #: recorded, and every committed baseline, used the default (Python) harness.
 DEFAULT_RUN_HARNESS = "gaiapy"
+#: What a scorecard without a ``device_class`` ran on, for comparison only.
+PC_DEVICE_CLASS = "pc"
 #: Recorded when the backend couldn't say; never comparable with anything.
 UNKNOWN_HARNESS = "unknown"
 
@@ -3290,8 +3292,10 @@ def check_comparable(baseline_path, baseline: dict, current: dict) -> None:
     diffed against a Qwen baseline, or a run driven by a different Claude
     model, reads as a clean list of regressions and improvements. Raises
     :class:`ScorecardMismatchError`; an axis the baseline does not record is
-    not checked, because there is nothing to hold the run to. That keeps legacy
-    PC baselines, which carry no ``device_class``, comparing as before.
+    not checked, because there is nothing to hold the run to. The exception is
+    ``device_class``: a scorecard that records none is a PC run, compared as
+    ``pc`` on both sides (never written into any output), so two legacy PC
+    scorecards compare as before and a phone scorecard against one is refused.
     """
     want = baseline_identity(baseline_path, baseline)
     config = current.get("config") or {}
@@ -3323,8 +3327,8 @@ def check_comparable(baseline_path, baseline: dict, current: dict) -> None:
         (
             "device_class",
             "device class (the kind of phone or PC that ran the model)",
-            want["device_class"],
-            config.get("device_class"),
+            want["device_class"] or PC_DEVICE_CLASS,
+            config.get("device_class") or PC_DEVICE_CLASS,
             "Run the eval on the baseline's device class, or compare against a "
             "baseline captured on this one.",
         ),
@@ -3333,7 +3337,16 @@ def check_comparable(baseline_path, baseline: dict, current: dict) -> None:
     for axis, what, expected, actual, remedy in checks:
         if not expected or expected == actual:
             continue
-        if not actual:
+        if axis == "device_class" and PC_DEVICE_CLASS in (expected, actual):
+            problems.append(
+                (
+                    axis,
+                    f"the baseline's {what} is '{expected}' but the current run "
+                    f"used '{actual}': a phone class ({actual if expected == PC_DEVICE_CLASS else expected}) "
+                    f"against a PC scorecard, which records no device class. {remedy}",
+                )
+            )
+        elif not actual:
             problems.append(
                 (
                     axis,

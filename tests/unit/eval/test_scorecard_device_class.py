@@ -38,7 +38,7 @@ def test_refuses_a_current_run_that_records_no_device_class(tmp_path):
     base = _card(tmp_path / "a.json", "phone-offline", "iphone16promax")
     cur = _card(tmp_path / "b.json", "phone-offline")
 
-    with pytest.raises(ScorecardMismatchError, match="does not record"):
+    with pytest.raises(ScorecardMismatchError, match="used 'pc'"):
         compare_scorecards(base, cur)
 
 
@@ -59,13 +59,21 @@ def test_same_device_class_and_harness_compare(tmp_path):
     assert compare_scorecards(base, cur)["regressed"] == []
 
 
-def test_legacy_scorecards_without_either_field_still_compare(tmp_path):
-    # Legacy PC baselines record neither; the harness defaults to gaiapy and
-    # an unrecorded device class is not checked.
+def test_legacy_pc_scorecards_without_either_field_still_compare(tmp_path):
     base = _card(tmp_path / "a.json")
-    cur = _card(tmp_path / "b.json", device_class="pc-strix-halo")
+    cur = _card(tmp_path / "b.json")
 
     assert compare_scorecards(base, cur)["regressed"] == []
+
+
+def test_phone_scorecard_against_a_legacy_pc_baseline_is_refused(tmp_path):
+    base = _card(tmp_path / "a.json")
+    cur = _card(tmp_path / "b.json", device_class="iphone16promax")
+
+    with pytest.raises(ScorecardMismatchError) as err:
+        compare_scorecards(base, cur)
+
+    assert "iphone16promax" in str(err.value) and "PC scorecard" in str(err.value)
 
 
 def test_baseline_meta_device_class_outranks_the_scorecard(tmp_path):
