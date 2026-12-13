@@ -5645,7 +5645,7 @@ const messages: Messages = {
     'mobileApp.mem.inf.note': 'Nutzt ein Modell auf deinem PC, nie ein Cloud-Modell, auch wenn deine Chats eines nutzen.',
     'mobileApp.mem.log.noConsent': 'Die Systemerkennung ist aus, daher hat GAIA nichts auf deinem PC gelesen.',
     'mobileApp.mem.profile.intro': 'Hilf GAIA, dich schneller kennenzulernen. Beide Scans laufen auf deinem PC und senden nichts irgendwohin. Du siehst, was sie gefunden haben, und wählst aus, was bleibt, bevor etwas im Gedächtnis gespeichert wird.',
-    'mobileApp.resources.settingsHint': 'CPU-, Speicher-, GPU-, NPU- und Netzwerkauslastung deines PCs, jede Sekunde aktualisiert.',
+    'mobileApp.resources.settingsHint': "CPU, GPU, NPU, Speicher, Netzwerk, Leistungsaufnahme und Temperatur deines PCs sowie die Geschwindigkeit des Modells, jede Sekunde aktualisiert.",
     'mobileApp.resources.tileTip': 'Über {stat}',
     'mobileApp.settings.advanced.dynamicEnable': 'Dynamisches Laden von Tools aktivieren',
     'mobileApp.settings.advanced.notInstalledHint': 'Richte ihn ein, um Modelle auf deinem PC auszuführen. Cloud-Anbieter funktionieren weiterhin.',

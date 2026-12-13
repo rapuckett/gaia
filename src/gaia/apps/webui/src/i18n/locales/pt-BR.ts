@@ -5903,7 +5903,7 @@ const messages: Messages = {
     'mobileApp.mem.inf.note': 'Usa um modelo no seu PC, nunca um da nuvem, mesmo quando suas conversas usam um.',
     'mobileApp.mem.log.noConsent': 'A Descoberta do sistema está desativada, então o GAIA não leu nada no seu PC.',
     'mobileApp.mem.profile.intro': 'Ajude o GAIA a conhecer você mais rápido. As duas varreduras rodam no seu PC e não enviam nada para lugar nenhum. Você vê o que elas encontraram e escolhe o que manter antes de qualquer coisa ser salva na memória.',
-    'mobileApp.resources.settingsHint': 'Uso de CPU, memória, GPU, NPU e rede no seu PC, atualizado a cada segundo.',
+    'mobileApp.resources.settingsHint': "CPU, GPU, NPU, memória, rede, energia e temperatura no seu PC, e a velocidade do modelo, atualizadas a cada segundo.",
     'mobileApp.resources.tileTip': 'Sobre {stat}',
     'mobileApp.settings.advanced.notInstalledHint': 'Configure para executar modelos no seu PC. Os provedores na nuvem continuam funcionando.',
     'mobileApp.settings.advanced.notRunningHint': 'Ele normalmente inicia sozinho. Os modelos no seu PC voltam a funcionar quando ele voltar.',

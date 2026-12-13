@@ -5843,7 +5843,7 @@ export const enMessages = {
     'mobileApp.mem.inf.note': 'Uses a model on your PC, never a cloud one, even when your chats use one.',
     'mobileApp.mem.log.noConsent': 'System discovery is off, so GAIA read nothing on your PC.',
     'mobileApp.mem.profile.intro': 'Help GAIA get to know you faster. Both scans run on your PC and send nothing anywhere. You see what they found and pick what to keep before anything is saved to memory.',
-    'mobileApp.resources.settingsHint': 'CPU, memory, GPU, NPU and network use on your PC, updated every second.',
+    'mobileApp.resources.settingsHint': "CPU, GPU, NPU, memory, network, power and temperature on your PC, and the model's speed, updated every second.",
     'mobileApp.resources.tileTip': 'About {stat}',
     'mobileApp.settings.advanced.dynamicEnable': 'Enable dynamic tool loading',
     'mobileApp.settings.advanced.notInstalledHint': 'Set it up to run models on your PC. Cloud providers still work.',

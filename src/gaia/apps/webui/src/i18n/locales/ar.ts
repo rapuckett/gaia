@@ -5838,7 +5838,7 @@ const messages: Messages = {
     'mobileApp.mem.inf.note': 'يستخدم نموذجًا على الكمبيوتر لديك، وليس نموذجًا سحابيًا أبدًا، حتى لو كانت محادثاتك تستخدم واحدًا.',
     'mobileApp.mem.log.noConsent': 'استكشاف النظام متوقف، لذا لم يقرأ GAIA شيئًا على الكمبيوتر لديك.',
     'mobileApp.mem.profile.intro': 'ساعد GAIA على التعرّف إليك أسرع. يعمل الفحصان على الكمبيوتر لديك ولا يرسلان شيئًا إلى أي مكان. ترى ما وجداه وتختار ما تحتفظ به قبل حفظ أي شيء في الذاكرة.',
-    'mobileApp.resources.settingsHint': 'حمل المعالج والذاكرة وGPU وNPU والشبكة على الكمبيوتر لديك، يُحدَّث كل ثانية.',
+    'mobileApp.resources.settingsHint': "المعالج وGPU وNPU والذاكرة والشبكة والطاقة والحرارة على الكمبيوتر لديك، وسرعة النموذج، يُحدَّث كل ثانية.",
     'mobileApp.resources.tileTip': 'حول {stat}',
     'mobileApp.settings.advanced.dynamicEnable': 'تفعيل تحميل الأدوات الديناميكي',
     'mobileApp.settings.advanced.notInstalledHint': 'أعدّه لتشغيل النماذج على الكمبيوتر لديك. ما زالت مزوّدات السحابة تعمل.',
