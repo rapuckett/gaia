@@ -37,6 +37,19 @@ export type OfflineModelId = 'qwen4-35b-a3b' | 'qwen3.5-2b-q4';
 /** Qwen4's TF_QWEN4_* / TF_WO_* switches, or the llama.cpp model's LLAMA_N_BATCH, LLAMA_N_GPU_LAYERS, LLAMA_N_THREADS, LLAMA_SEED. */
 export type OfflineEngineSettings = Record<string, string>;
 
+/** What a run record says of the system prompt a model loaded with. */
+export interface OfflineSystemPromptStamp {
+    /** The sha256 of the prompt's UTF-8 text; the engine refuses a load whose text doesn't match it. */
+    sha256: string;
+    /** The system turn's tokens with this model's tokenizer, as measured when the prompt was generated. */
+    tokens: number;
+}
+
+/** A system message that heads every conversation of the load (offlineSystemPrompt.gen.ts). */
+export interface OfflineSystemPrompt extends OfflineSystemPromptStamp {
+    text: string;
+}
+
 export interface OfflineLoadOptions {
     /** Picks the engine. Left out, as build 40's JS does, it is qwen4-35b-a3b. */
     model?: OfflineModelId;
@@ -45,6 +58,8 @@ export interface OfflineLoadOptions {
     /** Tokens the session's stream holds; for the llama.cpp model 0 means its default, 4096. */
     context: number;
     settings: OfflineEngineSettings;
+    /** Left out, the conversation has no system message. */
+    system?: OfflineSystemPrompt;
 }
 
 export interface OfflineLoadResult {
@@ -78,6 +93,8 @@ export interface OfflineRunRecord {
     start: OfflineTelemetry;
     end: OfflineTelemetry;
     settings: OfflineEngineSettings;
+    /** The system prompt the model loaded with; null when it loaded with none, and for greedy checks. */
+    systemPrompt: OfflineSystemPromptStamp | null;
     /** Greedy checks only: the generated token ids. */
     ids?: number[];
 }

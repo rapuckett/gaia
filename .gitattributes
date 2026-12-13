@@ -45,3 +45,7 @@ tests/fixtures/gaia/email/*.mbox -text
 hub/skills/** text eol=lf
 # The eval's fixture hub copies of those skills are compared byte for byte.
 tests/fixtures/gaia/fixture_hub/sources/** text eol=lf
+
+# The phone eval names its task set and system prompt by the sha256 of their raw bytes.
+eval/phone/offline_tasks.json -text
+eval/phone/offline_system_prompt.gen.txt -text

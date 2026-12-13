@@ -1,8 +1,9 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { OfflineEngineSettings, OfflineLoadOptions, OfflineModelId } from '../../../optional-modules/gaia-offline-engine';
+import type { OfflineEngineSettings, OfflineLoadOptions, OfflineModelId, OfflineSystemPrompt } from '../../../optional-modules/gaia-offline-engine';
 import type { OfflineModelEntry } from './modelFiles';
+import { OFFLINE_SYSTEM_PROMPT } from './offlineSystemPrompt.gen';
 
 /** Qwen4-35B-A3B on TensorFold, the large model. */
 export const LARGE_MODEL_ID: OfflineModelId = 'qwen4-35b-a3b';
@@ -40,15 +41,24 @@ export const MEASURED_SETTINGS: Readonly<OfflineEngineSettings> = {
 };
 
 const SETTING_NAME = /^(TF_QWEN4_|TF_WO_)[A-Z0-9_]+$/;
+/** The engine reads the system prompt from this switch; it comes only from the load's `system`, so every run record names it. */
+const SYSTEM_SETTING = 'TF_QWEN4_SYSTEM';
+
+/** The offline chat's system prompt for `model`, with the sha256 and token cost its run records carry. */
+export function systemPrompt(model: OfflineModelId): OfflineSystemPrompt {
+    return { text: OFFLINE_SYSTEM_PROMPT.text, sha256: OFFLINE_SYSTEM_PROMPT.sha256, tokens: OFFLINE_SYSTEM_PROMPT.tokens[model] };
+}
 
 /**
  * The load for a model folder. The Large model gets the measured settings, the cache size, then any per-run overrides (for
- * A/B passes); the Small one runs on llama.cpp and takes its own LLAMA_* switches.
+ * A/B passes); the Small one runs on llama.cpp and takes its own LLAMA_* switches. Both get the offline system prompt, so
+ * the chat and the eval runner, which both load through here, run the same one.
  */
 export function loadOptions(model: OfflineModelEntry, modelDir: string, overrides: OfflineEngineSettings = {}, expertCacheMB = EXPERT_CACHE_MB): OfflineLoadOptions {
     if (model.key === 'small') return smallModelLoadOptions(modelDir, overrides);
     for (const name of Object.keys(overrides)) {
         if (!SETTING_NAME.test(name)) throw new Error(`${name} is not an engine setting; the engine reads only TF_QWEN4_* and TF_WO_* switches.`);
+        if (name === SYSTEM_SETTING) throw new Error(`${SYSTEM_SETTING} is set from the offline system prompt (offlineSystemPrompt.gen.ts), never as a setting.`);
     }
     if (!Number.isInteger(expertCacheMB) || expertCacheMB < 1) throw new Error(`The expert cache must be a whole number of MB, not ${expertCacheMB}.`);
     return {
@@ -56,6 +66,7 @@ export function loadOptions(model: OfflineModelEntry, modelDir: string, override
         modelDir,
         context: CHAT_CONTEXT,
         settings: { ...MEASURED_SETTINGS, TF_QWEN4_EXPERT_CACHE_MB: String(expertCacheMB), ...overrides },
+        system: systemPrompt(LARGE_MODEL_ID),
     };
 }
 
@@ -69,5 +80,5 @@ export function smallModelLoadOptions(modelDir: string, overrides: OfflineEngine
             throw new Error(`${name} is not a llama.cpp setting; the small model reads only ${SMALL_MODEL_SETTINGS.join(', ')}.`);
         }
     }
-    return { model: SMALL_MODEL_ID, modelDir, context: CHAT_CONTEXT, settings: { ...overrides } };
+    return { model: SMALL_MODEL_ID, modelDir, context: CHAT_CONTEXT, settings: { ...overrides }, system: systemPrompt(SMALL_MODEL_ID) };
 }
