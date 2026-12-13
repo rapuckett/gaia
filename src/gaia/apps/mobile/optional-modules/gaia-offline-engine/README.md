@@ -1,8 +1,14 @@
 # Offline engine (experimental, iOS)
 
-Lets the phone chat with no PC: [TensorFold](https://github.com/ThinkOffApp/TensorFold)'s
-`libtfqwen4.a` runs Qwen4-35B-A3B (`RadixArk/Qwen4-35B-A3B-NVFP4`, 46.9 GB) on the iPhone's GPU,
-streaming experts from flash. Plain chat only: no GAIA tools and no PC calls. It is a spike: nothing
+Lets the phone chat with no PC, on one of two engines, picked by the model a load names:
+
+- `qwen4-35b-a3b`: [TensorFold](https://github.com/ThinkOffApp/TensorFold)'s `libtfqwen4.a` runs
+  Qwen4-35B-A3B (`RadixArk/Qwen4-35B-A3B-NVFP4`, 46.9 GB) on the iPhone's GPU, streaming experts
+  from flash. A load that names no model gets this one, as build 40's JS expects.
+- `qwen3.5-2b-q4`: [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) runs Qwen3.5-2B, a Q4
+  GGUF of about 1.3 GB, on Metal.
+
+Plain chat only: no GAIA tools and no PC calls. It is a spike: nothing
 shows in a build made without the flag, and it is offered to no one until phone evals exist.
 
 ## The flag
@@ -18,7 +24,7 @@ every TestFlight and Android build):
 With it, `plugins/withOfflineEngine.js` adds this folder to `use_expo_modules!` in the Podfile and
 raises the iOS deployment target from 16.4 to 17.0 (the engine library's minimum), `app.config.ts`
 adds `com.apple.developer.kernel.increased-memory-limit` (the App ID must grant it too), and the
-podspec links `libtfqwen4.a`. Settings › Developer then has an "Offline engine
+podspec links `libtfqwen4.a` and `llama.xcframework`. Settings › Developer then has an "Offline engine
 (experimental)" switch, which opens the offline chat.
 
 ## The engine
@@ -52,6 +58,42 @@ A simulator build links `zig-out/ios-sim/libtfqwen4.a` instead, from the same ch
 
 The podspec picks each SDK's folder, so device builds link exactly what they did before. Without the
 simulator slice, `pod install` warns and a simulator build stops before compiling, naming the command.
+
+### llama.cpp
+
+The small model's engine is llama.cpp's published iOS xcframework, never committed here either.
+Download a release's `llama-<tag>-xcframework.zip`, check its sha256 against the release's, unzip
+it anywhere outside the repo, and set `GAIA_OFFLINE_LLAMA_DIR` to that folder (it holds
+`build-apple/llama.xcframework`):
+
+```sh
+TAG=b13171
+mkdir -p /path/to/llama.cpp/$TAG && cd /path/to/llama.cpp/$TAG
+curl -fLO https://github.com/ggml-org/llama.cpp/releases/download/$TAG/llama-$TAG-xcframework.zip
+echo "63ce4af225bd12da9bfde5afe81bcb4e98c9e18a7d8ca6781e8dbc978870a271  llama-$TAG-xcframework.zip" | shasum -a 256 -c
+unzip -q llama-$TAG-xcframework.zip
+
+export GAIA_OFFLINE_LLAMA_DIR=/path/to/llama.cpp/$TAG
+```
+
+`pod install` fails when `GAIA_OFFLINE_LLAMA_DIR` is unset or has no `ios-arm64` slice, and links the
+framework through a git-ignored `ios/Vendor/llama.xcframework` link (CocoaPods vendors only files
+inside the pod). The framework is dynamic: CocoaPods embeds and signs it, and copies its dSYM.
+
+The release zip has no simulator slice (llama.cpp's release job builds only `ios-arm64` and macOS),
+so without one `pod install` warns and a simulator build stops before compiling. A simulator slice
+comes from llama.cpp's `build-xcframework.sh ios-sim ios-device` at the same tag (it needs CMake),
+in an xcframework that holds both slices.
+
+The llama.cpp engine loads every layer onto the GPU with the weights memory-mapped, at a 4096-token
+context unless the load asks for another. Each turn adds only its new tokens to llama's memory,
+formatted with the GGUF's own chat template through `llama_chat_apply_template`, followed by the
+empty `<think>` block Qwen3.5's template writes when thinking is off. A reply ends at an
+end-of-generation token, at `maxNew`, or at a stop; temperature 0 is greedy, above it the sampler
+chain is temperature then a seeded draw. A load may set `LLAMA_N_BATCH` (512), `LLAMA_N_GPU_LAYERS`
+(below 0, the default, is every layer), `LLAMA_N_THREADS` and `LLAMA_SEED`, and nothing else. A
+failed decode clears the conversation, since Qwen3.5's recurrent layers can't take back part of it,
+and the failure says so.
 
 ## Model files
 
@@ -87,7 +129,7 @@ The offline chat screen downloads it (`OfflineModelDownloader.swift`):
 
 ## Measurements
 
-Every turn and greedy check writes one JSON line, with no message text, to
+Every turn and greedy check writes one JSON line, naming its `model` and with no message text, to
 `Library/Application Support/GaiaOfflineEngine/runs.jsonl` and to the unified log
 (`GAIA_OFFLINE_RUN`, subsystem `ai.amd.gaia.offline-engine`): decode tok/s, time to first token,
 prefill time and rate, tokens, the run's peak footprint and lowest `os_proc_available_memory`, and
@@ -97,8 +139,8 @@ sheet (AirDrop, Save to Files, Mail).
 
 Each step also writes a line, to the unified log as `GAIA_OFFLINE_STEP <step> <phase> <json>` and
 to `runs.jsonl` as `{"kind":"step",...}`, so a run that goes wrong can be read from the logs alone.
-Lines carry step names, timings, counts, file names inside the model folder and engine error names,
-never message text:
+Every line names its `model` (null only for a `close` with nothing loaded). Lines carry step names,
+timings, counts, file names inside the model folder and engine error names, never message text:
 
 | Step | Phases |
 |------|--------|
@@ -111,11 +153,13 @@ never message text:
 | `stream` | `done` (tokens), `stopped`, `failed` (the engine's error name) |
 | `close` | `done` |
 
-`tf_qwen4_chat` returns nothing between prefill and the first token, so the first streamed piece
-ends both. Before `open`, `prefill` and `stream`, the engine writes
-`Application Support/GaiaOfflineEngine/last-step.json` (`step`, `startedAt`, `build`) and removes
-it when the step ends. When the next launch finds it, the last process died during that step: the
-module appends `{"kind":"crash_suspected","step":...,"startedAt":...}` to `runs.jsonl`, logs
+`tf_qwen4_chat` returns nothing between prefill and the first token, so on TensorFold the first
+streamed piece ends both; llama.cpp ends prefill when its last prompt batch is done. Before `open`,
+`prefill` and `stream`, on either engine, the module writes
+`Application Support/GaiaOfflineEngine/last-step.json` (`step`, `model`, `startedAt`, `build`) and
+removes it when the step ends. When the next launch finds it, the last process died during that
+step: the module appends `{"kind":"crash_suspected","step":...,"model":...,"startedAt":...}` to
+`runs.jsonl`, logs
 `GAIA_OFFLINE_STEP crash_suspected <step>`, and removes the file. While that is the log's newest
 entry, the offline chat screen says which step the last run stopped in.
 
@@ -136,5 +180,6 @@ xcrun simctl launch <device> <bundle id> -GaiaOfflineSmoke "Say hello in five wo
 ## Settings
 
 `src/features/offline/engineConfig.ts` holds the engine's measured iPhone 16 Pro Max configuration
-(TensorFold's `docs/ios-phone.md`) and a 1536 MB expert cache; a load may override any
-`TF_QWEN4_*` or `TF_WO_*` switch for an A/B pass, and nothing else.
+(TensorFold's `docs/ios-phone.md`) and a 1536 MB expert cache; a Qwen4 load may override any
+`TF_QWEN4_*` or `TF_WO_*` switch for an A/B pass, and nothing else. `smallModelLoadOptions` builds
+the small model's load, which takes only the `LLAMA_*` switches above.

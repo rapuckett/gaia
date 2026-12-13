@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { loadOptions, MEASURED_SETTINGS } from './engineConfig';
+import { CHAT_CONTEXT, loadOptions, MEASURED_SETTINGS, smallModelLoadOptions } from './engineConfig';
 import { OFFLINE_MODELS } from './modelFiles';
 
 const LARGE = OFFLINE_MODELS.large;
@@ -14,6 +14,16 @@ describe('offline engine config', () => {
         for (const name of ['TF_QWEN4_ROUTED', 'TF_QWEN4_RESIDENT_Q8', 'TF_QWEN4_EXPERT_CACHE_MB']) expect(settings[name]).toBeDefined();
         expect(settings).toEqual({ ...MEASURED_SETTINGS, TF_QWEN4_EXPERT_CACHE_MB: '1536' });
         expect(loadOptions(LARGE, '/m').model).toBe('qwen4-35b-a3b');
+    });
+
+    it('names the large model, so the native side picks TensorFold', () => {
+        expect(loadOptions(LARGE, '/m').model).toBe('qwen4-35b-a3b');
+    });
+
+    it('loads the small model on llama.cpp with its own switches only', () => {
+        expect(smallModelLoadOptions('/s')).toEqual({ model: 'qwen3.5-2b-q4', modelDir: '/s', context: CHAT_CONTEXT, settings: {} });
+        expect(smallModelLoadOptions('/s', { LLAMA_SEED: '7' }).settings).toEqual({ LLAMA_SEED: '7' });
+        expect(() => smallModelLoadOptions('/s', { TF_QWEN4_ROUTED: '1' })).toThrow(/TF_QWEN4_ROUTED is not a llama.cpp setting/);
     });
 
     it('lets a run override a switch or the cache, and refuses names the engine never reads', () => {
@@ -46,9 +56,9 @@ describe('offline engine config', () => {
         expect(LARGE.folder).toBe('Qwen4-35B-A3B-NVFP4');
     });
 
-    it('loads the Small model on llama.cpp with no engine switches, and refuses any', () => {
-        expect(loadOptions(SMALL, '/m')).toEqual({ model: 'qwen3.5-2b-q4', modelDir: '/m', context: 4096, settings: {} });
-        expect(() => loadOptions(SMALL, '/m', { TF_QWEN4_ROUTED: '1' })).toThrow(/llama\.cpp, which takes no engine settings/);
+    it('sends the Small model through its own load, with llama.cpp switches only', () => {
+        expect(loadOptions(SMALL, '/m')).toEqual(smallModelLoadOptions('/m'));
+        expect(() => loadOptions(SMALL, '/m', { TF_QWEN4_ROUTED: '1' })).toThrow(/not a llama\.cpp setting/);
     });
 
     it('gives each model its own folder', () => {

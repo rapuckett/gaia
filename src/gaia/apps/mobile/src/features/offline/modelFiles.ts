@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { OfflineDownloadPlan } from '../../../optional-modules/gaia-offline-engine';
+import type { OfflineDownloadPlan, OfflineModelId } from '../../../optional-modules/gaia-offline-engine';
 
 /**
  * Every file of RadixArk/Qwen4-35B-A3B-NVFP4 at the pinned commit, from the Hugging Face tree API
@@ -54,9 +54,6 @@ const LARGE_PLAN: OfflineDownloadPlan = {
 
 export type OfflineModelKey = 'small' | 'large';
 
-/** What the engine's load() takes to pick its backend. */
-export type OfflineEngineModelId = 'qwen3.5-2b-q4' | 'qwen4-35b-a3b';
-
 /**
  * The Small model's one GGUF (GAIA's own file, Lemonade's built-in), pinned. A download refuses, naming what is missing, if any part is cleared. `bytes` and `sha256` are the file's size and Hugging Face LFS hash.
  */
@@ -83,7 +80,7 @@ function smallPlan(pin: typeof SMALL_MODEL_PIN): OfflineDownloadPlan | null {
 
 export interface OfflineModelEntry {
     key: OfflineModelKey;
-    engineId: OfflineEngineModelId;
+    engineId: OfflineModelId;
     /** Documents/OfflineModels/<folder>, and the name the native downloader keys its state by. */
     folder: string;
     /** As the picker names it, kept whole in a right-to-left line. */

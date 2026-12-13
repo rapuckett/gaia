@@ -4,12 +4,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
-import { ThemeProvider, useAppearance } from '@/ui';
+import { ThemeProvider, useAppearance, useTheme } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
@@ -83,5 +83,38 @@ describeNative('resource strip', () => {
         expect(onClose).toHaveBeenCalled();
         expect(screen.queryByTestId('resources-hint')).toBeNull();
         expect(useResourceChoices.getState().hintSeen).toBe(true);
+    });
+});
+
+describeNative('resource strip while the PC reading is retried', () => {
+    it('shows one quiet line in the muted tone, with the sentence as its label', async () => {
+        const { createFakeClient } = jest.requireActual('@/api/fake');
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const wrap = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={createFakeClient({})}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>{children}</ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>
+        );
+        useResourceChoices.setState(sceneChoices(RESOURCE_SCENES.all!));
+        let muted = '';
+        const Probe = () => {
+            muted = useTheme().colors.textMuted;
+            return null;
+        };
+        await render(
+            <>
+                <Probe />
+                <ResourceStrip sessionId="chat-1" onClose={jest.fn()} />
+            </>,
+            { wrapper: wrap },
+        );
+        const line = await screen.findByText(t('resources.error'));
+        expect(line.props.numberOfLines).toBe(1);
+        expect(line.props.accessibilityLabel).toBe(t('resources.error'));
+        expect(StyleSheet.flatten(line.props.style).color).toBe(muted);
     });
 });

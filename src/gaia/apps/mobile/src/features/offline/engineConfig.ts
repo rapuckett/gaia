@@ -1,8 +1,14 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { OfflineEngineSettings, OfflineLoadOptions } from '../../../optional-modules/gaia-offline-engine';
+import type { OfflineEngineSettings, OfflineLoadOptions, OfflineModelId } from '../../../optional-modules/gaia-offline-engine';
 import type { OfflineModelEntry } from './modelFiles';
+
+/** Qwen4-35B-A3B on TensorFold, the large model. */
+export const LARGE_MODEL_ID: OfflineModelId = 'qwen4-35b-a3b';
+
+/** Qwen3.5-2B (a Q4 GGUF) on llama.cpp, the small model. */
+export const SMALL_MODEL_ID: OfflineModelId = 'qwen3.5-2b-q4';
 
 /** A download never starts unless the phone keeps this much free after it (OfflineModelDownloader.marginBytes). */
 export const SPACE_MARGIN_BYTES = 2_000_000_000;
@@ -37,21 +43,31 @@ const SETTING_NAME = /^(TF_QWEN4_|TF_WO_)[A-Z0-9_]+$/;
 
 /**
  * The load for a model folder. The Large model gets the measured settings, the cache size, then any per-run overrides (for
- * A/B passes); the Small one runs on llama.cpp, which reads no TF_* switch, so it takes none.
+ * A/B passes); the Small one runs on llama.cpp and takes its own LLAMA_* switches.
  */
 export function loadOptions(model: OfflineModelEntry, modelDir: string, overrides: OfflineEngineSettings = {}, expertCacheMB = EXPERT_CACHE_MB): OfflineLoadOptions {
-    if (model.key === 'small') {
-        if (Object.keys(overrides).length > 0) throw new Error(`The ${model.name} model runs on llama.cpp, which takes no engine settings: ${Object.keys(overrides).join(', ')}.`);
-        return { model: model.engineId, modelDir, context: CHAT_CONTEXT, settings: {} };
-    }
+    if (model.key === 'small') return smallModelLoadOptions(modelDir, overrides);
     for (const name of Object.keys(overrides)) {
         if (!SETTING_NAME.test(name)) throw new Error(`${name} is not an engine setting; the engine reads only TF_QWEN4_* and TF_WO_* switches.`);
     }
     if (!Number.isInteger(expertCacheMB) || expertCacheMB < 1) throw new Error(`The expert cache must be a whole number of MB, not ${expertCacheMB}.`);
     return {
-        model: model.engineId,
+        model: LARGE_MODEL_ID,
         modelDir,
         context: CHAT_CONTEXT,
         settings: { ...MEASURED_SETTINGS, TF_QWEN4_EXPERT_CACHE_MB: String(expertCacheMB), ...overrides },
     };
+}
+
+/** The switches the llama.cpp engine reads (LlamaBackend.settingNames); unset, it runs every layer on the GPU. */
+export const SMALL_MODEL_SETTINGS = ['LLAMA_N_BATCH', 'LLAMA_N_GPU_LAYERS', 'LLAMA_N_THREADS', 'LLAMA_SEED'] as const;
+
+/** The small model's load: a folder holding its one .gguf file, the chat context, and any per-run switches. */
+export function smallModelLoadOptions(modelDir: string, overrides: OfflineEngineSettings = {}): OfflineLoadOptions {
+    for (const name of Object.keys(overrides)) {
+        if (!(SMALL_MODEL_SETTINGS as readonly string[]).includes(name)) {
+            throw new Error(`${name} is not a llama.cpp setting; the small model reads only ${SMALL_MODEL_SETTINGS.join(', ')}.`);
+        }
+    }
+    return { model: SMALL_MODEL_ID, modelDir, context: CHAT_CONTEXT, settings: { ...overrides } };
 }

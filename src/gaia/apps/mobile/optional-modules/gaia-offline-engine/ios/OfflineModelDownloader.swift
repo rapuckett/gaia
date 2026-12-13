@@ -176,6 +176,8 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
   }
 
   let model: String
+  /// The engine model id its step lines carry.
+  private var modelId: String { OfflineModelStore.modelId(forFolder: model) }
 
   /// Never start a download unless the phone keeps 2 GB free after it (src/features/offline/engineConfig.ts mirrors it).
   static let marginBytes: Int64 = 2_000_000_000
@@ -286,7 +288,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
         try self.adopt(plan)
         promise.resolve(nil)
       } catch {
-        OfflineSteps.log("import", "failed", ["reason": reasonOf(error)])
+        OfflineSteps.log(self.modelId, "import", "failed", ["reason": reasonOf(error)])
         promise.reject(engineError("ImportRefused", reasonOf(error)))
       }
     }
@@ -305,11 +307,11 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
       throw DownloadFailure(reason: "there is no \(model) folder in the app's files")
     }
     let merge = Self.lexists(folder)
-    OfflineSteps.log("import", "found", ["folder": OfflineModelStore.modelName, "merge": merge])
+    OfflineSteps.log(self.modelId, "import", "found", ["folder": model, "merge": merge])
     generation += 1
     let files = FileManager.default
     try files.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
-    OfflineSteps.log("import", "move", ["mode": merge ? "merge" : "rename"])
+    OfflineSteps.log(self.modelId, "import", "move", ["mode": merge ? "merge" : "rename"])
     if merge {
       // A part-done download meets the copy: keep the better of each file, so only what neither has is fetched.
       for file in plan.files {
@@ -340,7 +342,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     refetching = nil
     refetches = [:]
     persist()
-    OfflineSteps.log("import", "done", ["files": plan.files.count])
+    OfflineSteps.log(self.modelId, "import", "done", ["files": plan.files.count])
     startCheck(plan)
   }
 
@@ -595,7 +597,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     emit(force: true)
     let gen = generation
     let verified = Set(saved.verified)
-    OfflineSteps.log("check", "start", ["files": plan.files.count, "copies": plan.copies.count, "alreadyVerified": verified.count])
+    OfflineSteps.log(self.modelId, "check", "start", ["files": plan.files.count, "copies": plan.copies.count, "alreadyVerified": verified.count])
     checkQueue.async {
       for (index, file) in plan.files.enumerated() {
         guard self.isCurrent(gen) else { return }
@@ -609,12 +611,12 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
         do {
           outcome = try self.check(file, at: url, skipHash: verified.contains(file.path), generation: gen)
         } catch {
-          OfflineSteps.log("check", "failed", ["file": file.path, "reason": reasonOf(error)])
+          OfflineSteps.log(self.modelId, "check", "failed", ["file": file.path, "reason": reasonOf(error)])
           self.queue.async { if self.generation == gen { self.stop(reasonOf(error)) } }
           return
         }
         if case .ok = outcome, (index + 1) % 5 == 0 {
-          OfflineSteps.log("check", "progress", ["checked": index + 1, "of": plan.files.count])
+          OfflineSteps.log(self.modelId, "check", "progress", ["checked": index + 1, "of": plan.files.count])
         }
         switch outcome {
         case .superseded:
@@ -627,7 +629,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
             self.persist()
           }
         case .mismatch(let why):
-          OfflineSteps.log("check", "mismatch", ["file": file.path, "why": why])
+          OfflineSteps.log(self.modelId, "check", "mismatch", ["file": file.path, "why": why])
           self.queue.async {
             guard self.generation == gen else { return }
             do {
@@ -652,9 +654,9 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
           self.emit(force: true)
         }
         do {
-          try Self.place(copy, in: folder)
+          try Self.place(copy, in: folder, modelId: self.modelId)
         } catch {
-          OfflineSteps.log("tokenizer", "failed", ["from": copy.from, "to": copy.to, "reason": reasonOf(error)])
+          OfflineSteps.log(self.modelId, "tokenizer", "failed", ["from": copy.from, "to": copy.to, "reason": reasonOf(error)])
           self.queue.async { if self.generation == gen { self.stop(reasonOf(error)) } }
           return
         }
@@ -666,7 +668,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
         self.saved.partial = [:]
         self.refetching = nil
         self.persist()
-        OfflineSteps.log("check", "done", ["files": plan.files.count, "copies": plan.copies.count])
+        OfflineSteps.log(self.modelId, "check", "done", ["files": plan.files.count, "copies": plan.copies.count])
         self.emit(force: true)
       }
     }
@@ -698,19 +700,19 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
   }
 
   /// A copy, not a link, so it moves and stays out of backups with the folder; redone only when its size differs.
-  private static func place(_ copy: DownloadCopy, in folder: URL) throws {
+  private static func place(_ copy: DownloadCopy, in folder: URL, modelId: String) throws {
     let source = folder.appendingPathComponent(copy.from)
     let dest = folder.appendingPathComponent(copy.to)
     guard let bytes = Self.size(of: source) else { throw DownloadFailure(reason: "\(copy.from) is missing") }
     if Self.size(of: dest) == bytes {
-      OfflineSteps.log("tokenizer", "placed", ["from": copy.from, "to": copy.to, "bytes": bytes, "copied": false])
+      OfflineSteps.log(modelId, "tokenizer", "placed", ["from": copy.from, "to": copy.to, "bytes": bytes, "copied": false])
       return
     }
     let files = FileManager.default
     try files.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
     if files.fileExists(atPath: dest.path) { try files.removeItem(at: dest) }
     try files.copyItem(at: source, to: dest)
-    OfflineSteps.log("tokenizer", "placed", ["from": copy.from, "to": copy.to, "bytes": bytes, "copied": true])
+    OfflineSteps.log(modelId, "tokenizer", "placed", ["from": copy.from, "to": copy.to, "bytes": bytes, "copied": true])
   }
 
   // MARK: - Helpers

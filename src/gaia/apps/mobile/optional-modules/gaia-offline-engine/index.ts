@@ -31,19 +31,24 @@ export interface OfflineModelStatus {
     bytes: number;
 }
 
-/** The engine's TF_QWEN4_* / TF_WO_* switches. */
+/** The models a load can name, each on its own engine: Qwen4-35B-A3B on TensorFold, Qwen3.5-2B (a Q4 GGUF) on llama.cpp. */
+export type OfflineModelId = 'qwen4-35b-a3b' | 'qwen3.5-2b-q4';
+
+/** Qwen4's TF_QWEN4_* / TF_WO_* switches, or the llama.cpp model's LLAMA_N_BATCH, LLAMA_N_GPU_LAYERS, LLAMA_N_THREADS, LLAMA_SEED. */
 export type OfflineEngineSettings = Record<string, string>;
 
 export interface OfflineLoadOptions {
-    /** Picks the backend: qwen3.5-2b-q4 (llama.cpp) or qwen4-35b-a3b (TensorFold, the default). */
-    model?: string;
+    /** Picks the engine. Left out, as build 40's JS does, it is qwen4-35b-a3b. */
+    model?: OfflineModelId;
+    /** Qwen4: the checkpoint folder. The llama.cpp model: a folder holding exactly one .gguf file. */
     modelDir: string;
-    /** Tokens the session's stream holds. */
+    /** Tokens the session's stream holds; for the llama.cpp model 0 means its default, 4096. */
     context: number;
     settings: OfflineEngineSettings;
 }
 
 export interface OfflineLoadResult {
+    model: OfflineModelId;
     loadSeconds: number;
     before: OfflineTelemetry;
     after: OfflineTelemetry;
@@ -53,10 +58,9 @@ export interface OfflineLoadResult {
 export interface OfflineRunRecord {
     runId: string;
     kind: 'chat' | 'greedy';
+    model: OfflineModelId;
     startedAt: string;
     ok: boolean;
-    /** The engine model id the run used (qwen3.5-2b-q4 or qwen4-35b-a3b). */
-    model?: string;
     error: string | null;
     stopped: boolean;
     ttftSeconds: number | null;
@@ -82,6 +86,8 @@ export interface OfflineRunRecord {
 export interface OfflineSuspectedCrash {
     /** open, prefill or stream. */
     step: string;
+    /** The model the step was for; null in a breadcrumb an older build left. */
+    model: OfflineModelId | null;
     startedAt: string | null;
 }
 
@@ -191,7 +197,7 @@ export interface OfflineEngineNative {
     /** Forgets the conversation; the model stays loaded. */
     reset(): Promise<void>;
     close(): Promise<void>;
-    /** Loads its own copy of the model, so the chat session must be closed. */
+    /** Qwen4 only. Loads its own copy of the model, so the chat session must be closed. */
     greedyCheck(options: OfflineGreedyOptions): Promise<OfflineRunRecord>;
     addListener(event: 'onPiece', listener: (event: { runId: string; text: string }) => void): EventSubscription;
     addListener(event: 'onRun', listener: (event: OfflineRunRecord) => void): EventSubscription;

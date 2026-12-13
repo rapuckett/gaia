@@ -146,7 +146,7 @@ export function OfflineSceneView({ scene }: { scene: OfflineScene }) {
             available: scene.available,
             [selected === 'large' ? 'copied' : 'smallCopied']: scene.copied ? `${COPIED_ROOT}/${OFFLINE_MODELS[selected].folder}` : null,
             runLog: scene.runLog ? RUN_LOG : null,
-            crash: scene.crash ? { step: scene.crash, startedAt: '2026-12-13T16:00:00.000Z' } : null,
+            crash: scene.crash ? { step: scene.crash, model: 'qwen4-35b-a3b', startedAt: '2026-12-13T16:00:00.000Z' } : null,
         }),
     );
     // The screens mount only once the fake engine is in, so their own effects never reach for the native module.

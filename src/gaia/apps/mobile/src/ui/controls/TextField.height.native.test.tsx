@@ -60,3 +60,14 @@ describeNative('Multiline field height for text set after a clear', () => {
         expect(minHeight()).toBeGreaterThan(one);
     });
 });
+
+describeNative('Multiline field with nothing typed', () => {
+    it('reserves one line, not the two a web textarea starts with', async () => {
+        await render(
+            <ThemeProvider>
+                <TextField testID="f" value="" onChangeText={jest.fn()} multiline bare maxLines={9} />
+            </ThemeProvider>,
+        );
+        expect(screen.getByTestId('f').props.rows).toBe(1);
+    });
+});

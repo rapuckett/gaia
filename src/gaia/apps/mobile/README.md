@@ -198,8 +198,8 @@ the native fingerprint needs a new build.
   - The notification text is generated at prebuild from the webui catalogs (`plugins/push/`). The
     payload's encryption is documented in `src/features/push/pushCrypto.ts`.
 - **The offline engine is off unless `GAIA_OFFLINE_ENGINE=1`** (iOS only, experimental): it links
-  an on-phone model engine, built from a TensorFold checkout named by `GAIA_OFFLINE_ENGINE_DIR`, and
-  adds the increased-memory-limit entitlement. Without it the build is unchanged. See
+  two on-phone model engines, a TensorFold checkout named by `GAIA_OFFLINE_ENGINE_DIR` and llama.cpp's
+  xcframework named by `GAIA_OFFLINE_LLAMA_DIR`, and adds the increased-memory-limit entitlement. Without it the build is unchanged. See
   [`optional-modules/gaia-offline-engine/README.md`](optional-modules/gaia-offline-engine/README.md).
 - **Android C++ compiles** run at most `GAIA_BUILD_JOBS` (default 4) at a time in each module.
 - **iOS builds with fastlane:** `bundle exec fastlane ios check` (an unsigned simulator build),

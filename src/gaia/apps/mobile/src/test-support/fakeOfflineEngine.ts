@@ -59,6 +59,7 @@ export function runRecord(runId: string, patch: Partial<OfflineRunRecord> = {}):
     return {
         runId,
         kind: 'chat',
+        model: 'qwen4-35b-a3b',
         startedAt: '2026-12-13T16:00:00Z',
         ok: true,
         error: null,
@@ -165,7 +166,7 @@ export function fakeOfflineEngine(folder: OfflineModelStatus = READY_FOLDER, opt
         runLogPath: spy(() => '/var/mobile/Containers/Data/Application/APP/Library/Application Support/GaiaOfflineEngine/runs.jsonl'),
         runLogUrl: spy(() => options.runLog ?? null),
         lastCrash: spy(() => options.crash ?? null),
-        load: spy(async (_options: { model?: string; modelDir: string }) => ({ loadSeconds: 13, before: TELEMETRY, after: TELEMETRY })),
+        load: spy(async (_options: { model?: string; modelDir: string }) => ({ model: 'qwen4-35b-a3b' as const, loadSeconds: 13, before: TELEMETRY, after: TELEMETRY })),
         chat: spy(
             (runId: string) =>
                 new Promise<OfflineRunRecord>((resolve, reject) => {

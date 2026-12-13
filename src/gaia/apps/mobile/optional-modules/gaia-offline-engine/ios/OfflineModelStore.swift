@@ -8,6 +8,13 @@ import Foundation
 enum OfflineModelStore {
   /// The Large model's folder, named as builds 40 to 42 named it so their downloads still open.
   static let modelName = "Qwen4-35B-A3B-NVFP4"
+  /// The model the download and its checks are for, as their step lines name it.
+  static let modelId = OfflineModelId.qwen4.rawValue
+
+  /// The engine model id for a model folder: the Large folder is Qwen4, any other is the Small model.
+  static func modelId(forFolder name: String) -> String {
+    name == modelName ? OfflineModelId.qwen4.rawValue : OfflineModelId.qwen35Small.rawValue
+  }
 
   /// A folder name from JavaScript becomes a path, so it is checked before anything is built from it.
   static func checkName(_ name: String) throws {

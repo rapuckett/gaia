@@ -98,11 +98,15 @@ enum OfflineRunLog {
   }
 }
 
-/// One line per step of a run, in the unified log (GAIA_OFFLINE_STEP) and runs.jsonl. Never pass prompt or reply text.
+/**
+ * One line per step of a run, in the unified log (GAIA_OFFLINE_STEP) and runs.jsonl, naming the model it is for (null for a
+ * close with nothing loaded). Never pass prompt or reply text.
+ */
 enum OfflineSteps {
-  static func log(_ step: String, _ phase: String, _ fields: [String: Any] = [:]) {
+  static func log(_ model: String?, _ step: String, _ phase: String, _ fields: [String: Any] = [:]) {
     var entry = fields
     entry["kind"] = "step"
+    entry["model"] = model ?? NSNull()
     entry["step"] = step
     entry["phase"] = phase
     entry["at"] = offlineTimestamp()
@@ -112,7 +116,7 @@ enum OfflineSteps {
   /// The previous process ended during `step`, as its breadcrumb says.
   fileprivate static func crashSuspected(_ crumb: [String: Any]) {
     var entry: [String: Any] = ["kind": "crash_suspected", "at": offlineTimestamp()]
-    for key in ["step", "startedAt", "build"] { entry[key] = crumb[key] ?? NSNull() }
+    for key in ["step", "model", "startedAt", "build"] { entry[key] = crumb[key] ?? NSNull() }
     write(entry, prefix: "crash_suspected \(crumb["step"] as? String ?? "unknown")")
   }
 
@@ -134,8 +138,8 @@ enum OfflineSteps {
 
 /**
  * Application Support/GaiaOfflineEngine/last-step.json, written before a step that can take the process down (open,
- * prefill, stream) and removed when it ends. Found at the next launch, it names the step the last process died in.
- * Every write is synchronous, so a crash right after `enter` still leaves it on disk.
+ * prefill, stream) on either engine, naming the model, and removed when it ends. Found at the next launch, it names the
+ * step the last process died in. Every write is synchronous, so a crash right after `enter` still leaves it on disk.
  */
 enum OfflineBreadcrumb {
   /// Set per process, so a JS reload's new module doesn't take a turn still running for a crash.
@@ -152,8 +156,8 @@ enum OfflineBreadcrumb {
     return "\(version) (\(number))"
   }
 
-  static func enter(_ step: String) {
-    let crumb: [String: Any] = ["step": step, "startedAt": offlineTimestamp(), "build": build, "launch": launch]
+  static func enter(_ step: String, model: String) {
+    let crumb: [String: Any] = ["step": step, "model": model, "startedAt": offlineTimestamp(), "build": build, "launch": launch]
     do {
       try JSONSerialization.data(withJSONObject: crumb, options: [.sortedKeys]).write(to: try file(), options: .atomic)
     } catch {
@@ -187,6 +191,6 @@ enum OfflineBreadcrumb {
   /// The newest runs.jsonl entry when it is a suspected crash; nil otherwise.
   static func lastCrash() throws -> [String: Any]? {
     guard let entry = try OfflineRunLog.newest(), entry["kind"] as? String == "crash_suspected" else { return nil }
-    return ["step": entry["step"] as? String ?? "unknown", "startedAt": entry["startedAt"] ?? NSNull()]
+    return ["step": entry["step"] as? String ?? "unknown", "model": entry["model"] ?? NSNull(), "startedAt": entry["startedAt"] ?? NSNull()]
   }
 }
