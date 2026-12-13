@@ -11,7 +11,7 @@ import { useActiveModel, useEnvironmentActions, useLocalModelStatus, usePermissi
 import { isFolderRefusal } from '@/features/files/folderRefusal';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT, type Translate } from '@/i18n/useT';
-import { Button, IconButton, Notice, Pressable, Row, Stack, Text } from '@/ui';
+import { Button, Disclosure, IconButton, Notice, Pressable, Row, Stack, Text } from '@/ui';
 import { Cloud, Cpu, FileText, Folder, FolderLock, FolderPlus, GitBranch, Globe, Info, Monitor, ShieldAlert, ShieldCheck, ShieldHalf, Smartphone, X } from '@/ui/icons';
 import { formatWindow } from '@webui/components/modelMeta';
 import { isolate } from '@webui/i18n/registry';
@@ -26,6 +26,8 @@ import { PanelSection } from './PanelSection';
 import { useSessionPanelStore } from './panelStore';
 import type { SectionProps } from './sections';
 import type { MessageKey } from '@webui/i18n/registry';
+
+const OWN_SOURCES: ReadonlySet<ScopeEntry['source']> = new Set<ScopeEntry['source']>(['gaia_documents', 'scratch']);
 
 const SOURCE_LABEL: Record<ScopeEntry['source'], MessageKey> = {
     added: 'env.source.added',
@@ -74,13 +76,16 @@ function Folders({ sessionId, env, error }: { sessionId: string; env: SessionEnv
     const setEnvConfirm = useSessionPanelStore((s) => s.setEnvConfirm);
     const confirming = envConfirm?.kind === 'remove' ? envConfirm.path : null;
     const [allFiles, setAllFiles] = useState(false);
+    const [showAbout, setShowAbout] = useState(false);
+    const [showOwn, setShowOwn] = useState(false);
 
     const locked = !env || !env.enforced;
     const label = env && !env.enforced ? t('env.reach') : t('env.readWrite');
     if (isPcRefusal(error)) return <PcOnlyNotice testID="environment-pc-only" />;
-    const folders = env?.folders.filter((f) => f.kind === 'folder') ?? [];
+    const own = env?.folders.filter((f) => OWN_SOURCES.has(f.source)) ?? [];
+    const folders = env?.folders.filter((f) => f.kind === 'folder' && !OWN_SOURCES.has(f.source)) ?? [];
     // The Documents section lists the chat's documents.
-    const files = env?.folders.filter((f) => f.kind === 'file' && f.source !== 'document') ?? [];
+    const files = env?.folders.filter((f) => f.kind === 'file' && f.source !== 'document' && !OWN_SOURCES.has(f.source)) ?? [];
     const shownFiles = allFiles ? files : files.slice(0, FILES_SHOWN);
     const confirm = (path: string) => {
         setEnvConfirm(null);
@@ -102,7 +107,11 @@ function Folders({ sessionId, env, error }: { sessionId: string; env: SessionEnv
     return (
         <Stack gap="xs">
             {!env && !error ? <RowText tone="muted">{t('sp.checking')}</RowText> : null}
-            {env && !env.enforced ? <Text role="caption" tone="muted">{t(session?.agent_type === 'gaia' ? 'env.flagshipScope' : 'env.agentScope')}</Text> : null}
+            {env && !env.enforced ? (
+                <Disclosure title={t('env.aboutFolders')} open={showAbout} onToggle={() => setShowAbout((v) => !v)} testID="environment-about">
+                    <Text role="caption" tone="muted">{t(session?.agent_type === 'gaia' ? 'env.flagshipScope' : 'env.agentScope')}</Text>
+                </Disclosure>
+            ) : null}
             {error ? (
                 <Notice
                     tone="danger"
@@ -117,6 +126,13 @@ function Folders({ sessionId, env, error }: { sessionId: string; env: SessionEnv
                         {folders.map(row)}
                         {shownFiles.map(row)}
                     </Stack>
+                    {own.length > 0 ? (
+                        <Disclosure title={t('env.ownFolders')} count={own.length} open={showOwn} onToggle={() => setShowOwn((v) => !v)} testID="environment-own">
+                            <Stack accessibilityRole="list" accessibilityLabel={t('env.ownFolders')}>
+                                {own.map(row)}
+                            </Stack>
+                        </Disclosure>
+                    ) : null}
                     {files.length > FILES_SHOWN ? (
                         <Button
                             variant="ghost"
