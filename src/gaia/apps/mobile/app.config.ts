@@ -21,7 +21,7 @@ const LOCALE_CODES = ['en', 'ar', 'pt-BR', 'es-419', 'de'];
 
 // One text per permission, passed to every plugin that writes it, so plugin order can't change it.
 const CAMERA_USE = 'GAIA uses the camera to scan the pairing code on your PC and to take photos you attach to a chat.';
-const MICROPHONE_USE = 'GAIA uses the microphone so you can talk to it. Your voice goes to your PC, like your messages.';
+const MICROPHONE_USE = 'GAIA uses the microphone so you can talk to it. What you say is turned into text on this phone, and your voice never leaves it.';
 const PHOTOS_USE = 'GAIA opens your photo library so you can attach photos to a chat.';
 const PHOTOS_ADD_USE = 'GAIA saves the images you choose to your photo library.';
 const SPEECH_RECOGNITION_USE = 'GAIA turns what you say into text with speech recognition that runs on this phone. Your voice never leaves it.';

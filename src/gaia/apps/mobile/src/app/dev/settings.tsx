@@ -30,6 +30,7 @@ import { BackToSection, SAVE_CLEARANCE } from '@/features/settings/SettingsSecti
 import { SETTINGS_SECTIONS } from '@/features/settings/sections';
 import { SETTINGS_SCENES, settingsSceneClient, type SettingsScene } from '@/features/settings/devScenes';
 import { SettingsTargets } from '@/features/settings/targets';
+import { SpeechScene } from '@/features/voice/speechSettingsScene';
 import { Screen, ScreenBannerProvider, Stack, Text, UIProvider, useAppearance } from '@/ui';
 import { DEFAULT_CUSTOM } from '@webui/utils/palette.core';
 
@@ -84,7 +85,13 @@ function SettingsView({ found }: { found: SettingsScene }) {
                                                                     <Thrower />
                                                                 </SectionErrorBoundary>
                                                             ) : (
-                                                                <Pane provider={found.provider ?? 'local'} />
+                                                                found.section === 'voice' ? (
+                                                                    <SpeechScene seed={found.speech ?? 'ready'}>
+                                                                        <Pane provider={found.provider ?? 'local'} />
+                                                                    </SpeechScene>
+                                                                ) : (
+                                                                    <Pane provider={found.provider ?? 'local'} />
+                                                                )
                                                             )}
                                                             </SeedReloadUnconfirmed.Provider>
                                                             </SeedAgentCompare.Provider>

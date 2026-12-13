@@ -20,7 +20,7 @@ const t = translator('en');
 const settings = { voice: 'af_heart', speed: 100, auto: false, min_speed: 50, max_speed: 200, voices: [], available: false, unavailable_reason: 'No verified voice on macOS' };
 
 describeNative('Settings > Read aloud on a PC that has not verified its voice', () => {
-    it('shows only the note, not the controls', async () => {
+    it("still offers the speed and the auto switch: the phone reads with its own voice, not the PC's", async () => {
         const client = createFakeClient({ speechSettings: settings });
         const wrap = ({ children }: { children: ReactNode }) => (
             <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -32,8 +32,8 @@ describeNative('Settings > Read aloud on a PC that has not verified its voice', 
             </QueryClientProvider>
         );
         await render(<ReadAloud />, { wrapper: wrap });
-        expect(await screen.findByText(t('readAloud.settings.unavailable'))).toBeTruthy();
-        expect(screen.queryByTestId('read-aloud-voice')).toBeNull();
-        expect(screen.queryByText('No verified voice on macOS')).toBeNull();
+        expect(await screen.findByTestId('read-aloud-speed')).toBeTruthy();
+        expect(screen.getByTestId('read-aloud-auto')).toBeTruthy();
+        expect(screen.queryByText(t('readAloud.settings.unavailable'))).toBeNull();
     });
 });

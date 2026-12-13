@@ -1,0 +1,67 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { create } from 'zustand';
+
+const KEY = 'gaia.mobile.voicePrefs';
+
+export interface VoicePrefs {
+    /** The language this phone recognizes speech in, as a BCP 47 tag; null until chosen. */
+    language: string | null;
+    /** The on-device voice replies are read in; null until chosen. */
+    voiceId: string | null;
+}
+
+interface VoicePrefsState extends VoicePrefs {
+    /** True once the saved copy has been read; a change made earlier would be written over it. */
+    hydrated: boolean;
+    setLanguage(tag: string): void;
+    setVoice(id: string): void;
+}
+
+export function parseVoicePrefs(raw: string | null): VoicePrefs {
+    if (!raw) return { language: null, voiceId: null };
+    const parsed: unknown = JSON.parse(raw);
+    const record = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+    return {
+        language: typeof record.language === 'string' && record.language ? record.language : null,
+        voiceId: typeof record.voiceId === 'string' && record.voiceId ? record.voiceId : null,
+    };
+}
+
+/** Settings › Voice's choices, kept on this phone: they never go to the PC. */
+export const useVoicePrefs = create<VoicePrefsState>((set) => ({
+    language: null,
+    voiceId: null,
+    hydrated: false,
+    // A new language's voices differ, so the old voice choice goes with it.
+    setLanguage: (language) => set((s) => (s.language === language ? s : { language, voiceId: null })),
+    setVoice: (voiceId) => set({ voiceId }),
+}));
+
+useVoicePrefs.subscribe((state, prev) => {
+    if (!state.hydrated || (state.language === prev.language && state.voiceId === prev.voiceId)) return;
+    AsyncStorage.setItem(KEY, JSON.stringify({ language: state.language, voiceId: state.voiceId })).catch((err: unknown) => {
+        console.error(`Could not save the voice settings: ${err instanceof Error ? err.message : String(err)}`);
+    });
+});
+
+export function hydrateVoicePrefs(): Promise<void> {
+    return AsyncStorage.getItem(KEY)
+        .then((raw) => useVoicePrefs.setState({ ...parseVoicePrefs(raw), hydrated: true }))
+        .catch((err: unknown) => {
+            console.error(`Could not read the saved voice settings; using the defaults: ${err instanceof Error ? err.message : String(err)}`);
+            useVoicePrefs.setState({ hydrated: true });
+        });
+}
+
+void hydrateVoicePrefs();
+
+/** The recognition language in use: the saved one, else the app's language where the phone has it, else the phone's own. */
+export function pickLanguage(saved: string | null, appLocale: string, phoneLocale: string, tags: string[]): string | null {
+    if (saved) return saved;
+    const base = (tag: string) => tag.toLowerCase().split('-')[0];
+    const match = (locale: string) => tags.find((tag) => tag.toLowerCase() === locale.toLowerCase()) ?? tags.find((tag) => base(tag) === base(locale));
+    return match(appLocale) ?? match(phoneLocale) ?? tags[0] ?? null;
+}
