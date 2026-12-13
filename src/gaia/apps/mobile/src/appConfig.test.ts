@@ -178,6 +178,18 @@ describe('app config', () => {
         }
     });
 
+    it('asks for the microphone saying the voice stays on the phone, in every plugin that asks', () => {
+        for (const env of ['development', 'production'] as const) {
+            const config = configFor(env);
+            const asks = ['expo-camera', 'expo-image-picker', 'expo-audio'].map((plugin) => pluginOptions(config, plugin).microphonePermission).filter((v) => v !== undefined);
+            expect(asks.length).toBeGreaterThan(0);
+            for (const text of asks) {
+                expect(text).toMatch(/on this phone/);
+                expect(text).not.toMatch(/\bPC\b|server/i);
+            }
+        }
+    });
+
     it('localizes every iOS permission prompt and the app name in Arabic', () => {
         const config = configFor('development');
         const file = (config.locales as Record<string, string> | undefined)?.ar;

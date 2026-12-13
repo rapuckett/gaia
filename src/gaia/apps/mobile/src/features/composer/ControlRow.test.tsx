@@ -13,7 +13,7 @@ import { PrivateChip } from './PrivateChip';
 
 let mockLocale: 'ar' | 'en' = 'ar';
 jest.mock('@/platform/pinnedFetch', () => ({ notifyNetworkFailure: jest.fn() }));
-jest.mock('../../../modules/gaia-transport/voice', () => ({ GaiaVoice: {}, voiceAvailable: false }));
+jest.mock('../../../modules/gaia-speech', () => ({ GaiaSpeech: {}, speechAvailable: false, isSpeechUnavailable: () => false }));
 jest.mock('@/platform/hardwareKeyboard', () => ({ hardwareKeyboardInUse: () => false }));
 jest.mock('@/i18n/useT', () => ({ useLocaleCode: () => 'en', useT: () => jest.requireActual('@webui/i18n/translator').translator(mockLocale) }));
 jest.mock('react-native', () => ({ View: 'View', Platform: { OS: 'ios' } }));

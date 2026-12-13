@@ -2,15 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Platform, Text as RNText, View } from 'react-native';
+import { AccessibilityInfo, Text as RNText, View } from 'react-native';
 
-import { VOICE_ERROR_TEXT } from '@webui/voice/errors';
-import type { VoiceFailure } from '@webui/voice/protocol';
-import type { MessageKey } from '@webui/i18n/registry';
-
-import { useDownloadVoiceModel } from '@/data/voice';
 import { useDirection, useT } from '@/i18n/useT';
-import { Icon, Notice, Pressable, Row, Spinner, Stack, Surface, Text, useTheme } from '@/ui';
+import { Icon, Notice, Pressable, Spinner, Surface, Text, useTheme } from '@/ui';
 import { useSurfaceStyle } from '@/ui/layout/Surface';
 import { Mic, Square } from '@/ui/icons';
 import { fontFamily } from '@/ui/theme/fonts';
@@ -168,52 +163,10 @@ export function useDictationAnnouncements(phase: DictationState['phase']): void 
     }, [listening]);
 }
 
-type Texts = { title: MessageKey; body: MessageKey };
-
-/** The PC's voice.error.* words, with the phone's own where the PC's would name the wrong device. */
-export function dictationErrorTexts(code: VoiceFailure['code']): Texts {
-    if (code === 'mic_missing') return { title: 'voice.error.mic_missing', body: 'mobileApp.voice.error.mic_missing.body' };
-    if (code === 'mic_busy') return { title: 'mobileApp.voice.error.mic_busy', body: 'mobileApp.voice.error.mic_busy.body' };
-    if (code === 'session_lost') return { title: 'mobileApp.voice.error.session_lost', body: 'voice.error.session_lost.body' };
-    if (code === 'mic_denied') {
-        return { title: 'voice.error.mic_denied', body: Platform.OS === 'android' ? 'mobileApp.mic.deniedAndroid' : 'mobileApp.mic.deniedIos' };
-    }
-    const text = VOICE_ERROR_TEXT[code];
-    return { title: text.title, body: text.body };
-}
-
-function DownloadModel({ model, onDone }: { model: string; onDone(): void }) {
+/** Why dictation stopped or can't start, above the box; the box keeps its text. Can't-run-on-this-phone reasons are SpeechUnavailableNotice. */
+export function DictationNotice({ control, micFailure, onDismissMicFailure, onRetry }: { control: DictationControl; micFailure?: unknown; onDismissMicFailure?(): void; onRetry(): void }) {
     const t = useT();
-    const download = useDownloadVoiceModel();
-    return (
-        <Stack gap="xs">
-            <Row gap="sm" align="center" wrap>
-                <Pressable
-                    onPress={() => download.mutate(model, { onSuccess: onDone })}
-                    disabled={download.isPending}
-                    accessibilityRole="button"
-                    accessibilityLabel={download.isPending ? t('voice.downloading') : t('voice.download')}
-                    inline
-                    testID="dictation-download"
-                >
-                    <Text role="label" weight="semibold" tone="accent">
-                        {download.isPending ? t('voice.downloading') : t('voice.download')}
-                    </Text>
-                </Pressable>
-            </Row>
-            {download.isError ? (
-                <Text role="caption" tone="danger">
-                    {t('mobileApp.plain.voice.downloadFailed')}
-                </Text>
-            ) : null}
-        </Stack>
-    );
-}
-
-/** Why dictation stopped or can't start, above the box; the box keeps its text. */
-export function DictationNotice({ control, onPair, micFailure, onDismissMicFailure }: { control: DictationControl; onPair(): void; micFailure?: unknown; onDismissMicFailure?(): void }) {
-    const t = useT();
-    const { error, limited, block } = control.state;
+    const { error, limited } = control.state;
     if (micFailure) {
         return (
             <Notice
@@ -227,44 +180,24 @@ export function DictationNotice({ control, onPair, micFailure, onDismissMicFailu
             />
         );
     }
-    if (block === 'needs_paired_pc') {
-        return (
-            <Notice
-                tone="warning"
-                title={t('mobileApp.voice.needsPairedPc')}
-                message={t('mobileApp.voice.needsPairedPc.body')}
-                action={{ label: t('mobileApp.voice.pairPc'), onPress: onPair }}
-                onDismiss={control.dismissNotice}
-                dismissLabel={t('dictation.dismiss')}
-                testID="dictation-needs-pc"
-            />
-        );
-    }
     if (error) {
-        const text = dictationErrorTexts(error.code);
-        const action = VOICE_ERROR_TEXT[error.code].action;
-        const missing = error.code === 'model_missing' && error.detail;
         return (
             <Notice
                 tone="danger"
-                title={t(text.title)}
-                message={t(text.body)}
-                detail={error.code === 'model_missing' ? undefined : error.detail}
-                action={action === 'retry' ? { label: t('voice.retry'), onPress: () => { control.dismissNotice(); control.start(); } } : undefined}
+                title={t('voice.error.asr_failed')}
+                message={t('mobileApp.voice.error.asr_failed.body')}
+                detail={error.detail}
+                action={{
+                    label: t('voice.retry'),
+                    onPress: () => {
+                        control.dismissNotice();
+                        onRetry();
+                    },
+                }}
                 onDismiss={control.dismissNotice}
                 dismissLabel={t('dictation.dismiss')}
                 testID="dictation-error"
-            >
-                {missing ? (
-                    <DownloadModel
-                        model={error.detail!}
-                        onDone={() => {
-                            control.dismissNotice();
-                            control.start();
-                        }}
-                    />
-                ) : null}
-            </Notice>
+            />
         );
     }
     if (limited) {
