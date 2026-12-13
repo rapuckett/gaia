@@ -10,9 +10,8 @@ fails for a route nobody has decided about:
 * ``pc_or_device``: first-run setup, connector sign-in, setup, checks, grants
   and activations, Automations, schedules and goals, the device list, the
   Discord bridge's controls, connection and pairing, memory rebuilds and
-  profile saves, choosing the Lemonade Server, the logs and the
-  troubleshooting report; the
-  PC or an allowed paired device, never mobile access (``require_pc_or_device``,
+  profile saves, choosing the Lemonade Server, the logs, the
+  troubleshooting report and saving a chat's document; the PC or an allowed paired device, never mobile access (``require_pc_or_device``,
   ``require_pc_or_allowed_device``).
 * ``not_on_listener``: a read with side effects on the PC; the PC and mobile
   access, never a paired device (``refuse_on_device_listener``).
@@ -84,7 +83,6 @@ PC_ONLY = {
     "POST /api/tunnel/start",
     "POST /api/tunnel/stop",
     "POST /v1/connections/{provider}",
-    "PUT /api/sessions/{session_id}/artifacts/content",
 }
 
 PC_OR_DEVICE = {
@@ -174,6 +172,7 @@ PC_OR_DEVICE = {
     "PUT /api/providers/local/context",
     "PUT /api/providers/local/thinking",
     "PUT /api/schedules/{name:path}",
+    "PUT /api/sessions/{session_id}/artifacts/content",
     "PUT /api/settings/chat-retention",
     "PUT /api/system/model-server/backend",
     "PUT /api/system/model-server/experimental",
