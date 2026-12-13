@@ -128,6 +128,12 @@ export interface OfflineDownloadState {
     refetching: string | null;
 }
 
+/** A smoke run asked for by launch arguments (`-GaiaOfflineSmoke <prompt>`, `-GaiaOfflineSmokeSettings K=V,K=V`). */
+export interface OfflineSmokeRequest {
+    prompt: string;
+    settings: OfflineEngineSettings;
+}
+
 export interface OfflineEngineNative {
     /** Documents/OfflineModels/Qwen4-35B-A3B-NVFP4, kept out of backups. */
     defaultModelFolder(): string;
@@ -153,6 +159,10 @@ export interface OfflineEngineNative {
     pauseDownload(): Promise<void>;
     /** Stops any download and deletes the model folder and every file's resume data. */
     deleteDownload(): Promise<void>;
+    /** The launch's smoke request; null on an ordinary launch. */
+    smokeRequest(): OfflineSmokeRequest | null;
+    /** One `GAIA_OFFLINE_SMOKE <step> <detail>` line in the unified log (category smoke). */
+    smokeLog(step: string, detail: string): void;
     /** Application Support/GaiaOfflineEngine/runs.jsonl. */
     runLogPath(): string;
     /** runs.jsonl as a file:// URL for the share sheet; null until a run has written to it. */
