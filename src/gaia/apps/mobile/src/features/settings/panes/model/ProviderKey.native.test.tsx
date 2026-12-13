@@ -197,6 +197,8 @@ describeNative('Provider key', () => {
         });
 
         it('a 429 shows the wait and keeps Try again; the PC\'s busy 409 shows its notice and keeps Try again too', async () => {
+            // The wait notice clears itself on a timer; a fake one can't outlive the test.
+            jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
             const { client, queryClient, wrap } = setup(lockedRow);
             const retry = jest.spyOn(client, 'retryKeyStore').mockRejectedValueOnce(new GaiaApiError(429, 'This was just tried. Wait 6 s, then try again.', undefined, undefined, null, 6));
             await render(<ProviderKey provider={lockedRow} connected={false} />, { wrapper: wrap });
@@ -211,6 +213,8 @@ describeNative('Provider key', () => {
             expect(screen.queryByText(/You asked for this a moment ago/)).toBeNull();
             expect(screen.getAllByText('Try again')).toHaveLength(1);
             queryClient.clear();
+            jest.clearAllTimers();
+            jest.useRealTimers();
         });
     });
 
