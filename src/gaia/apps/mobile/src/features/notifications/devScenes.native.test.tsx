@@ -63,7 +63,7 @@ describeNative('/dev/notifications', () => {
         expect(screen.getByText('Try again')).toBeTruthy();
     });
 
-    it('banner-slow-send shows the slow banner after one failed status read and a stalled send', async () => {
+    it('banner-slow-send shows the slow banner for a stalled send while the status read succeeds', async () => {
         mockState = 'banner-slow-send';
         await mount();
         expect(await screen.findByText(translator('en')('banner.slow'), undefined, { timeout: 4000 })).toBeTruthy();
