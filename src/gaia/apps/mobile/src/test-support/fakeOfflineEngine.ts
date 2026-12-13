@@ -7,6 +7,7 @@ import type {
     OfflineModelStatus,
     OfflineRunRecord,
     OfflineSmokeRequest,
+    OfflineSuspectedCrash,
     OfflineTelemetry,
 } from '../../optional-modules/gaia-offline-engine';
 import { MODEL_PLAN } from '../features/offline/modelFiles';
@@ -99,6 +100,8 @@ export interface FakeOfflineEngineOptions {
     copied?: string | null;
     /** The launch's smoke request; null (the default) on an ordinary launch. */
     smoke?: OfflineSmokeRequest | null;
+    /** runs.jsonl's newest entry is a suspected crash in this step; null (the default) when it isn't. */
+    crash?: OfflineSuspectedCrash | null;
 }
 
 /**
@@ -122,6 +125,7 @@ export function fakeOfflineEngine(folder: OfflineModelStatus = READY_FOLDER, opt
         telemetry: spy(() => TELEMETRY),
         runLogPath: spy(() => '/var/mobile/Containers/Data/Application/APP/Library/Application Support/GaiaOfflineEngine/runs.jsonl'),
         runLogUrl: spy(() => options.runLog ?? null),
+        lastCrash: spy(() => options.crash ?? null),
         load: spy(async () => ({ loadSeconds: 13, before: TELEMETRY, after: TELEMETRY })),
         chat: spy(
             (runId: string) =>

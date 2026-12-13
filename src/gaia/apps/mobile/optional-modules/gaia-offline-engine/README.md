@@ -91,6 +91,30 @@ thermal state, battery level and state, and Low Power Mode at the start and end,
 settings it loaded with. Settings > Developer > **Share run log** sends the file through the share
 sheet (AirDrop, Save to Files, Mail).
 
+Each step also writes a line, to the unified log as `GAIA_OFFLINE_STEP <step> <phase> <json>` and
+to `runs.jsonl` as `{"kind":"step",...}`, so a run that goes wrong can be read from the logs alone.
+Lines carry step names, timings, counts, file names inside the model folder and engine error names,
+never message text:
+
+| Step | Phases |
+|------|--------|
+| `import` | `found`, `move`, `done`, `failed` (Use the copied model folder) |
+| `check` | `start`, `progress` (every 5 files), `mismatch` (the file and why), `failed`, `done` |
+| `tokenizer` | `placed` (copied, or already there), `failed` |
+| `open` | `start`, `ok` (load seconds), `failed` (the engine's error name and code) |
+| `prefill` | `start`, `done`, `failed` (a turn that ended before its first piece) |
+| `first_token` | `done` (seconds from the turn's start) |
+| `stream` | `done` (tokens), `stopped`, `failed` (the engine's error name) |
+| `close` | `done` |
+
+`tf_qwen4_chat` returns nothing between prefill and the first token, so the first streamed piece
+ends both. Before `open`, `prefill` and `stream`, the engine writes
+`Application Support/GaiaOfflineEngine/last-step.json` (`step`, `startedAt`, `build`) and removes
+it when the step ends. When the next launch finds it, the last process died during that step: the
+module appends `{"kind":"crash_suspected","step":...,"startedAt":...}` to `runs.jsonl`, logs
+`GAIA_OFFLINE_STEP crash_suspected <step>`, and removes the file. While that is the log's newest
+entry, the offline chat screen says which step the last run stopped in.
+
 ## Simulator smoke run
 
 A flagged build launched with `-GaiaOfflineSmoke "<prompt>"` (optionally

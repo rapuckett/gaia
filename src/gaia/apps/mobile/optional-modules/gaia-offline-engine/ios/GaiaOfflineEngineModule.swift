@@ -37,6 +37,8 @@ public class GaiaOfflineEngineModule: Module {
     Events("onPiece", "onRun", "onDownload")
 
     OnCreate { [weak self] in
+      // Before anything else writes to runs.jsonl, so the crash is its newest entry.
+      OfflineBreadcrumb.checkPreviousRun()
       OfflineModelDownloader.shared.observe { state in self?.sendEvent("onDownload", state) }
     }
 
@@ -108,11 +110,15 @@ public class GaiaOfflineEngineModule: Module {
     }
 
     Function("runLogPath") { () throws -> String in
-      try OfflineEngine.runLog().path
+      try OfflineRunLog.file().path
     }
 
     Function("runLogUrl") { () throws -> String? in
-      try OfflineEngine.writtenRunLog()?.absoluteString
+      try OfflineRunLog.written()?.absoluteString
+    }
+
+    Function("lastCrash") { () throws -> [String: Any]? in
+      try OfflineBreadcrumb.lastCrash()
     }
 
     AsyncFunction("load") { (options: OfflineLoadOptions, promise: Promise) in

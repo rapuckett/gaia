@@ -6453,6 +6453,7 @@ const messages: Messages = {
     'mobileApp.offline.failed': "El motor sin conexión falló: {reason}",
     'mobileApp.offline.replyFailed': "Esta respuesta falló: {reason}",
     'mobileApp.offline.lastRun': "{speed} · primera palabra a los {ttft} · memoria máxima {peak}",
+    'mobileApp.offline.lastCrash': "La última ejecución sin conexión se detuvo durante {step}. «Compartir el registro de ejecuciones» envía los detalles.",
     'mobileApp.offline.empty': "Carga el modelo y luego envía un mensaje.",
     'mobileApp.offline.readyEmpty': "El modelo está cargado. Envía un mensaje.",
     'mobileApp.offline.where': "En este teléfono",

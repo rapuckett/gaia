@@ -12,6 +12,7 @@ import {
     type OfflineEngineSettings,
     type OfflineModelStatus,
     type OfflineRunRecord,
+    type OfflineSuspectedCrash,
 } from '../../../optional-modules/gaia-offline-engine';
 import { OfflineEta } from './downloadText';
 import { loadOptions, MAX_REPLY_TOKENS, TEMPERATURE } from './engineConfig';
@@ -76,6 +77,8 @@ interface OfflineState {
     error: string | null;
     messages: OfflineMessage[];
     lastRun: OfflineRunRecord | null;
+    /** The step the last offline run died in, while that is the run log's newest entry. */
+    crash: OfflineSuspectedCrash | null;
     /** The model download as the engine last said; null until read. */
     download: OfflineDownloadState | null;
     /** Free bytes where the model goes; null until read. */
@@ -91,6 +94,8 @@ interface OfflineState {
     modelStatus(): OfflineModelStatus;
     /** runs.jsonl as a file:// URL, or null before the first run wrote to it. */
     runLogUrl(): string | null;
+    /** Reads whether the last run died mid-step, for the offline screen to say so. */
+    readCrash(): void;
     /** `overrides` replaces engine switches for this load (the smoke run's A/B settings). */
     load(overrides?: OfflineEngineSettings): Promise<void>;
     send(text: string): Promise<void>;
@@ -131,6 +136,7 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
     error: null,
     messages: [],
     lastRun: null,
+    crash: null,
     download: null,
     free: null,
     eta: null,
@@ -153,9 +159,17 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
 
     runLogUrl: () => engine().runLogUrl(),
 
+    readCrash: () => {
+        try {
+            set({ crash: engine().lastCrash() });
+        } catch (error) {
+            set({ error: reason(error) });
+        }
+    },
+
     load: async (overrides) => {
         if (get().phase !== 'closed') return;
-        set({ phase: 'loading', error: null });
+        set({ phase: 'loading', error: null, crash: null });
         try {
             await engine().load(loadOptions(get().modelFolder(), overrides));
             set({ phase: 'ready' });

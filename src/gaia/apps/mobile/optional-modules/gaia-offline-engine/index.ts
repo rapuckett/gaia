@@ -72,6 +72,13 @@ export interface OfflineRunRecord {
     ids?: number[];
 }
 
+/** runs.jsonl's newest entry when it says the last process died mid-step (its breadcrumb was still there at launch). */
+export interface OfflineSuspectedCrash {
+    /** open, prefill or stream. */
+    step: string;
+    startedAt: string | null;
+}
+
 export interface OfflineGreedyOptions {
     runId: string;
     modelDir: string;
@@ -160,6 +167,8 @@ export interface OfflineEngineNative {
     runLogPath(): string;
     /** runs.jsonl as a file:// URL for the share sheet; null until a run has written to it. */
     runLogUrl(): string | null;
+    /** The suspected crash when it is runs.jsonl's newest entry; null otherwise, and once any later line is written. */
+    lastCrash(): OfflineSuspectedCrash | null;
     load(options: OfflineLoadOptions): Promise<OfflineLoadResult>;
     /** Streams the reply as `onPiece` events with this run id; resolves with the run's record once the turn ends. */
     chat(runId: string, text: string, options: { maxNew: number; temperature: number }): Promise<OfflineRunRecord>;

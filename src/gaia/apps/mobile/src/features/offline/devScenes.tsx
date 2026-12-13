@@ -30,6 +30,8 @@ export interface OfflineScene {
     imported?: boolean;
     /** runs.jsonl exists. */
     runLog?: boolean;
+    /** The last offline run died during this step. */
+    crash?: string;
 }
 
 const FREE = 87_300_000_000;
@@ -47,6 +49,7 @@ export const OFFLINE_SCENES: Record<string, OfflineScene> = {
     // 40.0 GB free against the 46.9 GB model and its 2 GB margin.
     'not-enough-space': { view: 'screen', download: downloadState('none'), free: 40_000_000_000 },
     ready: { view: 'screen', download: downloadState('ready') },
+    'last-crash': { view: 'screen', download: downloadState('ready'), crash: 'prefill', runLog: true },
     chatting: { view: 'screen', download: downloadState('ready'), chat: true },
     'stopped-error': { view: 'screen', download: downloadState('stopped', { receivedBytes: 21_600_000_000, filesDone: 5, error: 'The network connection was lost.' }) },
     redownloading: {
@@ -118,6 +121,7 @@ export function OfflineSceneView({ scene }: { scene: OfflineScene }) {
             free: scene.free ?? FREE,
             copied: scene.copied ? COPIED_FOLDER : null,
             runLog: scene.runLog ? RUN_LOG : null,
+            crash: scene.crash ? { step: scene.crash, startedAt: '2026-12-13T16:00:00.000Z' } : null,
         }),
     );
     // The screens mount only once the fake engine is in, so their own effects never reach for the native module.
