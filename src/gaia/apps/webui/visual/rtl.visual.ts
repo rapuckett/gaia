@@ -7037,6 +7037,12 @@ for (const locale of ['ar', 'en']) {
 
         test('list with a failed run and its history open', async ({ page }) => {
             await openSchedules(page);
+            const headers = await page.locator('.schedule-card:not(.automation)').evaluateAll((cards) => cards.map((card) => ({
+                tabindex: card.getAttribute('tabindex'),
+                expanded: card.querySelector('.schedule-history-toggle')?.getAttribute('aria-expanded'),
+            })));
+            expect(headers.length).toBeGreaterThan(0);
+            for (const h of headers) expect(h).toEqual({ tabindex: null, expanded: expect.stringMatching(/^(true|false)$/) });
             await page.locator('.schedule-card').first().click();
             await expect(page.locator('.schedule-result-item')).toHaveCount(2);
             await check(page, 'list');
