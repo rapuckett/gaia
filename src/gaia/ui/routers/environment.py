@@ -182,12 +182,18 @@ async def add_folder(
             status_code=400, detail=detail_for(http_request, str(e))
         ) from e
     except env.RelayedSwitchError as e:
+        # The folder is saved; only the running agent missed it.
+        _note_folder_added(http_request, session_id, body.path)
         raise HTTPException(
             status_code=502, detail=detail_for(http_request, str(e))
         ) from e
-    audit_approval(http_request, f"folder {body.path} given to chat {session_id}")
-    record_folder_added(http_request, body.path)
+    _note_folder_added(http_request, session_id, body.path)
     return await _describe(db, session)
+
+
+def _note_folder_added(http_request: Request, session_id: str, path: str) -> None:
+    audit_approval(http_request, f"folder {path} given to chat {session_id}")
+    record_folder_added(http_request, path)
 
 
 @router.post(

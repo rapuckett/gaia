@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useId } from 'react';
 import { X, Smartphone, Copy, Check, AlertCircle, ExternalLink, RotateCw } from 'lucide-react';
 import type { TunnelStatus } from '../types';
 import * as api from '../services/api';
@@ -39,6 +39,7 @@ const NGROK_DOWNLOAD_URL = 'https://ngrok.com/download';
 const LINK_SLOT = '\u0000';
 
 export function MobileAccessModal({ isOpen, onClose, onStop, error, setupCommands, onRetry, awaitingStart, onStart }: MobileAccessModalProps) {
+    const urlInputId = useId();
     const [status, setStatus] = useState<TunnelStatus | null>(null);
     const [copyState, copy] = useCopyFeedback();
     const t = useT();
@@ -230,9 +231,9 @@ export function MobileAccessModal({ isOpen, onClose, onStop, error, setupCommand
                     {/* URL display */}
                     {status?.active && mobileUrl && (
                         <div className="tunnel-url-area">
-                            <label>{t('mobile.url')}</label>
+                            <label htmlFor={urlInputId}>{t('mobile.url')}</label>
                             <div className="tunnel-url-row">
-                                <input type="text" readOnly dir="ltr" value={mobileUrl} />
+                                <input id={urlInputId} type="text" readOnly dir="ltr" value={mobileUrl} />
                                 <button
                                     className={`copy-url-btn ${copyState === 'idle' ? '' : copyState}`}
                                     onClick={copyUrl}

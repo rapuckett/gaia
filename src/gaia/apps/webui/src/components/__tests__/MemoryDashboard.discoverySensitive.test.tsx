@@ -69,7 +69,7 @@ describe('Profile setup discovery review', () => {
         expect(document.body.innerHTML).not.toContain(SECRET);
 
         const checkboxes = screen.getAllByRole('checkbox').filter(c => c.closest('.mem-review-item'));
-        fireEvent.click(screen.getByRole('button', { name: /Sensitive — show/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Show sensitive memory' }));
         expect(screen.getByText(SECRET)).toBeInTheDocument();
         // Revealing doesn't change what will be saved.
         expect(checkboxes.every(c => (c as HTMLInputElement).checked)).toBe(true);
