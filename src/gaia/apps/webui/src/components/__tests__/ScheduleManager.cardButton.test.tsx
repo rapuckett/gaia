@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-/** A schedule card expands through a real button that says whether it is open. */
+/** A schedule card expands through its Past runs button, never a focusable card. */
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -44,31 +44,31 @@ beforeEach(() => {
     });
 });
 
-const header = () => screen.getByRole('button', { name: /^news/ });
+const pastRuns = () => screen.getByRole('button', { name: /Past runs/ });
 
-describe('schedule card header', () => {
-    it('is a button named for the schedule and its status, closed at first', () => {
+describe('schedule card', () => {
+    it('expands through one real button that says whether it is open', () => {
         render(<ScheduleManager />);
-        expect(header()).toHaveAccessibleName(/^news\s+active/i);
-        expect(header()).toHaveAttribute('aria-expanded', 'false');
-        expect(header()).toHaveAttribute('type', 'button');
+        expect(pastRuns()).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByRole('button', { name: /^news/ })).toBeNull();
     });
 
     it('opens on a click and on Enter, and points at the details it opens', async () => {
         const user = userEvent.setup();
         render(<ScheduleManager />);
-        await act(async () => { await user.click(header()); });
-        expect(header()).toHaveAttribute('aria-expanded', 'true');
-        const id = header().getAttribute('aria-controls');
+        await act(async () => { await user.click(pastRuns()); });
+        expect(pastRuns()).toHaveAttribute('aria-expanded', 'true');
+        const id = pastRuns().getAttribute('aria-controls');
         expect(id).toBeTruthy();
         expect(document.getElementById(id!)).toHaveClass('schedule-results');
 
-        await act(async () => { await user.click(header()); });
-        expect(header()).toHaveAttribute('aria-expanded', 'false');
+        await act(async () => { await user.click(pastRuns()); });
+        expect(pastRuns()).toHaveAttribute('aria-expanded', 'false');
+        expect(pastRuns()).not.toHaveAttribute('aria-controls');
 
-        header().focus();
+        pastRuns().focus();
         await act(async () => { await user.keyboard('{Enter}'); });
-        expect(header()).toHaveAttribute('aria-expanded', 'true');
+        expect(pastRuns()).toHaveAttribute('aria-expanded', 'true');
     });
 
     it('leaves the card itself out of the tab order', () => {
@@ -82,12 +82,12 @@ describe('schedule card header', () => {
         vi.mocked(api.runScheduleNow).mockResolvedValue({ ...base, running: true });
         render(<ScheduleManager />);
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Run now/ })); });
-        expect(header()).toHaveAttribute('aria-expanded', 'false');
+        expect(pastRuns()).toHaveAttribute('aria-expanded', 'false');
     });
 
-    it('still opens on a click anywhere else on the card', async () => {
+    it('still opens on a mouse click anywhere else on the card', async () => {
         const { container } = render(<ScheduleManager />);
         await act(async () => { fireEvent.click(container.querySelector('.schedule-card-prompt')!); });
-        expect(header()).toHaveAttribute('aria-expanded', 'true');
+        expect(pastRuns()).toHaveAttribute('aria-expanded', 'true');
     });
 });

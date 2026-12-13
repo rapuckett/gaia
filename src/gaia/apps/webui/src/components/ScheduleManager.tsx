@@ -138,16 +138,10 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
                 toggleCard();
             }}
         >
-            <button
-                type="button"
-                className="schedule-card-header"
-                aria-expanded={isSelected}
-                aria-controls={detailsId}
-                onClick={(e) => { e.stopPropagation(); toggleCard(); }}
-            >
+            <div className="schedule-card-header">
                 <span className="schedule-card-name" dir="auto" title={schedule.name}>{schedule.name}</span>
                 <span className={`schedule-card-status ${schedule.status}`}>{t(STATUS_LABEL[schedule.status])}</span>
-            </button>
+            </div>
             <div className="schedule-card-prompt" dir="auto" title={schedule.prompt}>{schedule.prompt}</div>
             <div className="schedule-card-meta">
                 <span title={stripIsolates(described ?? schedule.description)}><Clock size={11} /> {described ?? <bdi>{schedule.description}</bdi>}</span>
@@ -184,7 +178,7 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
                 <button className={`btn-sm danger`} onClick={handleDelete} title={t('schedules.card.delete')}>
                     <Trash2 size={11} /> {t('schedules.card.delete')}
                 </button>
-                <button className="btn-sm schedule-history-toggle" onClick={handleToggleHistory} aria-expanded={isSelected}>
+                <button className="btn-sm schedule-history-toggle" onClick={handleToggleHistory} aria-expanded={isSelected} aria-controls={isSelected ? detailsId : undefined}>
                     {isSelected ? <ChevronUp size={11} /> : <ChevronDown size={11} />} {t('schedules.card.pastRuns')}
                 </button>
             </div>
