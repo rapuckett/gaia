@@ -86,6 +86,7 @@ export function RunModeChip({ sessionId, turnRunning = false, initialOpen = fals
                 warning={notDownloaded || !!switchError}
                 accessibilityHint={queued ? undefined : hint}
                 menu
+                expanded={open}
                 chip="model"
                 onPress={() => setOpen(true)}
                 accessibilityLabel={queued ? `${spoken}. ${t('modelChip.queuedTitle', { model: isolate(queued.name, 'ltr') })}` : spoken}

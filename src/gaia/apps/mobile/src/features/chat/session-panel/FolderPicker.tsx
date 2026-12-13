@@ -18,6 +18,8 @@ interface FolderPickerProps {
     sessionId: string | null;
     onPick(path: string): void;
     onClose(): void;
+    /** The container (a Sheet) already shows the heading and the close button. */
+    inSheet?: boolean;
     /** Why adding the chosen folder failed, shown under the list. */
     error?: unknown;
     busy?: boolean;
@@ -30,7 +32,7 @@ function pickErrorProps(error: unknown, t: Translate): { message: string; detail
 }
 
 /** Pick a folder on the PC to give the chat, by tapping through folders or typing its path. */
-export function FolderPicker({ sessionId, onPick, onClose, error, busy }: FolderPickerProps) {
+export function FolderPicker({ sessionId, onPick, onClose, error, busy, inSheet }: FolderPickerProps) {
     const t = useT();
     const [path, setPath] = useState<string | undefined>(undefined);
     const [typed, setTyped] = useState('');
@@ -51,14 +53,16 @@ export function FolderPicker({ sessionId, onPick, onClose, error, busy }: Folder
     };
     return (
         <Stack gap="md" testID="folder-picker">
-            <Row gap="sm">
-                <Stack flex={1}>
-                    <Text weight="semibold" accessibilityRole="header" accessibilityLabel={t('pick.label')}>
-                        {t('pick.title')}
-                    </Text>
-                </Stack>
-                <IconButton icon={X} size="sm" variant="ghost" label={t('sp.closeShort')} onPress={onClose} testID="folder-picker-close" />
-            </Row>
+            {inSheet ? null : (
+                <Row gap="sm">
+                    <Stack flex={1}>
+                        <Text weight="semibold" accessibilityRole="header" accessibilityLabel={t('pick.label')}>
+                            {t('pick.title')}
+                        </Text>
+                    </Stack>
+                    <IconButton icon={X} size="sm" variant="ghost" label={t('sp.closeShort')} onPress={onClose} testID="folder-picker-close" />
+                </Row>
+            )}
             <Text role="caption" tone="muted">{t('pick.note')}</Text>
             <Row gap="sm" align="end">
                 <Stack flex={1}>

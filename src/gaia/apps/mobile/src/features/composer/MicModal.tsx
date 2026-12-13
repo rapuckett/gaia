@@ -14,7 +14,7 @@ export function MicModal({ onClose, children }: { onClose: () => void; children:
         <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
             <SafeAreaProvider>
                 <StatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} />
-                <View style={{ flex: 1, backgroundColor: colors.bgPrimary }} accessibilityViewIsModal aria-modal testID="mic-modal">
+                <View style={{ flex: 1, backgroundColor: colors.bgPrimary }} accessibilityViewIsModal aria-modal onAccessibilityEscape={onClose} testID="mic-modal">
                     {children}
                 </View>
             </SafeAreaProvider>
