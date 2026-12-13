@@ -1,13 +1,13 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { Children, createContext, useContext, useState, type ReactNode } from 'react';
-import { Platform, Text as RNText, View, type AccessibilityRole, type TextLayoutEvent, type TextStyle } from 'react-native';
+import { Children, createContext, useContext, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { Platform, Text as RNText, useWindowDimensions, View, type AccessibilityRole, type TextLayoutEvent, type TextStyle } from 'react-native';
 import { glossParts, stripIsolates } from '@webui/i18n/registry';
 import { useDirection } from '@/i18n/useT';
 import { metrics } from '../tokens/generated';
 import { fontFamily, type Weight } from '../theme/fonts';
-import { COMPACT_MAX_FONT_SCALE, spoken, TITLE_MAX_FONT_SCALE, useLargeText } from '../theme/a11y';
+import { COMPACT_MAX_FONT_SCALE, LARGE_TEXT_SCALE, spoken, TITLE_MAX_FONT_SCALE } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import { toneColor, type Tone } from '../theme/tone';
 import { ForcedDirection } from './ForcedDirection';
@@ -55,6 +55,8 @@ export interface TextProps {
     accessibilityHint?: string;
     accessibilityRole?: AccessibilityRole;
     testID?: string;
+    /** The text's native view, to move a screen reader's focus to it. */
+    ref?: Ref<ComponentRef<typeof RNText>>;
 }
 
 const InsideText = createContext(false);
@@ -109,8 +111,8 @@ const WEB_GLOSS = { writingDirection: 'ltr', display: 'inline-block', maxWidth: 
 const WEB_GLOSS_CLAMPED: TextStyle = { writingDirection: 'ltr' };
 
 /** Splits each string child at its English glosses and sets them small and muted, as the web's `.i18n-gloss` does; with `blocks`, long glosses are moved into it instead. Inline glosses are listed in `inline`. */
-function withGlosses(children: ReactNode, size: number, color: string, blocks: string[] | null, limit = LONG_GLOSS_LENGTH, inline: string[] = [], wrapWords = false, clamped = false): ReactNode {
-    const gloss = Math.max(size * 0.8, GLOSS_MIN_SIZE);
+function withGlosses(children: ReactNode, size: number, color: string, blocks: string[] | null, limit = LONG_GLOSS_LENGTH, inline: string[] = [], wrapWords = false, clamped = false, scale = 1): ReactNode {
+    const gloss = Math.max(size * 0.8, GLOSS_MIN_SIZE) * scale;
     // Native keeps the paragraph's direction (a nested writingDirection would apply to the whole line); the gloss's own isolates keep its English run LTR.
     const style = { fontSize: gloss, lineHeight: Math.round(gloss * GLOSS_LINE_HEIGHT), fontWeight: '400' as const, color, ...(Platform.OS === 'web' ? (clamped ? WEB_GLOSS_CLAMPED : WEB_GLOSS) : null) };
     const keepWhole = Platform.OS !== 'web' && !wrapWords;
@@ -185,6 +187,7 @@ export function Text({
     accessibilityHint,
     accessibilityRole,
     testID,
+    ref,
 }: TextProps) {
     const { colors, type, space } = useTheme();
     const uiDir = useDirection();
@@ -195,7 +198,9 @@ export function Text({
     // An isolated value (a size) must not set the line's direction, but the browser's dir="auto" lets it.
     const isolatePinned = !nested && !dirProp && !forced && plain !== null && isolateMisleads(plain, uiDir);
     const dir = dirProp === 'auto' ? (typeof children === 'string' ? contentDir(children, uiDir) : uiDir) : isolatePinned ? contentDir(plain, uiDir) : dirProp;
-    const largeText = useLargeText();
+    // One read of the text size serves both: native's own scaling and web's stand-in for it.
+    const { fontScale } = useWindowDimensions();
+    const largeText = fontScale >= LARGE_TEXT_SCALE;
     const capped = !compact && largeText && numberOfLines !== undefined && numberOfLines <= 3 ? largeLines : numberOfLines;
     // A cap sized for English would cut the gloss off a translated line, at the wrong end in RTL.
     const glossy = hasGloss(children);
@@ -204,6 +209,10 @@ export function Text({
     const glossText = Platform.OS !== 'web' && !nested && glossy ? stringsOf(children) : null;
     const [cutFor, setCutFor] = useState<string | null>(null);
     const cut = glossText !== null && cutFor === glossText;
+
+    // Web never scales text itself; a dev build's ?fontScale= stands in for the phone's text size, up to this text's cap.
+    const cap = maxScale ?? maxScaleFor(role, compact);
+    const webScale = Platform.OS === 'web' ? Math.min(fontScale, cap ?? fontScale) : 1;
 
     // A nested Text is a span: it inherits everything it isn't given.
     const baseSize = type[role ?? 'body'];
@@ -214,8 +223,8 @@ export function Text({
         const w: Weight = weight ?? 'regular';
         style.fontFamily = fontFamily({ weight: w, mono: !!mono || !!code, display });
         if (!nested || role) {
-            style.fontSize = type[r];
-            style.lineHeight = Math.max(lineHeightOf(type[r], r, rtl), minLineHeight ?? 0);
+            style.fontSize = type[r] * webScale;
+            style.lineHeight = Math.max(lineHeightOf(type[r], r, rtl), minLineHeight ?? 0) * webScale;
         }
     }
     if (!nested || tone) style.color = toneColor(colors, tone ?? 'primary');
@@ -247,7 +256,7 @@ export function Text({
     // Larger type wraps sooner, so headings move a shorter gloss to its own line.
     const glossLimit = Math.round((LONG_GLOSS_LENGTH * type.body) / baseSize);
     const inline: string[] = [];
-    const body = withGlosses(children, baseSize, toneColor(colors, 'muted'), blocks, cut ? 0 : glossLimit, inline, cut, lines !== undefined);
+    const body = withGlosses(children, baseSize, toneColor(colors, 'muted'), blocks, cut ? 0 : glossLimit, inline, cut, lines !== undefined, webScale);
     const glossLayout =
         glossText !== null && !cut && inline.length > 0
             ? (e: TextLayoutEvent) => {
@@ -261,7 +270,7 @@ export function Text({
                   onTextLayoutProp?.(e);
               }
             : undefined;
-    const glossSize = Math.max(baseSize * 0.8, GLOSS_MIN_SIZE);
+    const glossSize = Math.max(baseSize * 0.8, GLOSS_MIN_SIZE) * webScale;
     const blockStyle: TextStyle = {
         fontFamily: fontFamily({ weight: 'regular', mono: false, display: false }),
         fontSize: glossSize,
@@ -277,11 +286,12 @@ export function Text({
     const main = (
         <InsideText.Provider value>
             <RNText
+                ref={ref}
                 style={style}
                 {...webDir}
                 numberOfLines={lines}
                 onTextLayout={onTextLayout}
-                maxFontSizeMultiplier={maxScale ?? maxScaleFor(role, compact)}
+                maxFontSizeMultiplier={cap}
                 ellipsizeMode={ellipsize ?? 'tail'}
                 selectable={selectable}
                 onPress={onPress}
@@ -300,7 +310,7 @@ export function Text({
         <View style={{ flexShrink: 1 }}>
             {main}
             {blocks.map((english, i) => (
-                <RNText key={i} style={blockStyle} maxFontSizeMultiplier={maxScale ?? maxScaleFor(role, compact)} testID={testID ? `${testID}-gloss` : undefined}>
+                <RNText key={i} style={blockStyle} maxFontSizeMultiplier={cap} testID={testID ? `${testID}-gloss` : undefined}>
                     {english}
                 </RNText>
             ))}
