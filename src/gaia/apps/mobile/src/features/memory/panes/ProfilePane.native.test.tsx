@@ -62,6 +62,33 @@ describeNative('ProfilePane', () => {
         expect(client.profileCommits[0]!.items).toEqual([expect.objectContaining({ content: 'Uses Firefox' })]);
     });
 
+    it('hides a sensitive finding in the checklist and the log until Show, and leaves a plain one as it was', async () => {
+        const secret = 'Sample sensitive finding (demo text)';
+        const hidden = { type: 'finding' as const, source: 'personal_files', item: { content: secret, category: 'profile', context: 'global', confidence: 0.7, sensitive: true, _source_name: 'personal_files' } };
+        const client = await mount({ profileStreams: { discovery: { events: [hidden, finding('Uses Firefox'), { type: 'done', total: 2 }] } } });
+        fireEvent.press(screen.getByTestId('profile-discovery-run'));
+        await screen.findByTestId('profile-discovery-review');
+
+        // Not in any rendered text or accessibility label.
+        expect(JSON.stringify(screen.toJSON())).not.toContain('Sample sensitive');
+        expect(screen.getByRole('checkbox', { name: /^sensitive memory\./ })).toBeOnTheScreen();
+        expect(screen.getByRole('checkbox', { name: /^Uses Firefox\./ })).toBeOnTheScreen();
+        const log = within(screen.getByTestId('profile-log'));
+        expect(log.getByText('Found a sensitive item')).toBeTruthy();
+        expect(log.getByText('Found: \u2068Uses Firefox\u2069')).toBeTruthy();
+        expect(log.getAllByText(/^Found/)).toHaveLength(2);
+
+        fireEvent.press(screen.getByLabelText('Sensitive — show: sensitive memory'));
+        expect(await screen.findByRole('checkbox', { name: /^Sample sensitive finding \(demo text\)\./ })).toBeOnTheScreen();
+        expect(screen.queryByTestId('profile-discovery-reveal-0')).toBeNull();
+        expect(log.getByText('Found a sensitive item')).toBeTruthy();
+        expect(log.queryByText(/Sample sensitive/)).toBeNull();
+
+        fireEvent.press(screen.getByTestId('profile-discovery-save'));
+        await waitFor(() => expect(client.profileCommits).toHaveLength(1));
+        expect(client.profileCommits[0]!.items).toEqual([expect.objectContaining({ content: secret, sensitive: true }), expect.objectContaining({ content: 'Uses Firefox' })]);
+    });
+
     it('aborts the stream when Stop is pressed, and keeps the browser history off by default', async () => {
         const client = await mount({ profileStreams: { inference: { events: [{ type: 'log', message: 'Calling local LLM...' }], hang: true } } });
         fireEvent.press(screen.getByTestId('profile-inference-run'));
