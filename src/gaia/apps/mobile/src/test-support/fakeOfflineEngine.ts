@@ -1,7 +1,14 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { OfflineDownloadState, OfflineEngineNative, OfflineModelStatus, OfflineRunRecord, OfflineTelemetry } from '../../optional-modules/gaia-offline-engine';
+import type {
+    OfflineDownloadState,
+    OfflineEngineNative,
+    OfflineModelStatus,
+    OfflineRunRecord,
+    OfflineSuspectedCrash,
+    OfflineTelemetry,
+} from '../../optional-modules/gaia-offline-engine';
 import { MODEL_PLAN } from '../features/offline/modelFiles';
 
 type Fn = (...args: never[]) => unknown;
@@ -90,6 +97,8 @@ export interface FakeOfflineEngineOptions {
     runLog?: string | null;
     /** The folder Finder copied into Documents; null (the default) when there is none. */
     copied?: string | null;
+    /** runs.jsonl's newest entry is a suspected crash in this step; null (the default) when it isn't. */
+    crash?: OfflineSuspectedCrash | null;
 }
 
 /**
@@ -113,6 +122,7 @@ export function fakeOfflineEngine(folder: OfflineModelStatus = READY_FOLDER, opt
         telemetry: spy(() => TELEMETRY),
         runLogPath: spy(() => '/var/mobile/Containers/Data/Application/APP/Library/Application Support/GaiaOfflineEngine/runs.jsonl'),
         runLogUrl: spy(() => options.runLog ?? null),
+        lastCrash: spy(() => options.crash ?? null),
         load: spy(async () => ({ loadSeconds: 13, before: TELEMETRY, after: TELEMETRY })),
         chat: spy(
             (runId: string) =>

@@ -59,6 +59,7 @@ export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; 
     const error = useOfflineStore((s) => s.error);
     const messages = useOfflineStore((s) => s.messages);
     const lastRun = useOfflineStore((s) => s.lastRun);
+    const crash = useOfflineStore((s) => s.crash);
     const downloaded = useOfflineStore((s) => s.download?.phase === 'ready');
     // A loaded model is on the phone whatever the download last said.
     const onPhone = downloaded || (phase !== 'closed' && phase !== 'loading');
@@ -67,6 +68,7 @@ export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; 
     // Opening offline chat always starts a new conversation; it never carries one over, from the PC or a last visit.
     useEffect(() => {
         void store().newChat();
+        store().readCrash();
     }, [store]);
 
     const send = () => {
@@ -123,6 +125,11 @@ export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; 
                         <Notice tone="info" message={t('mobileApp.offline.lede')} role="note" testID="offline-lede" />
                         {onPhone ? <Text role="caption" tone="secondary" testID="offline-new-chat-note">{t('mobileApp.offline.newChatNote')}</Text> : null}
                     </Stack>
+                ) : null}
+                {crash ? (
+                    <Text role="caption" tone="secondary" testID="offline-crash-note">
+                        {t('mobileApp.offline.lastCrash', { step: isolate(crash.step, 'ltr') })}
+                    </Text>
                 ) : null}
                 {phase === 'closed' || phase === 'loading' ? (
                     <OfflineModelCard initialAsk={initialAsk} />

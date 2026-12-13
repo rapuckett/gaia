@@ -6222,6 +6222,7 @@ const messages: Messages = {
     'mobileApp.offline.failed': "Die Offline-Engine ist fehlgeschlagen: {reason}",
     'mobileApp.offline.replyFailed': "Diese Antwort ist fehlgeschlagen: {reason}",
     'mobileApp.offline.lastRun': "{speed} · erstes Wort nach {ttft} · Spitzenspeicher {peak}",
+    'mobileApp.offline.lastCrash': "Der letzte Offline-Lauf brach während {step} ab. „Laufprotokoll teilen“ sendet die Details.",
     'mobileApp.offline.empty': "Lade das Modell und sende dann eine Nachricht.",
     'mobileApp.offline.readyEmpty': "Das Modell ist geladen. Sende eine Nachricht.",
     'mobileApp.offline.where': "Auf diesem Telefon",

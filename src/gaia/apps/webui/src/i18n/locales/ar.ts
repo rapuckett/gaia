@@ -6415,6 +6415,7 @@ const messages: Messages = {
     'mobileApp.offline.failed': "تعطّل المحرك دون اتصال: {reason}",
     'mobileApp.offline.replyFailed': "تعذّر هذا الرد: {reason}",
     'mobileApp.offline.lastRun': "{speed} · أول كلمة بعد {ttft} · أقصى ذاكرة {peak}",
+    'mobileApp.offline.lastCrash': "توقف آخر تشغيل دون اتصال أثناء {step}. يرسل «مشاركة سجل التشغيل» التفاصيل.",
     'mobileApp.offline.empty': "حمّل النموذج، ثم أرسل رسالة.",
     'mobileApp.offline.readyEmpty': "النموذج محمّل. أرسل رسالة.",
     'mobileApp.offline.where': "على هذا الهاتف",
