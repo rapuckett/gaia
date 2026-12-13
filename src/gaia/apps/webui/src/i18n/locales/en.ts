@@ -5929,6 +5929,7 @@ export const enMessages = {
     'mobileApp.composer.attachCamera': 'Camera',
     'mobileApp.composer.attachPaste': 'Paste image',
     'mobileApp.composer.cameraOff': 'Camera access is off for GAIA. Turn it on in Settings to take a photo.',
+    'mobileApp.composer.moreAttachments': '+{n} more',
     'mobileApp.pairing.uploadUnsupported': "This phone can't send files to your PC yet. Add them on the PC.",
     'mobileApp.pairing.transportMissing': "This build of GAIA can't open a secure connection to your PC. Install the latest GAIA app on this phone, then pair again.",
     'mobileApp.docs.add': 'Add documents',

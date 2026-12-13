@@ -1,13 +1,15 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { Image as NativeImage, View } from "react-native";
+import { useState } from "react";
+import { Image as NativeImage, useWindowDimensions, View } from "react-native";
 
 import { isolate } from "@webui/i18n/registry";
 import { middleTruncate } from "@webui/utils/format";
 
 import { useT } from "@/i18n/useT";
 import {
+  Button,
   Icon,
   IconButton,
   ProgressLine,
@@ -20,15 +22,29 @@ import { FileText, X } from "@/ui/icons";
 
 import type { Attachments } from "./useAttachments";
 
-/** One chip per attached file, with its upload state and a remove button. */
+const COMPACT_HEIGHT = 700;
+const COMPACT_ROWS = 2;
+
+/** One chip per attached file, with its upload state and a remove button. A short screen shows two, failed ones first, and folds the rest behind a button. */
 export function AttachmentChips({ attachments }: { attachments: Attachments }) {
   const t = useT();
   const { colors, radius } = useTheme();
-  if (attachments.items.length === 0) return null;
+  const compact = useWindowDimensions().height < COMPACT_HEIGHT;
+  // Expanded for the list it was opened on: removing or sending an attachment folds it again.
+  const [expandedAt, setExpandedAt] = useState<string | null>(null);
+  const count = attachments.items.length;
+  const listKey = attachments.items.map((a) => a.id).join("|");
+  const expanded = expandedAt === listKey;
+  if (count === 0) return null;
+  const folded = compact && !expanded && count > COMPACT_ROWS;
+  const items = folded
+    ? [...attachments.items.filter((a) => a.status === "failed"), ...attachments.items.filter((a) => a.status !== "failed")].slice(0, COMPACT_ROWS)
+    : attachments.items;
+  const hidden = count - items.length;
   return (
     <View accessibilityRole="list" accessibilityLabel={t("composer.attached")}>
       <Stack gap="xs" testID="composer-attachments">
-        {attachments.items.map((a) => (
+        {items.map((a) => (
           <View
             key={a.id}
             style={{
@@ -93,6 +109,15 @@ export function AttachmentChips({ attachments }: { attachments: Attachments }) {
             </Row>
           </View>
         ))}
+        {hidden > 0 ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            label={t("mobileApp.composer.moreAttachments", { n: hidden })}
+            onPress={() => setExpandedAt(listKey)}
+            testID="composer-attachments-more"
+          />
+        ) : null}
       </Stack>
     </View>
   );
