@@ -3289,6 +3289,40 @@ def test_a_device_probe_failure_without_a_status_reads_the_same(setup, monkeypat
     }
 
 
+def test_a_device_whose_key_is_rejected_gets_the_code_and_no_reason(setup, monkeypatch):
+    from types import SimpleNamespace
+
+    import requests
+
+    from gaia.ui.routers import lemonade
+
+    app, clients, _ = setup
+    _lemonade_target_stubs(monkeypatch)
+    app.state.device_action_times = {}
+    monkeypatch.setattr(
+        requests, "get", lambda *a, **k: SimpleNamespace(status_code=401)
+    )
+    resp = clients["device"].post(
+        "/api/lemonade/target",
+        json={
+            "mode": "external",
+            "base_url": "https://10.0.0.9:8443",
+            "api_key": _LEMONADE_KEY,
+            "confirm": True,
+        },
+        headers=UI,
+    )
+    assert resp.status_code == 422
+    assert resp.json() == {
+        "detail": {
+            "message": lemonade.DEVICE_PROBE_ERROR,
+            "status": None,
+            "code": "server_needs_key",
+        }
+    }
+    assert _LEMONADE_KEY not in resp.text
+
+
 def _audit_lines(run):
     """What *run* writes to the audit log, through the file handler's formatter."""
     import io
