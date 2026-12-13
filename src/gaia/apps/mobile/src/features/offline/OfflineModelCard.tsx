@@ -118,7 +118,8 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
                 {(phase === 'paused' || phase === 'stopped') && tooFull ? spaceText : null}
                 {phase === 'downloading' || phase === 'waitingWifi' || phase === 'paused' || phase === 'checking' || phase === 'stopped' ? (
                     <Row gap="sm" wrap>
-                        {phase === 'downloading' || phase === 'waitingWifi' ? (
+                        {/* Waiting for Wi-Fi is already a pause, and it picks up by itself once Wi-Fi is back. */}
+                        {phase === 'downloading' ? (
                             <Button label={t('mobileApp.offline.download.pause')} variant="secondary" onPress={() => void store().pauseDownload()} testID="offline-download-pause" />
                         ) : phase === 'paused' || phase === 'stopped' ? (
                             <Button

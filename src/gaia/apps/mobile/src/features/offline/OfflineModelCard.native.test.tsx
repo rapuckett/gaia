@@ -75,7 +75,7 @@ describeNative('offline model card', () => {
 
     it.each<[string, OfflineDownloadState, string, 'pause' | 'resume' | 'none']>([
         ['downloading', downloadState('downloading', { receivedBytes: 12_400_000_000 }), '12.4 GB of 46.9 GB', 'pause'],
-        ['waiting for Wi-Fi', downloadState('waitingWifi', { receivedBytes: 12_400_000_000 }), 'Paused until this phone is on Wi\u2011Fi.', 'pause'],
+        ['waiting for Wi-Fi', downloadState('waitingWifi', { receivedBytes: 12_400_000_000 }), 'Paused until this phone is on Wi\u2011Fi.', 'none'],
         ['paused', downloadState('paused', { receivedBytes: 12_400_000_000 }), 'Paused. 12.4 GB of 46.9 GB downloaded.', 'resume'],
         ['checking', downloadState('checking', { receivedBytes: OFFLINE_MODEL.bytes, checked: 3 }), 'Checking the downloaded files (3 of 37).', 'none'],
         [
@@ -96,6 +96,13 @@ describeNative('offline model card', () => {
         expect(textOf('offline-download-status')).toBe(line);
         expect(!!screen.queryByTestId('offline-download-pause')).toBe(action === 'pause');
         expect(!!screen.queryByTestId('offline-download-resume')).toBe(action === 'resume');
+    });
+
+    it('offers only Cancel while it waits for Wi-Fi, since it picks up by itself once Wi-Fi is back', async () => {
+        await show(downloadState('waitingWifi', { receivedBytes: 12_400_000_000 }));
+        expect(screen.queryByTestId('offline-download-pause')).toBeNull();
+        expect(screen.queryByTestId('offline-download-resume')).toBeNull();
+        expect(screen.getByTestId('offline-download-cancel')).toBeTruthy();
     });
 
     it('labels the progress bar with the percent for a screen reader', async () => {
