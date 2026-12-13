@@ -100,6 +100,7 @@ import type {
     SessionGit,
     SessionOutputs,
     DocumentContent,
+    DocumentSaved,
     DocumentEvent,
     DocumentList,
     SessionList,
@@ -385,6 +386,8 @@ export interface FakeClientData {
     artifactContent?: Record<string, DocumentContent | GaiaApiError>;
     /** What watchArtifact sends before it waits, by `chat\npath`; `hang` leaves the stream open after them. */
     artifactEvents?: Record<string, { events: DocumentEvent[]; hang?: boolean }>;
+    /** What each saveArtifact answers, in turn: a `GaiaApiError` is thrown, `hang` never answers. Once used up, a save succeeds with version `saved-<n>` and later reads return the saved text. */
+    artifactSaveAnswers?: (DocumentSaved | GaiaApiError | 'hang')[];
     /** What getOutputs answers, by chat; a chat not listed has produced nothing. */
     outputs?: Record<string, SessionOutputs>;
     /** What getFileStatus answers, by path; a path not listed is reported as unchecked. */
@@ -616,6 +619,8 @@ export interface FakeGaiaClient extends GaiaClient {
     readonly indexedFolders: { folderPath: string; recursive: boolean; sessionId: string }[];
     readonly attached: { sessionId: string; docId: string }[];
     readonly capabilityReads: string[];
+    /** Each saveArtifact call, in order. */
+    readonly artifactSaves: { sessionId: string; path: string; content: string; baseVersion: string }[];
     /** Each folder removal and internet switch, in order. */
     /** Each commit and pull request the phone confirmed, in order. */
     readonly gitActions: { sessionId: string; kind: 'commit' | 'pr'; root: string; text: string }[];
@@ -818,6 +823,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const indexedFolders: FakeGaiaClient['indexedFolders'] = [];
     const attached: FakeGaiaClient['attached'] = [];
     const capabilityReads: string[] = [];
+    const artifactSaves: FakeGaiaClient['artifactSaves'] = [];
     const environmentChanges: FakeGaiaClient['environmentChanges'] = [];
     const gitActions: FakeGaiaClient['gitActions'] = [];
     const memoryActions: string[] = [];
@@ -954,6 +960,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         indexedFolders,
         attached,
         capabilityReads,
+        artifactSaves,
         environmentChanges,
         gitActions,
         memoryActions,
@@ -2189,6 +2196,19 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             yield* script.events;
             if (!script.hang) return;
             await new Promise<void>((resolve) => options?.signal?.addEventListener('abort', () => resolve(), { once: true }));
+        },
+        async saveArtifact(sessionId, path, content, baseVersion, options) {
+            artifactSaves.push({ sessionId, path, content, baseVersion });
+            const answer = data.artifactSaveAnswers?.shift();
+            if (answer instanceof GaiaApiError) throw answer;
+            if (answer === 'hang') {
+                return new Promise<never>((_, reject) => options?.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true }));
+            }
+            const key = `${sessionId}\n${path}`;
+            const saved = answer ?? { path, version: `saved-${artifactSaves.length}`, size: content.length, modified: 1_764_000_000 + artifactSaves.length };
+            const before = data.artifactContent?.[key];
+            if (before && !(before instanceof GaiaApiError)) data.artifactContent = { ...data.artifactContent, [key]: { ...before, content, version: saved.version, size: saved.size, modified: saved.modified } };
+            return saved;
         },
         async getOutputs(sessionId) {
             return data.outputs?.[sessionId] ?? { session_id: sessionId, items: [] };
