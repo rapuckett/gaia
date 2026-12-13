@@ -1,13 +1,13 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-// Walks the app's production dependency tree in node_modules (dependencies, optionalDependencies and the
-// peers that are installed, never devDependencies) and writes src/features/about/notices.gen.json: one
-// {name, version, license, licenseText} per package, for Settings > About > Open source licenses.
+// Writes src/features/about/notices.gen.json: one {name, version, license, licenseText} per npm package whose code is
+// in the production bundles (the roots listed in scripts/notices-bundle.json, which notices-bundle.mjs makes from the
+// source maps of `expo export --dump-sourcemap`), for Settings > About > Open source licenses.
 //   node scripts/notices.mjs           write the file
 //   node scripts/notices.mjs --check   exit 1 if the committed file is stale
-// A package with no license file gets "Licensed under <SPDX id>." plus its repository URL as the text; the
-// run prints those names.
+// A package with no license file gets its SPDX license's canonical text (scripts/notices-data/) with a copyright line from
+// its package.json author, else its repository's owner, and `derived: true`; the run prints those names.
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,6 +59,30 @@ function readText(file) {
     return readFileSync(file, 'utf8').replace(/\r\n?/g, '\n').trim();
 }
 
+const TEMPLATES = ['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0'];
+// Monorepos whose own LICENSE names the holder; the package carries no file of its own.
+const KNOWN_HOLDERS = [[/^(@react-native\/|metro)/, 'Meta Platforms, Inc. and affiliates']];
+
+function authorName(pkg) {
+    const author = Array.isArray(pkg.author) ? pkg.author[0] : pkg.author;
+    const raw = typeof author === 'string' ? author : author?.name;
+    return raw ? raw.replace(/\s*[<(].*$/, '').trim() || null : null;
+}
+
+function holder(pkg) {
+    const repo = repositoryUrl(pkg) ?? '';
+    for (const [pattern, name] of KNOWN_HOLDERS) if (pattern.test(pkg.name)) return name;
+    return authorName(pkg) ?? repo.match(/github\.com\/([^/]+)\//)?.[1] ?? null;
+}
+
+function derivedText(pkg, license) {
+    const name = holder(pkg);
+    if (!name || !TEMPLATES.includes(license)) {
+        throw new Error(`notices: ${pkg.name}@${pkg.version} has no license file and no canonical text or holder to build one from (license ${license}, holder ${name}). Add it to scripts/notices-data or KNOWN_HOLDERS.`);
+    }
+    return readText(join(here, 'notices-data', `${license}.txt`)).replace('{copyright}', `Copyright (c) ${name}`);
+}
+
 function entry(dir, pkg) {
     const license = licenseId(pkg);
     const files = licenseFiles(dir);
@@ -67,42 +91,38 @@ function entry(dir, pkg) {
         // Dual-license packages ship one file each; both texts belong to the notice.
         if (texts.length) return { entry: { name: pkg.name, version: pkg.version, license, licenseText: [...new Set(texts)].join('\n\n---\n\n') } };
     }
-    const repo = repositoryUrl(pkg);
-    const text = `Licensed under ${license}.${repo ? `\n\nSource: ${repo}` : ''}`;
-    return { entry: { name: pkg.name, version: pkg.version, license, licenseText: text }, missing: `${pkg.name}@${pkg.version}` };
+    return { entry: { name: pkg.name, version: pkg.version, license, licenseText: derivedText(pkg, license), derived: true }, derived: `${pkg.name}@${pkg.version}` };
+}
+
+/** The bundled packages' directories: each root names its nested node_modules chain from the app's. */
+function bundledDirs() {
+    const roots = readJson(join(here, 'notices-bundle.json'));
+    return roots.map((r) => {
+        const dir = join(root, 'node_modules', r);
+        if (!existsSync(join(dir, 'package.json'))) throw new Error(`notices: ${r} is in scripts/notices-bundle.json but not installed at ${dir}. Run npm install in src/gaia/apps/mobile, or refresh the list (see notices-bundle.mjs).`);
+        return realpathSync(dir);
+    });
 }
 
 export function collect() {
-    const app = readJson(join(root, 'package.json'));
     const seen = new Map();
-    const missing = [];
-    const walk = (name, from, optional) => {
-        const dir = resolvePackage(name, from);
-        if (!dir) {
-            if (optional) return;
-            throw new Error(`notices: ${name} is not installed (needed by ${from}). Run npm install in src/gaia/apps/mobile first.`);
-        }
+    const derived = [];
+    for (const dir of bundledDirs()) {
         const pkg = readJson(join(dir, 'package.json'));
         const key = `${pkg.name}@${pkg.version}`;
-        if (seen.has(key)) return;
+        if (seen.has(key)) continue;
         const made = entry(dir, pkg);
         seen.set(key, made.entry);
-        if (made.missing) missing.push(made.missing);
-        for (const dep of Object.keys(pkg.dependencies ?? {})) walk(dep, dir, false);
-        for (const dep of Object.keys(pkg.optionalDependencies ?? {})) walk(dep, dir, true);
-        for (const dep of Object.keys(pkg.peerDependencies ?? {})) {
-            if (!pkg.peerDependenciesMeta?.[dep]?.optional) walk(dep, dir, true);
-        }
-    };
-    for (const dep of Object.keys(app.dependencies ?? {})) walk(dep, root, false);
+        if (made.derived) derived.push(made.derived);
+    }
     const packages = [...seen.values()].sort(
         (a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase(), 'en') || a.version.localeCompare(b.version, 'en', { numeric: true }),
     );
-    return { packages, missing: missing.sort() };
+    return { packages, derived: derived.sort() };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-    const { packages, missing } = collect();
+    const { packages, derived } = collect();
     const text = `${JSON.stringify(packages, null, 1)}\n`;
     if (process.argv.includes('--check')) {
         if (!existsSync(out) || readFileSync(out, 'utf8') !== text) {
@@ -114,5 +134,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         writeFileSync(out, text);
         console.log(`notices: wrote ${packages.length} packages to ${out}`);
     }
-    if (missing.length) console.log(`notices: ${missing.length} packages have no license file (SPDX id and repository URL used):\n  ${missing.join('\n  ')}`);
+    if (derived.length) console.log(`notices: ${derived.length} packages have no license file; text derived from the SPDX template (derived: true):\n  ${derived.join('\n  ')}`);
 }

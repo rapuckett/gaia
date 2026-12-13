@@ -10,6 +10,7 @@ import { isolate } from '@webui/i18n/registry';
 
 import { noticeMeta } from './LicensesScreen';
 import { findNotice } from './notices';
+import { reflowLicense } from './reflowLicense';
 
 /** One package's license, in full and selectable. */
 export function LicenseDetailScreen({ id, onBack }: { id: string; onBack?: () => void }) {
@@ -22,7 +23,7 @@ export function LicenseDetailScreen({ id, onBack }: { id: string; onBack?: () =>
                 {entry ? (
                     <>
                         <Text role="label" tone="secondary" testID="license-meta">{noticeMeta(entry)}</Text>
-                        <Text selectable testID="license-text">{isolate(entry.licenseText, 'ltr')}</Text>
+                        <Text selectable testID="license-text">{isolate(reflowLicense(entry.licenseText), 'ltr')}</Text>
                         {entry.copyright ? <Text tone="secondary" selectable testID="license-copyright">{isolate(entry.copyright, 'ltr')}</Text> : null}
                     </>
                 ) : (
