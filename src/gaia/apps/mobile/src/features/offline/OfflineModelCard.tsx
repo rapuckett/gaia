@@ -49,6 +49,8 @@ export function OfflineModelPicker() {
         const model = OFFLINE_MODELS[key];
         const fit = modelFit(model, device, models[key].download);
         const name = isolate(model.name, 'ltr');
+        const refusal = fitReason(t, model, fit);
+        const onPhone = models[key].download?.phase === 'ready';
         return {
             value: key,
             label: t(key === 'small' ? 'mobileApp.offline.picker.small' : 'mobileApp.offline.picker.large'),
@@ -57,7 +59,8 @@ export function OfflineModelPicker() {
                     ? t('mobileApp.offline.picker.smallDetail', { name, size: size(model.bytes) })
                     : t('mobileApp.offline.picker.largeDetail', { name, size: size(model.bytes), memory: isolate(model.memory.label, 'ltr') }),
             disabled: !fit.ok,
-            warning: fitReason(t, model, fit) ?? undefined,
+            // A refusal outranks the model being on the phone.
+            note: refusal ? { text: refusal, tone: 'warning' as const } : onPhone ? { text: t('mobileApp.offline.model.downloaded'), tone: 'success' as const } : undefined,
             busy: loading && selected === key,
         };
     });
@@ -96,7 +99,8 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
     // Memory: the phone can't hold this model at all, so neither Download nor Load is offered.
     const memoryRefusal = !fit.ok && fit.kind !== 'storage' ? fitReason(t, model, fit) : null;
     const spaceLine = free === null ? null : tooFull ? t('mobileApp.offline.download.tooFull', { need: size(need), free: size(free) }) : t('mobileApp.offline.download.free', { free: size(free) });
-    const line = download ? statusLine(download, eta, t, imported) : null;
+    const modelName = t(key === 'small' ? 'mobileApp.offline.picker.small' : 'mobileApp.offline.picker.large');
+    const line = download ? statusLine(download, eta, t, modelName, imported) : null;
     // The folder is listed once per finished download, not per progress event.
     const problem = useMemo(() => (phase === 'ready' ? folderProblem(t, key) : null), [phase, t, key]);
     // Every byte is here while checking, so the bar follows the files checked, short of full until the check ends.
@@ -147,7 +151,7 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
                 {memoryRefusal ? <Text role="caption" tone="warning" testID="offline-fit">{memoryRefusal}</Text> : null}
                 {phase === 'none' ? (
                     <>
-                        <Text role="caption" tone="secondary">{t('mobileApp.offline.download.intro', { size: size(model.bytes) })}</Text>
+                        <Text role="caption" tone="secondary">{t('mobileApp.offline.download.intro', { model: modelName, size: size(model.bytes) })}</Text>
                         {spaceText}
                         <Row>
                             <Button

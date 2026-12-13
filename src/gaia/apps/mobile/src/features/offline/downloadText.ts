@@ -72,8 +72,8 @@ export interface StatusLine {
     tone: 'secondary' | 'warning' | 'danger' | 'success';
 }
 
-/** The card's one status line for a running, paused, stopped or finished download; null before it starts. A one-file model says no count. */
-export function statusLine(state: OfflineDownloadState, eta: number | null, t: Translate, imported = false): StatusLine | null {
+/** The card's one status line for a running, paused, stopped or finished download; null before it starts. */
+export function statusLine(state: OfflineDownloadState, eta: number | null, t: Translate, model: string, imported = false): StatusLine | null {
     const done = size(state.receivedBytes);
     const total = size(state.totalBytes);
     switch (state.phase) {
@@ -100,9 +100,6 @@ export function statusLine(state: OfflineDownloadState, eta: number | null, t: T
             // iOS ends its reasons with a period; the sentence adds its own.
             return { text: t('mobileApp.offline.download.stopped', { reason: isolate((state.error ?? '').replace(/\.+$/, ''), 'ltr') }), tone: 'danger' };
         case 'ready':
-            return {
-                text: state.fileCount === 1 ? t('mobileApp.offline.download.readyOne', { size: total }) : t('mobileApp.offline.download.ready', { n: isolate(String(state.fileCount), 'ltr'), size: total }),
-                tone: 'success',
-            };
+            return { text: t('mobileApp.offline.download.ready', { model, size: total }), tone: 'success' };
     }
 }

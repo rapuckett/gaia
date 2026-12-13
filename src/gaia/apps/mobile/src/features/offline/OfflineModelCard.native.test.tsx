@@ -17,7 +17,6 @@ import { OfflineModelCard, OfflineModelPicker } from './OfflineModelCard';
 import { useOfflineStore } from './offlineStore';
 
 const LARGE = OFFLINE_MODELS.large;
-const SMALL = OFFLINE_MODELS.small;
 const MODEL_PLAN = LARGE.plan!;
 const OFFLINE_MODEL = { bytes: LARGE.bytes };
 
@@ -74,7 +73,7 @@ describeNative('offline model card', () => {
 
     it('offers Download with the size and free space, and sends the pinned plan', async () => {
         const engine = await show(downloadState('none'));
-        expect(screen.getByText(/The offline model is .*46\.9 GB.*\. It downloads over Wi\u2011Fi only/)).toBeTruthy();
+        expect(screen.getByText(/Large is .*46\.9 GB.*\. It downloads over Wi\u2011Fi only/)).toBeTruthy();
         expect(textOf('offline-space')).toBe('This phone has 120.0 GB free.');
         await fireEvent.press(screen.getByTestId('offline-download'));
         expect(engine.native.startDownload).toHaveBeenCalledWith(LARGE.folder, MODEL_PLAN);
@@ -98,7 +97,7 @@ describeNative('offline model card', () => {
             "Downloading model-00006-of-00011.safetensors again: it didn't match.",
             'pause',
         ],
-        ['ready', downloadState('ready'), 'Ready: 37 files, 46.9 GB.', 'none'],
+        ['ready', downloadState('ready'), 'Large is ready (46.9 GB).', 'none'],
     ])('says where it stands while %s', async (_name, state, line, action) => {
         await show(state);
         expect(textOf('offline-download-status')).toBe(line);
@@ -192,7 +191,7 @@ describeNative('a model folder copied into the app', () => {
 
     it('opens a model an earlier build finished as ready, with no download or copy to offer', async () => {
         const engine = await show(downloadState('ready'), 120_000_000_000, COPIED);
-        expect(textOf('offline-download-status')).toBe('Ready: 37 files, 46.9 GB.');
+        expect(textOf('offline-download-status')).toBe('Large is ready (46.9 GB).');
         expect(screen.getByTestId('offline-load')).not.toBeDisabled();
         expect(screen.queryByTestId('offline-download')).toBeNull();
         expect(screen.queryByTestId('offline-copied')).toBeNull();
@@ -227,7 +226,7 @@ describeNative('a model folder copied into the app', () => {
         await act(async () => engine.setDownload(downloadState('checking', { receivedBytes: OFFLINE_MODEL.bytes, checked: 12 })));
         expect(textOf('offline-download-status')).toBe('Checking the copied files (12 of 37).');
         await act(async () => engine.setDownload(downloadState('ready')));
-        expect(textOf('offline-download-status')).toBe('Ready: 37 files, 46.9 GB.');
+        expect(textOf('offline-download-status')).toBe('Large is ready (46.9 GB).');
         expect(textOf('offline-copied-ready')).toBe('The copied model folder is in place.');
         expect(screen.getByTestId('offline-load')).not.toBeDisabled();
     });
@@ -300,16 +299,16 @@ describeNative('the Small and Large picker', () => {
         expect(rowText('large')).toBe('LargeQwen4 35B · 46.9 GB · smarter, needs 8 GB of memory');
         expect(screen.getByRole('radio', { name: /^Small\./, checked: true })).toBeTruthy();
         expect(screen.getByRole('radio', { name: /^Large\./, checked: false })).toBeTruthy();
-        expect(screen.queryByTestId('offline-picker-option-small-warning')).toBeNull();
-        expect(screen.queryByTestId('offline-picker-option-large-warning')).toBeNull();
+        expect(screen.queryByTestId('offline-picker-option-small-note')).toBeNull();
+        expect(screen.queryByTestId('offline-picker-option-large-note')).toBeNull();
         // The card follows Small: its size, and no Large numbers.
-        expect(screen.getByText(/The offline model is .*1\.3 GB/)).toBeTruthy();
+        expect(screen.getByText(/Small is .*1\.3 GB.*\. It downloads/)).toBeTruthy();
     });
 
     it('keeps Large on the list, disabled, with the real numbers, on a 4 GB phone, and picks nothing for the person', async () => {
         await showPicker({ download: downloadState('none'), smallDownload: downloadState('none', {}, 'small'), physical: 4 * GIB, available: 3_100_000_000 });
         expect(screen.getByTestId('offline-picker-option-large')).toBeDisabled();
-        expect(flat(screen.getByTestId('offline-picker-option-large-warning')).replace(ISOLATES, '')).toBe('Needs 8 GB of memory; this phone has 4 GB.');
+        expect(flat(screen.getByTestId('offline-picker-option-large-note')).replace(ISOLATES, '')).toBe('Needs 8 GB of memory; this phone has 4 GB.');
         await fireEvent.press(screen.getByTestId('offline-picker-option-large'));
         expect(useOfflineStore.getState().selected).toBe('small');
         expect(screen.getByTestId('offline-picker-option-small')).not.toBeDisabled();
@@ -318,14 +317,14 @@ describeNative('the Small and Large picker', () => {
     it('keeps Large on the list, disabled, when 10.2 GB is free, with what it needs and what the phone has', async () => {
         await showPicker({ download: downloadState('none'), smallDownload: downloadState('none', {}, 'small'), free: 10_200_000_000 });
         expect(screen.getByTestId('offline-picker-option-large')).toBeDisabled();
-        expect(flat(screen.getByTestId('offline-picker-option-large-warning')).replace(ISOLATES, '')).toBe('Needs 48.9 GB free; this phone has 10.2 GB.');
+        expect(flat(screen.getByTestId('offline-picker-option-large-note')).replace(ISOLATES, '')).toBe('Needs 48.9 GB free; this phone has 10.2 GB.');
         expect(screen.getByTestId('offline-picker-option-small')).not.toBeDisabled();
         expect(useOfflineStore.getState().selected).toBe('small');
     });
 
     it('refuses Small, loudly and in place, when iOS lets the app allocate under 2 GB or storage is short', async () => {
         await showPicker({ smallDownload: downloadState('none', {}, 'small'), download: downloadState('none'), available: 1_700_000_000 });
-        expect(flat(screen.getByTestId('offline-picker-option-small-warning')).replace(ISOLATES, '')).toBe('Needs about 2 GB of free memory; this phone has 1.7 GB available.');
+        expect(flat(screen.getByTestId('offline-picker-option-small-note')).replace(ISOLATES, '')).toBe('Needs about 2 GB of free memory; this phone has 1.7 GB available.');
         expect(screen.getByTestId('offline-download')).toBeDisabled();
         expect(textOf('offline-fit')).toBe('Needs about 2 GB of free memory; this phone has 1.7 GB available.');
         // Never switched to Large, which would fit this phone's memory.
@@ -334,7 +333,7 @@ describeNative('the Small and Large picker', () => {
 
     it('says what Small needs for storage: its size plus the 2 GB margin', async () => {
         await showPicker({ smallDownload: downloadState('none', {}, 'small'), download: downloadState('none'), free: 3_000_000_000 });
-        expect(flat(screen.getByTestId('offline-picker-option-small-warning')).replace(ISOLATES, '')).toBe('Needs 3.3 GB free; this phone has 3.0 GB.');
+        expect(flat(screen.getByTestId('offline-picker-option-small-note')).replace(ISOLATES, '')).toBe('Needs 3.3 GB free; this phone has 3.0 GB.');
         expect(screen.getByTestId('offline-download')).toBeDisabled();
     });
 
@@ -343,23 +342,36 @@ describeNative('the Small and Large picker', () => {
         expect(textOf('offline-download-status')).toBe('700 MB of 1.3 GB');
         expect(screen.queryByTestId('offline-load')).toBeNull();
         await fireEvent.press(screen.getByTestId('offline-picker-option-large'));
-        expect(textOf('offline-download-status')).toBe('Ready: 37 files, 46.9 GB.');
+        expect(textOf('offline-download-status')).toBe('Large is ready (46.9 GB).');
         expect(screen.getByTestId('offline-load')).toBeTruthy();
         await fireEvent.press(screen.getByTestId('offline-picker-option-small'));
         expect(textOf('offline-download-status')).toBe('700 MB of 1.3 GB');
         expect(screen.getByTestId('offline-download-pause')).toBeTruthy();
     });
 
-    it('shows a Ready Large next to Small with nothing downloaded, and Small stays selected', async () => {
+    it('marks a row whose model is on the phone Downloaded, selected or not, and a refusal wins over it', async () => {
         await showPicker({ download: downloadState('ready'), smallDownload: downloadState('none', {}, 'small') });
+        expect(flat(screen.getByTestId('offline-picker-option-large-note'))).toBe('Downloaded');
+        expect(screen.queryByTestId('offline-picker-option-small-note')).toBeNull();
         expect(useOfflineStore.getState().selected).toBe('small');
         expect(screen.getByTestId('offline-download')).toBeTruthy();
         expect(screen.queryByTestId('offline-load')).toBeNull();
     });
 
+    it('says a Ready model by name, and marks the selected one Downloaded too', async () => {
+        await showPicker({ smallDownload: downloadState('ready', {}, 'small'), download: downloadState('none') });
+        expect(flat(screen.getByTestId('offline-picker-option-small-note'))).toBe('Downloaded');
+        expect(screen.queryByTestId('offline-picker-option-large-note')).toBeNull();
+    });
+
+    it('lets a refusal win over Downloaded on a Ready Large the phone can no longer hold', async () => {
+        await showPicker({ download: downloadState('ready'), smallDownload: downloadState('none', {}, 'small'), physical: 4 * GIB });
+        expect(flat(screen.getByTestId('offline-picker-option-large-note')).replace(ISOLATES, '')).toBe('Needs 8 GB of memory; this phone has 4 GB.');
+    });
+
     it('says a one-file Small model is ready without a file count', async () => {
         await showPicker({ smallDownload: downloadState('ready', {}, 'small') });
-        expect(textOf('offline-download-status')).toBe('Ready: 1.3 GB.');
+        expect(textOf('offline-download-status')).toBe('Small is ready (1.3 GB).');
         expect(screen.getByTestId('offline-load')).not.toBeDisabled();
     });
 

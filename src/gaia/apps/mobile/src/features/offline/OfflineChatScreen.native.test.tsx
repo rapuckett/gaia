@@ -57,7 +57,7 @@ describeNative('offline chat', () => {
         const engine = fakeOfflineEngine();
         mockNative = engine.native;
         await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
-        expect(screen.getByTestId('offline-download-status')).toHaveTextContent(/Ready: .*37.* files, .*46\.9 GB/);
+        expect(screen.getByTestId('offline-download-status')).toHaveTextContent(/Large is ready \(.*46\.9 GB.*\)\./);
         await fireEvent.press(screen.getByTestId('offline-load'));
         await waitFor(() => expect(screen.getByTestId('offline-input')).toBeTruthy());
 

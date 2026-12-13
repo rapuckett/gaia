@@ -109,7 +109,7 @@ const INITIAL_OFFLINE = useOfflineStore.getState();
 
 /** The no-target card as voice mode shows it, on the fake offline engine for the switch-on states. */
 function NoTarget({ offline }: { offline: 'off' | 'ready' | 'notReady' }) {
-    const [fake] = useState(() => fakeOfflineEngine(READY_FOLDER, { download: downloadState(offline === 'ready' ? 'ready' : 'none') }));
+    const [fake] = useState(() => fakeOfflineEngine(READY_FOLDER, { download: downloadState(offline === 'ready' ? 'ready' : 'none'), smallDownload: downloadState('none', {}, 'small') }));
     const seeded = useGalleryOfflineEngineSet();
     useEffect(() => {
         if (offline === 'off') return;
