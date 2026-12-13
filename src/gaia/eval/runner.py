@@ -3270,6 +3270,7 @@ def baseline_identity(baseline_path, baseline: dict) -> dict:
                 "agent_model": meta.get("model"),
                 "eval_model": meta.get("eval_model"),
                 "harness": meta.get("harness") or DEFAULT_RUN_HARNESS,
+                "device_class": meta.get("device_class"),
                 "source": str(meta_path),
             }
     config = baseline.get("config") or {}
@@ -3277,6 +3278,7 @@ def baseline_identity(baseline_path, baseline: dict) -> dict:
         "agent_model": config.get("agent_model"),
         "eval_model": config.get("model"),
         "harness": config.get("harness") or DEFAULT_RUN_HARNESS,
+        "device_class": config.get("device_class"),
         "source": str(baseline_path),
     }
 
@@ -3288,7 +3290,8 @@ def check_comparable(baseline_path, baseline: dict, current: dict) -> None:
     diffed against a Qwen baseline, or a run driven by a different Claude
     model, reads as a clean list of regressions and improvements. Raises
     :class:`ScorecardMismatchError`; an axis the baseline does not record is
-    not checked, because there is nothing to hold the run to.
+    not checked, because there is nothing to hold the run to. That keeps legacy
+    PC baselines, which carry no ``device_class``, comparing as before.
     """
     want = baseline_identity(baseline_path, baseline)
     config = current.get("config") or {}
@@ -3316,6 +3319,14 @@ def check_comparable(baseline_path, baseline: dict, current: dict) -> None:
             "Run the eval with the backend's flagship_agent set to the baseline's "
             "harness (util/run_eval_lane.py --harness), or compare against that "
             "harness's own baseline.",
+        ),
+        (
+            "device_class",
+            "device class (the kind of phone or PC that ran the model)",
+            want["device_class"],
+            config.get("device_class"),
+            "Run the eval on the baseline's device class, or compare against a "
+            "baseline captured on this one.",
         ),
     )
     problems = []
