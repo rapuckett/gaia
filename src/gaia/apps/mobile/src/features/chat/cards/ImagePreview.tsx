@@ -48,7 +48,14 @@ export function ImagePreview({ image, alt, onClose }: ImagePreviewProps) {
     };
     return (
         <Modal visible transparent animationType="fade" onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
-            <View style={{ flex: 1, backgroundColor: colors.bgCode }} testID="image-preview">
+            <View
+                style={{ flex: 1, backgroundColor: colors.bgCode }}
+                accessibilityViewIsModal
+                aria-modal
+                accessibilityLabel={t('imageViewer.dialog')}
+                onAccessibilityEscape={onClose}
+                testID="image-preview"
+            >
                 <ScrollView
                     maximumZoomScale={5}
                     minimumZoomScale={1}
