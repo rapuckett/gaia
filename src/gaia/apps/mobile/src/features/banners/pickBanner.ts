@@ -4,7 +4,7 @@
 import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import type { SystemStatus } from '@/api/client.types';
 import { isStarting } from '@/data';
-import { namesSetupCommand, needsLocalSetup } from '@/features/settings/panes/advanced/statusText';
+import { namesSetupCommand, needsLocalSetup, startHintText } from '@/features/settings/panes/advanced/statusText';
 import { technicalDetail, type Translate } from '@/i18n/useT';
 import type { NoticeTone } from '@/ui';
 import { isMessageKey, isolate } from '@webui/i18n/registry';
@@ -147,7 +147,7 @@ export function pickBanner(
         // A server that listens is installed: setup can't fix a hang, so it isn't offered.
         const setupNeeded = !hung && needsLocalSetup(status);
         const command = hung && namesSetupCommand(status.start_command) ? null : status.start_command;
-        const instruction = hung && namesSetupCommand(status.start_instruction) ? null : status.start_instruction;
+        const instruction = hung && (status.start_hint_key === 'not_installed' || namesSetupCommand(status.start_instruction)) ? null : startHintText(t, status);
         // GAIA starts its own server by itself, so then the PC sends no way to start it and the title stands alone.
         const hint = setupNeeded
             ? { message: t('banner.finishSetup') }

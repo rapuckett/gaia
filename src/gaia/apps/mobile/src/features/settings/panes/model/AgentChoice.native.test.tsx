@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -117,6 +117,32 @@ describeNative('AgentChoice in Settings', () => {
         expect(await screen.findByTestId('agent-choice-download-pc-only')).toBeTruthy();
         expect(screen.getByTestId('agent-choice-download')).toBeTruthy();
         expect(screen.queryByTestId('agent-download-row')).toBeNull();
+    });
+
+    it('says a terminal session runs the other agent, and choosing the saved one again re-saves it and clears the note', async () => {
+        const client = await mount({ agentPrograms: listing({ installed: true, can_download: false }, { running: 'gaiacpp' }) });
+        const note = await screen.findByTestId('agent-choice-running-other');
+        expect(JSON.stringify(note.children)).toMatch(/gaiacpp.*is answering right now: a terminal session started it\. Choose.*gaiapy.*again/);
+        expect((note.props as { accessibilityLiveRegion: string }).accessibilityLiveRegion).toBe('polite');
+        await fireEvent.press(screen.getByTestId('agent-choice-gaiapy'));
+        await waitFor(() => expect(client.flagshipAgentSets).toEqual(['gaiapy']));
+        await waitFor(() => expect(screen.queryByTestId('agent-choice-running-other')).toBeNull());
+    });
+
+    it('says nothing about what runs when it is the saved agent, and picking it again saves nothing', async () => {
+        const client = await mount({ agentPrograms: listing({ installed: true, can_download: false }, { running: 'gaiapy' }) });
+        await fireEvent.press(await screen.findByTestId('agent-choice-gaiapy'));
+        expect(screen.queryByTestId('agent-choice-running-other')).toBeNull();
+        expect(client.flagshipAgentSets).toEqual([]);
+    });
+
+    it('a switch refused while a terminal answers says so in our words', async () => {
+        await mount({
+            agentPrograms: listing({ installed: true, can_download: false }),
+            flagshipAgentError: new GaiaApiError(409, 'busy', undefined, undefined, { reason: 'agent_switch_terminal_busy' }),
+        });
+        await fireEvent.press(await screen.findByTestId('agent-choice-gaiacpp'));
+        expect(await screen.findByText(/GAIA is answering in a terminal window, and switching agents now would cut that answer off/)).toBeTruthy();
     });
 
     it('a row reads the plain name before the id, in its text and for a screen reader', async () => {

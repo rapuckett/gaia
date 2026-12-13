@@ -26,6 +26,7 @@ export function agentName(id: string): Param {
 const SAVE_ERRORS: Record<string, MessageKey> = {
     agent_switch_chat_busy: 'setup.agent.error.chatBusy',
     agent_switch_setup_busy: 'setup.agent.error.setupBusy',
+    agent_switch_terminal_busy: 'setup.agent.error.terminalBusy',
     gaiacpp_not_installed: 'setup.agent.error.notInstalled',
 };
 

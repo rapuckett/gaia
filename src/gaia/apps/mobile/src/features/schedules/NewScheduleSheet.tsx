@@ -171,6 +171,7 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
                     placeholder={t.bare('schedules.namePlaceholder')}
                     accessibilityLabel={t('schedules.namePlaceholder')}
                     error={nameTaken ? t('schedules.nameTaken') : undefined}
+                    hint={editing ? t('schedules.nameLocked') : undefined}
                     disabled={editing !== undefined}
                     testID="schedule-form-name"
                 />
