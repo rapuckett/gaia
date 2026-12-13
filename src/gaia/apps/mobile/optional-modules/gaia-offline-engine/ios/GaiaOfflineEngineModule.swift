@@ -13,6 +13,16 @@ struct OfflineLoadOptions: Record {
   /// Qwen4: TF_QWEN4_* / TF_WO_* switches, set in the process environment before the engine loads. The llama.cpp model:
   /// LLAMA_N_BATCH, LLAMA_N_GPU_LAYERS, LLAMA_N_THREADS, LLAMA_SEED.
   @Field var settings: [String: String] = [:]
+  /// A system message that heads every conversation of this load; nil, as older JS sends, is none.
+  @Field var system: OfflineSystemPromptRecord?
+}
+
+struct OfflineSystemPromptRecord: Record {
+  @Field var text: String = ""
+  /// The sha256 of `text` as UTF-8, checked before the load.
+  @Field var sha256: String = ""
+  /// The system turn's tokens with the model's tokenizer, measured when the prompt was generated.
+  @Field var tokens: Int = 0
 }
 
 struct OfflineChatOptions: Record {

@@ -18,6 +18,7 @@ final class OfflineEngine {
   // Touched only on `queue`.
   private var backend: OfflineBackend?
   private var loadSeconds: Double?
+  private var systemPrompt: OfflineSystemPrompt?
 
   private let stopLock = NSLock()
   private var stopRequested = false
@@ -33,13 +34,15 @@ final class OfflineEngine {
   func load(_ options: OfflineLoadOptions, _ promise: Promise) {
     queue.async {
       let next: OfflineBackend
+      let system: OfflineSystemPrompt?
       do {
         let model = try OfflineModelId.from(options.model)
         guard self.backend == nil else {
           throw engineError("AlreadyLoaded", "The offline model is already loaded. Close it before loading again.")
         }
+        system = try OfflineSystemPrompt.from(options.system)
         next = model.makeBackend()
-        try next.prepare(modelDir: options.modelDir, context: options.context, settings: options.settings)
+        try next.prepare(modelDir: options.modelDir, context: options.context, settings: options.settings, system: system?.text ?? "")
       } catch {
         OfflineSteps.log(options.model.isEmpty ? OfflineModelId.qwen4.rawValue : options.model, "open", "failed", ["error": offlineErrorCode(error)])
         promise.reject(error)
@@ -47,7 +50,7 @@ final class OfflineEngine {
       }
       let model = next.model.rawValue
       let before = OfflineTelemetry.sample()
-      OfflineSteps.log(model, "open", "start", ["context": options.context])
+      OfflineSteps.log(model, "open", "start", ["context": options.context, "systemPrompt": system?.stamp ?? NSNull()])
       OfflineBreadcrumb.enter("open", model: model)
       let opened = next.open(modelDir: options.modelDir, context: options.context)
       OfflineBreadcrumb.leave()
@@ -63,6 +66,7 @@ final class OfflineEngine {
       case .success(let seconds):
         self.backend = next
         self.loadSeconds = seconds
+        self.systemPrompt = system
         OfflineSteps.log(model, "open", "ok", ["loadSeconds": seconds])
         promise.resolve([
           "model": model,
@@ -138,6 +142,7 @@ final class OfflineEngine {
       OfflineSteps.log(model, "close", "done", ["loaded": model != nil])
       self.backend = nil
       self.loadSeconds = nil
+      self.systemPrompt = nil
       promise.resolve(nil)
     }
   }
@@ -234,6 +239,8 @@ final class OfflineEngine {
       "start": turn.start.dictionary,
       "end": end.dictionary,
       "settings": settings,
+      // A greedy check loads its own model from token ids, with no system message.
+      "systemPrompt": kind == "greedy" ? NSNull() : (systemPrompt?.stamp ?? NSNull()),
     ]
     if kind == "greedy" { record["ttftSeconds"] = NSNull() }
     log(record)

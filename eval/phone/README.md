@@ -12,6 +12,8 @@ Offline chat stays behind the developer switch until those scores meet the bar.
 | File | What it holds |
 |---|---|
 | `offline_tasks.json` | The task set: the one canonical copy |
+| `offline_system_prompt.gen.txt` | The offline system prompt, generated: the exact bytes its sha256 names |
+| `offline_system_prompt.tokens.json` | Its token cost on each offline model, measured with that model's tokenizer |
 
 ## `offline_tasks.json`
 
@@ -41,3 +43,18 @@ judges against.
 
 Each task runs in a fresh conversation, greedy (temperature 0), and must fit the phone's
 context even when every reply runs to `max_new`.
+
+## The offline system prompt
+
+`python util/gen_offline_system_prompt.py` builds it from the PC flagship's compact-tier
+system prompt, keeping the persona, honesty and formatting rules and cutting every part about
+tools, documents, memory, files and the PC, plus one line saying the session runs offline on
+the phone. It writes the text here and the phone's copy
+(`src/gaia/apps/mobile/src/features/offline/offlineSystemPrompt.gen.ts`); `--check` fails
+while either is stale. Both the offline chat and the eval runner load it.
+
+Its token cost counts the system turn as both engines render it
+(`<|im_start|>system\n…<|im_end|>\n`). A changed prompt fails the check until it is measured
+again with each model's `tokenizer.json`
+(`--tokenizer qwen4-35b-a3b=<path> --tokenizer qwen3.5-2b-q4=<path>`). Every run record names
+the prompt's sha256 and token cost, so a changed prompt means new runs.
