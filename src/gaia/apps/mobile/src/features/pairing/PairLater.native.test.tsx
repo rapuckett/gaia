@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { AccessibilityInfo, Platform, Text } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { GaiaClientProvider } from '@/data/GaiaClientProvider';
@@ -216,6 +216,33 @@ describeNative('looking around before pairing', () => {
         );
         expect(screen.getByText(t('mobileApp.noPc.chats'))).toBeTruthy();
         await fireEvent.press(screen.getByRole('button', { name: t('mobileApp.noPc.pair') }));
+        await act(async () => undefined);
+        expect(mockPush).toHaveBeenCalledWith('/pair');
+        const style = StyleSheet.flatten(screen.getByRole('button', { name: t('mobileApp.noPc.pair') }).props.style);
+        expect(style.minHeight).toBeGreaterThanOrEqual(44);
+        queryClient.clear();
+    });
+
+    it('typing and sending on the start screen with no PC asks to pair, and leaves nothing pending', async () => {
+        await act(async () => useConnectionStore.getState().browseWithoutPc());
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={null}>
+                    <NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} />
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+            { wrapper: wrap },
+        );
+        await fireEvent.changeText(screen.getByTestId('composer-input'), 'hello');
+        await fireEvent.press(screen.getByTestId('composer-send'));
+        await act(async () => undefined);
+        expect(screen.getByTestId('composer-needs-pc')).toBeTruthy();
+        expect(screen.getByText(t('mobileApp.noPc.send'))).toBeTruthy();
+        expect(screen.getByTestId('composer-input').props.value).toBe('hello');
+        expect(screen.queryByTestId('composer-stop')).toBeNull();
+        expect(screen.queryByRole('progressbar')).toBeNull();
+        await fireEvent.press(screen.getByText(t('mobileApp.noPc.pair')));
         await act(async () => undefined);
         expect(mockPush).toHaveBeenCalledWith('/pair');
         queryClient.clear();

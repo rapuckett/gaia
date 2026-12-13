@@ -53,7 +53,7 @@ export function NeedsPcLine({ message }: { message: string }) {
     return (
         <Stack paddingX="gutter" paddingY="sm" gap="sm" align="start" testID="needs-pc-line">
             <Text role="label" tone="muted">{message}</Text>
-            <Button size="sm" label={t('mobileApp.noPc.pair')} onPress={pair} />
+            <Button label={t('mobileApp.noPc.pair')} onPress={pair} />
         </Stack>
     );
 }

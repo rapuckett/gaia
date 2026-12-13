@@ -49,12 +49,17 @@ const EXPECTED: Record<string, string> = {
     'pair-again-other-device': t('mobileApp.pairing.again.otherDevice.title', { pc: 'Studio PC' }),
     'browsing-home': t.bare('composer.placeholder'),
     'browsing-needs-pc': t('mobileApp.noPc.needs'),
+    'browsing-sent': t('mobileApp.noPc.send'),
     'browsing-drawer': t('mobileApp.noPc.chats'),
 };
 
 const hidden = { includeHiddenElements: true };
 // The start screen's field shows its text as a placeholder.
-const count = (name: string) => (name === 'browsing-home' ? screen.queryAllByPlaceholderText(EXPECTED[name]!, hidden) : screen.queryAllByText(EXPECTED[name]!, hidden)).length;
+const count = (name: string) =>
+    (name === 'browsing-home'
+        ? screen.queryAllByPlaceholderText(EXPECTED[name]!, hidden)
+        : screen.queryAllByText(EXPECTED[name]!, hidden)
+    ).length;
 
 // The paired PC, its changes and the rows each arrive on their own timers, which act() doesn't wait for.
 async function until(what: string, done: () => boolean) {
