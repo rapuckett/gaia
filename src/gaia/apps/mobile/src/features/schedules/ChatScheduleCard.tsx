@@ -38,6 +38,7 @@ export function ChatScheduleCard({ item, now, onTogglePaused, onDelete }: ChatSc
             ? ((item.days ? automationRepeatPhrase(item, t) : null) ?? t.compose((say, code) => everyPhrase(item.every_seconds, say, code) ?? ''))
             : null;
     const when = (fmt: (say: Say, locale: string | undefined) => string) => t.compose((say, code) => fmt(say, dateLocale(translator(code))));
+    const named = (key: MessageKey) => t('mobileApp.a11y.named', { action: t(key), name: item.name });
     const statusLabel = t(item.paused ? 'schedules.status.paused' : 'schedules.status.active');
 
     return (
@@ -95,10 +96,11 @@ export function ChatScheduleCard({ item, now, onTogglePaused, onDelete }: ChatSc
                         size="sm"
                         icon={item.paused ? Play : Pause}
                         label={t(item.paused ? 'schedules.card.resume' : 'schedules.card.pause')}
+                        accessibilityLabel={named(item.paused ? 'schedules.card.resume' : 'schedules.card.pause')}
                         onPress={onTogglePaused}
                         testID={`chat-schedule-toggle-${item.id}`}
                     />
-                    <Button size="sm" variant="danger" icon={Trash2} label={t('schedules.card.delete')} onPress={onDelete} testID={`chat-schedule-delete-${item.id}`} />
+                    <Button size="sm" variant="danger" icon={Trash2} label={t('schedules.card.delete')} accessibilityLabel={named('schedules.card.delete')} onPress={onDelete} testID={`chat-schedule-delete-${item.id}`} />
                 </Row>
             </Stack>
         </Surface>

@@ -17,7 +17,7 @@ jest.mock('@/ui', () => {
     return { ...actual, UIProvider: ({ children }: { children: unknown }) => createElement(actual.ThemeProvider, null, createElement(actual.SheetScope, null, children)) };
 });
 jest.mock('@/features/nav/ScreenHeader', () => ({ ScreenHeader: () => null }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 

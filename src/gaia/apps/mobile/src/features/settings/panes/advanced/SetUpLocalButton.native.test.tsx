@@ -11,7 +11,7 @@ import { SetUpLocalButton } from './SetUpLocalButton';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 const mockReplace = jest.fn();
-jest.mock('expo-router', () => ({ useRouter: () => ({ replace: mockReplace }) }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ replace: mockReplace }) }));
 const mockReopen = jest.fn();
 jest.mock('@/features/setup/SetupGate', () => ({ reopenSetup: () => mockReopen() }));
 

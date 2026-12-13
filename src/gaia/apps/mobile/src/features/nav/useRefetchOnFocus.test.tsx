@@ -14,7 +14,7 @@ import { useRefetchOnFocus } from './useRefetchOnFocus';
 const mockFocusListeners = new Set<() => void>();
 jest.mock('expo-router', () => {
     const { useEffect: mockEffect } = jest.requireActual('react');
-    return {
+    return { useIsFocused: () => true,
         useFocusEffect: (cb: () => void) => {
             mockEffect(() => {
                 cb();

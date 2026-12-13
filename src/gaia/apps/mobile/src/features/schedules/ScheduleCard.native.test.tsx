@@ -61,3 +61,17 @@ describeNative('the schedule delete action', () => {
         expect(onDelete).toHaveBeenCalledTimes(1);
     });
 });
+
+describeNative('the schedule card controls, for a screen reader', () => {
+    it('name the schedule on Run now, Pause and Past runs, keeping the visible word first', async () => {
+        await render(<ScheduleCard schedule={failed} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
+        expect(screen.getByRole('button', { name: 'Run now: inbox-triage' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Pause: inbox-triage' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Past runs: inbox-triage' })).toBeTruthy();
+    });
+
+    it('names a paused schedule on Resume', async () => {
+        await render(<ScheduleCard schedule={{ ...failed, status: 'paused' } as Schedule} now={new Date()} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
+        expect(screen.getByRole('button', { name: 'Resume: inbox-triage' })).toBeTruthy();
+    });
+});

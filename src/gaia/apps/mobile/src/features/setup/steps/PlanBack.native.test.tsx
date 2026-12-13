@@ -20,6 +20,7 @@ import type { PlanScreenName } from './planScreens';
 import { usePlanSelection } from './planSelection';
 
 jest.mock('expo-router', () => ({
+    useIsFocused: () => true,
     router: { replace: jest.fn() },
     useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => false }),
 }));

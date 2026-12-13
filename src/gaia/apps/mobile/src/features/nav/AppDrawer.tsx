@@ -4,7 +4,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useDrawerStatus, type DrawerContentComponentProps } from 'expo-router/drawer';
 import { usePathname, useRouter } from 'expo-router';
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { queryKeys, useActiveRuns } from '@/data';
@@ -18,7 +18,7 @@ import { useTheme } from '@/ui';
 import { openLibrary } from './libraryEntry';
 import { useIsPermanentDrawer } from './ScreenHeader';
 import { activeMenuRoute, menuRouteNames } from './routes';
-import { activeChatId, liveRunsFromTurns, openChat, openNewChat } from './navigation';
+import { activeChatId, liveRunsFromKey, liveTurnsKey, openChat, openNewChat } from './navigation';
 
 export function AppDrawer({ navigation, state }: DrawerContentComponentProps) {
     const router = useRouter();
@@ -37,11 +37,37 @@ export function AppDrawer({ navigation, state }: DrawerContentComponentProps) {
     useEffect(() => {
         if (permanent) navigation.closeDrawer();
     }, [permanent, navigation]);
-    const turns = useChatStreamStore((s) => s.turns);
+    const turnsKey = useChatStreamStore((s) => liveTurnsKey(s.turns));
     const active = useActiveRuns().data;
-    const live = useMemo(() => liveRunsFromTurns(turns, active), [turns, active]);
+    const live = useMemo(() => liveRunsFromKey(turnsKey, active), [turnsKey, active]);
     const queues = useComposerQueueStore((s) => s.byChat);
     const { colors } = useTheme();
+    const onOpenRoute = useCallback(
+        (route: string) => {
+            if (route === 'documents') openLibrary(router);
+            else router.push(`/${route}`);
+            navigation.closeDrawer();
+        },
+        [router, navigation],
+    );
+    const onSelect = useCallback(
+        (id: string) => {
+            openChat(router, id);
+            navigation.closeDrawer();
+        },
+        [router, navigation],
+    );
+    const onNewChat = useCallback(() => {
+        if (pathname === '/new') useNewChatReset.getState().request();
+        openNewChat(router);
+        navigation.closeDrawer();
+    }, [router, navigation, pathname]);
+    const onPcs = useCallback(() => {
+        router.push('/pair/pcs');
+        navigation.closeDrawer();
+    }, [router, navigation]);
+    const routeNames = useMemo(() => menuRouteNames(state.routeNames), [state.routeNames]);
+    const onClose = useCallback(() => navigation.closeDrawer(), [navigation]);
     // The divider faces the main pane; navigation.ts clears the navigator's own, whose colour and side ignore our theme.
     return (
         <View
@@ -52,27 +78,13 @@ export function AppDrawer({ navigation, state }: DrawerContentComponentProps) {
                 activeId={activeChatId(pathname)}
                 live={live}
                 queues={queues}
-                routeNames={menuRouteNames(state.routeNames)}
+                routeNames={routeNames}
                 activeRoute={activeMenuRoute(pathname)}
-                onOpenRoute={(route) => {
-                    if (route === 'documents') openLibrary(router);
-                    else router.push(`/${route}`);
-                    navigation.closeDrawer();
-                }}
-                onSelect={(id) => {
-                    openChat(router, id);
-                    navigation.closeDrawer();
-                }}
-                onNewChat={() => {
-                    if (pathname === '/new') useNewChatReset.getState().request();
-                    openNewChat(router);
-                    navigation.closeDrawer();
-                }}
-                onPcs={() => {
-                    router.push('/pair/pcs');
-                    navigation.closeDrawer();
-                }}
-                onClose={permanent ? undefined : () => navigation.closeDrawer()}
+                onOpenRoute={onOpenRoute}
+                onSelect={onSelect}
+                onNewChat={onNewChat}
+                onPcs={onPcs}
+                onClose={permanent ? undefined : onClose}
             />
         </View>
     );

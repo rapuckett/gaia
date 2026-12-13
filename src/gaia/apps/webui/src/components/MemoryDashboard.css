@@ -675,28 +675,26 @@
 
 .mem-search-clear {
     position: absolute;
-    inset-inline-end: 8px;
+    inset-inline-end: 6px;
     top: 50%;
     transform: translateY(-50%);
     display: flex; align-items: center; justify-content: center;
-    width: 20px; height: 20px;
+    box-sizing: border-box;
+    width: 24px; height: 24px;
+    padding: 2px;
     border-radius: var(--radius-full);
     border: none;
     background: var(--bg-tertiary);
+    background-clip: content-box;
     color: var(--text-secondary);
     cursor: pointer;
     transition: all var(--duration) var(--ease);
 }
 .mem-search-clear:hover {
-    background: var(--border);
+    background-color: var(--border);
     color: var(--text-primary);
 }
 
-.mem-search-clear::before {
-    content: '';
-    position: absolute;
-    inset: -2px;
-}
 
 .mem-conv-list {
     display: flex; flex-direction: column; gap: 4px;

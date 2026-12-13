@@ -19,7 +19,7 @@ import { Button, Row, Sheet, Stack, Text } from '@/ui';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
 import { launchedFromOutside } from './launchOrigin';
-import { isQuietNow, QUIET_MS } from './quietMoment';
+import { anyBusyTurn, isQuietNow, QUIET_MS } from './quietMoment';
 
 /** What a due status shows: each release since the last version run, newest first. */
 export type WhatsNewNote = Pick<WhatsNewStatus, 'version' | 'earlier' | 'releases_url'> & { releases: WhatsNewHighlights[] };
@@ -44,12 +44,12 @@ export function WhatsNewHost() {
     const pathname = usePathname();
     const keyboardUp = useKeyboardState((k) => k.isVisible);
     const activity = useAppActivity();
-    const turns = useChatStreamStore((s) => s.turns);
+    const turnsBusy = useChatStreamStore((s) => anyBusyTurn(s.turns));
     const sheetUp = useSyncExternalStore(sheetStore.subscribe, () => {
         const { active, queue } = sheetStore.getState();
         return !!active || queue.length > 0;
     });
-    const quiet = isQuietNow({ pathname, keyboardUp, sheetUp, turns, ...activity });
+    const quiet = isQuietNow({ pathname, keyboardUp, sheetUp, turnsBusy, ...activity });
 
     useEffect(() => {
         quietNow.current = quiet;

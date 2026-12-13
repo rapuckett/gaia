@@ -7,7 +7,7 @@ import { glossParts, stripIsolates } from '@webui/i18n/registry';
 import { useDirection } from '@/i18n/useT';
 import { metrics } from '../tokens/generated';
 import { fontFamily, type Weight } from '../theme/fonts';
-import { COMPACT_MAX_FONT_SCALE, LARGE_TEXT_SCALE, TITLE_MAX_FONT_SCALE } from '../theme/a11y';
+import { COMPACT_MAX_FONT_SCALE, LARGE_TEXT_SCALE, spoken, TITLE_MAX_FONT_SCALE } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import { toneColor, type Tone } from '../theme/tone';
 import { ForcedDirection } from './ForcedDirection';
@@ -295,7 +295,7 @@ export function Text({
                 ellipsizeMode={ellipsize ?? 'tail'}
                 selectable={selectable}
                 onPress={onPress}
-                accessibilityLabel={accessibilityLabel}
+                accessibilityLabel={spoken(accessibilityLabel)}
                 accessibilityHint={accessibilityHint}
                 accessibilityRole={accessibilityRole}
                 testID={testID}

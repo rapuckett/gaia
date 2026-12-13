@@ -14,7 +14,7 @@ import { ThemeProvider } from '@/ui';
 
 import { ChatDrawerContent } from './ChatDrawerContent';
 
-jest.mock('expo-router', () => ({ useRouter: () => ({ replace: jest.fn(), push: jest.fn() }) }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ replace: jest.fn(), push: jest.fn() }) }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;

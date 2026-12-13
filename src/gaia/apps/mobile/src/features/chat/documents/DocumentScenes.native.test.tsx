@@ -18,7 +18,7 @@ jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 jest.mock('expo-router/drawer', () => ({ useDrawerStatus: () => 'closed' }));
-jest.mock('expo-router', () => ({ usePathname: () => '/dev/doc-view', useRouter: () => ({ push: jest.fn() }), useNavigation: () => ({}) }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, usePathname: () => '/dev/doc-view', useRouter: () => ({ push: jest.fn() }), useNavigation: () => ({}) }));
 jest.mock('@/features/chats/ChatDrawerContent', () => ({ ChatDrawerContent: () => null }));
 
 const t = translator('en');
