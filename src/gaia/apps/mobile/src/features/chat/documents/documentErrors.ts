@@ -17,6 +17,10 @@ const REFUSALS: Record<string, MessageKey> = {
     outside: 'docPane.error.outside',
     unreadable: 'docPane.error.unreadable',
     bad_path: 'docPane.error.badPath',
+    locked: 'docPane.error.locked',
+    save_failed: 'docPane.error.saveFailed',
+    read_only_encoding: 'docPane.readOnly.encoding',
+    read_only_hard_link: 'docPane.readOnly.hard_link',
 };
 
 /** Refusals a retry can't change; the others, and a dropped connection, may pass. */
@@ -29,4 +33,13 @@ export function documentFailure(error: unknown, t: Translate): { text: string; d
     if (key) return { text: t(key), retry: !FINAL.has(status as string) };
     if (error instanceof GaiaApiError) return { text: t('mobileApp.plain.docPane.error.other'), detail: error.detail || undefined, retry: true };
     return { ...describeHttpFailure(error, t), retry: true };
+}
+
+/** Why a save didn't reach the PC, in the PC pane's words; the PC's own text only on the detail line, and a dropped connection said plainly. */
+export function saveFailure(error: unknown, t: Translate): { text: string; detail?: string } {
+    const status = error instanceof GaiaApiError ? error.body?.status : undefined;
+    const key = typeof status === 'string' ? REFUSALS[status] : undefined;
+    if (key) return { text: t(key) };
+    if (error instanceof GaiaApiError) return { text: t('docPane.error.saveFailed'), detail: error.detail || undefined };
+    return describeHttpFailure(error, t);
 }

@@ -14,16 +14,26 @@ import { ScreenBannerProvider, Screen, Stack, Text, UIProvider } from '@/ui';
 
 import { LiveDocumentCards, SavedDocumentCards } from './DocumentCards';
 import { DocumentView } from './DocumentView';
+import { keepUnsavedDocument } from './useArtifact';
 
 /**
- * Developer scenes (`/dev/doc-view?state=`) for the documents GAIA writes (DP-01, DP-02).
+ * Developer scenes (`/dev/doc-view?state=`) for the documents GAIA writes (DP-01, DP-02, DP-03).
  * `cards`: the four card states (writing, ready, stopped, declined) over a finished answer's card.
  * `ready`, `ready-text`, `long-name`, `empty`: the view of a finished document, a plain-text one and an empty one.
  * `writing`, `stopped`, `declined`: the view while GAIA writes, after the call failed, and after the user declined the write (the draft text stays).
  * `deleted`: the PC reports the file gone. `loading`: the read never answers.
  * `error-large`, `error-gone`, `error-other`: the PC's refusals; `#tap=document-copy` copies.
+ * Editing (DP-03), each in Edit with one line of the plan changed:
+ * `edit`: typed, not saved yet (Unsaved changes). `edit-saving`: the save hasn't answered. `edit-saved`: the PC took it.
+ * `edit-failed`: another app has the file open (locked), with Save again. `edit-conflict`: the file changed on the PC since the text was typed, with Keep mine and Use the new version.
+ * `edit-merged`: GAIA changed another line while this one was typed; both stand. `edit-paused`: GAIA starts rewriting the file mid-edit; Preview takes over and the text waits.
+ * `readonly-encoding`: a file the PC can show but not save; Edit is off and the reason shows. `edit-unavailable`: the PC refuses this phone's save (not this device's to do, or a PC too old for it); the caption replaces Preview | Edit and the typed text stays on screen.
+ * `leave-confirm`: the conflict, then Back (`#tap=document-back`) asks before leaving unsaved text. `edit-keyboard`: a long document in Edit; tap it (`#tap=document-editor`) on a device to raise the keyboard with the caret near the bottom.
  */
-export const DOC_SCENES = ['cards', 'ready', 'ready-text', 'long-name', 'empty', 'writing', 'stopped', 'declined', 'deleted', 'loading', 'error-large', 'error-gone', 'error-other'] as const;
+export const DOC_SCENES = [
+    'cards', 'ready', 'ready-text', 'long-name', 'empty', 'writing', 'stopped', 'declined', 'deleted', 'loading', 'error-large', 'error-gone', 'error-other',
+    'edit', 'edit-saving', 'edit-saved', 'edit-failed', 'edit-conflict', 'edit-merged', 'edit-paused', 'readonly-encoding', 'edit-unavailable', 'leave-confirm', 'edit-keyboard',
+] as const;
 export type DocScene = (typeof DOC_SCENES)[number];
 
 const CHAT = 'chat-1';
@@ -58,16 +68,39 @@ const PLAN_TEXT = [
 
 const NOTES_TEXT = ['Passport', 'Charger and adapter', 'Walking shoes', 'Rain jacket'].join('\n');
 
-const content = (path: string, text: string, kind: 'markdown' | 'text' = 'markdown'): DocumentContent => ({
+const content = (path: string, text: string, kind: 'markdown' | 'text' = 'markdown', version = 'v1', readOnly: DocumentContent['read_only_reason'] = null): DocumentContent => ({
     path,
     name: path.split('/').pop() ?? path,
     kind,
     content: text,
-    version: 'v1',
+    version,
     size: text.length,
     modified: 1_764_000_000,
-    read_only_reason: null,
+    read_only_reason: readOnly,
 });
+
+/** The plan with the dates moved a day, as the person types it. */
+const EDITED_TEXT = PLAN_TEXT.replace('Dates: April 14 to 18', 'Dates: April 15 to 19');
+/** GAIA's newer plan: an answer to the first open question, a line the person didn't touch. */
+const GAIA_TEXT = PLAN_TEXT.replace('1. Does the venue have a projector?', '1. The venue has a projector and two screens.');
+/** A plan long enough to fill the editor above the keyboard. */
+const LONG_TEXT = [PLAN_TEXT, '', '## Notes', '', ...Array.from({ length: 24 }, (_, i) => `- Note ${i + 1}: confirm with the venue before the end of the week.`)].join('\n');
+
+/** Edit scenes: the typed text kept from before, the file's version it was typed over, and whether autosave waits. */
+const EDITS: Partial<Record<DocScene, { text: string; base: string; hold: boolean }>> = {
+    edit: { text: EDITED_TEXT, base: 'v1', hold: true },
+    'edit-saving': { text: EDITED_TEXT, base: 'v1', hold: false },
+    'edit-saved': { text: EDITED_TEXT, base: 'v1', hold: false },
+    'edit-failed': { text: EDITED_TEXT, base: 'v1', hold: false },
+    'edit-conflict': { text: EDITED_TEXT, base: 'v0', hold: true },
+    'leave-confirm': { text: EDITED_TEXT, base: 'v0', hold: true },
+    'edit-merged': { text: EDITED_TEXT, base: 'v1', hold: true },
+    'edit-paused': { text: EDITED_TEXT, base: 'v1', hold: true },
+    'edit-unavailable': { text: EDITED_TEXT, base: 'v1', hold: false },
+};
+
+/** Long enough that no scene saves by itself; a day, under the timer's limit. */
+const HOLD_MS = 86_400_000;
 
 const draftEvent = (text: string): StreamEvent => ({ type: 'draft', target: PLAN, text }) as StreamEvent;
 const START: StreamEvent = { type: 'tool_start', tool: 'write_file' } as StreamEvent;
@@ -96,6 +129,40 @@ function clientFor(scene: DocScene) {
             return createFakeClient({ artifactContent: { [`${CHAT}\n${PLAN}`]: refusal('too_large', 'This file is too large to show here.') } });
         case 'error-other':
             return createFakeClient({ artifactContent: { [`${CHAT}\n${PLAN}`]: new GaiaApiError(500, 'Could not open this document: disk read failed') } });
+        case 'edit':
+        case 'edit-conflict':
+        case 'leave-confirm':
+            return createFakeClient({ artifactContent: read(PLAN_TEXT), artifactEvents: { [`${CHAT}\n${PLAN}`]: { events: [], hang: true } } });
+        case 'edit-keyboard':
+            return createFakeClient({ artifactContent: read(LONG_TEXT), artifactEvents: { [`${CHAT}\n${PLAN}`]: { events: [], hang: true } } });
+        case 'edit-saving':
+            return createFakeClient({ artifactContent: read(PLAN_TEXT), artifactSaveAnswers: ['hang'] });
+        case 'edit-saved':
+            return createFakeClient({ artifactContent: read(PLAN_TEXT), artifactEvents: { [`${CHAT}\n${PLAN}`]: { events: [], hang: true } } });
+        case 'edit-failed': {
+            const message = "Could not save trip-plan-lisbon-2027.md: it is open in another app.";
+            return createFakeClient({ artifactContent: read(PLAN_TEXT), artifactSaveAnswers: [new GaiaApiError(423, message, undefined, undefined, { message, status: 'locked' })] });
+        }
+        case 'edit-merged': {
+            // The PC reports GAIA's newer version once the document is open.
+            const client = createFakeClient({ artifactEvents: { [`${CHAT}\n${PLAN}`]: { events: [{ type: 'changed', version: 'v2', size: GAIA_TEXT.length }], hang: true } } });
+            let reads = 0;
+            client.readArtifact = async () => (reads++ === 0 ? content(PLAN, PLAN_TEXT) : content(PLAN, GAIA_TEXT, 'markdown', 'v2'));
+            return client;
+        }
+        case 'edit-paused': {
+            // GAIA starts rewriting the file once it is open in Edit.
+            const client = createFakeClient({ artifactEvents: { [`${CHAT}\n${PLAN}`]: { events: [], hang: true } } });
+            client.readArtifact = async () => {
+                setTimeout(() => writeTurn(CHAT, { ...IDLE_TURN, status: 'streaming', events: [START, draftEvent(PART)] }), 0);
+                return content(PLAN, PLAN_TEXT);
+            };
+            return client;
+        }
+        case 'readonly-encoding':
+            return createFakeClient({ artifactContent: { [`${CHAT}\n${PLAN}`]: content(PLAN, PLAN_TEXT, 'markdown', 'v1', 'encoding') } });
+        case 'edit-unavailable':
+            return createFakeClient({ artifactContent: read(PLAN_TEXT), artifactSaveAnswers: [new GaiaApiError(403, 'Only the PC running GAIA can do this.')] });
         case 'loading': {
             const client = createFakeClient({});
             client.readArtifact = () => new Promise(() => {});
@@ -138,6 +205,12 @@ export function DocumentScenes({ state }: { state: DocScene }) {
     const [client] = useState(() => clientFor(state));
     // Seeded after mounting and shown once seeded: a store write while rendering would update the drawer mid-render.
     const seeded = useChatStreamStore((s) => !TURN_EVENTS[state] || s.turns[CHAT] !== undefined);
+    // Text typed before the scene opens; the store it lands in has no subscribers, so seeding it first is safe.
+    useState(() => {
+        const edit = EDITS[state];
+        if (edit) keepUnsavedDocument(CHAT, PLAN, { text: edit.text, base: edit.base });
+        return true;
+    });
     useEffect(() => {
         const events = TURN_EVENTS[state];
         if (events) writeTurn(CHAT, { ...IDLE_TURN, status: 'streaming', events });
@@ -160,7 +233,17 @@ export function DocumentScenes({ state }: { state: DocScene }) {
             <GaiaClientProvider client={client}>
                 <UIProvider>
                     <ScreenBannerProvider banner={null}>
-                        {!seeded ? null : state === 'cards' ? <Cards /> : <DocumentView sessionId={CHAT} path={path} onClose={() => {}} />}
+                        {!seeded ? null : state === 'cards' ? (
+                            <Cards />
+                        ) : (
+                            <DocumentView
+                                sessionId={CHAT}
+                                path={path}
+                                onClose={() => {}}
+                                initialView={EDITS[state] || state === 'edit-keyboard' ? 'edit' : 'preview'}
+                                autosaveMs={EDITS[state]?.hold === false ? 1 : HOLD_MS}
+                            />
+                        )}
                     </ScreenBannerProvider>
                 </UIProvider>
             </GaiaClientProvider>
