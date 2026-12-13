@@ -29,7 +29,7 @@ export interface NotificationScene {
     ambient?: boolean;
     /** The status request answers a gateway 504, the phone's only "slow to answer" signal. */
     slow?: boolean;
-    /** A send got no start in time (markBackendStalled) after the first status read failed, so the slow banner shows at once. */
+    /** A send got no start in time (markBackendStalled) after the first status read succeeded: the slow banner shows beside healthy reads. */
     stalled?: boolean;
     data?: FakeClientData;
 }
@@ -121,7 +121,7 @@ export const NOTIFICATION_SCENES: Record<string, NotificationScene> = {
     'banner-server-stopped': { view: 'banner', data: status({ lemonade_running: false, start_command: START_COMMAND }) },
     'banner-slow': { view: 'banner', slow: true },
     // NTF-12: a send timed out with no start; one failed status read plus the stall shows the slow banner without waiting for the streak.
-    'banner-slow-send': { view: 'banner', slow: true, stalled: true },
+    'banner-slow-send': { view: 'banner', data: status({}), stalled: true },
     'banner-starting': { view: 'banner', data: status({ init_state: 'initializing', init_tasks: [{ name: 'Loading the model', step: 'load_model', status: 'running' }] } as Partial<SystemStatus>) },
     'banner-unreachable': { view: 'banner', unreachable: true },
     empty: { view: 'center', items: [] },
@@ -150,10 +150,10 @@ export const NOTIFICATION_SCENES: Record<string, NotificationScene> = {
 
 export function notificationSceneClient(scene: NotificationScene): GaiaClient {
     const client = createFakeClient(scene.data ?? {});
-    if (scene.slow && scene.stalled) {
-        // Later polls never answer, so the stall isn't cleared before a shot.
+    if (scene.stalled) {
+        // Later polls never answer, so a good read doesn't clear the stall before a shot.
         let reads = 0;
-        return { ...client, getSystemStatus: () => (reads++ === 0 ? Promise.reject(new GaiaApiError(504, 'The PC did not answer in time.')) : new Promise<never>(() => undefined)) };
+        return { ...client, getSystemStatus: (...args) => (reads++ === 0 ? client.getSystemStatus(...args) : new Promise<never>(() => undefined)) };
     }
     if (scene.slow) return { ...client, getSystemStatus: () => Promise.reject(new GaiaApiError(504, 'The PC did not answer in time.')) };
     if (!scene.unreachable) return client;

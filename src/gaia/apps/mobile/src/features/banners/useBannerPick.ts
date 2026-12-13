@@ -18,7 +18,7 @@ export function useBannerPick(): { picked: Banner | null; refetch: () => unknown
     const held = useQueryFailure(status).error;
     // A PC that answered once keeps its last status in the cache; its latest failure must still show.
     const error = status.error ?? held;
-    const { slow, slowPending, lost } = useStatusHealth();
+    const { slow, slowPending, lost, stalled } = useStatusHealth();
     const connection = useActiveConnection();
     const goalStoreError = useGoalStoreError().data;
     const load = usePickLoadStore((s) => s.pickLoad);
@@ -27,6 +27,6 @@ export function useBannerPick(): { picked: Banner | null; refetch: () => unknown
     const failedDownload = data?.download_progress?.state === 'error';
     const localModels = useLocalModels(failedDownload).data?.models;
     const modelNames = Object.fromEntries((localModels ?? []).map((m) => [m.id, modelLabel(m)]));
-    const picked = pickBanner(data, error, t, goalStoreError, { load, name, modelNames, awayHint: hasTailnetRoute(connection), slow, slowPending, lost });
+    const picked = pickBanner(data, error, t, goalStoreError, { load, name, modelNames, awayHint: hasTailnetRoute(connection), slow, slowPending, lost, stalled });
     return { picked, refetch: status.refetch, status };
 }
