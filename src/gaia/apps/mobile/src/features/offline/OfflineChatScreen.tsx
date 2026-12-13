@@ -60,6 +60,8 @@ export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; 
     const messages = useOfflineStore((s) => s.messages);
     const lastRun = useOfflineStore((s) => s.lastRun);
     const downloaded = useOfflineStore((s) => s.download?.phase === 'ready');
+    // A loaded model is on the phone whatever the download last said.
+    const onPhone = downloaded || (phase !== 'closed' && phase !== 'loading');
     const store = useOfflineStore.getState;
     const [draft, setDraft] = useState('');
     // Opening offline chat always starts a new conversation; it never carries one over, from the PC or a last visit.
@@ -119,7 +121,7 @@ export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; 
                 {messages.length === 0 ? (
                     <Stack gap="sm">
                         <Notice tone="info" message={t('mobileApp.offline.lede')} role="note" testID="offline-lede" />
-                        <Text role="caption" tone="secondary" testID="offline-new-chat-note">{t('mobileApp.offline.newChatNote')}</Text>
+                        {onPhone ? <Text role="caption" tone="secondary" testID="offline-new-chat-note">{t('mobileApp.offline.newChatNote')}</Text> : null}
                     </Stack>
                 ) : null}
                 {phase === 'closed' || phase === 'loading' ? (

@@ -146,13 +146,22 @@ describeNative('offline chat', () => {
         expect(screen.queryByText('Load the model, then send a message.')).toBeNull();
     });
 
-    it('asks to load a downloaded model, and drops the hint once it is loaded', async () => {
+    it.each(NOT_ON_PHONE.map((d) => [d.phase, d] as const))('says nothing about a new chat while the model is %s', async (_phase, download) => {
+        mockNative = fakeOfflineEngine(READY_FOLDER, { download }).native;
+        await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
+        expect(screen.getByTestId('offline-model')).toBeTruthy();
+        expect(screen.queryByText("This is a new chat on this phone. It can't see your PC chats.")).toBeNull();
+    });
+
+    it('asks to load a downloaded model, says the chat is new, and drops the load hint once it is loaded', async () => {
         mockNative = fakeOfflineEngine(READY_FOLDER, { download: downloadState('ready') }).native;
         await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
         expect(screen.getByText('Load the model, then send a message.')).toBeTruthy();
+        expect(screen.getByText("This is a new chat on this phone. It can't see your PC chats.")).toBeTruthy();
         await fireEvent.press(screen.getByTestId('offline-load'));
         await screen.findByTestId('offline-input');
         expect(screen.queryByText('Load the model, then send a message.')).toBeNull();
+        expect(screen.getByText("This is a new chat on this phone. It can't see your PC chats.")).toBeTruthy();
     });
 
     it('shows the engine error a failed load names', async () => {
