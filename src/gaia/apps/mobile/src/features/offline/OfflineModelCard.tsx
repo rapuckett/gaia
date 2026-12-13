@@ -44,6 +44,7 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
     const eta = useOfflineStore((s) => s.eta);
     const engine = useOfflineStore((s) => s.phase);
     const imported = useOfflineStore((s) => s.imported);
+    const copied = useOfflineStore((s) => s.copied);
     const store = useOfflineStore.getState;
     const { ask, sheet } = useConfirmSheet();
     useEffect(() => store().watchDownload(), [store]);
@@ -93,6 +94,8 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
         <Card padding="lg" testID="offline-model">
             <Stack gap="sm">
                 <Text role="label" weight="semibold">{t('modelStatus.model')}</Text>
+                {/* A found copy comes first: it skips the download. */}
+                {copied && (phase === 'none' || phase === 'paused' || phase === 'stopped') ? <CopiedFolderFound /> : null}
                 {phase === 'none' ? (
                     <>
                         <Text role="caption" tone="secondary">{t('mobileApp.offline.download.intro', { size: size(OFFLINE_MODEL.bytes) })}</Text>
@@ -135,7 +138,7 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
                         <Button label={t('mobileApp.offline.download.cancel')} variant="ghost" onPress={() => void confirmCancel()} testID="offline-download-cancel" />
                     </Row>
                 ) : null}
-                {phase === 'none' || phase === 'paused' || phase === 'stopped' ? <CopiedFolder /> : null}
+                {!copied && (phase === 'none' || phase === 'paused' || phase === 'stopped') ? <CopyFromMac /> : null}
                 {phase === 'ready' ? (
                     <>
                         {imported ? (
@@ -157,31 +160,34 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
 }
 
 /** USB import: the model folder a Mac's Finder copied into the app's files, used in place of a download. */
-function CopiedFolder() {
+function CopiedFolderFound() {
     const t = useT();
-    const copied = useOfflineStore((s) => s.copied);
+    const store = useOfflineStore.getState;
+    const [busy, setBusy] = useState(false);
+    return (
+        <Stack gap="sm" testID="offline-copied">
+            <Text role="caption" tone="secondary">{t('mobileApp.offline.copied.found', { folder: isolate(OFFLINE_FOLDER, 'ltr') })}</Text>
+            <Row>
+                <Button
+                    label={t('mobileApp.offline.copied.use')}
+                    busy={busy}
+                    onPress={() => {
+                        setBusy(true);
+                        void store().importCopiedFolder().finally(() => setBusy(false));
+                    }}
+                    testID="offline-copied-use"
+                />
+            </Row>
+        </Stack>
+    );
+}
+
+/** How to copy the model folder from a Mac, with a button to look again once Finder is done. */
+function CopyFromMac() {
+    const t = useT();
     const store = useOfflineStore.getState;
     const [looked, setLooked] = useState(false);
-    const [busy, setBusy] = useState(false);
     const folder = isolate(OFFLINE_FOLDER, 'ltr');
-    if (copied) {
-        return (
-            <Stack gap="sm" testID="offline-copied">
-                <Text role="caption" tone="secondary">{t('mobileApp.offline.copied.found', { folder })}</Text>
-                <Row>
-                    <Button
-                        label={t('mobileApp.offline.copied.use')}
-                        busy={busy}
-                        onPress={() => {
-                            setBusy(true);
-                            void store().importCopiedFolder().finally(() => setBusy(false));
-                        }}
-                        testID="offline-copied-use"
-                    />
-                </Row>
-            </Stack>
-        );
-    }
     return (
         <Stack gap="sm" testID="offline-copied-how">
             <Text role="caption" tone="secondary">{t('mobileApp.offline.copied.how', { folder })}</Text>

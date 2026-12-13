@@ -161,6 +161,19 @@ describeNative('offline model card', () => {
     });
 });
 
+/** Every testID on screen, in render order. */
+function testIdsInOrder(): string[] {
+    const ids: string[] = [];
+    const walk = (node: ReturnType<typeof screen.toJSON>): void => {
+        if (!node || typeof node === 'string') return;
+        if (Array.isArray(node)) return node.forEach(walk);
+        if (typeof node.props.testID === 'string') ids.push(node.props.testID);
+        (node.children ?? []).forEach((child) => walk(child as ReturnType<typeof screen.toJSON>));
+    };
+    walk(screen.toJSON());
+    return ids;
+}
+
 const COPIED = '/var/mobile/Containers/Data/Application/APP/Documents/Qwen4-35B-A3B-NVFP4';
 
 describeNative('a model folder copied over USB', () => {
@@ -186,6 +199,13 @@ describeNative('a model folder copied over USB', () => {
         await fireEvent.press(screen.getByTestId('offline-download-resume'));
         expect(engine.native.startDownload).toHaveBeenCalledWith(MODEL_PLAN);
         await waitFor(() => expect(textOf('offline-download-status')).toBe('21.6 GB of 46.9 GB'));
+    });
+
+    it('puts the copied folder above Download when one is found, with Download below as the other way', async () => {
+        await show(downloadState('none'), 120_000_000_000, COPIED);
+        const order = testIdsInOrder();
+        expect(order.indexOf('offline-copied-use')).toBeGreaterThanOrEqual(0);
+        expect(order.indexOf('offline-copied-use')).toBeLessThan(order.indexOf('offline-download'));
     });
 
     it('says how to copy the folder, and that it is not there yet after looking', async () => {
