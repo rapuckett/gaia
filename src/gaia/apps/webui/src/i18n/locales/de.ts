@@ -4817,6 +4817,7 @@ const messages: Messages = {
     'mem.about.save': 'Speichern',
     'mem.about.cancel': 'Abbrechen',
     'mem.about.showSensitive': 'Vertraulich – anzeigen',
+    'mem.about.showSensitiveAria': 'Vertrauliche Erinnerung anzeigen',
     'mem.about.sensitiveMemory': 'vertrauliche Erinnerung',
     'mem.about.edit': 'Bearbeiten',
     'mem.about.editHidden': 'Zum Bearbeiten zuerst anzeigen',

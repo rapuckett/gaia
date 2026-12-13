@@ -78,7 +78,7 @@ describeNative('ProfilePane', () => {
         expect(log.getByText('Found: \u2068Uses Firefox\u2069')).toBeTruthy();
         expect(log.getAllByText(/^Found/)).toHaveLength(2);
 
-        fireEvent.press(screen.getByLabelText('Sensitive — show: sensitive memory'));
+        fireEvent.press(screen.getByLabelText('Show sensitive memory'));
         expect(await screen.findByRole('checkbox', { name: /^Sample sensitive finding \(demo text\)\./ })).toBeOnTheScreen();
         expect(screen.queryByTestId('profile-discovery-reveal-0')).toBeNull();
         expect(log.getByText('Found a sensitive item')).toBeTruthy();

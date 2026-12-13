@@ -14,7 +14,7 @@ export function SensitiveReveal({ onReveal, testID }: { onReveal: () => void; te
     return (
         <Button
             label={t.bare('mem.about.showSensitive')}
-            accessibilityLabel={`${t('mem.about.showSensitive')}: ${t('mem.about.sensitiveMemory')}`}
+            accessibilityLabel={t('mem.about.showSensitiveAria')}
             icon={Eye}
             variant="secondary"
             size="sm"

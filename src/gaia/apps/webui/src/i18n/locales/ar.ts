@@ -5000,6 +5000,7 @@ const messages: Messages = {
     'mem.about.save': 'حفظ',
     'mem.about.cancel': 'إلغاء',
     'mem.about.showSensitive': 'حساسة، إظهار',
+    'mem.about.showSensitiveAria': 'إظهار الذكرى الحساسة',
     'mem.about.sensitiveMemory': 'ذكرى حساسة',
     'mem.about.edit': 'تعديل',
     'mem.about.editHidden': 'أظهِرها أولًا لتعديلها',

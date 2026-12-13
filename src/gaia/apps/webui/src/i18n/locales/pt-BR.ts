@@ -4462,6 +4462,7 @@ const messages: Messages = {
     'mem.about.save': 'Salvar',
     'mem.about.cancel': 'Cancelar',
     'mem.about.showSensitive': 'Confidencial — mostrar',
+    'mem.about.showSensitiveAria': 'Mostrar memória confidencial',
     'mem.about.sensitiveMemory': 'memória confidencial',
     'mem.about.edit': 'Editar',
     'mem.about.editHidden': 'Mostre primeiro para editar',

@@ -5004,6 +5004,7 @@ export const enMessages = {
     'mem.about.save': 'Save',
     'mem.about.cancel': 'Cancel',
     'mem.about.showSensitive': 'Sensitive — show',
+    'mem.about.showSensitiveAria': 'Show sensitive memory',
     'mem.about.sensitiveMemory': 'sensitive memory',
     'mem.about.edit': 'Edit',
     'mem.about.editHidden': 'Show it first to edit',
