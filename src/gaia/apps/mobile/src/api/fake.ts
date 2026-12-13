@@ -140,6 +140,7 @@ import type {
     HarnessView,
     RunModesView,
     WhatsNewStatus,
+    SetupReport,
 } from './client.types';
 import { foldText, splitMatch } from '@webui/utils/chatSearch';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
@@ -330,6 +331,8 @@ export interface FakeClientData {
     /** Each status read answers the next entry (the last one repeats); defaults to idle. */
     setupStatuses?: (SetupRunStatus | Error)[];
     setupPlan?: SetupPlan;
+    /** What createSetupReport answers; an Error is thrown. */
+    setupReport?: SetupReport | Error;
     modelServer?: ModelServerInfo;
     providers?: ProviderSummaryList;
     /** What getSpending answers; setting the limit or allowing the month changes it. */
@@ -1142,6 +1145,11 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             data.spending = { ...data.spending, limit_usd: limitUsd, state: limitUsd === null ? 'no_limit' : 'ok' };
             return data.spending;
         },
+        async createSetupReport() {
+            if (!data.setupReport) throw new GaiaApiError(503, 'This fake client was given no setup report.');
+            if (data.setupReport instanceof Error) throw data.setupReport;
+            return data.setupReport;
+        },
         async allowSpendingThisMonth() {
             if (!data.spending) throw new GaiaApiError(503, 'This fake client was given no spending report.');
             spendingAllows.count += 1;
@@ -1536,6 +1544,9 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         },
         async disableConnector(connectorId) {
             data.connectors = (data.connectors ?? []).map((c) => (c.id === connectorId && !('error' in c) ? { ...c, enabled: false } : c));
+        },
+        async enableConnector(connectorId) {
+            data.connectors = (data.connectors ?? []).map((c) => (c.id === connectorId && !('error' in c) ? { ...c, enabled: true } : c));
         },
         async disconnectConnector(connectorId, options) {
             const row = (data.connectors ?? []).find((c) => c.id === connectorId);

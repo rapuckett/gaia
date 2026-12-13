@@ -287,6 +287,7 @@ describe('createHttpClient requests', () => {
         ['downloadVoiceModel', (c) => c.downloadVoiceModel('Whisper-Base'), 'POST', '/api/voice/models/download', JSON_HEADERS, { model: 'Whisper-Base' }],
         ['listConnectors', (c) => c.listConnectors(), 'GET', '/api/connectors', UI_HEADERS, undefined],
         ['disableConnector', (c) => c.disableConnector('slack'), 'POST', '/api/connectors/slack/disable', JSON_HEADERS, {}],
+        ['enableConnector', (c) => c.enableConnector('slack'), 'POST', '/api/connectors/slack/enable', JSON_HEADERS, {}],
         [
             'startConnectorBrowserSignIn',
             (c) => c.startConnectorBrowserSignIn('google', 50123, ['gmail.readonly']),

@@ -30,6 +30,8 @@ export interface SetupScene {
     agentCompareOpen?: boolean;
     /** The wait setup shows after Continue with gaiacpp picked and not on the PC: its download failed, or the PC restarted and dropped it. */
     agentWait?: 'failed' | 'interrupted';
+    /** The key screen connected a provider, so the download step says which model answers (FR-KEY-02). */
+    keyAccepted?: boolean;
 }
 
 export type ConfirmScene = 'low-disk' | 'no-fit-many' | 'no-fit-one' | 'no-fit-tight' | 'server-low-disk' | 'server-no-fit';
@@ -359,7 +361,7 @@ const START_CARDS: NonNullable<FakeClientData['start']> = {
     working_folder: { path: '/home/you', name: 'you', gaia_folder: false, choosable: true },
 };
 type Step = 'check' | 'plan' | 'gpu' | 'models' | 'key' | 'agent' | 'download' | 'test' | 'ready';
-const scene = (step: Step, data: FakeClientData = {}, extra: Pick<SetupScene, 'shell' | 'confirm' | 'chip' | 'queued' | 'offer' | 'agentCompareOpen' | 'agentWait'> = {}): SetupScene => {
+const scene = (step: Step, data: FakeClientData = {}, extra: Pick<SetupScene, 'shell' | 'confirm' | 'chip' | 'queued' | 'offer' | 'agentCompareOpen' | 'agentWait' | 'keyAccepted'> = {}): SetupScene => {
     const screened = step === 'gpu' || step === 'models' || step === 'key' || step === 'agent';
     const stage: SetupStage = screened ? 'plan' : step;
     return { stage, screen: screened ? step : undefined, data, ...extra };
@@ -396,6 +398,8 @@ export const SETUP_SCENES: Record<string, SetupScene> = {
     'download/failed': scene('download', { setupStatus: RUN_ROW_FAILED }),
     'download/finish': scene('download', { setupStatus: RUN_DOWNLOADED }),
     'download/finish-cancelled': scene('download', { setupStatus: { ...RUN_DOWNLOADED, state: 'cancelled' } }),
+    // FR-KEY-02: after a key was accepted on the key screen, the cloud model answers while the local models download.
+    'download/key-accepted': scene('download', { setupStatus: RUN, activeModel: { provider: 'fireworks', model: 'fireworks.kimi-k2', display_name: 'Kimi K2', label: 'Kimi K2', remote: true, provider_name: 'Fireworks AI', is_default: false, downloaded: true } }, { keyAccepted: true }),
     'download/long': scene('download', { setupStatus: RUN_LONG, setupPlan: PLAN_LONG }),
     'download/lost': scene('download', { setupStatuses: [RUN, new GaiaNetworkError('http://127.0.0.1:4217/api/setup/status', new Error('Network request failed'))] }),
     'download/parts': scene('download', { setupStatus: RUN_PARTS }),

@@ -5,7 +5,7 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { useT } from '@/i18n/useT';
-import { PcOnlyAction } from '@/features/logs/PcOnlyAction';
+import { SaveReportAction } from '@/features/logs/SaveReportAction';
 import { Disclosure, Stack, Text, useTheme } from '@/ui';
 import { Archive } from '@/ui/icons';
 import type { SetupLogStage, SetupRunStatus } from '@webui/types';
@@ -85,10 +85,11 @@ export function SetupLogs({
                     <Text role="caption" tone="muted">
                         {t('setup.logs.reportNote')}
                     </Text>
-                    <PcOnlyAction
+                    <SaveReportAction
                         label={t('setup.logs.report')}
                         icon={Archive}
-                        detail={t('setup.logs.reportOnPc')}
+                        failedKey="setup.logs.reportFailed"
+                        refusedDetail={t('setup.logs.reportOnPc')}
                         testID="setup-report-pc-only"
                     />
                 </Stack>

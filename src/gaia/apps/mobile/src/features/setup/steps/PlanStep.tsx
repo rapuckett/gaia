@@ -86,11 +86,13 @@ function Fact({ label, children }: { label: string; children: string }) {
     );
 }
 
-function stateText(c: SetupComponent, state: ContentState, t: Translate): string {
+function stateText(c: SetupComponent, state: ContentState, t: Translate, modelFailed: boolean): string {
     if (state === 'active') return t('setup.contents.working');
     if (state === 'done') return t('setup.contents.ready');
     if (state === 'failed') return t('setup.contents.failed');
-    return c.installed ? t('setup.contents.alreadyHere') : t('setup.contents.waiting');
+    if (c.installed) return t('setup.contents.alreadyHere');
+    // It starts after the models: say so, or a failed model leaves it waiting for no stated reason.
+    return modelFailed ? t('setup.contents.waitingOnModels') : t('setup.contents.waiting');
 }
 
 const sizeLine = (gb: number | null, t: Translate) => (gb == null ? <Text>{t('setup.contents.sizeOnDownload')}</Text> : <Ltr>{formatSize(gb)}</Ltr>);
@@ -100,6 +102,7 @@ export function Contents({ plan, run, models }: { plan: SetupPlan; run: SetupRun
     const t = useT();
     const locale = useLocaleCode();
     const ended = run != null && run.state !== 'running' && run.state !== 'verifying';
+    const modelFailed = (run?.models ?? []).some((m) => m.state === 'failed');
     return (
         <Stack gap="md">
             {(plan.components ?? []).map((c) => {
@@ -116,7 +119,7 @@ export function Contents({ plan, run, models }: { plan: SetupPlan; run: SetupRun
                         )}
                         <Row gap="sm" wrap align="center">
                             {sizeLine(c.size_gb, t)}
-                            <Text role="caption" tone="secondary">{stateText(c, state ?? (c.installed ? 'done' : undefined), t)}</Text>
+                            <Text role="caption" tone="secondary">{stateText(c, state ?? (c.installed ? 'done' : undefined), t, modelFailed)}</Text>
                         </Row>
                     </Stack>
                 );
