@@ -14,6 +14,7 @@ import { metrics } from '@/ui/tokens/generated';
 
 import type { DictationControl } from './useDictation';
 import type { DictationState } from './dictation';
+import { startFailureText } from './voiceFailure';
 
 /** The mic in the composer's toolbar: Dictate, Stop dictation, or busy while it connects or finishes. */
 export function DictateButton({ phase, onPress, disabled }: { phase: DictationState['phase']; onPress(): void; disabled?: boolean }) {
@@ -168,12 +169,24 @@ export function DictationNotice({ control, micFailure, onDismissMicFailure, onRe
     const t = useT();
     const { error, limited } = control.state;
     if (micFailure) {
+        const text = startFailureText(micFailure, 'dictation');
         return (
             <Notice
                 tone="danger"
-                title={t('voice.error.bad_request')}
-                message={t('voice.error.bad_request.body')}
-                detail={micFailure instanceof Error ? micFailure.message : String(micFailure)}
+                title={t(text.title)}
+                message={t(text.body)}
+                detail={text.detail}
+                action={
+                    text.retry
+                        ? {
+                              label: t('voice.retry'),
+                              onPress: () => {
+                                  onDismissMicFailure?.();
+                                  onRetry();
+                              },
+                          }
+                        : undefined
+                }
                 onDismiss={onDismissMicFailure}
                 dismissLabel={t('dictation.dismiss')}
                 testID="dictation-mic-failure"
@@ -184,8 +197,8 @@ export function DictationNotice({ control, micFailure, onDismissMicFailure, onRe
         return (
             <Notice
                 tone="danger"
-                title={t('voice.error.asr_failed')}
-                message={t('mobileApp.voice.error.asr_failed.body')}
+                title={t(error.hung ? 'mobileApp.voice.timeout.title' : 'voice.error.asr_failed')}
+                message={t(error.hung ? 'mobileApp.voice.retryHint' : 'mobileApp.voice.error.asr_failed.body')}
                 detail={error.detail}
                 action={{
                     label: t('voice.retry'),

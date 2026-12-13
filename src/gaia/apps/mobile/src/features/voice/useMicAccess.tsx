@@ -6,6 +6,7 @@ import { AppState } from 'react-native';
 
 import { MicDeniedCard, MicExplainer } from './MicAccess';
 import { micPermission as defaultPermission, type MicPermission, type MicStatus } from './micPermission';
+import { timedStep, voiceStep } from './voiceSteps';
 
 /** `granted`: go on. `dismissed`: the person chose Not now, on the explainer or the denied card. `denied`: the system prompt was refused but can be asked again. */
 export type MicOutcome = 'granted' | 'dismissed' | 'denied';
@@ -57,7 +58,8 @@ export function useMicAccess({ onGranted, permission = defaultPermission, os }: 
     );
 
     const ask = useCallback(async (): Promise<MicOutcome> => {
-        const status = await permission.get();
+        const status = await timedStep('micStatus', permission.get());
+        voiceStep('mic', 'status', { status });
         if (status === 'granted') return 'granted';
         settle('dismissed');
         if (status === 'blocked') setShown('blocked');
@@ -70,7 +72,9 @@ export function useMicAccess({ onGranted, permission = defaultPermission, os }: 
     const onContinue = useCallback(async () => {
         setBusy(true);
         try {
-            const outcome = afterStatus(await permission.request());
+            const status = await permission.request();
+            voiceStep('mic', 'requested', { status });
+            const outcome = afterStatus(status);
             if (outcome) settle(outcome);
         } catch (e) {
             setShown(null);

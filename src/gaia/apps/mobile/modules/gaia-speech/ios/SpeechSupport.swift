@@ -3,7 +3,24 @@
 
 import AVFoundation
 import ExpoModulesCore
+import os
 import Speech
+
+private let stepLogger = Logger(subsystem: "ai.amd.gaia.speech", category: "step")
+
+/// One `GAIA_VOICE_STEP` line in the unified log, so a device run shows where a mic tap stopped. Never pass audio,
+/// transcripts or tokens.
+func voiceStep(_ line: String) {
+  stepLogger.log("GAIA_VOICE_STEP \(line, privacy: .public)")
+}
+
+/// A native step: `native.<step> <phase> <json>`, with the milliseconds since `started` when given.
+func voiceStep(_ step: String, _ phase: String, since started: Date? = nil, _ fields: [String: Any] = [:]) {
+  var body = fields
+  if let started { body["ms"] = Int(Date().timeIntervalSince(started) * 1000) }
+  let json = (try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) }
+  voiceStep("native.\(step) \(phase) \(json ?? "{}")")
+}
 
 /// Why the phone can't do it on the device; the JS side names the fix.
 enum SpeechRefusal {
