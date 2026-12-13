@@ -51,6 +51,13 @@ describeNative('Open source licenses list', () => {
         expect(await screen.findByTestId('licenses-none')).toBeTruthy();
     });
 
+    it('gives a long scoped name two lines, and cuts it in the middle only beyond that', async () => {
+        await render(<LicensesScreen initialQuery="async-storage" />, { wrapper });
+        const title = await screen.findByText(/@react-native-async-storage\/async-storage/);
+        expect(title.props.numberOfLines).toBe(2);
+        expect(title.props.ellipsizeMode).toBe('middle');
+    });
+
     it('opens the detail route with the package id', async () => {
         await render(<LicensesScreen initialQuery="zustand" />, { wrapper });
         await fireEvent.press(await screen.findByTestId(`license-row-${noticeId('zustand', '5.1.0')}`));

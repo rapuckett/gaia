@@ -56,6 +56,8 @@ export function LicensesScreen({ initialQuery = '', onBack }: { initialQuery?: s
                     <ListRow
                         testID={`license-row-${item.id}`}
                         title={isolate(item.name, 'ltr')}
+                        titleLines={2}
+                        titleEllipsize="middle"
                         subtitle={noticeMeta(item)}
                         trailing={<Icon icon={ChevronRight} size="sm" tone="muted" />}
                         onPress={() => router.push({ pathname: '/settings/licenses/[pkg]', params: { pkg: item.id } })}
