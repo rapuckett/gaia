@@ -75,6 +75,7 @@ import type {
     ModelNeed,
     ModelServerInfo,
     PreflightReport,
+    ProviderSummary,
     ProviderSummaryList,
     RetryChoice,
     RetryResult,
@@ -355,6 +356,12 @@ export interface FakeClientData {
     lemonadeTarget?: LemonadeTarget | Error;
     /** Thrown by setModelServerBackend and setLemonadeTarget, as the PC's 403 is. */
     serverChangeError?: Error;
+    /** Thrown by addProvider. */
+    providerAddError?: Error;
+    /** Thrown by removeProvider. */
+    providerRemoveError?: Error;
+    /** Thrown by chooseSetupModelsFolder. */
+    modelsFolderError?: Error;
     /** What getMcpStatus answers. */
     mcpServers?: MCPServerStatus[];
     /** What detectLemonade answers; an Error is thrown. */
@@ -598,6 +605,12 @@ export interface FakeGaiaClient extends GaiaClient {
     readonly gatewayConnects: { provider: string; gateway: GatewayFields }[];
     /** The providers whose saved key forgetProviderKey cleared, in order. */
     readonly keyRemovals: string[];
+    /** Each provider addProvider was asked to add, by name and address (never the key), in order. */
+    readonly providerAdds: { name: string; base_url: string }[];
+    /** The providers removeProvider removed, in order. */
+    readonly providerRemovals: string[];
+    /** The models folders chooseSetupModelsFolder was asked for, in order; null is the default. */
+    readonly modelsFolderChoices: (string | null)[];
     /** Every Discord write, in order; a connect is recorded without its token. */
     readonly discordActions: ('connect' | 'start' | 'takeOver' | 'stop' | 'restart' | 'forgetAlways' | 'pair' | 'disconnect')[];
     /** The GPU memory changes asked for, in order: an apply with its size, or a revert. */
@@ -787,6 +800,9 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const keyedConnects: string[] = [];
     const gatewayConnects: FakeGaiaClient['gatewayConnects'] = [];
     const keyRemovals: string[] = [];
+    const providerAdds: FakeGaiaClient['providerAdds'] = [];
+    const providerRemovals: string[] = [];
+    const modelsFolderChoices: (string | null)[] = [];
     const discordActions: FakeGaiaClient['discordActions'] = [];
     const discordNow = (): DiscordStatus => {
         if (!data.discordStatus) throw new GaiaApiError(503, 'This fake client was given no Discord status.');
@@ -942,6 +958,9 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         keyedConnects,
         gatewayConnects,
         keyRemovals,
+        providerAdds,
+        providerRemovals,
+        modelsFolderChoices,
         discordActions,
         gpuMemoryChanges,
         get npuMemlockFixes() {
@@ -2398,6 +2417,23 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             if (options?.apiKey && options.gateway) gatewayConnects.push({ provider, gateway: { ...options.gateway } });
             return { remembered: true };
         },
+        async addProvider({ name, base_url }) {
+            providerAdds.push({ name, base_url });
+            if (data.providerAddError) throw data.providerAddError;
+            const id = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            if (data.providers) {
+                const host = new URL(base_url).host;
+                const added: ProviderSummary = { id, name, remote: true, custom: true, host, privacy_notice: `Chat history is sent to ${name} (${host}).`, configured: true, blocked: false };
+                data.providers = { ...data.providers, providers: [...data.providers.providers, added] };
+            }
+            return { id, name, remembered: true };
+        },
+        async removeProvider(provider) {
+            if (data.providerRemoveError) throw data.providerRemoveError;
+            providerRemovals.push(provider);
+            if (data.providers) data.providers = { ...data.providers, providers: data.providers.providers.filter((p) => p.id !== provider) };
+            return { removed: provider, cleared: [] };
+        },
         async forgetProviderKey(provider) {
             keyRemovals.push(provider);
             return { removed: true };
@@ -2430,6 +2466,13 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         async chooseSetupVisionModel(modelId) {
             setupChoices.push({ kind: 'vision', modelId });
             return data.setupPlan as SetupPlan;
+        },
+        async chooseSetupModelsFolder(path) {
+            modelsFolderChoices.push(path);
+            if (data.modelsFolderError) throw data.modelsFolderError;
+            if (!data.setupPlan) throw new GaiaApiError(503, 'This fake client was given no setup plan.');
+            data.setupPlan = { ...data.setupPlan, lemonade: { ...data.setupPlan.lemonade, models_folder: path } };
+            return data.setupPlan;
         },
         async skipSetupModel(modelId, skipped) {
             setupChoices.push({ kind: 'skip', modelId, flag: skipped });

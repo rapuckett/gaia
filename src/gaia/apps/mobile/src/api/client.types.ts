@@ -334,6 +334,21 @@ export interface ProviderConnected {
     known_models?: boolean;
 }
 
+/** `POST /api/providers`: an OpenAI-compatible provider by name and address, with the key it connects with. */
+export interface AddProviderRequest {
+    name: string;
+    base_url: string;
+    api_key: string;
+    auth_header_name?: string;
+    auth_header_prefix?: string;
+}
+
+/** POST /api/providers's answer: the new provider's id and name, connected. */
+export interface ProviderAdded extends ProviderConnected {
+    id: string;
+    name: string;
+}
+
 export type { EmbedderDevice, EmbedderOption, EmbedderView, MemoryCleared, MemoryReinitializeResult, MemorySettings, MemorySettingsUpdateResponse, MemoryAgent, MemoryStore, MemoryStoreSupports } from '@webui/services/memoryApi';
 /** GET /api/automations, typed as Settings > Automations on the web types it. */
 export type { Automation, AutomationKind, AutomationList } from '@webui/services/automationsApi';
@@ -1047,6 +1062,10 @@ export interface GaiaClient {
      * `gateway` (AMD only) moves the gateway, and goes only with `apiKey`: the PC never sends its saved key to an address a phone chose.
      */
     connectProvider(provider: string, options?: RequestOptions & { apiKey?: string; gateway?: GatewayFields }): Promise<ProviderConnected>;
+    /** Adds and connects a provider; the key goes only in the body. The PC keeps it only once its key lists models. */
+    addProvider(body: AddProviderRequest, options?: RequestOptions): Promise<ProviderAdded>;
+    /** Removes a provider the user added: its registration, key and saved entry. */
+    removeProvider(provider: string, options?: RequestOptions): Promise<{ removed: string; cleared: string[] }>;
     /** Clears the provider's saved key from GAIA and the PC's OS credential store. */
     forgetProviderKey(provider: string, options?: RequestOptions): Promise<{ removed: boolean }>;
     /** After the PC's OS key-store unlock prompt was closed: lets GAIA ask once more, on the PC. */
@@ -1077,6 +1096,8 @@ export interface GaiaClient {
     chooseSetupChatModel(modelId: string, acknowledgeNoFit: boolean, options?: RequestOptions): Promise<SetupPlan>;
     /** Saves the model that reads images; null goes back to GAIA's choice. Returns the new plan. */
     chooseSetupVisionModel(modelId: string | null, options?: RequestOptions): Promise<SetupPlan>;
+    /** Keeps GAIA's own Lemonade's models in a folder on the PC another Lemonade filled; null goes back to the default. Returns the new plan. */
+    chooseSetupModelsFolder(path: string | null, options?: RequestOptions): Promise<SetupPlan>;
     /** Skips one of setup's models, or takes it back. Returns the new plan. */
     skipSetupModel(modelId: string, skipped: boolean, options?: RequestOptions): Promise<SetupPlan>;
     /** The GPU's share of this PC's memory, and whether it can be changed. */

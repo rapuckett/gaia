@@ -340,8 +340,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                             testID="provider-key-replace"
                         />
                     )}
-                    {/* Keys of providers added on the PC are removed there, like the providers themselves. */}
-                    {fromEnv || provider.custom ? null : removeRefused ? (
+                    {fromEnv ? null : removeRefused ? (
                         <PcOnlyAction label={t('settings.key.remove')} icon={Trash2} detail={t('mobileApp.settings.pcOnly')} testID="provider-key-remove" />
                     ) : (
                         <Button

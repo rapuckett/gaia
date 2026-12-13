@@ -26,6 +26,8 @@ export interface SetupScene {
     offer?: { pick: 'gaia' | 'external'; key?: string; confirming?: boolean };
     /** "Use a model server on another PC" opened, with this typed and its confirm sheet up when `confirming` (FR-PLAN-11). */
     otherServer?: { url?: string; key?: string; confirming?: boolean };
+    /** "Use models already on this PC" opened, with this path typed and Use this folder pressed when `submit` (FR-MODELS-16). */
+    modelsFolder?: { path?: string; submit?: boolean };
     /** Customize's "Compare the two" open on arrival. */
     agentCompareOpen?: boolean;
     /** The wait setup shows after Continue with gaiacpp picked and not on the PC: its download failed, or the PC restarted and dropped it. */
@@ -113,6 +115,12 @@ const PLAN_NPU_NOT_READY: SetupPlan = {
     },
 };
 const PLAN_NO_VISION: SetupPlan = { ...PLAN, chat_model: { id: MINE.id, user_set: true, size_gb: 0, downloaded: true }, recommended_model: null };
+// FR-MODELS-07: the NPU chat model reads images itself, so "What you'll get" names it for vision.
+const NPU_READS = entry({ ...NPU, reads_images: true, roles: ['chat', 'vision'], recommended: true, planned: true, selected: true });
+const PLAN_NPU_READS_IMAGES: SetupPlan = {
+    ...PLAN, chat_model: { id: NPU.id, user_set: true, size_gb: 9.1, downloaded: false }, download_gb: 9.4,
+    catalog: [{ ...GEMMA, planned: false, selected: false }, EMBED, QWEN, NPU_READS, MINE, FLM, SPEECH, VOICE, IMAGES],
+};
 const PLAN_NPU_UNUSABLE: SetupPlan = {
     ...PLAN,
     catalog: CATALOG.map((e) => (e.recipe === 'flm' ? { ...e, fits: false, fit_code: 'npu', fit_reason: 'needs an AMD Ryzen AI NPU and its driver' } : e)),
@@ -190,6 +198,8 @@ const RUN_ROW_FAILED: SetupRunStatus = {
     ],
     overall: { bytes_done: 9.93e9, bytes_total: 29.6e9, speed_bps: 0, eta_s: null, percent: 33, failed: 1 },
 };
+// FR-PLAN-06: a model failed before the server and backend started, so they say what they wait on.
+const RUN_ROW_FAILED_WAITING: SetupRunStatus = { ...RUN_ROW_FAILED, components: {}, models: (RUN_ROW_FAILED.models ?? []).filter((m) => m.id !== QWEN_ID) };
 const RUN_ROW_ACTIONS: SetupRunStatus = {
     ...RUN, state: 'failed', text: 'Setup stopped',
     models: [
@@ -361,7 +371,11 @@ const START_CARDS: NonNullable<FakeClientData['start']> = {
     working_folder: { path: '/home/you', name: 'you', gaia_folder: false, choosable: true },
 };
 type Step = 'check' | 'plan' | 'gpu' | 'models' | 'key' | 'agent' | 'download' | 'test' | 'ready';
-const scene = (step: Step, data: FakeClientData = {}, extra: Pick<SetupScene, 'shell' | 'confirm' | 'chip' | 'queued' | 'offer' | 'agentCompareOpen' | 'agentWait' | 'keyAccepted'> = {}): SetupScene => {
+const MODELS_FOLDER = '/Users/Shared/GAIA demo/huggingface/hub';
+const MODELS_FOLDER_TYPED = '/Users/Shared/GAIA demo/Downloads';
+// As the PC words it for a folder with no models in it.
+const MODELS_FOLDER_EMPTY = new GaiaApiError(422, `No Lemonade models are in ${MODELS_FOLDER_TYPED}. Choose the folder that holds folders named models--…: usually .cache/huggingface/hub in your home folder, or the hub folder inside the one HF_HOME names.`);
+const scene = (step: Step, data: FakeClientData = {}, extra: Pick<SetupScene, 'shell' | 'confirm' | 'chip' | 'queued' | 'offer' | 'modelsFolder' | 'agentCompareOpen' | 'agentWait' | 'keyAccepted'> = {}): SetupScene => {
     const screened = step === 'gpu' || step === 'models' || step === 'key' || step === 'agent';
     const stage: SetupStage = screened ? 'plan' : step;
     return { stage, screen: screened ? step : undefined, data, ...extra };
@@ -372,6 +386,12 @@ export const SETUP_SCENES: Record<string, SetupScene> = {
     'check/blocked': scene('check', { preflight: HARDWARE_BLOCKED }),
     'check/failed': scene('check', { setupPlan: PLAN_COLD, setupStatus: SERVER_FAILED }),
     'check/found': scene('check'),
+    // FR-MODELS-16: "Use models already on your PC" opened: the note, the folder's path typed on the phone, Use this folder.
+    'check/models-folder': scene('check', {}, { modelsFolder: {} }),
+    // FR-MODELS-16: a folder already chosen: where GAIA keeps its models, and Go back to the usual folder.
+    'check/models-folder-custom': scene('check', { setupPlan: { ...PLAN, lemonade: { ...PLAN.lemonade, models_folder: MODELS_FOLDER } } }),
+    // FR-MODELS-16: a folder the PC can't use: our sentence, the PC's reason under it, the path kept.
+    'check/models-folder-invalid': scene('check', { modelsFolderError: MODELS_FOLDER_EMPTY }, { modelsFolder: { path: MODELS_FOLDER_TYPED, submit: true } }),
     'check/offer': scene('check', THEIRS),
     // FR-CHECK-03: "Use the one I have" picked; one that needs its key; the confirm sheet Continue opens; and after
     // `#tap=own-server-confirm` the one sentence the PC's failed check gets.
@@ -396,6 +416,7 @@ export const SETUP_SCENES: Record<string, SetupScene> = {
         setupPlan: { ...PLAN, components: COMPONENTS.map((c) => (c.id === 'server' ? { ...c, source: 'the GAIA installer', bundled: true } : c)) },
     }),
     'download/failed': scene('download', { setupStatus: RUN_ROW_FAILED }),
+    'download/failed-waiting': scene('download', { setupStatus: RUN_ROW_FAILED_WAITING }),
     'download/finish': scene('download', { setupStatus: RUN_DOWNLOADED }),
     'download/finish-cancelled': scene('download', { setupStatus: { ...RUN_DOWNLOADED, state: 'cancelled' } }),
     // FR-KEY-02: after a key was accepted on the key screen, the cloud model answers while the local models download.
@@ -430,10 +451,11 @@ export const SETUP_SCENES: Record<string, SetupScene> = {
     // FR-AGENT-03: after Continue with gaiacpp picked, its download failed (Details, Retry, Carry on with gaiapy) or the PC restarted and dropped it.
     'plan/agent-failed': scene('plan', {}, { agentWait: 'failed' }),
     'plan/agent-interrupted': scene('plan', {}, { agentWait: 'interrupted' }),
-    // FR-MODELS-16: models another Lemonade on this PC already holds read "On this PC, checked during setup"; the models-folder form is PC-only (`check/found` shows its notice under the checks).
+    // FR-MODELS-16: models another Lemonade on this PC already holds read "On this PC, checked during setup"; the folder itself is chosen under the checks (`check/models-folder`).
     'models/found': scene('models', { setupPlan: PLAN_FOUND }),
     'models/disk-short': scene('models', { setupPlan: PLAN_SHORT }),
     'models/long': scene('models', { setupPlan: PLAN_LONG }),
+    'models/npu-reads-images': scene('models', { setupPlan: PLAN_NPU_READS_IMAGES }),
     'models/npu-not-ready': scene('models', { setupPlan: PLAN_NPU_NOT_READY }),
     'models/npu-unusable': scene('models', { setupPlan: PLAN_NPU_UNUSABLE }),
     'models/remote': scene('models', { setupPlan: PLAN_REMOTE, preflight: HARDWARE_TWO_GPUS, imageSettings: { model: 'SDXL-Turbo' } as never }),

@@ -88,9 +88,11 @@ export const ENDPOINTS = {
     modelServer: '/api/system/model-server',
     modelServerBackend: '/api/system/model-server/backend',
     modelServerExperimental: '/api/system/model-server/experimental',
+    provider: '/api/providers/{provider}',
     providerConnect: '/api/providers/{provider}/connect',
     providerKey: '/api/providers/{provider}/key',
     providerModels: '/api/providers/{provider}/models',
+    providers: '/api/providers',
     providersActive: '/api/providers/active',
     providersKeyStoreRetry: '/api/providers/key-store/retry',
     providersList: '/api/providers/list',
@@ -143,6 +145,7 @@ export const ENDPOINTS = {
     setupModelDownload: '/api/setup/models/download',
     setupModelRemove: '/api/setup/models/remove',
     setupModelSkip: '/api/setup/models/skip',
+    setupModelsFolder: '/api/setup/models-folder',
     setupNeeds: '/api/setup/needs/{job}',
     setupNpuMemlockFix: '/api/setup/npu/memlock-fix',
     setupNpuRecheck: '/api/setup/npu/recheck',
@@ -399,6 +402,10 @@ export function chatPermissionsPath(sessionId: string): string {
 
 export function providerConnectPath(provider: string): string {
     return ENDPOINTS.providerConnect.replace('{provider}', encodeURIComponent(provider));
+}
+
+export function providerPath(provider: string): string {
+    return ENDPOINTS.provider.replace('{provider}', encodeURIComponent(provider));
 }
 
 export function providerKeyPath(provider: string): string {

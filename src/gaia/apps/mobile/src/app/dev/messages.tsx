@@ -16,7 +16,7 @@ import { NEW_ROW_SCENES, NewRowScenes, type NewRowScene } from '@/features/chat/
 import { UIProvider } from '@/ui';
 
 const OPEN_STATES = ['actions', 'delete', 'edit', 'drop', 'guided', 'guided-sets', 'images-one', 'images-four', 'images-viewer', 'images-long', 'images-failed', 'images-failed-viewer'];
-const PANEL_STATES = ['loaded', 'runsOnCpp', 'empty', 'error', 'notRunning', 'ctxMeasuring', 'ctxNormal', 'ctxEstimated', 'ctxFilling', 'ctxChat', 'ctxNoTurn', 'ctxAgentOld', 'ctxSizePicker', 'ctxSizeWarn', 'ctxSizeWarnNoSummaries', 'ctxSizeReloading', 'envFolders', 'envRemove', 'envOffline', 'envFullWaiting', 'envFull', 'envEmpty', 'envWorkspace', 'envWorkspaceSandboxed', 'chgList', 'chgConfirm', 'chgConflict', 'chgGit', 'chgGitPr', 'chgGitUnchecked', 'chgPending', 'chgError', 'chgReview', 'ansFull', 'ansPending', 'ansNoLive', 'ansLocal', 'ansError', 'outItems', 'outEmpty', 'envPick', 'envPickRefused', 'sp34', 'sp34Plain', 'sp34Session'];
+const PANEL_STATES = ['loaded', 'runsOnCpp', 'runsOnPy', 'empty', 'error', 'notRunning', 'ctxMeasuring', 'ctxNormal', 'ctxEstimated', 'ctxFilling', 'ctxChat', 'ctxNoTurn', 'ctxAgentOld', 'ctxSizePicker', 'ctxSizeWarn', 'ctxSizeWarnNoSummaries', 'ctxSizeReloading', 'envFolders', 'envRemove', 'envOffline', 'envFullWaiting', 'envFull', 'envEmpty', 'envWorkspace', 'envWorkspaceSandboxed', 'chgList', 'chgConfirm', 'chgConflict', 'chgGit', 'chgGitPr', 'chgGitUnchecked', 'chgPending', 'chgError', 'chgReview', 'ansFull', 'ansPending', 'ansNoLive', 'ansLocal', 'ansError', 'outItems', 'outEmpty', 'envPick', 'envPickRefused', 'sp34', 'sp34Plain', 'sp34Session'];
 
 function isState(state?: string): state is MessagesGalleryState {
     return !!state && (state in FIXTURES || OPEN_STATES.includes(state));

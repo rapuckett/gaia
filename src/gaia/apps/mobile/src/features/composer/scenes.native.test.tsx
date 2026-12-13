@@ -50,6 +50,14 @@ describeNative('composer and retry scenes', () => {
         expect(await screen.findByText('Paste image', opts)).toBeTruthy();
     });
 
+    it('menuQueuedFailed says the queued switch failed, with the model and the reason', async () => {
+        mockState = 'menuQueuedFailed';
+        await mount(composerRoute());
+        const notice = await screen.findByTestId('run-mode-switch-error', opts);
+        expect(within(notice).getByText(/Couldn't switch to .*Qwen3\.6/, opts)).toBeTruthy();
+        expect(within(notice).queryByText(/not answering/, opts) ?? screen.queryByText(/not answering/, opts)).toBeTruthy();
+    });
+
     it('menuCloud asks for consent before a cloud model, with the provider notice', async () => {
         mockState = 'menuCloud';
         await mount(composerRoute());

@@ -8,7 +8,6 @@ import type { ComponentRef, ReactNode } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { isolate, type MessageKey } from '@webui/i18n/registry';
-import { middleTruncate } from '@webui/utils/format';
 import { visibleName } from '@webui/utils/calendarApproval.core';
 import { documentName, samePath } from '@webui/utils/documentPath.core';
 
@@ -162,33 +161,29 @@ function Editor({ value, rtlUi, label, readOnly, onChange, onBlur }: { value: st
     );
 }
 
-/** How many characters of a name fit `room`, given the width the whole name takes; one spare for the ellipsis's width. */
-export function charsThatFit(length: number, natural: number, room: number): number {
-    if (room <= 0 || natural <= 0 || natural <= room) return length;
-    return Math.max(5, Math.floor((length * room) / natural) - 1);
+/** The name takes the header's whole row and is cut in the middle only when it doesn't fit, so the extension stays visible. */
+function TitleName({ name }: { name: string }) {
+    return (
+        <View style={{ flex: 1, minWidth: 0 }} testID="document-title-slot">
+            <Text role="title" weight="semibold" numberOfLines={1} ellipsize="middle" dir="ltr" align="ltr" testID="document-title">
+                {isolate(name, 'ltr')}
+            </Text>
+        </View>
+    );
 }
 
-/** The name, cut in the middle to the width left beside the status and Copy, so the extension stays visible and only one ellipsis shows. */
-function FittedName({ name }: { name: string }) {
-    const [room, setRoom] = useState(0);
-    const [natural, setNatural] = useState(0);
-    const chars = charsThatFit(Array.from(name).length, natural, room);
+/** The save status under the header: its tone's mark and the full text, wrapping; read out politely when it changes. */
+function StatusLine({ tone, text }: { tone: StatusTone; text: string }) {
     return (
-        <View style={{ flex: 1, minWidth: 0 }} onLayout={(e) => setRoom(e.nativeEvent.layout.width)} testID="document-title-slot">
-            <View
-                {...a11yVisibility({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' })}
-                pointerEvents="none"
-                style={{ position: 'absolute', width: 4000, height: 0, overflow: 'hidden', flexDirection: 'row', alignItems: 'flex-start' }}
-            >
-                <View onLayout={(e) => setNatural(e.nativeEvent.layout.width)} testID="document-title-measure">
-                    <Text role="title" weight="semibold" dir="ltr" align="ltr">
-                        {name}
-                    </Text>
-                </View>
+        <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.xs }} testID="document-status">
+            <View {...a11yVisibility({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' })}>
+                <StatusDot tone={tone} label={text} />
             </View>
-            <Text role="title" weight="semibold" numberOfLines={1} ellipsize="middle" dir="ltr" align="ltr" testID="document-title">
-                {isolate(middleTruncate(name, chars), 'ltr')}
-            </Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+                <Text role="caption" tone="secondary">
+                    {text}
+                </Text>
+            </View>
         </View>
     );
 }
@@ -345,12 +340,7 @@ export function DocumentScreen({ sessionId, path, onClose, initialView = 'previe
                 <Stack paddingX="lg" paddingY="sm" gap="sm">
                     <Row gap="sm" accessibilityRole="header">
                         <UpButton onPress={requestLeave} testID="document-back" />
-                        <FittedName name={name} />
-                        {status ? (
-                            <View style={{ flexShrink: 1, maxWidth: '45%' }} testID="document-status">
-                                <StatusDot tone={status.tone} label={t(status.key)} showLabel />
-                            </View>
-                        ) : null}
+                        <TitleName name={name} />
                         <IconButton
                             icon={copyState === 'copied' ? Check : Copy}
                             label={copyLabel}
@@ -359,6 +349,13 @@ export function DocumentScreen({ sessionId, path, onClose, initialView = 'previe
                             testID="document-copy"
                         />
                     </Row>
+                    {status ? (
+                        <StatusLine tone={status.tone} text={t(status.key)} />
+                    ) : unavailable && loaded.state === 'ready' ? (
+                        <Text role="caption" tone="muted" testID="document-edit-on-pc">
+                            {t('mobileApp.docEdit.onPcOnly')}
+                        </Text>
+                    ) : null}
                     {showViews ? (
                         <SegmentedControl
                             accessibilityLabel={t('docPane.view.label')}
@@ -370,11 +367,6 @@ export function DocumentScreen({ sessionId, path, onClose, initialView = 'previe
                             onChange={onEdit}
                             testID="document-views"
                         />
-                    ) : null}
-                    {unavailable && loaded.state === 'ready' ? (
-                        <Text role="caption" tone="muted" testID="document-edit-on-pc">
-                            {t('mobileApp.docEdit.onPcOnly')}
-                        </Text>
                     ) : null}
                 </Stack>
             }
