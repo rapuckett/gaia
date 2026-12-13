@@ -151,6 +151,10 @@ def test_registry_stop_is_loud_when_the_group_survives(orphan, monkeypatch):
     m, child = orphan
     reg, removed = _registry_holding(m)
     monkeypatch.setattr(mgr.os, "killpg", lambda pgid, sig: None)
+    real_shutdown = mgr.AgentSidecarManager.shutdown
+    monkeypatch.setattr(
+        mgr.AgentSidecarManager, "shutdown", lambda self: real_shutdown(self, 0.5)
+    )
     with pytest.raises(StopFailedError, match="process group"):
         reg.stop("toy")
     assert _alive(child)

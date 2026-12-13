@@ -85,7 +85,7 @@ def test_status_answers_while_lease_waiters_fill_the_thread_pool(live_daemon):
 
     waiters = [
         threading.Thread(
-            target=_lease, args=(live_daemon, f"waiter-{i}", 8), daemon=True
+            target=_lease, args=(live_daemon, f"waiter-{i}", 4), daemon=True
         )
         for i in range(45)
     ]
