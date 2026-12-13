@@ -6167,6 +6167,7 @@ const messages: Messages = {
     'mobileApp.readAloud.dismissError': 'إغلاق خطأ القراءة بصوت عالٍ',
     'mobileApp.voice.error.mic_busy': "الميكروفون قيد الاستخدام في تطبيق آخر.",
     'mobileApp.voice.error.mic_busy.body': "أنهِ المكالمة أو التسجيل في التطبيق الآخر، ثم أعد المحاولة.",
+    'mobileApp.voice.error.asr_failed.body': "أعد المحاولة. إذا استمر في التوقف، فأغلق GAIA ثم افتحه من جديد.",
     'mobileApp.voice.error.mic_missing.body': "لا يحتوي هذا الهاتف على ميكروفون يمكن لـ GAIA استخدامه. وصّل سماعة رأس، ثم أعد المحاولة.",
     'mobileApp.voice.error.session_lost': "انقطع الاتصال بالكمبيوتر لديك",
     'mobileApp.voice.holdHint': "المس مطوّلًا أثناء التحدث، ثم ارفع إصبعك.",

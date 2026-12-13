@@ -5974,6 +5974,7 @@ const messages: Messages = {
     'mobileApp.readAloud.dismissError': 'Vorlesefehler schließen',
     'mobileApp.voice.error.mic_busy': 'Das Mikrofon wird von einer anderen App verwendet.',
     'mobileApp.voice.error.mic_busy.body': 'Beende den Anruf oder die Aufnahme in der anderen App und versuche es dann erneut.',
+    'mobileApp.voice.error.asr_failed.body': "Versuche es erneut. Wenn es immer wieder stoppt, schließe GAIA und öffne es erneut.",
     'mobileApp.voice.error.mic_missing.body': 'Dieses Handy hat kein Mikrofon, das GAIA nutzen kann. Schließe ein Headset an und versuche es dann erneut.',
     'mobileApp.voice.error.session_lost': 'Verbindung zu deinem PC verloren',
     'mobileApp.voice.holdHint': 'Halte gedrückt, während du sprichst, und lass dann los.',

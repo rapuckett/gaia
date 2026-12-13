@@ -4,12 +4,14 @@
 import { createContext, useContext } from 'react';
 import { Platform } from 'react-native';
 
+import { GaiaSpeech as nativeSpeech, speechAvailable } from '../../../modules/gaia-speech';
+
 import type { GaiaSpeech } from './speechTypes';
 
 export type SpeechOs = 'ios' | 'android';
 
-/** The phone's own speech module in use; null until modules/gaia-speech is in this build. */
-export const phoneSpeech: GaiaSpeech | null = null;
+/** The phone's own speech module; null in a build without it (the web, or an older app). */
+export const phoneSpeech: GaiaSpeech | null = speechAvailable ? nativeSpeech : null;
 
 export interface SpeechInUse {
     speech: GaiaSpeech | null;

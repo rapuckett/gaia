@@ -1,13 +1,12 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Composer, type ComposerControl } from '@/features/composer/Composer';
 import { setGalleryOfflineEngine, useGalleryOfflineEngineSet, useOfflineStore } from '@/features/offline/offlineStore';
 import { ConnectionOverride } from '@/features/pairing/routes';
 import { downloadState, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
-import { FakeVoice } from '@/test-support/fakeVoice';
 import { Screen, Stack, Text, UIProvider } from '@/ui';
 
 import type { FakeSpeech } from './fakeSpeech';
@@ -77,7 +76,6 @@ function DictationUnavailable({ reason, os }: { reason: Reason; os: SpeechOs }) 
 }
 
 function PressedComposer() {
-    const voice = useMemo(() => new FakeVoice(), []);
     const [text, setText] = useState('Note for the team:');
     const composer = useRef<ComposerControl>(null);
     const pressed = useRef(false);
@@ -89,7 +87,7 @@ function PressedComposer() {
     }, []);
     return (
         <Screen scroll keyboard="avoid">
-            <Composer value={text} onChange={setText} onSend={none} voice={voice} micPermission={granted} ref={composer} />
+            <Composer value={text} onChange={setText} onSend={none} micPermission={granted} ref={composer} />
         </Screen>
     );
 }

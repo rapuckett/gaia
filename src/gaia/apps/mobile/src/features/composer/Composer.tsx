@@ -8,7 +8,6 @@ import { bracketParts } from '@webui/i18n/registry';
 import { MAX_MESSAGE_CHARS } from '@webui/utils/messageLimits';
 import { pickSkillCommand } from '@webui/utils/skillCommands.core';
 
-import { useGaiaClient } from '@/data/GaiaClientProvider';
 import { DictateButton, DictationNotice, DictationSurface, DictationTimer, LevelMeter, LiveText, useDictationAnnouncements } from '@/features/voice/DictationUi';
 import { openPairing } from '@/features/voice/pairRoute';
 import { useDictation } from '@/features/voice/useDictation';
@@ -16,14 +15,11 @@ import type { MicPermission } from '@/features/voice/micPermission';
 import { SpeechUnavailableNotice } from '@/features/voice/SpeechUnavailable';
 import { useMicAccess } from '@/features/voice/useMicAccess';
 import { useSpeechGate } from '@/features/voice/useSpeechGate';
-import { useActiveConnection } from '@/features/pairing/routes';
-import { describeError, plainFailure, useLocaleCode, useT } from '@/i18n/useT';
-import { notifyNetworkFailure } from '@/platform/pinnedFetch';
+import { describeError, plainFailure, useT } from '@/i18n/useT';
 import { setAppActivity } from '@/state/appActivity';
 import { Button, IconButton, Notice, Row, ScrollFade, Stack, TextField, useTheme } from '@/ui';
 import { ArrowUp, AudioLines, Square } from '@/ui/icons';
 import { INPUT_MAX_FONT_SCALE } from '@/ui/theme/a11y';
-import { GaiaVoice, voiceAvailable, type GaiaVoiceNative } from '../../../modules/gaia-transport/voice';
 
 import { MicModal } from './MicModal';
 import { AttachButton } from './AttachButton';
@@ -69,8 +65,8 @@ export interface ComposerProps {
     prepare?(text: string): Promise<void> | null;
     leftControls?: ReactNode;
     rightControls?: ReactNode;
-    /** The voice engine for the mic button; the real one when left out, and no mic button where the build has none (a test or the developer gallery passes a fake). */
-    voice?: GaiaVoiceNative;
+    /** How long dictation runs before it stops itself; five minutes unless the developer gallery shortens it. */
+    dictationLimitMs?: number;
     /** The microphone permission the mic button asks through; the phone's own when left out (the developer gallery passes a fake). */
     micPermission?: MicPermission;
     /** Opens voice mode; its button takes Send's place while the box is empty. */
@@ -127,7 +123,7 @@ export function Composer({
     prepare,
     leftControls,
     rightControls,
-    voice,
+    dictationLimitMs,
     micPermission,
     ref,
 }: ComposerProps) {
@@ -187,15 +183,13 @@ export function Composer({
     }, [addPicked, disabledReason]);
 
     const [micFailure, setMicFailure] = useState<unknown>(null);
-    const dictationOn = voice !== undefined || voiceAvailable;
-    const connection = useActiveConnection();
-    const client = useGaiaClient();
-    const language = useLocaleCode();
-    const target = connection?.pinned && connection.pcId ? { pcId: connection.pcId, url: `${connection.baseUrl.replace(/^http/i, 'ws')}/api/voice/session` } : null;
+    // The phone's own recognizer (a test or the gallery puts a fake in through SpeechOverride); no mic button without one.
+    const speechGate = useSpeechGate('dictation');
+    const dictationOn = speechGate.speech !== null;
     const dictation = useDictation({
-        voice: voice ?? GaiaVoice,
-        target,
-        language,
+        speech: speechGate.speech,
+        onUnavailable: speechGate.report,
+        limitMs: dictationLimitMs,
         onText: (heard) => {
             if (!heard) return;
             // Words heard go at the end of what is in the box, unsent.
@@ -203,11 +197,8 @@ export function Composer({
             latest.current = joined;
             setText(joined);
         },
-        probeStatus: () => (client ? client.getVoiceStatus(language) : Promise.reject(new Error('No PC is connected.'))),
-        onNetworkFailure: notifyNetworkFailure,
     });
     const mic = useMicAccess({ permission: micPermission });
-    const speechGate = useSpeechGate('dictation');
     const dictating = dictation.state.phase !== 'idle';
     const micPrompt = mic.element != null;
     useEffect(() => {
@@ -226,28 +217,14 @@ export function Composer({
         setMicFailure(null);
         dictation.dismissNotice();
         speechGate.dismiss();
-        const begin = () => {
-            if (!target) {
-                dictation.start();
-                return;
-            }
-            mic.ask().then(
-                (outcome) => {
-                    if (outcome === 'granted') dictation.start();
-                },
-                (e: unknown) => setMicFailure(e),
-            );
-        };
-        if (!speechGate.active) {
-            begin();
-            return;
-        }
-        speechGate.check().then(
-            (can) => {
-                if (can) begin();
-            },
-            (e: unknown) => setMicFailure(e),
-        );
+        // The phone's own recognizer, or a warning saying why not: never the PC.
+        speechGate
+            .check()
+            .then(async (tag) => {
+                if (!tag) return;
+                if ((await mic.ask()) === 'granted') await dictation.start(tag);
+            })
+            .catch((e: unknown) => setMicFailure(e));
     };
 
     // Reset during render, so a later reply never starts out as Stopping.
@@ -390,7 +367,7 @@ export function Composer({
                 />
             ) : null}
             {dictationOn && speechGate.blocked ? <SpeechUnavailableNotice message={speechGate.blocked.message} language={speechGate.blocked.language} onDismiss={speechGate.dismiss} /> : null}
-            {dictationOn ? <DictationNotice control={dictation} micFailure={micFailure} onDismissMicFailure={() => setMicFailure(null)} onPair={() => void openPairing()} /> : null}
+            {dictationOn ? <DictationNotice control={dictation} micFailure={micFailure} onDismissMicFailure={() => setMicFailure(null)} onRetry={toggleDictation} /> : null}
             {disabledReason ? null : <SkillMenu value={text} onPick={(name) => setText(pickSkillCommand(text, name))} />}
             <DictationSurface recording={dictating}>
                 <Stack gap="xs">

@@ -6172,6 +6172,7 @@ export const enMessages = {
     'mobileApp.readAloud.dismissError': 'Close the read-aloud error',
     'mobileApp.voice.error.mic_busy': "The microphone is in use by another app.",
     'mobileApp.voice.error.mic_busy.body': "End the call or recording in the other app, then try again.",
+    'mobileApp.voice.error.asr_failed.body': "Try again. If it keeps stopping, close GAIA and open it again.",
     'mobileApp.voice.error.mic_missing.body': "This phone has no microphone GAIA can use. Connect a headset, then try again.",
     'mobileApp.voice.error.session_lost': "Lost the connection to your PC",
     'mobileApp.voice.holdHint': "Touch and hold while you talk, then let go.",

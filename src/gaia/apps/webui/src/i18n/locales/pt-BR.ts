@@ -6532,6 +6532,7 @@ const messages: Messages = {
     'mobileApp.yourPc.voice.error.remote_lemonade.body': "Seu PC usa um servidor de modelos em outro computador, e a voz só funciona com um no seu PC.",
     'mobileApp.voice.error.mic_busy': "O microfone está em uso por outro app.",
     'mobileApp.voice.error.mic_busy.body': "Encerre a chamada ou gravação no outro app e tente de novo.",
+    'mobileApp.voice.error.asr_failed.body': "Tente de novo. Se continuar parando, feche o GAIA e abra de novo.",
     'mobileApp.voice.error.mic_missing.body': "Este telefone não tem um microfone que o GAIA possa usar. Conecte um fone com microfone e tente de novo.",
     'mobileApp.voice.error.session_lost': "A conexão com seu PC caiu",
     'mobileApp.voice.holdHint': "Toque e segure enquanto fala, depois solte.",
