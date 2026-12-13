@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import * as Clipboard from 'expo-clipboard';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { isolate } from '@webui/i18n/registry';
 import { formatSize } from '@webui/utils/format';
@@ -61,6 +61,10 @@ export function OfflineChatScreen({ onBack }: { onBack: () => void }) {
     const lastRun = useOfflineStore((s) => s.lastRun);
     const store = useOfflineStore.getState;
     const [draft, setDraft] = useState('');
+    // Opening offline chat always starts a new conversation; it never carries one over, from the PC or a last visit.
+    useEffect(() => {
+        void store().newChat();
+    }, [store]);
 
     const send = () => {
         const text = draft;
@@ -73,6 +77,8 @@ export function OfflineChatScreen({ onBack }: { onBack: () => void }) {
         <Screen
             scroll
             keyboard="avoid"
+            // Your PC being away is why you're here; its notice would only offer this screen again.
+            banner={null}
             header={
                 <Stack>
                     <SettingsHeader title={t('mobileApp.offline.title')} backLabel={t('setup.back')} onBack={onBack} />
@@ -109,7 +115,12 @@ export function OfflineChatScreen({ onBack }: { onBack: () => void }) {
         >
             <Stack gap="lg" paddingX="gutter" paddingY="md">
                 {/* Until the first send; the chip then carries it. */}
-                {messages.length === 0 ? <Notice tone="info" message={t('mobileApp.offline.lede')} role="note" testID="offline-lede" /> : null}
+                {messages.length === 0 ? (
+                    <Stack gap="sm">
+                        <Notice tone="info" message={t('mobileApp.offline.lede')} role="note" testID="offline-lede" />
+                        <Text role="caption" tone="secondary" testID="offline-new-chat-note">{t('mobileApp.offline.newChatNote')}</Text>
+                    </Stack>
+                ) : null}
                 {phase === 'closed' || phase === 'loading' ? (
                     <OfflineModelCard />
                 ) : (

@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { GaiaClientProvider } from '@/data';
 import { fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
@@ -103,6 +104,30 @@ describeNative('offline chat', () => {
         expect(within(reply).getByLabelText('Copy message')).toBeTruthy();
         await fireEvent.press(within(reply).getByTestId('offline-copy'));
         await waitFor(() => expect(within(reply).getByLabelText('Copied to clipboard')).toBeTruthy());
+    });
+
+    it('starts a new chat on every visit, says so, and sends the engine only what was typed, never reading the PC', async () => {
+        const engine = fakeOfflineEngine();
+        mockNative = engine.native;
+        await useOfflineStore.getState().load();
+        useOfflineStore.setState({ messages: [{ id: 'u1', role: 'user', text: 'Earlier question' }, { id: 'a1', role: 'assistant', text: 'Earlier answer' }] });
+        const read: string[] = [];
+        const pc = new Proxy({}, { get: (_target, key) => void read.push(String(key)) });
+        await render(
+            <GaiaClientProvider client={pc as never}>
+                <OfflineChatScreen onBack={() => {}} />
+            </GaiaClientProvider>,
+            { wrapper },
+        );
+        await waitFor(() => expect(engine.native.reset).toHaveBeenCalledTimes(1));
+        expect(screen.queryByText('Earlier answer')).toBeNull();
+        expect(screen.getByText("This is a new chat on this phone. It can't see your PC chats.")).toBeTruthy();
+        await fireEvent.changeText(screen.getByTestId('offline-input'), 'Hello');
+        await fireEvent.press(screen.getByTestId('offline-send'));
+        expect(engine.native.chat).toHaveBeenCalledTimes(1);
+        expect((engine.native.chat.mock.calls[0] as unknown[])[1]).toBe('Hello');
+        expect(screen.queryByTestId('offline-new-chat-note')).toBeNull();
+        expect(read).toEqual([]);
     });
 
     it('shows the engine error a failed load names', async () => {

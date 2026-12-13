@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { GaiaApiError, GaiaNetworkError, GaiaPinMismatchError } from '@/api/errors';
 import { useGaiaClient, useSetupGate } from '@/data';
 import { devGalleryEnabled } from '@/features/dev/devGallery';
+import { useOfflineUnreachableLine } from '@/features/offline';
 import { PinMismatchScreen, usePairAgain } from '@/features/pairing';
 import { hasTailnetRoute } from '@/features/pairing/routes';
 import { describeErrorWith, serverText, technicalDetail, useT } from '@/i18n/useT';
@@ -46,6 +47,7 @@ export function SetupGate({
     const pairAgain = usePairAgain(useCallback(() => void recheck(), [recheck]));
     const ambientBanner = useScreenBanner();
     const serverBanner = isServerDownBanner(useBannerPick().picked);
+    const offlineLine = useOfflineUnreachableLine();
 
     useEffect(() => registerReopenSetup(open), [open]);
 
@@ -88,7 +90,9 @@ export function SetupGate({
             title={t('mobileApp.pairing.off.title')}
             message={t(hasTailnetRoute(connection) ? 'mobileApp.pairing.unreachable.away' : 'mobileApp.pairing.unreachable.body')}
             action={{ label: t('mobileApp.pairing.off.retry'), onPress: () => void recheck() }}
-        />
+        >
+            {offlineLine}
+        </Notice>
     ) :
         gate.state === 'serverDown' ? (
             <Notice

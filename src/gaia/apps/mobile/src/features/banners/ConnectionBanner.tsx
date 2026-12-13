@@ -9,6 +9,7 @@ import { useGaiaClient, useModelActions } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { useT } from '@/i18n/useT';
 import { openChat } from '@/features/nav/navigation';
+import { useOfflineUnreachableLine } from '@/features/offline';
 import { NoPcNotice, useLookingAround } from '@/features/pairing/NeedsPc';
 import { reopenSetup } from '@/features/setup/reopenSetup';
 import { useGateRecheck } from '@/features/setup/gateRecheck';
@@ -83,6 +84,7 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
     const alert = useChatAlertBannerStore((s) => s.alert);
     useAnnounce([alert?.title, alert?.message, banner?.title, banner?.message].filter(Boolean).join('. '));
     const lookingAround = useLookingAround();
+    const offlineLine = useOfflineUnreachableLine();
     if (lookingAround) return <NoPcNotice />;
     if (!banner && !alert) return null;
     return (
@@ -117,7 +119,9 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
                                     ? { label: t('settings.key.checkAgain'), onPress: () => void refetch() }
                                     : undefined
                         }
-                    />
+                    >
+                        {banner.id === 'unreachable' ? offlineLine : null}
+                    </Notice>
                     )}
                     {banner.details ? <BannerDetails text={banner.details} /> : null}
                     {banner.progress ? <ProgressLine value={banner.progress.value} label={banner.progress.label} /> : null}

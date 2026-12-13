@@ -4,3 +4,4 @@
 export { OfflineChatScreen } from './OfflineChatScreen';
 export { OfflineEngineCard } from './OfflineEngineCard';
 export { hydrateOfflineStore, offlineEngineAvailable, useOfflineStore } from './offlineStore';
+export { useOfflineUnreachableLine } from './OfflineUnreachable';
