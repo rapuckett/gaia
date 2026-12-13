@@ -4723,8 +4723,6 @@ these to install the GAIA agent when it is missing.
     install is written to the audit log and listed in Settings › Phones and
     tablets. **403** from mobile access, a device the PC hasn't allowed or
     another computer.
-    `install-status` for progress. **403** unless the request comes from the
-    PC running GAIA (never over mobile access).
   </Accordion>
 
   <Accordion title="GET /api/agents/{agent_id}/install-status">
@@ -4733,7 +4731,6 @@ these to install the GAIA agent when it is missing.
   </Accordion>
 
   <Accordion title="DELETE /api/agents/{agent_id}">
-    Uninstall a hub-installed agent. Refuses a builtin (400). PC-only.
     Uninstall a hub-installed agent. Refuses a builtin (400), and any request
     that doesn't come from the PC running GAIA (403).
   </Accordion>
