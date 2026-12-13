@@ -448,6 +448,41 @@ def test_spending_and_chat_mode_changes_from_a_device_are_listed(paired):
     ]
 
 
+def test_a_chat_mode_the_running_agent_misses_is_still_audited_and_listed(paired):
+    """The mode is saved before the relayed run is told, so a 502 keeps the record."""
+    from gaia.daemon.sidecars.errors import SidecarError
+    from gaia.ui import _chat_helpers
+    from gaia.ui.sse_handler import SSEOutputHandler
+
+    app, _, clients, phone, _ = paired
+    session_id = app.state.db.create_session(title="Phone chat")["id"]
+
+    class _Proxy:
+        def set_bypass(self, _session, _enabled):
+            raise SidecarError("sidecar at /Users/alice/.gaia is gone")
+
+    handler = SSEOutputHandler()
+    handler.active_relay_proxy = _Proxy()
+    handler.active_relay_mode_session = "side-1"
+    _chat_helpers._active_sse_handlers[session_id] = handler
+    try:
+        with _audited() as lines:
+            resp = clients["phone"].put(
+                f"/api/chat/permissions/{session_id}",
+                json={"mode": "full_access"},
+                headers=UI,
+            )
+    finally:
+        _chat_helpers._active_sse_handlers.pop(session_id, None)
+    assert resp.status_code == 502
+    assert "alice" not in resp.json()["detail"]
+    assert "[a home folder]" in resp.json()["detail"]
+    assert lines == [
+        f"APPROVAL | chat {session_id} set to full_access | by device:{phone}"
+    ]
+    assert _kinds(clients, phone) == [("chatPermissionsFull", {})]
+
+
 def test_memory_wipe_scrub_failure_hides_the_file_path_from_a_device(
     paired, monkeypatch
 ):
@@ -681,3 +716,102 @@ def test_every_chat_mode_has_a_device_change_kind():
     from gaia.ui.routers import chat
 
     assert set(chat._CHAT_MODE_CHANGES) == set(permissions.MODES)
+
+
+def test_model_server_and_download_changes_from_a_device_are_listed(
+    paired, monkeypatch
+):
+    from gaia.ui.models import ModelServerInfo
+    from gaia.ui.routers import system
+
+    app, _, clients, phone, _ = paired
+    monkeypatch.setattr(
+        system,
+        "_read_model_server",
+        lambda _custom: ModelServerInfo(base_url="http://x", owner="gaia"),
+    )
+
+    async def pull_body(_model):
+        return {}
+
+    async def no_pull(*_args):
+        return None
+
+    monkeypatch.setattr(system, "_pull_body", pull_body)
+    monkeypatch.setattr(system, "_stream_lemonade_pull", no_pull)
+    for name in ("pc", "phone"):
+        client = clients[name]
+        for enabled in (True, False):
+            resp = client.put(
+                "/api/system/model-server/experimental",
+                json={"enabled": enabled},
+                headers=UI,
+            )
+            assert resp.status_code == 200, resp.text
+        resp = client.put(
+            "/api/system/model-server/backend", json={"backend": "auto"}, headers=UI
+        )
+        assert resp.status_code == 200, resp.text
+        resp = client.post(
+            "/api/system/download-model",
+            json={"model_name": "Qwen3.5-4B-GGUF"},
+            headers=UI,
+        )
+        assert resp.status_code == 202, resp.text
+    assert _kinds(clients, phone) == [
+        ("modelDownloaded", {"model": "Qwen3.5-4B-GGUF"}),
+        ("llamacppBackendChanged", {"backend": "auto"}),
+        ("experimentalBackendsOff", {}),
+        ("experimentalBackendsOn", {}),
+    ]
+
+
+def test_pc_wide_model_settings_are_closed_to_the_tunnel_and_listed(
+    paired, monkeypatch
+):
+    from fastapi import HTTPException
+
+    from gaia.llm import context_choice, model_fit, thinking_choice
+    from gaia.ui.routers import providers
+
+    app, _, clients, phone, _ = paired
+    model = "Phone-Test-GGUF"
+    monkeypatch.setattr(providers, "_is_cloud", lambda _m: False)
+    monkeypatch.setattr(providers, "_read_system_info", lambda: {})
+    monkeypatch.setattr(model_fit, "capacity_from_system_info", lambda _info: None)
+    monkeypatch.setattr(providers, "_trained_window", lambda _m: None)
+    monkeypatch.setattr(context_choice, "save_context_size", lambda *_a, **_k: None)
+    monkeypatch.setattr(thinking_choice, "save_thinking_level", lambda *_a: None)
+    monkeypatch.setattr(providers, "_thinking_view", lambda m: {"model": m})
+
+    def no_view(_m):
+        raise HTTPException(status_code=503, detail="Lemonade isn't answering")
+
+    # The change is listed once saved, even when the view after it can't be read.
+    monkeypatch.setattr(providers, "_context_view", no_view)
+    calls = [
+        ("/api/providers/context-cap", {"max_context_tokens": 32768}),
+        ("/api/providers/context-cap", {"max_context_tokens": None}),
+        ("/api/providers/local/context", {"model": model, "ctx_size": 65536}),
+        ("/api/providers/local/context", {"model": model, "ctx_size": None}),
+        ("/api/providers/local/thinking", {"model": model, "level": "high"}),
+        ("/api/providers/local/thinking", {"model": model, "level": None}),
+        ("/api/settings", {"history_compaction": False}),
+        ("/api/settings", {"history_compaction": True}),
+    ]
+    for path, body in calls:
+        assert clients["tunnel"].put(path, json=body, headers=UI).status_code == 403
+        for name in ("pc", "phone"):
+            resp = clients[name].put(path, json=body, headers=UI)
+            assert resp.status_code in (200, 503), (name, path, resp.text)
+    shown = providers.display_name(model)
+    assert _kinds(clients, phone) == [
+        ("historyCompactionOn", {}),
+        ("historyCompactionOff", {}),
+        ("thinkingLevelDefault", {"model": shown}),
+        ("thinkingLevelSet", {"model": shown, "level": "high"}),
+        ("contextSizeAutomatic", {"model": shown}),
+        ("contextSizeSet", {"model": shown, "size": 65536}),
+        ("contextCapRemoved", {}),
+        ("contextCapSet", {"size": 32768}),
+    ]

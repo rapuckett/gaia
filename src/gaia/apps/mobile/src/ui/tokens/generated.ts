@@ -56,11 +56,12 @@ export const colors = {
         tintHover: 'rgba(31, 29, 26, 0.05)',
         textPrimary: '#1F1D1A',
         textSecondary: '#5C5650',
-        textMuted: '#6E6862',
+        textMuted: '#6B655F',
         textInverse: '#FFFFFF',
         border: '#C4BEB6',
         borderLight: '#C4BEB6',
-        borderRecessed: '#BDB7AF'
+        borderRecessed: '#BDB7AF',
+        borderControl: '#95908A'
     },
     dark: {
         accent: '#D4B47E',
@@ -100,11 +101,12 @@ export const colors = {
         switchKnob: '#EFECE6',
         textPrimary: '#EFECE6',
         textSecondary: '#B3ADA5',
-        textMuted: '#958F87',
+        textMuted: '#A9A39C',
         textInverse: '#1A1917',
         border: '#4A4740',
         borderLight: '#4A4740',
         borderRecessed: '#45423C',
+        borderControl: '#6F6C65',
         tintSubtle: 'rgba(239, 236, 230, 0.03)',
         tintHover: 'rgba(239, 236, 230, 0.06)',
         actionFill: '#EFECE6',
@@ -180,7 +182,8 @@ export const palettes = {
             textInverse: '#FFFFFF',
             border: '#C0C0BF',
             borderLight: '#C0C0BF',
-            borderRecessed: '#C0C0BF'
+            borderRecessed: '#C0C0BF',
+            borderControl: '#919190'
         },
         dark: {
             accent: '#ECECE9',
@@ -219,17 +222,18 @@ export const palettes = {
             bgRecessed: '#131312',
             switchKnob: '#ECECE9',
             textPrimary: '#ECECE9',
-            textSecondary: '#A3A39E',
-            textMuted: '#A3A39E',
+            textSecondary: '#AEAEA9',
+            textMuted: '#AEAEA9',
             textInverse: '#161615',
             border: '#494948',
             borderLight: '#494948',
             borderRecessed: '#494948',
+            borderControl: '#6D6D6B',
             tintSubtle: 'rgba(236, 236, 233, 0.03)',
             tintHover: 'rgba(236, 236, 233, 0.06)',
             actionFill: '#ECECE9',
             actionFillText: '#161615',
-            actionFillHover: '#A3A39E',
+            actionFillHover: '#AEAEA9',
             bgCode: '#161513',
             bgCodeRaised: '#211F1C',
             borderCode: '#45413B',
@@ -298,7 +302,8 @@ export const palettes = {
             textInverse: '#FFFFFF',
             border: '#BDC1C6',
             borderLight: '#BDC1C6',
-            borderRecessed: '#BDC1C6'
+            borderRecessed: '#BDC1C6',
+            borderControl: '#8C9299'
         },
         dark: {
             accent: '#8EBCF0',
@@ -343,6 +348,7 @@ export const palettes = {
             border: '#434950',
             borderLight: '#434950',
             borderRecessed: '#434950',
+            borderControl: '#666C73',
             tintSubtle: 'rgba(231, 237, 243, 0.03)',
             tintHover: 'rgba(231, 237, 243, 0.06)',
             actionFill: '#E7EDF3',
@@ -416,7 +422,8 @@ export const palettes = {
             textInverse: '#FFFFFF',
             border: '#BCC2C1',
             borderLight: '#BCC2C1',
-            borderRecessed: '#BCC2C1'
+            borderRecessed: '#BCC2C1',
+            borderControl: '#8A9290'
         },
         dark: {
             accent: '#8ACDD5',
@@ -461,6 +468,7 @@ export const palettes = {
             border: '#424A4B',
             borderLight: '#424A4B',
             borderRecessed: '#424A4B',
+            borderControl: '#656D6E',
             tintSubtle: 'rgba(229, 238, 238, 0.03)',
             tintHover: 'rgba(229, 238, 238, 0.06)',
             actionFill: '#E5EEEE',
@@ -534,7 +542,8 @@ export const palettes = {
             textInverse: '#FFFFFF',
             border: '#BEC1BE',
             borderLight: '#BEC1BE',
-            borderRecessed: '#BEC1BE'
+            borderRecessed: '#BEC1BE',
+            borderControl: '#8C918D'
         },
         dark: {
             accent: '#A2D0AD',
@@ -579,6 +588,7 @@ export const palettes = {
             border: '#454946',
             borderLight: '#454946',
             borderRecessed: '#454946',
+            borderControl: '#686D69',
             tintSubtle: 'rgba(230, 236, 230, 0.03)',
             tintHover: 'rgba(230, 236, 230, 0.06)',
             actionFill: '#E6ECE6',
@@ -652,7 +662,8 @@ export const palettes = {
             textInverse: '#FFFFFF',
             border: '#BCBDBA',
             borderLight: '#BCBDBA',
-            borderRecessed: '#BCBDBA'
+            borderRecessed: '#BCBDBA',
+            borderControl: '#8F918D'
         },
         dark: {
             accent: '#B8CDBC',
@@ -697,6 +708,7 @@ export const palettes = {
             border: '#474845',
             borderLight: '#474845',
             borderRecessed: '#474845',
+            borderControl: '#6A6C68',
             tintSubtle: 'rgba(232, 234, 229, 0.03)',
             tintHover: 'rgba(232, 234, 229, 0.06)',
             actionFill: '#E8EAE5',
@@ -770,7 +782,8 @@ export const palettes = {
             textInverse: '#FFFFFF',
             border: '#BBBBB9',
             borderLight: '#BBBBB9',
-            borderRecessed: '#BBBBB9'
+            borderRecessed: '#BBBBB9',
+            borderControl: '#90908E'
         },
         dark: {
             accent: '#CAD58F',
@@ -815,6 +828,7 @@ export const palettes = {
             border: '#484846',
             borderLight: '#484846',
             borderRecessed: '#484846',
+            borderControl: '#6B6B69',
             tintSubtle: 'rgba(235, 235, 231, 0.03)',
             tintHover: 'rgba(235, 235, 231, 0.06)',
             actionFill: '#EBEBE7',
@@ -888,7 +902,8 @@ export const palettes = {
             textInverse: '#FFFFFF',
             border: '#BDBDBF',
             borderLight: '#BDBDBF',
-            borderRecessed: '#BDBDBF'
+            borderRecessed: '#BDBDBF',
+            borderControl: '#8F8F91'
         },
         dark: {
             accent: '#F2C230',
@@ -927,17 +942,18 @@ export const palettes = {
             bgRecessed: '#111113',
             switchKnob: '#ECECEE',
             textPrimary: '#ECECEE',
-            textSecondary: '#A0A0A8',
-            textMuted: '#A0A0A8',
+            textSecondary: '#A4A4AC',
+            textMuted: '#A4A4AC',
             textInverse: '#141416',
             border: '#48484A',
             borderLight: '#48484A',
             borderRecessed: '#48484A',
+            borderControl: '#6B6B6D',
             tintSubtle: 'rgba(236, 236, 238, 0.03)',
             tintHover: 'rgba(236, 236, 238, 0.06)',
             actionFill: '#ECECEE',
             actionFillText: '#141416',
-            actionFillHover: '#A0A0A8',
+            actionFillHover: '#A4A4AC',
             bgCode: '#161513',
             bgCodeRaised: '#211F1C',
             borderCode: '#45413B',
@@ -1006,7 +1022,8 @@ export const palettes = {
             textInverse: '#FFFFFF',
             border: '#BCBCC0',
             borderLight: '#BCBCC0',
-            borderRecessed: '#BCBCC0'
+            borderRecessed: '#BCBCC0',
+            borderControl: '#909096'
         },
         dark: {
             accent: '#B5BCEB',
@@ -1051,6 +1068,7 @@ export const palettes = {
             border: '#46464D',
             borderLight: '#46464D',
             borderRecessed: '#46464D',
+            borderControl: '#6A6A71',
             tintSubtle: 'rgba(233, 233, 240, 0.03)',
             tintHover: 'rgba(233, 233, 240, 0.06)',
             actionFill: '#E9E9F0',

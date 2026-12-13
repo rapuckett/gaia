@@ -38,6 +38,7 @@ const KEYS = {
     chatPermissionsAuto: `${P}chatPermissionsAuto`,
     chatPermissionsWorkspace: `${P}chatPermissionsWorkspace`,
     savedGrantAdded: `${P}savedGrantAdded`,
+    documentSaved: `${P}documentSaved`,
     connectorRemoved: `${P}connectorRemoved`,
     gitCommitted: `${P}gitCommitted`,
     gitPullRequest: `${P}gitPullRequest`,
@@ -56,6 +57,18 @@ const KEYS = {
     spendingLimitCleared: `${P}spendingLimitCleared`,
     spendingLimitSet: `${P}spendingLimitSet`,
     undoLimitsChanged: `${P}undoLimitsChanged`,
+    experimentalBackendsOn: `${P}experimentalBackendsOn`,
+    experimentalBackendsOff: `${P}experimentalBackendsOff`,
+    llamacppBackendChanged: `${P}llamacppBackendChanged`,
+    modelDownloaded: `${P}modelDownloaded`,
+    contextCapSet: `${P}contextCapSet`,
+    contextCapRemoved: `${P}contextCapRemoved`,
+    contextSizeSet: `${P}contextSizeSet`,
+    contextSizeAutomatic: `${P}contextSizeAutomatic`,
+    thinkingLevelSet: `${P}thinkingLevelSet`,
+    thinkingLevelDefault: `${P}thinkingLevelDefault`,
+    historyCompactionOn: `${P}historyCompactionOn`,
+    historyCompactionOff: `${P}historyCompactionOff`,
 } as const satisfies Record<string, MessageKey>;
 
 const DISCORD_ACTIONS = {

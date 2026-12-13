@@ -502,6 +502,48 @@ def test_a_folder_a_phone_gives_a_chat_is_in_its_changes(client, phone, home_fol
     ]
 
 
+def test_a_folder_the_running_agent_misses_is_still_audited_and_listed(
+    client, phone, home_folder, monkeypatch
+):
+    """The folder is saved before the running agent is told, so a 502 keeps the record."""
+    import logging
+
+    from gaia.security import audit_logger
+
+    created = phone.post("/api/sessions", json={})
+    assert created.status_code == 200, created.text
+    sid = created.json()["id"]
+
+    def unreachable(_sid, _folders):
+        raise session_environment.RelayedSwitchError(
+            f"The folder is added, but {home_folder} couldn't be told."
+        )
+
+    monkeypatch.setattr(
+        session_environment, "_widen_running_relay_workspace", unreachable
+    )
+    lines = []
+
+    class _Capture(logging.Handler):
+        def emit(self, record):
+            lines.append(record.getMessage())
+
+    handler, level = _Capture(), audit_logger.level
+    audit_logger.addHandler(handler)
+    audit_logger.setLevel(logging.INFO)
+    try:
+        added = phone.post(
+            f"/api/sessions/{sid}/environment/folders", json={"path": str(home_folder)}
+        )
+    finally:
+        audit_logger.removeHandler(handler)
+        audit_logger.setLevel(level)
+    assert added.status_code == 502
+    assert str(home_folder) not in added.json()["detail"]
+    assert _phone_changes(client) == [("folderAdded", {"folder": "project"})]
+    assert any(f"given to chat {sid}" in line for line in lines)
+
+
 def test_a_folder_refused_at_create_leaves_no_change(client, phone, home_folder):
     missing = home_folder.parent / "nope"
     refused = phone.post(

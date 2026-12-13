@@ -78,6 +78,7 @@ const CHANGE_KINDS = {
     chatPermissionsAuto: ['settings.devices.change.chatPermissionsAuto', []],
     chatPermissionsWorkspace: ['settings.devices.change.chatPermissionsWorkspace', []],
     savedGrantAdded: ['settings.devices.change.savedGrantAdded', ['action']],
+    documentSaved: ['settings.devices.change.documentSaved', ['name']],
     connectorRemoved: ['settings.devices.change.connectorRemoved', ['connector']],
     gitCommitted: ['settings.devices.change.gitCommitted', ['folder']],
     gitPullRequest: ['settings.devices.change.gitPullRequest', ['folder']],
@@ -96,6 +97,18 @@ const CHANGE_KINDS = {
     spendingLimitCleared: ['settings.devices.change.spendingLimitCleared', []],
     spendingLimitSet: ['settings.devices.change.spendingLimitSet', ['limit']],
     undoLimitsChanged: ['settings.devices.change.undoLimitsChanged', ['days', 'mb']],
+    experimentalBackendsOn: ['settings.devices.change.experimentalBackendsOn', []],
+    experimentalBackendsOff: ['settings.devices.change.experimentalBackendsOff', []],
+    llamacppBackendChanged: ['settings.devices.change.llamacppBackendChanged', ['backend']],
+    modelDownloaded: ['settings.devices.change.modelDownloaded', ['model']],
+    contextCapSet: ['settings.devices.change.contextCapSet', ['size']],
+    contextCapRemoved: ['settings.devices.change.contextCapRemoved', []],
+    contextSizeSet: ['settings.devices.change.contextSizeSet', ['model', 'size']],
+    contextSizeAutomatic: ['settings.devices.change.contextSizeAutomatic', ['model']],
+    thinkingLevelSet: ['settings.devices.change.thinkingLevelSet', ['model', 'level']],
+    thinkingLevelDefault: ['settings.devices.change.thinkingLevelDefault', ['model']],
+    historyCompactionOn: ['settings.devices.change.historyCompactionOn', []],
+    historyCompactionOff: ['settings.devices.change.historyCompactionOff', []],
 } as const satisfies Record<string, readonly [MessageKey, readonly string[]]>;
 
 const CHANGES_PAGE = 20;

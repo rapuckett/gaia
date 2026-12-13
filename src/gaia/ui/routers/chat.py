@@ -47,6 +47,7 @@ from ..restart_recovery import CANCELLED_TURN_NOTICE
 from ..run_manager import run_manager
 from ..security import (
     audit_approval,
+    detail_for,
     flagship_only,
     is_local_pc,
     require_local_pc,
@@ -457,6 +458,14 @@ async def _answer_tool_prompt(request: ToolConfirmRequest, http_request: Request
     if request.everywhere and request.always and request.approved:
         # A rule for every chat outlives this chat: the PC or an allowed device only.
         require_pc_or_allowed_device(http_request)
+        if not request.confirm_id:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Allowing a call in every chat needs the prompt's confirm_id, "
+                    "so a late click can't allow a newer prompt."
+                ),
+            )
     if handler.relay_confirmation_pending():
         return await _confirm_relayed_tool(handler, request, stale, http_request)
     always = request.always and request.approved
@@ -909,17 +918,23 @@ async def set_permission_mode(
         perms.set_mode(body.mode)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    await _sync_relayed_mode(session_id, body.mode)
-    await _sync_relayed_workspace(
-        session_id,
-        (
-            list(perms.workspace_roots)
-            if body.mode == session_permissions.MODE_WORKSPACE
-            else []
-        ),
-    )
+    # Saved now, so a running agent that can't be told still leaves the record.
     audit_approval(http_request, f"chat {session_id} set to {body.mode}")
     record_device_change(http_request, _CHAT_MODE_CHANGES[body.mode])
+    try:
+        await _sync_relayed_mode(session_id, body.mode)
+        await _sync_relayed_workspace(
+            session_id,
+            (
+                list(perms.workspace_roots)
+                if body.mode == session_permissions.MODE_WORKSPACE
+                else []
+            ),
+        )
+    except HTTPException as exc:
+        raise HTTPException(
+            status_code=exc.status_code, detail=detail_for(http_request, exc.detail)
+        ) from exc
     return _permissions_view(session_id)
 
 
@@ -1496,7 +1511,10 @@ async def get_context_usage(session_id: str, db: ChatDatabase = Depends(get_db))
 
 @router.get("/api/chat/context-fit/{session_id}")
 async def get_context_fit(
-    session_id: str, ctx_size: Optional[int] = None, db: ChatDatabase = Depends(get_db)
+    session_id: str,
+    http_request: Request,
+    ctx_size: Optional[int] = None,
+    db: ChatDatabase = Depends(get_db),
 ):
     """How much history this chat replays, and whether it fits a *ctx_size* window."""
     from ..context_fit import ContextFitError, context_fit
@@ -1504,7 +1522,9 @@ async def get_context_fit(
     try:
         return await asyncio.to_thread(context_fit, db, session_id, ctx_size)
     except ContextFitError as exc:
-        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=exc.status, detail=detail_for(http_request, str(exc))
+        ) from exc
 
 
 class CompactRequest(BaseModel):
@@ -1546,7 +1566,9 @@ async def compact_chat_history(
                 compact_chat, db, session_id, request.ctx_size
             )
         except ContextFitError as exc:
-            raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+            raise HTTPException(
+                status_code=exc.status, detail=detail_for(http_request, str(exc))
+            ) from exc
         finally:
             turn_queue.release()
 

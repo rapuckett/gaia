@@ -326,6 +326,7 @@ export function MemoryDashboardAboutYou({ memoryEnabled, reloadKey, onChanged, o
                                                         <button
                                                             className="mem-about-link"
                                                             onClick={() => setRevealed(prev => new Set(prev).add(item.id))}
+                                                            aria-label={t('mem.about.showSensitiveAria')}
                                                         >
                                                             <Eye size={12} /> {t('mem.about.showSensitive')}
                                                         </button>

@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useRef, useMemo, useId } from 'react';
 import {
     X, Search, RefreshCw, Plus, Trash2, Pencil, Copy, Clock, ArrowLeft,
     Brain, MessageSquare, Wrench, TrendingUp, ChevronLeft, ChevronRight,
@@ -158,7 +158,18 @@ const NATIVE_AGENT = 'gaiacpp';
 /** How often the Goals list re-reads while a goal is queued or running. */
 export const GOAL_POLL_MS = 5000;
 
+function activateOnKey(fn: () => void) {
+    return (e: React.KeyboardEvent) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            fn();
+        }
+    };
+}
+
 export function MemoryDashboard() {
+    const formUid = useId();
     const t = useT();
     const { setShowMemoryDashboard, sessions, setCurrentSession } = useChatStore();
     const settingsOpen = useChatStore((s) => s.settingsSection !== null);
@@ -1587,14 +1598,14 @@ export function MemoryDashboard() {
                                 {(showAddForm || editingId) && (
                                     <div className="mem-inline-form">
                                         <div className="mem-inline-form-row">
-                                            <label>{t('mem.col.content')}</label>
-                                            <textarea value={formData.content}
+                                            <label htmlFor={`${formUid}-content`}>{t('mem.col.content')}</label>
+                                            <textarea id={`${formUid}-content`} value={formData.content}
                                                 onChange={e => setFormData(prev => ({ ...prev, content: e.target.value }))}
                                                 placeholder={t('mem.form.contentPlaceholder')} />
                                         </div>
                                         <div className="mem-inline-form-row">
-                                            <label>{t('mem.col.category')}</label>
-                                            <select value={formData.category}
+                                            <label htmlFor={`${formUid}-category`}>{t('mem.col.category')}</label>
+                                            <select id={`${formUid}-category`} value={formData.category}
                                                 onChange={e => setFormData(prev => ({ ...prev, category: e.target.value }))}>
                                                 {KNOWLEDGE_CATEGORIES.map(c => (
                                                     <option key={c} value={c}>{t.bare(CATEGORY_KEYS[c])}</option>
@@ -1602,33 +1613,33 @@ export function MemoryDashboard() {
                                             </select>
                                         </div>
                                         <div className="mem-inline-form-row">
-                                            <label>{t('mem.col.context')}</label>
-                                            <input type="text" value={formData.context}
+                                            <label htmlFor={`${formUid}-context`}>{t('mem.col.context')}</label>
+                                            <input id={`${formUid}-context`} type="text" value={formData.context}
                                                 onChange={e => setFormData(prev => ({ ...prev, context: e.target.value }))}
                                                 placeholder={t('mem.context.global')} />
                                         </div>
                                         <div className="mem-inline-form-row">
-                                            <label>{t('mem.detail.domain')}</label>
-                                            <input type="text" value={formData.domain}
+                                            <label htmlFor={`${formUid}-domain`}>{t('mem.detail.domain')}</label>
+                                            <input id={`${formUid}-domain`} type="text" value={formData.domain}
                                                 onChange={e => setFormData(prev => ({ ...prev, domain: e.target.value }))}
                                                 placeholder={t('mem.form.domainPlaceholder')} />
                                         </div>
                                         <div className="mem-inline-form-row">
-                                            <label>{t('mem.col.entity')}</label>
-                                            <input type="text" value={formData.entity}
+                                            <label htmlFor={`${formUid}-entity`}>{t('mem.col.entity')}</label>
+                                            <input id={`${formUid}-entity`} type="text" value={formData.entity}
                                                 onChange={e => setFormData(prev => ({ ...prev, entity: e.target.value }))}
                                                 placeholder={t('mem.form.entityPlaceholder')} />
                                         </div>
                                         <div className="mem-inline-form-row">
-                                            <label>{t('mem.form.dueAt')}</label>
-                                            <input type="text" value={formData.due_at}
+                                            <label htmlFor={`${formUid}-dueAt`}>{t('mem.form.dueAt')}</label>
+                                            <input id={`${formUid}-dueAt`} type="text" value={formData.due_at}
                                                 onChange={e => setFormData(prev => ({ ...prev, due_at: e.target.value }))}
                                                 placeholder={t('mem.form.dueAtPlaceholder')} />
                                         </div>
                                         <div className="mem-inline-form-row">
-                                            <label>{t('mem.form.sensitive')}</label>
+                                            <label htmlFor={`${formUid}-sensitive`}>{t('mem.form.sensitive')}</label>
                                             <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12 }}>
-                                                <input type="checkbox" checked={formData.sensitive}
+                                                <input id={`${formUid}-sensitive`} type="checkbox" checked={formData.sensitive}
                                                     onChange={e => setFormData(prev => ({ ...prev, sensitive: e.target.checked }))} />
                                                 {t('mem.form.sensitiveHint')}
                                             </label>
@@ -1688,6 +1699,7 @@ export function MemoryDashboard() {
                                                                 className="mem-about-link"
                                                                 onClick={(e) => { e.stopPropagation(); toggleReveal(entry); }}
                                                                 onKeyDown={(e) => e.stopPropagation()}
+                                                                aria-label={t('mem.about.showSensitiveAria')}
                                                             >
                                                                 <Eye size={12} /> {t('mem.about.showSensitive')}
                                                             </button>
@@ -1745,7 +1757,9 @@ export function MemoryDashboard() {
                                                             <td>
                                                                 {entry.entity ? (
                                                                     <span className="mem-entity-link"
+                                                                        role="button" tabIndex={0}
                                                                         onClick={(e) => { e.stopPropagation(); setKEntity(entry.entity!); setKOffset(0); }}
+                                                                        onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); setKEntity(entry.entity!); setKOffset(0); } }}
                                                                         title={t('mem.knowledge.filterBy', { entity: entry.entity })}>
                                                                         <bdi>{entry.entity}</bdi>
                                                                     </span>
@@ -1789,14 +1803,16 @@ export function MemoryDashboard() {
                                                                 <div className="mem-row-actions" onClick={e => e.stopPropagation()}>
                                                                     <button className="mem-row-action-btn" onClick={() => startEdit(entry)}
                                                                         disabled={hidden}
-                                                                        title={t(hidden ? 'mem.about.editHidden' : 'mem.row.edit')}>
+                                                                        title={t(hidden ? 'mem.about.editHidden' : 'mem.row.edit')}
+                                                                        aria-label={t(hidden ? 'mem.about.editHidden' : 'mem.row.edit')}>
                                                                         <Pencil size={13} />
                                                                     </button>
                                                                     <button className="mem-row-action-btn" onClick={() => handleToggleSensitive(entry)}
-                                                                        title={t(entry.sensitive ? 'mem.row.unmarkSensitive' : 'mem.row.markSensitive')}>
+                                                                        title={t(entry.sensitive ? 'mem.row.unmarkSensitive' : 'mem.row.markSensitive')}
+                                                                        aria-label={t(entry.sensitive ? 'mem.row.unmarkSensitive' : 'mem.row.markSensitive')}>
                                                                         {entry.sensitive ? <ShieldOff size={13} /> : <Shield size={13} />}
                                                                     </button>
-                                                                    <button className="mem-row-action-btn" onClick={() => copyId(entry.id)} title={t('mem.row.copyId')}>
+                                                                    <button className="mem-row-action-btn" onClick={() => copyId(entry.id)} title={t('mem.row.copyId')} aria-label={t('mem.row.copyId')}>
                                                                         <Copy size={13} />
                                                                     </button>
                                                                     <button
@@ -2037,7 +2053,9 @@ export function MemoryDashboard() {
                                         <div className="mem-conv-list">
                                             {convSearchResults.map(turn => (
                                                 <div key={turn.id} className="mem-conv-item"
-                                                    onClick={() => viewConversation(turn.session_id)}>
+                                                    role="button" tabIndex={0}
+                                                    onClick={() => viewConversation(turn.session_id)}
+                                                    onKeyDown={activateOnKey(() => viewConversation(turn.session_id))}>
                                                     <div className="mem-conv-info">
                                                         <div className="mem-conv-session-id">
                                                             <span className={`mem-conv-turn-role ${turn.role}`}><Code value={turn.role} keys={ROLE_KEYS} /></span>
@@ -2061,7 +2079,9 @@ export function MemoryDashboard() {
                                     <div className="mem-conv-list">
                                         {conversations.map(c => (
                                             <div key={c.session_id} className="mem-conv-item"
-                                                onClick={() => viewConversation(c.session_id)}>
+                                                role="button" tabIndex={0}
+                                                onClick={() => viewConversation(c.session_id)}
+                                                onKeyDown={activateOnKey(() => viewConversation(c.session_id))}>
                                                 <div className="mem-conv-info">
                                                     <div className="mem-conv-session-id">
                                                         <bdi>{convLabel(c.session_id)}</bdi>
@@ -2402,6 +2422,7 @@ export function MemoryDashboard() {
                                                                     e.preventDefault();
                                                                     setDiscRevealed(prev => new Set(prev).add(i));
                                                                 }}
+                                                                aria-label={t('mem.about.showSensitiveAria')}
                                                             >
                                                                 <Eye size={12} /> {t('mem.about.showSensitive')}
                                                             </button>
@@ -2619,12 +2640,14 @@ export function MemoryDashboard() {
                                     <input
                                         className="mem-input"
                                         placeholder={t('mem.goals.titlePlaceholder')}
+                                        aria-label={t('mem.goals.titlePlaceholder')}
                                         value={goalForm.title}
                                         onChange={e => setGoalForm(f => ({ ...f, title: e.target.value }))}
                                     />
                                     <textarea
                                         className="mem-input"
                                         placeholder={t('mem.goals.descPlaceholder')}
+                                        aria-label={t('mem.goals.descPlaceholder')}
                                         rows={2}
                                         value={goalForm.description}
                                         onChange={e => setGoalForm(f => ({ ...f, description: e.target.value }))}
@@ -2632,6 +2655,7 @@ export function MemoryDashboard() {
                                     <div className="mem-goals-form-row">
                                         <select
                                             className="mem-select"
+                                            aria-label={t('mem.goals.priorityLabel')}
                                             value={goalForm.priority}
                                             onChange={e => setGoalForm(f => ({ ...f, priority: e.target.value as memoryApi.Priority }))}
                                         >

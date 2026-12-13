@@ -182,14 +182,16 @@
     min-height: 34px;
     margin: 0 0 4px;
     padding: 0 8px;
-    border: 1px solid var(--border-light);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-md);
     background: var(--bg-primary);
     color: var(--text-muted);
 }
 
 .sb-search:focus-within {
-    border-color: var(--accent-light);
+    border-color: var(--accent);
+    outline: none;
+    box-shadow: 0 0 0 2px var(--accent);
 }
 
 .sb-search input {

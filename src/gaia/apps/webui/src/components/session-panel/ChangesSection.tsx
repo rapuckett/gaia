@@ -16,6 +16,7 @@ import { requestErrorParam, requestErrorText } from '../../utils/requestErrors';
 import { log } from '../../utils/logger';
 import { useTurnEnd } from '../../hooks/useTurnEnd';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { refreshTurnChanges } from '../../hooks/useTurnChanges';
 import { announceUndo, useUndoEvents } from '../../utils/undoEvents';
@@ -253,6 +254,7 @@ function ChatChangesReview({ changes, onClose }: { changes: SessionChanges; onCl
     useEscapeToClose(true, onClose);
     const dialogRef = useRef<HTMLDivElement>(null);
     useFocusTrap(dialogRef, true);
+    useDialogFocus(dialogRef, true);
     return (
         <div ref={dialogRef} className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label={t('mobileApp.changes.chat.reviewTitle')}>
             <div className="modal-panel changes-review" onClick={(e) => e.stopPropagation()}>
@@ -366,6 +368,7 @@ function GitDialog({ sessionId, kind, repo, onClose, onDone }: {
     useEscapeToClose(true, onClose, !running);
     const dialogRef = useRef<HTMLDivElement>(null);
     useFocusTrap(dialogRef, true);
+    useDialogFocus(dialogRef, true);
 
     const run = async () => {
         setRunning(true);

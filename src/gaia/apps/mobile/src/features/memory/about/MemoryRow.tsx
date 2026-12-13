@@ -11,11 +11,12 @@ import { dueInputValue, dueLabel, relativeDay, sourceKey, type AboutYouItem } fr
 import { useEditMemory } from '@/data';
 import { describeError, plainFailureText, translator, useT, type Translate } from '@/i18n/useT';
 import { ActionSheet, Button, IconButton, Pressable, Row, Stack, Text, TextField, type SheetAction } from '@/ui';
-import { Copy, Ellipsis, Eye, Pencil, Trash2 } from '@/ui/icons';
+import { Copy, Ellipsis, Pencil, Trash2 } from '@/ui/icons';
 
 import type { MemoryPaneProps } from '../tabs';
 import { parseWhen, whenText } from './whenInput';
 import { ContentText } from '../ContentText';
+import { SensitiveReveal, sensitiveName } from '../SensitiveReveal';
 
 /** A translator whose lookups are one language half of a `t.compose`, so a date inside them stays in that half. */
 function sayAs(say: Say, code: string): Translate {
@@ -60,7 +61,7 @@ export function MemoryRow({ item, forgetting, onForget, notify }: MemoryRowProps
     const due = item.due_at ? dueLabel(item.due_at, new Date(), t) : null;
     const dueText = item.due_at ? t.compose((say, code) => dueLabel(item.due_at as string, new Date(), sayAs(say, code))?.text ?? '') : null;
     const meta = memoryMeta(item, t, !!item.source);
-    const name = hidden ? t.bare('mem.about.sensitiveMemory') : item.content;
+    const name = hidden ? sensitiveName(t) : item.content;
 
     const open = () => {
         setDraft(item.content);
@@ -134,15 +135,7 @@ export function MemoryRow({ item, forgetting, onForget, notify }: MemoryRowProps
                             <Stack gap="sm">
                                 {hidden ? (
                                     <Row>
-                                        <Button
-                                            label={t.bare('mem.about.showSensitive')}
-                                            accessibilityLabel={`${t('mem.about.showSensitive')}: ${t('mem.about.sensitiveMemory')}`}
-                                            icon={Eye}
-                                            variant="secondary"
-                                            size="sm"
-                                            onPress={() => setRevealed(true)}
-                                            testID={`memory-about-reveal-${item.id}`}
-                                        />
+                                        <SensitiveReveal onReveal={() => setRevealed(true)} testID={`memory-about-reveal-${item.id}`} />
                                     </Row>
                                 ) : null}
                                 <Pressable accessible={false} onLongPress={() => setMenu(true)} minSize={0}>

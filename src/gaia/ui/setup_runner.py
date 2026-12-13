@@ -519,6 +519,51 @@ def write_report(record: Dict[str, Any]) -> Path:
     return out
 
 
+def device_copy_of_report(path: Path) -> Path:
+    """A temporary copy of the report at *path* for a caller other than the PC.
+
+    Every file in it also loses email addresses and the PC's folders (GAIA's,
+    the home folder and any user's home), as ``/api/logs`` hides them from a
+    device. The caller deletes the copy.
+
+    Raises:
+        SetupError: The report couldn't be read or the copy written.
+    """
+    import io
+    import tarfile
+    import tempfile
+
+    from gaia.log_reader import redact_emails
+
+    from .security import pc_folder_hider
+
+    hide_folders = pc_folder_hider()
+    fd, name = tempfile.mkstemp(prefix="gaia-report-", suffix=".tgz")
+    os.close(fd)
+    out = Path(name)
+    try:
+        with tarfile.open(path, "r:gz") as src, tarfile.open(out, "w:gz") as dst:
+            for member in src:
+                if not member.isfile():
+                    continue
+                handle = src.extractfile(member)
+                if handle is None:
+                    continue
+                with handle:
+                    text = handle.read().decode("utf-8", errors="surrogateescape")
+                blob = redact_emails(hide_folders(text)).encode(
+                    "utf-8", errors="surrogateescape"
+                )
+                info = tarfile.TarInfo(name=member.name)
+                info.size = len(blob)
+                info.mtime = member.mtime
+                dst.addfile(info, io.BytesIO(blob))
+    except (OSError, tarfile.TarError) as e:
+        out.unlink(missing_ok=True)
+        raise SetupError(f"Couldn't prepare the troubleshooting report: {e}") from e
+    return out
+
+
 def _record_setup_failure(
     run: "SetupRun", cause: Optional[BaseException]
 ) -> Optional[str]:

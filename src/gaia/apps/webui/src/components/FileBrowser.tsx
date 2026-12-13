@@ -609,7 +609,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                     {!searchResults && (
                         <div className="fb-pathbar">
                             <div className="fb-breadcrumb" ref={crumbsRef}>
-                                <button className="fb-crumb" onClick={() => loadDirectory('/')}>
+                                <button className="fb-crumb" onClick={() => loadDirectory('/')} aria-label={t('fileBrowser.root')} title={t('fileBrowser.root')}>
                                     <HardDrive size={12} />
                                 </button>
                                 {breadcrumbs.map((crumb, i) => (
@@ -626,6 +626,7 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                                     className="fb-up-btn"
                                     onClick={() => loadDirectory(parentPath)}
                                     title={t('fileBrowser.goUp')}
+                                    aria-label={t('fileBrowser.goUp')}
                                 >
                                     <ArrowUp size={14} />
                                 </button>
@@ -713,7 +714,19 @@ export function FileBrowser({ onStartChat }: FileBrowserProps) {
                                         aria-label={t('fileBrowser.selectAria', { name: visibleName(entry.name) })}
                                     />
                                     <span className="fb-entry-icon">{getFileIcon(entry)}</span>
-                                    <span className="fb-entry-name" title={visibleName(entry.path)} dir="auto">{visibleName(entry.name)}</span>
+                                    {entry.type === 'folder' ? (
+                                        <button
+                                            type="button"
+                                            className="fb-entry-name fb-entry-open"
+                                            onClick={(e) => { e.stopPropagation(); handleEntryClick(entry); }}
+                                            onDoubleClick={(e) => e.stopPropagation()}
+                                            aria-label={t('fileBrowser.openAria', { name: visibleName(entry.name) })}
+                                            title={visibleName(entry.path)}
+                                            dir="auto"
+                                        >{visibleName(entry.name)}</button>
+                                    ) : (
+                                        <span className="fb-entry-name" title={visibleName(entry.path)} dir="auto">{visibleName(entry.name)}</span>
+                                    )}
                                     {fileUnsupported && (
                                         <span className="fb-unsupported-badge">
                                             {t('fileBrowser.notIndexable')}

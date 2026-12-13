@@ -4,7 +4,8 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { useChatStream, useMessages } from '@/data';
+import { useMessages } from '@/data';
+import { useChatStatus } from '@/state/chatStreamSelectors';
 import { useT } from '@/i18n/useT';
 import { usePermissionPrompt } from '../permission/usePermissionPrompt';
 import { Sheet, Stack, Text, useTheme } from '@/ui';
@@ -49,7 +50,7 @@ export function PanelBody({ sessionId, close }: { sessionId: string; close: () =
     const t = useT();
     const { height } = useWindowDimensions();
     const { colors, space } = useTheme();
-    const live = useChatStream(sessionId).status !== 'idle';
+    const live = useChatStatus(sessionId) !== 'idle';
     const promptWaiting = usePermissionPrompt(sessionId) !== null;
     const messages = useMessages(sessionId).data?.messages;
     const focus = useSessionFocus(sessionId, live);
