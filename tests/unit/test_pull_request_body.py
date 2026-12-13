@@ -35,6 +35,21 @@ _REGISTRATION_KEYS = {
 }
 
 
+def _from_pc():
+    """A request from the PC itself, which lists no device change."""
+    from starlette.requests import Request
+
+    return Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/",
+            "headers": [],
+            "client": ("127.0.0.1", 50000),
+        }
+    )
+
+
 @pytest.fixture(autouse=True)
 def _empty_cloud_catalog():
     record_cloud_models({"data": []})
@@ -203,7 +218,7 @@ def test_download_endpoint_refuses_up_front(model_id, monkeypatch, lemonade_mode
     monkeypatch.setattr(system, "_stream_lemonade_pull", lambda *a: started.append(a))
     req = system.DownloadModelRequest(model_name=model_id)
     with pytest.raises(HTTPException) as err:
-        asyncio.run(system.download_model_endpoint(req))
+        asyncio.run(system.download_model_endpoint(req, _from_pc()))
     assert err.value.status_code == 400
     assert started == []
 
@@ -222,7 +237,7 @@ def test_download_endpoint_accepts_a_user_model_lemonade_registered(
     req = system.DownloadModelRequest(model_name="user.My-Own-GGUF")
 
     async def _run():
-        result = await system.download_model_endpoint(req)
+        result = await system.download_model_endpoint(req, _from_pc())
         await asyncio.sleep(0)
         return result
 
@@ -259,7 +274,7 @@ def test_download_endpoint_400s_when_the_model_list_cannot_be_read(
     monkeypatch.setattr(system, "_stream_lemonade_pull", lambda *a: started.append(a))
     req = system.DownloadModelRequest(model_name="user.My-Own-GGUF")
     with pytest.raises(HTTPException) as err:
-        asyncio.run(system.download_model_endpoint(req))
+        asyncio.run(system.download_model_endpoint(req, _from_pc()))
     assert err.value.status_code == 400
     assert "didn't say whether it has this model" in err.value.detail
     assert started == []
@@ -275,4 +290,7 @@ def test_download_endpoint_accepts_a_user_model_lemonade_lists(
 
     monkeypatch.setattr(system, "_stream_lemonade_pull", _pull)
     req = system.DownloadModelRequest(model_name="user.My-Own-Finetune-GGUF")
-    assert asyncio.run(system.download_model_endpoint(req))["status"] == "downloading"
+    assert (
+        asyncio.run(system.download_model_endpoint(req, _from_pc()))["status"]
+        == "downloading"
+    )

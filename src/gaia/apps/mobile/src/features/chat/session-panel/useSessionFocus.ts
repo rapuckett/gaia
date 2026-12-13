@@ -16,8 +16,9 @@ import {
     type SessionFocus,
 } from '@webui/utils/sessionFocus.core';
 
-import { useCapabilities, useChatStream, useDocuments, useMessages, useSchedules, useSession, useSessionChanges, useSessionEnvironment } from '@/data';
+import { useCapabilities, useDocuments, useMessages, useSchedules, useSession, useSessionChanges, useSessionEnvironment } from '@/data';
 import { useT } from '@/i18n/useT';
+import { useChatEvents } from '@/state/chatStreamSelectors';
 
 import { stepsFromEvents } from '../activity/stepsFromEvents';
 import { answerState, turnSummaryOf } from './turnSummary';
@@ -32,7 +33,7 @@ export function useSessionFocus(sessionId: string, live: boolean): SessionFocus 
     const allSchedules = useSchedules().data?.schedules;
     const changes = useSessionChanges(sessionId, live).data;
     const skillNames = useCapabilities(sessionId, { enabled: true, live }).data?.skills;
-    const events = useChatStream(sessionId).events;
+    const events = useChatEvents(sessionId);
 
     return useMemo(() => {
         // A saved reply carries its summary snake_case; the web's readers look for `turnSummary`.

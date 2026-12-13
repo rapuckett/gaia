@@ -582,7 +582,7 @@ export function linkifyPaths(text: string, t: Translate = tEn): React.ReactNode 
                 title={t('activity.openPath', { path: visibleName(filePath) })}
                 role="button"
                 tabIndex={0}
-                onKeyDown={(e) => { if (e.key === 'Enter') handleClick(); }}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleClick(); } }}
             >
                 <FolderOpen size={10} style={{ flexShrink: 0, opacity: 0.7 }} />
                 {visibleName(filePath)}

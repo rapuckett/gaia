@@ -5,7 +5,7 @@ import type { AgentCapabilities, AgentTool } from '@/api/client.types';
 import { useCapabilities } from '@/data';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT, type Translate } from '@/i18n/useT';
-import { Badge, Notice, Row, Stack, Text } from '@/ui';
+import { Notice, Row, Stack, Text } from '@/ui';
 import { isolate } from '@webui/i18n/registry';
 import type { MessageKey } from '@webui/i18n/registry';
 

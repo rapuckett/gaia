@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { Icon } from '../controls/Icon';
 import { Pressable } from '../controls/Pressable';
@@ -22,6 +23,8 @@ export interface ChoiceOption {
     reason?: string;
     /** Its choice is being applied: a spinner after the label, and the row is announced busy. */
     busy?: boolean;
+    /** A control of its own beside the row, outside the row's tap target so a screen reader reaches it separately. */
+    accessory?: ReactNode;
 }
 
 type Single = { multiple?: false; value?: string; onChange: (value: string) => void };
@@ -45,7 +48,7 @@ export function ChoiceList(props: ChoiceListProps) {
                 const on = picked(o.value);
                 const off = !!o.disabled;
                 const second = off && o.reason ? o.reason : o.description;
-                return (
+                const row = (
                     <Pressable
                         key={o.value}
                         testID={props.testID ? `${props.testID}-option-${o.value}` : undefined}
@@ -100,6 +103,13 @@ export function ChoiceList(props: ChoiceListProps) {
                             </View>
                         </Row>
                     </Pressable>
+                );
+                if (!o.accessory) return row;
+                return (
+                    <Row key={o.value} gap="sm" stack>
+                        <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>{row}</View>
+                        {o.accessory}
+                    </Row>
                 );
             })}
         </View>
