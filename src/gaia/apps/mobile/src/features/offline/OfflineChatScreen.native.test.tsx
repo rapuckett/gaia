@@ -165,7 +165,7 @@ describeNative('offline chat', () => {
     });
 
     it('says which step the last run died in when the run log ends with a suspected crash, and drops it once the model loads', async () => {
-        const engine = fakeOfflineEngine(READY_FOLDER, { crash: { step: 'prefill', startedAt: '2026-12-13T16:00:00.000Z' } });
+        const engine = fakeOfflineEngine(READY_FOLDER, { crash: { step: 'prefill', model: 'qwen4-35b-a3b', startedAt: '2026-12-13T16:00:00.000Z' } });
         mockNative = engine.native;
         await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
         expect(await screen.findByTestId('offline-crash-note')).toHaveTextContent('The last offline run stopped while reading your message. Share run log in Settings › Developer sends the details.');

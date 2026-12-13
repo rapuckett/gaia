@@ -4,24 +4,19 @@
 import ExpoModulesCore
 import Foundation
 import os
-internal import CTFQwen4
 
 func engineError(_ code: String, _ message: String) -> Exception {
   Exception(name: code, description: message, code: code)
 }
 
-/// The engine reads these at load and refuses to stream experts without them (tfqwen4.h).
-private let requiredSettings = ["TF_QWEN4_ROUTED", "TF_QWEN4_RESIDENT_Q8", "TF_QWEN4_EXPERT_CACHE_MB"]
-
-/// One chat session of libtfqwen4.a. The C session is not thread-safe, so every call runs on one serial queue.
+/// The offline chat session: one loaded model on its engine. No engine is thread-safe, so every call runs on one serial queue.
 final class OfflineEngine {
   private let queue = DispatchQueue(label: "ai.amd.gaia.offline-engine", qos: .userInitiated)
   private let logger = Logger(subsystem: "ai.amd.gaia.offline-engine", category: "run")
   private let emit: (String, [String: Any]) -> Void
 
   // Touched only on `queue`.
-  private var session: OpaquePointer?
-  private var applied: [String: String] = [:]
+  private var backend: OfflineBackend?
   private var loadSeconds: Double?
 
   private let stopLock = NSLock()
@@ -32,54 +27,57 @@ final class OfflineEngine {
   }
 
   deinit {
-    if let session { tf_qwen4_close(session) }
+    backend?.close()
   }
 
   func load(_ options: OfflineLoadOptions, _ promise: Promise) {
     queue.async {
+      let next: OfflineBackend
       do {
-        guard self.session == nil else {
+        let model = try OfflineModelId.from(options.model)
+        guard self.backend == nil else {
           throw engineError("AlreadyLoaded", "The offline model is already loaded. Close it before loading again.")
         }
-        try Self.validate(modelDir: options.modelDir, context: options.context)
-        try self.apply(options.settings)
+        next = model.makeBackend()
+        try next.prepare(modelDir: options.modelDir, context: options.context, settings: options.settings)
       } catch {
-        OfflineSteps.log("open", "failed", ["error": offlineErrorCode(error)])
+        OfflineSteps.log(options.model.isEmpty ? OfflineModelId.qwen4.rawValue : options.model, "open", "failed", ["error": offlineErrorCode(error)])
         promise.reject(error)
         return
       }
+      let model = next.model.rawValue
       let before = OfflineTelemetry.sample()
-      var stats = TFQwen4Stats()
-      OfflineSteps.log("open", "start", ["context": options.context])
-      OfflineBreadcrumb.enter("open")
-      let opened = options.modelDir.withCString { tf_qwen4_open($0, options.context, &stats) }
+      OfflineSteps.log(model, "open", "start", ["context": options.context])
+      OfflineBreadcrumb.enter("open", model: model)
+      let opened = next.open(modelDir: options.modelDir, context: options.context)
       OfflineBreadcrumb.leave()
-      guard let opened else {
-        let name = Self.errorName(stats)
-        OfflineSteps.log("open", "failed", [
-          "error": name,
-          "code": Int(stats.error_code),
-          "message": "tf_qwen4_open returned no session",
-          "loadSeconds": stats.load_seconds,
+      switch opened {
+      case .failure(let failure):
+        OfflineSteps.log(model, "open", "failed", [
+          "error": failure.name,
+          "code": failure.code,
+          "message": failure.message,
+          "loadSeconds": failure.loadSeconds.map { $0 as Any } ?? NSNull(),
         ])
-        promise.reject(engineError("LoadFailed", "The offline model at \(options.modelDir) did not load: \(name)."))
-        return
+        promise.reject(engineError("LoadFailed", "The offline model at \(options.modelDir) did not load: \(failure.name)."))
+      case .success(let seconds):
+        self.backend = next
+        self.loadSeconds = seconds
+        OfflineSteps.log(model, "open", "ok", ["loadSeconds": seconds])
+        promise.resolve([
+          "model": model,
+          "loadSeconds": seconds,
+          "before": before.dictionary,
+          "after": OfflineTelemetry.sample().dictionary,
+        ])
       }
-      self.session = opened
-      self.loadSeconds = stats.load_seconds
-      OfflineSteps.log("open", "ok", ["loadSeconds": stats.load_seconds])
-      promise.resolve([
-        "loadSeconds": stats.load_seconds,
-        "before": before.dictionary,
-        "after": OfflineTelemetry.sample().dictionary,
-      ])
     }
   }
 
   func chat(runId: String, text: String, options: OfflineChatOptions, _ promise: Promise) {
     setStop(false)
     queue.async {
-      guard let session = self.session else {
+      guard let backend = self.backend else {
         promise.reject(engineError("NotLoaded", "Load the offline model before chatting."))
         return
       }
@@ -87,30 +85,29 @@ final class OfflineEngine {
         promise.reject(engineError("InvalidOptions", "maxNew must be at least 1, not \(options.maxNew)."))
         return
       }
-      // The engine hands back no point between prefill and the first token, so the first piece ends both.
-      let turn = TurnBox(runId: runId, emit: self.emit, shouldStop: { self.isStopRequested() }, onFirstPiece: { seconds in
-        OfflineSteps.log("prefill", "done", ["runId": runId, "seconds": seconds])
-        OfflineSteps.log("first_token", "done", ["runId": runId, "seconds": seconds])
-        OfflineBreadcrumb.enter("stream")
-      })
-      let user = Unmanaged.passRetained(turn).toOpaque()
-      var stats = TFQwen4Stats()
-      OfflineSteps.log("prefill", "start", ["runId": runId, "maxNew": options.maxNew])
-      OfflineBreadcrumb.enter("prefill")
-      let rc = text.withCString { cText in
-        tf_qwen4_chat(session, cText, strlen(cText), options.maxNew, Float(options.temperature), { user, utf8, len in
-          let turn = Unmanaged<TurnBox>.fromOpaque(user!).takeUnretainedValue()
-          return turn.piece(utf8, len)
-        }, user, &stats)
-      }
-      Unmanaged<TurnBox>.fromOpaque(user).release()
-      self.logTurnEnd(runId: runId, turn: turn, stats: stats, rc: rc)
+      let model = backend.model.rawValue
+      let turn = TurnBox(
+        runId: runId,
+        emit: self.emit,
+        shouldStop: { self.isStopRequested() },
+        onPrefillDone: { seconds in
+          OfflineSteps.log(model, "prefill", "done", ["runId": runId, "seconds": seconds])
+          OfflineBreadcrumb.enter("stream", model: model)
+        },
+        onFirstPiece: { seconds in
+          OfflineSteps.log(model, "first_token", "done", ["runId": runId, "seconds": seconds])
+        }
+      )
+      OfflineSteps.log(model, "prefill", "start", ["runId": runId, "maxNew": options.maxNew])
+      OfflineBreadcrumb.enter("prefill", model: model)
+      let stats = backend.generate(text: text, maxNew: options.maxNew, temperature: Float(options.temperature), turn: turn)
+      self.logTurnEnd(model: model, runId: runId, turn: turn, stats: stats)
       OfflineBreadcrumb.leave()
-      let record = self.record(kind: "chat", runId: runId, turn: turn, stats: stats, rc: rc)
-      if rc == 0 {
-        promise.resolve(record)
+      let record = self.record(kind: "chat", model: model, runId: runId, turn: turn, stats: stats, settings: backend.appliedSettings)
+      if let failure = stats.failure {
+        promise.reject(engineError(failure.name, "The offline reply failed: \(failure.name)."))
       } else {
-        promise.reject(engineError(Self.errorName(stats), "The offline reply failed: \(Self.errorName(stats))."))
+        promise.resolve(record)
       }
     }
   }
@@ -121,82 +118,54 @@ final class OfflineEngine {
 
   func reset(_ promise: Promise) {
     queue.async {
-      guard let session = self.session else {
+      guard let backend = self.backend else {
         promise.reject(engineError("NotLoaded", "There is no offline conversation to forget."))
         return
       }
-      let rc = tf_qwen4_reset(session)
-      if rc == 0 { promise.resolve(nil) } else { promise.reject(engineError("ResetFailed", "The engine could not forget the conversation (code \(rc)).")) }
+      if let failure = backend.reset() {
+        promise.reject(engineError("ResetFailed", "The engine could not forget the conversation (\(failure.name), code \(failure.code))."))
+      } else {
+        promise.resolve(nil)
+      }
     }
   }
 
   func close(_ promise: Promise) {
     setStop(true)
     queue.async {
-      let loaded = self.session != nil
-      if let session = self.session { tf_qwen4_close(session) }
-      OfflineSteps.log("close", "done", ["loaded": loaded])
-      self.session = nil
+      let model = self.backend?.model.rawValue
+      self.backend?.close()
+      OfflineSteps.log(model, "close", "done", ["loaded": model != nil])
+      self.backend = nil
       self.loadSeconds = nil
       promise.resolve(nil)
     }
   }
 
-  /// The engine's exactness check: a greedy decode with its own model load, compared with a reference by the caller.
+  /// TensorFold's exactness check: a greedy decode with its own model load, compared with a reference by the caller.
   func greedyCheck(_ options: OfflineGreedyOptions, _ promise: Promise) {
     queue.async {
       do {
-        guard self.session == nil else {
+        guard self.backend == nil else {
           throw engineError("AlreadyLoaded", "Close the offline chat first: the greedy check loads its own copy of the model.")
         }
-        try Self.validate(modelDir: options.modelDir, context: options.context)
-        guard !options.promptIds.isEmpty, options.maxNew > 0 else {
-          throw engineError("InvalidOptions", "The greedy check needs at least one prompt id and maxNew of at least 1.")
-        }
-        try self.apply(options.settings)
-        let prompt = try options.promptIds.map { id -> UInt32 in
-          guard let value = UInt32(exactly: id) else { throw engineError("InvalidOptions", "Prompt id \(id) is not a token id.") }
-          return value
-        }
         let turn = TurnBox(runId: options.runId, emit: self.emit, shouldStop: { false })
-        var out = [UInt32](repeating: 0, count: options.maxNew)
-        var stats = TFQwen4Stats()
-        let rc = options.modelDir.withCString { dir in
-          tf_qwen4_greedy(dir, prompt, prompt.count, &out, options.maxNew, options.context, &stats)
+        let (stats, ids, settings) = try TensorFoldBackend.greedy(
+          modelDir: options.modelDir,
+          promptIds: options.promptIds,
+          maxNew: options.maxNew,
+          context: options.context,
+          settings: options.settings
+        )
+        var record = self.record(kind: "greedy", model: OfflineModelId.qwen4.rawValue, runId: options.runId, turn: turn, stats: stats, settings: settings)
+        if let failure = stats.failure {
+          throw engineError(failure.name, "The greedy check failed: \(failure.name).")
         }
-        var record = self.record(kind: "greedy", runId: options.runId, turn: turn, stats: stats, rc: rc)
-        guard rc == 0 else {
-          throw engineError(Self.errorName(stats), "The greedy check failed: \(Self.errorName(stats)).")
-        }
-        record["ids"] = out.prefix(Int(stats.generated)).map { Int($0) }
+        record["ids"] = ids
         promise.resolve(record)
       } catch {
         promise.reject(error)
       }
-    }
-  }
-
-  // MARK: - Settings
-
-  /// Sets exactly `settings` for the next load, clearing what the last load set; the engine reads them at load time.
-  private func apply(_ settings: [String: String]) throws {
-    for name in settings.keys where !(name.hasPrefix("TF_QWEN4_") || name.hasPrefix("TF_WO_")) {
-      throw engineError("InvalidSetting", "\(name) is not an engine setting (TF_QWEN4_* or TF_WO_*).")
-    }
-    if let missing = requiredSettings.first(where: { settings[$0] == nil }) {
-      throw engineError("MissingSetting", "\(missing) must be set before the model loads.")
-    }
-    for name in applied.keys { unsetenv(name) }
-    for (name, value) in settings { setenv(name, value, 1) }
-    applied = settings
-  }
-
-  private static func validate(modelDir: String, context: Int) throws {
-    guard !modelDir.isEmpty else { throw engineError("InvalidOptions", "modelDir is empty.") }
-    guard context > 0 else { throw engineError("InvalidOptions", "context must be at least 1 token, not \(context).") }
-    var isDir: ObjCBool = false
-    guard FileManager.default.fileExists(atPath: modelDir, isDirectory: &isDir), isDir.boolValue else {
-      throw engineError("NoModel", "There is no model folder at \(modelDir).")
     }
   }
 
@@ -216,56 +185,55 @@ final class OfflineEngine {
 
   // MARK: - Records
 
-  /// A turn that never streamed a piece ended in prefill.
-  private func logTurnEnd(runId: String, turn: TurnBox, stats: TFQwen4Stats, rc: Int32) {
-    let tokens = Int(stats.generated)
-    if turn.firstPieceAt == nil {
-      if rc != 0 {
-        OfflineSteps.log("prefill", "failed", ["runId": runId, "reason": Self.errorName(stats), "code": Int(stats.error_code)])
+  /// A turn whose engine never said prefill ended, and that streamed no piece, ended in prefill.
+  private func logTurnEnd(model: String, runId: String, turn: TurnBox, stats: OfflineTurnStats) {
+    if turn.firstPieceAt == nil && !turn.prefillMarked {
+      if let failure = stats.failure {
+        OfflineSteps.log(model, "prefill", "failed", ["runId": runId, "reason": failure.name, "code": failure.code])
         return
       }
-      OfflineSteps.log("prefill", "done", ["runId": runId, "seconds": stats.prefill_seconds, "pieces": 0])
+      OfflineSteps.log(model, "prefill", "done", ["runId": runId, "seconds": stats.prefillSeconds, "pieces": 0])
     }
-    if rc != 0 {
-      OfflineSteps.log("stream", "failed", ["runId": runId, "reason": Self.errorName(stats), "code": Int(stats.error_code), "tokens": tokens])
+    if let failure = stats.failure {
+      OfflineSteps.log(model, "stream", "failed", ["runId": runId, "reason": failure.name, "code": failure.code, "tokens": stats.generated])
     } else if turn.stopped {
-      OfflineSteps.log("stream", "stopped", ["runId": runId, "tokens": tokens])
+      OfflineSteps.log(model, "stream", "stopped", ["runId": runId, "tokens": stats.generated])
     } else {
-      OfflineSteps.log("stream", "done", [
+      OfflineSteps.log(model, "stream", "done", [
         "runId": runId,
-        "tokens": tokens,
-        "prefillSeconds": stats.prefill_seconds,
-        "decodeSeconds": stats.decode_seconds,
+        "tokens": stats.generated,
+        "prefillSeconds": stats.prefillSeconds,
+        "decodeSeconds": stats.decodeSeconds,
       ])
     }
   }
 
-  private func record(kind: String, runId: String, turn: TurnBox, stats: TFQwen4Stats, rc: Int32) -> [String: Any] {
+  private func record(kind: String, model: String, runId: String, turn: TurnBox, stats: OfflineTurnStats, settings: [String: String]) -> [String: Any] {
     let end = OfflineTelemetry.sample()
-    let name = rc == 0 ? nil : Self.errorName(stats)
-    let load: Any = kind == "greedy" ? stats.load_seconds : (loadSeconds.map { $0 as Any } ?? NSNull())
+    let load: Any = kind == "greedy" ? (stats.loadSeconds ?? 0) : (loadSeconds.map { $0 as Any } ?? NSNull())
     var record: [String: Any] = [
       "runId": runId,
       "kind": kind,
+      "model": model,
       "startedAt": ISO8601DateFormatter().string(from: turn.startedAt),
-      "ok": rc == 0,
-      "error": name ?? NSNull(),
+      "ok": stats.failure == nil,
+      "error": stats.failure?.name ?? NSNull(),
       "stopped": turn.stopped,
       "ttftSeconds": turn.firstPieceAt.map { $0.timeIntervalSince(turn.startedAt) } ?? NSNull(),
       "totalSeconds": Date().timeIntervalSince(turn.startedAt),
       "loadSeconds": load,
-      "prefillSeconds": stats.prefill_seconds,
-      "prefillTokensPerSecond": stats.prefill_tokens_per_second,
-      "decodeSeconds": stats.decode_seconds,
-      "decodeTokensPerSecond": stats.decode_tokens_per_second,
-      "generated": Int(stats.generated),
-      "promptTokens": Int(stats.prompt_tokens),
-      "contextTokens": Int(stats.context_tokens),
+      "prefillSeconds": stats.prefillSeconds,
+      "prefillTokensPerSecond": stats.prefillTokensPerSecond,
+      "decodeSeconds": stats.decodeSeconds,
+      "decodeTokensPerSecond": stats.decodeTokensPerSecond,
+      "generated": stats.generated,
+      "promptTokens": stats.promptTokens,
+      "contextTokens": stats.contextTokens,
       "runPeakFootprintBytes": turn.peakFootprint.map { Double(max($0, end.footprintBytes ?? 0)) } ?? NSNull(),
       "minAvailableBytes": Double(min(turn.minAvailable, end.availableBytes)),
       "start": turn.start.dictionary,
       "end": end.dictionary,
-      "settings": applied,
+      "settings": settings,
     ]
     if kind == "greedy" { record["ttftSeconds"] = NSNull() }
     log(record)
@@ -284,40 +252,57 @@ final class OfflineEngine {
       logger.error("GAIA_OFFLINE_RUN could not be written: \(error.localizedDescription, privacy: .public)")
     }
   }
-
-  static func errorName(_ stats: TFQwen4Stats) -> String {
-    let name = withUnsafeBytes(of: stats.error_name) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-    return name.isEmpty ? "EngineError\(stats.error_code)" : name
-  }
 }
 
-/// What one turn's piece callback needs: the events, the stop flag, and the time to first token and memory samples.
+/// What one turn's piece callback needs: the events, the stop flag, the step hooks and the memory samples.
 final class TurnBox {
   let runId: String
   let startedAt = Date()
   let start = OfflineTelemetry.sample()
   private(set) var firstPieceAt: Date?
+  private(set) var prefillMarked = false
   private(set) var stopped = false
   private(set) var peakFootprint: UInt64?
   private(set) var minAvailable: UInt64
   private let emit: (String, [String: Any]) -> Void
   private let shouldStop: () -> Bool
+  private let onPrefillDone: ((TimeInterval) -> Void)?
   private let onFirstPiece: ((TimeInterval) -> Void)?
 
-  init(runId: String, emit: @escaping (String, [String: Any]) -> Void, shouldStop: @escaping () -> Bool, onFirstPiece: ((TimeInterval) -> Void)? = nil) {
+  init(
+    runId: String,
+    emit: @escaping (String, [String: Any]) -> Void,
+    shouldStop: @escaping () -> Bool,
+    onPrefillDone: ((TimeInterval) -> Void)? = nil,
+    onFirstPiece: ((TimeInterval) -> Void)? = nil
+  ) {
     self.runId = runId
     self.emit = emit
     self.shouldStop = shouldStop
+    self.onPrefillDone = onPrefillDone
     self.onFirstPiece = onFirstPiece
     peakFootprint = start.footprintBytes
     minAvailable = start.availableBytes
   }
+
+  /// For an engine that knows when prefill ends; one that doesn't (TensorFold) has its first piece end it.
+  func prefillDone() {
+    guard !prefillMarked else { return }
+    prefillMarked = true
+    onPrefillDone?(Date().timeIntervalSince(startedAt))
+  }
+
+  var stopWanted: Bool { shouldStop() }
 
   /// Returns nonzero to end the turn, as TFQwen4Piece expects.
   func piece(_ utf8: UnsafePointer<CChar>?, _ len: Int) -> Int32 {
     if firstPieceAt == nil {
       let now = Date()
       firstPieceAt = now
+      if !prefillMarked {
+        prefillMarked = true
+        onPrefillDone?(now.timeIntervalSince(startedAt))
+      }
       onFirstPiece?(now.timeIntervalSince(startedAt))
     }
     if let now = OfflineTelemetry.footprint()?.now { peakFootprint = max(peakFootprint ?? 0, now) }

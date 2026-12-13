@@ -7,6 +7,8 @@ import Foundation
 /// Where the offline model lives: Documents/OfflineModels/<name>, kept out of iCloud and device backups (47 GB).
 enum OfflineModelStore {
   static let modelName = "Qwen4-35B-A3B-NVFP4"
+  /// The model the download and its checks are for, as their step lines name it.
+  static let modelId = OfflineModelId.qwen4.rawValue
 
   static func root() throws -> URL {
     guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {

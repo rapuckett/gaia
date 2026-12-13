@@ -54,6 +54,7 @@ describe('offline engine store', () => {
     it('loads the default folder with the measured settings and cache', async () => {
         const engine = await loaded();
         expect(engine.native.load).toHaveBeenCalledWith({
+            model: 'qwen4-35b-a3b',
             modelDir: engine.native.defaultModelFolder(),
             context: 4096,
             settings: { ...MEASURED_SETTINGS, TF_QWEN4_EXPERT_CACHE_MB: String(EXPERT_CACHE_MB) },
