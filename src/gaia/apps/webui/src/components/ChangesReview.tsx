@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { Loader2, X } from 'lucide-react';
 import * as api from '../services/api';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import type { FileDiff, TurnChanges } from '../types/changes';
 import { requestErrorParam } from '../utils/requestErrors';
@@ -39,6 +40,7 @@ export function ChangesReview({ sessionId, turn, onClose }: {
     useEscapeToClose(true, onClose);
     const dialogRef = useRef<HTMLDivElement>(null);
     useFocusTrap(dialogRef, true);
+    useDialogFocus(dialogRef, true);
 
     useEffect(() => {
         let live = true;
