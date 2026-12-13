@@ -1,0 +1,4 @@
+module CTFQwen4 {
+  header "CTFQwen4.h"
+  export *
+}
