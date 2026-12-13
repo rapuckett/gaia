@@ -528,6 +528,7 @@ export const enMessages = {
     'failedTurn.context.title': 'This conversation is too long for the model',
     'failedTurn.context.body': 'This conversation is longer than the model can read at once. Start a new chat, or ask about fewer documents, then ask again.',
     'failedTurn.unknown.body': 'GAIA couldn\'t answer this message. Try again; Details has what was reported.',
+    'failedTurn.unknown.noRetryBody': 'GAIA couldn\'t answer this message, and asking again won\'t help. Details has what was reported.',
     'failedTurn.details': 'Details',
     'failedTurn.openSettings': 'Open Settings › {tab}',
     'appHelp.label': 'Settings and screens for this',

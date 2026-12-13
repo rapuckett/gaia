@@ -527,6 +527,7 @@ const messages: Messages = {
     'failedTurn.context.title': 'هذه المحادثة أطول مما يستطيع النموذج قراءته',
     'failedTurn.context.body': 'هذه المحادثة أطول مما يستطيع النموذج قراءته دفعة واحدة. ابدأ محادثة جديدة، أو اسأل عن مستندات أقل، ثم اسأل مجددًا.',
     'failedTurn.unknown.body': 'تعذّر على GAIA الإجابة عن هذه الرسالة. حاول مجددًا؛ وتجد ما أُبلغ عنه في «التفاصيل».',
+    'failedTurn.unknown.noRetryBody': 'تعذّر على GAIA الإجابة عن هذه الرسالة، ولن يُجدي السؤال مجددًا. وتجد ما أُبلغ عنه في «التفاصيل».',
     'failedTurn.details': 'التفاصيل',
     'failedTurn.openSettings': 'افتح الإعدادات › {tab}',
     'appHelp.label': 'الإعدادات والشاشات المتعلقة بهذا',

@@ -155,6 +155,29 @@ describe('a turn that failed because the model server is down', () => {
     });
 });
 
+describe('an unclassified failed reply', () => {
+    const leadOf = (container: HTMLElement) => container.querySelector('.msg-failed-lead')?.textContent;
+
+    it("says asking again won't help, rather than 'Try again', when its text says so", () => {
+        const { container } = renderFailed("Failed to start the query run: Error: upstream broke. Trying again won't help.");
+        expect(leadOf(container)).toBe("GAIA couldn't answer this message, and asking again won't help. Details has what was reported.");
+        expect(leadOf(container)).not.toMatch(/try again/i);
+    });
+
+    it('says the same when the server marked the turn not retryable', () => {
+        const content = 'Failed to start the query run: Error: upstream reset';
+        const { container } = render(
+            <MessageBubble message={{ ...baseMessage, content, failed: true, retryable: false }} agentSteps={[errorStep(content)]} />,
+        );
+        expect(leadOf(container)).toContain("asking again won't help");
+    });
+
+    it('keeps the ordinary body, which says to try again, when retrying can work', () => {
+        const { container } = renderFailed('Failed to start the query run: Error: upstream reset');
+        expect(leadOf(container)).toBe("GAIA couldn't answer this message. Try again; Details has what was reported.");
+    });
+});
+
 describe('retryWontHelp', () => {
     it('recognises a model that cannot be reached by asking again', () => {
         expect(retryWontHelp("`fireworks.nope` isn't available on Fireworks AI (HTTP 404): it isn't deployed there. Trying again won't help.")).toBe(true);

@@ -499,6 +499,7 @@ const messages: Messages = {
     'failedTurn.context.title': 'Diese Unterhaltung ist zu lang für das Modell',
     'failedTurn.context.body': 'Diese Unterhaltung ist länger, als das Modell auf einmal lesen kann. Starte einen neuen Chat oder frage zu weniger Dokumenten und frag dann erneut.',
     'failedTurn.unknown.body': 'GAIA konnte diese Nachricht nicht beantworten. Versuch es erneut; unter „Details“ steht, was gemeldet wurde.',
+    'failedTurn.unknown.noRetryBody': 'GAIA konnte diese Nachricht nicht beantworten, und ein erneuter Versuch hilft nicht. Unter „Details“ steht, was gemeldet wurde.',
     'failedTurn.details': 'Details',
     'failedTurn.openSettings': 'Einstellungen › {tab} öffnen',
     'appHelp.label': 'Einstellungen und Ansichten dazu',

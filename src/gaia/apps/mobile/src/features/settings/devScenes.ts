@@ -764,6 +764,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'adv-own-server-filled': server({}, {}, { ownServer: { url: OWN_URL, key: 'lemonade-key-7b3d' } }),
     'adv-own-server-confirm': server({}, {}, { ownServer: { url: OWN_URL, key: 'lemonade-key-7b3d', confirming: true } }),
     'adv-own-server-probe-failed': server({}, {}, { ownServer: { url: OWN_URL, confirming: true }, override: { setLemonadeTarget: () => Promise.reject(new GaiaApiError(422, PROBE_ERROR)) } }),
+    'adv-own-server-needs-key': server({}, {}, { ownServer: { url: OWN_URL, confirming: true }, override: { setLemonadeTarget: () => Promise.reject(new GaiaApiError(422, PROBE_ERROR, undefined, undefined, { code: 'server_needs_key', status: null })) } }),
     'adv-own-server-too-soon': server({}, {}, { ownServer: { url: OWN_URL, confirming: true }, override: { setLemonadeTarget: () => Promise.reject(new GaiaApiError(429, 'This was just tried. Wait 7 s, then try again.')) } }),
     'adv-own-server-refused': server({}, {}, { ownServer: { url: OWN_URL, confirming: true }, override: { setLemonadeTarget: refused } }),
     'adv-own-server-saved-key': server({}, { api_key_stored: true, saved_base_url: OWN_URL }),

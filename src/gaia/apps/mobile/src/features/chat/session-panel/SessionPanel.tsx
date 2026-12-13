@@ -40,7 +40,7 @@ export function SessionPanel({ sessionId, open, onClose, wrap }: SessionPanelPro
         onClose();
     };
     return (
-        <Sheet open={open} onClose={close} title={t('sp.title')}>
+        <Sheet open={open} onClose={close} title={t('sp.title')} scrollTestID="session-panel-scroll">
             {wrap ? wrap(<PanelBody sessionId={sessionId} close={close} />) : <PanelBody sessionId={sessionId} close={close} />}
         </Sheet>
     );

@@ -105,7 +105,7 @@ export function SavedReplyErrors({ message, fixShownBelow = false, latest = fals
         <Stack gap="sm">
             {isError && !fixShownBelow ? <ErrorBanner title={titleKey ? t(titleKey) : undefined} /> : null}
             {body}
-            {turn?.raw ? <FailedLead turn={turn} content={message.content} /> : null}
+            {turn?.raw ? <FailedLead turn={turn} content={message.content} retryable={failedRetryable(message)} /> : null}
             {retryFailure ? <Notice tone="danger" message={retryFailure.text} detail={retryFailure.detail} testID="failed-retry-error" /> : null}
             {ownsRetry ? (
                 <Row gap="sm" wrap stack>
