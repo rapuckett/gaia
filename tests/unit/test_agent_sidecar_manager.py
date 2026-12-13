@@ -57,6 +57,7 @@ def _short_shutdown_grace(monkeypatch):
 
     monkeypatch.setattr(mgr.AgentSidecarManager, "shutdown", shutdown)
 
+
 # ---------------------------------------------------------------------------
 # spec.py — AgentSidecarSpec + builtin_specs()
 # ---------------------------------------------------------------------------
