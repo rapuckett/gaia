@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
 
+import { middleTruncate } from '@webui/utils/format';
 import { USER_COLLAPSE_LINES } from '@webui/utils/longContent';
 import type { Message } from '@/api/client.types';
 import { translator } from '@/i18n/useT';
@@ -68,5 +69,25 @@ describe('UserBubble', () => {
         expect(screen.getByTestId('user-attachment')).toBeTruthy();
         expect(screen.getByText('smoke-notes.txt')).toBeTruthy();
         expect(screen.queryByText(/api\/files\/uploads/)).toBeNull();
+    });
+
+    it('cuts a long attachment name in the middle and keeps the whole name in its label (CV-71)', async () => {
+        const name = 'quarterly-financial-summary-final-reviewed-by-dana.txt';
+        const sent: Message = { ...message, content: `Summarize this\n\n[${name}](/api/files/uploads/${name})` };
+        await render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ThemeProvider>
+                    <SheetHost>
+                        <UserBubble message={sent} />
+                    </SheetHost>
+                </ThemeProvider>
+            </QueryClientProvider>,
+        );
+        const shown = middleTruncate(name);
+        expect(shown).not.toBe(name);
+        expect(shown).toContain('…');
+        expect(screen.getByText(shown)).toBeTruthy();
+        expect(screen.queryByText(name)).toBeNull();
+        expect(screen.getByTestId('user-attachment').props.accessibilityLabel).toBe(name);
     });
 });
