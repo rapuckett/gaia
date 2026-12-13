@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { SetupModelProgress, SetupRunStatus } from '@webui/types';
+import type { DownloadProgress, SetupModelProgress, SetupRunStatus } from '@webui/types';
 
 import { translator } from '@/i18n/useT';
 
@@ -60,6 +60,8 @@ describe('downloadView', () => {
     });
 });
 
+const pull = (state: string, percent = 0) => ({ model_name: 'm', state, percent }) as DownloadProgress;
+
 describe('chipView', () => {
     it('counts only models still coming and never shows a finished run', () => {
         const moving = chipView(run('running', [model('a', 'ready'), model('b', 'downloading'), model('c', 'failed')]));
@@ -69,8 +71,14 @@ describe('chipView', () => {
     });
 
     it('says a download failed once the run has stopped', () => {
-        expect(chipView(run('failed', [model('a', 'failed')]))).toEqual({ kind: 'failed' });
+        expect(chipView(run('failed', [model('a', 'failed')]))).toEqual({ kind: 'failed', dismissModel: null });
         expect(chipView(run('running', [model('a', 'failed')]))).toMatchObject({ kind: 'moving' });
+    });
+
+    it('follows a pull Settings started, and lets a failed one be dismissed', () => {
+        expect(chipView(null, 0, [], pull('downloading', 42))).toEqual({ kind: 'moving', done: 1, count: 1, percent: 42 });
+        expect(chipView(null, 0, [], pull('error'))).toEqual({ kind: 'failed', dismissModel: 'm' });
+        expect(chipView(null, 0, [], pull('complete'))).toBeNull();
     });
 });
 
