@@ -44,26 +44,25 @@
     opacity: 0.88;
 }
 
+/* A 24px target drawn as 20px: the padding takes the tap, the margin keeps the row's spacing. */
 .connector-retry-banner__dismiss {
-    position: relative;
     flex-shrink: 0;
-    width: 20px;
-    height: 20px;
+    box-sizing: border-box;
+    width: 24px;
+    height: 24px;
+    margin: -2px;
+    padding: 2px;
     line-height: 1;
     border: none;
     background: transparent;
+    background-clip: content-box;
     color: var(--text-muted);
     font-size: 16px;
     cursor: pointer;
-    border-radius: var(--radius-sm);
+    border-radius: calc(var(--radius-sm) + 2px);
 }
 
-.connector-retry-banner__dismiss::before {
-    content: '';
-    position: absolute;
-    inset: -2px;
-}
 .connector-retry-banner__dismiss:hover {
     color: var(--text-primary);
-    background: var(--bg-hover);
+    background-color: var(--bg-hover);
 }

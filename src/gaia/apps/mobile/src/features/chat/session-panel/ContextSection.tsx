@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 
 import type { ChatPerformance, ContextUsage } from '@/api/client.types';
 import { useChatPerformance, useContextSection } from '@/data';
@@ -10,6 +10,7 @@ import { useT, type Translate } from '@/i18n/useT';
 import { Icon, Notice, Pressable, ProgressLine, Row, SegmentedControl, Spacer, Stack, Text } from '@/ui';
 import { ChevronDown, ChevronRight } from '@/ui/icons';
 import { isolate, ref } from '@webui/i18n/registry';
+import { getToolLabels, say } from '@webui/utils/agentActivity.core';
 import type { TurnPerformance } from '@webui/types';
 import { contextReason } from '@webui/utils/contextReason.core';
 import {
@@ -48,15 +49,23 @@ export function ContextSection({ sessionId, live }: SectionProps) {
     );
 }
 
-/** A tap target that swaps a short value for its exact one, in place of the web's hover title. */
-function Reveal({ short, full, tone }: { short: string; full: string; tone?: 'accent' | 'muted' }) {
+/** The name of the row a value sits in, so a screen reader hears "Context used: 9,000 tokens", not the bare number. */
+const LineName = createContext<string | undefined>(undefined);
+
+/**
+ * A tap target that swaps a short value for its exact one, in place of the web's hover title.
+ * A `note` is a sentence, not a value: it reads whole as text, with nothing to tap for a screen reader.
+ */
+function Reveal({ short, full, tone, speak, note }: { short: string; full: string; tone?: 'accent' | 'muted'; speak?: string; note?: boolean }) {
     const [shown, setShown] = useState(false);
+    const name = useContext(LineName);
+    const spoken = note ? `${short}. ${full}` : (speak ?? full);
     return (
         <Pressable
             onPress={() => setShown((v) => !v)}
-            accessibilityRole="button"
-            accessibilityLabel={full}
-            aria-expanded={shown}
+            accessibilityRole={note ? 'text' : 'button'}
+            accessibilityLabel={name ? `${name}: ${spoken}` : spoken}
+            aria-expanded={note ? undefined : shown}
             inline
             hugHeight
         >
@@ -76,9 +85,10 @@ function Tokens({ n }: { n: number | null | undefined }) {
 function TokenSpan({ n }: { n: number }) {
     const t = useT();
     const [shown, setShown] = useState(false);
+    const name = useContext(LineName);
     if (n < 1000) return <Text>{isolate(String(n), 'ltr')}</Text>;
     return (
-        <Text tone="accent" onPress={() => setShown((v) => !v)} accessibilityRole="button" accessibilityLabel={t('ctx.tokens', { n: exact(n) })}>
+        <Text tone="accent" onPress={() => setShown((v) => !v)} accessibilityRole="button" accessibilityLabel={name ? `${name}: ${t('ctx.tokens', { n: exact(n) })}` : t('ctx.tokens', { n: exact(n) })}>
             {isolate(shown ? t('ctx.tokens', { n: exact(n) }) : tokensShort(n), 'ltr')}
         </Text>
     );
@@ -87,7 +97,7 @@ function TokenSpan({ n }: { n: number }) {
 function Seconds({ s }: { s: number | null | undefined }) {
     const t = useT();
     if (s == null) return <Text tone="muted">{t('ctx.unknown')}</Text>;
-    return <Reveal short={secondsShort(s)} full={`${(s * 1000).toFixed(0)} ms`} />;
+    return <Reveal short={secondsShort(s)} full={`${(s * 1000).toFixed(0)} ms`} speak={secondsShort(s)} />;
 }
 
 function Rate({ r }: { r: number | null | undefined }) {
@@ -99,12 +109,13 @@ function Rate({ r }: { r: number | null | undefined }) {
 /** "unknown", with the reason a tap away when one is known. */
 function Unknown({ why }: { why?: string }) {
     const t = useT();
-    return why ? <Reveal short={t('ctx.unknown')} full={why} tone="muted" /> : <Text tone="muted">{t('ctx.unknown')}</Text>;
+    return why ? <Reveal short={t('ctx.unknown')} full={why} tone="muted" note /> : <Text tone="muted">{t('ctx.unknown')}</Text>;
 }
 
 /** Label at the start, value at the end; the value drops to its own line when they don't fit. */
 function Line({ label, children, hint, indent }: { label: string; children: ReactNode; hint?: string; indent?: boolean }) {
     return (
+        <LineName.Provider value={label}>
         <Stack gap="xs">
             <Row wrap gap="sm">
                 <Text tone="secondary">{indent ? `· ${label}` : label}</Text>
@@ -119,6 +130,7 @@ function Line({ label, children, hint, indent }: { label: string; children: Reac
                 </Text>
             ) : null}
         </Stack>
+        </LineName.Provider>
     );
 }
 
@@ -241,11 +253,11 @@ function Usage({ usage, perf, t }: { usage: ContextUsage; perf: ChatPerformance 
 }
 
 function Cost({ cost, t }: { cost: TurnPerformance['cost']; t: Translate }) {
-    if (cost.kind === 'local') return <Reveal short={t('mobileApp.ctx.costLocal')} full={t('mobileApp.ctx.costLocalTitle')} />;
+    if (cost.kind === 'local') return <Reveal short={t('mobileApp.ctx.costLocal')} full={t('mobileApp.ctx.costLocalTitle')} note />;
     if (cost.kind === 'unreported') return <Text tone="muted">{t('ctx.costUnreported')}</Text>;
     if (cost.kind === 'estimate' && cost.usd != null) {
         const usd = cost.usd < 0.01 ? cost.usd.toFixed(4) : cost.usd.toFixed(2);
-        return <Reveal short={t('ctx.about', { usd })} full={t('ctx.listPriceTitle', { usd: cost.usd })} />;
+        return <Reveal short={t('ctx.about', { usd })} full={t('ctx.listPriceTitle', { usd: cost.usd })} note />;
     }
     return <Text tone="muted">{t('ctx.unknown')}</Text>;
 }
@@ -308,6 +320,7 @@ function TimeSplit({ time, t }: { time: TurnPerformance['time']; t: Translate })
 function TurnStats({ turn, t }: { turn: TurnPerformance; t: Translate }) {
     const why = turn.unknown ?? {};
     const toolList = turn.tools.map((x) => `${x.name ?? t('ctx.toolOutside')}: ${x.seconds ?? '?'} s`).join('\n');
+    const toolSpoken = turn.tools.map((x) => `${x.name ? say(t, getToolLabels(x.name).label) : t('ctx.toolOutside')}: ${x.seconds ?? '?'} s`).join('; ');
     const loadList = turn.loads
         .map((l) => `${l.model}${l.replaced?.length ? ` replaced ${l.replaced.join(', ')}` : ''}: ${l.seconds} s`)
         .join('\n');
@@ -326,13 +339,13 @@ function TurnStats({ turn, t }: { turn: TurnPerformance; t: Translate }) {
             </Line>
             <Line label={t('ctx.readingPrompt')} hint={t('ctx.readingHint')}>
                 {turn.tokens_new != null && turn.tokens_new < MIN_TOKENS_TO_RATE ? (
-                    <Reveal short={t('ctx.onlyNew', { n: turn.tokens_new })} full={t('ctx.tooFewTitle')} tone="muted" />
+                    <Reveal short={t('ctx.onlyNew', { n: turn.tokens_new })} full={t('ctx.tooFewTitle')} tone="muted" note />
                 ) : turn.prefill_tokens_per_second == null ? (
                     <Unknown why={why.prefill_tokens_per_second} />
                 ) : (
                     <>
                         <Rate r={turn.prefill_tokens_per_second} />
-                        {turn.prefill_source === 'client' ? <Reveal short={t('ctx.approx')} full={t('ctx.approxTitle')} tone="muted" /> : null}
+                        {turn.prefill_source === 'client' ? <Reveal short={t('ctx.approx')} full={t('ctx.approxTitle')} tone="muted" note /> : null}
                     </>
                 )}
             </Line>
@@ -353,7 +366,7 @@ function TurnStats({ turn, t }: { turn: TurnPerformance; t: Translate }) {
                     <Text>{t('ctx.none')}</Text>
                 ) : (
                     <>
-                        {toolList ? <Reveal short={String(turn.tool_calls)} full={toolList} /> : <Text>{String(turn.tool_calls)}</Text>}
+                        {toolList ? <Reveal short={String(turn.tool_calls)} full={toolList} speak={`${turn.tool_calls}. ${toolSpoken}`} /> : <Text>{String(turn.tool_calls)}</Text>}
                         <Text tone="muted">·</Text>
                         <Seconds s={turn.tool_seconds_total ?? 0} />
                     </>
@@ -364,7 +377,7 @@ function TurnStats({ turn, t }: { turn: TurnPerformance; t: Translate }) {
                     <Text>{t('ctx.none')}</Text>
                 ) : (
                     <>
-                        <Reveal short={String(turn.loads.length)} full={loadList} />
+                        <Reveal short={String(turn.loads.length)} full={loadList} speak={`${turn.loads.length}. ${loadList.split('\n').join('; ')}`} />
                         <Text tone="muted">·</Text>
                         <Seconds s={turn.loads.reduce((a, l) => a + l.seconds, 0)} />
                     </>
@@ -416,7 +429,7 @@ function ChatTotals({ totals, t }: { totals: ChatPerformance['totals']; t: Trans
                 {totals.usd == null ? (
                     <Text tone="muted">{t('ctx.unknown')}</Text>
                 ) : totals.unpriced_turns > 0 ? (
-                    <Reveal short={t('ctx.unpriced', { usd: totals.usd.toFixed(2), n: totals.unpriced_turns })} full={t('ctx.unpricedTitle', { n: totals.unpriced_turns })} />
+                    <Reveal short={t('ctx.unpriced', { usd: totals.usd.toFixed(2), n: totals.unpriced_turns })} full={t('ctx.unpricedTitle', { n: totals.unpriced_turns })} note />
                 ) : totals.usd === 0 ? (
                     <Text>$0</Text>
                 ) : (
@@ -465,7 +478,7 @@ function Now({ now, t }: { now: ChatPerformance['now']; t: Translate }) {
     return (
         <>
             <Line label={t('env.runsOn')}>
-                {now.error ? <Reveal short={placement(now, t)} full={now.error} /> : <Text>{placement(now, t)}</Text>}
+                {now.error ? <Reveal short={placement(now, t)} full={now.error} note /> : <Text>{placement(now, t)}</Text>}
             </Line>
             {now.provider === 'local' ? (
                 <Line label={t('ctx.memory')} hint={t('ctx.memoryHint')}>
