@@ -185,11 +185,12 @@ describeNative('/dev/settings', () => {
         ['perm-full-confirm', 'Turn on full access for new chats'],
         ['perm-chats', 'Chat b'],
         ['perm-workspace', 'Turn off Workspace'],
-        ['voice-preview', 'Preview'],
         ['voice-settings', 'Pause before GAIA answers'],
         ['voice', 'Pause before GAIA answers'],
-        ['voice', 'Speech models'],
-        ['voice-models-missing', 'Speech models'],
+        ['voice', 'Speech recognition'],
+        ['voice-phone-languages', 'Not downloaded'],
+        ['voice-phone-not-downloaded', 'Add it in Settings › General › Keyboard › Dictation Languages.'],
+        ['voice-phone-no-voice', /^This phone has no voice for/],
         ['model-local-only-blocked', /Blocked by Local only/],
         ['model-providers-offline', 'Check again'],
         ['ctx-reload-unconfirmed', /Gemma 4 E4B hasn.t reported back at .*32K.* yet/],
@@ -329,13 +330,6 @@ describeNative('/dev/settings', () => {
         await screen.findByText(/^Deletes every chat/, undefined, { timeout: 5000 });
         await fireEvent.press(await screen.findByTestId('privacy-delete-all'));
         expect(await screen.findByText('Delete all 3 chats?')).toBeTruthy();
-    });
-
-    it('voice-preview reads Stop while the preview is in flight', async () => {
-        mockState = 'voice-preview';
-        await mount();
-        await fireEvent.press(await screen.findByTestId('read-aloud-preview', { includeHiddenElements: true }));
-        expect((await screen.findAllByText('Stop reading', { includeHiddenElements: true })).length).toBeGreaterThan(0);
     });
 
     it('perm-chats offers Revoke all on a chat holding two grants', async () => {

@@ -43,33 +43,30 @@ const mount = async (speechSettings: FakeClientData['speechSettings'] = SETTINGS
         </QueryClientProvider>
     );
     await render(<ReadAloud />, { wrapper });
-    await screen.findByTestId('read-aloud-voice');
+    await screen.findByTestId('read-aloud-speed');
 };
 
 describeNative('Settings > Read aloud accessibility', () => {
     it('every control is named, has a role and holds 44 pt', async () => {
         await mount();
         const list = touchables();
-        expect(list.map((x) => x.testID)).toEqual(expect.arrayContaining(['read-aloud-voice', 'read-aloud-preview', 'read-aloud-speed', 'read-aloud-auto']));
+        expect(list.map((x) => x.testID)).toEqual(expect.arrayContaining(['read-aloud-speed', 'read-aloud-auto']));
         expect(unnamed(list)).toEqual([]);
         expect(tooSmall(list)).toEqual([]);
     });
 
-    it('each picker says its label and its current value, and that it opens a list', async () => {
+    it('the speed picker says its label and its current value, and that it opens a list', async () => {
         await mount();
-        const voice = touchables().find((x) => x.testID === 'read-aloud-voice')!;
-        expect(voice.name).toBe(`${t('readAloud.settings.voice')}: Heart`);
-        expect(voice.expanded).toBe(false);
-        expect((voice.node.props as { 'aria-haspopup'?: string })['aria-haspopup']).toBe('listbox');
         const speed = touchables().find((x) => x.testID === 'read-aloud-speed')!;
         expect(speed.name).toBe(`${t('readAloud.settings.speed')}: ${t('readAloud.settings.normalSpeed')}`);
+        expect(speed.expanded).toBe(false);
+        expect((speed.node.props as { 'aria-haspopup'?: string })['aria-haspopup']).toBe('listbox');
     });
 
-    it('the voice list opens as a modal sheet whose options are radios with one checked', async () => {
+    it('the speed list opens as a modal sheet whose options are radios with one checked', async () => {
         await mount();
-        await fireEvent.press(screen.getByTestId('read-aloud-voice'));
-        await screen.findByText('Adam');
-        expect(walk().some((n) => n.props.accessibilityViewIsModal === true)).toBe(true);
+        await fireEvent.press(screen.getByTestId('read-aloud-speed'));
+        await waitFor(() => expect(walk().some((n) => n.props.accessibilityViewIsModal === true)).toBe(true));
         const options = touchables().filter((x) => x.role === 'radio' || x.checked !== undefined);
         expect(options.length).toBeGreaterThanOrEqual(2);
         expect(options.filter((o) => o.checked === true || o.selected === true)).toHaveLength(1);
@@ -84,18 +81,12 @@ describeNative('Settings > Read aloud accessibility', () => {
         await waitFor(() => expect(auto().checked).toBe(true));
     });
 
-    it('Preview is a named button', async () => {
+    it("no PC voice, lede or terminal-app footnote shows: the voice is the phone's own", async () => {
         await mount();
-        const preview = touchables().find((x) => x.testID === 'read-aloud-preview')!;
-        expect(preview.role).toBe('button');
-        expect(preview.name).toBe(t('readAloud.settings.preview'));
-    });
-
-    it('the explanation comes before the controls, and no terminal-app footnote shows', async () => {
-        await mount();
-        const order = walk().map((n) => n.props.testID);
         const text = (s: string) => walk().findIndex((n) => (n.children ?? []).some((c) => c === s));
-        expect(text(t('readAloud.settings.lede'))).toBeLessThan(order.indexOf('read-aloud-voice'));
+        expect(text(t('readAloud.settings.lede'))).toBe(-1);
+        expect(text(t('readAloud.settings.englishOnly'))).toBe(-1);
         expect(text(t('readAloud.settings.shared'))).toBe(-1);
+        expect(screen.queryByTestId('read-aloud-voice')).toBeNull();
     });
 });
