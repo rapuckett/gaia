@@ -75,4 +75,11 @@ async function mount(state: ChatGalleryState) {
         expect(screen.queryByText(t('msg.thinking'))).toBeNull();
         expect(screen.queryByTestId('composer-stop')).toBeNull();
     });
+
+    it('failed-no-retry-unknown: shows the plain no-retry body, no Try again, no Thinking line', async () => {
+        await mount('failed-no-retry-unknown');
+        expect(await screen.findByText(t('failedTurn.unknown.noRetryBody'))).toBeTruthy();
+        expect(screen.queryByText(t('msg.tryAgain'))).toBeNull();
+        expect(screen.queryByText(t('msg.thinking'))).toBeNull();
+    });
 });
