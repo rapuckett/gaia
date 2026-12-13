@@ -6453,6 +6453,7 @@ const messages: Messages = {
     'mobileApp.offline.failed': "O mecanismo offline falhou: {reason}",
     'mobileApp.offline.replyFailed': "Esta resposta falhou: {reason}",
     'mobileApp.offline.lastRun': "{speed} · primeira palavra após {ttft} · pico de memória {peak}",
+    'mobileApp.offline.lastCrash': "A última execução offline parou durante {step}. “Compartilhar o registro de execuções” envia os detalhes.",
     'mobileApp.offline.empty': "Carregue o modelo e envie uma mensagem.",
     'mobileApp.offline.readyEmpty': "O modelo está carregado. Envie uma mensagem.",
     'mobileApp.offline.where': "Neste celular",

@@ -6420,6 +6420,7 @@ export const enMessages = {
     'mobileApp.offline.failed': "The offline engine failed: {reason}",
     'mobileApp.offline.replyFailed': "This reply failed: {reason}",
     'mobileApp.offline.lastRun': "{speed} · first word after {ttft} · peak memory {peak}",
+    'mobileApp.offline.lastCrash': "The last offline run stopped during {step}. Share run log sends the details.",
     'mobileApp.offline.empty': "Load the model, then send a message.",
     'mobileApp.offline.readyEmpty': "The model is loaded. Send a message.",
     'mobileApp.offline.where': "On this phone",

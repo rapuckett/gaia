@@ -164,6 +164,27 @@ describeNative('offline chat', () => {
         expect(screen.getByText("This is a new chat on this phone. It can't see your PC chats.")).toBeTruthy();
     });
 
+    it('says which step the last run died in when the run log ends with a suspected crash, and drops it once the model loads', async () => {
+        const engine = fakeOfflineEngine(READY_FOLDER, { crash: { step: 'prefill', startedAt: '2026-12-13T16:00:00.000Z' } });
+        mockNative = engine.native;
+        await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
+        expect(await screen.findByTestId('offline-crash-note')).toHaveTextContent(/^The last offline run stopped during ⁦?prefill⁩?\. Share run log sends the details\.$/);
+        expect(engine.native.lastCrash).toHaveBeenCalledTimes(1);
+        expect(engine.native.load).not.toHaveBeenCalled();
+        await fireEvent.press(screen.getByTestId('offline-load'));
+        await screen.findByTestId('offline-input');
+        expect(screen.queryByTestId('offline-crash-note')).toBeNull();
+    });
+
+    it('says nothing about a crash when the run log ends any other way', async () => {
+        const engine = fakeOfflineEngine();
+        mockNative = engine.native;
+        await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
+        await waitFor(() => expect(engine.native.lastCrash).toHaveBeenCalledTimes(1));
+        expect(screen.queryByTestId('offline-crash-note')).toBeNull();
+        expect(screen.queryByText(/stopped during/)).toBeNull();
+    });
+
     it('shows the engine error a failed load names', async () => {
         const engine = fakeOfflineEngine();
         engine.native.load.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'LoadFailed' }));
