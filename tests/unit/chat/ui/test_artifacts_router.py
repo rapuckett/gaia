@@ -414,11 +414,16 @@ def test_an_edit_outside_a_turn_is_not_held_against_undo(client, session_id, hom
     assert plan.read_text(encoding="utf-8") == "# Plan\n"
 
 
+@pytest.mark.parametrize("saver", ["pc", "device"])
 def test_a_save_during_an_undo_is_not_overwritten(
-    client, session_id, home, monkeypatch
+    client, session_id, home, monkeypatch, saver
 ):
     """A save between Undo's check and restore must not lose the user's text."""
     import httpx
+
+    from .device_scope import ALLOWED, on_listener
+
+    client.app.state.devices = _Devices()
 
     plan = home / "plan.md"
     # Keep both writes LF so Windows text mode cannot make Undo refuse early.
@@ -453,15 +458,21 @@ def test_a_save_during_an_undo_is_not_overwritten(
     monkeypatch.setattr(fs, "_apply", slow_apply)
 
     async def race():
+        headers = {
+            "x-gaia-ui": "1",
+            "authorization": f"Bearer {client.app.state.ui_api_token}",
+        }
         transport = httpx.ASGITransport(app=client.app, client=("127.0.0.1", 50000))
-        async with httpx.AsyncClient(
-            transport=transport,
-            base_url="http://127.0.0.1",
-            headers={
-                "x-gaia-ui": "1",
-                "authorization": f"Bearer {client.app.state.ui_api_token}",
-            },
-        ) as api:
+        save_app = client.app if saver == "pc" else on_listener(client.app, ALLOWED)
+        save_transport = httpx.ASGITransport(app=save_app, client=("127.0.0.1", 50000))
+        async with (
+            httpx.AsyncClient(
+                transport=transport, base_url="http://127.0.0.1", headers=headers
+            ) as api,
+            httpx.AsyncClient(
+                transport=save_transport, base_url="http://127.0.0.1", headers=headers
+            ) as saving,
+        ):
             undo = asyncio.create_task(
                 api.post(f"/api/sessions/{session_id}/changes/t-race/undo", json={})
             )
@@ -473,7 +484,7 @@ def test_a_save_during_an_undo_is_not_overwritten(
                     detail = f"undo exception {e!r}"
                 raise AssertionError(f"restore never started; {detail}")
             save = asyncio.create_task(
-                api.put(
+                saving.put(
                     _url(session_id, "/content"),
                     json={
                         "path": str(plan),
@@ -503,6 +514,7 @@ def test_a_save_during_an_undo_is_not_overwritten(
     assert saved.json()["detail"]["status"] == "conflict"
     assert saved.json()["detail"]["version"] == artifacts.version_of(plan.read_bytes())
     assert plan.read_text(encoding="utf-8") == "# Before\n"
+    assert _changes(client) == []
 
 
 def test_a_file_that_vanishes_during_a_save_is_gone(
@@ -586,6 +598,182 @@ def test_no_save_over_mobile_access(client, session_id, home):
 
     assert resp.status_code == 403
     assert plan.read_text(encoding="utf-8").startswith("# Plan")
+
+
+class _Devices:
+    """The paired-device list :func:`record_device_change` prunes against."""
+
+    def now(self):
+        return 1_800_000_000.0
+
+    def devices(self):
+        from types import SimpleNamespace
+
+        from .device_scope import ALLOWED
+
+        return [SimpleNamespace(id=ALLOWED.device_id)]
+
+
+def _changes(client):
+    from .device_scope import ALLOWED
+
+    rows, _ = client.app.state.db.device_changes(ALLOWED.device_id, 20)
+    return [(c["kind"], c["params"]) for c in reversed(rows)]
+
+
+def _as(client, who):
+    """A client for *who*: an allowed or pending device, a listener caller with
+    no device, or mobile access."""
+    from .device_scope import ALLOWED, PC, PENDING, on_listener
+
+    client.app.state.devices = _Devices()
+    if who == "tunnel":
+        return TestClient(
+            client.app, client=PC, headers={"X-Forwarded-For": "203.0.113.9"}
+        )
+    device = {"device": ALLOWED, "pending": PENDING, "no_device": None}[who]
+    return TestClient(
+        on_listener(client.app, device), client=PC, headers={"X-Gaia-UI": "1"}
+    )
+
+
+def test_an_allowed_device_saves_and_the_pc_sees_the_change(client, session_id, home):
+    plan = home / "plan.md"
+    _wrote(client, session_id, plan)
+    phone = _as(client, "device")
+    base = _read(phone, session_id, plan).json()["version"]
+
+    resp = _save(phone, session_id, plan, "# Plan\n\nFrom the phone.\n", base)
+
+    assert resp.status_code == 200, resp.text
+    assert plan.read_text(encoding="utf-8") == "# Plan\n\nFrom the phone.\n"
+    assert resp.json()["version"] == artifacts.version_of(plan.read_bytes())
+    assert _changes(client) == [
+        ("documentSaved", {"name": "plan.md", "session": session_id})
+    ]
+    again = _save(client, session_id, plan, "# PC\n", resp.json()["version"])
+    assert again.status_code == 200, again.text
+    assert len(_changes(client)) == 1, "the PC's own save is not a device change"
+
+
+@pytest.mark.parametrize("who", ["pending", "no_device", "tunnel"])
+def test_only_the_pc_or_an_allowed_device_may_save(client, session_id, home, who):
+    plan = home / "plan.md"
+    _wrote(client, session_id, plan)
+    base = _read(client, session_id, plan).json()["version"]
+
+    resp = _save(_as(client, who), session_id, plan, "# Mine\n", base)
+
+    assert resp.status_code in (401, 403), resp.text
+    assert plan.read_text(encoding="utf-8").startswith("# Plan")
+    assert _changes(client) == []
+
+
+def _conflict(home, plan):
+    plan.write_text("# Plan\n\nGAIA rewrote this.\n", encoding="utf-8")
+
+
+def _encoding(home, plan):
+    plan.write_bytes("café déjà vu, señor\n".encode("cp1252"))
+
+
+def _hard_link(home, plan):
+    os.link(plan, home / "second-name.md")
+
+
+@pytest.mark.parametrize(
+    "setup, status, code",
+    [
+        (_conflict, 409, "conflict"),
+        (_encoding, 422, "read_only_encoding"),
+        (_hard_link, 422, "read_only_hard_link"),
+    ],
+)
+def test_a_device_save_meets_the_pcs_refusals(
+    client, session_id, home, setup, status, code
+):
+    plan = home / "plan.md"
+    _wrote(client, session_id, plan)
+    base = _read(client, session_id, plan).json()["version"]
+    setup(home, plan)
+    if code != "conflict":
+        base = _read(client, session_id, plan).json()["version"]
+    before = plan.read_bytes()
+
+    resp = _save(_as(client, "device"), session_id, plan, "# Mine\n", base)
+
+    assert resp.status_code == status, resp.text
+    detail = resp.json()["detail"]
+    assert detail["status"] == code
+    if code == "conflict":
+        assert detail["version"] == artifacts.version_of(before)
+    assert plan.read_bytes() == before
+    assert _changes(client) == []
+
+
+def test_a_device_save_is_refused_outside_the_chat_and_over_the_limit(
+    client, session_id, home, monkeypatch
+):
+    plan = home / "plan.md"
+    _wrote(client, session_id, plan)
+    other = home / "other.md"
+    other.write_text("private notes", encoding="utf-8")
+    base = _read(client, session_id, plan).json()["version"]
+    phone = _as(client, "device")
+
+    assert (
+        _save(phone, session_id, other, "x", "0" * 64).json()["detail"]["status"]
+        == "not_in_chat"
+    )
+    other_chat = client.post("/api/sessions", json={}).json()["id"]
+    assert _save(phone, other_chat, plan, "x", base).status_code == 404
+    assert _save(phone, "no-such-chat", plan, "x", base).status_code == 404
+    monkeypatch.setattr(artifacts, "MAX_BYTES", 40)
+    resp = _save(phone, session_id, plan, "x" * 50, base)
+    assert resp.status_code == 413 and resp.json()["detail"]["status"] == "too_large"
+    assert other.read_text(encoding="utf-8") == "private notes"
+    assert plan.read_text(encoding="utf-8").startswith("# Plan")
+    assert _changes(client) == []
+
+
+def test_a_device_save_of_a_file_another_app_holds_is_locked(
+    client, session_id, home, monkeypatch
+):
+    plan = home / "plan.md"
+    _wrote(client, session_id, plan)
+    base = _read(client, session_id, plan).json()["version"]
+
+    def held(*args, **kwargs):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(artifacts, "write_bytes_atomic", held)
+
+    resp = _save(_as(client, "device"), session_id, plan, "# Mine\n", base)
+
+    assert resp.status_code == 423
+    assert resp.json()["detail"]["status"] == "locked"
+    assert _changes(client) == []
+
+
+def test_a_device_save_while_gaia_is_working_is_kept_for_undo(
+    client, session_id, home, monkeypatch
+):
+    plan = home / "plan.md"
+    _wrote(client, session_id, plan)
+    base = _read(client, session_id, plan).json()["version"]
+    recorded = []
+    monkeypatch.setattr(
+        artifacts, "note_user_edit", lambda s, p: recorded.append((s, p))
+    )
+    phone = _as(client, "device")
+
+    resp = _during_a_turn(
+        client, session_id, lambda: _save(phone, session_id, plan, "# Mine\n", base)
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert recorded == [(session_id, str(plan))]
+    assert [kind for kind, _ in _changes(client)] == ["documentSaved"]
 
 
 def test_a_legacy_encoded_document_is_shown_but_not_saved(client, session_id, home):

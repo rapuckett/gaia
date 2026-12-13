@@ -5456,6 +5456,7 @@ const messages: Messages = {
     'settings.devices.change.chatPermissionsAuto': 'Puso un chat en automático',
     'settings.devices.change.chatPermissionsWorkspace': 'Puso un chat en modo carpetas',
     'settings.devices.change.savedGrantAdded': 'Permitió siempre {action} en todos los chats',
+    'settings.devices.change.documentSaved': 'Editó el documento {name}',
     'settings.devices.change.savedGrantsRemovedAll': 'Quitó todo lo permitido en todos los chats',
     'settings.devices.change.savedGrantsRemoved.one': 'Quitó 1 acción permitida en todos los chats',
     'settings.devices.change.savedGrantsRemoved.other': 'Quitó {count} acciones permitidas en todos los chats',
