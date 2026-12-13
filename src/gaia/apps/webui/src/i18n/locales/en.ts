@@ -3054,6 +3054,7 @@ export const enMessages = {
     'settings.devices.change.chatPermissionsAuto': 'Set a chat to auto',
     'settings.devices.change.chatPermissionsWorkspace': 'Set a chat to workspace',
     'settings.devices.change.savedGrantAdded': 'Always allowed {action} in every chat',
+    'settings.devices.change.documentSaved': 'Edited the document {name}',
     'settings.devices.change.savedGrantsRemovedAll': 'Removed everything allowed in every chat',
     'settings.devices.change.savedGrantsRemoved.one': 'Removed 1 action allowed in every chat',
     'settings.devices.change.savedGrantsRemoved.other': 'Removed {count} actions allowed in every chat',

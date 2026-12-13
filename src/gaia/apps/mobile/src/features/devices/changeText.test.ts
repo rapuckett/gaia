@@ -63,6 +63,7 @@ describe('changeText', () => {
         ['providerRemoved', { provider: 'Venice', provider_id: 'venice' }, 'Removed the provider Venice'],
         ['modelsFolderSet', { folder: 'hub' }, 'Used the models in the folder hub'],
         ['modelsFolderReset', {}, 'Went back to the default models folder'],
+        ['documentSaved', { name: 'notes.md', session: 's1' }, 'Edited the document notes.md'],
         ['savedGrantsRemoved', { all: true }, 'Removed everything allowed in every chat'],
         ['savedGrantsRemoved', { count: 1 }, 'Removed 1 action allowed in every chat'],
         ['savedGrantsRemoved', { count: 4 }, 'Removed 4 actions allowed in every chat'],

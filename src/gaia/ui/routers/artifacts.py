@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -18,8 +19,9 @@ from gaia.logger import get_logger
 from .. import artifacts
 from ..database import ChatDatabase
 from ..dependencies import get_db, get_document_locks
+from ..devices.changes import name_label, record_device_change
 from ..run_manager import run_manager
-from ..security import require_local_pc
+from ..security import require_pc_or_allowed_device
 
 logger = get_logger(__name__)
 
@@ -130,7 +132,7 @@ async def read_artifact(session_id: str, path: str, db: ChatDatabase = Depends(g
 @router.put(
     "/api/sessions/{session_id}/artifacts/content",
     response_model=ArtifactSaved,
-    dependencies=[Depends(require_local_pc)],
+    dependencies=[Depends(require_pc_or_allowed_device)],
 )
 async def save_artifact(
     session_id: str,
@@ -142,7 +144,8 @@ async def save_artifact(
     """Save the user's edit; 409 with the current version when the file moved on.
 
     Allowed while a turn is running: the agent re-reads a file that changed
-    since it last read it, so both work on one document.
+    since it last read it, so both work on one document. A paired device the
+    PC allowed may save too, under the same checks; the PC sees it as a change.
     """
     _require_session(db, session_id)
     # Undo holds this lock from its user-edit check through its restore. A save
@@ -174,6 +177,12 @@ async def save_artifact(
                 saved["path"],
                 failure="Could not record this edit for Undo",
             )
+    record_device_change(
+        request,
+        "documentSaved",
+        name=name_label(Path(saved["path"]).name),
+        session=session_id,
+    )
     return saved
 
 

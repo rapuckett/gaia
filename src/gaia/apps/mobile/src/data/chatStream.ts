@@ -28,7 +28,6 @@ import {
     IDLE_TURN,
     openTurn,
     readTurn,
-    useChatStreamStore,
     writeTurn,
     type ChatStreamStatus,
     type ChatTurn,
@@ -36,6 +35,7 @@ import {
     type PermissionRequest,
     type QuestionRequest,
 } from '@/state/chatStreams';
+import { useChatTurn } from '@/state/chatStreamSelectors';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { markBackendStalled, queryKeys } from './queries';
@@ -586,9 +586,33 @@ export interface ChatStream {
  * opening a chat whose turn is still running picks it up from its start.
  */
 export function useChatStream(sessionId: string): ChatStream {
+    const actions = useChatActions(sessionId);
+    const turn = useChatTurn(sessionId);
+    return useMemo(
+        () => ({
+            ...actions,
+            status: turn.status,
+            liveText: turn.liveText,
+            events: turn.events,
+            pendingPermission: turn.pendingPermission,
+            pendingQuestion: turn.pendingQuestion,
+            pendingConfirmation: turn.pendingConfirmation,
+            error: turn.error,
+            stopState: turn.stopState,
+            stopError: turn.stopError,
+            reconnecting: turn.reconnecting ?? 0,
+            failed: turn.failed,
+            failure: turn.failure,
+            policyAlert: turn.policyAlert,
+        }),
+        [actions, turn],
+    );
+}
+
+/** Send, stop and retry for the chat, and the shared connection to its turn; reads none of the turn, so a token never re-renders the caller. */
+export function useChatActions(sessionId: string): Pick<ChatStream, 'send' | 'stop' | 'retry'> {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
-    const turn = useChatStreamStore((state) => state.turns[sessionId] ?? IDLE_TURN);
 
     useEffect(() => {
         if (!client || !sessionId) return undefined;
@@ -616,25 +640,5 @@ export function useChatStream(sessionId: string): ChatStream {
         [client, queryClient, sessionId],
     );
 
-    return useMemo(
-        () => ({
-            send,
-            stop,
-            retry,
-            status: turn.status,
-            liveText: turn.liveText,
-            events: turn.events,
-            pendingPermission: turn.pendingPermission,
-            pendingQuestion: turn.pendingQuestion,
-            pendingConfirmation: turn.pendingConfirmation,
-            error: turn.error,
-            stopState: turn.stopState,
-            stopError: turn.stopError,
-            reconnecting: turn.reconnecting ?? 0,
-            failed: turn.failed,
-            failure: turn.failure,
-            policyAlert: turn.policyAlert,
-        }),
-        [send, stop, retry, turn],
-    );
+    return useMemo(() => ({ send, stop, retry }), [send, stop, retry]);
 }

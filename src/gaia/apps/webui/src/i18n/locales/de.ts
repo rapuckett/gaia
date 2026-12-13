@@ -2928,6 +2928,7 @@ const messages: Messages = {
     'settings.devices.change.chatPermissionsAuto': 'Einen Chat auf Automatisch gestellt',
     'settings.devices.change.chatPermissionsWorkspace': 'Einen Chat auf Workspace gestellt',
     'settings.devices.change.savedGrantAdded': '{action} in jedem Chat dauerhaft erlaubt',
+    'settings.devices.change.documentSaved': 'Das Dokument {name} bearbeitet',
     'settings.devices.change.savedGrantsRemovedAll': 'Alles entfernt, was in jedem Chat erlaubt war',
     'settings.devices.change.savedGrantsRemoved.one': '1 in jedem Chat erlaubte Aktion entfernt',
     'settings.devices.change.savedGrantsRemoved.other': '{count} in jedem Chat erlaubte Aktionen entfernt',

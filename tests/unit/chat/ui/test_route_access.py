@@ -11,8 +11,8 @@ fails for a route nobody has decided about:
   and activations, Automations, schedules and goals, the device list, the
   Discord bridge's controls, connection and pairing, memory rebuilds and
   profile saves, choosing the Lemonade Server, the logs, the
-  troubleshooting report, adding and removing a provider, the month's
-  spending allowance and the models folder; the
+  troubleshooting report, saving a chat's document, adding and removing a
+  provider, the month's spending allowance and the models folder; the
   PC or an allowed paired device, never mobile access (``require_pc_or_device``,
   ``require_pc_or_allowed_device``).
 * ``not_on_listener``: a read with side effects on the PC; the PC and mobile
@@ -81,7 +81,6 @@ PC_ONLY = {
     "POST /api/tunnel/start",
     "POST /api/tunnel/stop",
     "POST /v1/connections/{provider}",
-    "PUT /api/sessions/{session_id}/artifacts/content",
 }
 
 PC_OR_DEVICE = {
@@ -172,6 +171,7 @@ PC_OR_DEVICE = {
     "PUT /api/harness",
     "PUT /api/images/settings",
     "PUT /api/schedules/{name:path}",
+    "PUT /api/sessions/{session_id}/artifacts/content",
     "PUT /api/settings/chat-retention",
     "PUT /api/system/model-server/backend",
     "PUT /api/system/model-server/experimental",
