@@ -20,10 +20,10 @@ import { keepUnsavedDocument, takeUnsavedDocument } from './useArtifact';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 // The device listener's answer for this phone; real unless a test says the PC refuses it.
-let refusedByListener = false;
+let mockRefusedByListener = false;
 jest.mock('@/api/routeAccess', () => {
     const actual = jest.requireActual('@/api/routeAccess');
-    return { ...actual, useDeviceRefused: (method: string, path: string) => refusedByListener || actual.useDeviceRefused(method, path) };
+    return { ...actual, useDeviceRefused: (method: string, path: string) => mockRefusedByListener || actual.useDeviceRefused(method, path) };
 });
 jest.mock('react-native-safe-area-context', () => ({
     SafeAreaProvider: ({ children }: { children: unknown }) => children,
@@ -80,16 +80,18 @@ function watchable(client: ReturnType<typeof createFakeClient>) {
             });
         }
     };
-    return (event: DocumentEvent) => act(() => push?.(event));
+    return async (event: DocumentEvent) => {
+        await act(async () => push?.(event));
+    };
 }
 
 let queryClient: QueryClient;
 beforeEach(() => {
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
 });
-afterEach(() => {
+afterEach(async () => {
     queryClient.clear();
-    act(() => writeTurn(CHAT, null));
+    await act(async () => writeTurn(CHAT, null));
     takeUnsavedDocument(CHAT, PLAN);
 });
 
@@ -111,7 +113,7 @@ function open(data: FakeClientData, props: { initialView?: 'edit' | 'preview'; o
 
 async function typeInEditor(text: string) {
     const editor = await screen.findByTestId('document-editor', {}, WAIT);
-    fireEvent.changeText(editor, text);
+    await fireEvent.changeText(editor, text);
 }
 
 const disabled = (testID: string) => {
@@ -123,7 +125,7 @@ describeNative('editing a document', () => {
     it('saves an edit once typing pauses, naming the version it started from', async () => {
         const { client, ui } = open({});
         await render(ui);
-        fireEvent.press(await screen.findByTestId('document-views-edit', {}, WAIT));
+        await fireEvent.press(await screen.findByTestId('document-views-edit', {}, WAIT));
         await typeInEditor(MINE);
         await waitFor(() => expect(client.artifactSaves).toEqual([{ sessionId: CHAT, path: PLAN, content: MINE, baseVersion: 'v1' }]), WAIT);
         expect(await screen.findByText(t('docPane.status.saved'), {}, WAIT)).toBeTruthy();
@@ -132,11 +134,11 @@ describeNative('editing a document', () => {
     it('asks when the PC says the file moved on; Keep mine saves over the version it returned', async () => {
         const { client, ui } = open({ artifactSaveAnswers: [conflict('v2')] });
         await render(ui);
-        fireEvent.press(await screen.findByTestId('document-views-edit', {}, WAIT));
+        await fireEvent.press(await screen.findByTestId('document-views-edit', {}, WAIT));
         await typeInEditor(MINE);
         expect(await screen.findByText(t('docPane.conflict.message'), {}, WAIT)).toBeTruthy();
         expect(screen.getByText(t('docPane.status.changedOnDisk'))).toBeTruthy();
-        fireEvent.press(screen.getByTestId('document-keep-mine'));
+        await fireEvent.press(screen.getByTestId('document-keep-mine'));
         await waitFor(() => expect(client.artifactSaves.at(-1)).toEqual({ sessionId: CHAT, path: PLAN, content: MINE, baseVersion: 'v2' }), WAIT);
         await waitFor(() => expect(screen.queryByText(t('docPane.conflict.message'))).toBeNull(), WAIT);
         expect(client.artifactSaves).toHaveLength(2);
@@ -146,11 +148,11 @@ describeNative('editing a document', () => {
         const theirs = '# Plan\n\nSaturday, late.\n\nSunday.\n';
         const { client, ui } = open({ artifactSaveAnswers: [conflict('v2')] });
         await render(ui);
-        fireEvent.press(await screen.findByTestId('document-views-edit', {}, WAIT));
+        await fireEvent.press(await screen.findByTestId('document-views-edit', {}, WAIT));
         await typeInEditor(MINE);
         await screen.findByTestId('document-use-theirs', {}, WAIT);
         client.readArtifact = async () => doc(theirs, 'v2');
-        fireEvent.press(screen.getByTestId('document-use-theirs'));
+        await fireEvent.press(screen.getByTestId('document-use-theirs'));
         await waitFor(() => expect(screen.getByTestId('document-editor').props.value).toBe(theirs), WAIT);
         expect(screen.queryByText(t('docPane.conflict.message'))).toBeNull();
         expect(client.artifactSaves).toHaveLength(1);
@@ -160,11 +162,11 @@ describeNative('editing a document', () => {
         const message = 'Could not save plan.md: Permission denied.';
         const { client, ui } = open({ artifactSaveAnswers: [new GaiaApiError(423, message, undefined, undefined, { message, status: 'locked' })] });
         await render(ui);
-        fireEvent.press(await screen.findByTestId('document-views-edit', {}, WAIT));
+        await fireEvent.press(await screen.findByTestId('document-views-edit', {}, WAIT));
         await typeInEditor(MINE);
         expect(await screen.findByText(t('docPane.error.locked'), {}, WAIT)).toBeTruthy();
         expect(screen.getByTestId('document-editor').props.value).toBe(MINE);
-        fireEvent.press(screen.getByTestId('document-save-again'));
+        await fireEvent.press(screen.getByTestId('document-save-again'));
         await waitFor(() => expect(client.artifactSaves).toHaveLength(2), WAIT);
         expect(client.artifactSaves[1]).toMatchObject({ content: MINE, baseVersion: 'v1' });
         await waitFor(() => expect(screen.queryByText(t('docPane.error.locked'))).toBeNull(), WAIT);
@@ -173,12 +175,12 @@ describeNative('editing a document', () => {
     it('pauses editing while GAIA writes the file, keeps the text and saves nothing until it is done', async () => {
         const { client, ui } = open({});
         await render(ui);
-        fireEvent.press(await screen.findByTestId('document-views-edit', {}, WAIT));
+        await fireEvent.press(await screen.findByTestId('document-views-edit', {}, WAIT));
         const editor = await screen.findByTestId('document-editor', {}, WAIT);
         const draft = { type: 'draft', target: PLAN, text: '# Plan\n\nGAIA is rewriting this.' } as StreamEvent;
         // GAIA starts writing in the same moment the person types.
-        act(() => {
-            fireEvent.changeText(editor, MINE);
+        await act(async () => {
+            editor.props.onChangeText(MINE);
             writeTurn(CHAT, { ...IDLE_TURN, status: 'streaming', events: [{ type: 'tool_start', tool: 'write_file' } as StreamEvent, draft] });
         });
         expect(await screen.findByText(t('docPane.paused'), {}, WAIT)).toBeTruthy();
@@ -187,7 +189,7 @@ describeNative('editing a document', () => {
         await new Promise((resolve) => setTimeout(resolve, 50));
         expect(client.artifactSaves).toEqual([]);
         // The write ends without changing the file: the typed text is still there, and now saves.
-        act(() => writeTurn(CHAT, { ...IDLE_TURN, status: 'streaming', events: [{ type: 'tool_start', tool: 'write_file' } as StreamEvent, draft, { type: 'tool_result', tool: 'write_file', success: false } as StreamEvent] }));
+        await act(async () => writeTurn(CHAT, { ...IDLE_TURN, status: 'streaming', events: [{ type: 'tool_start', tool: 'write_file' } as StreamEvent, draft, { type: 'tool_result', tool: 'write_file', success: false } as StreamEvent] }));
         await waitFor(() => expect(client.artifactSaves).toEqual([{ sessionId: CHAT, path: PLAN, content: MINE, baseVersion: 'v1' }]), WAIT);
     });
 
@@ -195,37 +197,37 @@ describeNative('editing a document', () => {
         await render(<DocumentScenes state="readonly-encoding" />);
         expect(await screen.findByText(t('docPane.readOnly.encoding'), {}, WAIT)).toBeTruthy();
         expect(disabled('document-views-edit')).toBe(true);
-        fireEvent.press(screen.getByTestId('document-views-edit'));
+        await fireEvent.press(screen.getByTestId('document-views-edit'));
         expect(screen.queryByTestId('document-editor')).toBeNull();
     });
 
     it('offers Edit on a paired phone, which the PC lets save documents', async () => {
         const before = useConnectionStore.getState().connection;
-        act(() => useConnectionStore.setState({ connection: { baseUrl: 'https://pc.local:4443', pcId: 'pc-1', pinned: true } }));
+        await act(async () => useConnectionStore.setState({ connection: { baseUrl: 'https://pc.local:4443', pcId: 'pc-1', pinned: true } }));
         const { ui } = open({});
         await render(ui);
         expect(await screen.findByTestId('document-views-edit', {}, WAIT)).toBeTruthy();
         expect(disabled('document-views-edit')).toBeFalsy();
         expect(screen.queryByText(t('mobileApp.docEdit.onPcOnly'))).toBeNull();
-        act(() => useConnectionStore.setState({ connection: before }));
+        await act(async () => useConnectionStore.setState({ connection: before }));
     });
 
     it('hides Preview | Edit where the device listener refuses saves, and says where to edit', async () => {
-        refusedByListener = true;
+        mockRefusedByListener = true;
         try {
             const { ui } = open({});
             await render(ui);
             expect(await screen.findByText(t('mobileApp.docEdit.onPcOnly'), {}, WAIT)).toBeTruthy();
             expect(screen.queryByTestId('document-views')).toBeNull();
         } finally {
-            refusedByListener = false;
+            mockRefusedByListener = false;
         }
     });
 
     it('turns editing off when the PC refuses a save, and keeps the typed text', async () => {
         const { ui } = open({ artifactSaveAnswers: [new GaiaApiError(403, 'Only the PC can do this.')] });
         await render(ui);
-        fireEvent.press(await screen.findByTestId('document-views-edit', {}, WAIT));
+        await fireEvent.press(await screen.findByTestId('document-views-edit', {}, WAIT));
         await typeInEditor(MINE);
         expect(await screen.findByText(t('mobileApp.docEdit.onPcOnly'), {}, WAIT)).toBeTruthy();
         expect(screen.queryByTestId('document-views')).toBeNull();
@@ -236,7 +238,7 @@ describeNative('editing a document', () => {
         const message = 'That document is outside the folders GAIA shows.';
         const { ui } = open({ artifactSaveAnswers: [new GaiaApiError(403, message, undefined, undefined, { message, status: 'outside' })] });
         await render(ui);
-        fireEvent.press(await screen.findByTestId('document-views-edit', {}, WAIT));
+        await fireEvent.press(await screen.findByTestId('document-views-edit', {}, WAIT));
         await typeInEditor(MINE);
         expect(await screen.findByText(t('docPane.error.outside'), {}, WAIT)).toBeTruthy();
         expect(screen.queryByText(t('mobileApp.docEdit.onPcOnly'))).toBeNull();
@@ -253,7 +255,7 @@ describeNative('editing a document', () => {
         await push({ type: 'changed', version: 'v2', size: restored.length });
         await waitFor(() => expect(screen.getByTestId('document-editor').props.value).toBe(restored), WAIT);
         // Another restore lands while the person types a different line: both stand, and nothing is overwritten.
-        fireEvent.changeText(screen.getByTestId('document-editor'), '# Plan\n\nSaturday, early.\n\nSunday, late.\n');
+        await fireEvent.changeText(screen.getByTestId('document-editor'), '# Plan\n\nSaturday, early.\n\nSunday, late.\n');
         client.readArtifact = async () => doc('# Plan\n\nSaturday.\n\nSunday, late.\n\nMonday.\n', 'v3');
         await push({ type: 'changed', version: 'v3', size: 40 });
         await waitFor(() => expect(screen.getByTestId('document-editor').props.value).toBe('# Plan\n\nSaturday, early.\n\nSunday, late.\n\nMonday.\n'), WAIT);
@@ -267,12 +269,13 @@ describeNative('editing a document', () => {
         const { ui } = open({}, { initialView: 'edit', onClose });
         await render(ui);
         expect(await screen.findByText(t('docPane.conflict.message'), {}, WAIT)).toBeTruthy();
-        fireEvent.press(screen.getByTestId('document-back'));
+        await fireEvent.press(screen.getByTestId('document-back'));
         expect(await screen.findByText(t('mobileApp.docEdit.leave.title'), {}, WAIT)).toBeTruthy();
-        fireEvent.press(screen.getByTestId('document-leave-stay'));
+        await fireEvent.press(screen.getByTestId('document-leave-stay'));
         expect(onClose).not.toHaveBeenCalled();
-        fireEvent.press(screen.getByTestId('document-back'));
-        fireEvent.press(await screen.findByTestId('document-leave-go', {}, WAIT));
+        // The screen is hidden from assistive tech until the sheet has gone.
+        await fireEvent.press(await screen.findByTestId('document-back', {}, WAIT));
+        await fireEvent.press(await screen.findByTestId('document-leave-go', {}, WAIT));
         expect(onClose).toHaveBeenCalled();
         await screen.unmount();
         // Still typed over the older file, so reopening asks again instead of saving over the newer one.
