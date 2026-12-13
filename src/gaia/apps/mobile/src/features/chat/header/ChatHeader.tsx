@@ -3,7 +3,7 @@
 
 import type { LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 
 import { MAX_SESSION_TITLE_CHARS } from '@webui/utils/constants';
 import { isPlaceholderTitle } from '@webui/utils/sessionTitle';
@@ -13,12 +13,15 @@ import { useRenameSession, useSession, useTogglePrivate } from '@/data';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { exportChat } from '@/features/share/exportChat';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Icon, IconButton, Notice, Pressable, Row, Stack, Text, TextField, useAppearance } from '@/ui';
-import { Activity, Check, Download, Eye, EyeOff, PanelRight, X } from '@/ui/icons';
+import { ActionSheet, Icon, IconButton, Notice, Pressable, Row, Stack, Text, TextField, useAppearance } from '@/ui';
+import { Activity, Check, Download, Ellipsis, Eye, EyeOff, PanelRight, X } from '@/ui/icons';
 
 import { DocsBar } from './DocsBar';
 import { failureNotice } from './failureText';
 import { PinnedArea } from './PinnedArea';
+
+/** Below this window width Download and the private toggle move into a More menu, so the title keeps room. */
+const NARROW_WIDTH = 400;
 
 export interface ChatHeaderProps {
     sessionId: string;
@@ -46,6 +49,8 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
     const client = useGaiaClient();
     const [error, setError] = useState<{ text: string; detail?: string } | null>(null);
     const [exporting, setExporting] = useState(false);
+    const [moreOpen, setMoreOpen] = useState(false);
+    const narrow = useWindowDimensions().width < NARROW_WIDTH;
 
     const title = session.data?.title;
     const isPrivate = !!session.data?.private;
@@ -81,6 +86,8 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
             .finally(() => setExporting(false));
     };
 
+    const privateLabel = t(isPrivate ? 'composer.privateOff' : 'composer.privateOn');
+    const exportLabel = t('chat.exportLabel');
     const shownTitle = isPlaceholderTitle(title) ? t('sidebar.newChat') : title;
 
     const titleNode = editing ? (
@@ -121,22 +128,21 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
                 onPress={() => setResources(!resources)}
                 testID="resources-toggle"
             />
-            <IconButton
-                icon={isPrivate ? EyeOff : Eye}
-                size="sm"
-                label={t(isPrivate ? 'composer.privateOff' : 'composer.privateOn')}
-                onPress={flipPrivate}
-                busy={togglePrivate.isPending}
-                testID="private-toggle"
-            />
-            <IconButton
-                icon={Download}
-                size="sm"
-                label={t('chat.exportLabel')}
-                onPress={runExport}
-                busy={exporting}
-                testID="export-chat"
-            />
+            {narrow ? (
+                <IconButton icon={Ellipsis} size="sm" label={t('mobileApp.chat.more')} onPress={() => setMoreOpen(true)} testID="header-more" />
+            ) : (
+                <>
+                    <IconButton
+                        icon={isPrivate ? EyeOff : Eye}
+                        size="sm"
+                        label={privateLabel}
+                        onPress={flipPrivate}
+                        busy={togglePrivate.isPending}
+                        testID="private-toggle"
+                    />
+                    <IconButton icon={Download} size="sm" label={exportLabel} onPress={runExport} busy={exporting} testID="export-chat" />
+                </>
+            )}
             {onOpenSessionPanel ? (
                 <IconButton
                     icon={PanelRight}
@@ -152,6 +158,16 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
     return (
         <>
             <ScreenHeader titleNode={session.data ? titleNode : undefined} end={end} />
+            {narrow ? (
+                <ActionSheet
+                    open={moreOpen}
+                    onClose={() => setMoreOpen(false)}
+                    actions={[
+                        { label: privateLabel, icon: isPrivate ? EyeOff : Eye, disabled: togglePrivate.isPending, onPress: flipPrivate, testID: 'private-toggle' },
+                        { label: exportLabel, icon: Download, disabled: exporting, onPress: runExport, testID: 'export-chat' },
+                    ]}
+                />
+            ) : null}
             {error ? (
                 <Stack paddingX="lg">
                     <Notice
