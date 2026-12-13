@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, BackHandler, findNodeHandle, Pressable as RNPressable, ScrollView, Text as RNText, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, findNodeHandle, Platform, Pressable as RNPressable, ScrollView, Text as RNText, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { KeyboardAvoidingView, useKeyboardState } from 'react-native-keyboard-controller';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -134,6 +134,8 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
     // The screen reader moves to the title (else the body) once the open animation has ended and it is laid out, whichever is last.
     const focus = useRef({ arrived: false, placed: false, done: false });
     const focusFirst = useCallback(() => {
+        // The web has no screen-reader focus to move here, and react-native-web's findNodeHandle throws.
+        if (Platform.OS === 'web') return;
         const f = focus.current;
         if (f.done || !f.arrived || !f.placed || isCovered.current || !latest.current.open) return;
         const node = findNodeHandle((latest.current.title ? titleRef : content).current);
@@ -225,7 +227,6 @@ function ActiveSheet({ entry, covered }: { entry: SheetEntry; covered: boolean }
         <View
             style={StyleSheet.absoluteFill}
             accessibilityViewIsModal={!covered}
-            accessibilityLabel={entry.title}
             onAccessibilityEscape={dismiss}
             testID="sheet-host-overlay"
             {...a11yVisibility({ accessibilityElementsHidden: covered, importantForAccessibility: covered ? 'no-hide-descendants' : 'auto' })}

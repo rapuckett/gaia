@@ -82,14 +82,15 @@ describeNative('sheet screen-reader focus', () => {
     });
     afterEach(() => jest.restoreAllMocks());
 
-    it('focuses the title once the sheet has finished opening and laid it out, and labels the overlay with it', async () => {
+    it('focuses the title once the sheet has finished opening and laid it out, and leaves the overlay unlabeled', async () => {
         await render(
             <Sheet open title="Pick a model" onClose={() => undefined}>
                 <RNText>body</RNText>
             </Sheet>,
             { wrapper: wrap },
         );
-        expect(screen.getByTestId('sheet-host-overlay').props.accessibilityLabel).toBe('Pick a model');
+        // A labeled overlay would be its own TalkBack stop, reading the title twice.
+        expect(screen.getByTestId('sheet-host-overlay').props.accessibilityLabel).toBeUndefined();
         const title = screen.getByRole('header', { name: 'Pick a model' });
         await act(async () => {
             fireEvent(laidOut(title), 'layout', layout);
@@ -107,7 +108,7 @@ describeNative('sheet screen-reader focus', () => {
         expect(focus).toHaveBeenCalledTimes(1);
     });
 
-    it('focuses the body of an untitled sheet when it is laid out after the animation ends, and leaves the overlay unlabeled', async () => {
+    it('focuses the body of an untitled sheet when it is laid out after the animation ends', async () => {
         await render(
             <Sheet open onClose={() => undefined}>
                 <RNText testID="first">first action</RNText>
