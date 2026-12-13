@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { act, render } from '@testing-library/react-native';
+import { Profiler } from 'react';
 import { AppState, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -12,6 +13,7 @@ import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { setAppActivity } from '@/state/appActivity';
+import { applyEvent, beginTurn, useChatStreamStore } from '@/state/chatStreams';
 import { ThemeProvider } from '@/ui';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
@@ -172,5 +174,30 @@ describeNative('WhatsNewHost', () => {
         await advance(1);
         expect(shownTitles()).toEqual([tEn('whatsNew.title')]);
         expect(client.markWhatsNewShown).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not re-render for each token of a reply, only when a chat becomes busy or idle', async () => {
+        const commits = jest.fn();
+        await render(
+            <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                <GaiaClientProvider client={createFakeClient({})}>
+                    <ThemeProvider>
+                        <Profiler id="host" onRender={commits}>
+                            <WhatsNewHost />
+                        </Profiler>
+                    </ThemeProvider>
+                </GaiaClientProvider>
+            </SafeAreaProvider>,
+        );
+        await flush();
+        await act(async () => { useChatStreamStore.setState({ turns: { a: beginTurn() }, resolved: {} }); });
+        const started = commits.mock.calls.length;
+        for (let i = 0; i < 20; i++) {
+            await act(async () => {
+                useChatStreamStore.setState((s) => ({ turns: { a: applyEvent(s.turns.a!, { type: 'chunk', content: `t${i} ` }) } }));
+            });
+        }
+        expect(commits.mock.calls.length).toBe(started);
+        useChatStreamStore.setState({ turns: {}, resolved: {} });
     });
 });
