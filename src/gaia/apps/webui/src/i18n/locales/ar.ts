@@ -5923,6 +5923,7 @@ const messages: Messages = {
     'mobileApp.composer.attachCamera': 'الكاميرا',
     'mobileApp.composer.attachPaste': 'لصق صورة',
     'mobileApp.composer.cameraOff': 'الوصول إلى الكاميرا متوقف لـ GAIA. شغّله من الإعدادات لالتقاط صورة.',
+    'mobileApp.composer.moreAttachments': '+{n} أخرى',
     'mobileApp.pairing.uploadUnsupported': 'لا يستطيع هذا الهاتف إرسال الملفات إلى الكمبيوتر بعد. أضفها من الكمبيوتر.',
     'mobileApp.pairing.transportMissing': 'لا يستطيع هذا الإصدار من GAIA فتح اتصال آمن بالكمبيوتر. ثبّت أحدث تطبيق GAIA على هذا الهاتف ثم أعد الاقتران.',
     'mobileApp.docs.add': 'إضافة مستندات',
