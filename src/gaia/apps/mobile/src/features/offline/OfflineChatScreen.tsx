@@ -1,18 +1,21 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import * as Clipboard from 'expo-clipboard';
 import { useMemo, useState } from 'react';
 
 import { isolate } from '@webui/i18n/registry';
 import { formatSize } from '@webui/utils/format';
 
 import { useT, type Translate } from '@/i18n/useT';
-import { Button, Card, Ltr, Notice, Row, Screen, SmallButton, Stack, Text, TextField } from '@/ui';
+import { Button, Card, IconButton, Ltr, Notice, Row, Screen, SmallButton, Stack, Text, TextField } from '@/ui';
+import { Check, Copy } from '@/ui/icons';
 
 import type { OfflineModelStatus, OfflineRunRecord } from '../../../optional-modules/gaia-offline-engine';
 import { SettingsHeader } from '../settings/SettingsHeader';
 import { OFFLINE_MODEL } from './engineConfig';
 import { useOfflineStore, type OfflineMessage } from './offlineStore';
+import { WhereChip } from './WhereChip';
 
 /** What the engine needs in a model folder before it can load. */
 function missingFiles(status: OfflineModelStatus): string[] {
@@ -43,7 +46,20 @@ export function runLine(t: Translate, run: OfflineRunRecord): string {
     });
 }
 
-function MessageRow({ message }: { message: OfflineMessage }) {
+/** Copy is a reply's only action: nothing here may reach the PC (no retry there, read aloud or share). */
+function CopyReply({ text }: { text: string }) {
+    const t = useT();
+    const [copied, setCopied] = useState<'ok' | 'failed' | null>(null);
+    const copy = () => Clipboard.setStringAsync(text).then(() => setCopied('ok'), () => setCopied('failed'));
+    return (
+        <Row gap="xs">
+            <IconButton icon={copied === 'ok' ? Check : Copy} label={copied === 'ok' ? t('msg.copiedAria') : t('msg.copy')} size="sm" onPress={() => void copy()} testID="offline-copy" />
+            {copied === 'failed' ? <Text role="caption" tone="danger">{t('msg.copyFailed')}</Text> : null}
+        </Row>
+    );
+}
+
+function MessageRow({ message, streaming }: { message: OfflineMessage; streaming: boolean }) {
     const t = useT();
     const user = message.role === 'user';
     return (
@@ -51,6 +67,7 @@ function MessageRow({ message }: { message: OfflineMessage }) {
             <Text role="body" tone={user ? 'secondary' : undefined}>{message.text}</Text>
             {message.stopped ? <Text role="caption" tone="muted">{t('msg.stopped')}</Text> : null}
             {message.failed ? <Text role="caption" tone="danger">{t('mobileApp.offline.replyFailed', { reason: isolate(message.failed, 'ltr') })}</Text> : null}
+            {!user && !streaming && message.text ? <CopyReply text={message.text} /> : null}
         </Stack>
     );
 }
@@ -89,7 +106,14 @@ export function OfflineChatScreen({ onBack }: { onBack: () => void }) {
         <Screen
             scroll
             keyboard="avoid"
-            header={<SettingsHeader title={t('mobileApp.offline.title')} backLabel={t('setup.back')} onBack={onBack} />}
+            header={
+                <Stack>
+                    <SettingsHeader title={t('mobileApp.offline.title')} backLabel={t('setup.back')} onBack={onBack} />
+                    <Stack paddingX="lg" paddingY="xs">
+                        <WhereChip />
+                    </Stack>
+                </Stack>
+            }
             footer={
                 phase === 'ready' || replying ? (
                     <Stack paddingX="gutter" paddingY="sm">
@@ -98,8 +122,8 @@ export function OfflineChatScreen({ onBack }: { onBack: () => void }) {
                                 <TextField
                                     value={draft}
                                     onChangeText={setDraft}
-                                    accessibilityLabel={t('composer.message')}
-                                    placeholder={t.bare('composer.message')}
+                                    accessibilityLabel={t('mobileApp.offline.composer')}
+                                    placeholder={t.bare('mobileApp.offline.composer')}
                                     multiline
                                     maxLines={4}
                                     disabled={replying}
@@ -117,7 +141,8 @@ export function OfflineChatScreen({ onBack }: { onBack: () => void }) {
             }
         >
             <Stack gap="lg" paddingX="gutter" paddingY="md">
-                <Notice tone="info" message={t('mobileApp.offline.lede')} role="note" testID="offline-lede" />
+                {/* Until the first send; the chip then carries it. */}
+                {messages.length === 0 ? <Notice tone="info" message={t('mobileApp.offline.lede')} role="note" testID="offline-lede" /> : null}
                 <Card padding="lg" testID="offline-folder">
                     <Stack gap="sm">
                         <Text role="label" weight="semibold">{t('mobileApp.offline.folderTitle')}</Text>
@@ -159,7 +184,7 @@ export function OfflineChatScreen({ onBack }: { onBack: () => void }) {
                     <Text role="caption" tone="muted" testID="offline-empty">{t(phase === 'ready' ? 'mobileApp.offline.readyEmpty' : 'mobileApp.offline.empty')}</Text>
                 ) : (
                     <Stack gap="md">
-                        {messages.map((m) => <MessageRow key={m.id} message={m} />)}
+                        {messages.map((m, i) => <MessageRow key={m.id} message={m} streaming={replying && i === messages.length - 1} />)}
                     </Stack>
                 )}
                 {lastRun ? <Text role="caption" tone="muted" testID="offline-last-run">{runLine(t, lastRun)}</Text> : null}

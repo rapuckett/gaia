@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ import { useOfflineStore } from './offlineStore';
 
 let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
 jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => mockNative }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 
@@ -69,6 +70,39 @@ describeNative('offline chat', () => {
         expect(screen.getByText('Stopped')).toBeTruthy();
         expect(screen.getByTestId('offline-last-run')).toHaveTextContent(/6\.0 tok\/s.*2\.5 s/);
         expect(screen.getByTestId('offline-send')).toBeTruthy();
+    });
+
+    it('says it runs on this phone: the chip reads the whole lede, the composer names the phone, and the lede folds after the first send', async () => {
+        const engine = fakeOfflineEngine();
+        mockNative = engine.native;
+        await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
+        expect(screen.getByTestId('offline-where')).toHaveTextContent('On this phone');
+        expect(screen.getByLabelText('On this phone. Runs on this phone, with no PC. Plain chat only: no tools, files or memory.')).toBe(screen.getByTestId('offline-where'));
+        await fireEvent.press(screen.getByTestId('offline-load'));
+        const input = await screen.findByTestId('offline-input');
+        expect(screen.getByPlaceholderText('Message (on this phone)')).toBe(input);
+        expect(screen.getByTestId('offline-lede')).toBeTruthy();
+        await fireEvent.changeText(input, 'Hello');
+        await fireEvent.press(screen.getByTestId('offline-send'));
+        expect(screen.queryByTestId('offline-lede')).toBeNull();
+        expect(screen.getByTestId('offline-where')).toBeTruthy();
+    });
+
+    it('gives a finished reply Copy and nothing that reaches the PC', async () => {
+        const engine = fakeOfflineEngine();
+        mockNative = engine.native;
+        await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
+        await fireEvent.press(screen.getByTestId('offline-load'));
+        await fireEvent.changeText(await screen.findByTestId('offline-input'), 'Hello');
+        await fireEvent.press(screen.getByTestId('offline-send'));
+        await act(async () => engine.emit('Hi there'));
+        expect(screen.queryByTestId('offline-copy')).toBeNull();
+        await act(async () => engine.finish());
+        const reply = screen.getByTestId('offline-message-assistant');
+        expect(within(reply).getAllByRole('button')).toHaveLength(1);
+        expect(within(reply).getByLabelText('Copy message')).toBeTruthy();
+        await fireEvent.press(within(reply).getByTestId('offline-copy'));
+        await waitFor(() => expect(within(reply).getByLabelText('Copied to clipboard')).toBeTruthy());
     });
 
     it('shows the engine error a failed load names', async () => {
