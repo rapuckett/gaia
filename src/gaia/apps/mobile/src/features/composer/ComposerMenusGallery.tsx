@@ -28,7 +28,7 @@ import { ResearchChip, useResearch } from './ResearchChip';
 import { useResearchStore } from '@/state/research';
 
 /** Developer gallery (`/dev/composer?state=`): the context meter, spend meter, run mode menu and picked-model load banner in each state. */
-export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'cloudRow', 'cloudRowLong', 'cloudRowAr', 'cloudRowSheet', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionAuto', 'permissionAutoMenu', 'permissionAutoWaiting', 'permissionChecking', 'permissionUnknown', 'permissionWorkspaceMenu', 'permissionWorkspaceNotInstalled', 'permissionWorkspaceUnsupportedOs', 'permissionWorkspaceBlocked', 'permissionWorkspaceNoFolders', 'private-off', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills'] as const;
+export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'cloudRow', 'cloudRowLong', 'cloudRowAr', 'cloudRowSheet', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionAuto', 'permissionAutoMenu', 'permissionAutoWaiting', 'permissionChecking', 'permissionUnknown', 'permissionWorkspaceMenu', 'permissionWorkspaceNotInstalled', 'permissionWorkspaceUnsupportedOs', 'permissionWorkspaceBlocked', 'permissionWorkspaceNoFolders', 'private-off', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills'] as const;
 export type ComposerMenuState = (typeof COMPOSER_MENU_STATES)[number];
 
 const USAGE: ContextUsage = {
@@ -88,7 +88,7 @@ const NAMES: Record<string, string> = {
 const CLOUD_NOTICE = tEn('providers.fireworks.notice');
 const CLOUD = [model(CLOUD_ID, { display_name: 'Qwen3.6', size_gb: null })];
 
-const MENU_STATES: readonly string[] = ['menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuCloudInUse'];
+const MENU_STATES: readonly string[] = ['menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse'];
 
 /** Both run modes, `local` set to `localChat`; Cloud runs Qwen3.6 on Fireworks. */
 function runModes(cloudActive: boolean, localChat: string, localName: string): RunModesView {
@@ -217,6 +217,7 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
                 { id: 'fireworks', name: 'Fireworks AI', remote: true, configured: !noKey, blocked: false, privacy_notice: CLOUD_NOTICE, key_source: state === 'menuKeyNotWorking' ? 'stored' : null },
             ] },
             runModes: runModes(cloud, localId, NAMES[localId]!),
+            ...(state === 'menuQueuedFailed' ? { selectError: new GaiaApiError(503, 'The model server is not answering.') } : {}),
         });
         if (state === 'skillsLoading') return { ...base, listSkills: () => new Promise<never>(() => undefined) };
         if (state === 'skillsFailed') return { ...base, listSkills: () => Promise.reject(new Error('The PC did not answer.')) };
@@ -287,7 +288,7 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
                                             initialSwitchError={state === 'menuNeverStarted' ? t('modelMenu.autoSwitch.neverStarted', { name: 'Qwen3.6-35B-A3B' }) : undefined}
                                             forceSwitching={state === 'menuSwitching' ? 'Qwen3-4B-Instruct-GGUF' : undefined}
                                             initialPick={state === 'menuConsent' ? 'cloud' : state === 'menuDownload' ? 'local' : undefined}
-                                            initialQueued={state === 'menuQueued' ? { model: CLOUD_ID, name: 'Qwen3.6', mode: 'cloud' } : undefined}
+                                            initialQueued={state === 'menuQueued' || state === 'menuQueuedFailed' ? { model: CLOUD_ID, name: 'Qwen3.6', mode: 'cloud' } : undefined}
                                             turnRunning={state === 'menuQueued'}
                                         />
                                     </>

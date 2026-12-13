@@ -115,6 +115,12 @@ const PLAN_NPU_NOT_READY: SetupPlan = {
     },
 };
 const PLAN_NO_VISION: SetupPlan = { ...PLAN, chat_model: { id: MINE.id, user_set: true, size_gb: 0, downloaded: true }, recommended_model: null };
+// FR-MODELS-07: the NPU chat model reads images itself, so "What you'll get" names it for vision.
+const NPU_READS = entry({ ...NPU, reads_images: true, roles: ['chat', 'vision'], recommended: true, planned: true, selected: true });
+const PLAN_NPU_READS_IMAGES: SetupPlan = {
+    ...PLAN, chat_model: { id: NPU.id, user_set: true, size_gb: 9.1, downloaded: false }, download_gb: 9.4,
+    catalog: [{ ...GEMMA, planned: false, selected: false }, EMBED, QWEN, NPU_READS, MINE, FLM, SPEECH, VOICE, IMAGES],
+};
 const PLAN_NPU_UNUSABLE: SetupPlan = {
     ...PLAN,
     catalog: CATALOG.map((e) => (e.recipe === 'flm' ? { ...e, fits: false, fit_code: 'npu', fit_reason: 'needs an AMD Ryzen AI NPU and its driver' } : e)),
@@ -192,6 +198,8 @@ const RUN_ROW_FAILED: SetupRunStatus = {
     ],
     overall: { bytes_done: 9.93e9, bytes_total: 29.6e9, speed_bps: 0, eta_s: null, percent: 33, failed: 1 },
 };
+// FR-PLAN-06: a model failed before the server and backend started, so they say what they wait on.
+const RUN_ROW_FAILED_WAITING: SetupRunStatus = { ...RUN_ROW_FAILED, components: {}, models: (RUN_ROW_FAILED.models ?? []).filter((m) => m.id !== QWEN_ID) };
 const RUN_ROW_ACTIONS: SetupRunStatus = {
     ...RUN, state: 'failed', text: 'Setup stopped',
     models: [
@@ -408,6 +416,7 @@ export const SETUP_SCENES: Record<string, SetupScene> = {
         setupPlan: { ...PLAN, components: COMPONENTS.map((c) => (c.id === 'server' ? { ...c, source: 'the GAIA installer', bundled: true } : c)) },
     }),
     'download/failed': scene('download', { setupStatus: RUN_ROW_FAILED }),
+    'download/failed-waiting': scene('download', { setupStatus: RUN_ROW_FAILED_WAITING }),
     'download/finish': scene('download', { setupStatus: RUN_DOWNLOADED }),
     'download/finish-cancelled': scene('download', { setupStatus: { ...RUN_DOWNLOADED, state: 'cancelled' } }),
     // FR-KEY-02: after a key was accepted on the key screen, the cloud model answers while the local models download.
@@ -446,6 +455,7 @@ export const SETUP_SCENES: Record<string, SetupScene> = {
     'models/found': scene('models', { setupPlan: PLAN_FOUND }),
     'models/disk-short': scene('models', { setupPlan: PLAN_SHORT }),
     'models/long': scene('models', { setupPlan: PLAN_LONG }),
+    'models/npu-reads-images': scene('models', { setupPlan: PLAN_NPU_READS_IMAGES }),
     'models/npu-not-ready': scene('models', { setupPlan: PLAN_NPU_NOT_READY }),
     'models/npu-unusable': scene('models', { setupPlan: PLAN_NPU_UNUSABLE }),
     'models/remote': scene('models', { setupPlan: PLAN_REMOTE, preflight: HARDWARE_TWO_GPUS, imageSettings: { model: 'SDXL-Turbo' } as never }),
