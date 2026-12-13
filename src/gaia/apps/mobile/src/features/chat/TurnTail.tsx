@@ -13,6 +13,7 @@ import { useAnnounce } from '@/platform/useAnnounce';
 import { Button, Notice, Row, Stack, Text } from '@/ui';
 import { RotateCcw } from '@/ui/icons';
 import { tEn } from '@webui/i18n/useT';
+import { serverMessageText } from '@webui/utils/failedTurn';
 import { eyesPhase } from '@webui/utils/gaiaEyes';
 
 import { ActivityTimeline } from './activity/ActivityTimeline';
@@ -73,7 +74,7 @@ export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onConti
             {tail.live ? <RecordingProgress events={tail.events} /> : null}
             <AnswerCards cards={cards} />
             {sessionId ? <LiveDocumentCards sessionId={sessionId} events={tail.events} live={tail.live} /> : null}
-            {tail.text ? <Markdown text={tail.text} streaming={tail.live} documents={documents} /> : null}
+            {tail.text ? <Markdown text={tail.failedReply ? serverMessageText(t, tail.text) : tail.text} streaming={tail.live} documents={documents} /> : null}
             {!tail.live ? <IndexFailureNotices failures={indexFailures} /> : null}
             {showLine ? (
                 <View accessibilityRole="progressbar" accessibilityLiveRegion="polite">

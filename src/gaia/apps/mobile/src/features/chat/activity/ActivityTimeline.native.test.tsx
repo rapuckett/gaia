@@ -190,3 +190,20 @@ describeNative('a refused memory save beside a kept one', () => {
         screen.getByText('Saved to memory (1 not saved)');
     });
 });
+
+describeNative('error steps read in German', () => {
+    afterEach(() => useLocaleStore.getState().setLocale(null));
+
+    it('translates the model server outage sentence on an error step (CV-40)', async () => {
+        useLocaleStore.getState().setLocale('de');
+        const step: AgentStep = { id: 1, type: 'error', label: 'Error', detail: "The model server isn't answering, so GAIA couldn't reply.", active: false, success: false, timestamp: 1 };
+        await render(<ActivityTimeline steps={[step]} />, { wrapper: ThemeProvider });
+        expect(screen.getByText('Der Modellserver antwortet nicht, daher konnte GAIA nicht antworten.')).toBeTruthy();
+    });
+
+    it('leaves an error step in English as the PC sent it', async () => {
+        const step: AgentStep = { id: 1, type: 'error', label: 'Error', detail: "The model server isn't answering, so GAIA couldn't reply.", active: false, success: false, timestamp: 1 };
+        await render(<ActivityTimeline steps={[step]} />, { wrapper: ThemeProvider });
+        expect(screen.getByText("The model server isn't answering, so GAIA couldn't reply.")).toBeTruthy();
+    });
+});

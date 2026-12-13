@@ -7,6 +7,7 @@ import {
     thoughtLabel, toTimeline, type ActivityRow, type StepStatusFilter,
 } from '@webui/utils/agentActivity.core';
 import type { EyesGlyph } from '@webui/utils/gaiaEyes';
+import { serverMessageText } from '@webui/utils/failedTurn';
 import { localizeLiveStatus, localizeNarration } from '@webui/utils/liveStatus';
 import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
@@ -159,7 +160,7 @@ export function ActivityTimeline({ steps, running = false, awaitingUser = false,
                     <WarningStep key={row.id} step={row} />
                 );
             case 'error':
-                return <Notice key={row.id} tone="danger" message={row.detail || row.label || t('activity.errorOccurred')} />;
+                return <Notice key={row.id} tone="danger" message={row.detail ? serverMessageText(t, row.detail) : row.label || t('activity.errorOccurred')} />;
             case 'policy_alert':
                 return <PolicyAlert key={row.id} step={row} />;
             default:
