@@ -52,7 +52,7 @@ export const READY_SMALL_FOLDER: OfflineModelStatus = {
     hasChatTemplate: false,
     shards: 0,
     ggufs: 1,
-    bytes: 1_500_000_000,
+    bytes: 1_339_752_704,
 };
 
 export function runRecord(runId: string, patch: Partial<OfflineRunRecord> = {}): OfflineRunRecord {

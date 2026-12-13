@@ -19,7 +19,7 @@ import {
 import { OfflineEta } from './downloadText';
 import { type DeviceFacts, modelFit } from './deviceFit';
 import { loadOptions, MAX_REPLY_TOKENS, TEMPERATURE } from './engineConfig';
-import { DEFAULT_MODEL_KEY, isModelKey, modelKeyForFolder, OFFLINE_MODEL_KEYS, OFFLINE_MODELS, smallPinMissing, type OfflineModelEntry, type OfflineModelKey } from './modelFiles';
+import { DEFAULT_MODEL_KEY, isModelKey, modelKeyForFolder, OFFLINE_MODEL_KEYS, OFFLINE_MODELS, type OfflineModelEntry, type OfflineModelKey } from './modelFiles';
 
 const ENABLED_KEY = 'gaia.mobile.offlineEngine.enabled';
 const MODEL_KEY = 'gaia.mobile.offlineEngine.model';
@@ -157,7 +157,7 @@ function patchModel(key: OfflineModelKey, patch: Partial<OfflineModelState>) {
 /** A model whose pin is incomplete can't be fetched; say which part is missing instead of sending the native side a plan it refuses. */
 function planOf(model: OfflineModelEntry): OfflineDownloadPlan {
     if (!model.plan) {
-        throw new Error(`The ${model.name} download isn't pinned yet: modelFiles.ts has no ${smallPinMissing().join(', ')} for it. See SMALL_MODEL_PIN.`);
+        throw new Error(`The ${model.name} download isn't pinned: its repo, revision, file, size or sha256 is cleared in SMALL_MODEL_PIN (modelFiles.ts).`);
     }
     return model.plan;
 }

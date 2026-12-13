@@ -58,19 +58,18 @@ export type OfflineModelKey = 'small' | 'large';
 export type OfflineEngineModelId = 'qwen3.5-2b-q4' | 'qwen4-35b-a3b';
 
 /**
- * The Small model's one GGUF, pinned. Fill all five from the engine's record of the file before the Small download can
- * start; until then it refuses, saying what is missing. `bytes` and `sha256` are the file's size and Hugging Face LFS hash.
+ * The Small model's one GGUF (GAIA's own file, Lemonade's built-in), pinned. A download refuses, naming what is missing, if any part is cleared. `bytes` and `sha256` are the file's size and Hugging Face LFS hash.
  */
 export const SMALL_MODEL_PIN: { repo: string | null; revision: string | null; file: string | null; bytes: number | null; sha256: string | null } = {
-    repo: null,
-    revision: null,
-    file: null,
-    bytes: null,
-    sha256: null,
+    repo: 'unsloth/Qwen3.5-2B-GGUF',
+    revision: 'f6d5376be1edb4d416d56da11e5397a961aca8ae',
+    file: 'Qwen3.5-2B-UD-Q4_K_XL.gguf',
+    bytes: 1_339_752_704,
+    sha256: '0af96165ea615bea39a04118d63f0b6d35908aea850ee4a51aa6151d851b8b35',
 };
 
 /** The size the picker and the storage check use for the Small model until its file is pinned. */
-export const SMALL_APPROX_BYTES = 1_500_000_000;
+export const SMALL_APPROX_BYTES = 1_339_752_704;
 
 /** What the Small pin still lacks, in the order of SMALL_MODEL_PIN; empty once it is complete. */
 export function smallPinMissing(pin: typeof SMALL_MODEL_PIN = SMALL_MODEL_PIN): string[] {
@@ -105,7 +104,7 @@ export const OFFLINE_MODELS: Readonly<Record<OfflineModelKey, OfflineModelEntry>
     small: {
         key: 'small',
         engineId: 'qwen3.5-2b-q4',
-        folder: 'Qwen3.5-2B-Q4_K_M',
+        folder: 'Qwen3.5-2B-UD-Q4_K_XL',
         name: 'Qwen3.5 2B',
         plan: smallPlan(SMALL_MODEL_PIN),
         bytes: SMALL_MODEL_PIN.bytes ?? SMALL_APPROX_BYTES,

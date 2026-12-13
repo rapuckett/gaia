@@ -236,23 +236,27 @@ describe('offline engine store', () => {
             expect(useOfflineStore.getState().phase).toBe('ready');
         });
 
-        it('refuses a Small download with the missing pin named, until its file is pinned', async () => {
-            const engine = setup();
-            await useOfflineStore.getState().startDownload('small');
-            expect(engine.native.startDownload).not.toHaveBeenCalled();
-            expect(useOfflineStore.getState().error).toMatch(/isn't pinned yet.*repo, revision, file, bytes, sha256.*SMALL_MODEL_PIN/);
-        });
-
-        it('sends the pinned plan once the Small file is pinned', async () => {
-            const plan = { repo: 'org/Qwen3.5-2B-GGUF', revision: 'a'.repeat(40), files: [{ path: 'Qwen3.5-2B-Q4_K_M.gguf', bytes: 1_500_000_000, sha256: 'b'.repeat(64) }], copies: [] };
-            const pinned = jest.replaceProperty(OFFLINE_MODELS.small, 'plan', plan);
+        it('refuses a Small download with the missing pin named, if any part of its pin is cleared', async () => {
+            const cleared = jest.replaceProperty(OFFLINE_MODELS.small, 'plan', null);
             try {
                 const engine = setup();
                 await useOfflineStore.getState().startDownload('small');
-                expect(engine.native.startDownload).toHaveBeenCalledWith(SMALL.folder, plan);
+                expect(engine.native.startDownload).not.toHaveBeenCalled();
+                expect(useOfflineStore.getState().error).toMatch(/isn't pinned.*SMALL_MODEL_PIN/);
             } finally {
-                pinned.restore();
+                cleared.restore();
             }
+        });
+
+        it('sends the pinned GGUF: one file at one revision with its size and sha256', async () => {
+            const engine = setup();
+            await useOfflineStore.getState().startDownload('small');
+            expect(engine.native.startDownload).toHaveBeenCalledWith('Qwen3.5-2B-UD-Q4_K_XL', {
+                repo: 'unsloth/Qwen3.5-2B-GGUF',
+                revision: 'f6d5376be1edb4d416d56da11e5397a961aca8ae',
+                files: [{ path: 'Qwen3.5-2B-UD-Q4_K_XL.gguf', bytes: 1_339_752_704, sha256: '0af96165ea615bea39a04118d63f0b6d35908aea850ee4a51aa6151d851b8b35' }],
+                copies: [],
+            });
         });
 
         it('loads the Small model on llama.cpp from its own folder', async () => {
