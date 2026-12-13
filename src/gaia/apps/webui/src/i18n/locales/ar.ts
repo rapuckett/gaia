@@ -3312,7 +3312,7 @@ const messages: Messages = {
     'notifications.devices.failedTitle': 'محاولات اقتران فاشلة',
     'notifications.devices.failedBody.one': 'فشلت محاولة للاقتران بهذا الحاسوب.',
     'notifications.devices.failedBody.other': 'فشلت محاولات للاقتران بهذا الحاسوب ({n}).',
-    'notifications.devices.denyFailed': 'تعذّر إلغاء إقران هذا الجهاز، وما زال مقترنًا. حاول مرة أخرى أو أزِله من الإعدادات › الهواتف والأجهزة اللوحية.',
+    'notifications.devices.denyFailed': "تعذّر رفض هذا الجهاز، لذا ما زال مقترنًا وينتظر. اضغط «رفض» مرة أخرى أو أزِله من الإعدادات › الهواتف والأجهزة اللوحية.",
     'settings.section.automations': 'المهام التلقائية',
     'settings.automations.lede': 'التذكيرات والملخصات والتنبيهات والمشغّلات التي ينفّذها GAIA بنفسه ويرسلها إلى رسائلك المباشرة في Discord. لإضافة واحدة أو تغيير ما تفعله، اطلب ذلك من GAIA في المحادثة.',
     'settings.automations.loadFailed': 'تعذّر تحميل مهامك التلقائية: {error}',

@@ -29,7 +29,7 @@ const pairedNotice: GaiaNotification = {
     deviceId: 'dev-1',
 };
 
-const DENY_FAILED = /Could not unpair this device/;
+const DENY_FAILED = /Couldn't deny this device/;
 
 beforeEach(() => {
     vi.mocked(removeDevice).mockReset();

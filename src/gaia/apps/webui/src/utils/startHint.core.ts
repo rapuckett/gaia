@@ -3,6 +3,7 @@
 
 /** How the model server's start hint is worded, shared by the web UI and the phone app; no DOM, no stores. */
 
+import { isolate } from '../i18n/registry';
 import type { Translate } from '../i18n/translator';
 import type { SystemStatus } from '../types';
 
@@ -23,10 +24,13 @@ export function startInstructionText(t: Translate, text: string | null | undefin
     if (text === OTHER_SERVER_START_HINT) return t('server.otherServerStart');
     const chosen = CHOSEN_SERVER_AT.exec(text);
     if (chosen && chosen[2] === OTHER_SERVER_START_HINT) {
-        return `${t('server.chosenServerAt', { address: chosen[1] })} ${t('server.otherServerStart')}`;
+        return `${t('server.chosenServerAt', { address: isolate(chosen[1], 'ltr') })} ${t('server.otherServerStart')}`;
     }
     return text;
 }
+
+/** A command reads left to right inside any sentence, so an Arabic colon or dash stays on its own side. */
+const ltr = (command: string): string => isolate(command, 'ltr');
 
 type StartHintStatus = Pick<SystemStatus, 'start_instruction' | 'start_hint_key' | 'start_hint_params'>;
 
@@ -52,22 +56,22 @@ export function startHintText(t: Translate, status: StartHintStatus | null | und
             const contextSize = params.context_size;
             const command = params.command;
             if (contextSize === undefined || typeof command !== 'string' || !command) break;
-            return t('server.startHint.serviceContext', { contextSize, command });
+            return t('server.startHint.serviceContext', { contextSize, command: ltr(command) });
         }
         case 'run_command': {
             const command = params.command;
             if (typeof command !== 'string' || !command) break;
-            return t('server.startHint.runCommand', { command });
+            return t('server.startHint.runCommand', { command: ltr(command) });
         }
         case 'macos_app_or_command': {
             const command = params.command;
             if (typeof command !== 'string' || !command) break;
-            return t('server.startHint.macosAppOrCommand', { command });
+            return t('server.startHint.macosAppOrCommand', { command: ltr(command) });
         }
         case 'windows_shells': {
             const { command, powershell_command: powershellCommand } = params;
             if (typeof command !== 'string' || !command || typeof powershellCommand !== 'string' || !powershellCommand) break;
-            return t('server.startHint.windowsShells', { command, powershellCommand });
+            return t('server.startHint.windowsShells', { command: ltr(command), powershellCommand: ltr(powershellCommand) });
         }
         default:
             break;

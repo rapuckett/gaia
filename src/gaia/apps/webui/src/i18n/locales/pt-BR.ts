@@ -2887,7 +2887,7 @@ const messages: Messages = {
     'settings.messaging.state.tokenInvalid': 'O Discord não aceita mais este token. Redefina-o no Developer Portal e cole o novo.',
     'settings.messaging.state.credentials': 'O GAIA não conseguiu ler o token do bot salvo neste PC.',
     'settings.messaging.state.conflict': 'O conector do Discord do GAIA já usa este bot. Crie um segundo aplicativo para mensagens e cole o token dele.',
-    'notifications.devices.denyFailed': 'Não foi possível desparear este dispositivo. Ele continua pareado. Tente de novo ou remova-o em Configurações › Celulares e tablets.',
+    'notifications.devices.denyFailed': "Não foi possível negar este dispositivo, então ele continua pareado e aguardando. Pressione Negar de novo ou remova-o em Configurações › Celulares e tablets.",
     'settings.section.automations': 'Automações',
     'settings.automations.lede': 'Lembretes, resumos, alertas e gatilhos que o GAIA executa por conta própria e envia para sua DM no Discord. Para adicionar um ou mudar o que ele faz, peça ao GAIA na conversa.',
     'settings.automations.loadFailed': 'Não foi possível carregar suas automações: {error}',
