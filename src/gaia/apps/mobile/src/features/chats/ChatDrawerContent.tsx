@@ -201,6 +201,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     );
     const footerRows = (
         <View style={{ flexShrink: 0 }}>
+            {pcMissing ? <NeedsPcLine message={t('mobileApp.noPc.chats')} /> : null}
             <DownloadChipRow onPress={() => { close(); openSettings('model'); }} />
             {entries.filter((e) => e.footer).map((e) => (
                 <NavRow key={e.key} entry={e} active={activeRoute === e.route} onOpen={open} />
@@ -223,7 +224,6 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                     <Notice tone={copied.tone} role={copied.tone === 'success' ? 'status' : undefined} message={copied.message} />
                 </Stack>
             ) : null}
-            {pcMissing ? <NeedsPcLine message={t('mobileApp.noPc.chats')} /> : null}
             {state === 'loading' && !pcMissing ? <ListSkeleton rows={8} /> : null}
             {state === 'error' ? <ListError error={sessions.error} unavailable={gateUnreachable} onRetry={() => void sessions.refetch()} /> : null}
             {state === 'empty' && q === '' ? <EmptyState title={t('sidebar.empty')} /> : null}
