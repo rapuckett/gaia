@@ -75,6 +75,12 @@ describeNative('Local models', () => {
         const active: ActiveModel = { provider: 'local', model: 'chat', display_name: 'Chat', label: null, remote: false, is_default: true, downloaded: true };
         const apply = async (extra: FakeClientData) => {
             const client = createFakeClient({ setupPlan: twoChats, setupStatus: { state: 'idle' }, activeModel: active, ...extra });
+            // The PC answers with the plan holding the new default.
+            const choose = client.chooseSetupChatModel.bind(client);
+            client.chooseSetupChatModel = async (modelId, ack) => {
+                await choose(modelId, ack);
+                return { ...twoChats, chat_model: { ...twoChats.chat_model, id: modelId! } };
+            };
             const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
             const wrap = ({ children }: { children: ReactNode }) => (
                 <QueryClientProvider client={queryClient}>
