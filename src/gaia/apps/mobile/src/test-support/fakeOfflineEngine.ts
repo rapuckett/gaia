@@ -12,6 +12,7 @@ import type {
     OfflineTelemetry,
 } from '../../optional-modules/gaia-offline-engine';
 import { OFFLINE_MODEL_KEYS, OFFLINE_MODELS, type OfflineModelKey } from '../features/offline/modelFiles';
+import { OFFLINE_SYSTEM_PROMPT } from '../features/offline/offlineSystemPrompt.gen';
 
 type Fn = (...args: never[]) => unknown;
 
@@ -79,6 +80,7 @@ export function runRecord(runId: string, patch: Partial<OfflineRunRecord> = {}):
         start: TELEMETRY,
         end: TELEMETRY,
         settings: {},
+        systemPrompt: { sha256: OFFLINE_SYSTEM_PROMPT.sha256, tokens: OFFLINE_SYSTEM_PROMPT.tokens['qwen4-35b-a3b'] },
         ...patch,
     };
 }

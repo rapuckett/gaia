@@ -17,12 +17,17 @@ config.resolver.nodeModulesPaths = [path.resolve(__dirname, 'node_modules')];
 const MATHJAX_FONT = '#default-font/';
 // remark-math needs only the syntax; the package's index also loads KaTeX for HTML output.
 const MATH_SYNTAX = path.resolve(__dirname, 'node_modules/micromark-extension-math/lib/syntax.js');
+// The offline eval's task set ships only in builds that link the offline engine; a production build without it gets an empty module.
+const OFFLINE_TASKS = path.resolve(__dirname, 'src/features/offline/offlineTasks.gen.ts');
+const stripOfflineTasks = process.env.APP_ENV === 'production' && process.env.GAIA_OFFLINE_ENGINE !== '1';
 const resolveUpstream = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {
     const resolve = resolveUpstream ?? context.resolveRequest;
     if (moduleName.startsWith(MATHJAX_FONT)) return resolve(context, `@mathjax/mathjax-tex-font/cjs/${moduleName.slice(MATHJAX_FONT.length)}`, platform);
     if (moduleName === 'micromark-extension-math') return { type: 'sourceFile', filePath: MATH_SYNTAX };
-    return resolve(context, moduleName, platform);
+    const resolution = resolve(context, moduleName, platform);
+    if (stripOfflineTasks && resolution.type === 'sourceFile' && resolution.filePath === OFFLINE_TASKS) return { type: 'empty' };
+    return resolution;
 };
 
 // The dev gallery is for development configs (gallery builds, web shots); a production bundle leaves it out.

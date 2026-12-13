@@ -7,6 +7,8 @@ internal import CTFQwen4
 
 /// The engine reads these at load and refuses to stream experts without them (tfqwen4.h).
 private let requiredSettings = ["TF_QWEN4_ROUTED", "TF_QWEN4_RESIDENT_Q8", "TF_QWEN4_EXPERT_CACHE_MB"]
+/// tf_qwen4_open reads the system message that heads every conversation from here (tfqwen4.h).
+private let systemVariable = "TF_QWEN4_SYSTEM"
 
 /// Qwen4-35B-A3B through libtfqwen4.a, on the phone's GPU. The engine keeps the conversation inside its session.
 final class TensorFoldBackend: OfflineBackend {
@@ -18,9 +20,9 @@ final class TensorFoldBackend: OfflineBackend {
     if let session { tf_qwen4_close(session) }
   }
 
-  func prepare(modelDir: String, context: Int, settings: [String: String]) throws {
+  func prepare(modelDir: String, context: Int, settings: [String: String], system: String) throws {
     try Self.validate(modelDir: modelDir, context: context)
-    try apply(settings)
+    try apply(settings, system: system)
   }
 
   func open(modelDir: String, context: Int) -> Result<Double, OfflineBackendFailure> {
@@ -72,7 +74,7 @@ final class TensorFoldBackend: OfflineBackend {
     guard !promptIds.isEmpty, maxNew > 0 else {
       throw engineError("InvalidOptions", "The greedy check needs at least one prompt id and maxNew of at least 1.")
     }
-    try backend.apply(settings)
+    try backend.apply(settings, system: "")
     let prompt = try promptIds.map { id -> UInt32 in
       guard let value = UInt32(exactly: id) else { throw engineError("InvalidOptions", "Prompt id \(id) is not a token id.") }
       return value
@@ -93,16 +95,21 @@ final class TensorFoldBackend: OfflineBackend {
   /// The process environment the engine reads; shared by every TensorFold load in this process.
   private static var processApplied: [String: String] = [:]
 
-  /// Sets exactly `settings` for the next load, clearing what the last load set; the engine reads them at load time.
-  private func apply(_ settings: [String: String]) throws {
+  /// Sets exactly `settings` and the system message for the next load, clearing what the last load set; the engine reads
+  /// them at load time.
+  private func apply(_ settings: [String: String], system: String) throws {
     for name in settings.keys where !(name.hasPrefix("TF_QWEN4_") || name.hasPrefix("TF_WO_")) {
       throw engineError("InvalidSetting", "\(name) is not an engine setting (TF_QWEN4_* or TF_WO_*).")
+    }
+    if settings[systemVariable] != nil {
+      throw engineError("InvalidSetting", "\(systemVariable) comes from the load's system prompt, so its run records name it; it is not a setting.")
     }
     if let missing = requiredSettings.first(where: { settings[$0] == nil }) {
       throw engineError("MissingSetting", "\(missing) must be set before the model loads.")
     }
     for name in Self.processApplied.keys { unsetenv(name) }
     for (name, value) in settings { setenv(name, value, 1) }
+    if system.isEmpty { unsetenv(systemVariable) } else { setenv(systemVariable, system, 1) }
     Self.processApplied = settings
     appliedSettings = settings
   }
