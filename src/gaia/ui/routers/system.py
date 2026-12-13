@@ -38,7 +38,7 @@ from .. import security, warmup
 from ..agent_loop import resolve_agent_mode
 from ..database import ChatDatabase
 from ..dependencies import get_db
-from ..devices.changes import record_device_change
+from ..devices.changes import name_label, record_device_change
 from ..models import (
     DownloadProgress,
     ExperimentalBackendsRequest,
@@ -1651,7 +1651,13 @@ def _load_newly_selected_model(db: ChatDatabase) -> None:
 
 #: Settings a paired device may change: the ones PC Settings shows.
 DEVICE_SETTINGS = frozenset(
-    {"custom_model", "dynamic_tools", "flagship_agent", "network_policy"}
+    {
+        "custom_model",
+        "dynamic_tools",
+        "flagship_agent",
+        "history_compaction",
+        "network_policy",
+    }
 )
 
 
@@ -1752,6 +1758,13 @@ async def update_settings(
     if flagship_requested:
         security.require_pc_or_allowed_device(http_request)
         _refuse_missing_gaiacpp(request.flagship_agent, http_request)
+    compaction_requested = (
+        "history_compaction" in request.model_fields_set
+        and request.history_compaction is not None
+    )
+    if compaction_requested:
+        # Every chat's summaries, PC-wide: the PC or an allowed device, never the tunnel.
+        security.require_pc_or_allowed_device(http_request)
 
     if request.custom_model is not None:
         value = request.custom_model.strip() if request.custom_model else None
@@ -1829,16 +1842,21 @@ async def update_settings(
         GaiaConfig.save_key("dynamic_tools", request.dynamic_tools)
         logger.info("Dynamic tools setting persisted: %s", request.dynamic_tools)
 
-    if (
-        "history_compaction" in request.model_fields_set
-        and request.history_compaction is not None
-    ):
+    if compaction_requested:
         # Saved even while GAIA_HISTORY_COMPACTION decides, so it applies once unset.
         from gaia.agents.base.history_compaction import CONFIG_KEY
         from gaia.config import GaiaConfig
 
         GaiaConfig.save_key(CONFIG_KEY, request.history_compaction)
         logger.info("Chat summaries setting saved: %s", request.history_compaction)
+        record_device_change(
+            http_request,
+            (
+                "historyCompactionOn"
+                if request.history_compaction
+                else "historyCompactionOff"
+            ),
+        )
 
     if (
         "developer_mode" in request.model_fields_set
@@ -2036,7 +2054,9 @@ async def model_server(db: ChatDatabase = Depends(get_db)):
     dependencies=[Depends(security.require_pc_or_device)],
 )
 async def set_model_server_backend(
-    body: ModelServerBackendRequest, db: ChatDatabase = Depends(get_db)
+    body: ModelServerBackendRequest,
+    http_request: Request,
+    db: ChatDatabase = Depends(get_db),
 ):
     """Save the llama.cpp backend for chat models; it applies on the next load.
 
@@ -2065,6 +2085,7 @@ async def set_model_server_backend(
                     ),
                 )
         await asyncio.to_thread(GaiaConfig.save_key, "llamacpp_backend", choice)
+        record_device_change(http_request, "llamacppBackendChanged", backend=choice)
         return await asyncio.to_thread(_read_model_server, custom_model)
     except GaiaConfigError as exc:
         raise _config_http_error(exc) from exc
@@ -2076,7 +2097,9 @@ async def set_model_server_backend(
     dependencies=[Depends(security.require_pc_or_device)],
 )
 async def set_experimental_backends(
-    body: ExperimentalBackendsRequest, db: ChatDatabase = Depends(get_db)
+    body: ExperimentalBackendsRequest,
+    http_request: Request,
+    db: ChatDatabase = Depends(get_db),
 ):
     """Turn Experimental backends on or off; a backend already chosen stays chosen."""
     from gaia.config import GaiaConfig, GaiaConfigError
@@ -2084,6 +2107,10 @@ async def set_experimental_backends(
     try:
         await asyncio.to_thread(
             GaiaConfig.save_key, "experimental_backends", body.enabled
+        )
+        record_device_change(
+            http_request,
+            "experimentalBackendsOn" if body.enabled else "experimentalBackendsOff",
         )
         return await asyncio.to_thread(
             _read_model_server, db.get_setting("custom_model")
@@ -2387,7 +2414,7 @@ class DownloadModelResponse(WireModel):
     response_model=DownloadModelResponse,
     response_model_exclude_unset=True,
 )
-async def download_model_endpoint(body: DownloadModelRequest):
+async def download_model_endpoint(body: DownloadModelRequest, http_request: Request):
     """Trigger downloading a model via Lemonade server (non-blocking).
 
     Returns 202 immediately; the actual download runs in a background task
@@ -2412,4 +2439,5 @@ async def download_model_endpoint(body: DownloadModelRequest):
     )
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
+    record_device_change(http_request, "modelDownloaded", model=name_label(model_name))
     return {"status": "downloading", "model": model_name}

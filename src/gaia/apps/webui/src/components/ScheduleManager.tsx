@@ -128,7 +128,15 @@ function ScheduleCard({ schedule, onEdit, onDelete }: { schedule: Schedule; onEd
     return (
         <div
             className={`schedule-card ${isSelected ? 'selected' : ''} ${justRan ? 'just-ran' : ''}`}
+            tabIndex={0}
             onClick={() => selectSchedule(isSelected ? null : schedule.name)}
+            onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return;
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    selectSchedule(isSelected ? null : schedule.name);
+                }
+            }}
         >
             <div className="schedule-card-header">
                 <span className="schedule-card-name" dir="auto" title={schedule.name}>{schedule.name}</span>
