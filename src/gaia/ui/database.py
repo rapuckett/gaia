@@ -237,6 +237,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     title_is_custom INTEGER NOT NULL DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now')),
+    -- The chat model this chat is set to use; usage_turns.model is the one
+    -- that answered each turn.
     model TEXT NOT NULL DEFAULT '{SESSION_DEFAULT_MODEL}',
     system_prompt TEXT,
     device TEXT DEFAULT 'gpu',
@@ -438,6 +440,7 @@ _CHAT_SCHEMA_COLUMNS = {
         "library_notices",
         "model_messages",
         "page_elements",
+        "retryable",
         "search_text",
         "stopped",
         "turn_summary",
@@ -680,6 +683,9 @@ class ChatDatabase:
         self._add_column("messages", "failed", "INTEGER NOT NULL DEFAULT 0")
         # The named cause of that failure (``model_server_down``), so a reload offers its fix.
         self._add_column("messages", "failure", "TEXT")
+        # Whether asking again could succeed (1/0), or NULL when unknown: a reload
+        # hides Try again only on a recorded no, so older rows keep offering it.
+        self._add_column("messages", "retryable", "INTEGER")
         # A new table is created with it; only a table from before needs it added.
         if self._conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' "
@@ -1324,6 +1330,7 @@ class ChatDatabase:
         failed: bool = False,
         agent_program: str | None = None,
         failure: str | None = None,
+        retryable: bool | None = None,
     ) -> int:
         """Add a message to a session. Returns message ID.
 
@@ -1344,8 +1351,8 @@ class ChatDatabase:
                    (session_id, role, content, created_at, rag_sources,
                     agent_steps, tokens_prompt, tokens_completion, inference_stats, model_messages,
                     turn_summary, library_notices, index_failures, stopped, failed,
-                    agent_program, failure)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    agent_program, failure, retryable)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     session_id,
                     role,
@@ -1364,6 +1371,7 @@ class ChatDatabase:
                     int(failed),
                     agent_program,
                     failure if failed else None,
+                    int(retryable) if failed and retryable is not None else None,
                 ),
             )
 
@@ -1399,6 +1407,7 @@ class ChatDatabase:
         failed: bool = False,
         agent_program: str | None = None,
         failure: str | None = None,
+        retryable: bool | None = None,
     ) -> int:
         """Atomically replace a message with a fresh row. Returns the new ID.
 
@@ -1431,8 +1440,8 @@ class ChatDatabase:
                    (session_id, role, content, created_at, rag_sources,
                     agent_steps, tokens_prompt, tokens_completion, inference_stats, model_messages,
                     turn_summary, library_notices, index_failures, stopped, failed,
-                    agent_program, failure)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    agent_program, failure, retryable)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     session_id,
                     role,
@@ -1451,6 +1460,7 @@ class ChatDatabase:
                     int(failed),
                     agent_program,
                     failure if failed else None,
+                    int(retryable) if failed and retryable is not None else None,
                 ),
             )
 

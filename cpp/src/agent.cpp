@@ -7,6 +7,7 @@
 #include "gaia/http_client.h"
 #include "gaia/ignore.h"
 #include "gaia/json_utils.h"
+#include "gaia/local_only.h"
 #include "gaia/model_registry.h"
 #include "gaia/process.h"
 #include "gaia/secrets.h"
@@ -930,6 +931,18 @@ UsageStats extractUsage(const json& responseJson) {
     return usage;
 }
 } // namespace
+
+std::string errorKindOf(const std::exception& e) {
+    if (dynamic_cast<const ModelNotListed*>(&e)) return "model_missing";
+    if (dynamic_cast<const CloudDisabledError*>(&e)) return "refused";
+    if (dynamic_cast<const ReplyLimitReached*>(&e) || dynamic_cast<const TimeLimitReached*>(&e)) return "limit";
+    if (const auto* http = dynamic_cast<const HttpError*>(&e)) {
+        if (http->status() == 0) return "model_unreachable";
+        if (http->status() == 401 || http->status() == 403) return "auth";
+        if (http->status() == 429) return "limit";
+    }
+    return "";
+}
 
 namespace {
 bool runsOnNpu(const std::string& modelId, const std::string& recipe) {
@@ -1909,6 +1922,23 @@ void stripOpening(Message& m) {
     m.content = hs::withoutSummary(m.content);
 }
 
+// `m` opened with `block` (a summary that still stands, or nothing) and then the note that earlier
+// turns are gone. A note or summary already there is replaced, so there is never a second.
+void openWithHiddenTurnsNote(Message& m, const std::string& block) {
+    stripOpening(m);
+    openWith(m, block + hs::kHiddenTurnsNote + "\n\n");
+}
+
+// Puts the hidden-turns note on the oldest question still in view; false when none is.
+bool noteHiddenTurns(std::vector<Message>& messages) {
+    for (Message& m : messages) {
+        if (!startsTurn(m)) continue;
+        openWithHiddenTurnsNote(m, hs::blockOf(openingText(m)));
+        return true;
+    }
+    return false;
+}
+
 // Index of the oldest turn start kept whole so the turns from it cost at most `goalBytes`;
 // the newest turn is always kept, and nothing at or after `limit` is ever cut.
 size_t keepFrom(const std::vector<Message>& messages, const std::vector<size_t>& starts, double goalBytes,
@@ -2104,8 +2134,7 @@ bool Agent::foldOlderTurns(std::vector<Message>& messages, size_t& turnStart, co
         messages.erase(messages.begin(), messages.begin() + static_cast<std::ptrdiff_t>(drop));
         turnStart -= drop;
         removed += drop;
-        stripOpening(messages.front());
-        openWith(messages.front(), oldBlock + hs::kHiddenTurnsNote + "\n\n");
+        openWithHiddenTurnsNote(messages.front(), oldBlock);
         foldedPrefix_.reset();
         failed.drop = rawOffset + drop;
         failedPrefix_ = std::move(failed);
@@ -2295,6 +2324,11 @@ long Agent::evictToolOutputs(std::vector<Message>& messages, const std::vector<s
     return freed;
 }
 
+bool Agent::reviewsAnswers() const {
+    const AgentConfig cfg = config();
+    return cfg.headless && cfg.finalCheck;
+}
+
 bool Agent::runsOnHostedProvider(const AgentConfig& cfg) const {
     return cfg.modelId.rfind("fireworks.", 0) == 0 || cfg.modelId.rfind("amd.", 0) == 0 ||
            lemonade_.recipeOf(cfg.modelId) == "cloud" || !cachedCloudProvider(cfg).empty();
@@ -2379,10 +2413,35 @@ std::optional<std::string> toolFailure(const json& r);  // defined with the loop
 }  // namespace
 
 namespace {
+// Clipped first so a long file body doesn't make masking slow; the traces show less than this anyway.
+json maskedStrings(json v) {
+    constexpr size_t kMaskedChars = 4000;
+    if (v.is_string()) {
+        const std::string& text = v.get_ref<const std::string&>();
+        return maskCredentials(text.size() > kMaskedChars ? utf8Clip(text, kMaskedChars) + "..." : text);
+    }
+    if (v.is_object() || v.is_array()) {
+        for (auto& e : v) e = maskedStrings(std::move(e));
+    }
+    return v;
+}
+
+// A tool call's arguments as a trace may show them: credentials masked, or withheld when masking fails.
+std::string maskedArgsText(const json& args) {
+    try {
+        return redactToolOutput(maskedStrings(args)).dump(-1, ' ', false, json::error_handler_t::replace);
+    } catch (const std::exception& e) {
+        return std::string("[arguments withheld: they could not be checked for secrets (") + e.what() + ")]";
+    }
+}
+} // namespace
+
+namespace {
 // A tool call's arguments for the step log: enough to see what was asked, not a whole file body.
 std::string clippedArgs(const json& args) {
     constexpr size_t kMax = 300;
-    std::string text = args.dump(-1, ' ', false, json::error_handler_t::replace);
+    // Masked before clipping, so a cut can't leave a key too short to recognise.
+    std::string text = redactCredentials(maskCredentials(args.dump(-1, ' ', false, json::error_handler_t::replace)));
     if (text.size() <= kMax) return text;
     return utf8Clip(text, kMax) + "...";
 }
@@ -2477,12 +2536,15 @@ json Agent::executeTool(const std::string& toolName, const json& rawToolArgs, co
     onToolCallRecorded(turnToolCalls_.back());
     if (stepLogger_) {
         const ToolCallRecord& call = turnToolCalls_.back();
-        stepLogger_({{"kind", "tool"},
+        json line = {{"kind", "tool"},
                      {"step", call.step},
                      {"name", call.name},
                      {"args", clippedArgs(call.args)},
                      {"wall_s", std::round(wall * 1000) / 1000},
-                     {"ok", call.succeeded}});
+                     {"ok", call.succeeded},
+                     {"result_chars", call.output.size()}};
+        if (!call.succeeded) line["error"] = call.output.substr(0, utf8Boundary(call.output, 600));
+        stepLogger_(line);
     }
     return result;
 }
@@ -3534,6 +3596,8 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
     std::optional<ContextEvictor> evictor;
     // Stubbed content -> the whole result; history keeps the whole one, as output ids don't outlive the process.
     std::map<std::string, std::string> evictedOriginals;
+    size_t clearedResults = 0;
+    long clearedTokens = 0;
     if (resolveContextEviction(cfg.contextEviction, cfg.modelId, hostedAtStart)) {
         evictionLimits(evictWindow, cfg.evictThresholdTokens, cfg.evictMinBatchTokens);  // throws on no window
         evictor.emplace(cfg.evictKeepSteps, cfg.evictThresholdTokens, cfg.evictMinBatchTokens);
@@ -3655,6 +3719,10 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
         if (stepLogger_) {
             json line = llmCallLog.back();
             line["kind"] = "llm";
+            // A tool line after a reply with no native calls means the model wrote the call as text.
+            line["finish_reason"] = r.finishReason;
+            line["native_tool_calls"] = r.toolCalls.size();
+            line["reply_chars"] = r.content.size();
             stepLogger_(line);
         }
     };
@@ -3874,6 +3942,7 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
     int lastLimit = cfg.replyTokenLimit();
     int lastBudget = cfg.reasoningBudget;  // the reasoning budget of the last request
     std::string llmError;       // the model call failure that ended the loop
+    std::string llmErrorKind;   // its errorKindOf, "" when none applies
     bool atReplyLimit = false;  // that failure was the reply limit, not the server
     // The server has no model by that name.
     bool modelNotListed = false;
@@ -4166,6 +4235,8 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
             const std::vector<size_t> stale = evictor->select(messages, stepsTaken, live, evictWindow);
             if (!stale.empty()) {
                 const long freed = evictToolOutputs(messages, stale, evictedOriginals);
+                clearedResults += stale.size();
+                clearedTokens += freed;
                 if (stepLogger_) {
                     stepLogger_({{"kind", "context_evict"},
                                  {"step", stepsTaken},
@@ -4278,6 +4349,7 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
             }
             console_->printError(std::string("LLM error: ") + e.what());
             llmError = e.what();
+            llmErrorKind = errorKindOf(e);
             atReplyLimit = dynamic_cast<const ReplyLimitReached*>(&e) != nullptr;
             modelNotListed = dynamic_cast<const ModelNotListed*>(&e) != nullptr;
             if (stepLogger_) {
@@ -5107,9 +5179,17 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
                 "sent to the model. Start a new chat for a new topic, or repeat what it should still know.");
         }
     }
+    const bool cutFront = beforePrune > messages.size();
     removedFront += beforePrune - messages.size();
     removedLastTurn_ = removedFront;
     repairToolCallPairing(messages);
+    // Without it the model denies what the missing turns said.
+    if (cutFront && !noteHiddenTurns(messages) && !toldNoteNotPlaced_) {
+        toldNoteNotPlaced_ = true;
+        std::cerr << "gaia: older turns were left out, but no user message is in view to tell the model so; it "
+                     "may deny what they said."
+                  << std::endl;
+    }
     const bool budgetStopped = budgetStop != RunBudget::Stop::None;
     const bool stopped = !budgetStopped && userCancelRequested();
     if (stopped || budgetStopped) {
@@ -5137,24 +5217,31 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
         {"tool_calls", turnToolCalls_.size()},
         {"llm_calls", llmCallLog.size()},
         {"llm_retries", turnLlmRetries_},
-        {"rate_limited", turnRateLimited_}
+        {"rate_limited", turnRateLimited_},
+        // Old tool results cleared from the request this turn so it stayed inside the window.
+        {"cleared_tool_results", clearedResults},
+        {"cleared_tool_tokens", clearedTokens}
     };
     if (!stopReason.empty()) result["stop_reason"] = stopReason == "cap" ? "step_limit" : stopReason;
     if (failed && atReplyLimit) result["stop_reason"] = "reply_limit";
+    if (failed && !llmErrorKind.empty()) result["error_kind"] = llmErrorKind;
     if (budgetStopped) result["stop_reason"] = RunBudget::reason(budgetStop);
     json toolCallLog = json::array();
     for (const auto& call : turnToolCalls_) {
         // Arguments are what make a trace readable; capped so one huge write can't bloat the log.
-        std::string args = call.args.dump(-1, ' ', false, json::error_handler_t::replace);
+        std::string args = maskedArgsText(call.args);
         constexpr size_t kMaxLoggedArgs = 2000;
         if (args.size() > kMaxLoggedArgs) {
-            args = utf8Clip(args, kMaxLoggedArgs) + "... (" + std::to_string(args.size()) + " bytes)";
+            // The size of the arguments as sent: masking clipped long strings already.
+            const size_t sent = call.args.dump(-1, ' ', false, json::error_handler_t::replace).size();
+            args = utf8Clip(args, kMaxLoggedArgs) + "... (" + std::to_string(sent) + " bytes)";
         }
         toolCallLog.push_back({{"step", call.step},
                                {"name", call.name},
                                {"args", std::move(args)},
                                {"wall_s", std::round(call.wallSeconds * 1000) / 1000},
-                               {"ok", call.succeeded}});
+                               {"ok", call.succeeded},
+                               {"refused", !call.executed}});
         if (call.approvalWaitSeconds > 0) {
             toolCallLog.back()["wait_s"] = std::round(call.approvalWaitSeconds * 1000) / 1000;
         }

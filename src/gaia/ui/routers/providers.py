@@ -1268,6 +1268,7 @@ def restore_last_model(db: ChatDatabase, load: bool = True) -> Dict[str, Any]:
             return _restore_result
         from gaia.config import GaiaConfig, GaiaConfigError
 
+        last = ""
         try:
             from . import harness as features
 
@@ -1278,6 +1279,10 @@ def restore_last_model(db: ChatDatabase, load: bool = True) -> Dict[str, Any]:
             _restore_result = {
                 "status": "failed",
                 "message": f"Your last model was not restored: {e}. Pick a model.",
+                "model": model_label(last) if last else None,
+                "reason": str(e),
+                "reason_code": "config_error",
+                "model_id": last or None,
             }
             return _restore_result
         if not last:
@@ -1294,6 +1299,10 @@ def restore_last_model(db: ChatDatabase, load: bool = True) -> Dict[str, Any]:
             _restore_result = {
                 "status": "failed",
                 "message": f"Your last model was not restored: {e}. Pick a model.",
+                "model": model_label(last),
+                "reason": str(e),
+                "reason_code": "config_error",
+                "model_id": last,
             }
             return _restore_result
         if reason is None:
