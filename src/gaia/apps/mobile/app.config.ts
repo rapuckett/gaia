@@ -28,6 +28,9 @@ const PHOTOS_ADD_USE = 'GAIA saves the images you choose to your photo library.'
 const BACKGROUND_LIGHT = '#FAF9F7';
 const BACKGROUND_DARK = '#1A1917';
 
+// libtfqwen4.a's minimum iOS; only the offline-engine build raises the app's to it.
+const OFFLINE_ENGINE_IOS = '17.0';
+
 const LOCAL_NETWORK_USE = 'GAIA uses this to talk to your PC directly over your home Wi\u2011Fi.';
 
 export function readAppEnv(value: string | undefined): AppEnv {
@@ -61,6 +64,16 @@ export function readAndroidAppId(env: AppEnv, source: Record<string, string | un
     throw new Error(
         `${name} must be an Android application id such as "com.example.gaia", but it is "${value}". ` +
             'Unset it to keep the default; see src/gaia/apps/mobile/README.md.',
+    );
+}
+
+/** GAIA_OFFLINE_ENGINE=1 links the on-phone engine (iOS only); unset, empty or 0 leaves every build as it was. */
+export function readOfflineEngine(value: string | undefined): boolean {
+    if (value === undefined || value === '' || value === '0') return false;
+    if (value === '1') return true;
+    throw new Error(
+        `GAIA_OFFLINE_ENGINE must be "1" or unset, but it is "${value}". ` +
+            'Set it only for the offline-engine spike build; see src/gaia/apps/mobile/optional-modules/gaia-offline-engine/README.md.',
     );
 }
 
@@ -145,6 +158,7 @@ export default function appConfig(): ExpoConfig {
     const androidId = readAndroidAppId(env);
     const push = readPushConfig(env, { ios: iosId, android: androidId });
     const relayDomain = process.env.EXPO_PUBLIC_GAIA_RELAY_DOMAIN;
+    const offlineEngine = readOfflineEngine(process.env.GAIA_OFFLINE_ENGINE);
     return {
         name: 'GAIA',
         slug: 'gaia-mobile',
@@ -168,6 +182,8 @@ export default function appConfig(): ExpoConfig {
                 // The native transport's copy of the relay domain, so it checks relay origins without trusting JavaScript.
                 ...(relayDomain ? { GAIARelayDomain: relayDomain } : {}),
             },
+            // The engine's ~4.3 GiB peak needs iOS's larger memory limit; the App ID must grant it too.
+            ...(offlineEngine ? { entitlements: { 'com.apple.developer.kernel.increased-memory-limit': true } } : {}),
         },
         android: {
             package: androidId,
@@ -227,6 +243,7 @@ export default function appConfig(): ExpoConfig {
             './plugins/withNinjaJobs',
             './plugins/withWorkManagerKeep',
             ['./plugins/withPush', { ios: push?.ios ? { bundleId: iosId } : null, android: push?.android ? { scheme: id } : null }],
+            ...(offlineEngine ? [['./plugins/withOfflineEngine', { iosDeploymentTarget: OFFLINE_ENGINE_IOS }] as [string, unknown]] : []),
         ],
         // Expo's config turns a null in `extra` into {}, so a platform without push is left out instead.
         extra: push
