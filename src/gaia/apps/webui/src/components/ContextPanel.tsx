@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import * as api from '../services/api';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { contextReason, type ContextUnavailable } from '../utils/contextReason.core';
 import { log } from '../utils/logger';
@@ -425,14 +426,11 @@ export function ContextPanel({ sessionId, busy, onClose, onUsage }: ContextPanel
     const onCloseRef = useRef(onClose);
     onCloseRef.current = onClose;
 
-    // Mount only: re-running on each parent render would pull focus back to Close.
-    useEffect(() => {
-        closeRef.current?.focus();
-    }, []);
     const close = useCallback(() => onCloseRef.current(), []);
     useEscapeToClose(true, close);
     const sheetRef = useRef<HTMLElement>(null);
     useFocusTrap(sheetRef, true);
+    useDialogFocus(sheetRef, true, () => closeRef.current);
 
     return (
         <div className="cp-overlay" onClick={onClose}>

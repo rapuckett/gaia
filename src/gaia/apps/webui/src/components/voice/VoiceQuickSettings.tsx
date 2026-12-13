@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Settings2 } from 'lucide-react';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { useT } from '../../i18n/useT';
 import { getSpeechSettings, updateSpeechSettings, type SpeechSettings } from '../../services/speechApi';
@@ -24,7 +25,9 @@ export function VoiceQuickSettings() {
     const pushToTalk = useVoiceStore((s) => s.pushToTalk);
     const chime = useVoiceStore((s) => s.status?.chime !== false);
     const boxRef = useRef<HTMLDivElement>(null);
+    const panelRef = useRef<HTMLDivElement>(null);
     useEscapeToClose(open, () => setOpen(false));
+    useDialogFocus(panelRef, open);
 
     useEffect(() => {
         if (!open) return;
@@ -62,7 +65,7 @@ export function VoiceQuickSettings() {
                 <Settings2 size={16} />
             </button>
             {open && (
-                <div className="vs-set-panel" role="dialog" aria-label={t('voice.quick.open')}>
+                <div ref={panelRef} className="vs-set-panel" role="dialog" aria-label={t('voice.quick.open')}>
                     <label className="vs-set-row">
                         <span>{t('voice.quick.volume')}</span>
                         <input
