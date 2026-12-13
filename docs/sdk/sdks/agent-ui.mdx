@@ -3640,7 +3640,8 @@ The routes that change setup (`npu/recheck`, `chat-model`, `vision-model`,
 `models/skip`, `models/download`, `models/remove`, `run` and `cancel`) answer the
 PC or a paired device the PC allowed, and refuse mobile access and other
 computers (**403**). So does `npu/memlock-fix`, whose administrator prompt
-shows on the PC. The troubleshooting report is PC-only.
+shows on the PC. So does the troubleshooting report, whose download hides
+email addresses and the PC's folders from a device.
 
 <AccordionGroup>
   Error `detail` strings are fixed messages that say what failed and what to
@@ -3796,7 +3797,10 @@ shows on the PC. The troubleshooting report is PC-only.
     `diagnostics-<YYYYMMDD>-<HHMMSS>-<8 hex>.tgz` in GAIA's home is served
     (reports from before the suffix too); anything else is **404**, and so is a
     symlinked report asked for by a device. The same callers as `POST`; a
-    device's download is recorded in the audit log.
+    device's download is recorded in the audit log. A caller other than the PC
+    gets a copy whose files also hide email addresses and the PC's folders
+    (GAIA's folder, the home folder and any user's home), as `GET /api/logs`
+    does; the file on the PC is unchanged.
   </Accordion>
 
   <Accordion title="POST /api/setup/models/skip">
