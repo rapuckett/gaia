@@ -43,6 +43,16 @@ export GAIA_OFFLINE_ENGINE_DIR=/path/to/tensorfold
 With `GAIA_OFFLINE_ENGINE=1`, `pod install` fails when `GAIA_OFFLINE_ENGINE_DIR` is unset or the
 library or header is missing, and names what it looked for.
 
+A simulator build links `zig-out/ios-sim/libtfqwen4.a` instead, from the same checkout:
+
+```sh
+"$ZIG" build qwen4-app-lib-sim -Dios-zig-lib=/tmp/zig-lib-ios
+# zig-out/ios-sim/libtfqwen4.a (aarch64 iOS Simulator); zig-out/ios/ is untouched
+```
+
+The podspec picks each SDK's folder, so device builds link exactly what they did before. Without the
+simulator slice, `pod install` warns and a simulator build stops before compiling, naming the command.
+
 ## Model files
 
 The model folder is `Documents/OfflineModels/Qwen4-35B-A3B-NVFP4`, kept out of iCloud and device
