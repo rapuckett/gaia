@@ -51,9 +51,9 @@ describeNative('the agent info section', () => {
         expect(screen.getByText(/Runs on Fast and light \(.?gaiacpp/)).toBeTruthy();
     });
 
-    it('says nothing of the program for gaiapy', async () => {
+    it('names the program for gaiapy too', async () => {
         await mount(caps('gaiapy'));
         expect(await screen.findByText(/read_file/)).toBeTruthy();
-        expect(screen.queryByText(/Runs on/)).toBeNull();
+        expect(screen.getByText(/Runs on Full-featured \(.?gaiapy/)).toBeTruthy();
     });
 });
