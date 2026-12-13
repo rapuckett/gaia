@@ -73,7 +73,7 @@ final class OfflineEngine {
         promise.reject(engineError("InvalidOptions", "maxNew must be at least 1, not \(options.maxNew)."))
         return
       }
-      let turn = TurnBox(runId: runId, emit: self.emit, shouldStop: { [weak self] in self?.isStopRequested() ?? true })
+      let turn = TurnBox(runId: runId, emit: self.emit, shouldStop: { self.isStopRequested() })
       let user = Unmanaged.passRetained(turn).toOpaque()
       var stats = TFQwen4Stats()
       let rc = text.withCString { cText in
@@ -194,6 +194,7 @@ final class OfflineEngine {
   private func record(kind: String, runId: String, turn: TurnBox, stats: TFQwen4Stats, rc: Int32) -> [String: Any] {
     let end = OfflineTelemetry.sample()
     let name = rc == 0 ? nil : Self.errorName(stats)
+    let load: Any = kind == "greedy" ? stats.load_seconds : (loadSeconds.map { $0 as Any } ?? NSNull())
     var record: [String: Any] = [
       "runId": runId,
       "kind": kind,
@@ -203,7 +204,7 @@ final class OfflineEngine {
       "stopped": turn.stopped,
       "ttftSeconds": turn.firstPieceAt.map { $0.timeIntervalSince(turn.startedAt) } ?? NSNull(),
       "totalSeconds": Date().timeIntervalSince(turn.startedAt),
-      "loadSeconds": kind == "greedy" ? stats.load_seconds : (loadSeconds ?? NSNull()),
+      "loadSeconds": load,
       "prefillSeconds": stats.prefill_seconds,
       "prefillTokensPerSecond": stats.prefill_tokens_per_second,
       "decodeSeconds": stats.decode_seconds,

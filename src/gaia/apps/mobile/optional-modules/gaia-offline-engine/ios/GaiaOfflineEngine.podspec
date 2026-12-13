@@ -51,9 +51,12 @@ Pod::Spec.new do |s|
     'SWIFT_INCLUDE_PATHS' => '"$(PODS_TARGET_SRCROOT)/CTFQwen4"',
     'HEADER_SEARCH_PATHS' => "\"#{File.dirname(header)}\"",
   }
-  # The app target links the archive; the pod is a static framework, so its own link flags never reach the binary.
+  # The app target links the archive (the pod is a static framework), and its Swift build resolves the pod's
+  # C module too, since GaiaOfflineEngine's swiftmodule names it.
   s.user_target_xcconfig = {
     'LIBRARY_SEARCH_PATHS' => "$(inherited) \"#{File.dirname(library)}\"",
     'OTHER_LDFLAGS' => '$(inherited) -ltfqwen4',
+    'SWIFT_INCLUDE_PATHS' => "$(inherited) \"#{File.join(__dir__, 'CTFQwen4')}\"",
+    'HEADER_SEARCH_PATHS' => "$(inherited) \"#{File.dirname(header)}\"",
   }
 end
