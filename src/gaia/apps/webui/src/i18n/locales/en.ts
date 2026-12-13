@@ -5906,6 +5906,7 @@ export const enMessages = {
     'mobileApp.chat.detachFailedShort': "Couldn't remove {name} from this chat.",
     'mobileApp.msg.deleteTitle': 'Delete this message?',
     'mobileApp.chat.privateFailedShort': "Couldn't change private mode for this chat.",
+    'mobileApp.chat.more': 'More',
     'mobileApp.chat.renameFailedShort': "Couldn't rename this chat.",
     'mobileApp.chg.errorShort': "Couldn't total this chat's changes.",
     'mobileApp.mem.consolidateFailedShort': "Couldn't consolidate sessions.",

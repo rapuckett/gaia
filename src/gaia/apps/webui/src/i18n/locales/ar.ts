@@ -5901,6 +5901,7 @@ const messages: Messages = {
     'mobileApp.chat.detachFailedShort': 'تعذّرت إزالة {name} من هذه المحادثة.',
     'mobileApp.msg.deleteTitle': 'حذف هذه الرسالة؟',
     'mobileApp.chat.privateFailedShort': 'تعذّر تغيير الوضع الخاص لهذه المحادثة.',
+    'mobileApp.chat.more': 'المزيد',
     'mobileApp.chat.renameFailedShort': 'تعذّرت إعادة تسمية هذه المحادثة.',
     'mobileApp.chg.errorShort': 'تعذّر حصر تغييرات هذه المحادثة.',
     'mobileApp.mem.consolidateFailedShort': 'تعذّر دمج الجلسات.',

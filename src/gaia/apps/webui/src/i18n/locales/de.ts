@@ -5708,6 +5708,7 @@ const messages: Messages = {
     'mobileApp.chat.detachFailedShort': '{name} konnte nicht aus diesem Chat entfernt werden.',
     'mobileApp.msg.deleteTitle': 'Diese Nachricht löschen?',
     'mobileApp.chat.privateFailedShort': 'Der private Modus für diesen Chat konnte nicht geändert werden.',
+    'mobileApp.chat.more': 'Mehr',
     'mobileApp.chat.renameFailedShort': 'Dieser Chat konnte nicht umbenannt werden.',
     'mobileApp.chg.errorShort': 'Die Änderungen dieses Chats konnten nicht summiert werden.',
     'mobileApp.mem.consolidateFailedShort': 'Sitzungen konnten nicht zusammengeführt werden.',
