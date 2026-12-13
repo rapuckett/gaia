@@ -3,39 +3,43 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, AppState } from 'react-native';
 
 import { agentEventToStep } from '@webui/utils/streamSteps.core';
 
-import { fetchVoiceSettings, fetchVoiceStatus, queryKeys, saveVoiceSettings, useChangeRunMode, useGaiaClient } from '@/data';
+import type { StreamEvent } from '@/api/client.types';
+import { fetchVoiceSettings, saveVoiceSettings, useGaiaClient, useSpeechSettings } from '@/data';
 import { sendTurn, stopTurn } from '@/data/chatStream';
-import { useLocaleCode, useT } from '@/i18n/useT';
-import { notifyNetworkFailure } from '@/platform/pinnedFetch';
+import { useReadAloudStore } from '@/features/audio/readAloudStore';
+import { useOfflineStore } from '@/features/offline/offlineStore';
+import { useT } from '@/i18n/useT';
 import { useChatStreamStore } from '@/state/chatStreams';
 import { useConnectionStore, type ConnectionConfig } from '@/state/connection';
+import { useVoiceStore } from '@/state/voice';
 
 import { ChatPrompts } from '../chat/ChatPrompts';
 import { PermissionPrompt } from '../chat/permission/PermissionPrompt';
 import { usePermissionPrompt } from '../chat/permission/usePermissionPrompt';
+import { speechMessage } from './speechMessage';
 import { VoiceUnavailable } from './SpeechUnavailable';
+import { useSpeech } from './speech';
+import type { GaiaSpeech } from './speechTypes';
 import { useMicAccess, type MicAccess } from './useMicAccess';
 import { useSpeechGate } from './useSpeechGate';
 import { createVoiceLoop, feedTap, type VoiceHost } from './voiceLoop';
-import type { GaiaVoiceNative } from './voiceNative';
 import { VoiceNoTarget, useOfflineChoice } from './VoiceNoTarget';
+import { useVoicePrefs } from './voicePrefs';
 import { VoiceScreen } from './VoiceScreen';
-
 
 const AWAKE_TAG = 'gaia-voice';
 
-/** Where the phone opens a voice session: only a paired PC, over its pinned TLS. */
-export function voiceTarget(connection: ConnectionConfig | null): { pcId: string; url: string } | null {
-    if (!connection?.pinned || !connection.pcId) return null;
-    const url = new URL('/api/voice/session', connection.baseUrl);
-    if (url.protocol !== 'https:') return null;
-    url.protocol = 'wss:';
-    return { pcId: connection.pcId, url: url.toString() };
+/** Who voice mode talks to: the paired PC's chat, or the offline engine on this phone. */
+export type VoiceTarget = 'pc' | 'offline';
+
+/** A paired PC over its pinned connection; anything else has no PC chat for voice mode. */
+export function pairedPc(connection: ConnectionConfig | null): boolean {
+    return !!connection?.pinned && !!connection.pcId;
 }
 
 function haptic(): void {
@@ -50,9 +54,47 @@ function keepAwake(on: boolean): void {
     else deactivateKeepAwake(AWAKE_TAG).catch((err: unknown) => console.warn('[voice] could not release the screen lock', err));
 }
 
+const chunk = (content: string) => ({ type: 'chunk', content }) as StreamEvent;
+
+/** Voice turns on the offline engine: its plain reply is read aloud whole, as the spoken block a PC reply opens with. */
+export function offlineHost(): VoiceHost {
+    return {
+        sendTurn(text, tap) {
+            const store = useOfflineStore.getState();
+            if (store.phase !== 'ready') return false;
+            const at = store.messages.length + 1;
+            let fed = 0;
+            const feed = () => {
+                const reply = useOfflineStore.getState().messages[at];
+                if (!reply || reply.text.length <= fed) return;
+                tap.chunk(chunk(reply.text.slice(fed)));
+                fed = reply.text.length;
+            };
+            tap.chunk(chunk('<spoken>'));
+            const unwatch = useOfflineStore.subscribe(feed);
+            void store.send(text).then(() => {
+                unwatch();
+                feed();
+                const reply = useOfflineStore.getState().messages[at];
+                if (!reply || reply.failed) {
+                    tap.error();
+                    return;
+                }
+                tap.chunk(chunk('</spoken>'));
+                tap.done({ type: 'done', cancelled: reply.stopped === true } as StreamEvent);
+            });
+            return true;
+        },
+        stopTurn() {
+            useOfflineStore.getState().stop();
+        },
+        // The offline engine runs no tools, so it never asks.
+        answerPermission: () => false,
+    };
+}
+
 export interface VoiceModeProps {
     chatId: string;
-    engine: GaiaVoiceNative;
     /** The microphone gate: the explainer, the system prompt, or the denied card first. */
     useMic?: () => MicAccess;
     onClose(): void;
@@ -60,7 +102,7 @@ export interface VoiceModeProps {
     onBackToChat(): void;
     /** How to pair. */
     onPair(): void;
-    /** The offline chat, for voice mode with no PC to talk to. */
+    /** The offline chat's screen, for its Model card while the model isn't ready. */
     onOpenOffline?(): void;
     /** Settings › Voice, from the can't-hear-on-this-phone screen. */
     onVoiceSettings?(): void;
@@ -68,29 +110,118 @@ export interface VoiceModeProps {
     backStepRef?: { current: (() => boolean) | null };
 }
 
-/** Voice mode over its chat: the mic gate first, then the loop on the native engine, drawn by VoiceScreen. */
-export function VoiceMode({ chatId, engine, useMic = useMicAccess, onClose, onBackToChat, onPair, onOpenOffline = onClose, onVoiceSettings = onClose, backStepRef }: VoiceModeProps) {
-    const t = useT();
-    const lang = useLocaleCode();
-    const client = useGaiaClient();
-    const queryClient = useQueryClient();
-    const connection = useConnectionStore((s) => s.connection);
-    const permission = usePermissionPrompt(chatId);
-    const permissionRef = useRef(permission);
-    permissionRef.current = permission;
-    const question = useChatStreamStore((s) => s.turns[chatId]?.pendingQuestion ?? null);
-    const chatStatus = useChatStreamStore((s) => s.turns[chatId]?.status ?? 'idle');
-    const [granted, setGranted] = useState(false);
+/**
+ * Voice mode over its chat, on the phone's own speech: the target first (a paired PC, or offline chat behind the developer
+ * switch), then whether the phone can recognize speech, then the mic gate, then the loop, drawn by VoiceScreen.
+ */
+export function VoiceMode({ chatId, useMic = useMicAccess, onClose, onBackToChat, onPair, onOpenOffline = onClose, onVoiceSettings = onClose, backStepRef }: VoiceModeProps) {
+    const { speech } = useSpeech();
+    const paired = pairedPc(useConnectionStore((s) => s.connection));
+    const offline = useOfflineChoice();
+    const [offlineChosen, setOfflineChosen] = useState(false);
+    const target: VoiceTarget | null = paired ? 'pc' : offlineChosen && offline === 'ready' ? 'offline' : null;
+    if (!speech) return null;
+    if (!target) return <VoiceNoTarget offline={offline} onPair={onPair} onUseOffline={() => setOfflineChosen(true)} onOpenOffline={onOpenOffline} onClose={onClose} />;
+    return (
+        <VoiceSession
+            key={target}
+            speech={speech}
+            target={target}
+            chatId={chatId}
+            useMic={useMic}
+            onClose={onClose}
+            onBackToChat={onBackToChat}
+            onVoiceSettings={onVoiceSettings}
+            backStepRef={backStepRef}
+        />
+    );
+}
+
+interface SessionProps extends Pick<VoiceModeProps, 'chatId' | 'onClose' | 'onBackToChat' | 'backStepRef'> {
+    speech: GaiaSpeech;
+    target: VoiceTarget;
+    useMic: () => MicAccess;
+    onVoiceSettings(): void;
+}
+
+function VoiceSession({ speech, target, chatId, useMic, onClose, onBackToChat, onVoiceSettings, backStepRef }: SessionProps) {
+    const speechGate = useSpeechGate('voiceMode');
     const mic = useMic();
     const askRef = useRef(mic.ask);
-    askRef.current = mic.ask;
-    const runMode = useChangeRunMode();
-    const hasTarget = voiceTarget(connection) !== null;
-    const offline = useOfflineChoice();
-    const speechGate = useSpeechGate('voiceMode');
+    useEffect(() => {
+        askRef.current = mic.ask;
+    });
+    const [tag, setTag] = useState<string | null>(null);
+    // The denied card re-checks on its own on return from Settings.
+    const openSettings = useCallback(() => {
+        askRef.current().catch((err: unknown) => console.warn("[voice] couldn't ask for the microphone", err));
+    }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+        // The phone must hear on its own before the microphone is asked for; nothing falls back to the PC.
+        speechGate
+            .check()
+            .then(async (checked) => {
+                if (!checked || cancelled) return;
+                const outcome = await askRef.current();
+                if (cancelled) return;
+                if (outcome === 'granted') setTag(checked);
+                else onClose();
+            })
+            .catch((err: unknown) => {
+                console.warn("[voice] couldn't ask the phone whether it can recognize speech", err);
+                if (!cancelled) onClose();
+            });
+        return () => {
+            cancelled = true;
+        };
+        // Once per open, as the tap that opened it.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    if (speechGate.blocked) return <VoiceUnavailable message={speechGate.blocked.message} language={speechGate.blocked.language} onVoiceSettings={onVoiceSettings} onClose={onClose} />;
+    if (mic.element) return <>{mic.element}</>;
+    if (!tag) return null;
+    return (
+        <VoiceRunning
+            speech={speech}
+            target={target}
+            tag={tag}
+            chatId={chatId}
+            openSettings={openSettings}
+            onClose={onClose}
+            onBackToChat={onBackToChat}
+            onVoiceSettings={onVoiceSettings}
+            backStepRef={backStepRef}
+        />
+    );
+}
+
+interface RunningProps extends Pick<SessionProps, 'speech' | 'target' | 'chatId' | 'onClose' | 'onBackToChat' | 'onVoiceSettings' | 'backStepRef'> {
+    tag: string;
+    openSettings(): void;
+}
+
+function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBackToChat, onVoiceSettings, backStepRef }: RunningProps) {
+    const t = useT();
+    const { os } = useSpeech();
+    const client = useGaiaClient();
+    const queryClient = useQueryClient();
+    const permission = usePermissionPrompt(chatId);
+    const permissionRef = useRef(permission);
+    useEffect(() => {
+        permissionRef.current = permission;
+    });
+    const question = useChatStreamStore((s) => s.turns[chatId]?.pendingQuestion ?? null);
+    const chatStatus = useChatStreamStore((s) => s.turns[chatId]?.status ?? 'idle');
+    const offlinePhase = useOfflineStore((s) => s.phase);
+    const voiceId = useVoicePrefs((s) => s.voiceId);
+    const speed = useSpeechSettings().data?.speed;
+    const failure = useVoiceStore((s) => s.error);
 
     const loop = useMemo(() => {
-        const host: VoiceHost = {
+        const pcHost: VoiceHost = {
             sendTurn(text, tap) {
                 if (!client) return false;
                 let ended = false;
@@ -125,101 +256,52 @@ export function VoiceMode({ chatId, engine, useMic = useMicAccess, onClose, onBa
                 return true;
             },
         };
+        const onPc = target === 'pc' && client;
         return createVoiceLoop({
-            engine,
-            host,
-            chatId,
-            target: voiceTarget(connection),
-            readStatus: () => (client ? fetchVoiceStatus(queryClient, client, lang) : Promise.reject(new Error('Not connected to a PC'))),
-            readSettings: () => (client ? fetchVoiceSettings(queryClient, client) : Promise.reject(new Error('Not connected to a PC'))),
-            saveSettings: (change) => saveVoiceSettings(queryClient, client, change),
-            downloadModel: async (model) => {
-                if (!client) throw new Error('Not connected to a PC');
-                await client.downloadVoiceModel(model);
-                await queryClient.invalidateQueries({ queryKey: queryKeys.voice });
-            },
+            speech,
+            host: target === 'pc' ? pcHost : offlineHost(),
+            chatId: target === 'pc' ? chatId : 'offline',
+            tag,
+            voiceId,
+            rate: speed ? speed / 100 : 1,
+            offline: target === 'offline',
+            readSettings: onPc ? () => fetchVoiceSettings(queryClient, client) : null,
+            saveSettings: onPc ? (change) => saveVoiceSettings(queryClient, client, change) : null,
             t,
             buildStep: (event, ref) => agentEventToStep(event, ref, t),
             keepAwake,
             haptic,
             announce: (text) => AccessibilityInfo.announceForAccessibility(text),
-            onNetworkFailure: notifyNetworkFailure,
-            // The pinned status read reports a device the PC no longer knows through the app's own device-gone flow.
-            onRevoked: () => {
-                if (client) fetchVoiceStatus(queryClient, client, lang).catch((err: unknown) => console.warn('[voice] the PC removed this phone', err));
-            },
         });
-        // One loop per open; a new connection or language starts voice mode over.
-    }, [engine, chatId, client, queryClient, connection, lang, t]);
-
-    useEffect(() => () => loop.close(), [loop]);
+        // One loop per open; a new connection, language or voice starts voice mode over.
+    }, [speech, target, tag, voiceId, speed, chatId, client, queryClient, t]);
 
     useEffect(() => {
-        // With nothing to talk to, the card says so before any microphone prompt.
-        if (!hasTarget) return;
-        let cancelled = false;
-        const ask = () =>
-            askRef.current().then(
-                (outcome) => {
-                    if (cancelled) return;
-                    if (outcome === 'granted') setGranted(true);
-                    else onClose();
-                },
-                (err: unknown) => {
-                    console.warn("[voice] couldn't ask for the microphone", err);
-                    if (!cancelled) onClose();
-                },
-            );
-        if (!speechGate.active) void ask();
-        else
-            speechGate.check().then(
-                (can) => {
-                    if (can && !cancelled) void ask();
-                },
-                (err: unknown) => {
-                    console.warn("[voice] couldn't ask the phone whether it can recognize speech", err);
-                    if (!cancelled) onClose();
-                },
-            );
-        return () => {
-            cancelled = true;
-        };
-        // Once per open, as the tap that opened it.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+        // Read-aloud and voice mode share the phone's voice.
+        useReadAloudStore.getState().stop();
+        if (target === 'offline' && useOfflineStore.getState().phase === 'closed') void useOfflineStore.getState().load();
+        loop.start();
+        return () => loop.close();
+    }, [loop, target]);
 
     useEffect(() => {
-        if (granted) loop.start();
-    }, [granted, loop]);
+        const sub = AppState.addEventListener('change', (state) => {
+            if (state === 'background') loop.pauseFor('background');
+        });
+        return () => sub.remove();
+    }, [loop]);
 
-    // A typed turn ended: what was said meanwhile goes now.
+    // A typed turn ended, or the offline model finished loading: what was said meanwhile goes now.
     useEffect(() => {
-        if (chatStatus === 'idle') loop.chatIdle();
-    }, [chatStatus, loop]);
+        if (target === 'pc' ? chatStatus === 'idle' : offlinePhase === 'ready') loop.chatIdle();
+    }, [target, chatStatus, offlinePhase, loop]);
 
-    const actions = useMemo(
-        () => ({
-            ...loop,
-            // The mic gate shows its own denied card, which re-checks on return from Settings.
-            openSettings: () => {
-                askRef.current().then(
-                    (outcome) => {
-                        if (outcome === 'granted') loop.retry();
-                    },
-                    (err: unknown) => console.warn("[voice] couldn't ask for the microphone", err),
-                );
-            },
-            pair: onPair,
-            useLocal: () => runMode.mutate({ mode: 'local', kind: 'select' }, { onSuccess: () => loop.retry() }),
-        }),
-        // runMode.mutate is stable.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [loop, onPair],
-    );
+    const actions = useMemo(() => ({ ...loop, openSettings }), [loop, openSettings]);
 
-    if (!hasTarget) return <VoiceNoTarget offline={offline} onPair={onPair} onUseOffline={onOpenOffline} onOpenOffline={onOpenOffline} onClose={onClose} />;
-    if (speechGate.blocked) return <VoiceUnavailable message={speechGate.blocked.message} language={speechGate.blocked.language} onVoiceSettings={onVoiceSettings} onClose={onClose} />;
-    if (mic.element) return <>{mic.element}</>;
+    if (failure?.code === 'speech_unavailable') {
+        const message = speechMessage({ ok: false, ...failure.unavailable }, 'voiceMode', os);
+        if (message) return <VoiceUnavailable message={message} language={message.language} onVoiceSettings={onVoiceSettings} onClose={onClose} />;
+    }
 
     const prompt = permission ? (
         <PermissionPrompt {...permission} />
@@ -227,14 +309,5 @@ export function VoiceMode({ chatId, engine, useMic = useMicAccess, onClose, onBa
         <ChatPrompts sessionId={chatId} question={question} />
     ) : null;
 
-    return (
-        <VoiceScreen
-            actions={actions}
-            prompt={prompt}
-            localSwitch={{ busy: runMode.isPending, error: runMode.error }}
-            onBackToChat={onBackToChat}
-            onClose={onClose}
-            backStepRef={backStepRef}
-        />
-    );
+    return <VoiceScreen actions={actions} prompt={target === 'pc' ? prompt : null} onBackToChat={onBackToChat} onClose={onClose} backStepRef={backStepRef} />;
 }

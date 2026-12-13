@@ -2,33 +2,46 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * Voice mode's turn loop on the phone: the web controller's loop, driving the native voice engine instead of an
- * AudioContext and a WebSocket. Each utterance goes out as an ordinary chat turn with `reply_style: "voice"`; the
- * reply's spoken block is forwarded for speech, and the user can talk over it. Writes what the screen shows into
- * `useVoiceStore`.
+ * Voice mode's turn loop on the phone, all on the phone's own speech: its recognizer hears the user, each utterance goes
+ * out as an ordinary chat turn with `reply_style: "voice"`, and the reply's spoken block is read by its own voice, a
+ * sentence at a time as it streams. Talking over GAIA stops the voice. No audio leaves the phone. Writes what the screen
+ * shows into `useVoiceStore`.
  */
 
 import { Platform } from 'react-native';
 
 import type { MessageKey } from '@webui/i18n/registry';
 import { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, yesOrNo } from '@webui/voice/conversationRules.core';
-import { isVoiceErrorCode, type ClientMessage, type ServerEvent, type SpeakKind, type VoiceFailure } from '@webui/voice/protocol';
 import { VoiceTurnTap, type StepBuilder, type TurnOutcome } from '@webui/voice/turnTap.core';
 import { toolRowText } from '@webui/utils/agentActivity.core';
 import { VoiceReplyInvalidError } from '@webui/utils/voiceReply.core';
 
-import type { StreamEvent, VoiceSettings, VoiceSettingsUpdate, VoiceStatus } from '@/api/client.types';
+import type { StreamEvent, VoiceSettings, VoiceSettingsUpdate } from '@/api/client.types';
 import { GaiaNetworkError } from '@/api/errors';
-import { translator, type Translate } from '@/i18n/useT';
-import { useVoiceStore, type PhoneVoiceFailure, type VoiceLogRow, type VoicePausedBy, type VoicePhase } from '@/state/voice';
+import type { Translate } from '@/i18n/useT';
+import { useVoiceStore, type PhoneVoiceFailure, type PhoneVoiceStatus, type VoiceLogRow, type VoicePausedBy, type VoicePhase } from '@/state/voice';
 
-import { closedOutcome, failureAfterRefusal, openOutcome } from '../../../modules/gaia-transport/voice';
-
-import type { GaiaVoiceNative, VoiceClosed, VoicePaused, VoicePlayback, VoiceServerMessage } from './voiceNative';
+import { isSpeechUnavailable, type GaiaSpeech, type SpeechListenError } from './speechTypes';
 import { voiceErrorText } from './voiceErrors';
 
 /** In standby this long without hearing "Hey GAIA", voice mode pauses like Pause does. */
 export const STANDBY_PAUSE_MS = 5 * 60_000;
+
+/** The shortest pause that ends an utterance: a phone's recognizer sends partials less often than the PC's. */
+export const ENDPOINT_FLOOR_MS = 1000;
+
+/** Voice mode's settings where there is no PC to keep them (the offline engine): the PC's own defaults. */
+export const OFFLINE_VOICE_SETTINGS: Required<Pick<VoiceSettings, 'captions' | 'chime' | 'wake_word' | 'status_updates' | 'turn_taking' | 'silence_ms'>> = {
+    captions: true,
+    chime: true,
+    wake_word: true,
+    status_updates: true,
+    turn_taking: 'hands_free',
+    silence_ms: 500,
+};
+
+/** Words that hint at an interruption rather than the room: one word could be GAIA's own voice heard by the mic. */
+const BARGE_IN_WORDS = 2;
 
 export interface VoiceHost {
     /** Send `text` as this chat's next message, spoken style. False when the chat can't take it now. */
@@ -40,17 +53,22 @@ export interface VoiceHost {
 }
 
 export interface VoiceLoopDeps {
-    engine: GaiaVoiceNative;
+    /** The phone's own recognizer and voice. */
+    speech: GaiaSpeech;
     host: VoiceHost;
     /** The chat voice mode belongs to. */
     chatId: string;
-    /** The paired, pinned PC; null on any other connection, where voice can't run. */
-    target: { pcId: string; url: string } | null;
-    readStatus(): Promise<VoiceStatus>;
-    readSettings(): Promise<VoiceSettings>;
-    saveSettings(change: VoiceSettingsUpdate): Promise<VoiceSettings>;
-    downloadModel(model: string): Promise<unknown>;
-    /** The UI language's translator; spoken lines are always English. */
+    /** The language to listen and speak in; the caller has checked the phone can recognize it. */
+    tag: string;
+    /** The voice chosen in Settings › Voice; null for the phone's default for `tag`. */
+    voiceId: string | null;
+    /** 1 is normal. */
+    rate: number;
+    /** The paired PC's voice-mode settings; null on the offline engine, which runs on OFFLINE_VOICE_SETTINGS. */
+    readSettings: (() => Promise<VoiceSettings>) | null;
+    saveSettings: ((change: VoiceSettingsUpdate) => Promise<VoiceSettings>) | null;
+    /** Voice mode talks to the offline engine on this phone. */
+    offline?: boolean;
     t: Translate;
     buildStep: StepBuilder;
     keepAwake(on: boolean): void;
@@ -58,10 +76,6 @@ export interface VoiceLoopDeps {
     haptic(): void;
     /** Read out once to a screen reader: only pauses, errors and approval cards. */
     announce(text: string): void;
-    /** A network-level failure: the connection layer may pick another of the PC's addresses. */
-    onNetworkFailure(): void;
-    /** The PC revoked this phone mid-session. */
-    onRevoked(): void;
     newId?(): string;
     /** How long standby lasts before it pauses; STANDBY_PAUSE_MS unless a gallery scene shortens it. */
     standbyPauseMs?: number;
@@ -77,7 +91,7 @@ export function feedTap(tap: VoiceTurnTap, event: StreamEvent): void {
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-/** An unusable settings or status reply, however the data layer wrapped it. */
+/** An unusable settings reply, however the data layer wrapped it. */
 function invalidReply(err: unknown): VoiceReplyInvalidError | null {
     if (err instanceof VoiceReplyInvalidError) return err;
     const cause = (err as { cause?: unknown } | null)?.cause;
@@ -85,15 +99,35 @@ function invalidReply(err: unknown): VoiceReplyInvalidError | null {
 }
 
 /** A field the strict reply check already required, though the generated type calls it optional. */
-function present<T>(value: T | null | undefined, source: 'settings' | 'status', field: string): T {
-    if (value === undefined || value === null) throw new VoiceReplyInvalidError(source, [field]);
+function present<T>(value: T | null | undefined, field: string): T {
+    if (value === undefined || value === null) throw new VoiceReplyInvalidError('settings', [field]);
     return value;
 }
 
-function failureFromStatus(status: VoiceStatus): VoiceFailure {
-    const code = isVoiceErrorCode(status.error_code) ? status.error_code : 'bad_request';
-    const missing = present(status.models, 'status', 'models').filter((m) => !m.downloaded).map((m) => m.id).join(', ');
-    return { code, detail: code === 'model_missing' ? missing : (status.error ?? undefined) };
+function statusOf(saved: VoiceSettings, language: string, speaks: boolean): PhoneVoiceStatus {
+    return {
+        language,
+        speaks,
+        captions: present(saved.captions, 'captions'),
+        chime: present(saved.chime, 'chime'),
+        wake_word: present(saved.wake_word, 'wake_word'),
+        status_updates: present(saved.status_updates, 'status_updates'),
+        turn_taking: present(saved.turn_taking, 'turn_taking'),
+        silence_ms: present(saved.silence_ms, 'silence_ms'),
+    };
+}
+
+/** Whole sentences at the front of `text`, and what is left after them. */
+export function splitSentences(text: string): { sentences: string[]; rest: string } {
+    const sentences: string[] = [];
+    const end = /[.!?。！？؟…]+["'”’)\]]*\s+/g;
+    let from = 0;
+    for (let m = end.exec(text); m; m = end.exec(text)) {
+        const sentence = text.slice(from, m.index + m[0].length).trim();
+        if (sentence) sentences.push(sentence);
+        from = m.index + m[0].length;
+    }
+    return { sentences, rest: text.slice(from) };
 }
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
@@ -104,27 +138,32 @@ let sessionCount = 0;
 export type VoiceLoop = ReturnType<typeof createVoiceLoop>;
 
 export function createVoiceLoop(deps: VoiceLoopDeps) {
-    const { engine, host, t } = deps;
-    const en = translator('en');
+    const { speech, host, t } = deps;
     const set = useVoiceStore.setState;
     const get = useVoiceStore.getState;
     const newId = deps.newId ?? (() => `voice-${Date.now()}-${++sessionCount}`);
 
     let alive = false;
-    /** The native session, from a resolved open until it pauses, closes or is closed. */
-    let session: string | null = null;
-    /** The session being opened or open; events for any other id are stale. */
+    /** Set once a session's settings are read: from then the loop listens and speaks until it pauses or fails. */
+    let running = false;
+    /** The session being started or running; anything resolving for another is stale. */
     let current: string | null = null;
-    let status: VoiceStatus | null = null;
+    let status: PhoneVoiceStatus | null = null;
     let userPaused = false;
     let pending: string[] = [];
     let replacing = false;
     let asking = false;
-    let playing = false;
-    let speechSent = false;
-    let pushed = 0;
-    let played = 0;
-    let pieces: { kind: SpeakKind; words: number; start: number }[] = [];
+    /** The recognizer is on, from a listen call until its final, error or cancel. */
+    let listening = false;
+    let endpoint: ReturnType<typeof setTimeout> | null = null;
+    // What GAIA is saying: utterances queued on the phone's voice, and their words for the captions.
+    let queued: { kind: 'spoken' | 'status'; words: number }[] = [];
+    let started: string[] = [];
+    let ended = 0;
+    let unsaid = '';
+    /** The reply stopped speaking (barge-in or failure); the rest of it is captioned only. */
+    let silenced = false;
+    let replyComplete = false;
     let spokenSoFar = '';
     let spokeThisTurn = false;
     let answerRow: number | null = null;
@@ -144,20 +183,18 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     const note = (key: MessageKey) => addRow({ kind: 'note', text: t(key) });
 
     const speaks = () => !!status?.speaks;
-    const wakeWord = () => !!status?.wake_word && !get().pushToTalk;
+    const pushToTalk = () => get().pushToTalk;
+    const wakeWord = () => !!status?.wake_word && !pushToTalk();
+    const speaking = () => started.length > ended;
 
-    function send(message: ClientMessage): void {
-        if (session) engine.send(session, JSON.stringify(message));
-    }
-
-    function setMic(on: boolean): void {
-        if (session) engine.setMuted(session, !on);
+    function emitLevels(): void {
+        for (const listener of levelListeners) listener(levels);
     }
 
     /** Where the loop rests when nobody has the floor. */
     function resting(): VoicePhase {
         if (userPaused) return 'paused';
-        if (get().pushToTalk) return get().holding ? 'listening' : 'ptt_idle';
+        if (pushToTalk()) return get().holding ? 'listening' : 'ptt_idle';
         return 'listening';
     }
 
@@ -174,7 +211,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         standbyClock = null;
         if (get().standby !== on) set({ standby: on });
         if (!on) return;
-        // Standby still streams the mic to the PC; on a phone left on a table that has to end.
+        // Standby keeps the recognizer on; on a phone left on a table that has to end.
         standbyClock = setTimeout(() => {
             standbyClock = null;
             if (alive && get().standby && get().phase !== 'paused') pause('standby');
@@ -196,18 +233,82 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         }, FOLLOW_UP_MS);
     }
 
-    /** Light caption words as their audio plays. */
-    function tick(): void {
+    // ---- listening -------------------------------------------------------------------------------------------------
+
+    function clearEndpoint(): void {
+        if (endpoint) clearTimeout(endpoint);
+        endpoint = null;
+    }
+
+    /** Listens whenever the floor is open: hands-free between turns and while GAIA speaks, push to talk only while held. */
+    function listen(): void {
+        if (!alive || !running || listening || userPaused || get().error) return;
+        if (pushToTalk() && !get().holding) return;
+        const id = current;
+        listening = true;
+        speech.listen({ tag: deps.tag, partials: true }).catch((err: unknown) => {
+            if (current !== id) return;
+            listening = false;
+            if (isSpeechUnavailable(err)) fail({ code: 'speech_unavailable', unavailable: err });
+            else fail({ code: 'asr_failed', detail: messageOf(err) });
+        });
+    }
+
+    function stopListening(): void {
+        clearEndpoint();
+        if (!listening) return;
+        listening = false;
+        speech.cancelListening().catch((err: unknown) => console.warn("[voice] couldn't stop the phone's recognizer", err));
+        levels.mic = 0;
+        emitLevels();
+    }
+
+    /** Asks the recognizer for its final words; the `final` event carries them. */
+    function endUtterance(): void {
+        clearEndpoint();
+        if (!listening) return;
+        speech.stopListening().catch((err: unknown) => {
+            listening = false;
+            fail({ code: 'asr_failed', detail: messageOf(err) });
+        });
+    }
+
+    function onPartial(text: string): void {
+        if (!listening) return;
+        set({ heard: text, heardPartial: true });
+        if (speaking() && words(text) >= BARGE_IN_WORDS) {
+            bargeIn();
+            if (get().phase === 'speaking') set({ phase: 'listening' });
+        }
+        // Hands-free, a pause ends the utterance; push to talk ends it on release.
+        if (pushToTalk()) return;
+        clearEndpoint();
+        endpoint = setTimeout(endUtterance, Math.max(status?.silence_ms ?? 0, ENDPOINT_FLOOR_MS));
+    }
+
+    function onRecognized(raw: string): void {
+        clearEndpoint();
+        listening = false;
+        levels.mic = 0;
+        emitLevels();
+        onFinal(raw);
+        listen();
+    }
+
+    function onListenError(error: SpeechListenError): void {
+        clearEndpoint();
+        listening = false;
+        if (error.reason === 'failed') fail({ code: 'asr_failed', detail: error.detail });
+        else fail({ code: 'speech_unavailable', unavailable: error });
+    }
+
+    // ---- speaking --------------------------------------------------------------------------------------------------
+
+    function lightCaptions(): void {
         const caption = get().caption;
         if (!caption || caption.lit === Infinity) return;
-        const mine = pieces.filter((p) => p.kind === caption.kind);
         let lit = 0;
-        for (const p of mine) {
-            const next = pieces[pieces.indexOf(p) + 1];
-            const end = next ? next.start : pushed;
-            if (played >= end) lit += p.words;
-            else if (played > p.start && end > p.start) lit += Math.floor((p.words * (played - p.start)) / (end - p.start));
-        }
+        for (let i = 0; i < ended && i < queued.length; i++) if (queued[i]!.kind === caption.kind) lit += queued[i]!.words;
         lit = Math.min(lit, words(caption.text));
         if (lit !== caption.lit) set({ caption: { ...caption, lit } });
     }
@@ -217,40 +318,95 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         if (caption) set({ caption: { ...caption, lit: Infinity } });
     }
 
-    function finishSpeakingIfDone(): void {
-        if (!speechSent || playing || played < pushed) return;
-        speechSent = false;
-        captionsDone();
+    /** Queues `text` on the phone's voice; nothing is said while the reply is silenced. */
+    function say(text: string, kind: 'spoken' | 'status'): void {
+        if (!speaks() || silenced) return;
+        queued.push({ kind, words: words(text) });
+        const id = current;
+        speech.speak(text, { tag: deps.tag, voiceId: deps.voiceId ?? undefined, rate: deps.rate }).catch((err: unknown) => {
+            if (current !== id || !alive) return;
+            console.warn('[voice] the phone could not speak a reply', err);
+            note('voice.error.tts_failed');
+            bargeIn();
+            if (get().phase === 'speaking') set({ phase: get().turnRunning ? 'thinking' : resting() });
+        });
+    }
+
+    /** Speaks the whole sentences waiting, and with `all` the rest too. */
+    function flushSpoken(all: boolean): void {
+        const { sentences, rest } = splitSentences(unsaid);
+        for (const sentence of sentences) say(sentence, 'spoken');
+        unsaid = rest;
+        if (all && unsaid.trim()) say(unsaid.trim(), 'spoken');
+        if (all) unsaid = '';
+    }
+
+    function onSpeakStart(utteranceId: string): void {
+        if (!alive || started.length >= queued.length) return;
+        started.push(utteranceId);
+        levels.speech = 0.6;
+        emitLevels();
+        if (get().phase !== 'speaking') set({ phase: 'speaking' });
+    }
+
+    function onSpeakEnd(utteranceId: string): void {
+        if (!alive || !started.includes(utteranceId)) return;
+        ended += 1;
+        lightCaptions();
+        if (speaking() || ended < queued.length) return;
+        levels.speech = 0;
+        emitLevels();
         if (get().phase === 'speaking') set({ phase: get().turnRunning ? 'thinking' : resting() });
+        // More of the reply may still be on its way.
+        if (get().turnRunning && !replyComplete) return;
+        captionsDone();
         attend();
     }
 
-    /** Barge-in: silence GAIA here, then tell the server. */
+    /** Barge-in: silence GAIA here, and say nothing more of this reply. */
     function bargeIn(): void {
-        if (session) engine.interrupt(session);
-        speechSent = false;
+        const talking = queued.length > ended;
+        // Forgotten first, so the ends the stop reports aren't taken for the reply finishing.
+        queued = [];
+        started = [];
+        ended = 0;
+        unsaid = '';
+        silenced = true;
+        if (talking) speech.stopSpeaking().catch((err: unknown) => console.warn("[voice] couldn't stop the phone's voice", err));
+        levels.speech = 0;
+        emitLevels();
         captionsDone();
     }
 
     function setAsking(on: boolean): void {
-        if (asking === on) return;
         asking = on;
-        send({ type: 'expect', on });
     }
 
     /** Say a fixed line out loud, or caption it when this language has no voice. */
-    function say(key: MessageKey): void {
-        if (speaks()) send({ type: 'speak', text: en(key), kind: 'status' });
-        else set({ caption: { kind: 'status', text: t(key), lit: Infinity } });
+    function sayLine(key: MessageKey): void {
+        if (speaks()) {
+            silenced = false;
+            say(t.bare(key), 'status');
+            set({ caption: { kind: 'status', text: t.bare(key), lit: 0 } });
+        } else {
+            set({ caption: { kind: 'status', text: t(key), lit: Infinity } });
+        }
     }
+
+    // ---- turns -----------------------------------------------------------------------------------------------------
 
     function startTurn(text: string): void {
         // A new request never plays under the end of the last answer.
-        if (playing) bargeIn();
+        if (queued.length > ended) bargeIn();
+        queued = [];
+        started = [];
+        ended = 0;
+        unsaid = '';
+        silenced = false;
+        replyComplete = false;
         spokenSoFar = '';
         spokeThisTurn = false;
         answerRow = null;
-        pieces = [];
         set({ turnRunning: true, phase: 'thinking', caption: null });
         // A turn outlives the screen when voice mode closes mid-answer; it then writes nothing here.
         const own =
@@ -264,8 +420,9 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
                     spokenSoFar += piece;
                     spokeThisTurn = true;
                     const shown = collapse(spokenSoFar);
-                    if (speaks()) {
-                        send({ type: 'speak', text: piece, kind: 'spoken' });
+                    if (speaks() && !silenced) {
+                        unsaid += piece;
+                        flushSpoken(false);
                         const caption = get().caption;
                         set({ caption: { kind: 'spoken', text: shown, lit: caption?.kind === 'spoken' ? caption.lit : 0 } });
                     } else {
@@ -273,12 +430,17 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
                     }
                 }),
                 spokenComplete: own(() => {
-                    if (speaks()) send({ type: 'speak_end' });
+                    replyComplete = true;
+                    flushSpoken(true);
                 }),
                 statusLine: own((line) => {
                     addRow({ kind: 'status', text: line });
-                    if (speaks() && status?.status_updates) send({ type: 'speak', text: line, kind: 'status' });
-                    else if (!speaks()) set({ caption: { kind: 'status', text: line, lit: Infinity } });
+                    if (speaks() && status?.status_updates) {
+                        say(line, 'status');
+                        set({ caption: { kind: 'status', text: collapse(line), lit: 0 } });
+                    } else if (!speaks()) {
+                        set({ caption: { kind: 'status', text: line, lit: Infinity } });
+                    }
                 }),
                 toolStarted: own((step) => {
                     addRow({ kind: 'tool', text: '', tool: step.tool, label: toolRowText(step, t), done: false });
@@ -289,7 +451,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
                     const key = kind === 'permission' ? 'voice.askYesNo' : 'voice.needsYou';
                     if (kind === 'permission') setAsking(true);
                     note(key);
-                    say(key);
+                    sayLine(key);
                     deps.announce(t(key));
                 }),
                 toolFinished: own((result, ok) => {
@@ -326,6 +488,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         setAsking(false);
         refreshSettings();
         set({ turnRunning: false });
+        replyComplete = true;
         if (outcome.failed) {
             note('voice.turnFailed');
             bargeIn();
@@ -336,15 +499,21 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         } else if (!spokeThisTurn) {
             if (outcome.missing) console.warn('voice_reply.missing_spoken: the answer had no <spoken> block');
             if (speaks()) {
-                send({ type: 'speak', text: en('voice.missingSpoken'), kind: 'spoken' });
-                send({ type: 'speak_end' });
-                set({ caption: { kind: 'spoken', text: t('voice.missingSpoken'), lit: 0 } });
+                silenced = false;
+                say(t.bare('voice.missingSpoken'), 'spoken');
+                set({ caption: { kind: 'spoken', text: t.bare('voice.missingSpoken'), lit: 0 } });
             } else {
                 set({ caption: { kind: 'spoken', text: t('voice.missingSpoken'), lit: Infinity } });
             }
+        } else {
+            flushSpoken(true);
         }
         replacing = false;
-        if (get().phase !== 'speaking' && get().phase !== 'paused') set({ phase: resting() });
+        // With speech still owed, its last end moves the phase on.
+        if (queued.length === ended) {
+            captionsDone();
+            if (get().phase !== 'paused') set({ phase: resting() });
+        }
         attend();
         const next = pending.splice(0).join(' ').trim();
         if (next) startTurn(next);
@@ -361,12 +530,12 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
             if (!get().turnRunning && get().phase === 'thinking') set({ phase: resting() });
             return;
         }
-        if (!get().pushToTalk) earcon();
+        if (!pushToTalk()) earcon();
         if (get().turnRunning && asking) {
             addRow({ kind: 'user', text });
             const answer = yesOrNo(text);
             if (answer === null || !host.answerPermission(answer)) {
-                if (answer === null) say('voice.yesOrNo');
+                if (answer === null) sayLine('voice.yesOrNo');
                 else setAsking(false);
                 return;
             }
@@ -403,7 +572,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
             set({ phase: resting() });
             if (!already) {
                 note('voice.standbyOn');
-                say('voice.standbyOn');
+                sayLine('voice.standbyOn');
             }
             return;
         }
@@ -417,7 +586,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
             attend();
             if (!rest) {
                 addRow({ kind: 'user', text });
-                say('voice.standbyOff');
+                sayLine('voice.standbyOff');
                 set({ phase: resting() });
                 return;
             }
@@ -427,137 +596,38 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         startTurn(said);
     }
 
-    function onEvent(event: ServerEvent, at: VoiceServerMessage): void {
-        pushed = Math.max(pushed, at.pushed);
-        played = Math.max(played, at.played);
-        switch (event.type) {
-            case 'ready':
-                set({ phase: resting() });
-                attend();
-                return;
-            case 'speech_started':
-                // A sound is not yet an interruption: the server ducks, then decides.
-                set({ heard: '', heardPartial: true });
-                return;
-            case 'barge_in':
-                speechSent = false;
-                captionsDone();
-                if (get().phase === 'speaking') set({ phase: 'listening' });
-                return;
-            case 'holding':
-                set({ heard: event.text, heardPartial: true });
-                if (!get().turnRunning && get().phase === 'thinking') set({ phase: resting() });
-                return;
-            case 'ignored':
-                set({ heard: '', heardPartial: false });
-                if (!get().turnRunning && get().phase === 'thinking') set({ phase: resting() });
-                return;
-            case 'recovering':
-                console.warn('Voice: the recognizer dropped; reopening it');
-                if (!get().turnRunning && get().phase !== 'speaking') set({ phase: 'warming', heardPartial: false });
-                return;
-            case 'recovered':
-                if (get().phase === 'warming') set({ phase: resting() });
-                return;
-            case 'partial':
-                set({ heard: event.text, heardPartial: true });
-                return;
-            case 'speech_stopped':
-                if (get().pushToTalk) earcon();
-                if (!get().turnRunning && get().phase !== 'speaking') set({ phase: 'thinking' });
-                return;
-            case 'final':
-                onFinal(event.text);
-                return;
-            case 'speaking':
-                speechSent = false;
-                set({ phase: 'speaking' });
-                return;
-            case 'spoken_piece':
-                pieces.push({ kind: event.kind, words: words(event.text), start: at.pushed });
-                if (event.kind === 'status') set({ caption: { kind: 'status', text: collapse(event.text), lit: 0 } });
-                else if (get().caption?.kind !== 'spoken') set({ caption: { kind: 'spoken', text: collapse(spokenSoFar || event.text), lit: 0 } });
-                return;
-            case 'speaking_done':
-                speechSent = true;
-                finishSpeakingIfDone();
-                return;
-            case 'error':
-                // Only tts_failed leaves the session running; the answer stays in text.
-                note('voice.error.tts_failed');
-                bargeIn();
-                if (get().phase === 'speaking') set({ phase: get().turnRunning ? 'thinking' : resting() });
-                return;
-            case 'timing':
-            case 'level':
-            case 'duck':
-            case 'flush':
-            case 'speech_stopped_by_user':
-            case 'limit':
-            case 'closed':
-                return;
-        }
-    }
-
-    function onPlayback(event: VoicePlayback): void {
-        pushed = event.pushed;
-        played = event.played;
-        playing = event.state === 'playing';
-        tick();
-        if (!playing) finishSpeakingIfDone();
-    }
+    // ---- session ---------------------------------------------------------------------------------------------------
 
     function endSession(): void {
-        session = null;
+        running = false;
         current = null;
-        playing = false;
-        speechSent = false;
-        pushed = 0;
-        played = 0;
-        pieces = [];
+        stopListening();
+        if (queued.length > ended) bargeIn();
         asking = false;
     }
 
     function fail(failure: PhoneVoiceFailure): void {
         console.warn(`Voice mode stopped: ${failure.code}`, failure.detail ?? '');
-        const id = current;
         endSession();
-        if (id) void engine.close(id);
         if (attention) clearTimeout(attention);
         attention = null;
         setStandby(false);
         set({ error: failure, phase: 'paused', pausedBy: null, holding: false });
-        deps.announce(t(voiceErrorText(failure.code, Platform.OS).title));
+        // The can't-run-on-this-phone screen speaks for itself.
+        if (failure.code !== 'speech_unavailable') deps.announce(t(voiceErrorText(failure.code, Platform.OS).title));
     }
 
-    function onPaused(event: VoicePaused): void {
-        endSession();
-        if (event.error === 'mic_missing' || event.error === 'mic_busy') {
-            fail({ code: event.error, detail: event.message });
-            return;
-        }
-        pause(event.reason);
-    }
-
-    function onClosed(event: VoiceClosed): void {
-        endSession();
-        const outcome = closedOutcome(event);
-        if (outcome.kind === 'revoked') {
-            fail({ code: 'session_lost', detail: 'this phone was removed on the PC' });
-            deps.onRevoked();
-            return;
-        }
-        if (outcome.networkFailure) deps.onNetworkFailure();
-        fail(outcome.failure);
-    }
-
-    /** Pause: the mic goes off, and only a tap brings it back. Native pauses arrive with the session already over. */
+    /** Pause: the recognizer goes off, and only a tap brings it back. */
     function pause(by: VoicePausedBy): void {
         if (by === 'user' || by === 'standby') {
             userPaused = true;
-            setMic(false);
             set({ muted: true });
+        } else {
+            // Gone to the background or interrupted: the phone stopped listening and speaking; a tap starts over.
+            if (queued.length > ended) bargeIn();
+            running = false;
         }
+        stopListening();
         if (attention) clearTimeout(attention);
         attention = null;
         setStandby(false);
@@ -569,118 +639,56 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         if (!alive) return;
         const id = newId();
         current = id;
-        set({ error: null, phase: 'warming', downloadError: null, pausedBy: null });
-        const target = deps.target;
-        if (!target) {
-            fail({ code: 'needs_paired_pc' });
-            return;
-        }
-        let read: VoiceStatus;
+        running = false;
+        set({ error: null, phase: 'warming', pausedBy: null });
+        let saved: VoiceSettings;
+        let canSpeak: boolean;
         try {
-            read = await deps.readStatus();
+            [saved, canSpeak] = await Promise.all([
+                deps.readSettings ? deps.readSettings() : Promise.resolve(OFFLINE_VOICE_SETTINGS as VoiceSettings),
+                speech.speechAvailability(deps.tag).then((a) => a.ok),
+            ]);
+            status = statusOf(saved, deps.tag, canSpeak);
         } catch (err) {
             if (current !== id) return;
             const invalid = invalidReply(err);
             if (invalid) fail({ code: 'settings_invalid', detail: invalid.fields.join(', ') });
-            else fail({ code: err instanceof GaiaNetworkError ? 'session_lost' : 'lemonade_unreachable', detail: messageOf(err) });
+            else fail({ code: err instanceof GaiaNetworkError ? 'session_lost' : 'bad_request', detail: messageOf(err) });
             return;
         }
-        if (current !== id) return;
-        status = read;
-        const pushToTalk = read.turn_taking === 'push_to_talk';
-        set({ status: read, pushToTalk, captions: read.speaks ? get().captions : true });
-        if (!read.ready) {
-            fail(failureFromStatus(read));
-            return;
-        }
-        if (read.volume === undefined || read.volume === null) {
-            fail({ code: 'settings_invalid', detail: 'volume' });
-            return;
-        }
-        const volume = read.volume / 100;
-        try {
-            await engine.open({
-                id,
-                pcId: target.pcId,
-                url: target.url,
-                purpose: 'voice',
-                language: read.language,
-                volume,
-                muted: pushToTalk || userPaused,
-            });
-        } catch (err) {
-            if (current !== id) return;
-            await openRefused(err);
-            return;
-        }
-        if (current !== id) {
-            void engine.close(id);
-            return;
-        }
-        session = id;
-    }
-
-    async function openRefused(err: unknown): Promise<void> {
-        const outcome = openOutcome(err);
-        if (outcome.kind === 'aborted' || outcome.kind === 'paused') return;
-        if (outcome.kind === 'failure') {
-            if (outcome.networkFailure) deps.onNetworkFailure();
-            fail(outcome.failure);
-            return;
-        }
-        // A pin mismatch, an unusable pairing or a refused handshake: the pinned status read routes the app into
-        // its own pin-mismatch, re-pair or device-gone flow; the card says the session is lost either way.
-        const me = current;
-        let failure: VoiceFailure;
-        try {
-            failure = await failureAfterRefusal(deps.readStatus);
-        } catch (probe) {
-            failure = { code: 'session_lost', detail: `${outcome.kind}: ${messageOf(probe)}` };
-        }
-        if (current === me) fail(failure);
+        if (current !== id || !alive) return;
+        const ptt = status.turn_taking === 'push_to_talk';
+        set({ status, pushToTalk: ptt, captions: status.speaks ? status.captions : true });
+        running = true;
+        set({ phase: resting() });
+        attend();
+        listen();
     }
 
     const subs = [
-        engine.addListener('onVoiceEvent', (message) => {
-            if (!alive || message.id !== current) return;
-            let event: ServerEvent;
-            try {
-                event = JSON.parse(message.json) as ServerEvent;
-            } catch (err) {
-                throw new Error(`The voice engine passed a message that isn't JSON: ${message.json.slice(0, 80)}`, { cause: err });
-            }
-            onEvent(event, message);
+        speech.addListener('partial', ({ text }) => {
+            if (alive) onPartial(text);
         }),
-        engine.addListener('onPlayback', (event) => {
-            if (alive && event.id === current) onPlayback(event);
+        speech.addListener('final', ({ text }) => {
+            if (alive && listening) onRecognized(text);
         }),
-        engine.addListener('onLevel', (event) => {
-            if (!alive || event.id !== current) return;
-            levels.mic = event.mic;
-            levels.speech = event.speech;
-            for (const listener of levelListeners) listener(levels);
+        speech.addListener('listenError', (error) => {
+            if (alive && listening) onListenError(error);
         }),
-        engine.addListener('onPaused', (event) => {
-            if (alive && event.id === current) onPaused(event);
+        speech.addListener('level', ({ rms }) => {
+            if (!alive || !listening) return;
+            levels.mic = rms;
+            emitLevels();
         }),
-        engine.addListener('onClosed', (event) => {
-            if (alive && event.id === current) onClosed(event);
-        }),
+        speech.addListener('speakStart', ({ utteranceId }) => onSpeakStart(utteranceId)),
+        speech.addListener('speakEnd', ({ utteranceId }) => onSpeakEnd(utteranceId)),
     ];
     const unwatch = useVoiceStore.subscribe(syncAwake);
 
     function applySettings(saved: VoiceSettings): void {
         if (!status) return;
         const before = status;
-        const volume = present(saved.volume, 'settings', 'volume');
-        status = {
-            ...before,
-            wake_word: present(saved.wake_word, 'settings', 'wake_word'),
-            volume,
-            captions: present(saved.captions, 'settings', 'captions'),
-            chime: present(saved.chime, 'settings', 'chime'),
-        };
-        if (session) engine.setVolume(session, volume / 100);
+        status = statusOf(saved, before.language, before.speaks);
         set({ status, ...(saved.captions !== before.captions && speaks() ? { captions: saved.captions } : {}) });
         if (saved.wake_word !== before.wake_word) attend();
     }
@@ -695,7 +703,9 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     }
 
     function refreshSettings(): void {
-        deps.readSettings()
+        const read = deps.readSettings;
+        if (!read) return;
+        read()
             .then((saved) => {
                 if (alive) applySettings(saved);
             })
@@ -703,55 +713,56 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     }
 
     function save(change: VoiceSettingsUpdate, what: string): void {
-        deps.saveSettings(change)
+        const write = deps.saveSettings;
+        if (!write) {
+            // No PC to keep them: the change holds for this session.
+            if (status) applySettings({ ...status, ...change } as VoiceSettings);
+            return;
+        }
+        write(change)
             .then((saved) => {
                 if (alive) applySettings(saved);
             })
             .catch((err: unknown) => settingsFailed(what, err));
     }
 
-    /** From any pause: a user or standby pause unmutes; an error or a native pause opens a new session. */
+    /** From any pause: a user or standby pause listens again; an error or a pause from the phone starts the session over. */
     function resume(): void {
         userPaused = false;
         set({ muted: false });
-        const by = get().pausedBy;
-        if (get().error || !session) {
+        if (get().error || !running) {
             useVoiceStore.getState().resume();
             void connect();
             return;
         }
-        if (by) useVoiceStore.getState().resume();
-        if (!get().pushToTalk) setMic(true);
+        if (get().pausedBy) useVoiceStore.getState().resume();
         set({ phase: resting() });
         attend();
+        listen();
     }
 
     function retry(): void {
-        const id = current;
         endSession();
-        if (id) void engine.close(id);
         userPaused = false;
         set({ muted: false });
         void connect();
     }
 
     return {
-        /** Open voice mode on its chat. The mic permission must already be granted. */
+        /** Open voice mode on its chat. The mic and speech permissions must already be granted. */
         start(): void {
             alive = true;
             userPaused = false;
             pending = [];
-            useVoiceStore.getState().begin(deps.chatId);
+            useVoiceStore.getState().begin(deps.chatId, { offline: !!deps.offline });
             syncAwake();
             void connect();
         },
 
         close(): void {
             if (!alive) return;
-            alive = false;
-            const id = current;
             endSession();
-            if (id) void engine.close(id);
+            alive = false;
             if (attention) clearTimeout(attention);
             if (standbyClock) clearTimeout(standbyClock);
             attention = null;
@@ -773,22 +784,22 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
             } else if (phase === 'thinking') {
                 if (get().turnRunning) host.stopTurn();
                 bargeIn();
-            } else if (phase === 'listening' && !get().pushToTalk) {
+            } else if (phase === 'listening' && !pushToTalk()) {
                 pause('user');
             } else if (phase === 'paused') {
                 resume();
             }
         },
 
-        /** Mute or unmute; GAIA keeps talking and working. Muted, capture stops. */
+        /** Mute or unmute; GAIA keeps talking and working. Muted, the recognizer is off. */
         toggleMute(): void {
-            if (get().error || get().pushToTalk) return;
+            if (get().error || pushToTalk()) return;
             if (userPaused) {
                 resume();
                 return;
             }
             userPaused = true;
-            setMic(false);
+            stopListening();
             set({ muted: true });
             if (get().phase === 'listening') {
                 useVoiceStore.getState().pause('user');
@@ -797,43 +808,29 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         },
 
         holdStart(): void {
-            if (!get().pushToTalk || get().holding || get().error) return;
-            if (get().phase === 'speaking') bargeIn();
+            if (!pushToTalk() || get().holding || get().error) return;
+            if (queued.length > ended) bargeIn();
             userPaused = false;
-            setMic(true);
             deps.haptic();
             set({ muted: false, holding: true, phase: 'listening', heard: '', heardPartial: true });
+            listen();
         },
 
         holdEnd(): void {
             if (!get().holding) return;
-            setMic(false);
-            send({ type: 'commit' });
             deps.haptic();
             set({ holding: false, phase: 'thinking' });
+            endUtterance();
+        },
+
+        /** The phone took the mic or the screen: the app went to the background, or a call came in. */
+        pauseFor(by: Exclude<VoicePausedBy, 'user' | 'standby'>): void {
+            if (!alive || get().phase === 'paused' || get().error) return;
+            pause(by);
         },
 
         resume,
         retry,
-
-        /** Download one missing speech model, then start again. */
-        async downloadModel(model: string): Promise<void> {
-            if (!alive || get().downloading) return;
-            set({ downloading: model, downloadError: null });
-            try {
-                await deps.downloadModel(model);
-            } catch (err) {
-                set({ downloading: null, downloadError: messageOf(err) });
-                return;
-            }
-            set({ downloading: null });
-            if (alive) retry();
-        },
-
-        setVolume(volume: number): void {
-            if (session) engine.setVolume(session, volume);
-            save({ volume: Math.round(volume * 100) }, 'The volume could not be saved');
-        },
 
         setChime(on: boolean): void {
             save({ chime: on }, 'The chime setting could not be saved');
@@ -863,3 +860,4 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         },
     };
 }
+

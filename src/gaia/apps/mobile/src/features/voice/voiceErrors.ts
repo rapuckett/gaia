@@ -3,42 +3,34 @@
 
 import type { MessageKey } from '@webui/i18n/registry';
 import { VOICE_ERROR_TEXT, type VoiceRecovery } from '@webui/voice/errors';
+import type { VoiceFailure } from '@webui/voice/protocol';
 
-import type { PhoneVoiceFailure } from '@/state/voice';
-
-/** `pair`: open How to pair. `local`: switch chat to Local and try again. */
-export type PhoneVoiceRecovery = VoiceRecovery | 'pair' | 'local';
-
-type PhoneText = { title?: MessageKey; body?: MessageKey; action?: PhoneVoiceRecovery };
+type PhoneText = { title?: MessageKey; body?: MessageKey };
 
 /**
- * The PC's error text, except where its words aren't true on a phone. Keys that only say "this PC" resolve to
- * their `mobileApp.yourPc.*` variants on their own; these are the ones whose meaning differs.
+ * The PC's error text, except where its words aren't true on a phone, whose own recognizer and voice do the work.
+ * Keys that only say "this PC" resolve to their `mobileApp.yourPc.*` variants on their own; these are the ones whose meaning differs.
  */
-function phoneText(code: PhoneVoiceFailure['code'], os: string): PhoneText {
+function phoneText(code: VoiceFailure['code'], os: string): PhoneText {
     switch (code) {
         case 'mic_denied':
-            return { body: os === 'android' ? 'mobileApp.mic.deniedAndroid' : 'mobileApp.mic.deniedIos', action: 'settings' };
+            return { body: os === 'android' ? 'mobileApp.mic.deniedAndroid' : 'mobileApp.mic.deniedIos' };
         case 'mic_missing':
             return { body: 'mobileApp.voice.error.mic_missing.body' };
         case 'mic_busy':
             return { title: 'mobileApp.voice.error.mic_busy', body: 'mobileApp.voice.error.mic_busy.body' };
         case 'session_lost':
             return { title: 'mobileApp.voice.error.session_lost' };
-        case 'cloud_model':
-            return { action: 'local' };
-        case 'needs_paired_pc':
-            return { title: 'mobileApp.voice.needsPairedPc', body: 'mobileApp.voice.needsPairedPc.body', action: 'pair' };
+        case 'asr_failed':
+            return { body: 'mobileApp.voice.error.asr_failed.body' };
         default:
             return {};
     }
 }
 
-export function voiceErrorText(code: PhoneVoiceFailure['code'], os: string): { title: MessageKey; body: MessageKey; action: PhoneVoiceRecovery } {
-    const pc = code === 'needs_paired_pc' ? null : VOICE_ERROR_TEXT[code];
+/** The card's words for a failure; the phone's can't-run-here reasons have their own screen (VoiceUnavailable). */
+export function voiceErrorText(code: VoiceFailure['code'], os: string): { title: MessageKey; body: MessageKey; action: VoiceRecovery } {
+    const pc = VOICE_ERROR_TEXT[code];
     const phone = phoneText(code, os);
-    const title = phone.title ?? pc?.title;
-    const body = phone.body ?? pc?.body;
-    if (!title || !body) throw new Error(`No text for the voice error ${code}`);
-    return { title, body, action: phone.action ?? pc?.action ?? 'retry' };
+    return { title: phone.title ?? pc.title, body: phone.body ?? pc.body, action: code === 'mic_denied' ? 'settings' : pc.action };
 }

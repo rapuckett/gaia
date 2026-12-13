@@ -7,18 +7,20 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { GaiaNotification } from '@webui/types/agent';
 import { agentEventToStep } from '@webui/utils/streamSteps.core';
 import { VoiceReplyInvalidError } from '@webui/utils/voiceReply.core';
-import type { VoiceErrorCode } from '@webui/voice/protocol';
 import type { VoiceTurnTap } from '@webui/voice/turnTap.core';
 
-import type { Message, StreamEvent, VoiceSettings, VoiceStatus } from '@/api/client.types';
+import type { Message, StreamEvent, VoiceSettings } from '@/api/client.types';
+import { GaiaNetworkError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { useT, type Translate } from '@/i18n/useT';
+import { useVoiceStore } from '@/state/voice';
 import { Screen, SheetScope, UIProvider } from '@/ui';
 
 import { AssistantBubble } from '../chat/messages/AssistantBubble';
 import { PermissionPrompt } from '../chat/permission/PermissionPrompt';
-import { FakeVoiceNative, voiceRejection } from './fakeVoiceNative';
+import { FakeSpeech } from './fakeSpeech';
+import { SpeechOverride } from './speech';
 import { createVoiceLoop, feedTap } from './voiceLoop';
 import { VoiceScreen } from './VoiceScreen';
 
@@ -29,14 +31,6 @@ const SPEECH = {
 const SETTINGS: VoiceSettings = {
     language: null, asr_model: 'auto', turn_taking: 'hands_free', silence_ms: 700, status_updates: true, captions: true, wake_word: true, volume: 80, chime: true,
 } as VoiceSettings;
-const STATUS: VoiceStatus = {
-    asr_model: 'Moonshine-Tiny-Streaming', captions: true, language: 'en', ready: true, silence_ms: 700, speaks: true, status_updates: true,
-    tts_model: 'kokoro-v1', turn_taking: 'hands_free', volume: 80, chime: true, wake_word: true,
-    models: [
-        { id: 'Moonshine-Tiny-Streaming', purpose: 'transcription', downloaded: true, size_gb: 0.15 },
-        { id: 'kokoro-v1', purpose: 'tts', downloaded: true, size_gb: 0.34 },
-    ],
-} as VoiceStatus;
 
 const ASK = 'Find last week\'s invoices in my Downloads and total them.';
 const SPOKEN = 'You had four invoices last week, totaling $3,412.50. The biggest is from Northwind.';
@@ -49,26 +43,25 @@ const DETAIL = [
     '| Litware | litware-invoice-1031.pdf | $265.00 |',
 ].join('\n');
 
-/** Plays the PC and the platform for one scene. */
+/** Plays the phone's speech and the chat for one scene. */
 interface Stage {
-    engine: FakeVoiceNative;
+    speech: FakeSpeech;
     /** Runs the chat's side of a voice turn. */
     feed(...events: StreamEvent[]): void;
-    hold(): void;
-    sheet?: 'work' | 'settings';
 }
 
 interface VoiceScene {
-    status?: Partial<VoiceStatus>;
-    /** Not a paired PC. */
-    unpaired?: boolean;
-    readStatusFails?: unknown;
-    openError?: string;
+    settings?: Partial<VoiceSettings>;
+    /** The language listened in; en-US unless set. */
+    tag?: string;
+    /** Voice mode on the offline engine: no PC settings. */
+    offline?: boolean;
+    readSettingsFails?: unknown;
     prompt?: boolean;
     sheet?: 'work' | 'settings';
     /** Five minutes of standby, without waiting five minutes. */
     standbyPauseMs?: number;
-    /** Stops at warming: the socket never says ready. */
+    /** Stops at warming: the settings never arrive. */
     noReady?: boolean;
     play?(stage: Stage, controls: { primaryAction(): void; toggleMute(): void; setCaptions(on: boolean): void; holdStart(): void }): void;
 }
@@ -76,72 +69,56 @@ interface VoiceScene {
 const event = (e: Record<string, unknown>) => e as unknown as StreamEvent;
 
 function aTurn(stage: Stage): void {
-    stage.engine.server({ type: 'speech_started' });
-    stage.engine.server({ type: 'final', text: ASK });
+    stage.speech.emitPartial(ASK);
+    stage.speech.emitFinal(ASK);
     stage.feed(
         event({ type: 'commentary', content: "Let me look in your Downloads for last week's invoices." }),
-        event({ type: 'tool_start', tool: 'search_files', tool_args: { pattern: '~/Downloads/*invoice*' } }),
+        event({ type: 'tool_start', tool: 'search_files', tool_args: { pattern: '/Users/Shared/GAIA demo/Downloads/*invoice*' } }),
         event({ type: 'tool_result', summary: '4 PDFs found', success: true }),
-        event({ type: 'tool_start', tool: 'read_file', tool_args: { path: '~/Downloads/invoice-northwind-1026.pdf' } }),
+        event({ type: 'tool_start', tool: 'read_file', tool_args: { path: '/Users/Shared/GAIA demo/Downloads/invoice-northwind-1026.pdf' } }),
         event({ type: 'tool_result', summary: '4 totals extracted', success: true }),
         event({ type: 'chunk', content: `<spoken>${SPOKEN}</spoken>\n\n${DETAIL}` }),
     );
 }
 
+/** A turn whose answer is being spoken: the first sentence heard, the second still to come. */
 function speaking(stage: Stage): void {
     aTurn(stage);
-    stage.engine.server({ type: 'speaking', kind: 'spoken' });
-    stage.engine.server({ type: 'spoken_piece', kind: 'spoken', text: SPOKEN });
-    stage.engine.speech(24_000 * 6);
-    stage.engine.play(24_000 * 1);
+    setTimeout(() => stage.speech.finishSpeaking(), 30);
 }
 
-const fails = (code: VoiceErrorCode): VoiceScene => ({ play: ({ engine }) => engine.end({ code: 1000, reason: '', error: code, message: `the PC reported ${code}` }) });
+const quietly = (stage: Stage) => {
+    stage.speech.holdSpeech = false;
+};
 
 export const VOICE_SCENES: Record<string, VoiceScene> = {
     warming: { noReady: true },
-    listening: { play: ({ engine }) => (engine.server({ type: 'speech_started' }), engine.server({ type: 'partial', text: "Find last week's invoices in my" })) },
-    thinking: { play: (stage) => (stage.engine.server({ type: 'final', text: ASK })) },
+    listening: { play: ({ speech }) => speech.emitPartial("Find last week's invoices in my") },
+    thinking: { play: ({ speech }) => (speech.emitPartial(ASK), speech.emitFinal(ASK)) },
     speaking: { play: speaking },
-    paused: { play: (stage, c) => (aTurn(stage), stage.feed(event({ type: 'done' })), c.primaryAction()) },
-    standby: { play: ({ engine }) => engine.server({ type: 'final', text: 'GAIA, go to sleep' }) },
-    'standby-paused': { standbyPauseMs: 100, play: ({ engine }) => engine.server({ type: 'final', text: 'GAIA, go to sleep' }) },
-    'ptt-idle': { status: { turn_taking: 'push_to_talk' } },
-    'ptt-held': { status: { turn_taking: 'push_to_talk' }, play: (stage) => stage.hold() },
+    paused: { play: (stage, c) => (quietly(stage), aTurn(stage), stage.feed(event({ type: 'done' })), setTimeout(c.primaryAction, 30)) },
+    standby: { play: (stage) => (quietly(stage), stage.speech.emitFinal('GAIA, go to sleep')) },
+    'standby-paused': { standbyPauseMs: 100, play: (stage) => (quietly(stage), stage.speech.emitFinal('GAIA, go to sleep')) },
+    'ptt-idle': { settings: { turn_taking: 'push_to_talk' } },
+    'ptt-held': { settings: { turn_taking: 'push_to_talk' }, play: (_stage, c) => c.holdStart() },
     'captions-off': { play: (stage, c) => (speaking(stage), c.setCaptions(false)) },
     muted: { play: (_stage, c) => c.toggleMute() },
-    'work-sheet': { play: (stage) => (aTurn(stage), stage.feed(event({ type: 'done' }))) },
+    'work-sheet': { play: (stage) => (quietly(stage), aTurn(stage), stage.feed(event({ type: 'done' }))) },
     'quick-settings': { sheet: 'settings' },
     approval: {
         prompt: true,
         play: (stage) => {
-            stage.engine.server({ type: 'final', text: 'Delete the old build logs.' });
+            stage.speech.emitFinal('Delete the old build logs.');
             stage.feed(event({ type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1' }));
         },
     },
-    'english-only': { status: { speaks: false, language: 'ar', captions: true }, play: (stage) => (aTurn(stage), stage.feed(event({ type: 'done' }))) },
-    'error-lemonade_unreachable': fails('lemonade_unreachable'),
-    'error-model_missing': {
-        status: {
-            ready: false,
-            error_code: 'model_missing',
-            models: [
-                { id: 'Moonshine-Tiny-Streaming', purpose: 'transcription', downloaded: false, size_gb: 0.15 },
-                { id: 'kokoro-v1', purpose: 'tts', downloaded: false, size_gb: 0.34 },
-            ],
-        } as Partial<VoiceStatus>,
-    },
-    'error-mic_denied': { openError: 'mic_denied' },
-    'error-mic_missing': { openError: 'mic_missing' },
-    'error-mic_busy': { play: ({ engine }) => engine.pause('interruption', 'mic_busy') },
-    'error-remote_lemonade': { status: { ready: false, error_code: 'remote_lemonade' } as Partial<VoiceStatus> },
-    'error-cloud_model': { status: { ready: false, error_code: 'cloud_model' } as Partial<VoiceStatus> },
-    'error-tts_failed': { play: (stage) => (aTurn(stage), stage.engine.server({ type: 'error', code: 'tts_failed', message: 'the PC reported tts_failed' }), stage.feed(event({ type: 'done' }))) },
-    'error-asr_failed': fails('asr_failed'),
-    'error-session_lost': { openError: 'network' },
-    'error-settings_invalid': { readStatusFails: new VoiceReplyInvalidError('status', ['volume', 'chime', 'wake_word']) },
-    'error-bad_request': fails('bad_request'),
-    'error-needs_paired_pc': { unpaired: true },
+    // VOX-17: the phone has no offline voice for the language, so answers are captioned.
+    'no-voice': { tag: 'es-MX', play: (stage) => (aTurn(stage), stage.feed(event({ type: 'done' }))) },
+    offline: { offline: true, play: (stage) => (stage.speech.emitFinal('Tell me a joke.'), stage.feed(event({ type: 'chunk', content: '<spoken>Why did the phone nap? It was low on battery.</spoken>' }))) },
+    'error-asr_failed': { play: ({ speech }) => speech.emitListenError({ reason: 'failed', detail: 'The audio engine stopped (-10868).' }) },
+    'error-tts_failed': { play: (stage) => (aTurn(stage), stage.feed(event({ type: 'done' }))) },
+    'error-session_lost': { readSettingsFails: new GaiaNetworkError('https://192.168.1.20:4443/api/voice/settings', new Error('The network connection was lost.')) },
+    'error-settings_invalid': { readSettingsFails: new VoiceReplyInvalidError('settings', ['chime', 'wake_word']) },
 };
 
 export const VOICE_SCENE_NAMES = Object.keys(VOICE_SCENES);
@@ -150,18 +127,31 @@ const NOW = Date.now();
 const PROMPT: GaiaNotification = {
     id: 'c1', type: 'permission_request', agentId: 'gaia', agentName: 'GAIA', title: '', message: '', timestamp: NOW, read: false, dismissed: false,
     priority: 'high', sessionId: 'voice-chat', confirmId: 'c1', timeoutSeconds: 600, tool: 'run_shell_command',
-    toolArgs: { command: 'rm -rf ./build/logs', working_directory: '/Users/Shared/projects/gaia' }, summary: 'rm -rf ./build/logs',
+    toolArgs: { command: 'rm -rf ./build/logs', working_directory: '/Users/Shared/GAIA demo/projects/gaia' }, summary: 'rm -rf ./build/logs',
 };
 
-/** The real loop on the fake engine, with the chat's side played by the scene. */
-function sceneLoop(scene: VoiceScene, status: VoiceStatus, t: Translate) {
-    const engine = new FakeVoiceNative();
-    if (scene.openError) engine.openError = voiceRejection(scene.openError);
+/** The phone's speech for a scene: Spanish has no voice here. */
+function sceneSpeech(): FakeSpeech {
+    const speech = new FakeSpeech();
+    speech.holdSpeech = true;
+    speech.languageList = [...speech.languageList, { tag: 'es-MX', name: 'Spanish (Mexico)', recognition: { ok: true }, speech: { ok: false, reason: 'no_offline_voice', language: 'es-MX' } }];
+    speech.recognition['es-MX'] = { ok: true };
+    speech.speech['es-MX'] = { ok: false, reason: 'no_offline_voice', language: 'es-MX' };
+    return speech;
+}
+
+/** The real loop on the fake speech, with the chat's side played by the scene. */
+function sceneLoop(name: string, scene: VoiceScene, t: Translate) {
+    const speech = sceneSpeech();
     let tap: VoiceTurnTap | null = null;
     const loop = createVoiceLoop({
-        engine,
+        speech,
         chatId: 'voice-chat',
-        target: scene.unpaired ? null : { pcId: 'gallery-pc', url: 'wss://192.168.1.20:4443/api/voice/session' },
+        tag: scene.tag ?? 'en-US',
+        // tts_failed: the chosen voice was removed from the phone.
+        voiceId: name === 'error-tts_failed' ? 'gallery.gone' : null,
+        rate: 1,
+        offline: scene.offline,
         host: {
             sendTurn: (_text, next) => {
                 tap = next;
@@ -170,43 +160,38 @@ function sceneLoop(scene: VoiceScene, status: VoiceStatus, t: Translate) {
             stopTurn: () => undefined,
             answerPermission: () => true,
         },
-        readStatus: async () => {
-            if (scene.readStatusFails) throw scene.readStatusFails;
-            return status;
-        },
-        readSettings: async () => ({ ...SETTINGS, turn_taking: status.turn_taking }) as VoiceSettings,
-        saveSettings: async (change) => ({ ...SETTINGS, ...change }) as VoiceSettings,
-        downloadModel: async () => undefined,
+        readSettings: scene.offline
+            ? null
+            : async () => {
+                  if (scene.noReady) return new Promise<VoiceSettings>(() => undefined);
+                  if (scene.readSettingsFails) throw scene.readSettingsFails;
+                  return { ...SETTINGS, ...scene.settings } as VoiceSettings;
+              },
+        saveSettings: scene.offline ? null : async (change) => ({ ...SETTINGS, ...scene.settings, ...change }) as VoiceSettings,
         t,
         buildStep: (e, ref) => agentEventToStep(e, ref, t),
         keepAwake: () => undefined,
         haptic: () => undefined,
         announce: () => undefined,
-        onNetworkFailure: () => undefined,
-        onRevoked: () => undefined,
         standbyPauseMs: scene.standbyPauseMs,
     });
     const feed = (...events: StreamEvent[]) => {
         for (const e of events) if (tap) feedTap(tap, e);
     };
-    return { engine, loop: { ...loop, feed } };
+    return { speech, loop: { ...loop, feed } };
 }
 
 function VoiceSceneView({ name, scene }: { name: string; scene: VoiceScene }) {
     const t = useT();
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
-    const [status] = useState(() => ({ ...STATUS, ...scene.status }) as VoiceStatus);
-    const [client] = useState(() =>
-        createFakeClient({ speechSettings: SPEECH as never, voiceSettings: { ...SETTINGS, turn_taking: status.turn_taking } as VoiceSettings, voiceStatus: status }),
-    );
-    const [{ engine, loop }] = useState(() => sceneLoop(scene, status, t));
+    const [client] = useState(() => createFakeClient({ speechSettings: SPEECH as never, voiceSettings: { ...SETTINGS, ...scene.settings } as VoiceSettings }));
+    const [{ speech, loop }] = useState(() => sceneLoop(name, scene, t));
 
     useEffect(() => {
         loop.start();
         const timer = setTimeout(() => {
-            if (scene.noReady || scene.openError || !engine.opened.length) return;
-            engine.server({ type: 'ready', speech: status.speaks });
-            scene.play?.({ engine, feed: loop.feed, hold: loop.holdStart }, loop);
+            if (scene.noReady || useVoiceStore.getState().error) return;
+            scene.play?.({ speech, feed: loop.feed }, loop);
         }, 50);
         return () => {
             clearTimeout(timer);
@@ -215,17 +200,19 @@ function VoiceSceneView({ name, scene }: { name: string; scene: VoiceScene }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const actions = useMemo(() => ({ ...loop, openSettings: () => undefined, pair: () => undefined, useLocal: () => undefined }), [loop]);
+    const actions = useMemo(() => ({ ...loop, openSettings: () => undefined }), [loop]);
     const prompt = scene.prompt ? <PermissionPrompt prompt={PROMPT} onAnswer={() => undefined} /> : null;
     return (
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>
-                <UIProvider>
-                    {/* The sheets render under this scene's fake PC, not the app's. */}
-                    <SheetScope>
-                        <VoiceScreen key={name} actions={actions} prompt={prompt} onBackToChat={() => undefined} onClose={() => undefined} initialSheet={scene.sheet} />
-                    </SheetScope>
-                </UIProvider>
+                <SpeechOverride.Provider value={{ speech, os: 'ios' }}>
+                    <UIProvider>
+                        {/* The sheets render under this scene's fake PC, not the app's. */}
+                        <SheetScope>
+                            <VoiceScreen key={name} actions={actions} prompt={prompt} onBackToChat={() => undefined} onClose={() => undefined} initialSheet={scene.sheet} />
+                        </SheetScope>
+                    </UIProvider>
+                </SpeechOverride.Provider>
             </GaiaClientProvider>
         </QueryClientProvider>
     );

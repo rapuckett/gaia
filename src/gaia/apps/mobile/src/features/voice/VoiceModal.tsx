@@ -9,8 +9,7 @@ import { openSettings } from '@/features/settings/openSettings';
 import { setAppActivity } from '@/state/appActivity';
 import { SheetScope } from '@/ui';
 
-import { voiceEngine } from './engine';
-import type { GaiaVoiceNative } from './voiceNative';
+import { phoneSpeech, useSpeech } from './speech';
 import { VoiceMode } from './VoiceMode';
 
 export interface VoiceModalProps {
@@ -19,19 +18,19 @@ export interface VoiceModalProps {
     onClose: () => void;
     /** The message box, focused once voice mode has closed. */
     composer?: { current: { focus(): void } | null };
-    engine?: GaiaVoiceNative | null;
 }
 
-/** Voice mode as a full-screen modal over its chat; nothing while this build has no voice engine. */
-export function VoiceModal({ chatId, open, onClose, composer, engine = voiceEngine }: VoiceModalProps) {
+/** Voice mode as a full-screen modal over its chat; nothing while this build has no phone speech. */
+export function VoiceModal({ chatId, open, onClose, composer }: VoiceModalProps) {
+    const { speech } = useSpeech();
     const backStepRef = useRef<(() => boolean) | null>(null);
     const closing = useRef(false);
-    const showing = open && !!engine;
+    const showing = open && !!speech;
     useEffect(() => {
         setAppActivity({ voiceOpen: showing });
     }, [showing]);
     useEffect(() => () => setAppActivity({ voiceOpen: false }), []);
-    if (!engine) return null;
+    if (!speech) return null;
 
     const focusComposer = () => {
         if (!closing.current) return;
@@ -62,7 +61,6 @@ export function VoiceModal({ chatId, open, onClose, composer, engine = voiceEngi
                 {open ? (
                     <VoiceMode
                         chatId={chatId}
-                        engine={engine}
                         onClose={close}
                         onBackToChat={close}
                         backStepRef={backStepRef}
@@ -85,5 +83,5 @@ export function VoiceModal({ chatId, open, onClose, composer, engine = voiceEngi
     );
 }
 
-/** Whether this build can open voice mode. */
-export const voiceModeAvailable = voiceEngine !== null;
+/** Whether this build can open voice mode: it runs on the phone's own speech. */
+export const voiceModeAvailable = phoneSpeech !== null;

@@ -5,16 +5,18 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
-import type { RunModesView, VoiceSettings, VoiceStatus } from '@/api/client.types';
+import type { StreamEvent, VoiceSettings } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
+import { setGalleryOfflineEngine, useOfflineStore } from '@/features/offline/offlineStore';
+import { translator } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
 import { useVoiceStore, VOICE_START } from '@/state/voice';
+import { fakeOfflineEngine } from '@/test-support/fakeOfflineEngine';
 import { SheetScope, ThemeProvider } from '@/ui';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
 import { FakeSpeech } from './fakeSpeech';
-import { FakeVoiceNative, voiceRejection } from './fakeVoiceNative';
 import { SpeechOverride } from './speech';
 import type { MicAccess, MicOutcome } from './useMicAccess';
 import { VoiceMode } from './VoiceMode';
@@ -28,20 +30,10 @@ jest.mock('expo-keep-awake', () => ({ activateKeepAwakeAsync: jest.fn(async () =
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
-const STATUS = {
-    asr_model: 'Moonshine-Tiny-Streaming', captions: true, language: 'en', ready: true, silence_ms: 700, speaks: true, status_updates: true,
-    tts_model: 'kokoro-v1', turn_taking: 'hands_free', volume: 80, chime: true, wake_word: false,
-    models: [{ id: 'Moonshine-Tiny-Streaming', purpose: 'transcription', downloaded: true, size_gb: 0.15 }, { id: 'kokoro-v1', purpose: 'tts', downloaded: true, size_gb: 0.34 }],
-} as VoiceStatus;
 const SETTINGS = { language: null, asr_model: 'auto', turn_taking: 'hands_free', silence_ms: 700, status_updates: true, captions: true, wake_word: false, volume: 80, chime: true } as VoiceSettings;
-const chat = (model: string, provider: 'local' | 'fireworks') => ({ model, display_name: model, provider, provider_name: null, default_model: model, default_display_name: model, customized: false });
-const MODES: RunModesView = {
-    active: 'cloud',
-    modes: [
-        { id: 'local', active: false, chat: chat('Gemma-4-E4B-it-GGUF', 'local'), capabilities: [] },
-        { id: 'cloud', active: true, chat: chat('accounts/fireworks/models/kimi-k2', 'fireworks'), capabilities: [] },
-    ],
-} as RunModesView;
+const PAIRED = { baseUrl: 'https://192.168.1.20:4443', pcId: 'pc-1', pinned: true as const };
+/** The PC's own voice routes: the phone must never call them now that voice runs on it. */
+const PC_VOICE_CALLS = ['getVoiceStatus', 'downloadVoiceModel', 'speak', 'getSpeechModel'] as const;
 
 /** The mic gate as the test plays it: each ask() waits until the test answers it. */
 function gate() {
@@ -54,10 +46,29 @@ const flush = async () => {
     for (let i = 0; i < 8; i++) await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 };
 
-async function mount(status: Partial<VoiceStatus> = {}, speech: FakeSpeech | null = null) {
-    const engine = new FakeVoiceNative();
-    const data = { voiceStatus: { ...STATUS, ...status } as VoiceStatus, voiceSettings: SETTINGS, runModes: MODES };
-    const client = createFakeClient(data);
+const event = (e: Record<string, unknown>) => e as unknown as StreamEvent;
+
+/** A reply the test lets go of a step at a time: each `next()` releases the events queued for it. */
+function scriptedReplies(...steps: StreamEvent[][]) {
+    const gates: (() => void)[] = [];
+    async function* replies(): AsyncIterable<StreamEvent> {
+        for (const [i, step] of steps.entries()) {
+            if (i > 0) await new Promise<void>((resolve) => gates.push(resolve));
+            yield* step;
+        }
+    }
+    return { replies, next: () => gates.shift()?.() };
+}
+
+async function mount(speech = new FakeSpeech(), replies?: (message: string) => AsyncIterable<StreamEvent>) {
+    const client = createFakeClient({ voiceSettings: SETTINGS, ...(replies ? { replies } : {}) });
+    const pcVoiceCalls: string[] = [];
+    for (const name of PC_VOICE_CALLS) {
+        (client as unknown as Record<string, unknown>)[name] = (...args: unknown[]) => {
+            pcVoiceCalls.push(name);
+            throw new Error(`voice mode called the PC's ${name}(${JSON.stringify(args).slice(0, 60)})`);
+        };
+    }
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const mic = gate();
     const onClose = jest.fn();
@@ -66,72 +77,194 @@ async function mount(status: Partial<VoiceStatus> = {}, speech: FakeSpeech | nul
             <GaiaClientProvider client={client}>
                 <ThemeProvider>
                     <SpeechOverride.Provider value={{ speech, os: 'ios' }}>
-                        <VoiceMode chatId="c1" engine={engine} useMic={mic.useMic} onClose={onClose} onBackToChat={onClose} onPair={jest.fn()} />
+                        <SheetScope>
+                            <VoiceMode chatId="c1" useMic={mic.useMic} onClose={onClose} onBackToChat={onClose} onPair={jest.fn()} />
+                        </SheetScope>
                     </SpeechOverride.Provider>
                 </ThemeProvider>
             </GaiaClientProvider>
         </QueryClientProvider>,
     );
     await flush();
-    return { engine, data, client, mic, onClose, view };
+    return { speech, client, mic, onClose, view, pcVoiceCalls };
 }
+
+async function granted(m: Awaited<ReturnType<typeof mount>>) {
+    await act(async () => m.mic.asks[0]?.('granted'));
+    await flush();
+}
+
+const say = async (speech: FakeSpeech, text: string) => {
+    await act(async () => speech.emitPartial(text));
+    await act(async () => speech.emitFinal(text));
+    await flush();
+};
 
 afterEach(async () => {
     await cleanup();
 });
 
-describeNative('voice mode', () => {
+describeNative('voice mode on the phone', () => {
     beforeEach(() => {
         useVoiceStore.setState({ ...VOICE_START });
-        useConnectionStore.setState({ connection: { baseUrl: 'https://192.168.1.20:4443', pcId: 'pc-1', pinned: true } });
+        useConnectionStore.setState({ connection: PAIRED });
     });
 
-    it('starts once the mic gate grants access, after a trip to Settings, and only once', async () => {
-        const { engine, mic } = await mount();
-        await flush();
-        expect(engine.opened).toHaveLength(0);
-        // The denied card is up; back from Settings with access on, the gate answers.
-        await act(async () => mic.asks[0]?.('granted'));
-        await flush();
-        expect(engine.opened).toHaveLength(1);
-        expect(engine.opened[0]?.url).toBe('wss://192.168.1.20:4443/api/voice/session');
-        expect(mic.asks).toHaveLength(1);
+    it("listens on the phone's own recognizer once the mic gate grants, and never opens the PC's voice session", async () => {
+        const m = await mount();
+        expect(m.speech.listens).toHaveLength(0);
+        await granted(m);
+        expect(m.speech.listens).toEqual([{ tag: 'en-US', partials: true }]);
+        expect(useVoiceStore.getState().phase).toBe('listening');
+        expect(m.pcVoiceCalls).toEqual([]);
     });
 
-    it('Not now on the explainer closes voice mode', async () => {
-        const { engine, mic, onClose } = await mount();
-        await act(async () => mic.asks[0]?.('dismissed'));
+    it('Not now on the explainer closes voice mode without listening', async () => {
+        const m = await mount();
+        await act(async () => m.mic.asks[0]?.('dismissed'));
         await flush();
-        expect(onClose).toHaveBeenCalledTimes(1);
-        expect(engine.opened).toHaveLength(0);
+        expect(m.onClose).toHaveBeenCalledTimes(1);
+        expect(m.speech.listens).toHaveLength(0);
     });
 
-    it('a mic refused by the phone goes back through the mic gate, then tries again', async () => {
-        const { engine, mic } = await mount();
-        engine.openError = voiceRejection('mic_denied');
-        await act(async () => mic.asks[0]?.('granted'));
+    it('goes listen → send → speak sentence by sentence → listen, and talking over GAIA stops the voice', async () => {
+        const reply = scriptedReplies(
+            [event({ type: 'chunk', content: '<spoken>You have two meetings. The first' })],
+            [event({ type: 'chunk', content: ' is at nine.</spoken>\n\n| Time | Meeting |' }), event({ type: 'done' })],
+        );
+        const speech = new FakeSpeech();
+        speech.holdSpeech = true;
+        const m = await mount(speech, reply.replies);
+        await granted(m);
+
+        await say(speech, "What's on my calendar?");
+        expect(m.client.sent).toEqual([{ sessionId: 'c1', message: "What's on my calendar?", replyStyle: 'voice' }]);
+        // Spoken as each sentence completes, before the reply is done.
+        expect(speech.spoken.map((s) => s.text)).toEqual(['You have two meetings.']);
+        expect(speech.spoken[0]).toMatchObject({ tag: 'en-US' });
+        expect(useVoiceStore.getState().phase).toBe('speaking');
+
+        await act(async () => reply.next());
         await flush();
-        expect(screen.getByTestId('voice-error-mic_denied')).toBeTruthy();
-        await fireEvent.press(screen.getByTestId('voice-open-settings'));
-        expect(mic.asks).toHaveLength(2);
-        await act(async () => mic.asks[1]?.('granted'));
-        await flush();
-        expect(engine.opened).toHaveLength(2);
+        expect(speech.spoken.map((s) => s.text)).toEqual(['You have two meetings.', 'The first is at nine.']);
+        // It listens again while it speaks, so it can be interrupted.
+        expect(speech.listens).toHaveLength(2);
+
+        await act(async () => speech.emitPartial('wait, stop'));
+        expect(speech.stopSpeakingCalls).toBeGreaterThan(0);
+        expect(speech.isSpeaking).toBe(false);
+        expect(m.pcVoiceCalls).toEqual([]);
     });
 
-    it('on a cloud model, Use Local switches chat to Local with no consent step and starts voice', async () => {
-        const { engine, data, client, mic } = await mount({ ready: false, error_code: 'cloud_model' } as Partial<VoiceStatus>);
-        await act(async () => mic.asks[0]?.('granted'));
+    it('when GAIA finishes speaking it is listening again', async () => {
+        const reply = scriptedReplies([event({ type: 'chunk', content: '<spoken>Done.</spoken>' }), event({ type: 'done' })]);
+        const speech = new FakeSpeech();
+        speech.holdSpeech = true;
+        const m = await mount(speech, reply.replies);
+        await granted(m);
+        await say(speech, 'Turn on the lights');
+        expect(useVoiceStore.getState().phase).toBe('speaking');
+        await act(async () => speech.finishSpeaking(true));
         await flush();
-        expect(useVoiceStore.getState().error).toMatchObject({ code: 'cloud_model' });
-        expect(screen.getByTestId('voice-error-cloud_model')).toBeTruthy();
-        expect(engine.opened).toHaveLength(0);
-        data.voiceStatus = STATUS;
-        await fireEvent.press(screen.getByTestId('voice-use-local'));
+        expect(useVoiceStore.getState().phase).toBe('listening');
+        expect(speech.listening).not.toBeNull();
+    });
+
+    it('a spoken yes answers the approval through the chat route, as a tap would (VOX-13)', async () => {
+        const reply = scriptedReplies(
+            [event({ type: 'permission_request', tool: 'run_shell_command', tool_args: { command: 'rm -rf ./build/logs' }, confirm_id: 'c-77', timeout_seconds: 600 })],
+            [event({ type: 'chunk', content: '<spoken>Deleted.</spoken>' }), event({ type: 'done' })],
+        );
+        const speech = new FakeSpeech();
+        const m = await mount(speech, reply.replies);
+        await granted(m);
+        await say(speech, 'Delete the old build logs');
+        expect(speech.spoken.map((s) => s.text)).toContain(translator('en').bare('voice.askYesNo'));
+
+        await say(speech, 'yes, go ahead');
+        expect(m.client.confirmations).toEqual([expect.objectContaining({ session_id: 'c1', approved: true, always: false, confirm_id: 'c-77' })]);
+        expect(m.pcVoiceCalls).toEqual([]);
+        await act(async () => reply.next());
         await flush();
-        expect(client.runModeCalls).toEqual([{ call: 'select', mode: 'local' }]);
-        expect(engine.opened).toHaveLength(1);
-        expect(useVoiceStore.getState().error).toBeNull();
+    });
+
+    it("a speech permission refused at the recognizer says why in place of the orb, never the PC's voice", async () => {
+        const speech = new FakeSpeech();
+        speech.listenRefusal = { reason: 'no_permission', which: 'speech' };
+        const m = await mount(speech);
+        await granted(m);
+        expect(await screen.findByTestId('voice-unavailable')).toBeTruthy();
+        expect(screen.getByTestId('voice-unavailable-open-settings')).toBeTruthy();
+        expect(m.pcVoiceCalls).toEqual([]);
+    });
+});
+
+describeNative('voice mode before the microphone', () => {
+    beforeEach(() => {
+        useVoiceStore.setState({ ...VOICE_START });
+        useConnectionStore.setState({ connection: PAIRED });
+    });
+
+    it('unpaired with offline chat off, it shows the needs-your-PC card and never asks for the microphone', async () => {
+        useConnectionStore.setState({ connection: null });
+        const m = await mount();
+        expect(await screen.findByTestId('voice-no-target')).toBeTruthy();
+        expect(screen.queryByTestId('voice-no-target-offline')).toBeNull();
+        expect(m.mic.asks).toHaveLength(0);
+        expect(m.speech.listens).toHaveLength(0);
+    });
+
+    it("on a phone that can't recognize the language, it says why in place of the orb and never asks for the microphone", async () => {
+        const speech = new FakeSpeech();
+        speech.recognition['en-US'] = { ok: false, reason: 'language_not_on_device', language: 'en-US' };
+        const m = await mount(speech);
+        expect(await screen.findByTestId('voice-unavailable')).toBeTruthy();
+        expect(m.mic.asks).toHaveLength(0);
+    });
+
+    it('on a phone that can, it goes on to the microphone gate', async () => {
+        const m = await mount();
+        expect(m.mic.asks).toHaveLength(1);
+        expect(screen.queryByTestId('voice-unavailable')).toBeNull();
+    });
+});
+
+describeNative('voice mode on offline chat', () => {
+    const INITIAL = useOfflineStore.getState();
+    let engine: ReturnType<typeof fakeOfflineEngine>;
+
+    beforeEach(() => {
+        useVoiceStore.setState({ ...VOICE_START });
+        useConnectionStore.setState({ connection: null });
+        engine = fakeOfflineEngine();
+        setGalleryOfflineEngine(engine.native);
+        useOfflineStore.setState({ ...INITIAL, enabled: true, hydrated: true }, true);
+    });
+    afterEach(() => {
+        setGalleryOfflineEngine(null);
+        useOfflineStore.setState(INITIAL, true);
+    });
+
+    it('with the developer switch on and the model ready, Use offline chat talks to the engine on this phone and reads its reply', async () => {
+        const speech = new FakeSpeech();
+        const m = await mount(speech);
+        await fireEvent.press(await screen.findByTestId('voice-no-target-offline'));
+        await flush();
+        await act(async () => m.mic.asks[0]?.('granted'));
+        await flush();
+        expect(engine.native.load).toHaveBeenCalledTimes(1);
+        expect(useVoiceStore.getState().offline).toBe(true);
+        expect(screen.getByText('On this phone')).toBeTruthy();
+
+        await say(speech, 'Tell me a joke');
+        expect(engine.native.chat).toHaveBeenCalledTimes(1);
+        await act(async () => engine.emit('Why did the phone nap? It was low on battery. '));
+        expect(speech.spoken.map((s) => s.text)).toEqual(['Why did the phone nap?', 'It was low on battery.']);
+        await act(async () => engine.finish());
+        await flush();
+        expect(useVoiceStore.getState().turnRunning).toBe(false);
+        expect(m.client.sent).toEqual([]);
+        expect(m.pcVoiceCalls).toEqual([]);
     });
 });
 
@@ -143,11 +276,11 @@ describeNative('the voice screen on Android back', () => {
         const actions = new Proxy({}, { get: (_t, name) => (name === 'onLevels' ? () => () => undefined : () => undefined) }) as VoiceScreenActions;
         await render(
             <QueryClientProvider client={new QueryClient()}>
-            <ThemeProvider>
-                <SheetScope>
-                    <VoiceScreen actions={actions} onBackToChat={jest.fn()} onClose={jest.fn()} initialSheet="work" backStepRef={backStepRef} />
-                </SheetScope>
-            </ThemeProvider>
+                <ThemeProvider>
+                    <SheetScope>
+                        <VoiceScreen actions={actions} onBackToChat={jest.fn()} onClose={jest.fn()} initialSheet="work" backStepRef={backStepRef} />
+                    </SheetScope>
+                </ThemeProvider>
             </QueryClientProvider>,
         );
         expect(backStepRef.current).toBeInstanceOf(Function);
@@ -157,34 +290,5 @@ describeNative('the voice screen on Android back', () => {
         });
         expect(closedSheet).toBe(true);
         expect(backStepRef.current?.()).toBe(false);
-    });
-});
-
-describeNative('voice mode before the microphone', () => {
-    beforeEach(() => {
-        useVoiceStore.setState({ ...VOICE_START });
-        useConnectionStore.setState({ connection: { baseUrl: 'https://192.168.1.20:4443', pcId: 'pc-1', pinned: true } });
-    });
-
-    it('unpaired, it shows the needs-your-PC card and never asks for the microphone', async () => {
-        useConnectionStore.setState({ connection: null });
-        const { mic, engine } = await mount();
-        expect(await screen.findByTestId('voice-no-target')).toBeTruthy();
-        expect(mic.asks).toHaveLength(0);
-        expect(engine.opened).toHaveLength(0);
-    });
-
-    it("on a phone that can't recognize the language, it says why in place of the orb and never asks for the microphone", async () => {
-        const speech = new FakeSpeech();
-        speech.recognition['en-US'] = { ok: false, reason: 'language_not_on_device', language: 'en-US' };
-        const { mic } = await mount({}, speech);
-        expect(await screen.findByTestId('voice-unavailable')).toBeTruthy();
-        expect(mic.asks).toHaveLength(0);
-    });
-
-    it('on a phone that can, it goes on to the microphone gate', async () => {
-        const { mic } = await mount({}, new FakeSpeech());
-        expect(mic.asks).toHaveLength(1);
-        expect(screen.queryByTestId('voice-unavailable')).toBeNull();
     });
 });

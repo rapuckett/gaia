@@ -4,7 +4,8 @@
 import { act, render } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
-import { FakeVoiceNative } from './fakeVoiceNative';
+import { FakeSpeech } from './fakeSpeech';
+import { SpeechOverride } from './speech';
 import { VoiceModal } from './VoiceModal';
 
 const mockScreen = { sheetOpen: false, onClose: null as (() => void) | null };
@@ -36,7 +37,11 @@ const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 async function mount() {
     const onClose = jest.fn();
     const composer = { current: { focus: jest.fn() } };
-    await render(<VoiceModal chatId="c1" open onClose={onClose} composer={composer} engine={new FakeVoiceNative()} />);
+    await render(
+        <SpeechOverride.Provider value={{ speech: new FakeSpeech(), os: 'ios' }}>
+            <VoiceModal chatId="c1" open onClose={onClose} composer={composer} />
+        </SpeechOverride.Provider>,
+    );
     const modal = () => {
         if (!mockModal.props) throw new Error('the voice modal never rendered');
         return mockModal.props;
@@ -45,6 +50,16 @@ async function mount() {
 }
 
 describeNative('voice mode as a modal', () => {
+    it("shows nothing in a build without the phone's speech", async () => {
+        mockModal.props = null;
+        await render(
+            <SpeechOverride.Provider value={{ speech: null, os: 'ios' }}>
+                <VoiceModal chatId="c1" open onClose={jest.fn()} />
+            </SpeechOverride.Provider>,
+        );
+        expect(mockModal.props).toBeNull();
+    });
+
     it('Android back closes an open sheet first, then voice mode', async () => {
         const { onClose, modal } = await mount();
         mockScreen.sheetOpen = true;
