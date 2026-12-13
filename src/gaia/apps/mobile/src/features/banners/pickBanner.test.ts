@@ -187,4 +187,28 @@ describe('backend errors read as one sentence', () => {
         expect(pickBanner(undefined, new GaiaApiError(504, 'gateway'), t, null, h.get())?.id).toBe('unreachable');
         expect(pickBanner(undefined, new Error('aborted'), t, null, h.get())?.id).toBe('unreachable');
     });
+
+    it('shows slow for a stalled send while status reads succeed, and clears when the send starts or a status answers', () => {
+        const h = createStatusHealth();
+        const shown = () => pickBanner(OK, undefined, t, null, h.get())?.id ?? null;
+        expect(shown()).toBeNull();
+        h.stall();
+        expect(shown()).toBe('slow');
+        h.unstall();
+        expect(shown()).toBeNull();
+        h.stall();
+        h.record('ok');
+        expect(shown()).toBeNull();
+    });
+
+    it('ranks a stall after backend errors and an unreachable PC, and keeps it through a slow streak', () => {
+        const h = createStatusHealth();
+        h.stall();
+        expect(pickBanner(OK, new GaiaApiError(503, 'busy'), t, null, h.get())?.id).toBe('backendError');
+        expect(pickBanner(OK, new GaiaNetworkError('u', new Error('r')), t, null, h.get())?.id).toBe('unreachable');
+        h.record('slow');
+        expect(h.get().stalled).toBe(true);
+        h.record('unreachable');
+        expect(h.get().stalled).toBe(false);
+    });
 });
