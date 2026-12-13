@@ -68,4 +68,11 @@ async function mount(state: ChatGalleryState) {
         expect(screen.queryByText(t('failedTurn.unknown.body'))).toBeNull();
         expect(screen.queryByText(t('msg.tryAgain'))).toBeNull();
     });
+
+    it('failed-no-retry: no live turn, so no Thinking line and no Stop', async () => {
+        await mount('failed-no-retry');
+        await screen.findByText(t('failedTurn.modelUnavailable.body'));
+        expect(screen.queryByText(t('msg.thinking'))).toBeNull();
+        expect(screen.queryByTestId('composer-stop')).toBeNull();
+    });
 });

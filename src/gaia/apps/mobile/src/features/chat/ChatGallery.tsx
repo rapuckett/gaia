@@ -201,7 +201,7 @@ function seedScene(state: ChatGalleryState) {
             status: 'streaming',
             pendingPermission: (state === 'permission-room' ? ROOM_PERMISSION : state.startsWith('permission-tall') ? TALL_PERMISSION : PERMISSION) as typeof IDLE_TURN.pendingPermission,
         });
-    } else if (state.startsWith('agent-') || state.startsWith('empty') || state === 'panel-from-meter') writeTurn('dev', { ...IDLE_TURN });
+    } else if (state.startsWith('agent-') || state.startsWith('empty') || state === 'panel-from-meter' || state === 'failed-no-retry') writeTurn('dev', { ...IDLE_TURN });
     else if (state === 'approval') writeTurn('dev', { ...IDLE_TURN, pendingConfirmation: CONFIRMATION as typeof IDLE_TURN.pendingConfirmation });
     else {
         writeTurn('dev', {
