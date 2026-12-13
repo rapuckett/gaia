@@ -39,11 +39,12 @@ public class GaiaOfflineEngineModule: Module {
     OnCreate { [weak self] in
       // Before anything else writes to runs.jsonl, so the crash is its newest entry.
       OfflineBreadcrumb.checkPreviousRun()
-      OfflineModelDownloader.shared.observe { state in self?.sendEvent("onDownload", state) }
+      OfflineModelDownloader.observe { _, state in self?.sendEvent("onDownload", state) }
+      OfflineModelDownloader.reopenAll()
     }
 
-    Function("defaultModelFolder") { () throws -> String in
-      try OfflineModelStore.defaultFolder().path
+    Function("defaultModelFolder") { (model: String) throws -> String in
+      try OfflineModelStore.defaultFolder(model).path
     }
 
     Function("modelStatus") { (path: String) throws -> [String: Any] in
@@ -54,40 +55,52 @@ public class GaiaOfflineEngineModule: Module {
       OfflineTelemetry.sample().dictionary
     }
 
+    Function("physicalMemory") { () -> Double in
+      OfflineModelStore.physicalMemory()
+    }
+
     Function("freeSpace") { () throws -> Double in
       Double(try OfflineModelStore.freeSpace())
     }
 
-    Function("downloadState") { () -> [String: Any] in
-      OfflineModelDownloader.shared.state()
+    Function("downloadState") { (model: String) throws -> [String: Any] in
+      try OfflineModelDownloader.forModel(model).state()
     }
 
-    AsyncFunction("startDownload") { (plan: OfflineDownloadPlanRecord, promise: Promise) in
+    AsyncFunction("startDownload") { (model: String, plan: OfflineDownloadPlanRecord, promise: Promise) in
       do {
-        OfflineModelDownloader.shared.start(try DownloadPlan.from(plan), promise)
+        try OfflineModelDownloader.forModel(model).start(try DownloadPlan.from(plan), promise)
       } catch {
         promise.reject(error)
       }
     }
 
-    Function("copiedModelFolder") { () throws -> String? in
-      try OfflineModelStore.copiedFolder()?.path
+    Function("copiedModelFolder") { (model: String) throws -> String? in
+      try OfflineModelStore.copiedFolder(model)?.path
     }
 
-    AsyncFunction("importCopiedFolder") { (plan: OfflineDownloadPlanRecord, promise: Promise) in
+    AsyncFunction("importCopiedFolder") { (model: String, plan: OfflineDownloadPlanRecord, promise: Promise) in
       do {
-        OfflineModelDownloader.shared.adoptCopied(try DownloadPlan.from(plan), promise)
+        try OfflineModelDownloader.forModel(model).adoptCopied(try DownloadPlan.from(plan), promise)
       } catch {
         promise.reject(error)
       }
     }
 
-    AsyncFunction("pauseDownload") { (promise: Promise) in
-      OfflineModelDownloader.shared.pause(promise)
+    AsyncFunction("pauseDownload") { (model: String, promise: Promise) in
+      do {
+        try OfflineModelDownloader.forModel(model).pause(promise)
+      } catch {
+        promise.reject(error)
+      }
     }
 
-    AsyncFunction("deleteDownload") { (promise: Promise) in
-      OfflineModelDownloader.shared.discard(promise)
+    AsyncFunction("deleteDownload") { (model: String, promise: Promise) in
+      do {
+        try OfflineModelDownloader.forModel(model).discard(promise)
+      } catch {
+        promise.reject(error)
+      }
     }
 
     // The smoke run reads launch arguments only (-GaiaOfflineSmoke <prompt>, -GaiaOfflineSmokeSettings K=V,K=V), never saved defaults.
@@ -148,7 +161,7 @@ public class GaiaOfflineEngineModule: Module {
     // A JS reload drops the module; the engine closes its session once a running turn sees the stop.
     OnDestroy {
       self.engine.stop()
-      OfflineModelDownloader.shared.observe(nil)
+      OfflineModelDownloader.observe(nil)
     }
   }
 }

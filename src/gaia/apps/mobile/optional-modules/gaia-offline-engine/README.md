@@ -55,9 +55,13 @@ simulator slice, `pod install` warns and a simulator build stops before compilin
 
 ## Model files
 
-The model folder is `Documents/OfflineModels/Qwen4-35B-A3B-NVFP4`, kept out of iCloud and device
-backups. It needs `config.json`, `tokenizer.json` at its top, `chat_template.jinja` (or
-`tokenizer-compat/chat_template.jinja`) and the `.safetensors` shards.
+Each model has its own folder under `Documents/OfflineModels/`, kept out of iCloud and device
+backups, and its own download (state, resume data and background session), so one can be ready
+while another downloads. The Large model's folder is `Qwen4-35B-A3B-NVFP4`, named as builds 40 to 42
+named it so their downloads still open; it needs `config.json`, `tokenizer.json` at its top,
+`chat_template.jinja` (or `tokenizer-compat/chat_template.jinja`) and the `.safetensors` shards. The
+Small model's folder (`src/features/offline/modelFiles.ts`) holds one `.gguf`, whose repo, revision,
+size and sha256 are pinned in `SMALL_MODEL_PIN`. The native calls take the folder name as `model`.
 
 The offline chat screen downloads it (`OfflineModelDownloader.swift`):
 
@@ -74,9 +78,9 @@ The offline chat screen downloads it (`OfflineModelDownloader.swift`):
   as Wi-Fi). Whatever was running, or still running in iOS's background session, reopens paused,
   with its resume data kept.
 - **Space:** a download starts or resumes only when the phone keeps 2 GB free after it.
-- **USB copy:** flagged builds turn on Finder file sharing (`UIFileSharingEnabled`). A
-  `Qwen4-35B-A3B-NVFP4` folder dragged onto GAIA in Finder lands in `Documents/`; **Use the copied
-  model folder** renames it into `Documents/OfflineModels/` (merging with a part-done download,
+- **Copied folder (developer fallback):** flagged builds turn on Finder file sharing
+  (`UIFileSharingEnabled`). A model folder dragged onto GAIA in Finder lands in `Documents/`; the
+  card shows **Use the copied model folder**, below Download, only when one is there. It renames it into `Documents/OfflineModels/` (merging with a part-done download,
   keeping whichever copy of a file already checks out), deletes what the plan doesn't list, then
   runs the same check: sizes and sha256 after the move, with a failing file downloaded again and
   `tokenizer.json` copied fresh.
