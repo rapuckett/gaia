@@ -5529,6 +5529,7 @@ const messages: Messages = {
     'mobileApp.schedules.card.lastFailedLabel': 'A última execução falhou',
     'mobileApp.schedules.automationsLink': 'Lembretes e alertas que você define na conversa',
     'mobileApp.schedules.openChatHint': 'Abre a conversa dele',
+    'mobileApp.a11y.named': '{action}: {name}',
     'mobileApp.schedules.emptyTitle': 'Nenhuma tarefa agendada ainda',
     'mobileApp.schedules.emptyHint': 'Crie uma para o GAIA executar um trabalho para você em um horário, como um resumo matinal.',
     'mem.about.forgotAnnounce': 'Memória esquecida. Desfazer fica ao lado.',

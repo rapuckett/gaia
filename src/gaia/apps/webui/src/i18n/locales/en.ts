@@ -4832,6 +4832,7 @@ export const enMessages = {
     'mobileApp.schedules.card.lastFailedLabel': 'Last run failed',
     'mobileApp.schedules.automationsLink': 'Reminders and alerts you set in chat',
     'mobileApp.schedules.openChatHint': 'Opens its chat',
+    'mobileApp.a11y.named': '{action}: {name}',
     'mobileApp.schedules.emptyTitle': 'No scheduled tasks yet',
     'mobileApp.schedules.emptyHint': 'Make one to have GAIA run a job for you on a schedule, like a morning summary.',
     'schedules.fromChat': 'GAIA set this up when you asked in chat.',
