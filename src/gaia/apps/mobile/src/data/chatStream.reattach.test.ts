@@ -8,7 +8,7 @@ import { createFakeClient } from '@/api/fake';
 import { GaiaAuthError, GaiaStreamDroppedError } from '@/api/errors';
 import { readTurn, useChatStreamStore } from '@/state/chatStreams';
 
-import { detachTurn, sendTurn } from './chatStream';
+import { attachTurn, detachTurn, sendTurn } from './chatStream';
 import { queryKeys } from './queries';
 
 describe('a stream that drops mid-turn', () => {
@@ -64,6 +64,65 @@ describe('a stream that drops mid-turn', () => {
             expect(attach).toHaveBeenCalledTimes(1);
         } finally {
             detachTurn('s2');
+            queryClient.clear();
+        }
+    });
+});
+
+describe('a re-attach whose run is gone', () => {
+    const user = { id: 1, session_id: 's3', role: 'user' as const, content: 'Hi', created_at: '2026-11-12T00:00:00Z', rag_sources: null };
+    const assistant = { id: 2, session_id: 's3', role: 'assistant' as const, content: 'Hello', created_at: '2026-11-12T00:00:01Z', rag_sources: null };
+
+    async function reattach(messages: (typeof user | typeof assistant)[]) {
+        const client = createFakeClient({ messages: { s3: messages } });
+        const queryClient = new QueryClient();
+        const transcript = new QueryObserver(queryClient, { queryKey: queryKeys.messages('s3'), queryFn: () => client.getMessages('s3') });
+        const unsubscribe = transcript.subscribe(() => {});
+        attachTurn({ client, queryClient }, 's3');
+        await waitFor(() => expect(queryClient.getQueryState(queryKeys.messages('s3'))?.status).toBe('success'));
+        return () => {
+            unsubscribe();
+            detachTurn('s3');
+            queryClient.clear();
+        };
+    }
+
+    it('says the answer was lost when the chat ends on the question', async () => {
+        const done = await reattach([user]);
+        try {
+            await waitFor(() => expect(readTurn('s3').error?.message).toContain('chatError.runLost'));
+        } finally {
+            done();
+        }
+    });
+
+    it('says nothing when the chat ends on an answer', async () => {
+        const done = await reattach([user, assistant]);
+        try {
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            expect(readTurn('s3').error).toBeNull();
+        } finally {
+            done();
+        }
+    });
+
+    it('a normal send never shows it', async () => {
+        const client = createFakeClient({
+            replies: async function* () {
+                yield { type: 'done', message_id: 2, content: '' };
+            },
+            messages: { s3: [user] },
+        });
+        const queryClient = new QueryClient();
+        const transcript = new QueryObserver(queryClient, { queryKey: queryKeys.messages('s3'), queryFn: () => client.getMessages('s3') });
+        const unsubscribe = transcript.subscribe(() => {});
+        try {
+            sendTurn({ client, queryClient }, 's3', 'Hi');
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            expect(readTurn('s3').error?.message ?? '').not.toContain('runLost');
+        } finally {
+            unsubscribe();
+            detachTurn('s3');
             queryClient.clear();
         }
     });
