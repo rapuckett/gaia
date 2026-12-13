@@ -36,7 +36,7 @@ export function ModelStatusPill({ onOpenSettings }: ModelStatusPillProps) {
     return (
         <>
             <Stack paddingX="lg" paddingY="sm">
-                <Pressable accessibilityLabel={pill.aria} onPress={() => setOpen(true)} testID="model-status-pill">
+                <Pressable accessibilityLabel={pill.aria} aria-haspopup="dialog" onPress={() => setOpen(true)} testID="model-status-pill">
                     <Row gap="sm" align={largeText ? 'start' : 'center'}>
                         <FirstLine role={firstRole}>
                             <Icon icon={pill.remote ? Cloud : Cpu} size="sm" tone="secondary" />

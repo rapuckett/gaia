@@ -2402,7 +2402,7 @@ def test_a_switch_saved_but_not_stopped_is_still_recorded(
     config_mod.GaiaConfig.save_key("flagship_agent", "gaiapy")
     before = _program_rows(app, device)
 
-    def refuse_stop(agent_id="email"):
+    def refuse_stop(agent_id="email", switch_to=None):
         raise SidecarError(f"daemon down; log in {agent_program_env}/logs")
 
     monkeypatch.setattr(daemon_client, "stop_sidecar", refuse_stop)

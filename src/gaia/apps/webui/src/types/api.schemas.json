@@ -767,6 +767,17 @@
         ],
         "title": "Kept"
       },
+      "key": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Key"
+      },
       "label": {
         "title": "Label",
         "type": "string"
@@ -846,6 +857,20 @@
           }
         ],
         "title": "Needsmodel"
+      },
+      "params": {
+        "anyOf": [
+          {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Params"
       },
       "planNarrations": {
         "anyOf": [
@@ -3395,6 +3420,28 @@
       "reason": {
         "title": "Reason",
         "type": "string"
+      },
+      "reason_code": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Reason Code"
+      },
+      "reason_detail": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Reason Detail"
       }
     },
     "required": [
@@ -10557,6 +10604,17 @@
           }
         ],
         "title": "Rag Sources"
+      },
+      "retryable": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Retryable"
       },
       "role": {
         "title": "Role",
@@ -18856,6 +18914,31 @@
           }
         ],
         "title": "Start Command"
+      },
+      "start_hint_key": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Start Hint Key"
+      },
+      "start_hint_params": {
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "title": "Start Hint Params",
+        "type": "object"
       },
       "start_instruction": {
         "anyOf": [

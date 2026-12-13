@@ -34,7 +34,6 @@ export function DictateButton({ phase, onPress, disabled }: { phase: DictationSt
             accessibilityRole="button"
             accessibilityLabel={recording || phase === 'finishing' ? t('dictation.stop') : t('dictation.start')}
             accessibilityHint={t('mobileApp.dictation.hint')}
-            aria-selected={recording}
             aria-busy={busy}
             minSize={44}
             round

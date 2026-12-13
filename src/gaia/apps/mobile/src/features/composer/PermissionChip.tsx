@@ -85,6 +85,7 @@ export function PermissionChip({ mode, readFailed = false, commandsAsk = null, o
                 icon={view.warning ? ShieldAlert : view.state === 'auto' ? ShieldHalf : view.state === 'workspace' ? FolderLock : ShieldCheck}
                 chip="permission"
                 menu
+                expanded={open}
                 warning={view.warning}
                 disabled={disabled}
                 onPress={() => {

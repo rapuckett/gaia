@@ -25,4 +25,11 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     return resolve(context, moduleName, platform);
 };
 
+// The dev gallery is for development configs (gallery builds, web shots); a production bundle leaves it out.
+if (process.env.APP_ENV === 'production') {
+    const devRoutes = new RegExp(`${path.join(__dirname, 'src/app/dev').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/.*`);
+    const existing = config.resolver.blockList;
+    config.resolver.blockList = [...(Array.isArray(existing) ? existing : existing ? [existing] : []), devRoutes];
+}
+
 module.exports = config;

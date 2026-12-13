@@ -286,6 +286,7 @@ export function ScheduleManager() {
     const scheduleHintId = `${fieldId}-when-hint`;
     const nameFieldId = `${fieldId}-name`;
     const nameErrorId = `${fieldId}-name-error`;
+    const nameHintId = `${fieldId}-name-hint`;
     const promptFieldId = `${fieldId}-prompt`;
     const scheduleRejected = !parsing && parsed !== null && !parsed.valid;
     // The parser's reason is English; with no English in the input, the hint says what to fix.
@@ -551,9 +552,10 @@ export function ScheduleManager() {
                                             readOnly={editing !== null}
                                             className={!scheduleName.trim() && nlInput.trim() ? 'schedule-field-missing' : ''}
                                             aria-invalid={nameTaken}
-                                            aria-describedby={nameTaken ? nameErrorId : undefined}
+                                            aria-describedby={nameTaken ? nameErrorId : editing ? nameHintId : undefined}
                                         />
                                     </div>
+                                    {editing && <div id={nameHintId} className="schedule-field-hint">{t('schedules.nameLocked')}</div>}
                                     {nameTaken && <p id={nameErrorId} className="schedule-form-error" role="alert">{t('schedules.nameTaken')}</p>}
                                 </div>
                                 <div className="schedule-field">
