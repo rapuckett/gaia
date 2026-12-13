@@ -13,7 +13,9 @@ import { useVoiceStore, VOICE_START } from '@/state/voice';
 import { SheetScope, ThemeProvider } from '@/ui';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
+import { FakeSpeech } from './fakeSpeech';
 import { FakeVoiceNative, voiceRejection } from './fakeVoiceNative';
+import { SpeechOverride } from './speech';
 import type { MicAccess, MicOutcome } from './useMicAccess';
 import { VoiceMode } from './VoiceMode';
 import { VoiceScreen, type VoiceScreenActions } from './VoiceScreen';
@@ -52,7 +54,7 @@ const flush = async () => {
     for (let i = 0; i < 8; i++) await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 };
 
-async function mount(status: Partial<VoiceStatus> = {}) {
+async function mount(status: Partial<VoiceStatus> = {}, speech: FakeSpeech | null = null) {
     const engine = new FakeVoiceNative();
     const data = { voiceStatus: { ...STATUS, ...status } as VoiceStatus, voiceSettings: SETTINGS, runModes: MODES };
     const client = createFakeClient(data);
@@ -63,7 +65,9 @@ async function mount(status: Partial<VoiceStatus> = {}) {
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>
                 <ThemeProvider>
-                    <VoiceMode chatId="c1" engine={engine} useMic={mic.useMic} onClose={onClose} onBackToChat={onClose} onPair={jest.fn()} />
+                    <SpeechOverride.Provider value={{ speech, os: 'ios' }}>
+                        <VoiceMode chatId="c1" engine={engine} useMic={mic.useMic} onClose={onClose} onBackToChat={onClose} onPair={jest.fn()} />
+                    </SpeechOverride.Provider>
                 </ThemeProvider>
             </GaiaClientProvider>
         </QueryClientProvider>,
@@ -153,5 +157,34 @@ describeNative('the voice screen on Android back', () => {
         });
         expect(closedSheet).toBe(true);
         expect(backStepRef.current?.()).toBe(false);
+    });
+});
+
+describeNative('voice mode before the microphone', () => {
+    beforeEach(() => {
+        useVoiceStore.setState({ ...VOICE_START });
+        useConnectionStore.setState({ connection: { baseUrl: 'https://192.168.1.20:4443', pcId: 'pc-1', pinned: true } });
+    });
+
+    it('unpaired, it shows the needs-your-PC card and never asks for the microphone', async () => {
+        useConnectionStore.setState({ connection: null });
+        const { mic, engine } = await mount();
+        expect(await screen.findByTestId('voice-no-target')).toBeTruthy();
+        expect(mic.asks).toHaveLength(0);
+        expect(engine.opened).toHaveLength(0);
+    });
+
+    it("on a phone that can't recognize the language, it says why in place of the orb and never asks for the microphone", async () => {
+        const speech = new FakeSpeech();
+        speech.recognition['en-US'] = { ok: false, reason: 'language_not_on_device', language: 'en-US' };
+        const { mic } = await mount({}, speech);
+        expect(await screen.findByTestId('voice-unavailable')).toBeTruthy();
+        expect(mic.asks).toHaveLength(0);
+    });
+
+    it('on a phone that can, it goes on to the microphone gate', async () => {
+        const { mic } = await mount({}, new FakeSpeech());
+        expect(mic.asks).toHaveLength(1);
+        expect(screen.queryByTestId('voice-unavailable')).toBeNull();
     });
 });

@@ -13,7 +13,9 @@ import { DictateButton, DictationNotice, DictationSurface, DictationTimer, Level
 import { openPairing } from '@/features/voice/pairRoute';
 import { useDictation } from '@/features/voice/useDictation';
 import type { MicPermission } from '@/features/voice/micPermission';
+import { SpeechUnavailableNotice } from '@/features/voice/SpeechUnavailable';
 import { useMicAccess } from '@/features/voice/useMicAccess';
+import { useSpeechGate } from '@/features/voice/useSpeechGate';
 import { useActiveConnection } from '@/features/pairing/routes';
 import { describeError, plainFailure, useLocaleCode, useT } from '@/i18n/useT';
 import { notifyNetworkFailure } from '@/platform/pinnedFetch';
@@ -202,6 +204,7 @@ export function Composer({
         onNetworkFailure: notifyNetworkFailure,
     });
     const mic = useMicAccess({ permission: micPermission });
+    const speechGate = useSpeechGate('dictation');
     const dictating = dictation.state.phase !== 'idle';
     const micPrompt = mic.element != null;
     useEffect(() => {
@@ -219,13 +222,26 @@ export function Composer({
         }
         setMicFailure(null);
         dictation.dismissNotice();
-        if (!target) {
-            dictation.start();
+        speechGate.dismiss();
+        const begin = () => {
+            if (!target) {
+                dictation.start();
+                return;
+            }
+            mic.ask().then(
+                (outcome) => {
+                    if (outcome === 'granted') dictation.start();
+                },
+                (e: unknown) => setMicFailure(e),
+            );
+        };
+        if (!speechGate.active) {
+            begin();
             return;
         }
-        mic.ask().then(
-            (outcome) => {
-                if (outcome === 'granted') dictation.start();
+        speechGate.check().then(
+            (can) => {
+                if (can) begin();
             },
             (e: unknown) => setMicFailure(e),
         );
@@ -370,6 +386,7 @@ export function Composer({
                     testID="composer-needs-pc"
                 />
             ) : null}
+            {dictationOn && speechGate.blocked ? <SpeechUnavailableNotice message={speechGate.blocked.message} language={speechGate.blocked.language} onDismiss={speechGate.dismiss} /> : null}
             {dictationOn ? <DictationNotice control={dictation} micFailure={micFailure} onDismissMicFailure={() => setMicFailure(null)} onPair={() => void openPairing()} /> : null}
             {disabledReason ? null : <SkillMenu value={text} onPick={(name) => setText(pickSkillCommand(text, name))} />}
             <DictationSurface recording={dictating}>

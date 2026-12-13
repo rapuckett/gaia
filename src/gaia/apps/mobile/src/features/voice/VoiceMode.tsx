@@ -18,9 +18,12 @@ import { useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { ChatPrompts } from '../chat/ChatPrompts';
 import { PermissionPrompt } from '../chat/permission/PermissionPrompt';
 import { usePermissionPrompt } from '../chat/permission/usePermissionPrompt';
+import { VoiceUnavailable } from './SpeechUnavailable';
 import { useMicAccess, type MicAccess } from './useMicAccess';
+import { useSpeechGate } from './useSpeechGate';
 import { createVoiceLoop, feedTap, type VoiceHost } from './voiceLoop';
 import type { GaiaVoiceNative } from './voiceNative';
+import { VoiceNoTarget, useOfflineChoice } from './VoiceNoTarget';
 import { VoiceScreen } from './VoiceScreen';
 
 
@@ -57,12 +60,16 @@ export interface VoiceModeProps {
     onBackToChat(): void;
     /** How to pair. */
     onPair(): void;
+    /** The offline chat, for voice mode with no PC to talk to. */
+    onOpenOffline?(): void;
+    /** Settings › Voice, from the can't-hear-on-this-phone screen. */
+    onVoiceSettings?(): void;
     /** Set to the screen's own back step: it closes an open sheet and says so. */
     backStepRef?: { current: (() => boolean) | null };
 }
 
 /** Voice mode over its chat: the mic gate first, then the loop on the native engine, drawn by VoiceScreen. */
-export function VoiceMode({ chatId, engine, useMic = useMicAccess, onClose, onBackToChat, onPair, backStepRef }: VoiceModeProps) {
+export function VoiceMode({ chatId, engine, useMic = useMicAccess, onClose, onBackToChat, onPair, onOpenOffline = onClose, onVoiceSettings = onClose, backStepRef }: VoiceModeProps) {
     const t = useT();
     const lang = useLocaleCode();
     const client = useGaiaClient();
@@ -78,6 +85,9 @@ export function VoiceMode({ chatId, engine, useMic = useMicAccess, onClose, onBa
     const askRef = useRef(mic.ask);
     askRef.current = mic.ask;
     const runMode = useChangeRunMode();
+    const hasTarget = voiceTarget(connection) !== null;
+    const offline = useOfflineChoice();
+    const speechGate = useSpeechGate('voiceMode');
 
     const loop = useMemo(() => {
         const host: VoiceHost = {
@@ -145,18 +155,32 @@ export function VoiceMode({ chatId, engine, useMic = useMicAccess, onClose, onBa
     useEffect(() => () => loop.close(), [loop]);
 
     useEffect(() => {
+        // With nothing to talk to, the card says so before any microphone prompt.
+        if (!hasTarget) return;
         let cancelled = false;
-        askRef.current().then(
-            (outcome) => {
-                if (cancelled) return;
-                if (outcome === 'granted') setGranted(true);
-                else onClose();
-            },
-            (err: unknown) => {
-                console.warn("[voice] couldn't ask for the microphone", err);
-                if (!cancelled) onClose();
-            },
-        );
+        const ask = () =>
+            askRef.current().then(
+                (outcome) => {
+                    if (cancelled) return;
+                    if (outcome === 'granted') setGranted(true);
+                    else onClose();
+                },
+                (err: unknown) => {
+                    console.warn("[voice] couldn't ask for the microphone", err);
+                    if (!cancelled) onClose();
+                },
+            );
+        if (!speechGate.active) void ask();
+        else
+            speechGate.check().then(
+                (can) => {
+                    if (can && !cancelled) void ask();
+                },
+                (err: unknown) => {
+                    console.warn("[voice] couldn't ask the phone whether it can recognize speech", err);
+                    if (!cancelled) onClose();
+                },
+            );
         return () => {
             cancelled = true;
         };
@@ -193,6 +217,8 @@ export function VoiceMode({ chatId, engine, useMic = useMicAccess, onClose, onBa
         [loop, onPair],
     );
 
+    if (!hasTarget) return <VoiceNoTarget offline={offline} onPair={onPair} onUseOffline={onOpenOffline} onOpenOffline={onOpenOffline} onClose={onClose} />;
+    if (speechGate.blocked) return <VoiceUnavailable message={speechGate.blocked.message} language={speechGate.blocked.language} onVoiceSettings={onVoiceSettings} onClose={onClose} />;
     if (mic.element) return <>{mic.element}</>;
 
     const prompt = permission ? (

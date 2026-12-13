@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Modal, Platform } from 'react-native';
 
+import { openSettings } from '@/features/settings/openSettings';
 import { setAppActivity } from '@/state/appActivity';
 import { SheetScope } from '@/ui';
 
@@ -68,6 +69,14 @@ export function VoiceModal({ chatId, open, onClose, composer, engine = voiceEngi
                         onPair={() => {
                             onClose();
                             router.push('/pair');
+                        }}
+                        onOpenOffline={() => {
+                            onClose();
+                            router.push('/offline');
+                        }}
+                        onVoiceSettings={() => {
+                            onClose();
+                            openSettings('voice');
                         }}
                     />
                 ) : null}
