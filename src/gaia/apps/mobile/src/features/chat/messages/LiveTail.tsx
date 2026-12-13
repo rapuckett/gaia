@@ -44,7 +44,7 @@ export const LiveTail = memo(function LiveTail({ sessionId, retiredAgent, local,
     const busy = turn.status !== 'idle';
     const tail = tailFor(
         saved,
-        { ...turn, failed: turn.failed, failure: turn.failure, policyAlert: turn.policyAlert, stopState: turn.stopState, stopError: turn.stopError },
+        { ...turn, failed: turn.failed, failure: turn.failure, retryable: turn.retryable, policyAlert: turn.policyAlert, stopState: turn.stopState, stopError: turn.stopError },
         retiredAgent,
     );
     const lastReply = saved.filter((m) => m.role !== 'system').at(-1);

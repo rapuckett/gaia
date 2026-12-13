@@ -40,6 +40,7 @@ import { useAnswerComparison } from '../compare/useAnswerComparison';
 import { sameRowProps } from './sameRow';
 import { splitSpokenLead, withoutSpokenTags } from './spokenLead';
 import { useMessageActions, type MessageContext } from './useMessageActions';
+import { serverMessageText } from '@webui/utils/failedTurn';
 import { buildCitationIndex, findCitations } from '@webui/utils/citations';
 import { dominantDirection } from '@webui/i18n/textDirection.core';
 
@@ -118,7 +119,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                             </Text>
                         </View>
                     ) : null}
-                    {body.trim() ? <Markdown text={body} streaming={streaming} documents={documents} /> : null}
+                    {body.trim() ? <Markdown text={activity.isError ? serverMessageText(t, body) : body} streaming={streaming} documents={documents} /> : null}
                 </>
             ) : null}
         </Pressable>
