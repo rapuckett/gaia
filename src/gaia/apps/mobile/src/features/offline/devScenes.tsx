@@ -80,7 +80,7 @@ export const OFFLINE_SCENES: Record<string, OfflineScene> = {
     // The picker: Small on by default, both rows fitting.
     picker: { view: 'screen', selected: 'small', download: small('none'), other: downloadState('none') },
     // An iPhone SE: 4 GB of memory, so Large is refused; 3.1 GB is what iOS lets the app allocate with the increased limit.
-    'picker-large-refused-memory': { view: 'screen', selected: 'small', download: small('none'), other: downloadState('none'), memoryGb: 4, available: 3_100_000_000, free: 10_200_000_000 },
+    'picker-large-refused-memory': { view: 'screen', selected: 'small', download: small('none'), other: downloadState('none'), memoryGb: 4, available: 2_400_000_000, free: 10_200_000_000 },
     // 10.2 GB free against the 46.9 GB model and its 2 GB margin.
     'picker-large-refused-storage': { view: 'screen', selected: 'small', download: small('none'), other: downloadState('none'), free: 10_200_000_000 },
     'small-downloading': { view: 'screen', selected: 'small', download: small('downloading', { receivedBytes: SMALL_PART, filesDone: 0 }), other: downloadState('none'), eta: 8 * 60 },

@@ -291,11 +291,11 @@ describe('offline engine store', () => {
             expect(useOfflineStore.getState()).toMatchObject({ phase: 'closed', loaded: null, selected: 'large', device: { physicalBytes: 4 * 1024 ** 3 } });
         });
 
-        it('refuses the Small model when iOS lets the app allocate under 3 GB', async () => {
-            const engine = setup({ available: 2_400_000_000 });
+        it('refuses the Small model when iOS lets the app allocate under 2 GB', async () => {
+            const engine = setup({ available: 1_700_000_000 });
             await useOfflineStore.getState().load();
             expect(engine.native.load).not.toHaveBeenCalled();
-            expect(useOfflineStore.getState().device.availableBytes).toBe(2_400_000_000);
+            expect(useOfflineStore.getState().device.availableBytes).toBe(1_700_000_000);
         });
     });
 });

@@ -106,7 +106,7 @@ export const OFFLINE_MODELS: Readonly<Record<OfflineModelKey, OfflineModelEntry>
         plan: smallPlan(SMALL_MODEL_PIN),
         bytes: SMALL_MODEL_PIN.bytes ?? SMALL_APPROX_BYTES,
         // os_proc_available_memory with the increased memory limit: the app's headroom, not the phone's RAM.
-        memory: { kind: 'available', bytes: 3_000_000_000, label: '3 GB' },
+        memory: { kind: 'available', bytes: 2_000_000_000, label: '2 GB' },
     },
     large: {
         key: 'large',
@@ -116,8 +116,8 @@ export const OFFLINE_MODELS: Readonly<Record<OfflineModelKey, OfflineModelEntry>
         name: 'Qwen4 35B',
         plan: LARGE_PLAN,
         bytes: LARGE_BYTES,
-        // An 8 GB phone reports a little under 8 GiB, so the floor is 7.5 GiB.
-        memory: { kind: 'physical', bytes: 7.5 * GIB, label: '8 GB' },
+        // An 8 GB phone reports a bit under 8 GiB through ProcessInfo.physicalMemory, so the floor is 7 GiB.
+        memory: { kind: 'physical', bytes: 7 * GIB, label: '8 GB' },
     },
 };
 

@@ -323,11 +323,11 @@ describeNative('the Small and Large picker', () => {
         expect(useOfflineStore.getState().selected).toBe('small');
     });
 
-    it('refuses Small, loudly and in place, when iOS lets the app allocate under 3 GB or storage is short', async () => {
-        await showPicker({ smallDownload: downloadState('none', {}, 'small'), download: downloadState('none'), available: 2_400_000_000 });
-        expect(flat(screen.getByTestId('offline-picker-option-small-warning')).replace(ISOLATES, '')).toBe('Needs about 3 GB of free memory; this phone has 2.4 GB available.');
+    it('refuses Small, loudly and in place, when iOS lets the app allocate under 2 GB or storage is short', async () => {
+        await showPicker({ smallDownload: downloadState('none', {}, 'small'), download: downloadState('none'), available: 1_700_000_000 });
+        expect(flat(screen.getByTestId('offline-picker-option-small-warning')).replace(ISOLATES, '')).toBe('Needs about 2 GB of free memory; this phone has 1.7 GB available.');
         expect(screen.getByTestId('offline-download')).toBeDisabled();
-        expect(textOf('offline-fit')).toBe('Needs about 3 GB of free memory; this phone has 2.4 GB available.');
+        expect(textOf('offline-fit')).toBe('Needs about 2 GB of free memory; this phone has 1.7 GB available.');
         // Never switched to Large, which would fit this phone's memory.
         expect(useOfflineStore.getState().selected).toBe('small');
     });

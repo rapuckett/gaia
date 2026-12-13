@@ -15,14 +15,15 @@ describe('device fit', () => {
     it('holds Large to 8 GB of installed memory and says what the phone has', () => {
         expect(modelFit(large, ROOMY, downloadState('none'))).toEqual({ ok: true });
         expect(modelFit(large, { ...ROOMY, physicalBytes: 4 * GIB }, downloadState('none'))).toEqual({ ok: false, kind: 'memory', need: large.memory.bytes, have: 4 * GIB });
-        // A 6 GB phone and an 8 GB one that reports a little under 8 GiB.
+        // A 6 GB phone and an 8 GB one that reports a bit under 8 GiB.
         expect(modelFit(large, { ...ROOMY, physicalBytes: 6 * GIB }, downloadState('none')).ok).toBe(false);
-        expect(modelFit(large, { ...ROOMY, physicalBytes: 7.6 * GIB }, downloadState('none')).ok).toBe(true);
+        expect(modelFit(large, { ...ROOMY, physicalBytes: 7.45 * GIB }, downloadState('none')).ok).toBe(true);
+        expect(modelFit(large, { ...ROOMY, physicalBytes: 5.6 * GIB }, downloadState('none')).ok).toBe(false);
     });
 
-    it('holds Small to about 3 GB the app may still allocate', () => {
-        expect(modelFit(small, { ...ROOMY, availableBytes: 3_000_000_000 }, downloadState('none', {}, 'small'))).toEqual({ ok: true });
-        expect(modelFit(small, { ...ROOMY, availableBytes: 2_900_000_000 }, downloadState('none', {}, 'small'))).toEqual({ ok: false, kind: 'available', need: 3_000_000_000, have: 2_900_000_000 });
+    it('holds Small to about 2 GB the app may still allocate', () => {
+        expect(modelFit(small, { ...ROOMY, availableBytes: 2_000_000_000 }, downloadState('none', {}, 'small'))).toEqual({ ok: true });
+        expect(modelFit(small, { ...ROOMY, availableBytes: 1_900_000_000 }, downloadState('none', {}, 'small'))).toEqual({ ok: false, kind: 'available', need: 2_000_000_000, have: 1_900_000_000 });
     });
 
     it('needs the model plus 2 GB free before a download, with the real figures', () => {
