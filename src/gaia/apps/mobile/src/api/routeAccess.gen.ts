@@ -306,7 +306,7 @@ export const ROUTE_ACCESS: Readonly<Record<string, RouteAccessClass>> = {
     'PUT /api/run-modes/{mode}': 'remote',
     'PUT /api/schedules/{name:path}': 'pc_or_device',
     'PUT /api/sessions/{session_id}': 'remote',
-    'PUT /api/sessions/{session_id}/artifacts/content': 'pc',
+    'PUT /api/sessions/{session_id}/artifacts/content': 'pc_or_device',
     'PUT /api/sessions/{session_id}/environment/internet': 'remote',
     'PUT /api/sessions/{session_id}/pin': 'remote',
     'PUT /api/settings': 'remote',
