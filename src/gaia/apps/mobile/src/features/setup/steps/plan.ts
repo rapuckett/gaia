@@ -3,7 +3,7 @@
 
 import { formatFitGb, ltrIn } from '@webui/components/setup/format';
 import {
-    catalogOf, extraModels, isNpu, pendingDownloads, shortfall, totals, type Selection, type Shortfall, type Totals,
+    catalogOf, extraModels, isNpu, pendingDownloads, shortfall, totals, visionOffOnNpu, type Selection, type Shortfall, type Totals,
 } from '@webui/components/setup/selection';
 import type { PreflightReport, SetupCatalogEntry, SetupPlan } from '@webui/types';
 import type { ProviderSummary } from '@webui/types/api.gen';
@@ -79,7 +79,7 @@ export function planReasons(view: PlanView, chatChosen: boolean, t: Translate, l
         reasons.push(t(view.remote ? 'setup.plan.why.fitsRemote' : 'setup.plan.why.fits', { need: ltrIn(locale, formatFitGb(chat.need_gb)), have: ltrIn(locale, formatFitGb(chat.capacity_gb)) }));
     }
     reasons.push(t(view.remote ? 'setup.plan.why.privateRemote' : 'setup.plan.why.private'));
-    if (view.onNpu) reasons.push(t('setup.plan.why.noImagesNpu'));
+    if (visionOffOnNpu(view.chat)) reasons.push(t('setup.plan.why.noImagesNpu'));
     if (bigger?.need_gb != null && bigger.capacity_gb != null && chat?.fits !== false && !tight) {
         reasons.push(t(view.remote ? 'setup.plan.why.biggerRemote' : 'setup.plan.why.bigger', {
             name: bigger.name, need: ltrIn(locale, formatFitGb(bigger.need_gb)), have: ltrIn(locale, formatFitGb(bigger.capacity_gb)),

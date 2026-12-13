@@ -53,12 +53,17 @@ export function AgentInfoSection({ sessionId, live }: SectionProps) {
     );
 }
 
-/** "Runs on gaiacpp": said only for the native agent. */
-function ProgramLine() {
+const PROGRAM_NAMES: Record<NonNullable<AgentCapabilities['program']>, MessageKey> = {
+    gaiapy: 'setup.agent.gaiapy',
+    gaiacpp: 'setup.agent.gaiacpp',
+};
+
+/** "Runs on gaiacpp" or "gaiapy": the program the agent is on. */
+function ProgramLine({ program }: { program: NonNullable<AgentCapabilities['program']> }) {
     const t = useT();
     return (
         <Row gap="sm" align="center" wrap>
-            <Text role="caption" tone="secondary">{t('tools.program', { name: t('setup.agent.gaiacpp'), id: isolate('gaiacpp', 'ltr') })}</Text>
+            <Text role="caption" tone="secondary">{t('tools.program', { name: t(PROGRAM_NAMES[program]), id: isolate(program, 'ltr') })}</Text>
         </Row>
     );
 }
@@ -72,7 +77,7 @@ function ToolList({ tools, program, error }: { tools: AgentTool[] | undefined; p
         return <Notice tone="danger" message={failure.text} detail={failure.detail} />;
     }
     if (!tools) return <Text tone="muted">{t('sp.checking')}</Text>;
-    const beta = program === 'gaiacpp' ? <ProgramLine /> : null;
+    const beta = program && PROGRAM_NAMES[program] ? <ProgramLine program={program} /> : null;
     if (tools.length === 0) {
         return (
             <Stack gap="sm">
