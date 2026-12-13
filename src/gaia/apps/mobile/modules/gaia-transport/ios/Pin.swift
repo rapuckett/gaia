@@ -52,10 +52,13 @@ func answerByPin(
   completionHandler(.useCredential, URLCredential(trust: trust))
 }
 
-private func leafMatchesPin(_ trust: SecTrust, _ pin: Data) -> Bool {
+func leafMatchesPin(_ trust: SecTrust, _ pin: Data) -> Bool {
   guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = chain.first else {
     return false
   }
-  let digest = Data(SHA256.hash(data: SecCertificateCopyData(leaf) as Data))
-  return constantTimeEqual(digest, pin)
+  return leafCertificateMatchesPin(SecCertificateCopyData(leaf) as Data, pin: pin)
+}
+
+func leafCertificateMatchesPin(_ certificateDER: Data, pin: Data) -> Bool {
+  constantTimeEqual(Data(SHA256.hash(data: certificateDER)), pin)
 }
