@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Image as NativeImage, useWindowDimensions, View } from "react-native";
 
 import { isolate } from "@webui/i18n/registry";
@@ -30,10 +30,11 @@ export function AttachmentChips({ attachments }: { attachments: Attachments }) {
   const t = useT();
   const { colors, radius } = useTheme();
   const compact = useWindowDimensions().height < COMPACT_HEIGHT;
-  const [expanded, setExpanded] = useState(false);
+  // Expanded for the list it was opened on: removing or sending an attachment folds it again.
+  const [expandedAt, setExpandedAt] = useState<string | null>(null);
   const count = attachments.items.length;
-  // Removing or sending an attachment folds the list again.
-  useEffect(() => setExpanded(false), [count]);
+  const listKey = attachments.items.map((a) => a.id).join("|");
+  const expanded = expandedAt === listKey;
   if (count === 0) return null;
   const folded = compact && !expanded && count > COMPACT_ROWS;
   const items = folded
@@ -113,7 +114,7 @@ export function AttachmentChips({ attachments }: { attachments: Attachments }) {
             variant="secondary"
             size="sm"
             label={t("mobileApp.composer.moreAttachments", { n: hidden })}
-            onPress={() => setExpanded(true)}
+            onPress={() => setExpandedAt(listKey)}
             testID="composer-attachments-more"
           />
         ) : null}
