@@ -14,7 +14,7 @@ export interface ContextUnavailable {
     detail?: string;
 }
 
-const MEASUREMENT_PREFIX = "GAIA couldn't measure this chat's context: ";
+const MEASUREMENT_PREFIX = "GAIA couldn't measure this chat's context: "; // english: matched against the backend's text
 
 /**
  * Reasons are keyed under `ctx.reason.<code>`. The matrix:

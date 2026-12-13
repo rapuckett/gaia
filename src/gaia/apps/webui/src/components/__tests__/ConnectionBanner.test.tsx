@@ -9,7 +9,6 @@ import * as api from '../../services/api';
 import { ConnectionBanner } from '../ConnectionBanner';
 import { ErrorNotice, startHintText } from '../settings/ErrorNotice';
 import { tEn, translator } from '../../i18n/useT';
-import { useChatStore } from '../../stores/chatStore';
 import { resetModelRetryForTests, useModelStore } from '../../stores/modelStore';
 import type { SystemStatus } from '../../types';
 
