@@ -293,7 +293,7 @@
     padding: 7px 12px;
     font-size: 12px;
     font-family: var(--font-sans);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-md);
     background: var(--bg-input);
     color: var(--text-primary);
@@ -308,7 +308,7 @@
     background-position: right 8px center;
 }
 .mem-filter-select:dir(rtl) { background-position: left 8px center; }
-.mem-filter-select:focus { border-color: var(--accent); }
+.mem-filter-select:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px var(--accent); }
 
 /* ── Category multi-select pills ─────────────────────────────── */
 .mem-category-pills {
@@ -371,14 +371,14 @@
     padding-inline: 32px 12px;
     font-size: 12px;
     font-family: var(--font-sans);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-md);
     background: var(--bg-input);
     color: var(--text-primary);
     outline: none;
     transition: border-color var(--duration) var(--ease);
 }
-.mem-filter-search:focus { border-color: var(--accent); }
+.mem-filter-search:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px var(--accent); }
 .mem-filter-search::placeholder { color: var(--text-muted); }
 
 .mem-filter-search-wrap {
@@ -663,14 +663,14 @@
     padding-inline: 32px 12px;
     font-size: 12px;
     font-family: var(--font-sans);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-md);
     background: var(--bg-input);
     color: var(--text-primary);
     outline: none;
     transition: border-color var(--duration) var(--ease);
 }
-.mem-conv-search input:focus { border-color: var(--accent); }
+.mem-conv-search input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px var(--accent); }
 .mem-conv-search input { padding-inline-end: 32px; }
 
 .mem-search-clear {
@@ -939,7 +939,7 @@
     padding: 7px 12px;
     font-size: 12px;
     font-family: var(--font-sans);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-md);
     background: var(--bg-input);
     color: var(--text-primary);
@@ -950,6 +950,8 @@
 .mem-inline-form-row select:focus,
 .mem-inline-form-row textarea:focus {
     border-color: var(--accent);
+    outline: none;
+    box-shadow: 0 0 0 2px var(--accent);
 }
 .mem-inline-form-row textarea {
     min-height: 60px;
@@ -1202,7 +1204,7 @@
     height: 20px;
     border-radius: var(--radius-full);
     border: none;
-    background: var(--border);
+    background: var(--border-control);
     cursor: pointer;
     padding: 0;
     transition: background var(--duration-fast) var(--ease);
@@ -1670,14 +1672,14 @@
 .mem-goals-form-row { display: flex; gap: 8px; align-items: center; }
 .mem-select {
     padding: 6px 10px; border-radius: var(--radius-md);
-    background: var(--bg-card); border: 1px solid var(--border);
+    background: var(--bg-card); border: 1px solid var(--border-control);
     color: var(--text-primary); font-size: 13px; cursor: pointer;
 }
 /* The page's text fields, matching the app's other inputs. */
 .mem-input {
     min-height: 34px;
     padding: 7px 12px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-md);
     background: var(--bg-card);
     color: var(--text-primary);
@@ -1687,7 +1689,7 @@
     transition: border-color var(--duration-fast) var(--ease);
 }
 .mem-input::placeholder { color: var(--text-muted); }
-.mem-input:focus { border-color: var(--accent); }
+.mem-input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px var(--accent); }
 textarea.mem-input { resize: vertical; }
 
 /* Goal cards */
