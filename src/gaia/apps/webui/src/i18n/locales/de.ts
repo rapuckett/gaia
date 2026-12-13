@@ -2661,7 +2661,7 @@ const messages: Messages = {
     'setup.contents.ready': 'Bereit',
     'setup.contents.failed': 'Fehlgeschlagen',
     'setup.contents.alreadyHere': 'Bereits vorhanden',
-    'setup.contents.waitingOnModels': 'Wartet auf die Modelle oben; wiederhole oder überspringe sie zuerst',
+    'setup.contents.waitingOnModels': 'Wartet auf die Modelle. Wiederhole oder überspringe die fehlgeschlagenen, um fortzufahren.',
     'setup.contents.waiting': 'Wartet',
     'setup.contents.failedNetwork': '{name}: Der Download hat zu lange gedauert oder die Verbindung ist abgerissen. Prüfe deine Internetverbindung und wiederhole es dann.',
     'setup.contents.failedOther': '{name} konnte nicht eingerichtet werden. Unter „Details“ steht, was passiert ist; „Wiederholen“ führt die Einrichtung erneut aus.',

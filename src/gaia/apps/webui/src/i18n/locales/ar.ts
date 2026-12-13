@@ -2786,7 +2786,7 @@ const messages: Messages = {
     'setup.contents.ready': 'جاهز',
     'setup.contents.failed': 'فشل',
     'setup.contents.alreadyHere': 'موجود بالفعل',
-    'setup.contents.waitingOnModels': 'ينتظر النماذج أعلاه؛ أعد المحاولة أو تخطَّها أولًا',
+    'setup.contents.waitingOnModels': 'ينتظر النماذج. أعد المحاولة أو تخطَّ التي فشلت للمتابعة.',
     'setup.contents.waiting': 'في الانتظار',
     'setup.contents.failedNetwork': '{name}: انتهت مهلة التنزيل أو انقطع الاتصال. تحقّق من الإنترنت، ثم أعد المحاولة.',
     'setup.contents.failedOther': 'تعذّر إعداد {name}. توضّح التفاصيل ما حدث، وتعيد «إعادة المحاولة» تشغيل الإعداد.',
