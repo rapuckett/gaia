@@ -458,6 +458,14 @@ async def _answer_tool_prompt(request: ToolConfirmRequest, http_request: Request
     if request.everywhere and request.always and request.approved:
         # A rule for every chat outlives this chat: the PC or an allowed device only.
         require_pc_or_allowed_device(http_request)
+        if not request.confirm_id:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Allowing a call in every chat needs the prompt's confirm_id, "
+                    "so a late click can't allow a newer prompt."
+                ),
+            )
     if handler.relay_confirmation_pending():
         return await _confirm_relayed_tool(handler, request, stale, http_request)
     always = request.always and request.approved

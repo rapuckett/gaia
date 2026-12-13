@@ -2481,7 +2481,10 @@ removed.
     **Errors:** **404** when the chat has no running turn; **409** when
     `confirm_id` no longer matches the live prompt, or `always` was requested
     for a call with no scope narrow enough to grant, or for a re-run of a
-    declined call, which is allowed once at most; **403** for `everywhere`
+    declined call, which is allowed once at most; **422** for `everywhere`
+    without `confirm_id`, so a late click can't allow a newer prompt in every
+    chat (a client offers "every chat" only for a prompt that carried one);
+    **403** for `everywhere`
     from mobile access, a device the PC hasn't allowed or another computer (an
     allowed device's grant is listed in Settings › Phones and tablets); **500** when a grant for every chat
     couldn't be saved, in which case the prompt is still waiting.
