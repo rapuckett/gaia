@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
 import { stripIsolates } from '@webui/i18n/registry';
@@ -17,7 +17,7 @@ import { useConnectionStore } from '@/state/connection';
 import { UIProvider } from '@/ui';
 
 import { DocumentScenes } from './DocumentScenes';
-import { charsThatFit, DocumentView } from './DocumentView';
+import { DocumentView } from './DocumentView';
 import { keepUnsavedDocument, takeUnsavedDocument } from './useArtifact';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
@@ -299,24 +299,22 @@ describeNative('editing a document', () => {
         expect(takeUnsavedDocument(CHAT, PLAN)).toEqual({ text: MINE, base: 'v0' });
     });
 
-    // At 390 pt the widest chip, capped at 45% of the row, leaves the name about 85 pt; the whole name takes about 264.
-    it.each(['edit', 'edit-merged', 'edit-unavailable'] as const)('cuts the name to the room left beside the status in %s, with one ellipsis', async (state) => {
+    it.each(['edit', 'edit-merged', 'edit-unavailable'] as const)('keeps only Up, the title and Copy in the header, and the status on its own line, in %s', async (state) => {
         await render(<DocumentScenes state={state} />);
-        const slot = await screen.findByTestId('document-title-slot', {}, WAIT);
-        await fireEvent(slot, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 85, height: 28 } } });
-        await fireEvent(screen.getByTestId('document-title-measure', { includeHiddenElements: true }), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 264, height: 28 } } });
-        const shown = stripIsolates(([] as unknown[]).concat(screen.getByTestId('document-title').props.children).join(''));
-        expect(shown.split('…')).toHaveLength(2);
-        expect(Array.from(shown).length).toBeLessThanOrEqual(charsThatFit(Array.from('trip-plan-lisbon-2027.md').length, 264, 85));
-        expect(shown.endsWith('.md')).toBe(true);
+        const title = await screen.findByTestId('document-title', {}, WAIT);
+        expect(title.props.numberOfLines).toBe(1);
+        expect(title.props.ellipsizeMode).toBe('middle');
+        expect(stripIsolates(([] as unknown[]).concat(title.props.children).join(''))).toBe('trip-plan-lisbon-2027.md');
+        const header = screen.getByTestId('document-back').parent?.parent;
+        expect(header).toBeTruthy();
+        expect(within(header!).queryByTestId('document-status')).toBeNull();
+        expect(within(header!).getByTestId('document-copy')).toBeTruthy();
     });
-});
 
-describe('charsThatFit', () => {
-    it('keeps a name that fits, and cuts one that does not to the share of the room, less one for the ellipsis', () => {
-        expect(charsThatFit(10, 100, 120)).toBe(10);
-        expect(charsThatFit(24, 264, 85)).toBe(6);
-        expect(charsThatFit(24, 264, 0)).toBe(24);
-        expect(charsThatFit(40, 1000, 10)).toBe(5);
+    it('shows the full status text in a polite line under the header', async () => {
+        await render(<DocumentScenes state="edit-merged" />);
+        const line = await screen.findByTestId('document-status', {}, WAIT);
+        expect(line.props.accessibilityLiveRegion).toBe('polite');
+        expect(within(line).getByText(t('docPane.status.merged'))).toBeTruthy();
     });
 });
