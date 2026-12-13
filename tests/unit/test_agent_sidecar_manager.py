@@ -47,6 +47,16 @@ def _never_signal_a_fake_pid(monkeypatch):
     )
 
 
+@pytest.fixture(autouse=True)
+def _short_shutdown_grace(monkeypatch):
+    """A fake proc's group never exits, so shutdown() would wait its full 5 s twice."""
+    real_shutdown = mgr.AgentSidecarManager.shutdown
+
+    def shutdown(self, timeout: float = 0.2) -> None:
+        real_shutdown(self, timeout)
+
+    monkeypatch.setattr(mgr.AgentSidecarManager, "shutdown", shutdown)
+
 # ---------------------------------------------------------------------------
 # spec.py — AgentSidecarSpec + builtin_specs()
 # ---------------------------------------------------------------------------
