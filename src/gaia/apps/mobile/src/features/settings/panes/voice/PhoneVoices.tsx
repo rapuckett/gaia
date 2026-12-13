@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, useRef, useState } from 'react';
+import { View } from 'react-native';
 
 import { keepTogether } from '@webui/i18n/registry';
 
@@ -16,6 +17,9 @@ import { Square, Volume2 } from '@/ui/icons';
 
 const isUnavailable = (error: unknown): error is SpeechUnavailable =>
     !!error && typeof error === 'object' && !(error instanceof Error) && typeof (error as { reason?: unknown }).reason === 'string';
+
+/** Glues a voice's number to the word before it, so a narrow row never leaves "1" alone on a line. */
+const tieNumber = (label: string) => label.replace(/ (\d+)(?=\s|$)/, '\u00A0$1');
 
 /** Settings › Voice › Voice: this phone's offline voices for the chosen language, each with Hear it. Nothing here reaches the PC. */
 export function PhoneVoices() {
@@ -54,7 +58,7 @@ function Voices({ speech }: { speech: GaiaSpeech }) {
                 value={pickVoice(saved, voices.data) ?? undefined}
                 options={namedVoices(voices.data, os, (l) => languageName(l, languages.data), t).map((v) => ({
                     value: v.id,
-                    label: v.label,
+                    label: tieNumber(v.label),
                     accessibilityHint: v.hint,
                     description: v.quality === 'default' ? undefined : t(v.quality === 'premium' ? 'mobileApp.voice.quality.premium' : 'mobileApp.voice.quality.enhanced'),
                     accessory: <HearIt voice={v} tag={tag} playing={preview.playing === v.id} onToggle={preview.toggle} />,
@@ -83,18 +87,20 @@ function Voices({ speech }: { speech: GaiaSpeech }) {
 function HearIt({ voice, tag, playing, onToggle }: { voice: NamedVoice; tag: string; playing: boolean; onToggle(voice: SpeechVoice, tag: string): void }) {
     const t = useT();
     return (
-        <Row align="center">
-            <Button
-                variant="secondary"
-                size="sm"
-                icon={playing ? Square : Volume2}
-                label={playing ? t('readAloud.stop') : t('mobileApp.voice.hearIt')}
-                accessibilityLabel={`${playing ? t('readAloud.stop') : t('mobileApp.voice.hearIt')}: ${voice.label}`}
-                onPress={() => onToggle(voice, tag)}
-                shrink={false}
-                testID={`voice-hear-${voice.id}`}
-            />
-        </Row>
+        <View style={{ flexShrink: 0 }}>
+            <Row align="center">
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={playing ? Square : Volume2}
+                    label={playing ? t('readAloud.stop') : t('mobileApp.voice.hearIt')}
+                    accessibilityLabel={`${playing ? t('readAloud.stop') : t('mobileApp.voice.hearIt')}: ${voice.label}`}
+                    onPress={() => onToggle(voice, tag)}
+                    shrink={false}
+                    testID={`voice-hear-${voice.id}`}
+                />
+            </Row>
+        </View>
     );
 }
 
