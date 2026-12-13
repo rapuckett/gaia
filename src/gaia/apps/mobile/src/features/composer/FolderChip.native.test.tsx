@@ -17,7 +17,7 @@ const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 describeNative('FolderChip folder picker sheet', () => {
     beforeEach(() => sheetStore.reset());
 
-    it('has one heading, the sheet's, and no second close button', async () => {
+    it('has one heading and one close, both from the sheet', async () => {
         const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
         const folder = { path: '/Users/Shared/GAIA demo', name: 'GAIA demo', gaia_folder: false, choosable: true } as never;
         await render(
