@@ -89,7 +89,8 @@ afterEach(() => act(() => sheetStore.reset()));
                 </GaiaClientProvider>
             </QueryClientProvider>,
         );
-        await fireEvent.press(await screen.findByTestId('privacy-delete-all'));
+        await screen.findByText(t('settings.privacy.deleteWarning'));
+        await fireEvent.press(screen.getByTestId('privacy-delete-all'));
         await fireEvent.press(await screen.findByTestId('privacy-delete-confirm'));
         await screen.findByText(t('settings.privacy.deleted'));
         if (Platform.OS === 'ios') expect(announce).toHaveBeenCalledWith(t('settings.privacy.deleted'));
