@@ -52,9 +52,25 @@ const layout = (y: number, height: number) => ({ nativeEvent: { layout: { x: 0, 
                 </UIProvider>
             </SafeAreaProvider>,
         );
-        return screen.findByTestId('panel-section-context');
+        const context = await screen.findByTestId('panel-section-context');
+        await fireEvent(screen.getByTestId('session-panel-body'), 'layout', layout(0, 800));
+        return context;
     };
     const lastY = () => (scrollTo.mock.calls.at(-1)?.[0] as { y: number } | undefined)?.y;
+
+    it('asks for the reveal only once the sheet is open and its body laid out', async () => {
+        await render(
+            <SafeAreaProvider initialMetrics={metrics}>
+                <UIProvider>
+                    <SessionPanelGallery state="ctxSizeReloading" />
+                </UIProvider>
+            </SafeAreaProvider>,
+        );
+        await screen.findByTestId('panel-section-context');
+        expect(useSessionPanelStore.getState().scrollRequest).toBeNull();
+        await fireEvent(screen.getByTestId('session-panel-body'), 'layout', layout(0, 800));
+        await waitFor(() => expect(useSessionPanelStore.getState().scrollRequest?.id).toBe('context'));
+    });
 
     it('keeps Context at the top as the sections above it fill in', async () => {
         const context = await mount();

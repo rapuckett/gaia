@@ -47,7 +47,7 @@ export function SwitchError({ error }: { error: unknown }) {
         return <Notice tone="warning" message={t('mobileApp.approveOnPc.tooSoon')} testID="advanced-server-too-soon" />;
     }
     if (error instanceof GaiaApiError && error.status === 422 && error.body?.code === 'server_needs_key') {
-        return <Notice tone="danger" title={t('settings.server.needsKey')} message={t('mobileApp.settings.serverProbeFailed')} testID="advanced-server-needs-key" />;
+        return <Notice tone="danger" title={t('settings.server.needsKey')} message={t('mobileApp.settings.serverNeedsKeyBody')} testID="advanced-server-needs-key" />;
     }
     if (error instanceof GaiaApiError && error.status === 422) {
         return <Notice tone="danger" title={t('settings.server.notSwitched')} message={t('mobileApp.settings.serverProbeFailed')} testID="advanced-server-probe-failed" />;

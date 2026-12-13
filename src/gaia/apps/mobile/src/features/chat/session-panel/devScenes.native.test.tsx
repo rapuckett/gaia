@@ -65,11 +65,14 @@ const mount = (state: SessionPanelGalleryState) =>
         expect(screen.queryByText(/Session not found|Couldn.t read the model.s status|no model status/)).toBeNull();
     });
 
-    it.each(['ctxMeasuring', 'ctxNormal', 'ctxEstimated', 'ctxFilling', 'ctxChat', 'ctxNoTurn', 'ctxAgentOld', 'ctxMeasureFailed', 'ctxSizePicker', 'ctxSizeWarn', 'ctxSizeWarnNoSummaries', 'ctxSizeReloading'] as const)('%s: opens with the Context section expanded and as the scroll target', async (state) => {
+    it.each(['ctxMeasuring', 'ctxNormal', 'ctxEstimated', 'ctxFilling', 'ctxChat', 'ctxNoTurn', 'ctxAgentOld', 'ctxMeasureFailed', 'ctxSizePicker', 'ctxSizeWarn', 'ctxSizeWarnNoSummaries', 'ctxSizeReloading'] as const)('%s: opens with the Context section expanded and as the scroll target once the sheet is laid out', async (state) => {
+        useSessionPanelStore.setState({ scrollRequest: null, bodyHeight: 0 });
         await mount(state);
         expect((await screen.findAllByText(/Gemma 4 E4B/)).length).toBeGreaterThan(0);
         expect(useSessionPanelStore.getState().sections.context).toBe(true);
-        expect(useSessionPanelStore.getState().scrollRequest?.id).toBe('context');
+        expect(useSessionPanelStore.getState().scrollRequest).toBeNull();
+        await fireEvent(screen.getByTestId('session-panel-body'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 800 } } });
+        await waitFor(() => expect(useSessionPanelStore.getState().scrollRequest?.id).toBe('context'));
     });
 
     it('ctxSizePicker: the Context toggle collapses the open section and a second press expands it again', async () => {

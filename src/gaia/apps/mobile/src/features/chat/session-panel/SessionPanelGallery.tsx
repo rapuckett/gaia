@@ -554,7 +554,7 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
                   : null,
         );
         store.setSection('context', ctx);
-        if (ctx) store.reveal('context');
+        store.setBodyHeight(0);
         store.setContextSeed(state === 'ctxSizeWarn' || state === 'ctxSizeWarnNoSummaries' ? { phase: 'warn', size: 65536 } : state === 'ctxSizeReloading' ? { phase: 'reloading', size: 32768 } : null);
         store.setEnvPicking(state === 'envPick' || state === 'envPickRefused');
         store.setEnvConfirm(state === 'envRemove' ? { kind: 'remove', path: ENVIRONMENT.folders[0]!.path } : state === 'envFull' ? { kind: 'full' } : null);
@@ -564,6 +564,11 @@ export function SessionPanelGallery({ state }: { state: SessionPanelGalleryState
             store.setContextSeed(null);
         };
     }, [state]);
+    // The body reports its height once the sheet is open and laid out; a reveal asked for earlier is lost on Android.
+    const laidOut = useSessionPanelStore((s) => s.bodyHeight > 0);
+    useEffect(() => {
+        if (laidOut && CONTEXT_STATES.includes(state)) useSessionPanelStore.getState().reveal('context');
+    }, [state, laidOut]);
     return (
         <>
             <QueryClientProvider client={queryClient}>

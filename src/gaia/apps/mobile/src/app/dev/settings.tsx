@@ -60,7 +60,7 @@ function SettingsView({ found }: { found: SettingsScene }) {
             <GaiaClientProvider client={client}>
                 <UIProvider>
                     <ScreenBannerProvider banner={null}>
-                        <Screen scroll scrollRef={scrollRef} keyboard="avoid" keyboardOffset={SAVE_CLEARANCE} header={found.from ? <BackToSection from={found.from} /> : undefined}>
+                        <Screen scroll scrollRef={scrollRef} scrollTestID="settings-scroll" keyboard="avoid" keyboardOffset={SAVE_CLEARANCE} header={found.from ? <BackToSection from={found.from} /> : undefined}>
                             <SettingsTargets section={found.section} target={found.target} scrollRef={scrollRef}>
                                 <SeedProviderKey.Provider value={found.keyEntry ?? null}>
                                 <SeedAddProvider.Provider value={found.addProvider ?? null}>

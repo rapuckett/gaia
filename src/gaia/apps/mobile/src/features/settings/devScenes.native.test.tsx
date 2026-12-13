@@ -45,6 +45,7 @@ describeNative('/dev/settings', () => {
         await mount();
         await fireEvent.press(await screen.findByTestId('own-server-confirm'));
         expect(await screen.findByTestId('advanced-server-needs-key')).toBeTruthy();
+        expect(screen.getByTestId('settings-scroll')).toBeTruthy();
     });
 
     it('advanced-top shows the status summary, then the model server rows', async () => {
