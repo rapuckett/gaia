@@ -5923,7 +5923,6 @@ const messages: Messages = {
     'mobileApp.settings.spend.reached': 'Você atingiu seu limite, então as conversas na nuvem ficam paradas até o mês que vem. Os modelos no seu PC continuam funcionando.',
     'mobileApp.setup.models.fit.unknown': 'O GAIA não conseguiu ler a memória do seu PC, então não sabe dizer se isto cabe.',
     'mobileApp.setup.models.loading': 'Lendo os modelos no seu PC…',
-    'mobileApp.setup.skipExtras': 'Pular os extras',
     'mobileApp.setup.check.title': 'Verificar seu PC',
     'mobileApp.setup.key.foundEnv': 'Encontrada uma chave de {name} no ambiente do seu PC: {variable}. Teste e conecte para usá-la.',
     'mobileApp.setup.key.foundEnvUnnamed': 'Encontrada uma chave de {name} no ambiente do seu PC. Teste e conecte para usá-la.',

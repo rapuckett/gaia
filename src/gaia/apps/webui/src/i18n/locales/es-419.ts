@@ -5923,7 +5923,6 @@ const messages: Messages = {
     'mobileApp.settings.spend.reached': 'Alcanzaste tu límite, así que los chats en la nube se detienen hasta el mes que viene. Los modelos en tu PC siguen funcionando.',
     'mobileApp.setup.models.fit.unknown': 'GAIA no pudo leer la memoria de tu PC, así que no puede saber si esto cabe.',
     'mobileApp.setup.models.loading': 'Leyendo los modelos en tu PC…',
-    'mobileApp.setup.skipExtras': 'Omitir los extras',
     'mobileApp.setup.check.title': 'Revisar tu PC',
     'mobileApp.setup.key.foundEnv': 'Se encontró una clave de {name} en el entorno de tu PC: {variable}. Pruébala y conéctala para usarla.',
     'mobileApp.setup.key.foundEnvUnnamed': 'Se encontró una clave de {name} en el entorno de tu PC. Pruébala y conéctala para usarla.',

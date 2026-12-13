@@ -5666,7 +5666,6 @@ const messages: Messages = {
     'mobileApp.settings.spend.reached': 'Du hast dein Limit erreicht, daher sind Cloud-Chats bis nächsten Monat gestoppt. Modelle auf deinem PC funktionieren weiterhin.',
     'mobileApp.setup.models.fit.unknown': 'GAIA konnte den Speicher deines PCs nicht lesen und weiß daher nicht, ob das passt.',
     'mobileApp.setup.models.loading': 'Modelle auf deinem PC werden gelesen…',
-    'mobileApp.setup.skipExtras': 'Extras überspringen',
     'mobileApp.setup.check.title': 'Deinen PC prüfen',
     'mobileApp.setup.key.foundEnv': 'Ein {name}-Schlüssel in der Umgebung deines PCs gefunden: {variable}. Teste und verbinde, um ihn zu nutzen.',
     'mobileApp.setup.key.foundEnvUnnamed': 'Ein {name}-Schlüssel in der Umgebung deines PCs gefunden. Teste und verbinde, um ihn zu nutzen.',
