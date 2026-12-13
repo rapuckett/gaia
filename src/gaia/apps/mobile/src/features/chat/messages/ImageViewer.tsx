@@ -83,6 +83,7 @@ function ViewerBody({ images, index, onIndex, onClose }: ImageViewerProps) {
                 accessibilityViewIsModal
                 aria-modal
                 accessibilityLabel={t('imageViewer.dialog')}
+                onAccessibilityEscape={onClose}
                 testID="image-viewer"
             >
                 <View

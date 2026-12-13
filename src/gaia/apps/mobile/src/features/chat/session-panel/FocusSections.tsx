@@ -201,7 +201,7 @@ export function ScheduleSection({ schedules, close }: { schedules: Schedule[]; c
 }
 
 /** Command and document rows are this tall, so the two lists share one rhythm and no tap target overlaps another. */
-const ROW_MIN = 40;
+const ROW_MIN = 48;
 
 /** Commands shown before "Show more": the latest ones, since those are what the chat is on now. */
 export const COMMANDS_SHOWN = 5;

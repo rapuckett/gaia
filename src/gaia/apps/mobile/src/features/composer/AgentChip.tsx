@@ -155,6 +155,7 @@ export function AgentChip({ line = false }: { line?: boolean }) {
                 icon={Feather}
                 chip="agent"
                 menu
+                expanded={open}
                 onPress={() => setOpen(true)}
                 testID="agent-chip"
             />
