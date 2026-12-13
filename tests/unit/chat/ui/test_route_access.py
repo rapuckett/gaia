@@ -3160,6 +3160,46 @@ def test_a_device_chooses_the_lemonade_server(setup, monkeypatch):
     ]
 
 
+def test_a_saved_switch_is_audited_even_when_the_daemon_does_not_follow(
+    setup, monkeypatch
+):
+    """The user's own server is saved before the daemon is told, so a 502 still records it."""
+    from gaia.daemon.errors import DaemonError
+    from gaia.llm import lemonade_choice
+    from gaia.ui.routers import lemonade
+
+    app, clients, device = setup
+    app.state.device_action_times = {}
+    audited = _audit_into(monkeypatch, lemonade)
+    _lemonade_target_stubs(monkeypatch)
+    monkeypatch.setattr(lemonade_choice, "use_external", lambda url, key: None)
+    monkeypatch.setattr(lemonade_choice, "set_mode", lambda mode: None)
+
+    def refuse(*_args):
+        raise DaemonError("daemon at /Users/alice/.gaia refused")
+
+    monkeypatch.setattr(lemonade_choice, "apply_to_daemon", refuse)
+    monkeypatch.setattr(lemonade_choice, "apply_gaia_switch", refuse)
+    external = {
+        "mode": "external",
+        "base_url": "http://10.0.0.5:13305",
+        "confirm": True,
+    }
+    resp = clients["device"].post("/api/lemonade/target", json=external, headers=UI)
+    assert resp.status_code == 502
+    assert "alice" not in resp.text
+    by = f"device:{device.device_id}"
+    assert audited == [(by, "Lemonade Server switched to the user's own")]
+    assert _newest_changes(app, device, 1) == [("serverTarget", {"mode": "external"})]
+    # A failed switch to GAIA's own puts the previous server back: nothing to record.
+    resp = clients["device"].post(
+        "/api/lemonade/target", json={"mode": "gaia"}, headers=UI
+    )
+    assert resp.status_code == 502
+    assert len(audited) == 1
+    assert _newest_changes(app, device, 1) == [("serverTarget", {"mode": "external"})]
+
+
 def _failing_probe(kind):
     """``requests.get`` as it fails for an unreachable, closed, bad-TLS or wrong host."""
     import socket

@@ -448,6 +448,41 @@ def test_spending_and_chat_mode_changes_from_a_device_are_listed(paired):
     ]
 
 
+def test_a_chat_mode_the_running_agent_misses_is_still_audited_and_listed(paired):
+    """The mode is saved before the relayed run is told, so a 502 keeps the record."""
+    from gaia.daemon.sidecars.errors import SidecarError
+    from gaia.ui import _chat_helpers
+    from gaia.ui.sse_handler import SSEOutputHandler
+
+    app, _, clients, phone, _ = paired
+    session_id = app.state.db.create_session(title="Phone chat")["id"]
+
+    class _Proxy:
+        def set_bypass(self, _session, _enabled):
+            raise SidecarError("sidecar at /Users/alice/.gaia is gone")
+
+    handler = SSEOutputHandler()
+    handler.active_relay_proxy = _Proxy()
+    handler.active_relay_mode_session = "side-1"
+    _chat_helpers._active_sse_handlers[session_id] = handler
+    try:
+        with _audited() as lines:
+            resp = clients["phone"].put(
+                f"/api/chat/permissions/{session_id}",
+                json={"mode": "full_access"},
+                headers=UI,
+            )
+    finally:
+        _chat_helpers._active_sse_handlers.pop(session_id, None)
+    assert resp.status_code == 502
+    assert "alice" not in resp.json()["detail"]
+    assert "[a home folder]" in resp.json()["detail"]
+    assert lines == [
+        f"APPROVAL | chat {session_id} set to full_access | by device:{phone}"
+    ]
+    assert _kinds(clients, phone) == [("chatPermissionsFull", {})]
+
+
 def test_memory_wipe_scrub_failure_hides_the_file_path_from_a_device(
     paired, monkeypatch
 ):

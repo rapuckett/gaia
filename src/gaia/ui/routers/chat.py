@@ -47,6 +47,7 @@ from ..restart_recovery import CANCELLED_TURN_NOTICE
 from ..run_manager import run_manager
 from ..security import (
     audit_approval,
+    detail_for,
     flagship_only,
     is_local_pc,
     require_local_pc,
@@ -909,17 +910,23 @@ async def set_permission_mode(
         perms.set_mode(body.mode)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    await _sync_relayed_mode(session_id, body.mode)
-    await _sync_relayed_workspace(
-        session_id,
-        (
-            list(perms.workspace_roots)
-            if body.mode == session_permissions.MODE_WORKSPACE
-            else []
-        ),
-    )
+    # Saved now, so a running agent that can't be told still leaves the record.
     audit_approval(http_request, f"chat {session_id} set to {body.mode}")
     record_device_change(http_request, _CHAT_MODE_CHANGES[body.mode])
+    try:
+        await _sync_relayed_mode(session_id, body.mode)
+        await _sync_relayed_workspace(
+            session_id,
+            (
+                list(perms.workspace_roots)
+                if body.mode == session_permissions.MODE_WORKSPACE
+                else []
+            ),
+        )
+    except HTTPException as exc:
+        raise HTTPException(
+            status_code=exc.status_code, detail=detail_for(http_request, exc.detail)
+        ) from exc
     return _permissions_view(session_id)
 
 

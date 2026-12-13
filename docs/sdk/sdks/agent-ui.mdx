@@ -1988,7 +1988,10 @@ agent at once, so they take effect on its next step.
     `device_folder_withheld`, and the same English reason
     `POST /api/environment/folders/check` gives, with no path in it. Read the
     code, never the message. A folder a paired device adds is listed in the
-    device's changes (`folderAdded`, by the folder's name).
+    device's changes (`folderAdded`, by the folder's name) and written to the
+    audit log as soon as it is saved, so a **502** because the running relayed
+    turn couldn't be told (the folder applies from the next message) still
+    leaves both.
   </Accordion>
 
   <Accordion title="POST /api/environment/folders/check">
@@ -2567,7 +2570,10 @@ removed.
     `workspace` or `full_access` is a **422**. `workspace` is a **409** for a
     chat with no folders, or one whose relayed agent can't take it (an agent
     below contract 2.35, or the native C++ agent); the detail says how to get
-    it. Returns the chat's permission view.
+    it. Returns the chat's permission view. The mode is saved, audited and (for
+    a paired device) listed in its changes before a running relayed turn is
+    told; a **502** says the turn couldn't be told, with any PC folder in its
+    detail hidden from a caller other than the PC.
   </Accordion>
 
   <Accordion title="DELETE /api/chat/permissions/{session_id}/grants">
@@ -4032,7 +4038,8 @@ All three routes need the `X-Gaia-UI: 1` header (**403** without it).
     changes, and it sees a pointer to the PC in place of any other failure's
     text. A failed switch to
     GAIA's own puts the previous mode back; a failed switch to the user's
-    server stays saved.
+    server stays saved, and a device's is audited and listed as soon as it is
+    saved, before the daemon is told.
   </Accordion>
 </AccordionGroup>
 
