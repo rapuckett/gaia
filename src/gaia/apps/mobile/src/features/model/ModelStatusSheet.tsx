@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { useLocalModelStatus, useQueryFailure, useRestartLocalModel } from '@/data';
@@ -22,8 +23,8 @@ export interface ModelStatusSheetProps {
     open: boolean;
     onClose: () => void;
     onOpenSettings?: () => void;
-    /** Dev gallery only: opens with the reload confirm or the PC-only log notice already showing. */
-    initial?: { confirming?: boolean; logRefused?: boolean };
+    /** Dev gallery only: opens with the reload confirm already showing. */
+    initial?: { confirming?: boolean };
 }
 
 function Fact({ label, value }: { label: string; value: string }) {
@@ -41,14 +42,13 @@ function Fact({ label, value }: { label: string; value: string }) {
     );
 }
 
-/** The model's state and facts, with Model settings, the server log (PC only), and Restart. */
+/** The model's state and facts, with Model settings, the server log, and Restart. */
 export function ModelStatusSheet({ open, onClose, onOpenSettings, initial }: ModelStatusSheetProps) {
     const t = useT();
     const query = useLocalModelStatus(open);
     const failure = useQueryFailure(query);
     const restart = useRestartLocalModel();
     const [confirming, setConfirming] = useState(initial?.confirming ?? false);
-    const [logRefused, setLogRefused] = useState(initial?.logRefused ?? false);
     const s = query.data;
     const control = s ? restartControl(s, restart.isPending) : null;
     const busy = restart.isPending || !!s?.restarting;
@@ -56,7 +56,6 @@ export function ModelStatusSheet({ open, onClose, onOpenSettings, initial }: Mod
 
     const close = () => {
         setConfirming(false);
-        setLogRefused(false);
         onClose();
     };
     const reload = (confirm: boolean) => {
@@ -142,7 +141,6 @@ export function ModelStatusSheet({ open, onClose, onOpenSettings, initial }: Mod
                         </Row>
                     </Stack>
                 ) : null}
-                {logRefused ? <Notice tone="info" message={t('mobileApp.pcOnly.refusal')} /> : null}
                 <Row gap="xs" wrap justify="end">
                     {onOpenSettings ? (
                         <ChipButton
@@ -156,7 +154,10 @@ export function ModelStatusSheet({ open, onClose, onOpenSettings, initial }: Mod
                         />
                     ) : null}
                     {!s?.active_remote ? (
-                        <ChipButton variant="plain" label={t('logs.serverLog')} icon={ScrollText} onPress={() => setLogRefused(true)} />
+                        <ChipButton variant="plain" label={t('logs.serverLog')} icon={ScrollText} onPress={() => {
+                                close();
+                                router.push({ pathname: '/logs', params: { source: 'model_server' } });
+                            }} />
                     ) : null}
                     {control?.shown ? (
                         <ChipButton
