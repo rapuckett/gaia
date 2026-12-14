@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { AccessibilityInfo, AppState, Platform, StyleSheet } from 'react-native';
+import * as Reanimated from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createHttpClient } from '@/api/http';
@@ -179,6 +180,28 @@ describeNative('Settings > Permissions: allowed in every chat', () => {
         await endHold();
         await act(async () => { jest.advanceTimersByTime(30_000); });
         // Undo is a cancel: the PC was sent no removal and no grant, so nothing wider or different can exist.
+        expect(writes(calls)).toEqual([]);
+        queryClient.clear();
+    });
+
+    it('each saved grant sits in an animated row, so Remove fades it out and Undo fades it back at the same place', async () => {
+        jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+        const { calls, queryClient, wrapper } = mount();
+        await render(<Permissions />, { wrapper });
+        await screen.findByText(label('git status'));
+        const animated = (id: string) => {
+            let node = screen.getByTestId(id).parent as unknown as { props: Record<string, unknown>; parent: unknown };
+            while (node && typeof node.props.exiting !== 'function') node = node.parent as typeof node;
+            return node;
+        };
+        expect(typeof animated('saved-grant-label-0').props.entering).toBe('function');
+        expect(typeof animated('saved-grant-label-1').props.exiting).toBe('function');
+        await fireEvent.press(screen.getByTestId('saved-grant-remove-0'));
+        expect(screen.queryByText(label('git status'))).toBeNull();
+        await fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
+        expect(screen.getByTestId('saved-grant-label-0')).toHaveTextContent('git status', { exact: false });
+        expect(typeof animated('saved-grant-label-0').props.entering).toBe('function');
+        expect(screen.getByTestId('saved-grant-label-1')).toHaveTextContent('AVeryLong', { exact: false });
         expect(writes(calls)).toEqual([]);
         queryClient.clear();
     });
