@@ -53,7 +53,7 @@ import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
 import { COMPACT_HEIGHT } from '@/platform/layout';
-import { Button, Disclosure, FirstLine, HScroll, Icon, Notice, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Text, useTheme, VScrollFade, type ButtonProps } from '@/ui';
+import { Button, Disclosure, FirstLine, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Swap, Text, useTheme, VScrollFade, type ButtonProps } from '@/ui';
 import { ChevronRight, Circle, CircleCheck, ShieldAlert, ShieldQuestion } from '@/ui/icons';
 
 import { useKeyboardUp } from '../header/useKeyboardUp';
@@ -784,18 +784,22 @@ export function PermissionPrompt({
         // The sheet's footer overlaps the end of its body, so the body ends that far above it.
         <View testID={whole ? 'perm-details-sheet' : 'perm-details-body'} style={whole ? { paddingBottom: sheetFooterH + space.lg } : undefined}>
             <Stack gap="md">
-                {fullAccessPending ? <Notice tone="info" message={t('perm.fullPendingNote')} testID={whole ? undefined : 'perm-full-pending'} /> : null}
-                {autoPending && !autoReason ? <Notice tone="info" message={t('perm.autoPendingNote')} testID={whole ? undefined : 'perm-auto-pending'} /> : null}
+                <Presence show={fullAccessPending} kind="height">
+                    <Notice tone="info" message={t('perm.fullPendingNote')} testID={whole ? undefined : 'perm-full-pending'} />
+                </Presence>
+                <Presence show={autoPending && !autoReason} kind="height">
+                    <Notice tone="info" message={t('perm.autoPendingNote')} testID={whole ? undefined : 'perm-auto-pending'} />
+                </Presence>
                 {whole ? <CallWarnings warnings={facts.warnings} sheet /> : null}
                 <CallDetails facts={facts} question={question} whole={whole} autoReason={autoReason} />
-                {suggestAlways && !expired ? (
+                <Presence show={suggestAlways && !expired} kind="height">
                     <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                         {t.compose(
                             (say) =>
                                 `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${say(everywhere ? 'prompt.alwaysHintEverywhere' : 'prompt.alwaysHint', { scope: scopeIn(say) })}`,
                         )}
                     </Text>
-                ) : null}
+                </Presence>
                 {shortWindow ? everywhereChoice : null}
             </Stack>
         </View>
@@ -807,18 +811,20 @@ export function PermissionPrompt({
             </Text>
         ) : null;
     // Where Always allow reaches, as the desktop's checkbox; never for a call it can't always allow.
-    const everywhereChoice =
-        scope && onEverywhere && !expired ? (
+    const everywhereChoice = (
+        <Presence show={!!scope && !!onEverywhere && !expired} kind="height">
             <Pressable
-                onPress={() => onEverywhere(!everywhere)}
+                onPress={() => onEverywhere?.(!everywhere)}
                 disabled={busy}
                 accessibilityRole="checkbox"
                 aria-checked={everywhere}
                 accessibilityLabel={t('prompt.everywhere')}
                 testID="perm-everywhere"
             >
-                <Row gap="sm">
-                    <Icon icon={everywhere ? CircleCheck : Circle} size="sm" tone={everywhere ? 'accent' : 'muted'} />
+                <Row align="start" gap="sm">
+                    <FirstLine role="caption" maxScale={CARD_MAX_SCALE}>
+                        <Icon icon={everywhere ? CircleCheck : Circle} size="sm" tone={everywhere ? 'accent' : 'muted'} />
+                    </FirstLine>
                     <Stack flex={1}>
                         <Text role="caption" tone="secondary" maxScale={CARD_MAX_SCALE}>
                             {t('prompt.everywhere')}
@@ -826,10 +832,11 @@ export function PermissionPrompt({
                     </Stack>
                 </Row>
             </Pressable>
-        ) : null;
+        </Presence>
+    );
     // The checkbox is behind Show details on a short window, so a ticked Keep says so beside the answers.
-    const keptCue =
-        shortWindow && everywhere && scope && onEverywhere && !expired ? (
+    const keptCue = (
+        <Presence show={shortWindow && everywhere && !!scope && !!onEverywhere && !expired} kind="height">
             <Row gap="sm" align="start" testID="perm-kept-cue">
                 <FirstLine role="caption" maxScale={CARD_MAX_SCALE}>
                     <Icon icon={ShieldAlert} size="sm" tone="warning" />
@@ -840,34 +847,44 @@ export function PermissionPrompt({
                     </Text>
                 </Stack>
             </Row>
-        ) : null;
-    const failure = errorPcOnly ? (
+        </Presence>
+    );
+    const failureNode = errorPcOnly ? (
         <PcOnlyNotice testID="perm-pc-only" />
     ) : error ? (
         <Notice tone="danger" message={error} detail={errorDetail ?? undefined} />
     ) : null;
+    const failure = (measure?: boolean) => (
+        <Presence show={failureNode !== null} kind="height">
+            {measure ? <View onLayout={(e) => setFixedH((f) => ({ ...f, error: Math.round(e.nativeEvent.layout.height) }))}>{failureNode}</View> : failureNode}
+        </Presence>
+    );
 
     // The warnings, then the buttons, then the timer: always at the card's foot, never inside what scrolls.
-    const answers = expired ? (
-        <Text role="label" tone="secondary" testID="perm-expired">
-            {t('prompt.expired')}
-        </Text>
-    ) : (
-        <Stack gap="sm">
-            <CallWarnings warnings={facts.warnings} />
-            {compact || shortWindow ? null : everywhereChoice}
-            {compact ? null : keptCue}
-            {compact ? (
-                compactButtons
-            ) : wide ? (
-                <Row gap="sm" wrap>
-                    {choices.map((choice) => answerButton(choice, { wrap: true }))}
-                </Row>
+    const answers = (
+        <Swap keyed={expired}>
+            {expired ? (
+                <Text role="label" tone="secondary" testID="perm-expired">
+                    {t('prompt.expired')}
+                </Text>
             ) : (
-                <Stack gap="sm">{choices.map((choice) => answerButton(choice, { full: true, wrap: true }))}</Stack>
+                <Stack gap="sm">
+                    <CallWarnings warnings={facts.warnings} />
+                    {compact || shortWindow ? null : everywhereChoice}
+                    {compact ? null : keptCue}
+                    {compact ? (
+                        compactButtons
+                    ) : wide ? (
+                        <Row gap="sm" wrap>
+                            {choices.map((choice) => answerButton(choice, { wrap: true }))}
+                        </Row>
+                    ) : (
+                        <Stack gap="sm">{choices.map((choice) => answerButton(choice, { full: true, wrap: true }))}</Stack>
+                    )}
+                    {typing ? null : timer()}
+                </Stack>
             )}
-            {typing ? null : timer()}
-        </Stack>
+        </Swap>
     );
 
     // Buttons that move inside a card of the same size are a relayout too: their taps wait again.
@@ -945,7 +962,7 @@ export function PermissionPrompt({
                                     {shortWindow ? null : everywhereChoice}
                                     {keptCue}
                                     <Stack gap="sm">{choices.filter((c) => c !== 'deny').map((choice) => answerButton(choice, { full: true, wrap: true }))}</Stack>
-                                    {failure}
+                                    {failure()}
                                 </Stack>
                             </ApprovalPage>
                             {detailsSheet}
@@ -989,7 +1006,7 @@ export function PermissionPrompt({
                     >
                         {answers}
                     </View>
-                    {failure ? <View onLayout={(e) => setFixedH((f) => ({ ...f, error: Math.round(e.nativeEvent.layout.height) }))}>{failure}</View> : null}
+                    {failure(true)}
                 </Stack>
             </Surface>
             {inSheet && !typing ? detailsSheet : null}

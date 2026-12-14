@@ -1,12 +1,15 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, Platform } from 'react-native';
 
+import { useSessionEnvironment } from '@/data';
 import { describeError, useT, type Translate } from '@/i18n/useT';
-import { ActionSheet, IconButton } from '@/ui';
-import { Camera, ClipboardPaste, FileText, Image, Plus } from '@/ui/icons';
+import { Button, Divider, Icon, IconButton, Pressable, Row, Sheet, Stack, Switch, Text } from '@/ui';
+import { Camera, ChevronRight, ClipboardPaste, FileText, Globe, Image, Monitor, Plus } from '@/ui/icons';
 
+import type { ComposerOptions } from './composerOptions';
 import { CameraDeniedError, clipboardHasImage, pasteImage, pickCamera, pickDocuments, pickPhotos, type PickedFile } from './pickFiles';
 
 /** Attaches the clipboard image; a clipboard or cache failure shows as a failed chip, as the camera does. */
@@ -14,8 +17,62 @@ export function attachPasted(onPick: (files: PickedFile[]) => void, onError: (na
     return pasteImage().then(onPick, (err: unknown) => onError(t('mobileApp.composer.attachPaste'), describeError(err, t)));
 }
 
-/** The + button: a menu to attach a photo or a file. */
-export function AttachButton({ onPick, onError, disabled, initialOpen = false, showPaste = false }: { onPick(files: PickedFile[]): void; onError(name: string, message: string): void; disabled?: boolean; initialOpen?: boolean; showPaste?: boolean }) {
+/** What the + menu attaches with: its picker callbacks, or the reason attaching is off (no PC, a retired agent). */
+export interface AttachMenu {
+    onPick?(files: PickedFile[]): void;
+    onError?(name: string, message: string): void;
+    unavailable?: string;
+}
+
+function AttachRow({ label, icon, onPress, disabled, testID }: { label: string; icon: typeof Camera; onPress(): void; disabled: boolean; testID?: string }) {
+    return (
+        <Pressable accessibilityLabel={label} aria-disabled={disabled} disabled={disabled} onPress={onPress} testID={testID}>
+            <Row gap="md" align="center">
+                <Icon icon={icon} size="md" tone="secondary" />
+                <Text role="body" tone={disabled ? 'muted' : 'primary'} numberOfLines={2}>
+                    {label}
+                </Text>
+            </Row>
+        </Pressable>
+    );
+}
+
+function Heading({ children }: { children: string }) {
+    return (
+        <Text role="caption" weight="semibold" tone="muted" accessibilityRole="header">
+            {children}
+        </Text>
+    );
+}
+
+function announce(text: string) {
+    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(text);
+}
+
+/** An open chat's internet is read here, and changed in the chat details; read only while the menu is open. */
+function ChatInternet({ sessionId, onDetails }: { sessionId: string; onDetails(): void }) {
+    const t = useT();
+    const env = useSessionEnvironment(sessionId, { enabled: true });
+    const state = env.data ? t(env.data.internet ? 'env.on' : 'env.off') : env.isError ? t('env.notKnownYet') : t('sp.checking');
+    return (
+        <Stack gap="xs" testID="composer-menu-internet">
+            <Row gap="md" align="center">
+                <Icon icon={Globe} size="md" tone="secondary" />
+                <Text role="body" weight="medium">
+                    {`${t('env.internet')}: ${state}`}
+                </Text>
+            </Row>
+            <Pressable accessibilityLabel={t('mobileApp.composer.internetChange')} onPress={onDetails} testID="composer-menu-internet-details">
+                <Text role="label" tone="accent">
+                    {t('mobileApp.composer.internetChange')}
+                </Text>
+            </Pressable>
+        </Stack>
+    );
+}
+
+/** The + button: the composer menu. Attach a photo or file, then this chat's options, then where it runs. */
+export function AttachButton({ attach, options, initialOpen = false, showPaste = false }: { attach: AttachMenu; options?: ComposerOptions; initialOpen?: boolean; showPaste?: boolean }) {
     const t = useT();
     const [open, setOpen] = useState(initialOpen);
     const [canPaste, setCanPaste] = useState(false);
@@ -28,34 +85,120 @@ export function AttachButton({ onPick, onError, disabled, initialOpen = false, s
             live = false;
         };
     }, [open]);
+    const { onPick, onError } = attach;
+    const chat = options?.internet?.kind === 'chat' ? options.internet : null;
+    const reason = onPick && onError ? attach.unavailable : (attach.unavailable ?? t('mobileApp.noPc.needs'));
+    const off = !onPick || !onError || !!reason;
+    const run = (act: (pick: (files: PickedFile[]) => void, fail: (name: string, message: string) => void) => void) => () => {
+        setOpen(false);
+        if (onPick && onError) act(onPick, onError);
+    };
+    const { research, internet, runsOn } = options ?? {};
+    const toggled = (label: string, on: boolean) => announce(`${label}: ${t(on ? 'env.on' : 'env.off')}`);
+    const chatRows: ReactNode[] = [];
+    if (research) {
+        chatRows.push(
+            <Switch
+                key="research"
+                value={research.on}
+                disabled={!!research.unavailable}
+                onValueChange={(on) => {
+                    research.onChange(on);
+                    toggled(t('composer.research'), on);
+                }}
+                label={t('composer.research')}
+                description={research.unavailable ? t('mobileApp.composer.researchUnavailable', { reason: research.unavailable }) : t('mobileApp.composer.researchHelp')}
+                dimSwitchOnly
+                testID="composer-menu-research"
+            />,
+        );
+    }
+    if (internet?.kind === 'switch') {
+        chatRows.push(
+            <Switch
+                key="internet"
+                value={internet.on}
+                onValueChange={(on) => {
+                    internet.onChange(on);
+                    toggled(t('env.internet'), on);
+                }}
+                label={t('env.internet')}
+                description={t('mobileApp.composer.internetHelp')}
+                testID="composer-menu-internet"
+            />,
+        );
+    } else if (chat) {
+        chatRows.push(
+            <ChatInternet
+                key="internet"
+                sessionId={chat.sessionId}
+                onDetails={() => {
+                    setOpen(false);
+                    chat.onDetails();
+                }}
+            />,
+        );
+    }
     return (
         <>
-            <IconButton
-                icon={Plus}
-                label={t('composer.attach')}
-                onPress={() => setOpen(true)}
-                disabled={disabled}
-                testID="composer-attach"
-            />
-            <ActionSheet
-                open={open}
-                onClose={() => setOpen(false)}
-                title={t('composer.attach')}
-                actions={[
-                    {
-                        label: t('mobileApp.composer.attachCamera'),
-                        icon: Camera,
-                        onPress: () =>
-                            void pickCamera().then(onPick, (err: unknown) => {
+            <IconButton icon={Plus} label={t('mobileApp.composer.menu')} onPress={() => setOpen(true)} testID="composer-attach" />
+            <Sheet open={open} onClose={() => setOpen(false)}>
+                <Stack gap="sm">
+                    <Heading>{t('mobileApp.composer.section.attach')}</Heading>
+                    {reason ? (
+                        <Text role="caption" tone="secondary" testID="composer-menu-attach-off">
+                            {reason}
+                        </Text>
+                    ) : null}
+                    <AttachRow
+                        label={t('mobileApp.composer.attachCamera')}
+                        icon={Camera}
+                        disabled={off}
+                        testID="composer-menu-camera"
+                        onPress={run((pick, fail) =>
+                            void pickCamera().then(pick, (err: unknown) => {
                                 if (!(err instanceof CameraDeniedError)) throw err;
-                                onError(t('mobileApp.composer.attachCamera'), t('mobileApp.composer.cameraOff'));
+                                fail(t('mobileApp.composer.attachCamera'), t('mobileApp.composer.cameraOff'));
                             }),
-                    },
-                    { label: t('composer.attachPhoto'), icon: Image, onPress: () => void pickPhotos().then(onPick) },
-                    { label: t('composer.attachFile'), icon: FileText, onPress: () => void pickDocuments().then(onPick) },
-                    ...(canPaste || showPaste ? [{ label: t('mobileApp.composer.attachPaste'), icon: ClipboardPaste, onPress: () => void attachPasted(onPick, onError, t) }] : []),
-                ]}
-            />
+                        )}
+                    />
+                    <AttachRow label={t('composer.attachPhoto')} icon={Image} disabled={off} testID="composer-menu-photo" onPress={run((pick) => void pickPhotos().then(pick))} />
+                    <AttachRow label={t('composer.attachFile')} icon={FileText} disabled={off} testID="composer-menu-file" onPress={run((pick) => void pickDocuments().then(pick))} />
+                    {canPaste || showPaste ? (
+                        <AttachRow label={t('mobileApp.composer.attachPaste')} icon={ClipboardPaste} disabled={off} testID="composer-menu-paste" onPress={run((pick, fail) => void attachPasted(pick, fail, t))} />
+                    ) : null}
+                    {chatRows.length > 0 ? (
+                        <>
+                            <Divider />
+                            <Heading>{t('mobileApp.composer.section.chat')}</Heading>
+                            {chatRows}
+                        </>
+                    ) : null}
+                    {runsOn ? (
+                        <>
+                            <Divider />
+                            <Pressable
+                                accessibilityLabel={t('mobileApp.composer.runsOn', { place: runsOn.place })}
+                                accessibilityHint={t('mobileApp.composer.runsOnHint')}
+                                onPress={() => {
+                                    setOpen(false);
+                                    runsOn.onOpen();
+                                }}
+                                testID="composer-menu-runs-on"
+                            >
+                                <Row gap="md" align="center">
+                                    <Icon icon={Monitor} size="md" tone="secondary" />
+                                    <Stack flex={1}>
+                                        <Text role="body">{t('mobileApp.composer.runsOn', { place: runsOn.place })}</Text>
+                                    </Stack>
+                                    <Icon icon={ChevronRight} size="sm" tone="muted" />
+                                </Row>
+                            </Pressable>
+                        </>
+                    ) : null}
+                    <Button label={t('modelMenu.cancel')} variant="secondary" full onPress={() => setOpen(false)} />
+                </Stack>
+            </Sheet>
         </>
     );
 }

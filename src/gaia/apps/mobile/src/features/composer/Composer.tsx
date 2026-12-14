@@ -15,17 +15,21 @@ import type { MicPermission } from '@/features/voice/micPermission';
 import { SpeechUnavailableNotice } from '@/features/voice/SpeechUnavailable';
 import { useMicAccess } from '@/features/voice/useMicAccess';
 import { useSpeechGate } from '@/features/voice/useSpeechGate';
+import { voiceStep } from '@/features/voice/voiceSteps';
 import { describeError, plainFailure, useT } from '@/i18n/useT';
 import { setAppActivity } from '@/state/appActivity';
 import { Button, IconButton, Notice, Row, ScrollFade, Stack, TextField, useTheme } from '@/ui';
 import { ArrowUp, AudioLines, Square } from '@/ui/icons';
+import { Presence, Swap } from '@/ui/motion';
 import { INPUT_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 
 import { MicModal } from './MicModal';
 import { AttachButton } from './AttachButton';
 import { AttachmentChips } from './AttachmentChips';
 import { ChipFitContext } from './ChipFitContext';
+import type { ComposerOptions } from './composerOptions';
 import { CHIP_GAP, collapsedChips, type RoomId } from './chipRoom';
+import { hasOptionChips, OptionChips } from './OptionChips';
 import { pickedFromPaste } from './pickFiles';
 import { detectLargePaste, pastedTextFile, withoutPaste, type LargePaste } from './pasteOffer';
 import { SkillMenu } from './SkillMenu';
@@ -55,7 +59,9 @@ export interface ComposerProps {
     starting?: boolean;
     /** Files attached to the message: the + button, a chip each, and their links go out with the text. */
     attachments?: Attachments;
-    /** Opens the attach menu, with Paste image offered (developer gallery). */
+    /** The chat options the + menu offers (Research, Internet, where it runs); one that is on or unusual shows as a chip under the input. */
+    options?: ComposerOptions;
+    /** Opens the + menu, with Paste image offered (developer gallery). */
     attachMenu?: { open?: boolean; paste?: boolean };
     /** The text input, for a screen that focuses it after filling the box. */
     inputRef?: Ref<ComponentRef<typeof TextInput>>;
@@ -118,6 +124,7 @@ export function Composer({
     onVoice,
     attachments,
     attachMenu,
+    options,
     inputRef,
     wrap,
     prepare,
@@ -185,7 +192,9 @@ export function Composer({
     const [micFailure, setMicFailure] = useState<unknown>(null);
     // The phone's own recognizer (a test or the gallery puts a fake in through SpeechOverride); no mic button without one.
     const speechGate = useSpeechGate('dictation');
-    const dictationOn = speechGate.speech !== null;
+    const micShown = speechGate.speech !== null;
+    // From the tap until the recognizer starts or says why not: the mic shows it's busy.
+    const [checking, setChecking] = useState(false);
     const dictation = useDictation({
         speech: speechGate.speech,
         onUnavailable: speechGate.report,
@@ -211,20 +220,36 @@ export function Composer({
     if (dictating && !dictated) setDictated(true);
     const toggleDictation = () => {
         if (dictation.state.phase === 'listening') {
+            voiceStep('dictation.tap', 'stop');
             dictation.stop();
             return;
         }
+        voiceStep('dictation.tap', 'start', { phase: dictation.state.phase });
         setMicFailure(null);
         dictation.dismissNotice();
         speechGate.dismiss();
+        setChecking(true);
         // The phone's own recognizer, or a warning saying why not: never the PC.
         speechGate
             .check()
             .then(async (tag) => {
+                // No tag: the gate is showing why.
                 if (!tag) return;
-                if ((await mic.ask()) === 'granted') await dictation.start(tag);
+                const outcome = await mic.ask();
+                voiceStep('dictation.tap', 'mic', { outcome });
+                if (outcome === 'granted') {
+                    setChecking(false);
+                    await dictation.start(tag);
+                } else if (outcome === 'denied') {
+                    speechGate.report({ reason: 'no_permission', which: 'microphone' });
+                }
+                // 'dismissed': the person chose Not now.
             })
-            .catch((e: unknown) => setMicFailure(e));
+            .catch((e: unknown) => {
+                voiceStep('dictation.tap', 'failed', { error: e instanceof Error ? e.name : typeof e });
+                setMicFailure(e);
+            })
+            .finally(() => setChecking(false));
     };
 
     // Reset during render, so a later reply never starts out as Stopping.
@@ -336,42 +361,55 @@ export function Composer({
     return (
         <Stack gap="sm" paddingX="gutter" paddingY="md">
             {tooLong ? (
-                <Notice
-                    tone="danger"
-                    title={t('composer.tooLong', {
-                        sent: sent.length.toLocaleString(),
-                        max: MAX_MESSAGE_CHARS.toLocaleString(),
-                    })}
-                    message={t('composer.tooLongHint')}
-                    testID="composer-too-long"
-                />
+                <Presence show kind="height">
+                    <Notice
+                        tone="danger"
+                        title={t('composer.tooLong', {
+                            sent: sent.length.toLocaleString(),
+                            max: MAX_MESSAGE_CHARS.toLocaleString(),
+                        })}
+                        message={t('composer.tooLongHint')}
+                        testID="composer-too-long"
+                    />
+                </Presence>
             ) : null}
             {refusedNames && hasContent ? (
-                <Notice tone="danger" message={t.plural('composer.removeRefused', refused.length, { names: refusedNames })} testID="composer-refused" />
+                <Presence show kind="height">
+                    <Notice tone="danger" message={t.plural('composer.removeRefused', refused.length, { names: refusedNames })} testID="composer-refused" />
+                </Presence>
             ) : null}
             {offerPaste ? (
-                <Notice tone="info" message={t('composer.pasteLines', { n: largePaste.lines })} testID="composer-paste-offer">
-                    <Row gap="sm" wrap stack>
-                        <Button variant="secondary" size="sm" label={t('composer.pasteAttach')} onPress={() => void attachPaste()} shrink={false} testID="composer-paste-attach" />
-                        <Button variant="ghost" size="sm" label={t('composer.pasteKeep')} onPress={() => setLargePaste(null)} shrink={false} testID="composer-paste-keep" />
-                    </Row>
-                </Notice>
+                <Presence show kind="height">
+                    <Notice tone="info" message={t('composer.pasteLines', { n: largePaste.lines })} testID="composer-paste-offer">
+                        <Row gap="sm" wrap stack>
+                            <Button variant="secondary" size="sm" label={t('composer.pasteAttach')} onPress={() => void attachPaste()} shrink={false} testID="composer-paste-attach" />
+                            <Button variant="ghost" size="sm" label={t('composer.pasteKeep')} onPress={() => setLargePaste(null)} shrink={false} testID="composer-paste-keep" />
+                        </Row>
+                    </Notice>
+                </Presence>
             ) : null}
-            {prepareError ? <PrepareNotice error={prepareError} /> : null}
+            {prepareError ? (
+                <Presence show kind="height">
+                    <PrepareNotice error={prepareError} />
+                </Presence>
+            ) : null}
             {pairFirst && askedToPair ? (
-                <Notice
-                    tone="info"
-                    message={t('mobileApp.noPc.send')}
-                    action={{ label: t('mobileApp.noPc.pair'), onPress: () => void openPairing() }}
-                    testID="composer-needs-pc"
-                />
+                <Presence show kind="height">
+                    <Notice
+                        tone="info"
+                        message={t('mobileApp.noPc.send')}
+                        action={{ label: t('mobileApp.noPc.pair'), onPress: () => void openPairing() }}
+                        testID="composer-needs-pc"
+                    />
+                </Presence>
             ) : null}
-            {dictationOn && speechGate.blocked ? <SpeechUnavailableNotice message={speechGate.blocked.message} language={speechGate.blocked.language} onDismiss={speechGate.dismiss} /> : null}
-            {dictationOn ? <DictationNotice control={dictation} micFailure={micFailure} onDismissMicFailure={() => setMicFailure(null)} onRetry={toggleDictation} /> : null}
+            {micShown && speechGate.blocked ? <SpeechUnavailableNotice message={speechGate.blocked.message} language={speechGate.blocked.language} onDismiss={speechGate.dismiss} /> : null}
+            {micShown ? <DictationNotice control={dictation} micFailure={micFailure} onDismissMicFailure={() => setMicFailure(null)} onRetry={toggleDictation} /> : null}
             {disabledReason ? null : <SkillMenu value={text} onPick={(name) => setText(pickSkillCommand(text, name))} />}
             <DictationSurface recording={dictating}>
                 <Stack gap="xs">
                     {attachments ? <AttachmentChips attachments={attachments} /> : null}
+                    <Swap keyed={dictating}>
                     {dictating ? (
                         <LiveText text={text} committed={dictation.state.committed} partial={dictation.state.partial} />
                     ) : (
@@ -394,11 +432,21 @@ export function Composer({
                             testID="composer-input"
                         />
                     )}
+                    </Swap>
+                    {hasOptionChips(options) && options ? (
+                        <Presence show kind="height">
+                            <OptionChips options={options} />
+                        </Presence>
+                    ) : null}
                     <Row gap="sm" align="center">
-                        <View style={FIXED}>{attachments ? <AttachButton onPick={attachments.add} onError={attachments.addFailed} disabled={!!disabledReason} initialOpen={attachMenu?.open} showPaste={attachMenu?.paste} /> : null}</View>
-                        {dictationOn ? (
+                        <View style={FIXED}>
+                            {attachments || options ? (
+                                <AttachButton attach={{ onPick: attachments?.add, onError: attachments?.addFailed, unavailable: disabledReason }} options={options} initialOpen={attachMenu?.open} showPaste={attachMenu?.paste} />
+                            ) : null}
+                        </View>
+                        {micShown ? (
                             <View style={FIXED}>
-                                <DictateButton phase={dictation.state.phase} onPress={toggleDictation} disabled={!!disabledReason} />
+                                <DictateButton phase={checking && dictation.state.phase === 'idle' ? 'opening' : dictation.state.phase} onPress={toggleDictation} disabled={!!disabledReason} />
                                 {dictation.state.phase === 'listening' ? (
                                     <>
                                         <LevelMeter level={dictation.level} />

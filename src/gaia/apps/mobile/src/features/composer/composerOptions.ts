@@ -1,0 +1,16 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+/** The chat options the + menu offers; a missing one is not offered in this box. */
+export interface ComposerOptions {
+    research?: {
+        on: boolean;
+        onChange(on: boolean): void;
+        /** Why Research can't be used in this chat; the row is disabled and says so. */
+        unavailable?: string;
+    };
+    /** A new chat can switch the internet; an open chat reads it and points at the chat details. */
+    internet?: { kind: 'switch'; on: boolean; onChange(on: boolean): void } | { kind: 'chat'; sessionId: string; onDetails(): void };
+    /** Where the chat runs, for the "Runs on" row; pressing it opens Settings › Run mode. */
+    runsOn?: { place: string; onOpen(): void };
+}

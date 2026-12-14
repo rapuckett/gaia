@@ -10,8 +10,9 @@ import { providerName, providerNotice } from '@webui/utils/providerText';
 
 import type { ProviderModel, RunMode as Mode, RunModeId } from '@/api/client.types';
 import { useActiveModel, useActiveRuns, useChangeRunMode, useIsFastAgent, useProviderLists, useProviders, useRunModes, type ProviderRow, type RunModeChange } from '@/data';
+import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { describeHttpFailure, serverText, useT } from '@/i18n/useT';
-import { Badge, Card, Icon, Notice, Row, Select, SmallButton, Spinner, Stack, Text } from '@/ui';
+import { Badge, Card, Icon, Notice, Row, Select, SmallButton, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 import { Cloud, Cpu, RotateCcw } from '@/ui/icons';
 
 import { openSettings } from '../openSettings';
@@ -19,6 +20,8 @@ import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { reasonFreeWith } from './model/agentText';
 
 const FULL_AGENT_ONLY = new Set(['speech_to_text', 'images']);
+/** The PC's speech and voice models, grouped by capability, not by model id. */
+const PC_VOICE_CAPS = new Set(['speech_to_text', 'read_aloud']);
 
 /** Local models a mode can run now: downloaded, and runnable on this PC. */
 function usable(m: ProviderModel, remote: boolean): boolean {
@@ -70,8 +73,10 @@ export default function RunMode() {
     if (!modes.data) {
         return (
             <Stack padding="lg">
-                <Row gap="sm">
-                    <Spinner size="sm" />
+                <Row align="start" gap="sm">
+                    <FirstLine>
+                        <Spinner size="sm" />
+                    </FirstLine>
                     <Text role="body" tone="secondary">
                         {t('settings.loading')}
                     </Text>
@@ -108,6 +113,37 @@ export default function RunMode() {
         const err = failed?.mode === mode.id ? failed.error : null;
         const errLine = err && !isPcRefusal(err) ? describeHttpFailure(err, t) : null;
         const settingsOf = (target: string) => openSettings('model', undefined, 'mode', undefined, target);
+        const capRow = (c: Mode['capabilities'][number]) => {
+            const fastAgentOff = isFastAgent && FULL_AGENT_ONLY.has(c.id);
+            const keywordDocs = isFastAgent && c.id === 'documents';
+            const unavailable = fastAgentOff ? 'fast_agent' : c.unavailable;
+            const cloudNote = !fastAgentOff && !keywordDocs ? c.cloud_note : null;
+            return (
+                <Stack key={c.id} gap="xs" testID={`run-mode-cap-${mode.id}-${c.id}`}>
+                    <Text role="label" weight="medium" tone="secondary">
+                        {t(`runMode.cap.${c.id}`)}
+                    </Text>
+                    <Row gap="sm" align="center" wrap>
+                        <Text role="body" tone={!keywordDocs && (unavailable || !c.model) ? 'muted' : 'primary'}>
+                            {keywordDocs
+                                ? t('runMode.documents.keywordOnly')
+                                : unavailable || !c.model
+                                  ? t(`runMode.unavailable.${unavailable ?? 'platform'}`)
+                                  : `${t('runMode.settings.onThisPc')} · ${isolate(c.display_name ?? c.model, 'ltr')}`}
+                        </Text>
+                        {c.settings && !unavailable ? (
+                            <SmallButton variant="plain" label={t('runMode.settings.change')} accessibilityLabel={`${t('runMode.settings.change')}: ${t(`runMode.cap.${c.id}`)}`} onPress={() => openSettings(c.settings!, undefined, 'mode')} />
+                        ) : null}
+                    </Row>
+                    {cloudNote ? (
+                        <Text role="caption" tone="muted">
+                            {t(`runMode.cloudWhy.${cloudNote}`, { provider })}
+                        </Text>
+                    ) : null}
+                </Stack>
+            );
+        };
+        const voiceCaps = mode.capabilities.filter((c) => PC_VOICE_CAPS.has(c.id));
         return (
             <Card key={mode.id} testID={`run-mode-card-${mode.id}`}>
                 <Stack gap="md">
@@ -144,25 +180,29 @@ export default function RunMode() {
                         {cloud ? t('runMode.settings.cloudLede', { provider }) : t('runMode.localNote')}
                     </Text>
                     {blocked ? (
-                        <Notice tone="warning" role="status" message={t('settings.privacy.localOnlyBlocked')} action={{ label: t('runMode.settings.openPrivacy'), onPress: () => openSettings('privacy') }} testID="run-mode-blocked" />
+                        <Presence show kind="height"><Notice tone="warning" role="status" message={t('settings.privacy.localOnlyBlocked')} action={{ label: t('runMode.settings.openPrivacy'), onPress: () => openSettings('privacy') }} testID="run-mode-blocked" /></Presence>
                     ) : null}
                     {needsKey ? (
-                        <Notice
-                            tone="warning"
-                            role="status"
-                            message={t(keyNotWorking ? 'runMode.settings.keyNotWorking' : 'runMode.settings.needsKey')}
-                            action={{ label: t(keyNotWorking ? 'runMode.settings.checkKey' : 'runMode.settings.addKey'), onPress: () => openSettings('model', 'cloud-key', 'mode', undefined, 'fireworks') }}
-                            testID="run-mode-needs-key"
-                        />
+                        <Presence show kind="height">
+                            <Notice
+                                tone="warning"
+                                role="status"
+                                message={t(keyNotWorking ? 'runMode.settings.keyNotWorking' : 'runMode.settings.needsKey')}
+                                action={{ label: t(keyNotWorking ? 'runMode.settings.checkKey' : 'runMode.settings.addKey'), onPress: () => openSettings('model', 'cloud-key', 'mode', undefined, 'fireworks') }}
+                                testID="run-mode-needs-key"
+                            />
+                        </Presence>
                     ) : null}
                     {notDownloaded ? (
-                        <Notice
-                            tone="warning"
-                            role="status"
-                            message={t('runMode.settings.notDownloaded', { name: isolate(mode.chat.display_name, 'ltr') })}
-                            action={{ label: t('runMode.settings.download'), onPress: () => settingsOf('local') }}
-                            testID="run-mode-not-downloaded"
-                        />
+                        <Presence show kind="height">
+                            <Notice
+                                tone="warning"
+                                role="status"
+                                message={t('runMode.settings.notDownloaded', { name: isolate(mode.chat.display_name, 'ltr') })}
+                                action={{ label: t('runMode.settings.download'), onPress: () => settingsOf('local') }}
+                                testID="run-mode-not-downloaded"
+                            />
+                        </Presence>
                     ) : null}
                     {modeLists
                         .filter((l) => l.error)
@@ -171,17 +211,19 @@ export default function RunMode() {
                             return <Notice key={l.provider.id} tone="danger" message={line.text} detail={line.detail} />;
                         })}
                     {askCloud && askCloud.change.mode === mode.id ? (
-                        <Notice
-                            tone="info"
-                            message={providerNotice(t, askCloud.provider)}
-                            action={{ label: t('modelMenu.useModel', { name: isolate(mode.chat.display_name, 'ltr') }), onPress: () => sendAfterConsent(askCloud.change, askCloud.model, askCloud.provider) }}
-                            onDismiss={() => setAskCloud(null)}
-                            dismissLabel={t('modelMenu.cancel')}
-                            testID={`run-mode-consent-${mode.id}`}
-                        />
+                        <Presence show kind="height">
+                            <Notice
+                                tone="info"
+                                message={providerNotice(t, askCloud.provider)}
+                                action={{ label: t('modelMenu.useModel', { name: isolate(mode.chat.display_name, 'ltr') }), onPress: () => sendAfterConsent(askCloud.change, askCloud.model, askCloud.provider) }}
+                                onDismiss={() => setAskCloud(null)}
+                                dismissLabel={t('modelMenu.cancel')}
+                                testID={`run-mode-consent-${mode.id}`}
+                            />
+                        </Presence>
                     ) : null}
                     {err && isPcRefusal(err) ? <PcOnlyNotice testID={`run-mode-pc-only-${mode.id}`} /> : null}
-                    {errLine ? <Notice tone="danger" message={errLine.text} detail={errLine.detail} testID={`run-mode-error-${mode.id}`} /> : null}
+                    {errLine ? <Presence show kind="height"><Notice tone="danger" message={errLine.text} detail={errLine.detail} testID={`run-mode-error-${mode.id}`} /></Presence> : null}
                     <Stack gap="xs">
                         {options.length > 0 ? (
                             <Select
@@ -214,36 +256,8 @@ export default function RunMode() {
                         </Row>
                         {working ? <Spinner size="sm" /> : null}
                     </Stack>
-                    {mode.capabilities.map((c) => {
-                        const fastAgentOff = isFastAgent && FULL_AGENT_ONLY.has(c.id);
-                        const keywordDocs = isFastAgent && c.id === 'documents';
-                        const unavailable = fastAgentOff ? 'fast_agent' : c.unavailable;
-                        const cloudNote = !fastAgentOff && !keywordDocs ? c.cloud_note : null;
-                        return (
-                            <Stack key={c.id} gap="xs" testID={`run-mode-cap-${mode.id}-${c.id}`}>
-                                <Text role="label" weight="medium" tone="secondary">
-                                    {t(`runMode.cap.${c.id}`)}
-                                </Text>
-                                <Row gap="sm" align="center" wrap>
-                                    <Text role="body" tone={!keywordDocs && (unavailable || !c.model) ? 'muted' : 'primary'}>
-                                        {keywordDocs
-                                            ? t('runMode.documents.keywordOnly')
-                                            : unavailable || !c.model
-                                              ? t(`runMode.unavailable.${unavailable ?? 'platform'}`)
-                                              : `${t('runMode.settings.onThisPc')} · ${isolate(c.display_name ?? c.model, 'ltr')}`}
-                                    </Text>
-                                    {c.settings && !unavailable ? (
-                                        <SmallButton variant="plain" label={t('runMode.settings.change')} accessibilityLabel={`${t('runMode.settings.change')}: ${t(`runMode.cap.${c.id}`)}`} onPress={() => openSettings(c.settings!, undefined, 'mode')} />
-                                    ) : null}
-                                </Row>
-                                {cloudNote ? (
-                                    <Text role="caption" tone="muted">
-                                        {t(`runMode.cloudWhy.${cloudNote}`, { provider })}
-                                    </Text>
-                                ) : null}
-                            </Stack>
-                        );
-                    })}
+                    {mode.capabilities.filter((c) => !PC_VOICE_CAPS.has(c.id)).map(capRow)}
+                    {voiceCaps.length > 0 ? <PcVoiceGroup testID={`run-mode-pc-voice-${mode.id}`}>{voiceCaps.map(capRow)}</PcVoiceGroup> : null}
                 </Stack>
             </Card>
         );

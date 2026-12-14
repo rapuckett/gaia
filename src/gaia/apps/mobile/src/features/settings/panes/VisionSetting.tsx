@@ -7,7 +7,7 @@ import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useChooseVisionModel, useSetupPlan } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Notice, Select, Stack, Text } from '@/ui';
+import { Notice, Select, Stack, Text, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
@@ -65,7 +65,7 @@ export function VisionSetting() {
                 {refused || isPcRefusal(choose.error) ? (
                     <PcOnlyNotice testID="vision-pc-only" />
                 ) : choose.error ? (
-                    <Notice tone="danger" message={errorText(choose.error, t)} testID="vision-error" />
+                    <Presence show kind="height"><Notice tone="danger" message={errorText(choose.error, t)} testID="vision-error" /></Presence>
                 ) : null}
             </Stack>
         </SettingsAnchor>

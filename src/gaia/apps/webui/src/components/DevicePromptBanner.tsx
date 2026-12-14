@@ -7,6 +7,7 @@ import { useT } from '../i18n/useT';
 import { ref, type MessageKey, type MessageRef } from '../i18n/registry';
 import { log } from '../utils/logger';
 import { MarkedText } from './MarkedText';
+import { AnimatedRows } from './motion';
 import './ConnectionBanner.css';
 
 const ACTION_KEYS: Record<string, MessageKey> = {
@@ -32,11 +33,15 @@ export function DevicePromptBanner() {
     const t = useT();
     const prompts = useDeviceStore((s) => s.prompts);
     const devices = useDeviceStore((s) => s.devices);
+    const rows = prompts.flatMap((p) => {
+        const device = devices.find((d) => d.id === p.deviceId);
+        return device ? [{ p, device }] : [];
+    });
     return (
-        <>
-            {prompts.map((p) => {
-                const device = devices.find((d) => d.id === p.deviceId);
-                if (!device) return null;
+        <AnimatedRows
+            items={rows}
+            getKey={({ p }) => `${p.deviceId}-${p.kind}-${p.action}`}
+            render={({ p, device }) => {
                 let text: string;
                 if (p.kind === 'keyStore') {
                     text = t('devices.promptBanner.keyStore', { device: device.name });
@@ -47,12 +52,12 @@ export function DevicePromptBanner() {
                         : t('devices.promptBanner.adminGeneric', { device: device.name });
                 }
                 return (
-                    <div key={`${p.deviceId}-${p.kind}-${p.action}`} className="connection-banner connection-banner--init" role="status" data-testid="device-prompt-banner">
+                    <div className="connection-banner connection-banner--init" role="status" data-testid="device-prompt-banner">
                         <div className="connection-banner__icon"><Info size={16} aria-hidden="true" /></div>
                         <div className="connection-banner__text" dir="auto"><MarkedText text={text} /></div>
                     </div>
                 );
-            })}
-        </>
+            }}
+        />
     );
 }

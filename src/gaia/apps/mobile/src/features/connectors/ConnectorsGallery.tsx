@@ -34,7 +34,7 @@ import { ConnectorsScreen } from './ConnectorsScreen';
  * CON-19: the PC's key store held back an account: `keyStoreLocked` (the locked notice with Try again), `keyStoreWaiting` (its prompt still open), and
  * `keyStoreHeldBack` (a held-back account alone, as plain text with its line).
  */
-export const CONNECTOR_SCENES = ['serverOn', 'serverOff', 'grants', 'loading', 'error', 'none', 'groups', 'menu', 'code', 'codeFailed', 'many', 'oauthConnected', 'disconnected', 'revoked', 'nothingStored', 'unreadable', 'accountsOne', 'accountsMany', 'personalize', 'personalizeTile', 'personalizeFailed', 'personalizeMcp', 'oauthSetup', 'oauthClient', 'mcpConfigure', 'checkRunning', 'checkOk', 'checkSlow', 'checkFailed', 'checkLocked', 'googleReady', 'googleBrowser', 'googleFinishing', 'googleDone', 'googleDenied', 'googleTimeout', 'googleExpired', 'googleStateMismatch', 'googleRefused', 'googleFailed', 'googleSuperseded', 'googleCancelled', 'keyStoreLocked', 'keyStoreWaiting', 'keyStoreHeldBack', 'customServer', 'customServerOff'] as const;
+export const CONNECTOR_SCENES = ['serverOn', 'serverOff', 'grants', 'loading', 'error', 'none', 'noPc', 'groups', 'menu', 'code', 'codeFailed', 'many', 'oauthConnected', 'disconnected', 'revoked', 'nothingStored', 'unreadable', 'accountsOne', 'accountsMany', 'personalize', 'personalizeTile', 'personalizeFailed', 'personalizeMcp', 'oauthSetup', 'oauthClient', 'mcpConfigure', 'checkRunning', 'checkOk', 'checkSlow', 'checkFailed', 'checkLocked', 'googleReady', 'googleBrowser', 'googleFinishing', 'googleDone', 'googleDenied', 'googleTimeout', 'googleExpired', 'googleStateMismatch', 'googleRefused', 'googleFailed', 'googleSuperseded', 'googleCancelled', 'keyStoreLocked', 'keyStoreWaiting', 'keyStoreHeldBack', 'customServer', 'customServerOff'] as const;
 export type ConnectorScene = (typeof CONNECTOR_SCENES)[number];
 
 const server = (over: Partial<ConnectorRow> = {}) =>
@@ -243,7 +243,9 @@ export function ConnectorsGallery({ state }: { state: ConnectorScene }) {
         if (state === 'personalizeMcp') useConnectionStore.setState({ connection: { baseUrl: 'https://pc.local:4443', pcId: 'pc-1', pinned: true } });
     });
     const [client] = useState(() =>
-        listScene
+        state === 'noPc'
+            ? null
+            : listScene
             ? { ...createFakeClient({ agents: [GAIA, RESEARCH], ...listScene.data }), ...listScene.override }
             : createFakeClient({
                   connectors: [server({ enabled: state !== 'serverOff' })],

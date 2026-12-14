@@ -11,7 +11,7 @@ import { AgentRecovery } from '@/features/new-chat/AgentRecovery';
 import { agentName, failureLine } from '@/features/settings/panes/model/agentText';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
-import { Button, Card, Disclosure, Icon, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text, TextField } from '@/ui';
+import { Button, Card, Disclosure, Icon, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text, TextField, Presence } from '@/ui';
 import { Check, Clock, Minus, X } from '@/ui/icons';
 
 import { SetupFooter } from '../SetupFooter';
@@ -258,16 +258,16 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
             {view.recovery ? (
                 <AgentRecovery problem={view.recovery} answeredAt={0} onRetry={() => start.mutate({ options: rerunOptions(run, catalog) })} onBusy={setRecoveryBusy} nested />
             ) : null}
-            {view.lead && !view.recovery ? <Notice tone={run.state === 'cancelled' ? 'info' : 'danger'} message={t(view.lead)} /> : null}
+            {view.lead && !view.recovery ? <Presence show kind="height"><Notice tone={run.state === 'cancelled' ? 'info' : 'danger'} message={t(view.lead)} /></Presence> : null}
             {askKey ? <AdminKeyForm busy={busy} onSubmit={(key) => void sendAdminKey(key)} /> : null}
-            {keyError ? <Notice tone="danger" message={serverKeyFailure(keyError, t).text} detail={serverKeyFailure(keyError, t).detail} testID="setup-test-admin-key-error" /> : null}
+            {keyError ? <Presence show kind="height"><Notice tone="danger" message={serverKeyFailure(keyError, t).text} detail={serverKeyFailure(keyError, t).detail} testID="setup-test-admin-key-error" /></Presence> : null}
             {view.nativeFailed && !view.recovery ? <Text role="caption" tone="secondary">{t('setup.agent.hint')}</Text> : null}
-            {switchError ? <Notice tone="danger" message={switchError.text} detail={switchError.detail} /> : null}
+            {switchError ? <Presence show kind="height"><Notice tone="danger" message={switchError.text} detail={switchError.detail} /></Presence> : null}
             {switchPcOnly ? <PcOnlyNotice testID="setup-test-switch-pc-only" /> : null}
             {view.stopped && run.error && !rowErrors ? (
                 <Details text={run.error} open={errorOpen} onToggle={() => setErrorOpen((o) => !o)} />
             ) : null}
-            {actionError ? <Notice tone="danger" message={describeHttpFailure(actionError, t).text} detail={describeHttpFailure(actionError, t).detail} /> : null}
+            {actionError ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(actionError, t).text} detail={describeHttpFailure(actionError, t).detail} /></Presence> : null}
             {view.stopped ? <SetupLogs run={run} failed={run.state === 'failed'} /> : null}
             {footer ? <SetupFooter>{footer}</SetupFooter> : null}
             {sheet}

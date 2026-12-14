@@ -4,6 +4,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
+import { Presence, Swap } from './components/motion';
 import { ChatView } from './components/ChatView';
 import { NewChat } from './components/NewChat';
 import { ModelNeededDialog } from './components/ModelNeededDialog';
@@ -20,6 +21,7 @@ import { ConnectionBanner } from './components/ConnectionBanner';
 import { DevicePromptBanner } from './components/DevicePromptBanner';
 import { UpdateIndicator } from './components/UpdateIndicator';
 import { DownloadChip } from './components/setup/DownloadChip';
+import { UndoBar } from './components/UndoBar';
 import { NotificationCenter } from './components/NotificationCenter';
 import { FlagshipAgentNotice } from './components/FlagshipAgentNotice';
 import { HarnessNotice } from './components/HarnessNotice';
@@ -70,6 +72,7 @@ import type { SetupCheck, StartCard } from './types';
 // Heavy, occasional screens load on first use.
 const MemoryDashboard = lazy(() => import('./components/MemoryDashboard').then((m) => ({ default: m.MemoryDashboard })));
 const UsageDashboard = lazy(() => import('./components/UsageDashboard').then((m) => ({ default: m.UsageDashboard })));
+const SkillsPage = lazy(() => import('./components/SkillsPage').then((m) => ({ default: m.SkillsPage })));
 const ScheduleManager = lazy(() => import('./components/ScheduleManager').then((m) => ({ default: m.ScheduleManager })));
 const DocumentLibrary = lazy(() => import('./components/DocumentLibrary').then((m) => ({ default: m.DocumentLibrary })));
 const FileBrowser = lazy(() => import('./components/FileBrowser').then((m) => ({ default: m.FileBrowser })));
@@ -162,6 +165,7 @@ function App() {
     const showMemoryDashboard = useChatStore((s) => s.showMemoryDashboard);
     const showUsageDashboard = useChatStore((s) => s.showUsageDashboard);
     const showSchedules = useChatStore((s) => s.showSchedules);
+    const showSkills = useChatStore((s) => s.showSkills);
     const sidebarOpen = useChatStore((s) => s.sidebarOpen);
     const sidebarCollapsed = useChatStore((s) => s.sidebarCollapsed);
     const setSidebarOpen = useChatStore((s) => s.setSidebarOpen);
@@ -725,6 +729,7 @@ function App() {
         store.setShowMemoryDashboard(false);
         store.setShowUsageDashboard(false);
         store.setShowSchedules(false);
+        store.setShowSkills(false);
         choseNewChatRef.current = true;
         setHeldForAgent(false);
         setCurrentSession(null);
@@ -749,6 +754,7 @@ function App() {
         store.setShowMemoryDashboard(false);
         store.setShowUsageDashboard(false);
         store.setShowSchedules(false);
+        store.setShowSkills(false);
         setShowNotificationPanel(false);
         openChatFromTray(id);
     }, [openChatFromTray]);
@@ -996,16 +1002,21 @@ function App() {
     }
 
     // Beside a chat or a new chat, in the desktop app only.
-    const paneApi = !showMemoryDashboard && !showUsageDashboard && !showSchedules ? browserPaneApi() : undefined;
+    const paneApi = !showMemoryDashboard && !showUsageDashboard && !showSchedules && !showSkills ? browserPaneApi() : undefined;
     const main = showMemoryDashboard ? (
         <Suspense fallback={<Loading />}><MemoryDashboard /></Suspense>
     ) : showUsageDashboard ? (
         <Suspense fallback={<Loading />}><UsageDashboard /></Suspense>
+    ) : showSkills ? (
+        <Suspense fallback={<Loading />}><SkillsPage onUseSkill={useSkill} /></Suspense>
     ) : currentSessionId ? (
         <ChatView key={currentSessionId} sessionId={currentSessionId} />
     ) : (
         <NewChat key={`${newChatSeed}:${draftText}`} onSend={startChat} initialText={draftText} focusRequest={newChatFocus} clearAttachmentsRequest={newChatAttachmentsReset} agentMissing={flagshipMissing} agentRefused={heldForAgent} />
     );
+
+    // A page switch cross-fades; switching between chats (or to New chat) is the same page and keeps its own transition.
+    const mainPage = showMemoryDashboard ? 'memory' : showUsageDashboard ? 'usage' : showSkills ? 'skills' : 'chat';
 
     return (
         <div className="app">
@@ -1032,16 +1043,21 @@ function App() {
             <div className="main-content">
                 <DevicePromptBanner />
                 {/* The setup check can wait a minute on a hung model server; the chat shows meanwhile, so the warning must too. */}
-                {(setup.state === 'ready' || setup.state === 'checking' || (setup.state === 'serverDown' && serverHung)) && <ConnectionBanner onRetry={checkSystemStatus} backendSlow={backendSlow} backendError={backendError} />}
-                {setup.state === 'serverDown' && !serverHung && (
+                <Presence show={setup.state === 'ready' || setup.state === 'checking' || (setup.state === 'serverDown' && serverHung)}>
+                    <ConnectionBanner onRetry={checkSystemStatus} backendSlow={backendSlow} backendError={backendError} />
+                </Presence>
+                <Presence show={setup.state === 'serverDown' && !serverHung} kind="height">
+                    {setup.state === 'serverDown' ? (
                     <div className="app-notice is-warning" role="status">
                         <span>{t(setup.modelListUnread ? 'setup.modelListUnread.notice' : 'setup.serverDown.notice')}</span>
                         <button type="button" className="link-btn" onClick={() => void checkSetup(true)}>{t('setup.unknown.retry')}</button>
                         {/* Setup can't fix a list the server sends in the wrong shape. */}
                         {!setup.modelListUnread && <button type="button" className="link-btn" onClick={() => runSetupAgain(true)}>{t('setup.serverDown.setup')}</button>}
                     </div>
-                )}
-                {setup.state === 'unknown' && (setup.upgradeFailed ? (
+                    ) : null}
+                </Presence>
+                <Presence show={setup.state === 'unknown'} kind="height">
+                {setup.state !== 'unknown' ? null : setup.upgradeFailed ? (
                     <>
                         <div className="app-notice is-warning" role="status">
                             <span>{t('setup.upgrading.failed', { error: setup.error })}</span>
@@ -1057,17 +1073,21 @@ function App() {
                         </span>
                         <button type="button" className="link-btn" onClick={() => void checkSetup()}>{t('setup.unknown.retry')}</button>
                     </div>
-                ))}
+                )}
+                </Presence>
                 {/* Model downloads, here when the sidebar that usually shows them is closed or collapsed. */}
                 {(!sidebarOpen || sidebarCollapsed) && <DownloadChip placement="main" />}
-                {flagshipMissing && <FlagshipAgentNotice onInstalled={loadAgents} noBuild={noAgentBuild} />}
+                <Presence show={flagshipMissing} kind="height">
+                    <FlagshipAgentNotice onInstalled={loadAgents} noBuild={noAgentBuild} />
+                </Presence>
                 <HarnessNotice ready={setup.state === 'ready'} />
                 <WhatsNew ready={setup.state === 'ready'} />
                 {/* A restore that worked is passing news: a toast, so the page doesn't shift twice. */}
                 {restoreNotice?.ok && (
                     <div className="toast app-restore-toast">{t('model.restore.done')}</div>
                 )}
-                {restoreNotice && !restoreNotice.ok && (
+                <Presence show={!!restoreNotice && !restoreNotice.ok} kind="height">
+                {restoreNotice && !restoreNotice.ok ? (
                     <div className="app-notice is-warning" role="status">
                         <span>{restoreFailedText(t, restoreNotice)}</span>
                         <button type="button" className="link-btn" onClick={() => { dismissRestoreNotice(); openSettings('model'); }}>
@@ -1077,26 +1097,26 @@ function App() {
                             <X size={14} />
                         </button>
                     </div>
-                )}
+                ) : null}
+                </Presence>
                 {/* Leaving the crashed area, or New chat again, clears the crash. */}
                 <ErrorBoundary
-                    resetKey={showMemoryDashboard ? 'memory' : showUsageDashboard ? 'usage' : (currentSessionId ?? `new-${newChatFocus}`)}
+                    resetKey={showMemoryDashboard ? 'memory' : showUsageDashboard ? 'usage' : showSkills ? 'skills' : (currentSessionId ?? `new-${newChatFocus}`)}
                     area="main"
                 >
-                    {main}
+                    <Swap keyed={mainPage} className="main-swap">{main}</Swap>
                 </ErrorBoundary>
             </div>
+            <UndoBar />
             {paneApi && <BrowserPane api={paneApi} />}
-            {!showMemoryDashboard && !showSchedules && <ArtifactPane />}
+            {!showMemoryDashboard && !showSchedules && !showSkills && <ArtifactPane />}
 
             {showSchedules && <Suspense fallback={null}><ScheduleManager /></Suspense>}
             {showDocLibrary && <Suspense fallback={null}><DocumentLibrary /></Suspense>}
             {showFileBrowser && <Suspense fallback={null}><FileBrowser onStartChat={startChatOrHold} /></Suspense>}
-            {showNotificationPanel && (
-                <div className="notification-center-popover">
-                    <NotificationCenter onClose={() => setShowNotificationPanel(false)} onOpenChat={openChatFromNotification} />
-                </div>
-            )}
+            <Presence show={showNotificationPanel} kind="slideUp" className="notification-center-popover">
+                <NotificationCenter onClose={() => setShowNotificationPanel(false)} onOpenChat={openChatFromNotification} />
+            </Presence>
             {showMobileAccess && (
                 <Suspense fallback={null}>
                     <MobileAccessModal
@@ -1111,7 +1131,7 @@ function App() {
                     />
                 </Suspense>
             )}
-            {settingsSection && <SettingsDialog onUseSkill={useSkill} />}
+            {settingsSection && <SettingsDialog />}
             <ModelNeededDialog />
             <LogsDialog />
             {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}

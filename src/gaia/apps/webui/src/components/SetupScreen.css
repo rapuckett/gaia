@@ -286,10 +286,14 @@ button.setup-rail-step:hover {
 .setup-result {
     display: grid;
     grid-template-columns: auto minmax(min-content, max-content) minmax(0, 1fr);
-    align-items: center;
+    align-items: start;
     gap: 2px 8px;
     color: var(--text-secondary);
     font-size: 13px;
+}
+
+.setup-result > svg {
+    margin-block-start: calc((1lh - 13px) / 2);
 }
 
 .setup-result:not(:has(> svg)) {

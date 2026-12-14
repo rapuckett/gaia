@@ -6,7 +6,7 @@ import { createContext, useContext, useRef, useState } from 'react';
 import type { CustomModelReport } from '@/api/client.types';
 import { useAddCustomModel, useCheckCustomModel } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Button, ChoiceList, Disclosure, Icon, Notice, Row, SettingsGroup, Stack, Text, TextField } from '@/ui';
+import { Button, ChoiceList, Disclosure, Icon, Notice, Row, SettingsGroup, Stack, Text, TextField, FirstLine, Presence } from '@/ui';
 import { Check, TriangleAlert, X } from '@/ui/icons';
 
 import { errorText, isolate, refusedOnPhone } from './modelText';
@@ -84,7 +84,9 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
             {report.ok ? null : <Text role="caption" weight="semibold" tone="secondary" accessibilityRole="header">{t('settings.custom.checks')}</Text>}
             {report.checks.map((c) => (
                 <Row key={c.id} gap="sm" align="start">
-                    <Icon icon={c.ok ? Check : X} size="sm" tone={c.ok ? 'success' : 'danger'} label={c.ok ? t('settings.custom.passed') : t('settings.custom.failed')} />
+                    <FirstLine role="caption">
+                        <Icon icon={c.ok ? Check : X} size="sm" tone={c.ok ? 'success' : 'danger'} label={c.ok ? t('settings.custom.passed') : t('settings.custom.failed')} />
+                    </FirstLine>
                     <Stack flex={1}>
                         <Text role="caption"><Text role="caption" weight="semibold">{c.label}</Text>{` — ${c.detail}`}</Text>
                     </Stack>
@@ -126,7 +128,9 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
                         <Text role="caption" weight="semibold" tone="secondary" accessibilityRole="header">{t('settings.custom.warnings')}</Text>
                         {report.warnings.map((w) => (
                             <Row key={w} gap="sm" align="start">
-                                <Icon icon={TriangleAlert} size="sm" tone="warning" label={t('settings.custom.warning')} />
+                                <FirstLine role="caption">
+                                    <Icon icon={TriangleAlert} size="sm" tone="warning" label={t('settings.custom.warning')} />
+                                </FirstLine>
                                 <Stack flex={1}>
                                     <Text role="caption">{w}</Text>
                                 </Stack>
@@ -163,7 +167,7 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
                         <Text role="caption" tone="muted">{t('settings.model.sizeDownload', { size: isolate(`${report.size_gb} GB`) })}</Text>
                     </Stack>
                 ) : null}
-                {error ? <Notice tone={error === t('mobileApp.settings.pcOnly') ? 'info' : 'danger'} message={error} /> : null}
+                {error ? <Presence show kind="height"><Notice tone={error === t('mobileApp.settings.pcOnly') ? 'info' : 'danger'} message={error} /></Presence> : null}
             </Stack>
         </SettingsGroup>
     );

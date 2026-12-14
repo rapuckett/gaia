@@ -6,18 +6,19 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import type { FeaturedLibrary, SkillInfo } from '@/api/client.types';
-import { useGaiaClient, useSkills } from '@/data';
+import { useGaiaClient, useLoadGate, useSkills } from '@/data';
+import { LoadGateView } from '@/features/states/LoadGateView';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
-import { describeHttpFailure, technicalDetail, useT } from '@/i18n/useT';
+import { technicalDetail, useT } from '@/i18n/useT';
 import {
     Button,
     Disclosure,
     Divider,
     EmptyState,
-    ErrorState,
     ListSkeleton,
     Ltr,
     Notice,
+    Presence,
     Row,
     Screen,
     SearchField,
@@ -51,6 +52,7 @@ export const SeedSkillsAdd = createContext<boolean | SkillsAddSeed>(false);
 export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) => void }) {
     const t = useT();
     const skills = useSkills();
+    const gate = useLoadGate([skills]);
     const [query, setQuery] = useState('');
     const [howOpen, setHowOpen] = useState(false);
     const seed = useContext(SeedSkillsAdd);
@@ -118,7 +120,11 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
                                 ))}
                             </Row>
                         ) : null}
-                        {featuredError ? <Notice tone="danger" message={t('mobileApp.error.featuredLibrariesFailed')} detail={featuredError} /> : null}
+                        {featuredError ? (
+                            <Presence show kind="height">
+                                <Notice tone="danger" message={t('mobileApp.error.featuredLibrariesFailed')} detail={featuredError} />
+                            </Presence>
+                        ) : null}
                         <TextField
                             value={link}
                             onChangeText={setLink}
@@ -136,12 +142,8 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
                         <Button label={t('settings.skills.link.read')} variant="secondary" full disabled={!link.trim()} onPress={() => readLink(link)} testID="skills-add" />
                     </Stack>
                 </Surface>
-                {skills.error ? (
-                    <ErrorState title={describeHttpFailure(skills.error, t).text} detail={describeHttpFailure(skills.error, t).detail} onRetry={() => void skills.refetch()} />
-                ) : skills.isPending ? (
-                    <ListSkeleton rows={6} />
-                ) : (
-                    <>
+                <LoadGateView gate={gate} skeleton={<ListSkeleton rows={6} />}>
+                    <Stack gap="md">
                         {all.length > SEARCH_ABOVE ? (
                             <SearchField
                                 value={query}
@@ -150,7 +152,7 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
                                 accessibilityLabel={t('settings.skills.search')}
                             />
                         ) : null}
-                        {all.length === 0 ? <EmptyState title={t('settings.skills.none')} /> : null}
+                        {all.length === 0 ? <EmptyState title={t('settings.skills.none')} message={t('mobileApp.skills.emptyBody')} /> : null}
                         {q && all.length > 0 && shown.length === 0 ? (
                             <Stack gap="xs">
                                 <Text tone="muted">{t('settings.skills.noMatch', { query: q })}</Text>
@@ -191,8 +193,8 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
                                 ))}
                             </Stack>
                         ) : null}
-                    </>
-                )}
+                    </Stack>
+                </LoadGateView>
             </Stack>
             <RemoveSkillSheet name={removing} onClose={() => setRemoving(null)} />
             <AddSkillsSheet

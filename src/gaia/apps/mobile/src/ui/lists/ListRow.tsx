@@ -8,7 +8,6 @@ import { Pressable } from '../controls/Pressable';
 import { Check } from '../icons';
 import { Row } from '../layout/layout';
 import { FirstLine } from '../text/FirstLine';
-import { useLargeText } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
 import type { Tone } from '../theme/tone';
@@ -45,6 +44,8 @@ export interface ListRowProps {
     testID?: string;
 }
 
+const MIN_HEIGHT = 48;
+
 /** Reports the pressable's pressed look up to the row, so the highlight covers the trailing control too. */
 function PressMirror({ highlight, onChange }: { highlight: boolean; onChange: (held: boolean) => void }) {
     useEffect(() => {
@@ -77,14 +78,14 @@ export function ListRow({
     testID,
 }: ListRowProps) {
     const { colors, space } = useTheme();
-    const largeText = useLargeText();
     const [held, setHeld] = useState(false);
     // The whole row height stays tappable: the pressable grows to the trailing control's height.
     const [trailingHeight, setTrailingHeight] = useState(0);
+    const [contentHeight, setContentHeight] = useState(0);
     const pressable = !!onPress || !!onLongPress;
     const split = pressable && !!trailing;
     const content = (
-        <Row gap="md" align={largeText ? 'start' : 'center'}>
+        <Row gap="md" align="start">
             {checked !== undefined ? (
                 <FirstLine role="ui" maxScale={titleMaxScale}>
                     <View testID="list-row-check" style={{ width: 16 }}>
@@ -117,11 +118,14 @@ export function ListRow({
                     </Text>
                 ) : null}
             </View>
-            {trailing && !split ? <View style={{ flexShrink: 0 }}>{trailing}</View> : null}
+            {trailing && !split ? <View style={{ flexShrink: 0 }}><FirstLine role="ui" maxScale={titleMaxScale}>{trailing}</FirstLine></View> : null}
         </Row>
     );
+    // A split row's content is centered in the surface, so the trailing control drops by the same slack to meet its first line.
+    const rowHeight = Math.max(MIN_HEIGHT, trailingHeight + 2 * space.sm);
+    const slack = contentHeight > 0 ? Math.max(0, (rowHeight - 2 * space.sm - contentHeight) / 2) : 0;
     const surface = {
-        minHeight: 48,
+        minHeight: MIN_HEIGHT,
         paddingHorizontal: space.lg,
         paddingVertical: space.sm,
         backgroundColor: selected ? colors.bgActive : 'transparent',
@@ -160,16 +164,19 @@ export function ListRow({
                         {({ highlight }) => (
                             <>
                                 <PressMirror highlight={highlight} onChange={setHeld} />
-                                <View style={{ ...surface, minHeight: Math.max(surface.minHeight, trailingHeight), backgroundColor: 'transparent', paddingEnd: 0 }}>{content}</View>
+                                <View style={{ ...surface, minHeight: rowHeight, backgroundColor: 'transparent', paddingEnd: 0 }}>
+                                    <View onLayout={(e) => setContentHeight(e.nativeEvent.layout.height)}>{content}</View>
+                                </View>
                             </>
                         )}
                     </Pressable>
                 </View>
                 <View
-                    onLayout={(e) => setTrailingHeight(e.nativeEvent.layout.height)}
-                    style={{ flexShrink: 0, paddingVertical: space.sm, alignSelf: largeText ? 'flex-start' : 'center', opacity: held ? 0.72 : 1 }}
+                    style={{ flexShrink: 0, paddingTop: space.sm + slack, paddingBottom: space.sm, alignSelf: 'flex-start', opacity: held ? 0.72 : 1 }}
                 >
-                    {trailing}
+                    <View onLayout={(e) => setTrailingHeight(e.nativeEvent.layout.height)}>
+                        <FirstLine role="ui" maxScale={titleMaxScale}>{trailing}</FirstLine>
+                    </View>
                 </View>
                 {ring}
             </View>

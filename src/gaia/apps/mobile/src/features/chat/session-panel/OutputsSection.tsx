@@ -8,7 +8,7 @@ import { useSessionOutputs } from '@/data';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { openPcFile } from '@/features/files/openPcFile';
 import { dateLocale, plainFailure, useT } from '@/i18n/useT';
-import { Button, Icon, Notice, Row, Stack, Text } from '@/ui';
+import { Button, Icon, Notice, Row, Stack, Text, FirstLine } from '@/ui';
 import { Brain, CalendarClock, CornerDownRight, FileOutput, FileText, Image, Library, Volume2 } from '@/ui/icons';
 import { isolate, ref, type MessageKey } from '@webui/i18n/registry';
 import type { LucideIcon } from 'lucide-react-native';
@@ -109,7 +109,9 @@ function OutputRow({ item, sessionId, now, onGoToTurn }: { item: OutputItem; ses
     const canPreview = !!item.path && item.state === 'present' && PREVIEWABLE.has(item.kind);
     return (
         <Row gap="sm" align="start">
-            <Icon icon={icon} size="sm" tone="muted" />
+            <FirstLine>
+                <Icon icon={icon} size="sm" tone="muted" />
+            </FirstLine>
             <Stack flex={1} gap="xs">
                 <Text tone={item.state === 'present' ? 'primary' : 'muted'} numberOfLines={2}>
                     {isolate(item.name, 'ltr')}

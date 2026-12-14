@@ -51,6 +51,7 @@ import { ContextMeter, ContextWarning } from './ContextMeter';
 import { SpendMeter } from './SpendMeter';
 import { TranscriptRow } from './TranscriptRow';
 import * as messageQueue from '../utils/messageQueue';
+import { removeQueuedWithUndo } from '../utils/queueUndo';
 import type { QueuedMessage } from '../utils/messageQueue';
 import { SessionPanel, SessionPanelToggle } from './session-panel/SessionPanel';
 import { PrivateChatButton } from './PrivateChatButton';
@@ -58,6 +59,7 @@ import { SessionDocsBar } from './SessionDocsBar';
 import { ResourceMonitor, lastAnswerPlace } from './ResourceMonitor';
 import { OfflineNotice } from './session-panel/OfflineNotice';
 import { ExportErrorBar } from './ExportErrorBar';
+import { Presence } from './motion';
 import { useSessionPanelStore } from '../stores/sessionPanelStore';
 import { useResourceMonitorStore } from '../stores/resourceMonitorStore';
 import { useLiveSpeedStore } from '../stores/liveSpeedStore';
@@ -1964,8 +1966,11 @@ export function ChatView({ sessionId }: ChatViewProps) {
                         );
                     })}
 
+                    {/* No fade: when the turn ends, the saved transcript shows the same line in its place. */}
                     {isStreaming && liveHistoryNotice && <HistoryNotice text={liveHistoryNotice} />}
-                    {isStreaming && <RecordingProgress />}
+                    <Presence show={isStreaming} kind="height">
+                        <RecordingProgress />
+                    </Presence>
                     {/* Gone the moment the finished answer is in the list, which takes its place as it stands. */}
                     {(isStreaming || !!openingShown) && (
                         <div className="streaming-bubble stream-active">
@@ -2048,9 +2053,11 @@ export function ChatView({ sessionId }: ChatViewProps) {
                 <div className="input-column">
                     <ExportErrorBar message={exportError} onDismiss={clearExportError} dismissLabel={t('chat.dismissExportError')} />
                     <ExportErrorBar message={actionError} onDismiss={() => setActionError(null)} dismissLabel={t('chat.dismissError')} />
-                    {lastIsConnectorError && lastMessage && (
-                        <ConnectorRetryBanner key={lastMessage.id} content={lastMessage.content} providers={lastConnectProviders} accounts={lastConnectAccounts} onRetry={handleRetryLast} />
-                    )}
+                    <Presence show={!!(lastIsConnectorError && lastMessage)} kind="height">
+                        {lastMessage ? (
+                            <ConnectorRetryBanner key={lastMessage.id} content={lastMessage.content} providers={lastConnectProviders} accounts={lastConnectAccounts} onRetry={handleRetryLast} />
+                        ) : null}
+                    </Presence>
                     {!voiceOpen && <PermissionPrompt sessionId={sessionId} />}
                     <ContextWarning usage={contextUsage} sessionId={sessionId} />
                     <OfflineNotice sessionId={sessionId} />
@@ -2065,7 +2072,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                     )}
                     <QueuedMessages
                         items={queue}
-                        onRemove={(id) => setQueue((q) => messageQueue.remove(q, id))}
+                        onRemove={(id) => removeQueuedWithUndo(sessionId, id)}
                         onRetry={(id) => setQueue((q) => messageQueue.promote(q, id, 'failed', 'queued'))}
                         onSteer={isStreaming && !queueReturningToDraft && !stopping && !followupsUnavailable ? handleSteer : undefined}
                         replying={isStreaming}

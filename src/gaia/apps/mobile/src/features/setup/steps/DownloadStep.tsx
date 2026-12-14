@@ -20,8 +20,9 @@ import {
     useSkipSetupModel,
     useStartSetup,
 } from '@/data';
+import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Button, Card, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
+import { Button, Card, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 
 import { shortModelName } from '../../new-chat/warmUp';
 import { useKeyAccepted } from '../keyAccepted';
@@ -35,6 +36,7 @@ import { Details, DownloadContents, ModelRow } from './DownloadRows';
 import { downloadView, milestones } from './downloadState';
 import { contentsPlan, localLeft } from './localSearch';
 import { lostContactText } from './lostContactText';
+import { isPcVoice } from './modelsView';
 import { serverKeyFailure, useSaveServerKey } from './serverKey';
 import { useDownloadEstimates } from './useDownloadEstimates';
 
@@ -233,6 +235,26 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
           )
         : [];
 
+    const optionalRow = (e: (typeof optional)[number]) => {
+        const added = queued.includes(e.id);
+        return (
+            <Row key={e.id} gap="sm" align="center" justify="between">
+                <Stack flex={1} gap="xs">
+                    <Text>{t(`setup.purpose.${e.roles[0]}` as MessageKey)}</Text>
+                    <Ltr>{e.size_gb != null ? formatSize(e.size_gb) : t('setup.contents.sizeOnDownload')}</Ltr>
+                </Stack>
+                <Button
+                    label={added ? t('setup.optional.added') : t('setup.optional.add')}
+                    variant={added ? 'primary' : 'secondary'}
+                    size="sm"
+                    shrink={false}
+                    onPress={() => toggleQueued(e.id)}
+                />
+            </Row>
+        );
+    };
+    const optionalVoice = optional.filter(isPcVoice);
+
     const overallLine = view
         ? t.compose((say) =>
               [
@@ -263,12 +285,14 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
             <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.download.title')}</Text>
             <Text tone="secondary">{t('setup.download.lede')}</Text>
             {cloudModel ? (
-                <Notice tone="success" message={t('setup.key.accepted', { model: shortModelName(cloudModel) })} testID="download-key-accepted" />
+                <Presence show kind="height"><Notice tone="success" message={t('setup.key.accepted', { model: shortModelName(cloudModel) })} testID="download-key-accepted" /></Presence>
             ) : null}
 
             {!view ? (
-                <Row gap="sm" align="center">
-                    <Spinner />
+                <Row gap="sm" align="start">
+                    <FirstLine role="caption">
+                        <Spinner />
+                    </FirstLine>
                     <Text role="caption" tone="secondary" accessibilityRole="summary">{t('setup.download.starting')}</Text>
                 </Row>
             ) : (
@@ -304,8 +328,10 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
                             {view.active ? <Text role="caption" tone="secondary">{t('setup.progress.keepsGoing')}</Text> : null}
                         </Stack>
                     ) : view.active ? (
-                        <Row gap="sm" align="center">
-                            <Spinner />
+                        <Row gap="sm" align="start">
+                            <FirstLine role="caption">
+                                <Spinner />
+                            </FirstLine>
                             <Text role="caption" tone="secondary" accessibilityRole="summary">{t('setup.download.working')}</Text>
                         </Row>
                     ) : null}
@@ -317,29 +343,13 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
                     <Stack gap="sm">
                         <Text weight="semibold" accessibilityRole="header">{t('setup.optional.title')}</Text>
                         <Text role="caption" tone="secondary">{t('setup.optional.lede')}</Text>
-                        {optional.map((e) => {
-                            const added = queued.includes(e.id);
-                            return (
-                                <Row key={e.id} gap="sm" align="center" justify="between">
-                                    <Stack flex={1} gap="xs">
-                                        <Text>{t(`setup.purpose.${e.roles[0]}` as MessageKey)}</Text>
-                                        <Ltr>{e.size_gb != null ? formatSize(e.size_gb) : t('setup.contents.sizeOnDownload')}</Ltr>
-                                    </Stack>
-                                    <Button
-                                        label={added ? t('setup.optional.added') : t('setup.optional.add')}
-                                        variant={added ? 'primary' : 'secondary'}
-                                        size="sm"
-                                        shrink={false}
-                                        onPress={() => toggleQueued(e.id)}
-                                    />
-                                </Row>
-                            );
-                        })}
+                        {optional.filter((e) => !isPcVoice(e)).map(optionalRow)}
+                        {optionalVoice.length > 0 ? <PcVoiceGroup testID="download-pc-voice">{optionalVoice.map(optionalRow)}</PcVoiceGroup> : null}
                     </Stack>
                 </Card>
             ) : null}
 
-            {lost ? <Notice tone="danger" message={lost.text} detail={lost.detail} /> : null}
+            {lost ? <Presence show kind="height"><Notice tone="danger" message={lost.text} detail={lost.detail} /></Presence> : null}
 
             {stoppedEarly || stoppedNote ? (
                 <Stack gap="xs">
@@ -355,7 +365,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
             ) : null}
 
             {local.length > 0 ? <Text role="caption" tone="secondary">{t('setup.download.localOptionalNote')}</Text> : null}
-            {failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} /> : null}
+            {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} /></Presence> : null}
             {run ? <SetupLogs run={run} failed={!!view?.runFailed || rows.some((m) => m.state === 'failed')} /> : null}
             {footer ? <SetupFooter>{footer}</SetupFooter> : null}
             {sheet}

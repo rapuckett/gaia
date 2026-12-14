@@ -617,7 +617,7 @@ export function RunModeChip() {
                                 <span className="popover-item-title run-mode-name">
                                     <ModeIcon size={13} aria-hidden="true" /> {modeName}
                                 </span>
-                                <span className="popover-item-note">{t(`runMode.${mode}Note`)}</span>
+                                <span className="popover-item-note">{t.bare(`runMode.${mode}Note`)}</span>
                                 {state && (
                                     <span className={`popover-item-note run-mode-state${state.warning ? ' is-warning' : ''}`}>
                                         {state.text}
@@ -659,7 +659,7 @@ export function RunModeChip() {
                                 <span className="popover-item-check"><KeyRound size={13} aria-hidden="true" /></span>
                                 <span className="popover-item-body">
                                     <span className="popover-item-title">{t('settings.key.unlockAgain')}</span>
-                                    <span className="popover-item-note">{t('settings.key.storeLocked')}</span>
+                                    <span className="popover-item-note">{t.bare('settings.key.storeLocked')}</span>
                                 </span>
                             </button>
                         ) : provider.remote && !provider.models_discovered && (
@@ -826,7 +826,7 @@ export function RunModeChip() {
                     <span className="popover-item-check"><SlidersHorizontal size={13} aria-hidden="true" /></span>
                     <span className="popover-item-body">
                         <span className="popover-item-title">{t('runMode.customizeMenu')}</span>
-                        <span className="popover-item-note">{t('runMode.customizeNote')}</span>
+                        <span className="popover-item-note">{t.bare('runMode.customizeNote')}</span>
                     </span>
                 </button>
             </Popover>

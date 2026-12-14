@@ -68,7 +68,7 @@ describeNative('Arabic text keeps its room', () => {
     it('keeps a trailing list-row button at its own width', async () => {
         await render(<ListRow title="A long row title" trailing={<Button label="Use" testID="use" shrink={false} />} />, { wrapper: wrap });
         expect(StyleSheet.flatten(screen.getByTestId('use').parent?.props.style)).toMatchObject({ flexShrink: 0 });
-        expect(StyleSheet.flatten(screen.getByTestId('use').parent?.parent?.props.style)).toMatchObject({ flexShrink: 0 });
+        expect(StyleSheet.flatten(screen.getByTestId('use').parent?.parent?.parent?.props.style)).toMatchObject({ flexShrink: 0 });
         expect(StyleSheet.flatten(screen.getByText('A long row title').parent?.props.style)).toMatchObject({ flex: 1 });
     });
 

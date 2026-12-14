@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Text as RNText, View } from 'react-native';
 
 import { useDirection, useT } from '@/i18n/useT';
-import { Icon, Notice, Pressable, Spinner, Surface, Text, useTheme } from '@/ui';
+import { Icon, Notice, Presence, Pressable, Spinner, Surface, Text, useTheme } from '@/ui';
 import { useSurfaceStyle } from '@/ui/layout/Surface';
 import { Mic, Square } from '@/ui/icons';
 import { fontFamily } from '@/ui/theme/fonts';
@@ -14,6 +14,7 @@ import { metrics } from '@/ui/tokens/generated';
 
 import type { DictationControl } from './useDictation';
 import type { DictationState } from './dictation';
+import { startFailureText } from './voiceFailure';
 
 /** The mic in the composer's toolbar: Dictate, Stop dictation, or busy while it connects or finishes. */
 export function DictateButton({ phase, onPress, disabled }: { phase: DictationState['phase']; onPress(): void; disabled?: boolean }) {
@@ -163,17 +164,34 @@ export function useDictationAnnouncements(phase: DictationState['phase']): void 
     }, [listening]);
 }
 
+/** A notice that grows in and fades out, never popping, as the dictation messages above the box come and go. */
+function shown(notice: ReactNode) {
+    return <Presence show kind="height">{notice}</Presence>;
+}
+
 /** Why dictation stopped or can't start, above the box; the box keeps its text. Can't-run-on-this-phone reasons are SpeechUnavailableNotice. */
 export function DictationNotice({ control, micFailure, onDismissMicFailure, onRetry }: { control: DictationControl; micFailure?: unknown; onDismissMicFailure?(): void; onRetry(): void }) {
     const t = useT();
     const { error, limited } = control.state;
     if (micFailure) {
-        return (
+        const text = startFailureText(micFailure, 'dictation');
+        return shown(
             <Notice
                 tone="danger"
-                title={t('voice.error.bad_request')}
-                message={t('voice.error.bad_request.body')}
-                detail={micFailure instanceof Error ? micFailure.message : String(micFailure)}
+                title={t(text.title)}
+                message={t(text.body)}
+                detail={text.detail}
+                action={
+                    text.retry
+                        ? {
+                              label: t('voice.retry'),
+                              onPress: () => {
+                                  onDismissMicFailure?.();
+                                  onRetry();
+                              },
+                          }
+                        : undefined
+                }
                 onDismiss={onDismissMicFailure}
                 dismissLabel={t('dictation.dismiss')}
                 testID="dictation-mic-failure"
@@ -181,11 +199,11 @@ export function DictationNotice({ control, micFailure, onDismissMicFailure, onRe
         );
     }
     if (error) {
-        return (
+        return shown(
             <Notice
                 tone="danger"
-                title={t('voice.error.asr_failed')}
-                message={t('mobileApp.voice.error.asr_failed.body')}
+                title={t(error.hung ? 'mobileApp.voice.timeout.title' : 'voice.error.asr_failed')}
+                message={t(error.hung ? 'mobileApp.voice.retryHint' : 'mobileApp.voice.error.asr_failed.body')}
                 detail={error.detail}
                 action={{
                     label: t('voice.retry'),
@@ -201,7 +219,7 @@ export function DictationNotice({ control, micFailure, onDismissMicFailure, onRe
         );
     }
     if (limited) {
-        return <Notice tone="info" message={t('dictation.limit')} onDismiss={control.dismissNotice} dismissLabel={t('dictation.dismiss')} role="status" testID="dictation-limit" />;
+        return shown(<Notice tone="info" message={t('dictation.limit')} onDismiss={control.dismissNotice} dismissLabel={t('dictation.dismiss')} role="status" testID="dictation-limit" />);
     }
     return null;
 }

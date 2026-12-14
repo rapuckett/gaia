@@ -8,7 +8,7 @@ import { connectedProviderLabel, referencedProviderConnected } from '@webui/util
 import type { ConnectorListEntry } from '@/api/client.types';
 import { useConnectorWatch } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Notice, Stack } from '@/ui';
+import { Notice, Presence, Stack } from '@/ui';
 
 export interface ConnectorRetryProps {
     /** The newest reply: a connector sign-in error. */
@@ -30,21 +30,25 @@ export function ConnectorRetry({ content, providers = [], accounts = {}, onRetry
     const connectors = useConnectorWatch(true, (list) => before !== null && referencedProviderConnected(content, list?.connectors ?? [], providers, before, accounts));
     const list = connectors.data?.connectors ?? [];
     if (before === null && connectors.data) setBefore(list);
-    if (dismissed || before === null || !referencedProviderConnected(content, list, providers, before, accounts)) return null;
+    const show = !dismissed && before !== null && referencedProviderConnected(content, list, providers, before, accounts);
     return (
-        <Stack paddingX="lg" testID="connector-retry">
-            <Notice
-                tone="success"
-                message={t('mobileApp.connectorRetry.connected', { name: connectedProviderLabel(content, list, providers, before, accounts) })}
-                action={{
-                    label: t('mobileApp.connectorRetry.askAgain'),
-                    onPress: () => {
-                        setDismissed(true);
-                        onRetry();
-                    },
-                }}
-                onDismiss={() => setDismissed(true)}
-            />
-        </Stack>
+        <Presence show={show} kind="height">
+            {before !== null && show ? (
+                <Stack paddingX="lg" testID="connector-retry">
+                    <Notice
+                        tone="success"
+                        message={t('mobileApp.connectorRetry.connected', { name: connectedProviderLabel(content, list, providers, before, accounts) })}
+                        action={{
+                            label: t('mobileApp.connectorRetry.askAgain'),
+                            onPress: () => {
+                                setDismissed(true);
+                                onRetry();
+                            },
+                        }}
+                        onDismiss={() => setDismissed(true)}
+                    />
+                </Stack>
+            ) : null}
+        </Presence>
     );
 }

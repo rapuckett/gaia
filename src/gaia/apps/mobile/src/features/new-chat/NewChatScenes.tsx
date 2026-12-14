@@ -38,7 +38,7 @@ import { NewChatScreen } from './NewChatScreen';
  * `new-chat-agent-cant-download` (this release has none to download: the reason, no Download), `new-chat-agent-downloading`
  * (a download the PC started, followed), `new-chat-agent-pc-only` (the PC keeps both ways out to itself: Check again).
  */
-export const NEW_CHAT_SCENES = ['new-chat-setup-failed', 'new-chat-library', 'new-chat-warmup', 'new-chat-send-error', 'new-chat-assistant', 'new-chat-doc-brief', 'create-failed', 'skill-prompt', 'new-chat-folder-own-fixed', 'new-chat-folder-own-add', 'new-chat-folder-project-fixed', 'new-chat-folder-project-add', 'new-chat-folder-picker', 'new-chat-folder-picked', 'new-chat-folder-refused', 'new-chat-folder-outside-home', 'new-chat-agent-missing', 'new-chat-agent-invalid', 'new-chat-agent-cant-download', 'new-chat-agent-downloading', 'new-chat-agent-pc-only', 'new-chat-agent-fast', 'new-chat-starters', 'new-chat-starters-none', 'new-chat-research-off', 'new-chat-research-on', 'new-chat-internet-off', 'new-chat-harness-notice', 'new-chat-harness-refused', 'new-chat-harness-read-failed'] as const;
+export const NEW_CHAT_SCENES = ['new-chat-setup-failed', 'new-chat-library', 'new-chat-warmup', 'new-chat-send-error', 'new-chat-assistant', 'new-chat-doc-brief', 'create-failed', 'skill-prompt', 'new-chat-folder-own-fixed', 'new-chat-folder-own-add', 'new-chat-folder-project-fixed', 'new-chat-folder-project-add', 'new-chat-folder-picker', 'new-chat-folder-picked', 'new-chat-folder-refused', 'new-chat-folder-outside-home', 'new-chat-agent-missing', 'new-chat-agent-invalid', 'new-chat-agent-cant-download', 'new-chat-agent-downloading', 'new-chat-agent-pc-only', 'new-chat-agent-fast', 'new-chat-starters', 'new-chat-starters-none', 'new-chat-research-off', 'new-chat-research-on', 'new-chat-internet-off', 'new-chat-research-internet-off', 'new-chat-harness-notice', 'new-chat-harness-refused', 'new-chat-harness-read-failed'] as const;
 export type NewChatScene = (typeof NEW_CHAT_SCENES)[number];
 
 const READY = {
@@ -181,7 +181,7 @@ export function NewChatScenes({ state }: { state: NewChatScene }) {
         return () => useNextChatDocs.getState().clear();
     }, [state]);
     useEffect(() => {
-        useResearchStore.getState().setResearch(null, state === 'new-chat-research-on');
+        useResearchStore.getState().setResearch(null, state === 'new-chat-research-on' || state === 'new-chat-research-internet-off');
         return () => useResearchStore.getState().setResearch(null, false);
     }, [state]);
     useEffect(() => {
@@ -199,7 +199,7 @@ export function NewChatScenes({ state }: { state: NewChatScene }) {
                             onChooseDocuments={noop}
                             initialHeld={state === 'new-chat-send-error' ? 'Summarize the board notes for me' : REFUSALS[state] ? 'Review the site copy for typos' : undefined}
                             initialPicking={state === 'new-chat-folder-picker'}
-                            initialInternetOff={state === 'new-chat-internet-off'}
+                            initialInternetOff={state === 'new-chat-internet-off' || state === 'new-chat-research-internet-off'}
                             initialText={state === 'create-failed' ? 'Draft a status update for the team' : state === 'skill-prompt' ? 'Compare these two quotes' : undefined}
                             prompt={state === 'skill-prompt' ? { id: 'skill:summarize', text: t('settings.skills.tryPrompt', { name: 'summarize' }) } : undefined}
                         />

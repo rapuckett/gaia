@@ -9,6 +9,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { queryKeys, useActiveRuns } from '@/data';
 import { ChatDrawerContent } from '@/features/chats/ChatDrawerContent';
+import { drawerDiag } from '@/features/diagnostics/drawerDiag';
 import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { setAppActivity } from '@/state/appActivity';
 import { useChatStreamStore } from '@/state/chatStreams';
@@ -26,6 +27,7 @@ export function AppDrawer({ navigation, state }: DrawerContentComponentProps) {
     const queryClient = useQueryClient();
     const drawerStatus = useDrawerStatus();
     useEffect(() => {
+        drawerDiag(drawerStatus === 'open' ? 'drawer-open' : 'drawer-closed');
         if (drawerStatus === 'open') void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
     }, [drawerStatus, queryClient]);
     // Rotating into the permanent sidebar must not leave an overlay open for when it rotates back.

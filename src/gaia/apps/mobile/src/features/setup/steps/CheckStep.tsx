@@ -18,7 +18,7 @@ import {
     useStartSetupServer,
 } from '@/data';
 import { describeDetail, describeHttpFailure, useT } from '@/i18n/useT';
-import { Button, Card, Disclosure, Icon, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
+import { Button, Card, Disclosure, Icon, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 import { Check, Clock, Minus, ShieldQuestion, X } from '@/ui/icons';
 
 import { SetupFooter } from '../SetupFooter';
@@ -101,8 +101,10 @@ function RunActivity({ run, plan }: { run: SetupRunStatus; plan: SetupPlan | nul
     const percent = run.percent != null ? Math.max(0, Math.min(100, Math.round(run.percent))) : null;
     const label = active ? t('setup.download.now', { name: t(`setup.component.${active.id}` as MessageKey) }) : t('setup.check.serverWorking');
     return (
-        <Row gap="sm" wrap align="center">
-            <Spinner />
+        <Row gap="sm" wrap align="start">
+            <FirstLine role="caption">
+                <Spinner />
+            </FirstLine>
             <Text role="caption" tone="secondary" accessibilityRole="summary">{label}</Text>
             {percent != null ? <Ltr>{`${percent}%`}</Ltr> : null}
             {parts.length > 0 ? <Text role="caption" tone="secondary">{t('setup.download.partsReady', { done: String(ready), total: String(parts.length) })}</Text> : null}
@@ -280,7 +282,7 @@ export function CheckStep({ ctx }: { ctx: SetupStepContext }) {
             {serverFailed && serverRun ? <RunError run={serverRun} /> : null}
             {problem ? <ProblemHelp problem={problem} /> : null}
             {plan.isError && !planData ? (
-                <Notice tone="danger" message={t('setup.failedLead')} />
+                <Presence show kind="height"><Notice tone="danger" message={t('setup.failedLead')} /></Presence>
             ) : null}
             {startError ? (
                 <Stack gap="xs">

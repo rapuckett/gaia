@@ -64,6 +64,7 @@ export function ChatRowSheets({ target, onTarget, onRename, onSetPinned, onDelet
                         label: confirmLabel,
                         icon: Trash2,
                         destructive: true,
+                        testID: 'row-delete-confirm',
                         onPress: () => onDelete(row.id),
                     },
                 ]}

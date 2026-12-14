@@ -10,7 +10,7 @@ import type { Settings } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { useUpdateSettings } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Button, Notice, Stack, Text, TextField } from '@/ui';
+import { Button, Notice, Stack, Text, TextField, Presence } from '@/ui';
 
 import { ActionError } from './errors';
 
@@ -66,13 +66,15 @@ export function CustomModel({ settings }: { settings: Settings }) {
                 testID="advanced-custom-save"
             />
             <Text role="caption" tone="muted">{t('settings.advanced.customIds')}</Text>
-            {invalid || refusedByPc ? <Notice tone="danger" message={t('settings.advanced.customModelInvalid')} testID="advanced-custom-invalid" /> : null}
+            {invalid || refusedByPc ? <Presence show kind="height"><Notice tone="danger" message={t('settings.advanced.customModelInvalid')} testID="advanced-custom-invalid" /></Presence> : null}
             {save.isError && !refusedByPc ? <ActionError error={save.error} title={t('settings.advanced.saveFailed')} /> : null}
             {note ? (
-                <Notice
-                    tone="warning"
-                    message={note.kind === 'unlisted' ? t('settings.advanced.customNotListed', { id: isolate(note.id, 'ltr') }) : t('settings.advanced.customNotChecked')}
-                />
+                <Presence show kind="height">
+                    <Notice
+                        tone="warning"
+                        message={note.kind === 'unlisted' ? t('settings.advanced.customNotListed', { id: isolate(note.id, 'ltr') }) : t('settings.advanced.customNotChecked')}
+                    />
+                </Presence>
             ) : null}
         </Stack>
     );

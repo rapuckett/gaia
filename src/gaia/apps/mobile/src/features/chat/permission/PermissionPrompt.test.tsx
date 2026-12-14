@@ -55,11 +55,13 @@ jest.mock('@/ui', () => {
         HScroll: Pass,
         Icon: () => null,
         Notice: ({ message, testID }: { message: string; testID?: string }) => <RNText testID={testID}>{message}</RNText>,
+        Presence: ({ show, children }: { show: boolean; children?: unknown }) => (show ? children ?? null : null),
         Pressable: Pass,
         Row: Pass,
         ScrollBox: ({ children, testID }: { children?: unknown; testID?: string }) => <RNView testID={testID}>{children}</RNView>,
         Stack: Pass,
         Surface: Pass,
+        Swap: Pass,
         Text: RNText,
         useTheme: () => ({ space: { xl: 24 }, colors: {} }),
     };

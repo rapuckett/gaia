@@ -24,6 +24,7 @@ import { useT } from '../i18n/useT';
 import { signInFixed } from '../utils/connectorAccounts';
 import { useConnectorPoll } from '../hooks/useConnectorPoll';
 import { detectProvider } from './email/EmailConnectCta';
+import { Presence } from './motion';
 import './ConnectorRetryBanner.css';
 
 /**
@@ -128,11 +129,10 @@ export function ConnectorRetryBanner({
 
     useConnectorPoll(!connected, refresh);
 
-    if (!connected || dismissed) return null;
-
     const label = connectedProviderLabel(content, connectors, providers, before ?? [], accounts);
 
     return (
+        <Presence show={connected && !dismissed} kind="height">
         <div className="connector-retry-banner" role="status">
             <CheckCircle2 size={14} className="connector-retry-banner__icon" />
             <span className="connector-retry-banner__text">
@@ -155,5 +155,6 @@ export function ConnectorRetryBanner({
                 ×
             </button>
         </div>
+        </Presence>
     );
 }

@@ -12,7 +12,7 @@ import { useChangeGpuMemory } from '@/data';
 import { ApproveOnPcNotice } from '@/features/devices/ApproveOnPcNotice';
 import { useDevicePrompt } from '@/features/devices/devicePrompts';
 import { describeHttpFailure, useLocaleCode, useT } from '@/i18n/useT';
-import { Button, Notice, Stack } from '@/ui';
+import { Button, Notice, Stack, Presence } from '@/ui';
 import { RotateCcw } from '@/ui/icons';
 
 import { useConfirmSheet } from '../../../setup/sheets/ConfirmSheet';
@@ -105,15 +105,17 @@ export function GpuChange({ status, target }: { status: GpuMemoryStatus; target:
             <ApproveOnPcNotice kind="admin" action="gpuMemoryApply" onRetry={() => send('apply')} />
             <ApproveOnPcNotice kind="admin" action="gpuMemoryRevert" onRetry={() => send('revert')} />
             {outcome?.kind === 'applied' ? (
-                <Notice
-                    tone="success"
-                    role="status"
-                    message={outcome.gb == null ? t('gpu.appliedAny') : t('gpu.applied', { gb: gb(outcome.gb) })}
-                    testID="gpu-applied"
-                />
+                <Presence show kind="height">
+                    <Notice
+                        tone="success"
+                        role="status"
+                        message={outcome.gb == null ? t('gpu.appliedAny') : t('gpu.applied', { gb: gb(outcome.gb) })}
+                        testID="gpu-applied"
+                    />
+                </Presence>
             ) : null}
-            {outcome?.kind === 'denied' ? <Notice tone="warning" message={t('gpu.denied')} testID="gpu-denied" /> : null}
-            {outcome?.kind === 'error' ? <Notice tone="danger" message={outcome.text} detail={outcome.detail} testID="gpu-error" /> : null}
+            {outcome?.kind === 'denied' ? <Presence show kind="height"><Notice tone="warning" message={t('gpu.denied')} testID="gpu-denied" /></Presence> : null}
+            {outcome?.kind === 'error' ? <Presence show kind="height"><Notice tone="danger" message={outcome.text} detail={outcome.detail} testID="gpu-error" /></Presence> : null}
             {sheet}
         </Stack>
     );

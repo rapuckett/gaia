@@ -10,7 +10,7 @@ import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useAllowSpendingMonth, useSetSpendingLimit, useSpending } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Button, Ltr, Notice, Row, Spinner, Stack, Text, TextField } from '@/ui';
+import { Button, Ltr, Notice, Row, Spinner, Stack, Text, TextField, FirstLine, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { errorText, isolate } from './modelText';
@@ -35,8 +35,10 @@ export function CloudSpending() {
                 action={{ label: t('settings.key.checkAgain'), onPress: () => void spending.refetch() }}
             />
         ) : (
-            <Row gap="sm">
-                <Spinner />
+            <Row align="start" gap="sm">
+                <FirstLine role="caption">
+                    <Spinner />
+                </FirstLine>
                 <Text role="caption" tone="muted">{t('settings.spend.loading')}</Text>
             </Row>
         );
@@ -73,13 +75,15 @@ export function CloudSpending() {
             {report.unreported_turns > 0 ? (
                 <Text role="caption" tone="muted">{t.plural('settings.spend.unreported', report.unreported_turns)}</Text>
             ) : null}
-            {report.state === 'near' ? <Notice tone="warning" message={t('settings.spend.near')} /> : null}
+            {report.state === 'near' ? <Presence show kind="height"><Notice tone="warning" message={t('settings.spend.near')} /></Presence> : null}
             {report.state === 'reached' ? (
-                <Notice
-                    tone="danger"
-                    message={t('mobileApp.settings.spend.reached')}
-                    action={mayRaise && !allowRefused ? { label: t('settings.spend.allow'), onPress: () => { setLimit.reset(); allow.mutate(); } } : undefined}
-                />
+                <Presence show kind="height">
+                    <Notice
+                        tone="danger"
+                        message={t('mobileApp.settings.spend.reached')}
+                        action={mayRaise && !allowRefused ? { label: t('settings.spend.allow'), onPress: () => { setLimit.reset(); allow.mutate(); } } : undefined}
+                    />
+                </Presence>
             ) : null}
             {report.state === 'allowed_over' ? <Text role="caption" tone="muted">{t('settings.spend.allowed')}</Text> : null}
 
@@ -115,7 +119,7 @@ export function CloudSpending() {
             ) : null}
             {!mayRaise ? <Text role="caption" tone="secondary" testID="spend-lower-only">{t('settings.spend.phoneLowerOnly')}</Text> : null}
             <Text role="caption" tone="muted">{t('settings.spend.how')}</Text>
-            {failure && isPcRefusal(failure) ? <PcOnlyNotice testID="spending-pc-only" /> : failure ? <Notice tone="danger" message={errorText(failure, t)} /> : null}
+            {failure && isPcRefusal(failure) ? <PcOnlyNotice testID="spending-pc-only" /> : failure ? <Presence show kind="height"><Notice tone="danger" message={errorText(failure, t)} /></Presence> : null}
         </Stack>
     );
 }

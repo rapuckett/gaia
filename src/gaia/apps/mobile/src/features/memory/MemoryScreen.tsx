@@ -6,7 +6,8 @@ import { View, type ScrollView } from 'react-native';
 
 import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
-import { useMemoryMaintenance, useMemorySettings, useMemoryStore, useRefreshMemory, type MemoryMaintenanceAction } from '@/data';
+import { useLoadGate, useMemoryMaintenance, useMemorySettings, useMemoryStore, useRefreshMemory, type MemoryMaintenanceAction } from '@/data';
+import { NeedsPc } from '@/features/pairing/NeedsPc';
 import { plainFailure, useT } from '@/i18n/useT';
 import { GaiaError } from '@/api/errors';
 import { ActionSheet, Badge, ErrorState, IconButton, LoadingState, Notice, Row, Screen, Stack, Text, UpButton, type SheetAction } from '@/ui';
@@ -35,6 +36,7 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
     const { notice, notify, dismiss } = useMemoryNotice();
     const settings = useMemorySettings();
     const store = useMemoryStore();
+    const gate = useLoadGate([store, settings]);
     const supports = store.data?.supports;
     const refresh = useRefreshMemory();
     const maintenance = useMemoryMaintenance();
@@ -71,8 +73,8 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
     const Pane = MEMORY_TABS.find((entry) => entry.key === tab)!.Pane;
     // Only Full-featured runs goals, so Fast and light's Goals tab says so instead of asking the PC.
     const onlyNote = supports && tab === 'goals' && !supports.goals ? 'mem.store.pythonOnly.goals' : null;
-    const storeUnknown = store.error instanceof GaiaError && store.error.messageKey === 'mem.store.unknown';
-    const storeFailure = store.error ? plainFailure(t, 'mem.store.loadFailed', {}, store.error) : null;
+    const storeUnknown = gate.error instanceof GaiaError && gate.error.messageKey === 'mem.store.unknown';
+    const storeFailure = gate.phase === 'failed' ? plainFailure(t, 'mem.store.loadFailed', {}, gate.error) : null;
 
     const header = (
         <Stack gap="sm" paddingY="sm">
@@ -107,11 +109,13 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
     return (
         <Screen scroll scrollRef={scrollRef} refreshing={refreshing} onRefresh={() => void pullToRefresh()} header={header}>
             <ActionSheet open={menuOpen} onClose={() => setMenuOpen(false)} title={t('mem.maint.label')} actions={actions} />
-            {store.isError ? (
+            {gate.phase === 'noPc' ? (
+                <NeedsPc />
+            ) : gate.phase === 'failed' ? (
                 <ErrorState
                     title={storeUnknown ? t('mem.store.unknown') : storeFailure!.text}
                     detail={storeUnknown ? undefined : storeFailure!.detail}
-                    action={{ label: t('mem.retry'), onPress: () => void store.refetch() }}
+                    action={{ label: t('mem.retry'), onPress: gate.retry }}
                 />
             ) : !store.data ? (
                 <LoadingState title={t('mem.loadingData')} />

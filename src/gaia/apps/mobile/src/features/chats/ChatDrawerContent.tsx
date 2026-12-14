@@ -9,7 +9,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { APP_NAME } from '@webui/utils/constants';
 import { hiddenAutomatedCount } from '@webui/utils/sessionGrouping';
 
-import { useDeleteSession, useMarkRead, useRenameSession, useSessions, useSessionSearch, useSetPinned } from '@/data';
+import { useDeleteSession, useLoadGate, useMarkRead, useRenameSession, useSessions, useSessionSearch, useSetPinned } from '@/data';
 import { ModelStatusPill } from '@/features/model';
 import { openSettings } from '@/features/settings/openSettings';
 import { useGateUnreachable } from '@/features/setup/gateUnreachable';
@@ -25,6 +25,7 @@ import {
     Icon,
     IconButton,
     ListRow,
+    FirstLine,
     ListSkeleton,
     Notice,
     Row,
@@ -39,6 +40,7 @@ import {
 } from '@/ui';
 import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
 import { CircleAlert, Ellipsis, EyeOff, Monitor, SquarePen, X } from '@/ui/icons';
+import { UndoBar, useUndo } from '@/features/undo';
 
 import { ChatRowSheets, type RowSheet } from './ChatRowSheets';
 import { declaredNavEntries, type NavEntry } from './navEntries';
@@ -120,16 +122,23 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
         () => new Map(search.query === q ? (search.data?.results ?? []).map((r) => [r.session_id, r]) : []),
         [search.query, search.data, q],
     );
-    const shown = useMemo(
-        () => (q ? searchedSessions(sessions.data?.sessions ?? [], q, hits) : (sessions.data?.sessions ?? [])),
-        [sessions.data, q, hits],
-    );
+    const router = useRouter();
+    const remove = useDeleteSession(activeId, () => router.replace('/'));
+    const mutateDelete = remove.mutateAsync;
+    const deleteChat = useUndo<string>({ commit: mutateDelete });
+    const hiddenIds = deleteChat.hidden;
+    const shown = useMemo(() => {
+        const found = q ? searchedSessions(sessions.data?.sessions ?? [], q, hits) : (sessions.data?.sessions ?? []);
+        return hiddenIds.length ? found.filter((s) => !hiddenIds.includes(s.id)) : found;
+    }, [sessions.data, q, hits, hiddenIds]);
     const sections = useMemo(
         () => buildChatSections({ sessions: shown, activeId, live, queues, now, showAutomated }),
         [shown, activeId, live, queues, now, showAutomated],
     );
     const hiddenCount = hiddenAutomatedCount([...(sessions.data?.sessions ?? [])]);
     const state = chatListState(sessions, sections);
+    const gate = useLoadGate([sessions]);
+    const timedOut = state === 'loading' && gate.phase === 'failed';
     const searchFailed = q !== '' && search.query === q && search.isError;
     const settled = search.settled || searchFailed;
     const rowCount = sections.reduce((n, s) => n + s.data.length, 0);
@@ -173,10 +182,8 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
         onSuccess: () => setFailure(null),
         onError: (e: unknown) => setFailure({ kind, error: e }),
     });
-    const router = useRouter();
     const rename = useRenameSession();
     const setPinned = useSetPinned();
-    const remove = useDeleteSession(activeId, () => router.replace('/'));
     const markRead = useMarkRead();
     const mutateRead = markRead.mutate;
     const markSeen = useCallback((id: string) => mutateRead(id, { onError: (e) => setFailure({ kind: 'markRead', error: e }) }), [mutateRead]);
@@ -224,8 +231,8 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                     <Notice tone={copied.tone} role={copied.tone === 'success' ? 'status' : undefined} message={copied.message} />
                 </Stack>
             ) : null}
-            {state === 'loading' && !pcMissing ? <ListSkeleton rows={8} /> : null}
-            {state === 'error' ? <ListError error={sessions.error} unavailable={gateUnreachable} onRetry={() => void sessions.refetch()} /> : null}
+            {state === 'loading' && !pcMissing && !timedOut ? <ListSkeleton rows={8} /> : null}
+            {state === 'error' || timedOut ? <ListError error={sessions.error ?? gate.error} unavailable={gateUnreachable} onRetry={gate.retry} /> : null}
             {state === 'empty' && q === '' ? <EmptyState title={t('sidebar.empty')} /> : null}
             {q !== '' && searchFailed ? (
                 <Notice
@@ -295,12 +302,13 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                     {largeText ? footerRows : null}
                 </ScrollView>
             )}
+            <UndoBar undo={deleteChat} testID="chat-undo-bar" />
             <ChatRowSheets
                 target={target}
                 onTarget={setTarget}
                 onRename={(id, title) => rename.mutate({ sessionId: id, title }, outcome('rename'))}
                 onSetPinned={(id, pinned) => setPinned.mutate({ id, pinned }, outcome(pinned ? 'pin' : 'unpin'))}
-                onDelete={(id) => remove.mutate(id, outcome('delete'))}
+                onDelete={(id) => deleteChat.defer(id, t('mobileApp.undo.chatDeleted'))}
                 onCopy={copyRow}
             />
         </Screen>
@@ -314,7 +322,11 @@ function ListError({ error, unavailable, onRetry }: { error: unknown; unavailabl
     return (
         <Stack paddingX="lg" paddingY="sm" gap="sm" align="start">
             <Row gap="sm" align="start">
-                {unavailable ? null : <Icon icon={CircleAlert} size="sm" tone="danger" />}
+                {unavailable ? null : (
+                    <FirstLine role="label">
+                        <Icon icon={CircleAlert} size="sm" tone="danger" />
+                    </FirstLine>
+                )}
                 <Stack flex={1} gap="xs">
                     <Text role="label" tone="muted" accessibilityRole={unavailable ? undefined : 'alert'}>{failure.text}</Text>
                     {failure.detail ? <Text role="caption" tone="muted" dir="ltr">{failure.detail}</Text> : null}

@@ -5,7 +5,7 @@ import { useState } from 'react';
 
 import type { Goal } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
-import { Badge, Button, Divider, Icon, Pressable, Row, StatusDot, Stack, Surface, Text } from '@/ui';
+import { Badge, Button, Divider, Icon, Pressable, Row, StatusDot, Stack, Surface, Text, FirstLine } from '@/ui';
 import { ChevronDown, ChevronRight, ListChecks, Trash2 } from '@/ui/icons';
 
 import { PRIORITY_KEYS, PRIORITY_TONES, SOURCE_KEYS, STATUS_KEYS, statusTone } from './goalText';
@@ -34,13 +34,15 @@ export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardPr
                 testID={`goal-toggle-${goal.id}`}
             >
                 <Stack gap="sm" padding="md">
-                    <Row gap="sm">
+                    <Row align="start" gap="sm">
                         <Stack flex={1}>
                             <Text weight="semibold" dir="auto">
                                 {goal.title}
                             </Text>
                         </Stack>
-                        <Icon icon={open ? ChevronDown : ChevronRight} size="sm" tone="muted" />
+                        <FirstLine>
+                            <Icon icon={open ? ChevronDown : ChevronRight} size="sm" tone="muted" />
+                        </FirstLine>
                     </Row>
                     <Row gap="sm" wrap>
                         <StatusDot tone={statusTone(goal.status)} label={t(STATUS_KEYS[goal.status] ?? STATUS_KEYS.queued!)} showLabel />
@@ -88,7 +90,9 @@ export function GoalCard({ goal, busy, onCancel, onRetry, onDelete }: GoalCardPr
                                 {goal.tasks.map((task) => (
                                     <Stack key={task.id} gap="xs">
                                         <Row gap="sm" align="start">
-                                            <StatusDot tone={statusTone(task.status)} label={t(STATUS_KEYS[task.status]!)} />
+                                            <FirstLine>
+                                                <StatusDot tone={statusTone(task.status)} label={t(STATUS_KEYS[task.status]!)} />
+                                            </FirstLine>
                                             <Stack flex={1}>
                                                 <Text dir="auto">{task.description}</Text>
                                             </Stack>

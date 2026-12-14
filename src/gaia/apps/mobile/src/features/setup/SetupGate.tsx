@@ -11,7 +11,7 @@ import { PinMismatchScreen, usePairAgain } from '@/features/pairing';
 import { hasTailnetRoute } from '@/features/pairing/routes';
 import { describeErrorWith, serverText, technicalDetail, useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
-import { Button, Disclosure, Ltr, Notice, ScreenBannerProvider, Stack, useScreenBanner } from '@/ui';
+import { Button, Disclosure, Ltr, Notice, ScreenBannerProvider, Stack, useScreenBanner, Presence } from '@/ui';
 
 import { isServerDownBanner } from '@/features/banners/pickBanner';
 import { isSettingsRoute } from '@/features/banners/settingsRoute';
@@ -86,21 +86,25 @@ export function SetupGate({
     const serverDownSaid = gate.state === 'serverDown' && !gate.modelListUnread && (serverBanner || isSettingsRoute(route));
     const retry = { label: t('mobileApp.pairing.off.retry'), onPress: () => void recheck() };
     const notice = serverDownSaid ? null : unreachable ? (
-        <Notice
-            tone="warning"
-            title={t('mobileApp.pairing.off.title')}
-            message={t(hasTailnetRoute(connection) ? 'mobileApp.pairing.unreachable.away' : 'mobileApp.pairing.unreachable.body')}
-            action={offline ? undefined : retry}
-        >
-            {offline ? <OfflineUnreachableLine retry={retry} /> : null}
-        </Notice>
-    ) :
-        gate.state === 'serverDown' ? (
+        <Presence show kind="height">
             <Notice
                 tone="warning"
-                message={t(gate.modelListUnread ? 'setup.modelListUnread.notice' : 'setup.serverDown.notice')}
-                action={{ label: t('setup.unknown.retry'), onPress: () => void recheck({ quiet: true }) }}
-            />
+                title={t('mobileApp.pairing.off.title')}
+                message={t(hasTailnetRoute(connection) ? 'mobileApp.pairing.unreachable.away' : 'mobileApp.pairing.unreachable.body')}
+                action={offline ? undefined : retry}
+            >
+                {offline ? <OfflineUnreachableLine retry={retry} /> : null}
+            </Notice>
+        </Presence>
+    ) :
+        gate.state === 'serverDown' ? (
+            <Presence show kind="height">
+                <Notice
+                    tone="warning"
+                    message={t(gate.modelListUnread ? 'setup.modelListUnread.notice' : 'setup.serverDown.notice')}
+                    action={{ label: t('setup.unknown.retry'), onPress: () => void recheck({ quiet: true }) }}
+                />
+            </Presence>
         ) : (
             <Notice
                 tone="danger"

@@ -243,7 +243,7 @@ const NotificationItem = memo(function NotificationItem({ n, now, locale, waitin
                 <Row gap="sm" align={largeText ? 'start' : 'center'}>
                     <Stack flex={1}>
                     <Pressable onPress={open} accessible={false} minSize={0}>
-                        <Row gap="sm" align={largeText ? 'start' : 'center'}>
+                        <Row gap="sm" align="start">
                             <FirstLine role="caption">
                                 <Icon icon={icon} size="sm" tone={tone} />
                             </FirstLine>

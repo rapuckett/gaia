@@ -11,7 +11,7 @@ import { GaiaApiError } from '@/api/errors';
 import { useActiveModel, useCloudPrices, useCloudProviders, useConnectCloud, useLemonadeTarget, useSendProviderKey } from '@/data';
 import { describeHttpFailure, technicalDetail, useLocaleCode, useT, type Translate } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
-import { Button, Card, ChoiceList, Ltr, Notice, Spinner, Stack, Row, Text, TextField, type ChoiceOption } from '@/ui';
+import { Button, Card, ChoiceList, Ltr, Notice, Spinner, Stack, Row, Text, TextField, type ChoiceOption, FirstLine, Presence } from '@/ui';
 
 import { shortModelName } from '../../new-chat/warmUp';
 import { useKeyAccepted } from '../keyAccepted';
@@ -55,8 +55,10 @@ function Prices({ provider, picked, onPick, disabled, inUse }: {
     const list = prices.data;
     if (!list) {
         return (
-            <Row gap="sm">
-                <Spinner size="sm" />
+            <Row align="start" gap="sm">
+                <FirstLine role="caption">
+                    <Spinner size="sm" />
+                </FirstLine>
                 <Text role="caption" tone="secondary">{t('settings.price.loading')}</Text>
             </Row>
         );
@@ -196,7 +198,7 @@ export const KeyScreen: PlanScreen = ({ ctx, close }) => {
     return (
         <Stack gap="md" testID="key-screen">
             <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.key.title')}</Text>
-            {providers.error ? <Notice tone="danger" message={describeHttpFailure(providers.error, t).text} detail={describeHttpFailure(providers.error, t).detail} /> : null}
+            {providers.error ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(providers.error, t).text} detail={describeHttpFailure(providers.error, t).detail} /></Presence> : null}
             <ChoiceList
                 options={options}
                 value={choice}
@@ -214,7 +216,7 @@ export const KeyScreen: PlanScreen = ({ ctx, close }) => {
                 <Button variant="ghost" label={t('setup.key.checkAgain')} disabled={providers.isFetching} onPress={() => void providers.refetch()} />
             ) : null}
             {blocked(choice) ? (
-                <Notice tone="warning" message={t('settings.privacy.localOnlyBlocked')} />
+                <Presence show kind="height"><Notice tone="warning" message={t('settings.privacy.localOnlyBlocked')} /></Presence>
             ) : (
                 <>
                     {usersServer ? null : <GetAKey provider={choice} />}

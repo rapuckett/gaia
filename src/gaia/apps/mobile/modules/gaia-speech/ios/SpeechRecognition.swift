@@ -25,6 +25,14 @@ enum OnDeviceRecognition {
   case analyzer(Locale)
   case legacy(SFSpeechRecognizer)
 
+  /// For the step log.
+  var name: String {
+    switch self {
+    case .analyzer: return "analyzer"
+    case .legacy: return "legacy"
+    }
+  }
+
   /// SpeechAnalyzer where the OS has it and the language's model is installed, else SFSpeechRecognizer when it can run
   /// on the device for the language; nil when neither can, since the only other path is Apple's servers.
   static func resolve(_ tag: String, installed: Set<String>? = nil) async -> OnDeviceRecognition? {
@@ -340,26 +348,40 @@ final class SpeechListening {
   /// Ok once listening, or why it can't on this phone. Throws for a busy mic or a recognizer that won't start.
   func listen(tag: String, partials: Bool) async throws -> [String: Any] {
     guard !tag.isEmpty else { throw speechError("bad_request", "listen needs a language tag.") }
+    let started = Date()
+    voiceStep("listen", "start", ["tag": tag])
     cancel()
-    if let refusal = await SpeechPermissions.request() { return refusal.availability }
+    if let refusal = await SpeechPermissions.request() {
+      voiceStep("listen", "refused", since: started, refusal.event)
+      return refusal.availability
+    }
     guard let recognition = await OnDeviceRecognition.resolve(tag) else {
+      voiceStep("listen", "refused", since: started, ["reason": "language_not_on_device", "tag": tag])
       return SpeechRefusal.languageNotOnDevice(tag).availability
     }
+    voiceStep("listen", "resolved", since: started, ["engine": recognition.name])
     let id = claimId()
     let events = RecognitionEvents(
       partial: { [weak self] text in self?.send(id, "partial", ["text": text]) },
       final: { [weak self] text in self?.end(id, "final", ["text": text]) },
       failed: { [weak self] detail in self?.end(id, "listenError", ["reason": "failed", "detail": detail]) })
     let engine: RecognitionEngine
-    switch recognition {
-    case .analyzer(let locale):
-      guard #available(iOS 26.0, *) else { return SpeechRefusal.languageNotOnDevice(tag).availability }
-      engine = try await AnalyzerRecognition.start(locale: locale, partials: partials, events: events)
-    case .legacy(let recognizer):
-      engine = try LegacyRecognition(recognizer: recognizer, partials: partials, events: events)
+    do {
+      switch recognition {
+      case .analyzer(let locale):
+        guard #available(iOS 26.0, *) else { return SpeechRefusal.languageNotOnDevice(tag).availability }
+        engine = try await AnalyzerRecognition.start(locale: locale, partials: partials, events: events)
+      case .legacy(let recognizer):
+        engine = try LegacyRecognition(recognizer: recognizer, partials: partials, events: events)
+      }
+    } catch {
+      voiceStep("listen", "engine_failed", since: started, ["domain": (error as NSError).domain, "code": (error as NSError).code])
+      throw error
     }
+    voiceStep("listen", "engine_started", since: started)
     guard store(id, engine) else {
       // Cancelled while it started.
+      voiceStep("listen", "cancelled", since: started)
       engine.cancel()
       return ["ok": true]
     }
@@ -369,9 +391,11 @@ final class SpeechListening {
         onAudio: { [weak engine] buffer in engine?.append(buffer) },
         onLevel: { [weak self] rms in self?.send(id, "level", ["rms": Double(rms)]) })
     } catch {
+      voiceStep("listen", "mic_failed", since: started, ["domain": (error as NSError).domain, "code": (error as NSError).code])
       cancel()
       throw error
     }
+    voiceStep("listen", "listening", since: started)
     return ["ok": true]
   }
 
@@ -431,6 +455,7 @@ final class SpeechListening {
     }
     session = nil
     lock.unlock()
+    voiceStep("listen", "ended", ["event": name])
     mic.stop()
     SpeechAudioSession.shared.endListening()
     emit(name, body)

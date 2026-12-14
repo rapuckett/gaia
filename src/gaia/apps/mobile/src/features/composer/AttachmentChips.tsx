@@ -1,15 +1,18 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Image as NativeImage, View } from "react-native";
 
 import { isolate } from "@webui/i18n/registry";
 import { middleTruncate } from "@webui/utils/format";
 
 import { useT } from "@/i18n/useT";
+import { UndoBar, useUndo } from "@/features/undo";
 import { useCompactHeight } from "@/platform/layout";
 import {
+  AnimatedRow,
+  AnimatedRows,
   Button,
   Icon,
   IconButton,
@@ -21,14 +24,34 @@ import {
 } from "@/ui";
 import { FileText, X } from "@/ui/icons";
 
-import type { Attachments } from "./useAttachments";
+import type { Attachment, Attachments } from "./useAttachments";
 
 const COMPACT_ROWS = 2;
 
 /** One chip per attached file, with its upload state and a remove button. A short screen shows two, failed ones first, and folds the rest behind a button. */
 export function AttachmentChips({ attachments }: { attachments: Attachments }) {
   const t = useT();
-  const { colors, radius } = useTheme();
+  const noop = useCallback(() => Promise.resolve(), []);
+  const { restore } = attachments;
+  const put = useCallback((r: { item: Attachment; index: number }) => restore(r.item, r.index), [restore]);
+  // The removal is applied at once, so a removed file is never sent; Undo puts it back where it was.
+  const undo = useUndo<{ item: Attachment; index: number }>({ commit: noop, onUndo: put });
+  const remove = (a: Attachment) => {
+    const index = attachments.items.findIndex((i) => i.id === a.id);
+    attachments.remove(a.id);
+    undo.defer({ item: a, index }, t("mobileApp.undo.attachmentRemoved", { name: isolate(a.name, "ltr") }));
+  };
+  return (
+    <>
+      <ChipList attachments={attachments} onRemove={remove} />
+      <UndoBar undo={undo} testID="attachment-undo-bar" />
+    </>
+  );
+}
+
+function ChipList({ attachments, onRemove }: { attachments: Attachments; onRemove: (a: Attachment) => void }) {
+  const t = useT();
+  const { colors, radius, space } = useTheme();
   const compact = useCompactHeight();
   // Expanded for the list it was opened on: removing or sending an attachment folds it again.
   const [expandedAt, setExpandedAt] = useState<string | null>(null);
@@ -44,9 +67,10 @@ export function AttachmentChips({ attachments }: { attachments: Attachments }) {
   return (
     <View accessibilityRole="list" accessibilityLabel={t("composer.attached")}>
       <Stack gap="xs" testID="composer-attachments">
+        <AnimatedRows style={{ gap: space.xs }}>
         {items.map((a) => (
+          <AnimatedRow key={a.id}>
           <View
-            key={a.id}
             style={{
               borderRadius: radius.md,
               borderWidth: 1,
@@ -104,11 +128,13 @@ export function AttachmentChips({ attachments }: { attachments: Attachments }) {
                 icon={X}
                 size="sm"
                 label={t("composer.remove", { name: a.name })}
-                onPress={() => attachments.remove(a.id)}
+                onPress={() => onRemove(a)}
               />
             </Row>
           </View>
+          </AnimatedRow>
         ))}
+        </AnimatedRows>
         {hidden > 0 ? (
           <Button
             variant="secondary"

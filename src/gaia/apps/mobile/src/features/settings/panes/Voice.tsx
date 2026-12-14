@@ -5,8 +5,9 @@ import { SILENCE_STEPS } from '@webui/utils/voiceSettings.core';
 
 import type { VoiceSettingsUpdate } from '@/api/client.types';
 import { useUpdateVoiceSettings, useVoiceSettings } from '@/data';
+import { FadeInBlock } from '@/features/voice/PcVoiceGroup';
 import { plainFailure, useT } from '@/i18n/useT';
-import { Card, Notice, Row, Select, Spinner, Stack, Switch, Text } from '@/ui';
+import { Card, Notice, Row, Select, Spinner, Stack, Switch, Text, FirstLine, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
@@ -29,6 +30,11 @@ export default function Voice() {
 
     return (
         <Stack gap="lg" padding="lg">
+            <FadeInBlock testID="voice-phone-own-speech">
+                <Text role="body" tone="secondary">
+                    {t('mobileApp.voice.phoneOwnSpeech')}
+                </Text>
+            </FadeInBlock>
             <Group title={t('mobileApp.voice.recognition.title')}>
                 <SpeechRecognition />
             </Group>
@@ -41,8 +47,10 @@ export default function Voice() {
             {loadFailure ? (
                 <Notice tone="danger" message={loadFailure.text} detail={loadFailure.detail} testID="voice-load-error" />
             ) : !data ? (
-                <Row gap="sm">
-                    <Spinner size="sm" />
+                <Row align="start" gap="sm">
+                    <FirstLine>
+                        <Spinner size="sm" />
+                    </FirstLine>
                     <Text role="body" tone="secondary">
                         {t('settings.loading')}
                     </Text>
@@ -76,7 +84,7 @@ export default function Voice() {
                         </Card>
                     </Group>
                     {update.error && isPcRefusal(update.error) ? <PcOnlyNotice testID="voice-pc-only" /> : null}
-                    {failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} testID="voice-save-error" /> : null}
+                    {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="voice-save-error" /></Presence> : null}
                 </>
             )}
         </Stack>

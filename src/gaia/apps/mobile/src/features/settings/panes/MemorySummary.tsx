@@ -3,7 +3,7 @@
 
 import { useSettings, useSetHistoryCompaction } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Notice, Stack, Switch, Text } from '@/ui';
+import { Notice, Stack, Switch, Text, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 
@@ -30,7 +30,7 @@ export default function MemorySummary() {
                 <Text role="label" tone="muted" testID="memory-summarize-locked">{t('settings.memory.summarizeLocked')}</Text>
             ) : null}
             {isPcRefusal(error) ? <PcOnlyNotice testID="memory-summarize-pc-only" /> : null}
-            {failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} testID="memory-summarize-error" /> : null}
+            {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="memory-summarize-error" /></Presence> : null}
         </Stack>
     );
 }

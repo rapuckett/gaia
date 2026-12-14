@@ -1,12 +1,23 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { render } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 import { Platform, StyleSheet } from 'react-native';
 
 import { ThemeProvider } from '@/ui';
 
-import { DictateButton, LiveText } from './DictationUi';
+import { DICTATION_IDLE } from './dictation';
+import { DictateButton, DictationNotice, LiveText } from './DictationUi';
+import type { DictationControl } from './useDictation';
+import { VoiceNotInBuild, VoiceStepTimeout } from './voiceSteps';
+
+const control = (patch: Partial<DictationControl['state']> = {}): DictationControl => ({
+    state: { ...DICTATION_IDLE, ...patch },
+    start: async () => undefined,
+    stop: () => undefined,
+    dismissNotice: () => undefined,
+    level: { get: () => 0, subscribe: () => () => undefined },
+});
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
@@ -35,5 +46,38 @@ describeNative('dictation UI', () => {
         const style = StyleSheet.flatten(button.props.style);
         expect(style.minWidth).toBeGreaterThanOrEqual(44);
         expect(style.minHeight ?? style.height).toBeGreaterThanOrEqual(44);
+    });
+
+    it("a build without the speech module says voice isn't in it, with no retry", async () => {
+        const { getByText, queryByText } = await render(
+            <ThemeProvider>
+                <DictationNotice control={control()} micFailure={new VoiceNotInBuild()} onRetry={() => undefined} />
+            </ThemeProvider>,
+        );
+        expect(getByText("Voice isn't available in this build")).toBeTruthy();
+        expect(getByText("This version of GAIA can't listen or speak on the phone. Update the app.")).toBeTruthy();
+        expect(queryByText('Try again')).toBeNull();
+    });
+
+    it('a check that hung says so, names the call in the details, and Try again taps again', async () => {
+        const onRetry = jest.fn();
+        const { getByText } = await render(
+            <ThemeProvider>
+                <DictationNotice control={control()} micFailure={new VoiceStepTimeout('recognitionAvailability', 10_000)} onRetry={onRetry} />
+            </ThemeProvider>,
+        );
+        expect(getByText("The phone didn't answer in time")).toBeTruthy();
+        expect(getByText(/recognitionAvailability didn't answer in 10 s/)).toBeTruthy();
+        fireEvent.press(getByText('Try again'));
+        expect(onRetry).toHaveBeenCalledTimes(1);
+    });
+
+    it('a listen that hung reads as a timeout, not a recognizer failure', async () => {
+        const { getByText } = await render(
+            <ThemeProvider>
+                <DictationNotice control={control({ error: { detail: "The phone's listen didn't answer in 15 s.", hung: 'listen' } })} onRetry={() => undefined} />
+            </ThemeProvider>,
+        );
+        expect(getByText("The phone didn't answer in time")).toBeTruthy();
     });
 });

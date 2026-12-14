@@ -7,7 +7,7 @@ import type { ChatPerformance, ContextUsage } from '@/api/client.types';
 import { useChatPerformance, useContextSection } from '@/data';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT, type Translate } from '@/i18n/useT';
-import { Icon, Notice, Pressable, ProgressLine, Row, SegmentedControl, Spacer, Stack, Text } from '@/ui';
+import { Icon, Notice, Pressable, ProgressLine, Row, SegmentedControl, Spacer, Stack, Text, FirstLine } from '@/ui';
 import { ChevronDown, ChevronRight } from '@/ui/icons';
 import { isolate, ref } from '@webui/i18n/registry';
 import { getToolLabels, say } from '@webui/utils/agentActivity.core';
@@ -209,8 +209,10 @@ function Usage({ usage, perf, t }: { usage: ContextUsage; perf: ChatPerformance 
                         accessibilityRole="button"
                         aria-expanded={toolsOpen}
                     >
-                        <Row gap="sm">
-                            <Icon icon={toolsOpen ? ChevronDown : ChevronRight} size="sm" tone="muted" />
+                        <Row align="start" gap="sm">
+                            <FirstLine>
+                                <Icon icon={toolsOpen ? ChevronDown : ChevronRight} size="sm" tone="muted" />
+                            </FirstLine>
                             <Text weight="medium" tone="secondary">{t('ctx.onDemand', { n: loading.on_demand.length })}</Text>
                         </Row>
                     </Pressable>

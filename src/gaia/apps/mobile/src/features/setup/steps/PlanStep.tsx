@@ -12,8 +12,9 @@ import type { SetupRunOptions } from '@/api/client.types';
 
 import { GaiaApiError } from '@/api/errors';
 import { useAgentPrograms, useApplyTestedBackend, useCloudProviders, useSetupPlan, useSetupPreflight, useStartSetup } from '@/data';
+import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { describeHttpFailure, useLocaleCode, useT, type Translate } from '@/i18n/useT';
-import { Button, Card, Disclosure, Ltr, Notice, Pressable, Row, Spinner, Stack, Text } from '@/ui';
+import { Button, Card, Disclosure, Ltr, Notice, Pressable, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 
 import { SetupFooter } from '../SetupFooter';
 import type { SetupStepContext } from '../SetupScreen';
@@ -21,7 +22,7 @@ import { noFitAsk } from '../sheets/setupConfirm';
 import { AgentWait } from './AgentWait';
 import { cloudIsBlocked, planReasons, planView, startOptions, type PlanView } from './plan';
 import { usePlanOpeners } from './planOpeners';
-import { tooBigText } from './modelsView';
+import { isPcVoice, tooBigText } from './modelsView';
 import { usePlanSelection } from './planSelection';
 import { useAgentPick } from './agentPick';
 import { useAgentFirst } from './useAgentFirst';
@@ -103,6 +104,15 @@ export function Contents({ plan, run, models }: { plan: SetupPlan; run: SetupRun
     const locale = useLocaleCode();
     const ended = run != null && run.state !== 'running' && run.state !== 'verifying';
     const modelFailed = (run?.models ?? []).some((m) => m.state === 'failed');
+    const modelRow = (e: SetupCatalogEntry) => (
+        <Stack key={e.id} gap="xs">
+            <Text role="ui" weight="medium" dir="ltr">{e.name}</Text>
+            <Text role="caption" tone="secondary">{e.roles.map((role) => t(`setup.purpose.${role}`)).join(' · ')}</Text>
+            {e.source ? <Text role="caption" tone="muted">{`${t('setup.contents.from')} ${e.source}`}</Text> : null}
+            {sizeLine(e.size_gb, t)}
+        </Stack>
+    );
+    const voiceModels = models.filter(isPcVoice);
     return (
         <Stack gap="md">
             {(plan.components ?? []).map((c) => {
@@ -124,14 +134,8 @@ export function Contents({ plan, run, models }: { plan: SetupPlan; run: SetupRun
                     </Stack>
                 );
             })}
-            {models.map((e) => (
-                <Stack key={e.id} gap="xs">
-                    <Text role="ui" weight="medium" dir="ltr">{e.name}</Text>
-                    <Text role="caption" tone="secondary">{e.roles.map((role) => t(`setup.purpose.${role}`)).join(' · ')}</Text>
-                    {e.source ? <Text role="caption" tone="muted">{`${t('setup.contents.from')} ${e.source}`}</Text> : null}
-                    {sizeLine(e.size_gb, t)}
-                </Stack>
-            ))}
+            {models.filter((e) => !isPcVoice(e)).map(modelRow)}
+            {voiceModels.length > 0 ? <PcVoiceGroup testID="contents-pc-voice">{voiceModels.map(modelRow)}</PcVoiceGroup> : null}
         </Stack>
     );
 }
@@ -248,8 +252,10 @@ export function PlanStep({ ctx }: { ctx: SetupStepContext }) {
     }
     if (!plan || !selection) {
         return (
-            <Row gap="sm">
-                <Spinner size="sm" />
+            <Row align="start" gap="sm">
+                <FirstLine>
+                    <Spinner size="sm" />
+                </FirstLine>
                 <Text tone="secondary">{t('setup.check.lede')}</Text>
             </Row>
         );
@@ -311,17 +317,19 @@ export function PlanStep({ ctx }: { ctx: SetupStepContext }) {
                 </Stack>
             ) : null}
             {short && !cloud ? (
-                <Notice
-                    tone="danger"
-                    message={t('setup.summary.short', {
-                        need: ltrIn(locale, formatSize(short.needGb)),
-                        free: ltrIn(locale, formatSize(short.freeGb)),
-                        drive: t('setup.summary.theDrive'),
-                        freeUp: ltrIn(locale, formatSize(short.freeUpGb)),
-                    })}
-                />
+                <Presence show kind="height">
+                    <Notice
+                        tone="danger"
+                        message={t('setup.summary.short', {
+                            need: ltrIn(locale, formatSize(short.needGb)),
+                            free: ltrIn(locale, formatSize(short.freeGb)),
+                            drive: t('setup.summary.theDrive'),
+                            freeUp: ltrIn(locale, formatSize(short.freeUpGb)),
+                        })}
+                    />
+                </Presence>
             ) : null}
-            {cantRunText && !cloud ? <Notice tone="danger" message={cantRunText} /> : null}
+            {cantRunText && !cloud ? <Presence show kind="height"><Notice tone="danger" message={cantRunText} /></Presence> : null}
             {startError ? <StartError error={startError} /> : null}
 
             {cloud ? null : (

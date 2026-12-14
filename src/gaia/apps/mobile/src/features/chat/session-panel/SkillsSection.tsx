@@ -5,7 +5,7 @@ import type { ActiveSkill, SkillOrigin } from '@/api/client.types';
 import { useCapabilities } from '@/data';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT } from '@/i18n/useT';
-import { Icon, Notice, Row, Stack, Text } from '@/ui';
+import { Icon, Notice, Row, Stack, Text, FirstLine } from '@/ui';
 import { Sparkles } from '@/ui/icons';
 import { isolate } from '@webui/i18n/registry';
 import type { MessageKey } from '@webui/i18n/registry';
@@ -49,8 +49,10 @@ function SkillList({ skills, error }: { skills: ActiveSkill[] | undefined; error
         <Stack gap="sm" accessibilityRole="list">
             {skills.map((skill) => (
                 <Stack key={skill.name} gap="xs">
-                    <Row gap="sm">
-                        <Icon icon={Sparkles} size="sm" tone="muted" />
+                    <Row align="start" gap="sm">
+                        <FirstLine>
+                            <Icon icon={Sparkles} size="sm" tone="muted" />
+                        </FirstLine>
                         <Text mono weight="medium">
                             {isolate(skill.name, 'ltr')}
                         </Text>

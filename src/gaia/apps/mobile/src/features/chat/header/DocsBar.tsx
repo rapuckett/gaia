@@ -12,7 +12,7 @@ import { middleTruncate } from '@webui/utils/format';
 import type { DocumentListResponse } from '@/api/client.types';
 import { useDetachDocument, useDocuments, useSession } from '@/data';
 import { ltr, useT } from '@/i18n/useT';
-import { Button, Icon, IconButton, Ltr, Notice, Pressable, Row, Stack, Surface, Text } from '@/ui';
+import { Button, Icon, IconButton, Ltr, Notice, Pressable, Row, Stack, Surface, Text, FirstLine } from '@/ui';
 import { CircleAlert, CircleCheck, FileText, X } from '@/ui/icons';
 
 import { failureNotice } from './failureText';
@@ -74,8 +74,10 @@ export function DocsBar({ sessionId, onFailed, onManage }: { sessionId: string; 
 
     return (
         <Stack paddingX="lg" paddingY="xs" gap="xs" testID="docs-bar">
-            <Row gap="xs">
-                <Icon icon={failedCount > 0 ? CircleAlert : CircleCheck} size="sm" tone={summaryTone} />
+            <Row align="start" gap="xs">
+                <FirstLine role="label">
+                    <Icon icon={failedCount > 0 ? CircleAlert : CircleCheck} size="sm" tone={summaryTone} />
+                </FirstLine>
                 <Text role="label" tone="secondary" accessibilityLabel={failedCount > 0 ? label : t.plural('docsBar.aria', readable)}>
                     {label}
                 </Text>

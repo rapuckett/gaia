@@ -6,10 +6,11 @@ import { Linking } from 'react-native';
 import { keepTogether } from '@webui/i18n/registry';
 
 import { useT } from '@/i18n/useT';
-import { Button, Icon, Notice, Row, Screen, Stack, Text } from '@/ui';
+import { Button, ErrorState, Icon, LoadingState, Notice, Presence, Row, Screen, Stack, Text } from '@/ui';
 import { MicOff } from '@/ui/icons';
 
 import type { SpeechMessage } from './speechMessage';
+import { startFailureText } from './voiceFailure';
 
 function useMessageText(message: SpeechMessage, name: string | undefined) {
     const t = useT();
@@ -26,15 +27,17 @@ export function SpeechUnavailableNotice({ message, language, onDismiss }: { mess
     const t = useT();
     const text = useMessageText(message, language);
     return (
-        <Notice
-            tone="warning"
-            title={text.title}
-            message={text.body}
-            action={message.actions.includes('openSettings') ? { label: t('mobileApp.voice.openSettings'), onPress: openAppSettings } : undefined}
-            onDismiss={onDismiss}
-            dismissLabel={t('dictation.dismiss')}
-            testID="dictation-unavailable"
-        />
+        <Presence show kind="height">
+            <Notice
+                tone="warning"
+                title={text.title}
+                message={text.body}
+                action={message.actions.includes('openSettings') ? { label: t('mobileApp.voice.openSettings'), onPress: openAppSettings } : undefined}
+                onDismiss={onDismiss}
+                dismissLabel={t('dictation.dismiss')}
+                testID="dictation-unavailable"
+            />
+        </Presence>
     );
 }
 
@@ -60,6 +63,33 @@ export function VoiceUnavailable({ message, language, onVoiceSettings, onClose }
                     <Button variant="secondary" label={t('mobile.close')} onPress={onClose} shrink={false} testID="voice-unavailable-close" />
                 </Row>
             </Stack>
+        </Screen>
+    );
+}
+
+/** Voice mode between the tap and the orb: the phone is checking it can hear. */
+export function VoiceStarting() {
+    const t = useT();
+    return (
+        <Screen width="flow" banner={null}>
+            <LoadingState title={t('mobileApp.voice.starting')} />
+        </Screen>
+    );
+}
+
+/** Voice mode couldn't start: why, with Try again where it can help, and Close. */
+export function VoiceStartFailed({ error, onRetry, onClose }: { error: unknown; onRetry(): void; onClose(): void }) {
+    const t = useT();
+    const text = startFailureText(error, 'voiceMode');
+    return (
+        <Screen width="flow" banner={null} scroll testID="voice-start-failed">
+            <ErrorState
+                title={t(text.title)}
+                message={t(text.body)}
+                detail={text.detail}
+                onRetry={text.retry ? onRetry : undefined}
+                action={{ label: t('mobile.close'), onPress: onClose }}
+            />
         </Screen>
     );
 }

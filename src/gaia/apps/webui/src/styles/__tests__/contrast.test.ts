@@ -338,6 +338,9 @@ const SHARED_WITH_LIGHT = new Set([
     '--slide-rule',
 ]);
 
+/** Declared here for both apps: the phone reads them from its generated tokens, so no stylesheet consumes them yet. */
+const READ_BY_PHONE = new Set(['--undo-hold']);
+
 describe('token declarations', () => {
     it('declares every colour role in both themes', () => {
         const colourish = (v: string) => /^#|^rgba?\(/.test(v);
@@ -356,7 +359,7 @@ describe('token declarations', () => {
             for (const m of text.matchAll(/var\(\s*(--[A-Za-z0-9-]+)/g)) used.add(m[1]);
 
         const dead = [...new Set([...Object.keys(LIGHT), ...Object.keys(DARK)])].filter(
-            (t) => !used.has(t),
+            (t) => !used.has(t) && !READ_BY_PHONE.has(t),
         );
         expect(dead, 'declared but never consumed').toEqual([]);
     });

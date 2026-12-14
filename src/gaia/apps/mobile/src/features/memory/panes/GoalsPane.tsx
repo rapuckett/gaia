@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { ref, type MessageKey } from '@webui/i18n/registry';
 
 import type { Goal } from '@/api/client.types';
-import { useGoalAction, useGoals, useGoalStats, useGoalStoreHealth, useResetGoalStore, type GoalAction } from '@/data';
+import { useGoalAction, useGoals, useLoadGate, useGoalStats, useGoalStoreHealth, useResetGoalStore, type GoalAction } from '@/data';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { plainFailureText, useLocaleCode, useT } from '@/i18n/useT';
 import { View } from 'react-native';
@@ -64,6 +64,7 @@ export function GoalsPane({ notify }: MemoryPaneProps) {
     const t = useT();
     const [creating, setCreating] = useState(false);
     const list = useGoals();
+    const gate = useLoadGate([list]);
     const stats = useGoalStats();
     const health = useGoalStoreHealth();
     const resetStore = useResetGoalStore();
@@ -110,10 +111,10 @@ export function GoalsPane({ notify }: MemoryPaneProps) {
             </Stack>
             {list.isError && !goals && isPcRefusal(list.error) ? (
                 <PcOnlyNotice testID="goals-pc-only" />
-            ) : list.isError && !goals ? (
+            ) : gate.phase === 'failed' && !goals ? (
                 <Stack gap="md" align="start" testID="goals-failed">
                     <Text tone="danger">{t('mobileApp.mem.sectionFailed')}</Text>
-                    <Button label={t.bare('mem.about.retry')} accessibilityLabel={t('mem.about.retry')} variant="secondary" onPress={() => void list.refetch()} />
+                    <Button label={t.bare('mem.about.retry')} accessibilityLabel={t('mem.about.retry')} variant="secondary" onPress={gate.retry} />
                 </Stack>
             ) : !goals ? (
                 <LoadingState title={t('mem.goals.loading')} />

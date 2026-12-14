@@ -24,7 +24,7 @@ import type { Attachments } from './useAttachments';
 import { ContextMeter, ContextWarning } from './ContextMeter';
 import { RunModeChip } from './RunModeChip';
 import { SpendMeter } from './SpendMeter';
-import { ResearchChip, useResearch } from './ResearchChip';
+import { useResearch } from './ResearchChip';
 import { useResearchStore } from '@/state/research';
 
 /** Developer gallery (`/dev/composer?state=`): the context meter, spend meter, run mode menu and picked-model load banner in each state. */
@@ -152,7 +152,7 @@ function LeftChip({ state }: { state: ComposerMenuState }) {
     return null;
 }
 
-const NO_ATTACHMENTS: Attachments = { items: [], add: () => undefined, addFailed: () => undefined, remove: () => undefined, clear: () => undefined, uploading: false, hasUploaded: false, compose: (text) => text };
+const NO_ATTACHMENTS: Attachments = { items: [], add: () => undefined, addFailed: () => undefined, remove: () => undefined, restore: () => undefined, clear: () => undefined, uploading: false, hasUploaded: false, compose: (text) => text };
 
 const LOCAL = [
     model('Gemma-4-E4B-it-GGUF', { support: 'verified', state: 'loaded', size_gb: 5.1, tokens_per_second: 31.6, placement: { label: 'GPU · Vulkan', source: 'reported', device: 'gpu', backend: 'vulkan', warning: null } as ProviderModel['placement'] }),
@@ -180,12 +180,8 @@ function ResearchComposer({ state, usage }: { state: ComposerMenuState; usage: C
             onSend={() => undefined}
             wrap={research.wrap}
             placeholder={research.placeholder}
-            leftControls={
-                <>
-                    <PermissionChip mode="ask" onChange={() => undefined} />
-                    <ResearchChip sessionId="dev" />
-                </>
-            }
+            options={{ research: research.option }}
+            leftControls={<PermissionChip mode="ask" onChange={() => undefined} />}
             rightControls={
                 <>
                     <ContextMeter usage={usage} onDetails={() => undefined} />
@@ -269,10 +265,7 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
                                     chipScene ? (
                                         <LeftChip state={state} />
                                     ) : cloudRow ? (
-                                        <>
-                                            <PermissionChip mode="ask" onChange={noop} />
-                                            <ResearchChip sessionId="dev" />
-                                        </>
+                                        <PermissionChip mode="ask" onChange={noop} />
                                     ) : undefined
                                 }
                                 rightControls={

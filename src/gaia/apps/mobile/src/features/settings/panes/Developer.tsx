@@ -9,9 +9,10 @@ import { shortModelName } from '@webui/utils/modelList.core';
 import type { Settings } from '@webui/types';
 
 import { useMcpStatus, useSettings, useUpdateSettings } from '@/data';
-import { OfflineEngineCard, offlineEngineAvailable } from '@/features/offline';
+import { DiagnosticsCard } from '@/features/diagnostics/DiagnosticsCard';
+import { OfflineEngineCard, OfflineEvalRow, offlineEngineAvailable } from '@/features/offline';
 import { technicalDetail, useT } from '@/i18n/useT';
-import { Badge, Card, Ltr, Notice, Row, Spinner, Stack, Switch, Text, SmallButton, Sheet } from '@/ui';
+import { Badge, Card, Ltr, Notice, Row, Spinner, Stack, Switch, Text, SmallButton, Sheet, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { openSettings } from '../openSettings';
@@ -55,7 +56,13 @@ export default function Developer() {
                 )}
                 <DynamicToolsCard />
                 <McpCard />
-                {offlineEngineAvailable() ? <OfflineEngineCard /> : null}
+                <DiagnosticsCard />
+                {offlineEngineAvailable() ? (
+                    <>
+                        <OfflineEngineCard />
+                        <OfflineEvalRow />
+                    </>
+                ) : null}
             </Stack>
         </SettingsAnchor>
     );
@@ -92,24 +99,28 @@ function ModeCard({ settings }: { settings: Settings }) {
                 </Row>
                 {on && !blockedBy ? <Text role="caption" tone="success" testID="developer-running">{t('settings.developer.running')}</Text> : null}
                 {on && blockedBy === 'model' ? (
-                    <Notice
-                        tone="warning"
-                        message={
-                            chatModel
-                                ? t('settings.developer.blockedModel', { model: isolate(shortModelName(chatModel), 'ltr') })
-                                : t('settings.developer.blockedNoModel')
-                        }
-                        action={{ label: t('settings.developer.chooseModel'), onPress: () => openSettings('model', undefined, 'developer') }}
-                        testID="developer-blocked-model"
-                    />
+                    <Presence show kind="height">
+                        <Notice
+                            tone="warning"
+                            message={
+                                chatModel
+                                    ? t('settings.developer.blockedModel', { model: isolate(shortModelName(chatModel), 'ltr') })
+                                    : t('settings.developer.blockedNoModel')
+                            }
+                            action={{ label: t('settings.developer.chooseModel'), onPress: () => openSettings('model', undefined, 'developer') }}
+                            testID="developer-blocked-model"
+                        />
+                    </Presence>
                 ) : null}
                 {on && blockedBy === 'harness' ? (
-                    <Notice
-                        tone="warning"
-                        message={t('settings.developer.blockedHarness')}
-                        action={{ label: t('settings.developer.chooseAgent'), onPress: () => openSettings('model', undefined, 'developer') }}
-                        testID="developer-blocked-harness"
-                    />
+                    <Presence show kind="height">
+                        <Notice
+                            tone="warning"
+                            message={t('settings.developer.blockedHarness')}
+                            action={{ label: t('settings.developer.chooseAgent'), onPress: () => openSettings('model', undefined, 'developer') }}
+                            testID="developer-blocked-harness"
+                        />
+                    </Presence>
                 ) : null}
                 {settings.developer_settings_error ? <Text role="caption" tone="danger"><Ltr>{settings.developer_settings_error}</Ltr></Text> : null}
                 <LockLine locked={settings.developer_mode_locked} lockedKey="settings.developer.locked" />

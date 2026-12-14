@@ -20,7 +20,7 @@ import {
 } from '@/data';
 import { useT } from '@/i18n/useT';
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
-import { Button, Card, Disclosure, Notice, PillTabs, Row, Spinner, Stack, Text } from '@/ui';
+import { Button, Card, Disclosure, Notice, PillTabs, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 import { Cloud, Cpu, Plus, Trash2 } from '@/ui/icons';
 
 import { useConfirmSheet } from '../../setup/sheets/ConfirmSheet';
@@ -160,13 +160,15 @@ export default function Model({ provider: requested }: { provider?: string }) {
                 onSwitch={switchTo}
             />
             {select.isPending ? (
-                <Row gap="sm">
-                    <Spinner />
+                <Row align="start" gap="sm">
+                    <FirstLine role="caption">
+                        <Spinner />
+                    </FirstLine>
                     <Text role="caption" tone="muted">{t('settings.ctx.applying')}</Text>
                 </Row>
             ) : null}
-            {switched ? <Notice tone="success" message={switched} /> : null}
-            {select.error ? <Notice tone="danger" message={errorText(select.error, t)} /> : null}
+            {switched ? <Presence show kind="height"><Notice tone="success" message={switched} /></Presence> : null}
+            {select.error ? <Presence show kind="height"><Notice tone="danger" message={errorText(select.error, t)} /></Presence> : null}
 
             <Stack gap="sm">
                 {pcOnly ? <PcOnlyNotice testID="model-providers-pc-only" /> : null}
@@ -192,15 +194,17 @@ export default function Model({ provider: requested }: { provider?: string }) {
             </Stack>
 
             {!providers && !loadError && !pcOnly ? (
-                <Row gap="sm">
-                    <Spinner />
+                <Row align="start" gap="sm">
+                    <FirstLine role="label">
+                        <Spinner />
+                    </FirstLine>
                     <Text role="label" tone="muted">
                         {serverHung ? t('settings.model.waitingServer') : t('settings.loading')}
                     </Text>
                 </Row>
             ) : null}
             {loadError ? (
-                <Notice tone="danger" message={loadError} action={{ label: t('settings.key.checkAgain'), onPress: () => void providersQuery.refetch() }} />
+                <Presence show kind="height"><Notice tone="danger" message={loadError} action={{ label: t('settings.key.checkAgain'), onPress: () => void providersQuery.refetch() }} /></Presence>
             ) : null}
 
             {adding && providers ? (
@@ -217,8 +221,8 @@ export default function Model({ provider: requested }: { provider?: string }) {
             ) : provider ? (
                 <Card padding="md">
                     <Stack gap="md">
-                        {providerNote ? <Notice tone="success" message={providerNote} testID="model-provider-note" /> : null}
-                        {provider.remote && (provider.custom || provider.privacy_notice.trim()) ? <Notice tone="info" role="note" message={providerNotice(t, provider)} /> : null}
+                        {providerNote ? <Presence show kind="height"><Notice tone="success" message={providerNote} testID="model-provider-note" /></Presence> : null}
+                        {provider.remote && (provider.custom || provider.privacy_notice.trim()) ? <Presence show kind="height"><Notice tone="info" role="note" message={providerNotice(t, provider)} /></Presence> : null}
                         {provider.custom ? <Text role="caption" tone="muted">{t('settings.providers.unverified')}</Text> : null}
                         {provider.custom ? (
                             <Stack gap="sm">
@@ -242,11 +246,11 @@ export default function Model({ provider: requested }: { provider?: string }) {
                                     />
                                 )}
                                 {remove.error && !isPcRefusal(remove.error) ? (
-                                    <Notice tone="danger" message={errorText(remove.error, t)} testID="model-provider-remove-error" />
+                                    <Presence show kind="height"><Notice tone="danger" message={errorText(remove.error, t)} testID="model-provider-remove-error" /></Presence>
                                 ) : null}
                             </Stack>
                         ) : null}
-                        {blocked ? <Notice tone="danger" message={t('settings.privacy.localOnlyBlocked')} /> : null}
+                        {blocked ? <Presence show kind="height"><Notice tone="danger" message={t('settings.privacy.localOnlyBlocked')} /></Presence> : null}
                         <Disclosure title={t('settings.model.howItWorks')} open={howOpen} onToggle={() => setHowOpen((o) => !o)}>
                             <Stack gap="sm">
                                 <Text role="caption" tone="muted">{t('mobileApp.settings.model.lede')}</Text>
@@ -269,7 +273,7 @@ export default function Model({ provider: requested }: { provider?: string }) {
                         {isPcRefusal(modelsQuery.error) ? (
                             <PcOnlyNotice testID="model-list-pc-only" />
                         ) : modelsQuery.error ? (
-                            <Notice tone="danger" message={errorText(modelsQuery.error, t)} />
+                            <Presence show kind="height"><Notice tone="danger" message={errorText(modelsQuery.error, t)} /></Presence>
                         ) : null}
                         {local && connected ? <LocalDownloads /> : null}
                         {connected ? (
