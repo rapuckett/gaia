@@ -132,9 +132,21 @@ The offline chat screen downloads it (`OfflineModelDownloader.swift`):
   at a time. Each file is size-checked as it lands and sha256-checked at the end; one that doesn't
   match downloads again on its own, twice at most. Pausing keeps the file's resume data in
   `Application Support/GaiaOfflineEngine/resume`, and `download.json` beside it keeps the state.
-- **Restarts:** a launch never resumes on its own (the phone may be on a metered hotspot that reports
-  as Wi-Fi). Whatever was running, or still running in iOS's background session, reopens paused,
-  with its resume data kept.
+- **Background and restarts:** the session is iOS's background kind, so a download goes on while
+  the app is in the background, suspended or ended by iOS. iOS wakes or relaunches the app when a
+  file lands (`GaiaOfflineEngineAppDelegate` takes `handleEventsForBackgroundURLSession`), so the next
+  file starts and the check runs. A launch reattaches to the transfer iOS kept going, or resumes
+  from the file's resume data when there is none (a force quit ends it), and a check that was cut
+  off starts again. The session's own rules keep it off cellular, hotspots and Low Data Mode. Only
+  Pause stops it.
+- **Notifications:** the app hands the notification's words to `startDownload`, and the downloader
+  posts one when the download finishes (after the check) or fails, never on a pause or a delete.
+  Notification permission is asked once the download has started; without it the download runs
+  the same and the card says no notification will come.
+- **In the app:** the download's state lives in the store, which follows the native events from
+  launch, not from a screen, and re-reads every download when the app comes back to the foreground.
+  A running download that receives nothing for a minute says so and offers Retry, which pauses it
+  (keeping its resume data) and starts it again; a stopped one offers Retry too.
 - **Space:** a download starts or resumes only when the phone keeps 2 GB free after it.
 - **Copied folder (developer fallback):** flagged builds turn on Finder file sharing
   (`UIFileSharingEnabled`). A model folder dragged onto GAIA in Finder lands in `Documents/`; the

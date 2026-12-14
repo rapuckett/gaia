@@ -8,7 +8,7 @@ import { isolate } from '@webui/i18n/registry';
 import { formatSize } from '@webui/utils/format';
 
 import { useT, type Translate } from '@/i18n/useT';
-import { Button, IconButton, Notice, Row, Screen, Stack, Text, TextField } from '@/ui';
+import { Button, IconButton, Notice, Presence, Row, Screen, Stack, Text, TextField } from '@/ui';
 import { Check, Copy } from '@/ui/icons';
 
 import type { OfflineRunRecord } from '../../../optional-modules/gaia-offline-engine';
@@ -143,7 +143,11 @@ export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; 
                         <Button label={t('mobileApp.offline.newChat')} variant="ghost" onPress={() => void store().reset()} disabled={phase !== 'ready' || messages.length === 0} testID="offline-reset" />
                     </Row>
                 )}
-                {error ? <Notice tone="danger" message={t('mobileApp.offline.failed', { reason: isolate(error, 'ltr') })} testID="offline-error" /> : null}
+                {error ? (
+                    <Presence show kind="height">
+                        <Notice tone="danger" message={t('mobileApp.offline.failed', { reason: isolate(error, 'ltr') })} testID="offline-error" />
+                    </Presence>
+                ) : null}
                 {messages.length > 0 ? null : phase === 'ready' ? (
                     <Text role="caption" tone="muted" testID="offline-empty">{t('mobileApp.offline.readyEmpty')}</Text>
                 ) : downloaded && phase !== 'closing' ? (

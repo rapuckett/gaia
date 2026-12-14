@@ -5,13 +5,14 @@ import { useEffect, useState } from 'react';
 
 import { useT } from '@/i18n/useT';
 import { Notice, Screen, SheetScope, Stack, UIProvider } from '@/ui';
-import { downloadState, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
+import { downloadState, fakeNotifier, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
 
 import type { OfflineDownloadState } from '../../../optional-modules/gaia-offline-engine';
+import type { NotifyAnswer } from './downloadNotify';
 import { OFFLINE_MODELS, type OfflineModelKey } from './modelFiles';
 import { OfflineChatScreen } from './OfflineChatScreen';
 import { OfflineEngineCard } from './OfflineEngineCard';
-import { setGalleryOfflineEngine, useGalleryOfflineEngineSet, useOfflineStore } from './offlineStore';
+import { setGalleryOfflineEngine, setOfflineNotifier, STALL_MS, useGalleryOfflineEngineSet, useOfflineStore } from './offlineStore';
 import { OfflineUnreachableLine } from './OfflineUnreachable';
 
 export interface OfflineScene {
@@ -42,6 +43,10 @@ export interface OfflineScene {
     runLog?: boolean;
     /** The last offline run died during this step. */
     crash?: string;
+    /** What the phone says about notifications; allowed unless the scene says. */
+    notify?: NotifyAnswer | null;
+    /** The download has received nothing for over a minute. */
+    stalled?: boolean;
 }
 
 const FREE = 87_300_000_000;
@@ -55,6 +60,9 @@ const small = (phase: OfflineDownloadState['phase'], patch: Partial<OfflineDownl
 export const OFFLINE_SCENES: Record<string, OfflineScene> = {
     'empty-no-model': { view: 'screen', download: downloadState('none') },
     downloading: { view: 'screen', download: downloadState('downloading', { receivedBytes: PART, filesDone: 2 }), eta: 3 * 3600 },
+    'downloading-notifications-off': { view: 'screen', download: downloadState('downloading', { receivedBytes: PART, filesDone: 2 }), eta: 3 * 3600, notify: { state: 'off' } },
+    'downloading-notifications-unasked': { view: 'screen', download: downloadState('downloading', { receivedBytes: PART, filesDone: 2 }), eta: 3 * 3600, notify: null },
+    stalled: { view: 'screen', download: downloadState('downloading', { receivedBytes: PART, filesDone: 2 }), stalled: true },
     'waiting-wifi': { view: 'screen', download: downloadState('waitingWifi', { receivedBytes: PART, filesDone: 2 }) },
     paused: { view: 'screen', download: downloadState('paused', { receivedBytes: PART, filesDone: 2 }) },
     checking: { view: 'screen', download: downloadState('checking', { receivedBytes: 46_920_532_176, filesDone: 36, checked: 12 }) },
@@ -99,6 +107,8 @@ const REPLY =
 function Script({ scene, fake }: { scene: OfflineScene; fake: ReturnType<typeof fakeOfflineEngine> }) {
     useEffect(() => {
         if (scene.eta !== undefined) useOfflineStore.setState((s) => ({ models: { ...s.models, [s.selected]: { ...s.models[s.selected], eta: scene.eta ?? null } } }));
+        // A minute with nothing arriving, as the store's stall check sees it.
+        if (scene.stalled) useOfflineStore.getState().checkStalls(Date.now() + STALL_MS);
         if (!scene.chat) return undefined;
         const timers: ReturnType<typeof setTimeout>[] = [];
         let live = true;
@@ -153,9 +163,11 @@ export function OfflineSceneView({ scene }: { scene: OfflineScene }) {
     const seeded = useGalleryOfflineEngineSet();
     useEffect(() => {
         useOfflineStore.setState({ ...INITIAL, enabled: true, hydrated: true, selected, models: { ...INITIAL.models, [selected]: { ...INITIAL.models[selected], imported: !!scene.imported } } }, true);
+        setOfflineNotifier(fakeNotifier(scene.notify === undefined ? { state: 'granted' } : scene.notify));
         setGalleryOfflineEngine(fake.native);
         return () => {
             setGalleryOfflineEngine(null);
+            setOfflineNotifier(null);
             useOfflineStore.setState(INITIAL, true);
         };
     }, [fake, scene, selected]);

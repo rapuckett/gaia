@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { downloadState, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
+import { downloadState, fakeNotifier, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
@@ -14,11 +14,20 @@ import type { OfflineDownloadState } from '../../../optional-modules/gaia-offlin
 import { SPACE_MARGIN_BYTES } from './engineConfig';
 import { OFFLINE_MODELS } from './modelFiles';
 import { OfflineModelCard, OfflineModelPicker } from './OfflineModelCard';
-import { useOfflineStore } from './offlineStore';
+import { setOfflineNotifier, STALL_MS, stopFollowingDownloads, useOfflineStore } from './offlineStore';
 
 const LARGE = OFFLINE_MODELS.large;
 const MODEL_PLAN = LARGE.plan!;
 const OFFLINE_MODEL = { bytes: LARGE.bytes };
+// What the card hands the native downloader to post when the download ends.
+const NOTICE = expect.objectContaining({ readyTitle: 'Offline model downloaded', failedTitle: 'Offline model download stopped' });
+
+// Every case answers the notification question itself and leaves the store following nothing.
+beforeEach(() => setOfflineNotifier(fakeNotifier()));
+afterEach(() => {
+    stopFollowingDownloads();
+    setOfflineNotifier(null);
+});
 
 let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
 jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => mockNative }));
@@ -76,11 +85,11 @@ describeNative('offline model card', () => {
         expect(screen.getByText(/Large is .*46\.9 GB.*\. It downloads over Wi\u2011Fi only/)).toBeTruthy();
         expect(textOf('offline-space')).toBe('This phone has 120.0 GB free.');
         await fireEvent.press(screen.getByTestId('offline-download'));
-        expect(engine.native.startDownload).toHaveBeenCalledWith(LARGE.folder, MODEL_PLAN);
+        expect(engine.native.startDownload).toHaveBeenCalledWith(LARGE.folder, MODEL_PLAN, NOTICE);
         await waitFor(() => expect(screen.getByTestId('offline-download-pause')).toBeTruthy());
     });
 
-    it.each<[string, OfflineDownloadState, string, 'pause' | 'resume' | 'none']>([
+    it.each<[string, OfflineDownloadState, string, 'pause' | 'resume' | 'retry' | 'none']>([
         ['downloading', downloadState('downloading', { receivedBytes: 12_400_000_000 }), '12.4 GB of 46.9 GB', 'pause'],
         ['waiting for Wi-Fi', downloadState('waitingWifi', { receivedBytes: 12_400_000_000 }), 'Paused until this phone is on Wi\u2011Fi.', 'none'],
         ['paused', downloadState('paused', { receivedBytes: 12_400_000_000 }), 'Paused. 12.4 GB of 46.9 GB downloaded.', 'resume'],
@@ -88,8 +97,8 @@ describeNative('offline model card', () => {
         [
             'stopped',
             downloadState('stopped', { receivedBytes: 12_400_000_000, error: 'The network connection was lost.' }),
-            'The download stopped: The network connection was lost. Resume picks up where it left off.',
-            'resume',
+            'The download stopped: The network connection was lost. Retry picks up where it left off.',
+            'retry',
         ],
         [
             'fetching a file again',
@@ -103,6 +112,7 @@ describeNative('offline model card', () => {
         expect(textOf('offline-download-status')).toBe(line);
         expect(!!screen.queryByTestId('offline-download-pause')).toBe(action === 'pause');
         expect(!!screen.queryByTestId('offline-download-resume')).toBe(action === 'resume');
+        expect(!!screen.queryByTestId('offline-download-retry')).toBe(action === 'retry');
     });
 
     it('offers only Cancel while it waits for Wi-Fi, since it picks up by itself once Wi-Fi is back', async () => {
@@ -118,12 +128,12 @@ describeNative('offline model card', () => {
         expect(bar.props.accessibilityValue).toEqual({ min: 0, max: 100, now: 26 });
     });
 
-    it('reopens paused after a restart and waits for Resume', async () => {
+    it('keeps a download the person paused paused until Resume', async () => {
         const engine = await show(downloadState('paused', { receivedBytes: 12_400_000_000 }));
         expect(textOf('offline-download-status')).toBe('Paused. 12.4 GB of 46.9 GB downloaded.');
         expect(engine.native.startDownload).not.toHaveBeenCalled();
         await fireEvent.press(screen.getByTestId('offline-download-resume'));
-        expect(engine.native.startDownload).toHaveBeenCalledWith(LARGE.folder, MODEL_PLAN);
+        expect(engine.native.startDownload).toHaveBeenCalledWith(LARGE.folder, MODEL_PLAN, NOTICE);
     });
 
     it('asks before Cancel deletes the download, and Keep it keeps it', async () => {
@@ -204,7 +214,7 @@ describeNative('a model folder copied into the app', () => {
         expect(textOf('offline-download-status')).toBe('Paused. 21.6 GB of 46.9 GB downloaded.');
         expect(engine.native.startDownload).not.toHaveBeenCalled();
         await fireEvent.press(screen.getByTestId('offline-download-resume'));
-        expect(engine.native.startDownload).toHaveBeenCalledWith(LARGE.folder, MODEL_PLAN);
+        expect(engine.native.startDownload).toHaveBeenCalledWith(LARGE.folder, MODEL_PLAN, NOTICE);
         await waitFor(() => expect(textOf('offline-download-status')).toBe('21.6 GB of 46.9 GB'));
     });
 
@@ -391,7 +401,7 @@ describeNative('Download first, the copied folder below it', () => {
         mockNative = null;
     });
 
-    it('draws Download, Resume and Load as the primary action, and the copy button as the secondary one', async () => {
+    it('draws Download, Resume, Retry and Load as the primary action, and the copy button as the secondary one', async () => {
         await show(downloadState('none'), 120_000_000_000, COPIED);
         const primary = fillOf('offline-download');
         expect(primary).toBeDefined();
@@ -403,7 +413,7 @@ describeNative('Download first, the copied folder below it', () => {
         await screen.unmount();
 
         await show(downloadState('stopped', { receivedBytes: 1_000_000_000, error: 'The network connection was lost.' }));
-        expect(fillOf('offline-download-resume')).toBe(primary);
+        expect(fillOf('offline-download-retry')).toBe(primary);
         await screen.unmount();
 
         await show(downloadState('ready'));
@@ -437,5 +447,73 @@ describeNative('Download first, the copied folder below it', () => {
     it('says nothing of Finder or a cable even when a copy is found', async () => {
         await show(downloadState('none'), 120_000_000_000, COPIED);
         expect(screen.queryByText(/Finder|cable|USB/)).toBeNull();
+    });
+});
+
+describeNative('a download that outlives the screen', () => {
+    beforeEach(() => useOfflineStore.setState(LARGE_SELECTED, true));
+    afterEach(() => {
+        mockNative = null;
+    });
+
+    it('keeps going and keeps its progress while the screen is gone, and shows it on return', async () => {
+        const engine = await show(downloadState('downloading', { receivedBytes: 12_400_000_000 }));
+        expect(textOf('offline-download-status')).toBe('12.4 GB of 46.9 GB');
+        await screen.unmount();
+        engine.setDownload(downloadState('downloading', { receivedBytes: 20_000_000_000 }));
+        expect(useOfflineStore.getState().models.large.download?.receivedBytes).toBe(20_000_000_000);
+        expect(engine.native.pauseDownload).not.toHaveBeenCalled();
+        await render(<OfflineModelCard />, { wrapper });
+        expect(textOf('offline-download-status')).toBe('20.0 GB of 46.9 GB');
+    });
+
+    it('says the download goes on in the background, and that a notification will say when it ends', async () => {
+        await show(downloadState('downloading', { receivedBytes: 12_400_000_000 }));
+        await waitFor(() =>
+            expect(textOf('offline-download-background')).toBe("You can switch apps or lock your phone. The download keeps going, and you'll get a notification when it's done."),
+        );
+    });
+
+    it('says so when notifications are off, and the download still runs', async () => {
+        setOfflineNotifier(fakeNotifier({ state: 'off' }));
+        const engine = await show(downloadState('none'));
+        await fireEvent.press(screen.getByTestId('offline-download'));
+        await waitFor(() =>
+            expect(textOf('offline-download-background')).toBe(
+                "You can switch apps or lock your phone. The download keeps going, but notifications are off for GAIA, so check back here to see when it's done.",
+            ),
+        );
+        expect(engine.native.startDownload).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('offline-download-pause')).toBeTruthy();
+    });
+
+    it('turns a stall into a warning with Retry, which starts the download again', async () => {
+        const engine = await show(downloadState('downloading', { receivedBytes: 12_400_000_000 }));
+        await act(async () => useOfflineStore.getState().checkStalls(Date.now() + STALL_MS));
+        expect(textOf('offline-download-status')).toBe('Nothing has arrived for over a minute. Retry starts the download again from where it got to.');
+        expect(screen.queryByTestId('offline-download-pause')).toBeNull();
+        await fireEvent.press(screen.getByTestId('offline-download-retry'));
+        expect(engine.native.pauseDownload).toHaveBeenCalledWith(LARGE.folder);
+        expect(engine.native.startDownload).toHaveBeenCalledWith(LARGE.folder, MODEL_PLAN, NOTICE);
+        await waitFor(() => expect(textOf('offline-download-status')).toBe('12.4 GB of 46.9 GB'));
+        expect(screen.getByTestId('offline-download-pause')).toBeTruthy();
+    });
+
+    it('turns a failure into Retry, which picks the download up again', async () => {
+        const engine = await show(downloadState('downloading', { receivedBytes: 12_400_000_000 }));
+        await act(async () => engine.setDownload(downloadState('stopped', { receivedBytes: 12_400_000_000, error: 'The network connection was lost.' })));
+        expect(textOf('offline-download-status')).toBe('The download stopped: The network connection was lost. Retry picks up where it left off.');
+        await fireEvent.press(screen.getByTestId('offline-download-retry'));
+        expect(engine.native.startDownload).toHaveBeenCalledWith(LARGE.folder, MODEL_PLAN, NOTICE);
+        await waitFor(() => expect(textOf('offline-download-status')).toBe('12.4 GB of 46.9 GB'));
+    });
+
+    it('posts the finished notification the card handed over when the download is ready', async () => {
+        const engine = await show(downloadState('none'));
+        await fireEvent.press(screen.getByTestId('offline-download'));
+        await act(async () => engine.setDownload(downloadState('checking', { receivedBytes: OFFLINE_MODEL.bytes })));
+        await act(async () => engine.setDownload(downloadState('ready')));
+        expect(engine.posted().map((n) => n.title)).toEqual(['Offline model downloaded']);
+        expect(textOf('offline-download-status')).toBe('Large is ready (46.9 GB).');
     });
 });
