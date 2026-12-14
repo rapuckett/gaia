@@ -1,5 +1,5 @@
 {
-    "total": 139,
+    "total": 137,
     "files": {
         "features/chat/ReplyErrors.tsx": 1,
         "features/chat/TurnTail.tsx": 1,
@@ -57,7 +57,6 @@
         "features/schedules/NewScheduleSheet.tsx": 2,
         "features/schedules/ScheduleCard.tsx": 1,
         "features/schedules/SchedulesScreen.tsx": 3,
-        "features/settings/panes/Permissions.tsx": 2,
         "features/skills/AddSkillsSheet.tsx": 3,
         "features/usage/UsageScreen.tsx": 1
     }
