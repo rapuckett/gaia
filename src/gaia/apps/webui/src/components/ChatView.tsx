@@ -1965,9 +1965,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
                         );
                     })}
 
-                    <Presence show={isStreaming && !!liveHistoryNotice} kind="height">
-                        {liveHistoryNotice ? <HistoryNotice text={liveHistoryNotice} /> : null}
-                    </Presence>
+                    {/* No fade: when the turn ends, the saved transcript shows the same line in its place. */}
+                    {isStreaming && liveHistoryNotice && <HistoryNotice text={liveHistoryNotice} />}
                     <Presence show={isStreaming} kind="height">
                         <RecordingProgress />
                     </Presence>

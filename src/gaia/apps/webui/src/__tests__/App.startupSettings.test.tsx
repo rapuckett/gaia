@@ -275,6 +275,7 @@ describe('the GAIA agent is not installed', () => {
         await act(async () => { window.dispatchEvent(new Event('focus')); });
         await advance(0);
         expect(mocked.listAgents).toHaveBeenCalledTimes(2);
+        await advance(DURATION.fast + EXIT_MARGIN);
         expect(screen.queryByText(/GAIA agent isn't installed/)).not.toBeInTheDocument();
     });
 

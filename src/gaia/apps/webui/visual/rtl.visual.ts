@@ -8397,7 +8397,7 @@ for (const locale of ['ar', 'en']) {
         // Every notice the overlay margin covers, not only the first: a
         // setup-error notice can precede the flagship one in the DOM, and
         // each of them must keep its action clear.
-        const notice = page.locator('.main-content > .app-notice');
+        const notice = page.locator('.main-content > .app-notice, .main-content > .presence .app-notice');
         await expect(notice.first().getByRole('button')).toBeVisible();
         // The marker lands with the app's first module; measure only once it
         // is on the root, so the overlay margin above is in effect.

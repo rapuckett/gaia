@@ -46,7 +46,9 @@
     min-width: 0;
     overflow: hidden;
     color: var(--text-primary);
-    text-overflow: ellipsis;
+    text-overflow: clip;
+    animation: fade-cut-inline both;
+    animation-timeline: scroll(self inline);
     white-space: nowrap;
 }
 
@@ -78,7 +80,7 @@
     text-align: right;
 }
 
-/* The message takes the room and ends in an ellipsis; a long status wraps within its own box, never pushing the remove button off the first line. */
+/* The message takes the room and fades at its end; a long status wraps within its own box, never pushing the remove button off the first line. */
 .queued-message-state {
     flex: 0 1 auto;
     min-width: 0;
