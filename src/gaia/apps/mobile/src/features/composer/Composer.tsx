@@ -3,7 +3,6 @@
 
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { AccessibilityInfo, Platform, View, type TextInput, type ViewStyle } from 'react-native';
-import { LayoutAnimationConfig } from 'react-native-reanimated';
 
 import { bracketParts } from '@webui/i18n/registry';
 import { MAX_MESSAGE_CHARS } from '@webui/utils/messageLimits';
@@ -413,8 +412,6 @@ export function Composer({
             <DictationSurface recording={dictating}>
                 <Stack gap="xs">
                     {attachments ? <AttachmentChips attachments={attachments} seedRemove={seedRemoveAttachment} /> : null}
-                    {/* No fade on first mount: Android can leave an entering view at opacity 0, hiding the field. */}
-                    <LayoutAnimationConfig skipEntering>
                     <Swap keyed={dictating}>
                     {dictating ? (
                         <LiveText text={text} committed={dictation.state.committed} partial={dictation.state.partial} />
@@ -439,7 +436,6 @@ export function Composer({
                         />
                     )}
                     </Swap>
-                    </LayoutAnimationConfig>
                     {hasOptionChips(options) && options ? (
                         <Presence show kind="height">
                             <OptionChips options={options} />
