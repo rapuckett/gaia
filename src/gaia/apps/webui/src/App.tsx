@@ -21,6 +21,7 @@ import { ConnectionBanner } from './components/ConnectionBanner';
 import { DevicePromptBanner } from './components/DevicePromptBanner';
 import { UpdateIndicator } from './components/UpdateIndicator';
 import { DownloadChip } from './components/setup/DownloadChip';
+import { UndoBar } from './components/UndoBar';
 import { NotificationCenter } from './components/NotificationCenter';
 import { FlagshipAgentNotice } from './components/FlagshipAgentNotice';
 import { HarnessNotice } from './components/HarnessNotice';
@@ -1106,6 +1107,7 @@ function App() {
                     <Swap keyed={mainPage} className="main-swap">{main}</Swap>
                 </ErrorBoundary>
             </div>
+            <UndoBar />
             {paneApi && <BrowserPane api={paneApi} />}
             {!showMemoryDashboard && !showSchedules && !showSkills && <ArtifactPane />}
 

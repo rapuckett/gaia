@@ -51,6 +51,7 @@ import { ContextMeter, ContextWarning } from './ContextMeter';
 import { SpendMeter } from './SpendMeter';
 import { TranscriptRow } from './TranscriptRow';
 import * as messageQueue from '../utils/messageQueue';
+import { removeQueuedWithUndo } from '../utils/queueUndo';
 import type { QueuedMessage } from '../utils/messageQueue';
 import { SessionPanel, SessionPanelToggle } from './session-panel/SessionPanel';
 import { PrivateChatButton } from './PrivateChatButton';
@@ -2071,7 +2072,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                     )}
                     <QueuedMessages
                         items={queue}
-                        onRemove={(id) => setQueue((q) => messageQueue.remove(q, id))}
+                        onRemove={(id) => removeQueuedWithUndo(sessionId, id)}
                         onRetry={(id) => setQueue((q) => messageQueue.promote(q, id, 'failed', 'queued'))}
                         onSteer={isStreaming && !queueReturningToDraft && !stopping && !followupsUnavailable ? handleSteer : undefined}
                         replying={isStreaming}

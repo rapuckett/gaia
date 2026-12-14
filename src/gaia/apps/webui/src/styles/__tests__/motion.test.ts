@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { DURATION } from '../../components/motion/spec';
+import { DURATION, UNDO_HOLD } from '../../components/motion/spec';
 
 const CSS_SOURCES = import.meta.glob('/src/**/*.css', {
     query: '?raw',
@@ -137,6 +137,7 @@ describe('motion system', () => {
         const ms = (name: string) => Number(new RegExp(`${name}:\\s*(\\d+)ms`).exec(index)?.[1]);
         expect({ fast: ms('--duration-fast'), standard: ms('--duration'), slow: ms('--duration-slow') }).toEqual(DURATION);
         expect(ms('--undo-hold')).toBe(5000);
+        expect(UNDO_HOLD).toBe(ms('--undo-hold'));
     });
 
     it('loops only on live state, never on an idle view', () => {

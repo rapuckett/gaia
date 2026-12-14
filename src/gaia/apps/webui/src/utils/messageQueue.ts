@@ -76,6 +76,14 @@ export function remove(items: QueuedMessage[], id: number): QueuedMessage[] {
     return items.filter((m) => m.id !== id);
 }
 
+/** A removed message back at its old place (or last, when the line is now shorter); untouched if it is already there. */
+export function putBack(items: QueuedMessage[], item: QueuedMessage, index: number): QueuedMessage[] {
+    if (items.some((m) => m.id === item.id)) return items;
+    const next = [...items];
+    next.splice(Math.min(index, next.length), 0, item);
+    return next;
+}
+
 /** A `starting` message did not go out: back in line, or shown as failed. Gone if its chat was deleted. */
 export function notStarted(items: QueuedMessage[], id: number, error?: QueueError): QueuedMessage[] {
     if (!items.some((m) => m.id === id && m.state === 'starting')) return items;
