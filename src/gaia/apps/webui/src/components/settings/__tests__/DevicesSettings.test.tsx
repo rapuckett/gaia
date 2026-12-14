@@ -264,7 +264,7 @@ describe('DevicesSettings', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Remove Phone' }));
         expect(await screen.findByText('Remove Phone?')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-        expect(screen.queryByText('Remove Phone?')).not.toBeInTheDocument();
+        await waitFor(() => expect(screen.queryByText('Remove Phone?')).not.toBeInTheDocument());
         expect(sentKeys()).not.toContain('DELETE /devices/d1');
 
         fireEvent.click(screen.getByRole('button', { name: 'Remove Phone' }));

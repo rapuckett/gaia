@@ -379,7 +379,7 @@ describe('GPU memory: the real backend payload', () => {
         const value = at64().guided_value!;
         expect(screen.getAllByText(new RegExp(value)).length).toBeGreaterThan(0);
         expect(screen.getByRole('button', { name: 'I’ve done this' })).toBeInTheDocument();
-        expect(document.body).not.toHaveTextContent(/\b64(\.0)? GB/);
+        await waitFor(() => expect(document.body).not.toHaveTextContent(/\b64(\.0)? GB/));
     });
 
     it('offers the steps when an older backend sends no guided_value', async () => {

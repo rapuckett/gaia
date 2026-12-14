@@ -551,6 +551,13 @@
 .confirm-body { display: flex; flex-direction: column; gap: 6px; color: var(--text-secondary); font-size: 13.5px; }
 .confirm-note { color: var(--text-muted); font-size: 12.5px; }
 .confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-block-start: 4px; }
+/* A closed sheet's copy fades out on the fast exit (a short opacity fade under reduced motion). */
+.confirm-overlay.is-exiting { animation: confirmFadeOut var(--duration-fast) var(--ease) forwards; pointer-events: none; }
+.confirm-overlay.is-exiting .confirm-sheet { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+    .confirm-overlay.is-exiting { animation-duration: var(--duration-fast) !important; animation-name: confirmFadeOut !important; }
+}
+@keyframes confirmFadeOut { from { opacity: 1; } to { opacity: 0; } }
 @keyframes confirmFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes confirmIn { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
 
