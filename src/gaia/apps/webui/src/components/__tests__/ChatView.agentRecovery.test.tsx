@@ -102,7 +102,7 @@ describe('an open chat whose agent could not start', () => {
 
         expect(await screen.findByText("Fast and light, your GAIA agent, isn't on this PC, so GAIA can't start it.")).toBeInTheDocument();
         expect(await screen.findByRole('button', { name: 'Download Fast and light again' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Use Full-featured' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Use Full\u2011featured' })).toBeInTheDocument();
         const turn = document.querySelector('[data-message-id="42"]')!;
         expect(turn.querySelector('.agent-recovery')).not.toBeNull();
         expect(api.updateSettings).not.toHaveBeenCalled();
@@ -128,7 +128,7 @@ describe('an open chat whose agent could not start', () => {
     it('shows the card instead of the generic failure, its Try again and its model server log', async () => {
         render(<ChatView sessionId={SESSION.id} />);
 
-        expect(await screen.findByRole('button', { name: 'Use Full-featured' })).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Use Full\u2011featured' })).toBeInTheDocument();
         expect(screen.queryByText(/GAIA couldn't start its agent/)).toBeNull();
         expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
         expect(screen.queryByRole('button', { name: /Model server log/ })).toBeNull();
@@ -165,7 +165,7 @@ describe('an open chat whose agent could not start', () => {
         expect(document.querySelector('.agent-recovery')).toBeNull();
     });
 
-    it('does not suggest Full-featured for a failure the agent did not cause, such as a model load error', async () => {
+    it('does not suggest Full\u2011featured for a failure the agent did not cause, such as a model load error', async () => {
         server = [question, { ...agentDown, agentProgram: 'gaiacpp', content: 'Unable to complete task due to LLM error: Could not load model X' }];
         useChatStore.setState({ messages: [...server] });
         mockedApi.getStartScreen.mockResolvedValue({ ...MISSING, skills_error: null, agent_problem: null });
@@ -176,7 +176,7 @@ describe('an open chat whose agent could not start', () => {
         expect(document.querySelector('.native-agent-notice')).toBeNull();
     });
 
-    it('does not suggest Full-featured when the model, not the agent, is why the turn failed', async () => {
+    it('does not suggest Full\u2011featured when the model, not the agent, is why the turn failed', async () => {
         server = [question, { ...agentDown, agentProgram: 'gaiacpp', failure: 'model_unavailable' }];
         useChatStore.setState({ messages: [...server] });
         mockedApi.getStartScreen.mockResolvedValue({ ...MISSING, skills_error: null, agent_problem: null });
@@ -233,10 +233,10 @@ describe('an open chat whose agent could not start', () => {
         expect(document.querySelector('.agent-recovery')).toBeNull();
     });
 
-    it('sends the question again the Try again way once Full-featured is chosen', async () => {
+    it('sends the question again the Try again way once Full\u2011featured is chosen', async () => {
         render(<ChatView sessionId={SESSION.id} />);
 
-        fireEvent.click(await screen.findByRole('button', { name: 'Use Full-featured' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Use Full\u2011featured' }));
 
         await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ flagship_agent: 'gaiapy' }));
         await waitFor(() => expect(sends).toEqual([QUESTION]));
@@ -259,7 +259,7 @@ describe('an open chat whose agent could not start', () => {
         const box = screen.getByLabelText('Message');
         fireEvent.change(box, { target: { value: 'and a day trip to Sintra' } });
 
-        fireEvent.click(await screen.findByRole('button', { name: 'Use Full-featured' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Use Full\u2011featured' }));
 
         await waitFor(() => expect(sends).toEqual([QUESTION]));
         expect(screen.getByLabelText('Message')).toHaveValue('and a day trip to Sintra');
