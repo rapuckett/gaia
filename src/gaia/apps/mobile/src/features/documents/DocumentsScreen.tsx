@@ -7,11 +7,12 @@ import { View } from 'react-native';
 import { isolate, isolateUnit } from '@webui/i18n/registry';
 import { FILTER_AFTER, filterNeedle, matchesName } from '@webui/utils/documentLibrary.core';
 
-import { useAttachDocument, useCancelIndexing, useDocumentRemoval, useDocuments, useHarness, useIndexingView, type IndexingSeed, useReindexDocument, useSession } from '@/data';
+import { useAttachDocument, useCancelIndexing, useDocumentRemoval, useDocuments, useHarness, useIndexingView, useLoadGate, type IndexingSeed, useReindexDocument, useSession } from '@/data';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { openSettings } from '@/features/settings/openSettings';
 import { plainOr, useT } from '@/i18n/useT';
-import { ErrorState, Icon, List, ListSkeleton, Notice, Row, Screen, SearchField, Stack, Text, useTheme } from '@/ui';
+import { LoadGateView } from '@/features/states/LoadGateView';
+import { Icon, List, ListSkeleton, Notice, Row, Screen, SearchField, Stack, Text, useTheme } from '@/ui';
 import { FileText } from '@/ui/icons';
 
 import { AddButton, AddDocuments, type AddStart, type StartMessage } from './AddDocuments';
@@ -84,6 +85,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
     const t = useT();
     const { space } = useTheme();
     const query = useDocuments();
+    const gate = useLoadGate([query]);
     // Document search off under Settings › Features: the PC refuses adds, so none are offered.
     const docsOff = useHarness().data?.parts.document_search === false;
     const [target, setTarget] = useState<LibraryTarget>(initial?.target ?? 'chat');
@@ -141,9 +143,9 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
     };
     const attachedIds = targetChat ? targetChat.documentIds : nextIds;
     const loadFailed = query.isError ? loadFailedText(t, query.error) : null;
+    const retry = { label: t('docs.loadRetry'), onPress: () => void query.refetch() };
     const empty = documents.length === 0;
     const adder = <AddDocuments showButton={!empty} menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} chatId={targetChat?.id ?? null} chatName={chat?.name ?? null} onStart={action.dismiss} onBrowse={onBrowseFiles} pcChatId={chat?.id ?? null} initialLine={initial?.add} initialPath={initial?.path} />;
-    const retry = { label: t('docs.loadRetry'), onPress: () => void query.refetch() };
 
     const top = (
         <>
@@ -191,8 +193,7 @@ function Library({ chat, onBrowseFiles, onPreview, initial }: { chat: OpenChat |
                 ListEmptyComponent={
                     // The list clones this element with onLayout, which a Fragment rejects.
                     <View style={{ flexGrow: 1 }}>
-                        {query.isPending ? <ListSkeleton rows={4} /> : null}
-                        {loadFailed ? <ErrorState title={loadFailed.text} detail={loadFailed.detail} action={retry} /> : null}
+                        <LoadGateView gate={gate} skeleton={<ListSkeleton rows={4} />} describe={(e) => loadFailedText(t, e)} />
                         {query.data && empty ? (
                             <Stack flex={1} align="center" justify="center" gap="md" padding="xl" testID="docs-empty">
                                 <Icon icon={FileText} size="lg" tone="muted" />
