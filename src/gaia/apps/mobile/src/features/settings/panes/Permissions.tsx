@@ -15,7 +15,7 @@ import { UndoBar, useUndo } from '@/features/undo';
 import { LoadGateView } from '@/features/states/LoadGateView';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import {
-    ActionSheet, Badge, Button, Card, Disclosure, Divider, IconButton, ListSkeleton, Ltr, Notice, PRESSABLE_MIN_SIZE, Pressable, Row, SegmentedControl, Sheet, SmallButton, Stack, Text,
+    ActionSheet, AnimatedRow, AnimatedRows, Badge, Button, Card, Disclosure, Divider, IconButton, ListSkeleton, Ltr, Notice, PRESSABLE_MIN_SIZE, Pressable, Row, SegmentedControl, Sheet, SmallButton, Stack, Text, useTheme,
 } from '@/ui';
 import { Ellipsis } from '@/ui/icons';
 
@@ -45,14 +45,17 @@ function grantKindKey(key: string) {
 /** "Allowed in every chat": each saved answer with its Remove, and Remove all past one, as on the PC. */
 function SavedGrants({ saved, refused, onRemove, onRemoveOne, undoBar }: { undoBar: ReactNode; saved: SavedGrant[]; refused: boolean; onRemove(key?: string): void; onRemoveOne(grant: SavedGrant): void }) {
     const t = useT();
+    const { space } = useTheme();
     return (
         <Card padding="lg" testID="saved-grants">
             <Stack gap="sm">
                 <Text role="ui" weight="medium" accessibilityRole="header">{t('settings.permissions.saved')}</Text>
                 <Text role="caption" tone="muted">{t(saved.length ? 'settings.permissions.savedLede' : 'settings.permissions.savedNone')}</Text>
                 {undoBar}
+                <AnimatedRows style={{ gap: space.sm }}>
                 {saved.map((g, i) => (
-                    <Stack key={g.key} gap="xs">
+                    <AnimatedRow key={g.key}>
+                    <Stack gap="xs">
                         <Divider />
                         <Row gap="sm" align="start">
                             {/* A long path wraps anywhere inside this column; Remove keeps its width beside it. */}
@@ -71,7 +74,9 @@ function SavedGrants({ saved, refused, onRemove, onRemoveOne, undoBar }: { undoB
                             )}
                         </Row>
                     </Stack>
+                    </AnimatedRow>
                 ))}
+                </AnimatedRows>
                 {refused ? (
                     saved.length ? <PcOnlyNotice testID="saved-grants-pc-only" /> : null
                 ) : saved.length > 1 ? (
