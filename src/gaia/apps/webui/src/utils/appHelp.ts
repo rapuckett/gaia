@@ -41,6 +41,8 @@ export const APP_PLACES: Record<string, AppPlace> = {
     'page.documents': { page: 'documents' },
     'page.schedules': { page: 'schedules' },
     'page.skills': { page: 'skills' },
+    // Cards in older chats still name the Settings tab Skills used to be.
+    'settings.skills': { page: 'skills' },
 };
 
 /** The settings a card may draw a control for; anything else gets no control. */
