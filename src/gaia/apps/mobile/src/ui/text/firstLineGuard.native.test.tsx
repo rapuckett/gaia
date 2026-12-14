@@ -8,7 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useLocaleStore } from '@/state/locale';
 import { AX_FONT_SCALE, atFontScale } from '@/test-support/fontScale';
-import { Disclosure, Notice, ThemeProvider } from '@/ui';
+import { Disclosure, Notice, Switch, ThemeProvider } from '@/ui';
 import { Check, ChevronRight } from '@/ui/icons';
 import { Icon } from '@/ui/controls/Icon';
 import { ChoiceList } from '@/ui/feedback/ChoiceList';
@@ -56,6 +56,8 @@ const CASES: { name: string; inset: number; marks: number; build: (label: string
         ),
     },
     { name: 'ChoiceList', inset: space.sm, marks: 1, build: (label) => <ChoiceList value="a" options={[{ value: 'a', label }]} onChange={() => {}} /> },
+    { name: 'Switch (description)', inset: space.sm, marks: 1, build: (label) => <Switch value label="Label" description={label} onValueChange={() => {}} /> },
+    { name: 'Switch (long label)', inset: space.sm, marks: 1, build: (label) => <Switch value={false} label={label} onValueChange={() => {}} /> },
     { name: 'Notice', inset: 0, marks: 1, build: (label) => <Notice tone="info" message={label} /> },
 ];
 
