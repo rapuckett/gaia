@@ -1,11 +1,12 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { render, screen } from '@testing-library/react-native';
-import { Platform, Text } from 'react-native';
+import { act, render, screen } from '@testing-library/react-native';
+import { Platform, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 import { motion } from '../tokens/generated';
 import { AnimatedRow, AnimatedRows, Presence, Swap } from '.';
+import { ENTER_SETTLE_MARGIN_MS, enterFrame, OPEN_HEIGHT } from './EnterView';
 import { enteringFrom, exitingFrom } from './layoutAnimations';
 import { enterFor, exitFor } from './spec';
 
@@ -14,7 +15,7 @@ const anim = (fn: unknown) => fn as Anim;
 
 // The web renderer can't mount react-native-web's DOM in these tests (see jest.config.js); the web build is checked in the gallery.
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
-// Android has no entering animation (ENTERING_ENABLED); its own block below checks that content mounts visible.
+// Android has no layout-animation entering (ENTERING_ENABLED); its own block below checks its animated-style fade.
 const itEnter = Platform.OS === 'android' ? it.skip : it;
 
 afterEach(() => jest.restoreAllMocks());
@@ -91,20 +92,56 @@ describeNative('Swap and rows', () => {
 
 const describeAndroid = Platform.OS === 'android' ? describe : describe.skip;
 
-describeAndroid('Android: content never waits on an entering animation', () => {
-    it('Presence, Swap and rows mount with no entering, so nothing can stay stuck at opacity 0', async () => {
+describeAndroid('Android: the enter is an animated style, never a layout-animation entering', () => {
+    it('mounts Presence, Swap and rows with no entering prop, the animated style last, and an exit', async () => {
+        jest.spyOn(Reanimated, 'useAnimatedStyle').mockReturnValue({ opacity: 0.5 } as never);
         await render(
             <>
-                <Presence show kind="slideUp"><Text testID="p">P</Text></Presence>
+                <Presence show kind="slideUp" style={{ opacity: 1 }}><Text testID="p">P</Text></Presence>
                 <Swap keyed="a"><Text testID="s">S</Text></Swap>
                 <AnimatedRows><AnimatedRow><Text testID="r">R</Text></AnimatedRow></AnimatedRows>
             </>,
         );
         for (const id of ['p', 's', 'r']) {
-            const view = screen.getByTestId(id).parent as unknown as { props: { entering?: unknown; exiting?: unknown } };
+            const view = screen.getByTestId(id).parent as unknown as { props: { entering?: unknown; exiting?: unknown; style: unknown } };
             expect(view.props.entering).toBeUndefined();
             expect(typeof view.props.exiting).toBe('function');
+            expect(StyleSheet.flatten(view.props.style as StyleProp<ViewStyle>)?.opacity).toBe(0.5);
         }
         expect(enteringFrom(enterFor('fade', false))).toBeUndefined();
+    });
+
+    it('starts above opacity 0, so Android keeps the view, and ends fully shown, slid home and unclipped', () => {
+        for (const kind of ['fade', 'slideUp', 'slideDown', 'height'] as const) {
+            for (const reduced of [false, true]) {
+                const spec = enterFor(kind, reduced);
+                expect(enterFrame(spec, 0, 40).opacity).toBeGreaterThan(0);
+                const end = enterFrame(spec, 1, 40);
+                expect(end.opacity).toBe(1);
+                if (spec.offset !== 0) expect(end.transform).toEqual([{ translateY: 0 }]);
+                if (spec.height) expect(end.maxHeight).toBe(OPEN_HEIGHT);
+            }
+        }
+        expect(enterFrame(enterFor('slideUp', false), 0, 0).transform).toEqual([{ translateY: 8 }]);
+        expect(enterFrame(enterFor('height', false), 0.5, 40).maxHeight).toBe(20);
+        expect(Object.keys(enterFrame(enterFor('height', true), 0, 40))).toEqual(['opacity']);
+    });
+
+    it('forces opacity 1 after the duration even when the fade never runs', async () => {
+        jest.useFakeTimers();
+        try {
+            jest.spyOn(Reanimated, 'withTiming').mockReturnValue({ stuck: true } as never);
+            let frame: (() => { opacity?: unknown }) | undefined;
+            jest.spyOn(Reanimated, 'useAnimatedStyle').mockImplementation(((updater: typeof frame) => {
+                frame = updater;
+                return {};
+            }) as never);
+            await render(<Swap keyed="a"><Text>A</Text></Swap>);
+            expect(frame?.().opacity).not.toBe(1);
+            await act(() => jest.advanceTimersByTime(motion.duration.standard + ENTER_SETTLE_MARGIN_MS));
+            expect(frame?.()).toEqual({ opacity: 1 });
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });
