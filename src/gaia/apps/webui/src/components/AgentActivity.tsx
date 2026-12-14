@@ -50,6 +50,7 @@ import { useCopyFeedback } from '../hooks/useCopyFeedback';
 import { useFollowScroll } from '../hooks/useFollowScroll';
 import { StepResult } from './LongContent';
 import { QuietNote } from './QuietNote';
+import { Presence } from './motion';
 import { isMessageKey, ref, type MessageKey } from '../i18n/registry';
 import {
     durationWordsFor, FILTER_MIN_TOOL_ROWS, matchesStepFilter, MCP_OUTPUT_PREVIEW_LINES, SKILL_USE_TOOLS, consolidateSteps, failureText, foldThoughts, thoughtLabel,
@@ -254,14 +255,33 @@ interface AgentActivityProps {
 const needsVision = (step: AgentStep) => step.type === 'tool' && step.needsModel === 'vision' && !step.active;
 
 /** The download an image step needs, offered where the user is looking. */
-function VisionOffer() {
+function VisionOffer({ show }: { show: boolean }) {
     const t = useT();
     return (
-        <div className="flow-tool-offer">
-            <span>{t('activity.visionNeeded')}</span>
-            <button type="button" className="btn-secondary" onClick={() => { void ensureModel('vision'); }}>
-                {t('activity.getVisionModel')}
-            </button>
+        <Presence show={show} kind="height" appear={false}>
+            <div className="flow-tool-offer">
+                <span>{t('activity.visionNeeded')}</span>
+                <button type="button" className="btn-secondary" onClick={() => { void ensureModel('vision'); }}>
+                    {t('activity.getVisionModel')}
+                </button>
+            </div>
+        </Presence>
+    );
+}
+
+/**
+ * A run that is, or just was, live: its live timeline and its folded summary cross-fade when the turn
+ * ends, the timeline collapsing as the summary arrives, so the chat never jumps. A run never live
+ * renders plain.
+ */
+function GroupSwap({ live, liveNode, doneNode }: { live: boolean; liveNode: React.ReactNode; doneNode: React.ReactNode }) {
+    const [swapped, setSwapped] = useState(live);
+    if (live && !swapped) setSwapped(true);
+    if (!swapped) return <>{doneNode}</>;
+    return (
+        <div className="swap flow-group-swap">
+            <Presence show={live} kind="height" appear={false}>{liveNode}</Presence>
+            <Presence show={!live && doneNode != null} kind="fade" appear={false}>{doneNode}</Presence>
         </div>
     );
 }
@@ -359,14 +379,15 @@ export function AgentActivity({ steps, isActive, running = isActive, awaitingUse
                     if (item.kind === 'note') {
                         return <FlowNote key={item.row.id} text={item.row.detail ?? ''} />;
                     }
-                    const live = running && i === lastIndex;
+                    const isLive = running && i === lastIndex;
+                    const renderGroup = (live: boolean): React.ReactNode => {
                     const visible = visibleRows(item.rows);
                     if (visible.length === 0) return null;
                     const failed = visible.some(isTurnError);
                     // A lone row is already one line; folding it would only add a click.
                     if (visible.length === 1 && !live) {
                         return keep(visible[0])
-                            ? <div key={item.id} className="flow-steps single">{renderRow(visible[0])}<AutoApprovedNote rows={item.rows} /></div>
+                            ? <div className="flow-steps single">{renderRow(visible[0])}<AutoApprovedNote rows={item.rows} /></div>
                             : null;
                     }
                     const open = openGroups.get(item.id) ?? (live || failed);
@@ -377,7 +398,7 @@ export function AgentActivity({ steps, isActive, running = isActive, awaitingUse
                         ? finalGlyph
                         : <CheckCircle2 size={13} className="flow-steps-done" />;
                     return (
-                        <div key={item.id} className={`flow-steps ${open ? 'open' : 'folded'} ${live ? 'live' : ''}`}>
+                        <div className={`flow-steps ${open ? 'open' : 'folded'} ${live ? 'live' : ''}`}>
                             {!live && (
                                 <button
                                     className="flow-steps-summary"
@@ -412,14 +433,21 @@ export function AgentActivity({ steps, isActive, running = isActive, awaitingUse
                             {!open && visible.filter(isWarning).map(renderRow)}
                             <AutoApprovedNote rows={item.rows} />
                             {/* Nor does the download an image step asked for. */}
-                            {!open && !live && visible.some(needsVision) && <VisionOffer />}
+                            <VisionOffer show={!open && !live && visible.some(needsVision)} />
                         </div>
                     );
+                    };
+                    return <GroupSwap key={item.id} live={isLive} liveNode={isLive ? renderGroup(true) : null} doneNode={isLive ? null : renderGroup(false)} />;
                 })}
             </div>
 
-            {livePlan && <PlanChecklist step={livePlan} />}
-            {running && !liveRow && liveLine && <div className="flow-live-line">{liveLine}</div>}
+            {/* Appearing and leaving animate; the line's text changing on every step does not. */}
+            <Presence show={!!livePlan} kind="height" appear={false} className="flow-plan-slot">
+                {livePlan ? <PlanChecklist step={livePlan} /> : null}
+            </Presence>
+            <Presence show={running && !liveRow && !!liveLine} kind="height" appear={false}>
+                <div className="flow-live-line">{liveLine}</div>
+            </Presence>
 
             {/* Filter: after the steps, and only once there are enough open calls to sift */}
             {!running && openCalls >= FILTER_MIN_TOOL_ROWS && (
@@ -551,7 +579,7 @@ function FlowThought({ step, live, durationMs, now, host = false, settled = 'bra
                 <span>{thoughtLabel(live, live ? now - step.timestamp : durationMs, t, durationWordsFor(t))}</span>
                 <ChevronRight size={12} className={`flow-tool-chevron ${open ? 'expanded' : ''}`} />
             </button>
-            {open && <div className="flow-thought-hacker">{text}</div>}
+            <Presence show={open} kind="height" appear={false}><div className="flow-thought-hacker">{text}</div></Presence>
         </div>
     );
 }
@@ -728,7 +756,9 @@ function FlowToolCard({ step, isExpanded, onToggle, now, awaitingUser = false, s
                     {count > 1 && (
                         <span className="flow-tool-count" aria-label={t('activity.identicalCalls', { n: count })}>{'×'}{count}</span>
                     )}
-                    {failure && <span className="flow-tool-failure" dir="auto">{failure}</span>}
+                    <Presence as="span" show={!!failure} kind="fade" appear={false} className="flow-tool-failure-slot">
+                        <span className="flow-tool-failure" dir="auto">{failure}</span>
+                    </Presence>
                 </div>
                 <div className="flow-tool-right">
                     {step.thought && (
@@ -743,9 +773,9 @@ function FlowToolCard({ step, isExpanded, onToggle, now, awaitingUser = false, s
                 </div>
             </button>
 
-            {step.needsModel === 'vision' && !step.active && <VisionOffer />}
+            <VisionOffer show={step.needsModel === 'vision' && !step.active} />
 
-            {isExpanded && (
+            <Presence show={isExpanded} kind="height" appear={false}>
                 <div className="flow-tool-detail">
                     {step.thought?.detail && (
                         <div className="flow-tool-thought">
@@ -803,7 +833,7 @@ function FlowToolCard({ step, isExpanded, onToggle, now, awaitingUser = false, s
                         <FileListView fileList={step.fileList} />
                     )}
                 </div>
-            )}
+            </Presence>
         </div>
     );
 }
@@ -1016,8 +1046,12 @@ function CommandOutputView({ output }: { output: CommandOutput }) {
                 <span className="cmd-prompt">$</span>
                 <span className="cmd-text">{markStrayDirection(output.command)}</span>
             </div>
-            {output.stdout && <pre className="cmd-stdout" dir="ltr">{markStrayDirection(output.stdout)}</pre>}
-            {output.stderr && <pre className="cmd-stderr" dir="ltr">{markStrayDirection(output.stderr)}</pre>}
+            <Presence show={!!output.stdout} kind="height" appear={false}>
+                <pre className="cmd-stdout" dir="ltr">{markStrayDirection(output.stdout ?? '')}</pre>
+            </Presence>
+            <Presence show={!!output.stderr} kind="height" appear={false}>
+                <pre className="cmd-stderr" dir="ltr">{markStrayDirection(output.stderr ?? '')}</pre>
+            </Presence>
             {output.truncated && (
                 <div className="cmd-truncated">{t('activity.truncated')}</div>
             )}

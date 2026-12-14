@@ -7,6 +7,7 @@ import { Sidebar } from '../Sidebar';
 import { UndoBar } from '../UndoBar';
 import { useChatStore } from '../../stores/chatStore';
 import { resetUndo } from '../../stores/undoStore';
+import { DURATION, EXIT_MARGIN } from '../motion/spec';
 import { useModelStore } from '../../stores/modelStore';
 import * as api from '../../services/api';
 import type { Session } from '../../types';
@@ -189,5 +190,35 @@ describe('the Undo bar', () => {
         fireEvent.mouseLeave(bar);
         await advance(5100);
         expect(mockedApi.deleteSession).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('a date heading with no chat left to show', () => {
+    const headings = () => Array.from(document.querySelectorAll('.sb-group-label')).map((h) => h.textContent);
+
+    it('leaves with its last chat, stays gone through the hold, and returns with Undo', async () => {
+        useChatStore.setState({ sessions: [SESSIONS[0]] });
+        show();
+        expect(headings()).toEqual(['Today']);
+        deleteChat('Fix the build');
+
+        const heading = document.querySelector('.sb-group-label')!;
+        expect(heading.closest('.presence')).toHaveClass('is-exiting');
+        expect(heading.closest('[aria-hidden="true"]')).not.toBeNull();
+        await advance(DURATION.fast + EXIT_MARGIN);
+        expect(headings()).toEqual([]);
+        await advance(2000);
+        expect(headings()).toEqual([]);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+        expect(headings()).toEqual(['Today']);
+        expect(screen.getByText('Fix the build')).toBeInTheDocument();
+    });
+
+    it('stays while another chat under it is shown', async () => {
+        show();
+        deleteChat('Plan the trip');
+        await advance(DURATION.fast + EXIT_MARGIN);
+        expect(headings()).toEqual(['Today']);
     });
 });
