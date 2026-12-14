@@ -19,6 +19,7 @@ import { findSkillCommand, namesASkill } from '../utils/skillCommand';
 import type { Attachment } from '../types';
 import { DictationNotice, MicButton } from './voice/MicButton';
 import { LevelMeter } from './voice/LevelMeter';
+import { AnimatedRows, Presence } from './motion';
 import './Composer.css';
 
 function attachmentIcon(attachment: Attachment) {
@@ -286,14 +287,21 @@ export function Composer({
             onDragOver={(e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); }}
         >
             <ElementChips />
-            {attachments.attachments.length > 0 && (
-                <ul className="composer-attachments" aria-label={t('composer.attached')}>
-                    {attachments.attachments.map((a) => {
-                        const Icon = attachmentIcon(a);
-                        return (
-                        <li key={a.id} title={a.isImage && a.url ? a.name : undefined} className={`composer-attachment${a.error ? ' has-error' : ''}${a.isMedia ? ' is-media' : ''}${a.isImage && a.url ? ' is-image' : ''}`}>
+            <AnimatedRows
+                as="ul"
+                rowAs="li"
+                kind="fade"
+                className="composer-attachments"
+                containerProps={{ 'aria-label': t('composer.attached') }}
+                items={attachments.attachments}
+                getKey={(a) => a.id}
+                rowClassName={(a) => `composer-attachment${a.error ? ' has-error' : ''}${a.isMedia ? ' is-media' : ''}${a.isImage && a.url ? ' is-image' : ''}`}
+                render={(a) => {
+                    const Icon = attachmentIcon(a);
+                    return (
+                        <>
                             {a.isImage && a.url
-                                ? <img src={a.url} alt="" className="composer-attachment-thumb" />
+                                ? <img src={a.url} alt="" title={a.name} className="composer-attachment-thumb" />
                                 : <Icon size={14} aria-hidden="true" />}
                             <span className="composer-attachment-name" title={a.name} dir="ltr">{middleTruncate(a.name)}</span>
                             {a.uploading && (
@@ -313,11 +321,10 @@ export function Composer({
                             >
                                 <X size={12} />
                             </button>
-                        </li>
-                        );
-                    })}
-                </ul>
-            )}
+                        </>
+                    );
+                }}
+            />
             {offerPaste && (
                 <div className="composer-paste-offer">
                     <span>{t('composer.pasteLines', { n: largePaste.lines })}</span>
@@ -372,15 +379,15 @@ export function Composer({
                 <SkillTip anchor={tipAt} name={commandSkill.name} description={commandSkill.description} />
             )}
             <DictationNotice dictation={dictation} />
-            {tooLong && (
+            <Presence show={tooLong} kind="height">
                 <p className="composer-limit-error" role="alert">
                     {t('composer.tooLong', { sent: sentLength.toLocaleString(), max: MAX_MESSAGE_CHARS.toLocaleString() })}
                     {' '}{t('composer.tooLongHint')}
                 </p>
-            )}
-            {refusedNames && hasContent && (
+            </Presence>
+            <Presence show={!!refusedNames && hasContent} kind="height">
                 <p className="composer-limit-error" role="alert">{t.plural('composer.removeRefused', refused.length, { names: refusedNames })}</p>
-            )}
+            </Presence>
             <div className="composer-row">
                 <div className="composer-row-left">
                     <button
