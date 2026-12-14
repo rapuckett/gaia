@@ -1167,7 +1167,8 @@ export const motion = {
         Shimmer: 2400
     },
     stagger: 80,
-    toastHold: 2500
+    toastHold: 2500,
+    undoHold: 5000
 } as const;
 
 export const metrics = {

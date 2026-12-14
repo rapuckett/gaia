@@ -4,6 +4,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
+import { Presence } from './components/motion';
 import { ChatView } from './components/ChatView';
 import { NewChat } from './components/NewChat';
 import { ModelNeededDialog } from './components/ModelNeededDialog';
@@ -1038,16 +1039,21 @@ function App() {
             <div className="main-content">
                 <DevicePromptBanner />
                 {/* The setup check can wait a minute on a hung model server; the chat shows meanwhile, so the warning must too. */}
-                {(setup.state === 'ready' || setup.state === 'checking' || (setup.state === 'serverDown' && serverHung)) && <ConnectionBanner onRetry={checkSystemStatus} backendSlow={backendSlow} backendError={backendError} />}
-                {setup.state === 'serverDown' && !serverHung && (
+                <Presence show={setup.state === 'ready' || setup.state === 'checking' || (setup.state === 'serverDown' && serverHung)}>
+                    <ConnectionBanner onRetry={checkSystemStatus} backendSlow={backendSlow} backendError={backendError} />
+                </Presence>
+                <Presence show={setup.state === 'serverDown' && !serverHung} kind="height">
+                    {setup.state === 'serverDown' ? (
                     <div className="app-notice is-warning" role="status">
                         <span>{t(setup.modelListUnread ? 'setup.modelListUnread.notice' : 'setup.serverDown.notice')}</span>
                         <button type="button" className="link-btn" onClick={() => void checkSetup(true)}>{t('setup.unknown.retry')}</button>
                         {/* Setup can't fix a list the server sends in the wrong shape. */}
                         {!setup.modelListUnread && <button type="button" className="link-btn" onClick={() => runSetupAgain(true)}>{t('setup.serverDown.setup')}</button>}
                     </div>
-                )}
-                {setup.state === 'unknown' && (setup.upgradeFailed ? (
+                    ) : null}
+                </Presence>
+                <Presence show={setup.state === 'unknown'} kind="height">
+                {setup.state !== 'unknown' ? null : setup.upgradeFailed ? (
                     <>
                         <div className="app-notice is-warning" role="status">
                             <span>{t('setup.upgrading.failed', { error: setup.error })}</span>
@@ -1063,7 +1069,8 @@ function App() {
                         </span>
                         <button type="button" className="link-btn" onClick={() => void checkSetup()}>{t('setup.unknown.retry')}</button>
                     </div>
-                ))}
+                )}
+                </Presence>
                 {/* Model downloads, here when the sidebar that usually shows them is closed or collapsed. */}
                 {(!sidebarOpen || sidebarCollapsed) && <DownloadChip placement="main" />}
                 {flagshipMissing && <FlagshipAgentNotice onInstalled={loadAgents} noBuild={noAgentBuild} />}
@@ -1073,7 +1080,8 @@ function App() {
                 {restoreNotice?.ok && (
                     <div className="toast app-restore-toast">{t('model.restore.done')}</div>
                 )}
-                {restoreNotice && !restoreNotice.ok && (
+                <Presence show={!!restoreNotice && !restoreNotice.ok} kind="height">
+                {restoreNotice && !restoreNotice.ok ? (
                     <div className="app-notice is-warning" role="status">
                         <span>{restoreFailedText(t, restoreNotice)}</span>
                         <button type="button" className="link-btn" onClick={() => { dismissRestoreNotice(); openSettings('model'); }}>
@@ -1083,7 +1091,8 @@ function App() {
                             <X size={14} />
                         </button>
                     </div>
-                )}
+                ) : null}
+                </Presence>
                 {/* Leaving the crashed area, or New chat again, clears the crash. */}
                 <ErrorBoundary
                     resetKey={showMemoryDashboard ? 'memory' : showUsageDashboard ? 'usage' : showSkills ? 'skills' : (currentSessionId ?? `new-${newChatFocus}`)}
