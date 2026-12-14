@@ -6,7 +6,7 @@ import { Linking } from 'react-native';
 import { keepTogether } from '@webui/i18n/registry';
 
 import { useT } from '@/i18n/useT';
-import { Button, ErrorState, Icon, LoadingState, Notice, Row, Screen, Stack, Text } from '@/ui';
+import { Button, ErrorState, Icon, LoadingState, Notice, Presence, Row, Screen, Stack, Text } from '@/ui';
 import { MicOff } from '@/ui/icons';
 
 import type { SpeechMessage } from './speechMessage';
@@ -27,15 +27,17 @@ export function SpeechUnavailableNotice({ message, language, onDismiss }: { mess
     const t = useT();
     const text = useMessageText(message, language);
     return (
-        <Notice
-            tone="warning"
-            title={text.title}
-            message={text.body}
-            action={message.actions.includes('openSettings') ? { label: t('mobileApp.voice.openSettings'), onPress: openAppSettings } : undefined}
-            onDismiss={onDismiss}
-            dismissLabel={t('dictation.dismiss')}
-            testID="dictation-unavailable"
-        />
+        <Presence show kind="height">
+            <Notice
+                tone="warning"
+                title={text.title}
+                message={text.body}
+                action={message.actions.includes('openSettings') ? { label: t('mobileApp.voice.openSettings'), onPress: openAppSettings } : undefined}
+                onDismiss={onDismiss}
+                dismissLabel={t('dictation.dismiss')}
+                testID="dictation-unavailable"
+            />
+        </Presence>
     );
 }
 

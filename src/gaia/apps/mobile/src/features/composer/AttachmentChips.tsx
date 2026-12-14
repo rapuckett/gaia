@@ -10,6 +10,8 @@ import { middleTruncate } from "@webui/utils/format";
 import { useT } from "@/i18n/useT";
 import { useCompactHeight } from "@/platform/layout";
 import {
+  AnimatedRow,
+  AnimatedRows,
   Button,
   Icon,
   IconButton,
@@ -28,7 +30,7 @@ const COMPACT_ROWS = 2;
 /** One chip per attached file, with its upload state and a remove button. A short screen shows two, failed ones first, and folds the rest behind a button. */
 export function AttachmentChips({ attachments }: { attachments: Attachments }) {
   const t = useT();
-  const { colors, radius } = useTheme();
+  const { colors, radius, space } = useTheme();
   const compact = useCompactHeight();
   // Expanded for the list it was opened on: removing or sending an attachment folds it again.
   const [expandedAt, setExpandedAt] = useState<string | null>(null);
@@ -44,9 +46,10 @@ export function AttachmentChips({ attachments }: { attachments: Attachments }) {
   return (
     <View accessibilityRole="list" accessibilityLabel={t("composer.attached")}>
       <Stack gap="xs" testID="composer-attachments">
+        <AnimatedRows style={{ gap: space.xs }}>
         {items.map((a) => (
+          <AnimatedRow key={a.id}>
           <View
-            key={a.id}
             style={{
               borderRadius: radius.md,
               borderWidth: 1,
@@ -108,7 +111,9 @@ export function AttachmentChips({ attachments }: { attachments: Attachments }) {
               />
             </Row>
           </View>
+          </AnimatedRow>
         ))}
+        </AnimatedRows>
         {hidden > 0 ? (
           <Button
             variant="secondary"
