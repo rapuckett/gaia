@@ -44,6 +44,15 @@ describeNative('dictation on a phone that cannot recognize speech', () => {
     });
 });
 
+describeNative('the Android restricted dictation scene', () => {
+    it('presses the mic once the fake speech has answered, and shows the restricted notice without starting to listen', async () => {
+        await mount('dictation-restricted-android');
+        expect(await screen.findByText(t('mobileApp.voice.restricted.title'), {}, { timeout: 3000 })).toBeTruthy();
+        expect(screen.getByText(t('mobileApp.voice.restricted.body.android'))).toBeTruthy();
+        expect(screen.queryByTestId('dictation-timer')).toBeNull();
+    });
+});
+
 describeNative('voice mode on a phone that cannot recognize speech', () => {
     it.each([
         ['mode-language-ios', t('mobileApp.voice.missing.title', english)],

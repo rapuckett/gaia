@@ -6,10 +6,9 @@ import { AccessibilityInfo, Platform } from 'react-native';
 
 import { useSessionEnvironment } from '@/data';
 import { describeError, useT, type Translate } from '@/i18n/useT';
-import { Button, Divider, Icon, IconButton, Pressable, Row, Sheet, Stack, Text } from '@/ui';
+import { Button, Divider, Icon, IconButton, Pressable, Row, Sheet, Stack, Switch, Text } from '@/ui';
 import { Camera, ChevronRight, ClipboardPaste, FileText, Globe, Image, Monitor, Plus } from '@/ui/icons';
 
-import { OptionSwitch } from './OptionSwitch';
 import type { ComposerOptions } from './composerOptions';
 import { CameraDeniedError, clipboardHasImage, pasteImage, pickCamera, pickDocuments, pickPhotos, type PickedFile } from './pickFiles';
 
@@ -99,10 +98,11 @@ export function AttachButton({ attach, options, initialOpen = false, showPaste =
     const chatRows: ReactNode[] = [];
     if (research) {
         chatRows.push(
-            <OptionSwitch
+            <Switch
                 key="research"
                 value={research.on}
                 disabled={!!research.unavailable}
+                dimSwitchOnly
                 onValueChange={(on) => {
                     research.onChange(on);
                     toggled(t('composer.research'), on);
@@ -115,7 +115,7 @@ export function AttachButton({ attach, options, initialOpen = false, showPaste =
     }
     if (internet?.kind === 'switch') {
         chatRows.push(
-            <OptionSwitch
+            <Switch
                 key="internet"
                 value={internet.on}
                 onValueChange={(on) => {
