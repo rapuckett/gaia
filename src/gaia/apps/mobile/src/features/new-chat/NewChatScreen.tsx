@@ -3,17 +3,22 @@
 
 import { withStarter } from '@webui/components/tryChips.core';
 import { bracketParts } from '@webui/i18n/registry';
+import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, View, type ScrollView, TextInput } from 'react-native';
 
 import type { PermissionMode } from '@/api/client.types';
 import { useCreateSession, useDocuments, useGaiaClient, useMemorySettings, useModelDisplayName, useStartScreen, useSystemStatus } from '@/data';
+import { useStatusHealth } from '@/data/queries';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { HarnessNotice } from '@/features/banners/HarnessNotice';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { AgentChip, Composer, FolderChip, PermissionChip, PrivateChip, useAttachments, useComposerQueue, useNextChatFolder, useResearch, useRunsOn } from '@/features/composer';
 import { useNextChatDocs } from '@/features/documents';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
+import { OnPhoneChip } from '@/features/composer/OnPhoneChip';
+import { downloadedModel, hydrateOfflineStore, offlineEngineAvailable, useOfflineStore } from '@/features/offline/offlineStore';
+import { startPhoneChat, useNextChatPlace } from '@/features/offline/placeSwitch';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { openSettings } from '@/features/settings/openSettings';
 import { useT } from '@/i18n/useT';
@@ -23,7 +28,7 @@ import { useResearchStore } from '@/state/research';
 import { readNewChatDraft, writeNewChatDraft } from '@/state/newChatDraft';
 import { useNewChatReset } from '@/state/newChatReset';
 import { useRouteNoticeStore } from '@/state/routeNotice';
-import { Disclosure, IconButton, Notice, ProgressLine, Row, Screen, Stack, Surface, Text } from '@/ui';
+import { Disclosure, IconButton, Notice, Presence, ProgressLine, Row, Screen, Stack, Surface, Text } from '@/ui';
 import { DotGrid, type DimRect, type DotGridHandle } from '@/ui/controls/DotGrid';
 import { X } from '@/ui/icons';
 
@@ -84,7 +89,21 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         clearAttachments();
     }, [resetRequests, clearAttachments]);
     const research = useResearch(null);
-    const runsOn = useRunsOn();
+    // Where this chat will run: the PC, or a model on this phone. Only a pick moves it, except that with no PC to reach and
+    // a model already on the phone, it starts on the phone, and the chip says so.
+    const router = useRouter();
+    const engine = offlineEngineAvailable();
+    const pcLost = useStatusHealth().lost;
+    const nextPlace = useNextChatPlace();
+    const downloaded = useOfflineStore((s) => (engine ? downloadedModel(s) : null));
+    useEffect(() => {
+        if (!engine) return;
+        void hydrateOfflineStore();
+        useOfflineStore.getState().followDownloads();
+    }, [engine]);
+    const phoneModel = !engine ? null : nextPlace.chosen ? nextPlace.phone : pcMissing || pcLost ? downloaded : null;
+    const onPhone = phoneModel !== null;
+    const runsOn = useRunsOn({ place: { where: 'newChat', model: phoneModel } });
     // The chat doesn't exist yet: these are applied as it is made.
     const [isPrivate, setPrivate] = useState(false);
     const memory = useMemorySettings();
@@ -138,7 +157,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     if (keptForAgent && agentProblem === null) setKeptForAgent(false);
     const send = useCallback(
         (message: string) => {
-            if (agentProblem) {
+            if (agentProblem && !phoneModel) {
                 setKeptForAgent(true);
                 // The keyboard shrinks the body and hides the card: close it, then bring the card back once the body has grown.
                 if (Keyboard.isVisible()) {
@@ -151,10 +170,18 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 showCard();
                 return false;
             }
+            if (phoneModel) {
+                // A new chat on this phone: the message goes to its engine and nothing to the PC.
+                setText('');
+                useNextChatPlace.getState().clear();
+                startPhoneChat(router, phoneModel, message);
+                return;
+            }
+            useNextChatPlace.getState().clear();
             if (starting) setHeld({ text: message });
             else void submit(message, queue.hold);
         },
-        [agentProblem, showCard, starting, submit, queue.hold],
+        [agentProblem, showCard, starting, submit, queue.hold, phoneModel, router, setText],
     );
     useEffect(() => {
         if (starting || held === null || sentHeld.current === held) return;
@@ -296,21 +323,32 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         </Stack>
                     )}
                     <QueuedMessages items={queue.held} replying={false} onRemove={queue.remove} onRestore={queue.reinsert} onRetry={queue.retry} />
+                    {onPhone ? (
+                        <Presence show kind="height">
+                            <Stack paddingX="lg" paddingY="xs">
+                                <Notice tone="info" role="note" message={t('mobileApp.offline.lede')} testID="new-chat-phone-lede" />
+                            </Stack>
+                        </Presence>
+                    ) : null}
                     <Composer
                         value={state.text}
                         inputRef={inputRef}
                         onChange={setText}
                         onSend={send}
-                        disabledReason={startingReason(status, t) ?? undefined}
-                        attachments={pcMissing ? undefined : attachments}
-                        pairFirst={pcMissing}
+                        disabledReason={onPhone ? undefined : (startingReason(status, t) ?? undefined)}
+                        attachments={pcMissing || onPhone ? undefined : attachments}
+                        pairFirst={pcMissing && !onPhone}
                         initialAskedToPair={initialAskedToPair}
                         wrap={research.wrap}
                         prepare={research.prepare}
                         placeholder={research.placeholder}
-                        options={pcMissing ? undefined : { research: research.option, internet: { kind: 'switch', on: internet, onChange: setInternet }, runsOn }}
+                        options={onPhone ? { runsOn: runsOn.option } : pcMissing ? undefined : { research: research.option, internet: { kind: 'switch', on: internet, onChange: setInternet }, runsOn: runsOn.option }}
                         leftControls={
-                            pcMissing ? undefined : (
+                            onPhone ? (
+                                <Presence show>
+                                    <OnPhoneChip onPress={runsOn.open} onClear={() => useNextChatPlace.getState().choose(null)} />
+                                </Presence>
+                            ) : pcMissing ? undefined : (
                             <>
                                 <PermissionChip mode={mode} onChange={setMode} />
                                 <PrivateChip
@@ -344,7 +382,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 )}
                 <FlagshipAgentBanner />
                 <ModelRestoreNotice />
-                {failedSetup !== null && (
+                {failedSetup !== null && !onPhone && (
                     <Notice
                         tone="danger"
                         title={t('newChat.setupFailed.title')}
@@ -353,13 +391,13 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         action={{ label: t('newChat.setupFailed.choose'), onPress: () => openSettings('model') }}
                     />
                 )}
-                {!state.sending && !pcMissing && (
+                {!state.sending && !pcMissing && !onPhone && (
                     <Row gap="sm" wrap align="start">
                         <FolderChip folder={startScreen?.working_folder} initialPicking={initialPicking} />
                         <AgentChip line />
                     </Row>
                 )}
-                {documents && !state.sending && (
+                {documents && !state.sending && !onPhone && (
                     <LibraryDocuments
                         documents={documents}
                         attachedIds={attachedIds}
@@ -368,10 +406,10 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         onChoose={onChooseDocuments}
                     />
                 )}
-                {briefShown && briefCard && (
+                {briefShown && briefCard && !onPhone && (
                     <DocumentBriefCard count={indexed.length} onPress={askAboutDocuments} />
                 )}
-                {warming !== null && showWarmUp(status) && (
+                {warming !== null && !onPhone && showWarmUp(status) && (
                     <ProgressLine label={warmUpLine(warming, t, modelName)} />
                 )}
                 {routeNotice !== null && (
@@ -392,12 +430,12 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 )}
                 {state.error !== null && <Notice tone="danger" message={state.error} detail={state.errorDetail} />}
                 {!state.sending && !pcMissing && startingReason(status, t) === null && <TryChips cards={startScreen?.cards} leave={briefShown ? ['document-brief'] : undefined} pending={startQuery.isPending && !startSlow} onPick={fillExample} />}
-                {agentProblem !== null && (
+                {agentProblem !== null && !onPhone && (
                     <View onLayout={showCard} testID="agent-recovery-slot">
                         <AgentRecovery problem={agentProblem} answeredAt={assistant.answeredAt} onRetry={assistant.retry} kept={keptForAgent} />
                     </View>
                 )}
-                {assistant.problem !== null && (
+                {assistant.problem !== null && !onPhone && (
                     <Stack gap="sm">
                         <Notice
                             tone="warning"
@@ -417,6 +455,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                     </Stack>
                 )}
             </Stack>
+            {runsOn.sheet}
         </Screen>
     );
 }
