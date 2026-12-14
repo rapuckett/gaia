@@ -3,7 +3,7 @@
 
 /** The top banner that says which paired device raised the system prompt now open on the PC. */
 
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DevicePromptBanner } from '../DevicePromptBanner';
 import { handleDeviceEvent, useDeviceStore } from '../../stores/deviceStore';
@@ -22,7 +22,7 @@ describe('DevicePromptBanner', () => {
         expect(screen.queryByRole('status')).not.toBeInTheDocument();
     });
 
-    it('shows one banner per device, newest on top, and an action it has no label for reads without one', () => {
+    it('shows one banner per device, newest on top, and an action it has no label for reads without one', async () => {
         render(<DevicePromptBanner />);
         prompt('d1', 'keyStore', 'providerKeyStore', 'waiting');
         prompt('d2', 'admin', 'somethingNew', 'waiting');
@@ -31,6 +31,6 @@ describe('DevicePromptBanner', () => {
         expect(banners[0]).toHaveTextContent('Kitchen iPad asked for administrator permission. Approve');
         expect(banners[1]).toHaveTextContent('asked to unlock the key store');
         prompt('d1', 'keyStore', 'providerKeyStore', 'timeout');
-        expect(screen.getAllByTestId('device-prompt-banner')).toHaveLength(1);
+        await waitFor(() => expect(screen.getAllByTestId('device-prompt-banner')).toHaveLength(1));
     });
 });
