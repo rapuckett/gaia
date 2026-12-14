@@ -6,9 +6,10 @@ import { AccessibilityInfo, Platform } from 'react-native';
 
 import { useSessionEnvironment } from '@/data';
 import { describeError, useT, type Translate } from '@/i18n/useT';
-import { Button, Divider, Icon, IconButton, Pressable, Row, Sheet, Stack, Switch, Text } from '@/ui';
+import { Button, Divider, Icon, IconButton, Pressable, Row, Sheet, Stack, Text } from '@/ui';
 import { Camera, ChevronRight, ClipboardPaste, FileText, Globe, Image, Monitor, Plus } from '@/ui/icons';
 
+import { OptionSwitch } from './OptionSwitch';
 import type { ComposerOptions } from './composerOptions';
 import { CameraDeniedError, clipboardHasImage, pasteImage, pickCamera, pickDocuments, pickPhotos, type PickedFile } from './pickFiles';
 
@@ -98,7 +99,7 @@ export function AttachButton({ attach, options, initialOpen = false, showPaste =
     const chatRows: ReactNode[] = [];
     if (research) {
         chatRows.push(
-            <Switch
+            <OptionSwitch
                 key="research"
                 value={research.on}
                 disabled={!!research.unavailable}
@@ -108,14 +109,13 @@ export function AttachButton({ attach, options, initialOpen = false, showPaste =
                 }}
                 label={t('composer.research')}
                 description={research.unavailable ? t('mobileApp.composer.researchUnavailable', { reason: research.unavailable }) : t('mobileApp.composer.researchHelp')}
-                dimSwitchOnly
                 testID="composer-menu-research"
             />,
         );
     }
     if (internet?.kind === 'switch') {
         chatRows.push(
-            <Switch
+            <OptionSwitch
                 key="internet"
                 value={internet.on}
                 onValueChange={(on) => {
