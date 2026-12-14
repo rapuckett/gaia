@@ -12726,3 +12726,74 @@ for (const [locale, theme] of M14_VIEWS) {
         if (locale === 'ar') expect(await untranslated(page, '.notification-center', '.notification-agent, bdi')).toEqual([]);
     });
 }
+
+/** How far an icon's center sits from the center of the text's first line, in px. */
+async function firstLineGaps(row: Locator, iconSel: string | null, textSel: string): Promise<{ gap: number; lines: number }[]> {
+    return row.evaluateAll((rows, [iconSelector, textSelector]) => rows.map((el) => {
+        const text = el.querySelector(textSelector!)!;
+        const style = getComputedStyle(text);
+        const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
+        const box = text.getBoundingClientRect();
+        const firstLine = box.top + lineHeight / 2;
+        let center: number;
+        if (iconSelector) {
+            const icon = el.querySelector(iconSelector)!.getBoundingClientRect();
+            center = icon.top + icon.height / 2;
+        } else {
+            // A ::before has no geometry of its own: place it from the row's alignment.
+            const row = getComputedStyle(el);
+            const pseudo = getComputedStyle(el, '::before');
+            const rowBox = el.getBoundingClientRect();
+            const top = rowBox.top + parseFloat(row.paddingTop) + parseFloat(row.borderTopWidth);
+            const bottom = rowBox.bottom - parseFloat(row.paddingBottom) - parseFloat(row.borderBottomWidth);
+            const align = pseudo.alignSelf === 'auto' ? row.alignItems : pseudo.alignSelf;
+            const height = parseFloat(pseudo.height);
+            center = align === 'center'
+                ? (top + bottom) / 2
+                : top + parseFloat(pseudo.marginTop) + height / 2;
+        }
+        return { gap: Math.abs(center - firstLine), lines: Math.round(box.height / lineHeight) };
+    }), [iconSel, textSel] as const);
+}
+
+for (const locale of ['ar', 'en']) {
+    test(`an icon beside wrapping text centers on its first line: notice (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, (p) => p.route((url) => url.pathname === '/api/providers/active', (route) => route.fulfill({ json: {
+            provider: 'local', model: 'Gemma-4-E4B-it-GGUF', label: 'Gemma-4-E4B-it-GGUF · local', remote: false, is_default: true,
+            restore: { status: 'failed', retry: true, message: "Couldn't restore your last model, Qwen3.6-35B-A3B-GGUF: the model server is still starting." },
+        } })));
+        const notice = page.locator('.app-notice.is-warning');
+        await expect(notice).toBeVisible();
+        const [m] = await firstLineGaps(notice, null, ':scope > span');
+        expect(m.lines, 'the text wraps').toBeGreaterThanOrEqual(2);
+        expect(m.gap, 'icon center vs first line center').toBeLessThanOrEqual(2);
+    });
+
+    test(`an icon beside wrapping text centers on its first line: connection banner (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, (p) => withCrashedBackend(p, 'stopped', NOW.getTime() - 300_000));
+        const banner = page.locator('.connection-banner');
+        await expect(banner.locator('.connection-banner__text').first()).toBeVisible();
+        const [m] = await firstLineGaps(banner.first(), '.connection-banner__icon svg', '.connection-banner__text');
+        expect(m.lines, 'the text wraps').toBeGreaterThanOrEqual(2);
+        expect(m.gap, 'icon center vs first line center').toBeLessThanOrEqual(2);
+    });
+
+    test(`an icon beside wrapping text centers on its first line: settings disclosure (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale);
+        await page.getByRole('button', { name: /Settings/ }).first().click();
+        const dialog = page.getByRole('dialog');
+        await dialog.locator('[data-section="advanced"]').click();
+        const summaries = dialog.locator('.settings-disclosure > summary');
+        await expect(summaries.first()).toBeVisible();
+        const all = await firstLineGaps(summaries, '.settings-disclosure-chevron', '.settings-disclosure-title');
+        const wrapped = await summaries.evaluateAll((els) => els.filter((el) => {
+            const text = el.querySelector('.settings-disclosure-text')!.getBoundingClientRect();
+            return text.height > 1.5 * parseFloat(getComputedStyle(el.querySelector('.settings-disclosure-title')!).lineHeight);
+        }).length);
+        expect(wrapped, 'some disclosure text wraps').toBeGreaterThan(0);
+        for (const m of all) expect(m.gap, 'chevron center vs first line center').toBeLessThanOrEqual(2);
+    });
+}
