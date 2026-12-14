@@ -22,6 +22,7 @@ jest.mock('react-native-reanimated', () => {
 });
 jest.mock('@/i18n/useT', () => ({ useT: () => (key: string) => key }));
 jest.mock('@/ui/icons', () => ({ ArrowDown: 'ArrowDown' }));
+jest.mock('@/ui', () => ({ IconButton: 'IconButton', PRESSABLE_MIN_SIZE: 44 }));
 
 describe('JumpButton motion', () => {
     it('slides in except on Android, where an entering fade can stick at opacity 0; it always animates out', async () => {
