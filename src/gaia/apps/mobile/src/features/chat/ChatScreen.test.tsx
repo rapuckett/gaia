@@ -149,7 +149,7 @@ describe('ChatScreen', () => {
         });
     });
 
-    it('sends the typed text as a /research turn while the Research chip is on', async () => {
+    it('sends the typed text as a /research turn while Research is on from the + menu', async () => {
         const client = createFakeClient({
             sessions: [SESSION],
             messages: { [CHAT]: [message(1, 'user', 'Hi')] },
@@ -158,7 +158,10 @@ describe('ChatScreen', () => {
             },
         });
         await mount(client);
-        await fireEvent.press(await screen.findByTestId('research-chip'));
+        await fireEvent.press(await screen.findByTestId('composer-attach', { includeHiddenElements: true }));
+        await fireEvent.press(await screen.findByTestId('composer-menu-research', { includeHiddenElements: true }));
+        await fireEvent.press(screen.getByText('Cancel', { includeHiddenElements: true }));
+        expect(await screen.findByTestId('research-chip')).toBeTruthy();
         await sendText('EU AI Act');
         await waitFor(() => expect(client.sent.map((s) => s.message)).toEqual(['/research EU AI Act']));
     });

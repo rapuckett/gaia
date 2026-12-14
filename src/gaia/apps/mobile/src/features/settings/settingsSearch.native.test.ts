@@ -35,6 +35,12 @@ describe('SET-NAV-07 searching settings on the phone', () => {
         }
     });
 
+    it('"local" and "cloud" find Run mode, where Local or Cloud is chosen', () => {
+        for (const q of ['local', 'cloud', 'run mode']) {
+            expect(find(q).some((h) => h.section === 'mode')).toBe(true);
+        }
+    });
+
     it('an empty query finds nothing, leaving the normal list', () => {
         expect(find('')).toEqual([]);
         expect(find('   ')).toEqual([]);

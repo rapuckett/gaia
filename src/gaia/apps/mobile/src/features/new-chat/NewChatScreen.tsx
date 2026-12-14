@@ -11,7 +11,7 @@ import { useCreateSession, useDocuments, useGaiaClient, useMemorySettings, useMo
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { HarnessNotice } from '@/features/banners/HarnessNotice';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
-import { AgentChip, Composer, FolderChip, InternetChip, PermissionChip, PrivateChip, ResearchChip, RunModeChip, useAttachments, useComposerQueue, useNextChatFolder, useResearch } from '@/features/composer';
+import { AgentChip, Composer, FolderChip, PermissionChip, PrivateChip, useAttachments, useComposerQueue, useNextChatFolder, useResearch, useRunsOn } from '@/features/composer';
 import { useNextChatDocs } from '@/features/documents';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
@@ -84,6 +84,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         clearAttachments();
     }, [resetRequests, clearAttachments]);
     const research = useResearch(null);
+    const runsOn = useRunsOn();
     // The chat doesn't exist yet: these are applied as it is made.
     const [isPrivate, setPrivate] = useState(false);
     const memory = useMemorySettings();
@@ -307,6 +308,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         wrap={research.wrap}
                         prepare={research.prepare}
                         placeholder={research.placeholder}
+                        options={pcMissing ? undefined : { research: research.option, internet: { kind: 'switch', on: internet, onChange: setInternet }, runsOn }}
                         leftControls={
                             pcMissing ? undefined : (
                             <>
@@ -317,12 +319,9 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                                     memoryEnabled={memory.isError ? null : (memory.data?.memory_enabled ?? null)}
                                     memoryUnreadable={memory.isError}
                                 />
-                                <ResearchChip sessionId={null} />
-                                <InternetChip on={internet} onChange={setInternet} />
                             </>
                             )
                         }
-                        rightControls={pcMissing ? undefined : <RunModeChip />}
                     />
                 </View>
             }

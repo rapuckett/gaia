@@ -1,0 +1,54 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { View } from 'react-native';
+
+import { useT } from '@/i18n/useT';
+import { Icon, Presence, Pressable, Row, Text, useTheme } from '@/ui';
+import { X } from '@/ui/icons';
+
+import type { ComposerOptions } from './composerOptions';
+
+function OptionChip({ label, accessibilityLabel, onPress, testID }: { label: string; accessibilityLabel: string; onPress(): void; testID: string }) {
+    const { colors, radius } = useTheme();
+    return (
+        <Pressable inline hugHeight shape={{ radius: radius.full, hug: true }} onPress={onPress} accessibilityLabel={accessibilityLabel} testID={testID}>
+            <View style={{ alignSelf: 'flex-start', maxWidth: '100%', minHeight: 32, paddingHorizontal: 12, justifyContent: 'center', borderRadius: radius.full, borderWidth: 1, borderColor: colors.accentSolid, backgroundColor: colors.accentDim }}>
+                <Row gap="xs">
+                    <View style={{ flexShrink: 1 }}>
+                        <Text role="label" weight="medium" tone="accent" numberOfLines={1} compact>
+                            {label}
+                        </Text>
+                    </View>
+                    <Icon icon={X} size="sm" tone="accent" />
+                </Row>
+            </View>
+        </Pressable>
+    );
+}
+
+/** Whether any chat option is on or unusual, so the chips row shows. */
+export function hasOptionChips(options: ComposerOptions | undefined): boolean {
+    return !!options?.research?.on || (options?.internet?.kind === 'switch' && !options.internet.on);
+}
+
+/** The chat options that are on or unusual, each a labeled chip that removes itself in one tap; wraps under the input. */
+export function OptionChips({ options }: { options: ComposerOptions }) {
+    const t = useT();
+    const research = options.research?.on ? options.research : null;
+    const noInternet = options.internet?.kind === 'switch' && !options.internet.on ? options.internet : null;
+    return (
+        <Row gap="sm" wrap testID="composer-option-chips">
+            {research ? (
+                <Presence show>
+                    <OptionChip label={t.bare('mobileApp.composer.chip.research')} accessibilityLabel={t('mobileApp.composer.chip.researchAria')} onPress={() => research.onChange(false)} testID="research-chip" />
+                </Presence>
+            ) : null}
+            {noInternet ? (
+                <Presence show>
+                    <OptionChip label={t.bare('mobileApp.composer.chip.noInternet')} accessibilityLabel={t('mobileApp.composer.chip.noInternetAria')} onPress={() => noInternet.onChange(true)} testID="internet-chip" />
+                </Presence>
+            ) : null}
+        </Row>
+    );
+}
