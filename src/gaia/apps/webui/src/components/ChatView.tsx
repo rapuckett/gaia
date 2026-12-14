@@ -1965,8 +1965,11 @@ export function ChatView({ sessionId }: ChatViewProps) {
                         );
                     })}
 
+                    {/* No fade: when the turn ends, the saved transcript shows the same line in its place. */}
                     {isStreaming && liveHistoryNotice && <HistoryNotice text={liveHistoryNotice} />}
-                    {isStreaming && <RecordingProgress />}
+                    <Presence show={isStreaming} kind="height">
+                        <RecordingProgress />
+                    </Presence>
                     {/* Gone the moment the finished answer is in the list, which takes its place as it stands. */}
                     {(isStreaming || !!openingShown) && (
                         <div className="streaming-bubble stream-active">

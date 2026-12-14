@@ -12,6 +12,7 @@ import { needsOutcome, nextToSend } from '@webui/utils/messageQueue';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
 
 import { useChatReadAloud } from '@/features/audio/useChatReadAloud';
+import { drawerDiag } from '@/features/diagnostics/drawerDiag';
 import { modelMenuKeys, useAnswerQuestion, useChatStream, useContextUsage, useSystemStatus, usePermissionMode, useMessages, useRefreshTurnChanges, useSession } from '@/data';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
@@ -21,7 +22,7 @@ import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { FileScope } from '@/features/files';
 import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
-import { ErrorState, Notice, Screen, Stack } from '@/ui';
+import { ErrorState, Notice, Presence, Screen, Stack } from '@/ui';
 import { VoiceModal, voiceModeAvailable } from '@/features/voice/VoiceModal';
 
 import { useAnswerComparison } from './compare/useAnswerComparison';
@@ -229,21 +230,31 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
             header={<ChatHeader sessionId={sessionId} onOpenSessionPanel={() => setPanelOpen(true)} onManageDocuments={onManageDocuments} />}
             footer={
                 // Pinned to the bottom: anything here changing height moves the approval card, so its taps wait again.
-                <View testID="chat-footer" onLayout={() => promptRearm.current?.()}>
+                <View
+                    testID="chat-footer"
+                    onLayout={(e) => {
+                        drawerDiag('footer-layout', { h: e.nativeEvent.layout.height });
+                        promptRearm.current?.();
+                    }}
+                >
                     <FlagshipAgentBanner />
                     <ModelRestoreNotice />
-                    {actionError ? (
-                        <Stack paddingX="lg">
-                            <Notice
-                                tone="danger"
-                                message={actionError.text}
-                                detail={actionError.detail}
-                                action={{ label: t('chat.dismissError'), onPress: () => setActionError(null) }}
-                                testID="action-error"
-                            />
-                        </Stack>
-                    ) : null}
-                    {connectorError ? <ConnectorRetry content={connectorError.content} providers={connectProviders} accounts={connectAccounts} onRetry={() => tryAgain(connectorError.id)} /> : null}
+                    <Presence show={!!actionError} kind="height">
+                        {actionError ? (
+                            <Stack paddingX="lg">
+                                <Notice
+                                    tone="danger"
+                                    message={actionError.text}
+                                    detail={actionError.detail}
+                                    action={{ label: t('chat.dismissError'), onPress: () => setActionError(null) }}
+                                    testID="action-error"
+                                />
+                            </Stack>
+                        ) : null}
+                    </Presence>
+                    <Presence show={!!connectorError} kind="height">
+                        {connectorError ? <ConnectorRetry content={connectorError.content} providers={connectProviders} accounts={connectAccounts} onRetry={() => tryAgain(connectorError.id)} /> : null}
+                    </Presence>
                     {permission ? (
                         // Capped so the composer below always fits; a taller card scrolls its details inside itself.
                         <View
@@ -320,7 +331,14 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                 </View>
             }
         >
-            <View style={{ flex: 1, minHeight: 0 }} onLayout={(e) => setList({ height: Math.round(e.nativeEvent.layout.height), keyboardUp })} testID="chat-transcript-area">
+            <View
+                style={{ flex: 1, minHeight: 0 }}
+                onLayout={(e) => {
+                    drawerDiag('transcript-layout', { h: e.nativeEvent.layout.height, keyboardUp });
+                    setList({ height: Math.round(e.nativeEvent.layout.height), keyboardUp });
+                }}
+                testID="chat-transcript-area"
+            >
                 {session.isError ? (
                     <ErrorState title={sessionFailure.text} detail={sessionFailure.detail} onRetry={() => void session.refetch()} />
                 ) : (

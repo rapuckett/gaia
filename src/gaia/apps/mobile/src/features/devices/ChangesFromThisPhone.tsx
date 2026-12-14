@@ -4,11 +4,12 @@
 import { keepTogether } from '@webui/i18n/registry';
 import { useState } from 'react';
 
-import { DEVICE_CHANGES_KEPT, useDeviceChanges } from '@/data';
+import { DEVICE_CHANGES_KEPT, useDeviceChanges, useLoadGate } from '@/data';
+import { LoadGateView } from '@/features/states/LoadGateView';
 import type { DeviceChange } from '@/api/client.types';
-import { describeHttpFailure, useLocaleCode, useT } from '@/i18n/useT';
+import { useLocaleCode, useT } from '@/i18n/useT';
 import { relativeTime } from '@/features/notifications/notificationText';
-import { Button, Disclosure, ListSkeleton, Notice, Sheet, Stack, Text } from '@/ui';
+import { Button, Disclosure, ListSkeleton, Sheet, Stack, Text } from '@/ui';
 
 import { changeText } from './changeText';
 
@@ -56,7 +57,8 @@ export function ChangesFromThisPhone({ deviceId, pcName, initial = 'closed' }: {
     const recent = useDeviceChanges(deviceId, CHANGES_SHOWN, open);
     const full = useDeviceChanges(deviceId, DEVICE_CHANGES_KEPT, all);
     const total = recent.data?.total ?? 0;
-    const failure = recent.error ? describeHttpFailure(recent.error, t) : null;
+    const recentGate = useLoadGate([recent], { active: open });
+    const fullGate = useLoadGate([full], { active: all });
 
     return (
         <Stack paddingX="lg">
@@ -69,15 +71,7 @@ export function ChangesFromThisPhone({ deviceId, pcName, initial = 'closed' }: {
                 headerTestID="device-changes-toggle"
             >
                 <Stack gap="md" paddingY="sm">
-                    {recent.isPending && open ? <ListSkeleton rows={2} /> : null}
-                    {failure ? (
-                        <Notice
-                            tone="warning"
-                            message={failure.text}
-                            detail={failure.detail}
-                            action={{ label: t('msg.tryAgain'), onPress: () => void recent.refetch() }}
-                        />
-                    ) : null}
+                    <LoadGateView gate={recentGate} skeleton={<ListSkeleton rows={2} />} />
                     {recent.data && recent.data.changes.length === 0 ? <Text tone="secondary">{t('settings.devices.changesNone')}</Text> : null}
                     {recent.data ? <ChangeRows changes={recent.data.changes.slice(0, CHANGES_SHOWN)} /> : null}
                     {recent.data && total > CHANGES_SHOWN ? (
@@ -87,15 +81,7 @@ export function ChangesFromThisPhone({ deviceId, pcName, initial = 'closed' }: {
             </Disclosure>
             <Sheet open={all} onClose={() => setAll(false)} title={t('mobileApp.devices.changesTitle')}>
                 <Stack gap="md">
-                    {full.isPending ? <ListSkeleton rows={4} /> : null}
-                    {full.error ? (
-                        <Notice
-                            tone="warning"
-                            message={describeHttpFailure(full.error, t).text}
-                            detail={describeHttpFailure(full.error, t).detail}
-                            action={{ label: t('msg.tryAgain'), onPress: () => void full.refetch() }}
-                        />
-                    ) : null}
+                    <LoadGateView gate={fullGate} skeleton={<ListSkeleton rows={4} />} />
                     {full.data ? <ChangeRows changes={full.data.changes} /> : null}
                 </Stack>
             </Sheet>
