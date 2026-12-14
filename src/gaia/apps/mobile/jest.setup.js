@@ -17,6 +17,11 @@ jest.mock('react-native-reanimated', () => {
         default: { View, createAnimatedComponent: (component) => component },
         Easing: { bezier: () => undefined, inOut: () => undefined, ease: undefined },
         cancelAnimation: () => undefined,
+        // A layout transition is a builder whose settings the tests read back.
+        LinearTransition: {
+            duration(ms) { return { ...this, ms }; },
+            easing() { return this; },
+        },
         useAnimatedProps: () => ({}),
         useAnimatedStyle: () => ({}),
         useReducedMotion: () => true,
