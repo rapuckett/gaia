@@ -22,7 +22,7 @@ interface ButtonSeen {
     variant?: string;
 }
 const buttons: Record<string, ButtonSeen> = {};
-const mockMotion = { reduced: true, entering: [] as unknown[], onLayout: undefined as (() => void) | undefined };
+const mockMotion = { reduced: true, entering: [] as unknown[], enterKinds: [] as unknown[], onLayout: undefined as (() => void) | undefined };
 
 jest.mock('react-native-reanimated', () => {
     const { View } = jest.requireActual('react-native');
@@ -67,6 +67,16 @@ jest.mock('@/ui', () => {
     };
 });
 jest.mock('@/ui/icons', () => ({ ShieldQuestion: () => null }));
+jest.mock('@/ui/motion/EnterView', () => {
+    const { View } = jest.requireActual('react-native');
+    return {
+        EnterView: (p: { kind?: string; onLayout?: () => void }) => {
+            mockMotion.enterKinds.push(p.kind);
+            mockMotion.onLayout = p.onLayout;
+            return <View {...p} />;
+        },
+    };
+});
 
 function prompt(fields: Partial<GaiaNotification>): GaiaNotification {
     return {
@@ -223,12 +233,18 @@ describe('PermissionPrompt entrance', () => {
         expect([buttons['Allow once'].variant, buttons[alwaysLabel()].variant, buttons.Deny.variant]).toEqual(['primary', 'secondary', 'secondary']);
     });
 
-    it('fades in without sliding (never on Android, where an entering fade can stick at opacity 0), and appears at once under reduced motion', async () => {
+    it('fades in without sliding (on Android through EnterView, never a layout entering), and appears at once under reduced motion elsewhere', async () => {
         mockMotion.reduced = false;
         mockMotion.entering.length = 0;
+        mockMotion.enterKinds.length = 0;
         await mount(prompt({}));
-        if (Platform.OS === 'android') expect(mockMotion.entering.every((e) => e === undefined)).toBe(true);
-        else expect(mockMotion.entering).toContain('FadeIn');
+        if (Platform.OS === 'android') {
+            expect(mockMotion.entering.every((e) => e === undefined)).toBe(true);
+            expect(mockMotion.enterKinds).toContain('fade');
+        } else {
+            expect(mockMotion.entering).toContain('FadeIn');
+            expect(mockMotion.enterKinds).toEqual([]);
+        }
         expect(mockMotion.entering).not.toContain('FadeInDown');
         mockMotion.reduced = true;
         mockMotion.entering.length = 0;

@@ -55,6 +55,7 @@ import { dirProp } from '@/platform/dirProp';
 import { COMPACT_HEIGHT } from '@/platform/layout';
 import { Button, Disclosure, FirstLine, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Swap, Text, useTheme, VScrollFade, type ButtonProps } from '@/ui';
 import { ChevronRight, Circle, CircleCheck, ShieldAlert, ShieldQuestion } from '@/ui/icons';
+import { EnterView } from '@/ui/motion/EnterView';
 import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 
 import { useKeyboardUp } from '../header/useKeyboardUp';
@@ -974,11 +975,13 @@ export function PermissionPrompt({
         );
     }
 
-    // Fade only, so the buttons sit where they land from the first frame. No entering where it's unsafe (Android) or under
-    // reduced motion: it can leave the view at opacity 0. The footer is pinned to the
-    // bottom, so the card changing size (an error below the buttons, a rotation) moves them: that starts the wait again.
+    // Fade only, so the buttons sit where they land from the first frame; on Android through EnterView, since a layout
+    // `entering` can stick at opacity 0 there. The footer is pinned to the bottom, so the card changing size (an error
+    // below the buttons, a rotation) moves them: that starts the wait again.
+    const Card = ENTERING_ENABLED ? Animated.View : EnterView;
+    const motionProps = ENTERING_ENABLED ? { entering: reduced ? undefined : FadeIn, exiting: FadeOut } : { kind: 'fade' as const };
     return (
-        <Animated.View entering={reduced || !ENTERING_ENABLED ? undefined : FadeIn} exiting={FadeOut} onLayout={arm.rearm}>
+        <Card {...motionProps} onLayout={arm.rearm}>
             <Surface tone="card" radius="lg" padding="lg" border="accent" role="alertdialog" accessibilityLabel={heading} testID="perm-card">
                 <Stack gap="md">
                     <View onLayout={(e) => setFixedH((f) => ({ ...f, head: Math.round(e.nativeEvent.layout.height) }))} testID="perm-head">
@@ -1011,6 +1014,6 @@ export function PermissionPrompt({
                 </Stack>
             </Surface>
             {inSheet && !typing ? detailsSheet : null}
-        </Animated.View>
+        </Card>
     );
 }

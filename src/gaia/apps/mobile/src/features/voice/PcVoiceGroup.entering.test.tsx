@@ -21,12 +21,20 @@ jest.mock('react-native-reanimated', () => {
     };
 });
 
+jest.mock('@/ui/motion/EnterView', () => ({ EnterView: 'EnterView' }));
+
 describe('FadeInBlock', () => {
-    it('fades in except on Android, where an entering fade can stick at opacity 0; it always fades out', async () => {
+    it('fades in with a layout entering, except on Android, where it fades in through EnterView', async () => {
         const r = createRoot();
         await act(async () => r.render(<FadeInBlock testID="block">{null}</FadeInBlock>));
         const block = r.container.queryAll((i) => i.props.testID === 'block')[0];
-        expect(block.props.entering).toBe(Platform.OS === 'android' ? undefined : 'FadeIn');
-        expect(block.props.exiting).toBe('FadeOut');
+        if (Platform.OS === 'android') {
+            expect(block.type).toBe('EnterView');
+            expect(block.props.kind).toBe('fade');
+            expect(block.props.entering).toBeUndefined();
+        } else {
+            expect(block.props.entering).toBe('FadeIn');
+            expect(block.props.exiting).toBe('FadeOut');
+        }
     });
 });
