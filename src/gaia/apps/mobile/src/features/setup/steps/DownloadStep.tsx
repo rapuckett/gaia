@@ -20,6 +20,7 @@ import {
     useSkipSetupModel,
     useStartSetup,
 } from '@/data';
+import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Card, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
 
@@ -35,6 +36,7 @@ import { Details, DownloadContents, ModelRow } from './DownloadRows';
 import { downloadView, milestones } from './downloadState';
 import { contentsPlan, localLeft } from './localSearch';
 import { lostContactText } from './lostContactText';
+import { isPcVoice } from './modelsView';
 import { serverKeyFailure, useSaveServerKey } from './serverKey';
 import { useDownloadEstimates } from './useDownloadEstimates';
 
@@ -233,6 +235,26 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
           )
         : [];
 
+    const optionalRow = (e: (typeof optional)[number]) => {
+        const added = queued.includes(e.id);
+        return (
+            <Row key={e.id} gap="sm" align="center" justify="between">
+                <Stack flex={1} gap="xs">
+                    <Text>{t(`setup.purpose.${e.roles[0]}` as MessageKey)}</Text>
+                    <Ltr>{e.size_gb != null ? formatSize(e.size_gb) : t('setup.contents.sizeOnDownload')}</Ltr>
+                </Stack>
+                <Button
+                    label={added ? t('setup.optional.added') : t('setup.optional.add')}
+                    variant={added ? 'primary' : 'secondary'}
+                    size="sm"
+                    shrink={false}
+                    onPress={() => toggleQueued(e.id)}
+                />
+            </Row>
+        );
+    };
+    const optionalVoice = optional.filter(isPcVoice);
+
     const overallLine = view
         ? t.compose((say) =>
               [
@@ -317,24 +339,8 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
                     <Stack gap="sm">
                         <Text weight="semibold" accessibilityRole="header">{t('setup.optional.title')}</Text>
                         <Text role="caption" tone="secondary">{t('setup.optional.lede')}</Text>
-                        {optional.map((e) => {
-                            const added = queued.includes(e.id);
-                            return (
-                                <Row key={e.id} gap="sm" align="center" justify="between">
-                                    <Stack flex={1} gap="xs">
-                                        <Text>{t(`setup.purpose.${e.roles[0]}` as MessageKey)}</Text>
-                                        <Ltr>{e.size_gb != null ? formatSize(e.size_gb) : t('setup.contents.sizeOnDownload')}</Ltr>
-                                    </Stack>
-                                    <Button
-                                        label={added ? t('setup.optional.added') : t('setup.optional.add')}
-                                        variant={added ? 'primary' : 'secondary'}
-                                        size="sm"
-                                        shrink={false}
-                                        onPress={() => toggleQueued(e.id)}
-                                    />
-                                </Row>
-                            );
-                        })}
+                        {optional.filter((e) => !isPcVoice(e)).map(optionalRow)}
+                        {optionalVoice.length > 0 ? <PcVoiceGroup testID="download-pc-voice">{optionalVoice.map(optionalRow)}</PcVoiceGroup> : null}
                     </Stack>
                 </Card>
             ) : null}
