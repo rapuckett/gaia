@@ -63,6 +63,8 @@ export interface ComposerProps {
     options?: ComposerOptions;
     /** Opens the + menu, with Paste image offered (developer gallery). */
     attachMenu?: { open?: boolean; paste?: boolean };
+    /** Developer gallery: removes this attachment id on mount, so its Undo bar shows. */
+    seedRemoveAttachment?: string;
     /** The text input, for a screen that focuses it after filling the box. */
     inputRef?: Ref<ComponentRef<typeof TextInput>>;
     /** Turns the typed text into the message to send (research mode's `/research` prefix); attachments' links are added after. */
@@ -124,6 +126,7 @@ export function Composer({
     onVoice,
     attachments,
     attachMenu,
+    seedRemoveAttachment,
     options,
     inputRef,
     wrap,
@@ -408,7 +411,7 @@ export function Composer({
             {disabledReason ? null : <SkillMenu value={text} onPick={(name) => setText(pickSkillCommand(text, name))} />}
             <DictationSurface recording={dictating}>
                 <Stack gap="xs">
-                    {attachments ? <AttachmentChips attachments={attachments} /> : null}
+                    {attachments ? <AttachmentChips attachments={attachments} seedRemove={seedRemoveAttachment} /> : null}
                     <Swap keyed={dictating}>
                     {dictating ? (
                         <LiveText text={text} committed={dictation.state.committed} partial={dictation.state.partial} />

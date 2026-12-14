@@ -1,5 +1,5 @@
 {
-    "total": 137,
+    "total": 136,
     "files": {
         "features/chat/ReplyErrors.tsx": 1,
         "features/chat/TurnTail.tsx": 1,
@@ -49,7 +49,6 @@
         "features/model/ModelStatusSheet.tsx": 5,
         "features/new-chat/NewChatScreen.tsx": 3,
         "features/notifications/NotificationCenterScreen.tsx": 1,
-        "features/offline/OfflineChatScreen.tsx": 1,
         "features/pairing/PairingFlow.tsx": 9,
         "features/pairing/PinMismatchScreen.tsx": 2,
         "features/push/PushSettingsRow.tsx": 2,

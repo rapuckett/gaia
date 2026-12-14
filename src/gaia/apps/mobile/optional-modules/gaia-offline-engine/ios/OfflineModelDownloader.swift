@@ -5,6 +5,8 @@ import CryptoKit
 import ExpoModulesCore
 import Foundation
 import Network
+import UIKit
+import UserNotifications
 import os
 
 struct OfflineDownloadFileRecord: Record {
@@ -16,6 +18,26 @@ struct OfflineDownloadFileRecord: Record {
 struct OfflineDownloadCopyRecord: Record {
   @Field var from: String = ""
   @Field var to: String = ""
+}
+
+/// The local notification's words, from JavaScript in the app's language, posted when the download finishes or fails.
+struct OfflineDownloadNoticeRecord: Record {
+  @Field var readyTitle: String = ""
+  @Field var readyBody: String = ""
+  @Field var failedTitle: String = ""
+  @Field var failedBody: String = ""
+}
+
+struct DownloadNotice: Codable, Equatable {
+  let readyTitle: String
+  let readyBody: String
+  let failedTitle: String
+  let failedBody: String
+
+  static func from(_ record: OfflineDownloadNoticeRecord?) -> DownloadNotice? {
+    guard let record else { return nil }
+    return DownloadNotice(readyTitle: record.readyTitle, readyBody: record.readyBody, failedTitle: record.failedTitle, failedBody: record.failedBody)
+  }
 }
 
 struct OfflineDownloadPlanRecord: Record {
@@ -114,6 +136,8 @@ private struct SavedDownload: Codable {
   var partial: [String: Int64] = [:]
   /// Files whose sha256 already matched, so a check that starts again skips them.
   var verified: [String] = []
+  /// What to post when the download finishes or fails; nil (a file builds before 47 wrote, or a copied folder) posts nothing.
+  var notice: DownloadNotice?
 }
 
 private struct DownloadFailure: Error {
@@ -130,13 +154,18 @@ private func reasonOf(_ error: Error) -> String {
  * One offline model's download: its own background URLSession, Wi-Fi only (OfflineModelDownloadSession), one file at a
  * time from a pinned Hugging Face commit into Documents/OfflineModels/<model>, with each file's resume data kept in
  * Application Support. A file is size-checked as it lands and sha256-checked at the end; one that doesn't match is
- * fetched again. A launch never resumes on its own: whatever was running reopens paused. Each model has its own
- * instance and saved state, so one can be ready while another downloads.
+ * fetched again. It runs while the app is in the background, suspended or ended by iOS: iOS keeps the transfer going and
+ * wakes the app for each finished file, and a launch reattaches to whatever was running. A local notification says when
+ * it finishes or fails. Each model has its own instance and saved state, so one can be ready while another downloads.
  */
 final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
   private static let registryLock = NSLock()
   private static var registry: [String: OfflineModelDownloader] = [:]
   private static var observer: ((String, [String: Any]) -> Void)?
+  /// iOS's completion handlers for background events, by model; under registryLock.
+  private static var eventHandlers: [String: () -> Void] = [:]
+  /// How long a relaunch lets the events iOS held for the session land before it starts anything new.
+  private static let settleSeconds = 1.0
 
   /// The downloader for a model folder name, made on first use.
   static func forModel(_ model: String) throws -> OfflineModelDownloader {
@@ -149,7 +178,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     return made
   }
 
-  /// Opens every model with saved state, so a transfer iOS kept going since the last launch is paused and its resume data kept.
+  /// Opens every model with saved state, so a transfer iOS kept going since the last launch is reattached and goes on.
   static func reopenAll() {
     var names = [OfflineModelStore.modelName]
     if let support = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false),
@@ -159,6 +188,27 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
       }
     }
     for name in names { _ = try? forModel(name) }
+  }
+
+  /// iOS woke or relaunched the app for a session's events; false when the session isn't one of these downloads.
+  static func handleBackgroundEvents(sessionIdentifier: String, completion: @escaping () -> Void) -> Bool {
+    guard let model = OfflineModelDownloadSession.model(forSessionIdentifier: sessionIdentifier) else { return false }
+    registryLock.lock()
+    eventHandlers[model] = completion
+    registryLock.unlock()
+    do {
+      _ = try forModel(model)
+    } catch {
+      Logger(subsystem: "ai.amd.gaia.offline-engine", category: "download").error("Background events for \(model, privacy: .public) can't be handled: \(reasonOf(error), privacy: .public)")
+      takeEventHandler(model)?()
+    }
+    return true
+  }
+
+  private static func takeEventHandler(_ model: String) -> (() -> Void)? {
+    registryLock.lock()
+    defer { registryLock.unlock() }
+    return eventHandlers.removeValue(forKey: model)
   }
 
   /// One listener for every model's changes, called with the model folder name and its state.
@@ -204,6 +254,14 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
   private var pendingFailure: String?
   private var lastEmit = Date.distantPast
   private var lastPersist = Date.distantPast
+  /// True from launch until the session's leftover transfers are reattached; nothing new starts before then.
+  private var attaching = true
+  /// iOS has delivered every event it held for the session; its completion handler runs once attaching is done.
+  private var eventsDelivered = false
+  /// Touched only on the main thread: the background time checks ask for, so a finished file is checked in the background,
+  /// and how many checks still want it (a superseded check ends while its successor runs).
+  private var checkHold = UIBackgroundTaskIdentifier.invalid
+  private var checkHolders = 0
 
   private init(model: String) {
     self.model = model
@@ -214,25 +272,18 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     } catch {
       saved = SavedDownload(phase: .stopped, error: reasonOf(error))
     }
-    // The phone may now be on a metered hotspot that reports as Wi-Fi, so a launch only ever reopens paused.
-    if saved.phase == .downloading || saved.phase == .checking {
-      saved.phase = .paused
-      persist()
-    }
     let delegateQueue = OperationQueue()
     delegateQueue.maxConcurrentOperationCount = 1
     delegateQueue.underlyingQueue = queue
+    // The session's own rules (no cellular, hotspot or Low Data Mode) hold for a reattached transfer as for a new one.
     session = URLSession(configuration: OfflineModelDownloadSession.configuration(for: model), delegate: self, delegateQueue: delegateQueue)
-    // Transfers iOS kept going since the last launch: stop them and keep their resume data.
     session.getAllTasks { tasks in
-      for case let leftover as URLSessionDownloadTask in tasks {
-        guard let path = leftover.taskDescription else {
-          leftover.cancel()
-          continue
-        }
-        self.queue.async { self.awaitingResume.insert(path) }
-        leftover.cancel(byProducingResumeData: { data in self.queue.async { self.resumeArrived(data, for: path) } })
-      }
+      // Events iOS held for the session arrive as it reconnects; letting them land first keeps a finished file from being fetched again.
+      self.queue.asyncAfter(deadline: .now() + Self.settleSeconds) { self.attach(tasks) }
+    }
+    NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [weak self] _ in
+      guard let self else { return }
+      self.queue.async { self.wake() }
     }
     monitor.pathUpdateHandler = { [weak self] path in
       guard let self else { return }
@@ -250,11 +301,11 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     queue.sync { snapshot() }
   }
 
-  /// Starts, or resumes from each file's resume data.
-  func start(_ plan: DownloadPlan, _ promise: Promise) {
+  /// Starts, or resumes from each file's resume data. A nil notice keeps the one the download already has.
+  func start(_ plan: DownloadPlan, notice: DownloadNotice?, _ promise: Promise) {
     queue.async {
       do {
-        try self.begin(plan)
+        try self.begin(plan, notice: notice)
         promise.resolve(nil)
       } catch {
         promise.reject(engineError("DownloadRefused", reasonOf(error)))
@@ -292,6 +343,91 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
         promise.reject(engineError("ImportRefused", reasonOf(error)))
       }
     }
+  }
+
+  // MARK: - Launch and background
+
+  /// After a launch: a transfer iOS kept going becomes the running one again; a download with none starts its next file,
+  /// and a check that was cut off starts again (files already verified are skipped).
+  private func attach(_ tasks: [URLSessionTask]) {
+    attaching = false
+    for case let leftover as URLSessionDownloadTask in tasks where leftover.state == .running || leftover.state == .suspended {
+      let file = planFile(leftover.taskDescription)
+      if saved.phase == .downloading, task == nil, let file, !isWhole(file) {
+        task = leftover
+        received = max(saved.partial[file.path] ?? 0, min(leftover.countOfBytesReceived, file.bytes))
+        if leftover.state == .suspended { leftover.resume() }
+        OfflineSteps.log(modelId, "download", "reattached", ["file": file.path, "received": received])
+      } else if let file {
+        // Paused, stopped or deleted meanwhile: keep its bytes for a later resume.
+        awaitingResume.insert(file.path)
+        leftover.cancel(byProducingResumeData: { data in self.queue.async { self.resumeArrived(data, for: file.path) } })
+      } else {
+        leftover.cancel()
+      }
+    }
+    switch saved.phase {
+    case .downloading: startNext()
+    case .checking: if let plan = saved.plan { startCheck(plan) }
+    case .none, .paused, .stopped, .ready: break
+    }
+    emit(force: true)
+    finishBackgroundEvents()
+  }
+
+  /// Back in the foreground: a download that should be running but has no transfer (iOS ended it while away) goes on.
+  private func wake() {
+    if saved.phase == .downloading, task == nil { startNext() }
+    emit(force: true)
+  }
+
+  func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+    eventsDelivered = true
+    finishBackgroundEvents()
+  }
+
+  /// iOS's handler runs once its events are delivered and the next file has started, so it can suspend the app again.
+  private func finishBackgroundEvents() {
+    guard eventsDelivered, !attaching else { return }
+    eventsDelivered = false
+    if let handler = Self.takeEventHandler(model) { DispatchQueue.main.async(execute: handler) }
+  }
+
+  /// The finished or failed notification. Without notification permission iOS drops it, and the download goes on regardless.
+  private func announce(ready: Bool) {
+    guard let notice = saved.notice else { return }
+    let content = UNMutableNotificationContent()
+    content.title = ready ? notice.readyTitle : notice.failedTitle
+    content.body = ready ? notice.readyBody : notice.failedBody
+    content.sound = .default
+    // Tapping it opens the offline chat (pushRoutes.ts).
+    content.userInfo = ["route": "/offline"]
+    let request = UNNotificationRequest(identifier: "ai.amd.gaia.offline-download.\(model)", content: content, trigger: nil)
+    UNUserNotificationCenter.current().add(request) { error in
+      if let error { self.logger.error("The download notification couldn't be posted: \(error.localizedDescription, privacy: .public)") }
+    }
+  }
+
+  private func holdForCheck() {
+    DispatchQueue.main.async {
+      self.checkHolders += 1
+      guard self.checkHold == .invalid else { return }
+      self.checkHold = UIApplication.shared.beginBackgroundTask(withName: "GAIA offline model check") { self.endCheckHold() }
+    }
+  }
+
+  private func releaseCheckHold() {
+    DispatchQueue.main.async {
+      self.checkHolders = max(0, self.checkHolders - 1)
+      if self.checkHolders == 0 { self.endCheckHold() }
+    }
+  }
+
+  /// Main thread only. iOS suspends a check it gives no more time; the check goes on when the app is next active.
+  private func endCheckHold() {
+    guard checkHold != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(checkHold)
+    checkHold = .invalid
   }
 
   // MARK: - State
@@ -339,6 +475,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     try Self.prune(folder, keeping: plan)
     saved.plan = plan
     saved.error = nil
+    saved.notice = nil
     refetching = nil
     refetches = [:]
     persist()
@@ -398,7 +535,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     }
   }
 
-  private func begin(_ plan: DownloadPlan) throws {
+  private func begin(_ plan: DownloadPlan, notice: DownloadNotice?) throws {
     if let current = saved.plan, current != plan, saved.phase != .none {
       throw DownloadFailure(reason: "another revision of the model is part-downloaded; delete it first")
     }
@@ -418,6 +555,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     saved.plan = plan
     saved.phase = .downloading
     saved.error = nil
+    if let notice { saved.notice = notice }
     refetching = nil
     refetches = [:]
     generation += 1
@@ -427,7 +565,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
   }
 
   private func startNext() {
-    guard saved.phase == .downloading, task == nil, let plan = saved.plan else { return }
+    guard !attaching, saved.phase == .downloading, task == nil, let plan = saved.plan else { return }
     guard let file = plan.files.first(where: { !isWhole($0) }) else { return startCheck(plan) }
     guard !awaitingResume.contains(file.path) else { return }
     do {
@@ -467,7 +605,9 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
 
   private func stop(_ reason: String) {
     logger.error("The offline model download stopped: \(reason, privacy: .public)")
+    let wasRunning = saved.phase == .downloading || saved.phase == .checking
     halt(to: .stopped, reason: reason)
+    if wasRunning { announce(ready: false) }
   }
 
   private func deleteAll() throws {
@@ -568,8 +708,12 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
       awaitingResume.insert(path)
       resumeArrived(data, for: path)
     }
-    // A paused, deleted or leftover task: whoever ended it has already said what happens next.
-    guard finished === task else { return }
+    // A paused, deleted or leftover task: whoever ended it has said what happens next. One iOS finished while the app was
+    // gone leaves no running task, so the next file starts here.
+    guard finished === task else {
+      if task == nil { startNext() }
+      return
+    }
     task = nil
     if let failure = pendingFailure {
       pendingFailure = nil
@@ -595,10 +739,13 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
     checked = 0
     persist()
     emit(force: true)
+    holdForCheck()
     let gen = generation
     let verified = Set(saved.verified)
     OfflineSteps.log(self.modelId, "check", "start", ["files": plan.files.count, "copies": plan.copies.count, "alreadyVerified": verified.count])
     checkQueue.async {
+      // Queued after whatever the check ends with (ready, a refetch, a stop), so the background time lasts until it lands.
+      defer { self.queue.async { self.releaseCheckHold() } }
       for (index, file) in plan.files.enumerated() {
         guard self.isCurrent(gen) else { return }
         self.queue.async {
@@ -670,6 +817,7 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
         self.persist()
         OfflineSteps.log(self.modelId, "check", "done", ["files": plan.files.count, "copies": plan.copies.count])
         self.emit(force: true)
+        self.announce(ready: true)
       }
     }
   }
@@ -747,8 +895,9 @@ final class OfflineModelDownloader: NSObject, URLSessionDownloadDelegate {
       if isWhole(file) {
         whole += file.bytes
         done += 1
-      } else if file.path == task?.taskDescription {
-        partial += received
+      } else if let running = task, file.path == running.taskDescription {
+        // The transfer's own count, in case its progress events are still queued from a suspension.
+        partial += max(received, min(running.countOfBytesReceived, file.bytes))
       } else {
         partial += saved.partial[file.path] ?? 0
       }

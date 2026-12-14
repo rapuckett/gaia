@@ -162,6 +162,14 @@ export interface OfflineDownloadEvent extends OfflineDownloadState {
     model: string;
 }
 
+/** The local notification's words, in the app's language, posted when a download finishes or fails (never on a pause or a delete). */
+export interface OfflineDownloadNotice {
+    readyTitle: string;
+    readyBody: string;
+    failedTitle: string;
+    failedBody: string;
+}
+
 /** A smoke run asked for by launch arguments (`-GaiaOfflineSmoke <prompt>`, `-GaiaOfflineSmokeSettings K=V,K=V`). */
 export interface OfflineSmokeRequest {
     prompt: string;
@@ -181,9 +189,11 @@ export interface OfflineEngineNative {
     downloadState(model: string): OfflineDownloadState;
     /**
      * Starts, or resumes from each file's resume data, into the model's folder. Refused when free space is under what's
-     * left plus 2 GB. Nothing calls it at launch: a download that was running reopens paused.
+     * left plus 2 GB. It runs in iOS's background session, so it goes on while the app is in the background, suspended or
+     * ended by iOS, and a launch reattaches to it. `notice` is posted when it finishes or fails; left out, the download
+     * keeps the one it was started with.
      */
-    startDownload(model: string, plan: OfflineDownloadPlan): Promise<void>;
+    startDownload(model: string, plan: OfflineDownloadPlan, notice?: OfflineDownloadNotice): Promise<void>;
     /** Documents/<model>, where Finder's file sharing puts the model folder dragged onto the app; null when absent. */
     copiedModelFolder(model: string): string | null;
     /**

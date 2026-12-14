@@ -32,8 +32,11 @@ export function pushLinkRoute(link: string): string | null {
     return safePushRoute(route);
 }
 
+/** The offline model download's own local notification (OfflineModelDownloader.swift), never a push. */
+const OFFLINE_ROUTE = '/offline';
+
 /** The route in a tapped iOS notification: the extension writes it to the data expo-notifications reports. */
 export function notificationRoute(data: unknown): string {
     const route = data && typeof data === 'object' ? (data as { route?: unknown }).route : undefined;
-    return safePushRoute(route);
+    return route === OFFLINE_ROUTE ? OFFLINE_ROUTE : safePushRoute(route);
 }

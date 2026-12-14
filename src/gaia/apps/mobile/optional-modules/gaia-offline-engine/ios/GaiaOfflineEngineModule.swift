@@ -54,6 +54,7 @@ public class GaiaOfflineEngineModule: Module {
       // Before anything else writes to runs.jsonl, so the crash is its newest entry.
       OfflineBreadcrumb.checkPreviousRun()
       OfflineModelDownloader.observe { _, state in self?.sendEvent("onDownload", state) }
+      // Already done at launch by GaiaOfflineEngineAppDelegate; again here for a JavaScript reload.
       OfflineModelDownloader.reopenAll()
     }
 
@@ -81,9 +82,9 @@ public class GaiaOfflineEngineModule: Module {
       try OfflineModelDownloader.forModel(model).state()
     }
 
-    AsyncFunction("startDownload") { (model: String, plan: OfflineDownloadPlanRecord, promise: Promise) in
+    AsyncFunction("startDownload") { (model: String, plan: OfflineDownloadPlanRecord, notice: OfflineDownloadNoticeRecord?, promise: Promise) in
       do {
-        try OfflineModelDownloader.forModel(model).start(try DownloadPlan.from(plan), promise)
+        try OfflineModelDownloader.forModel(model).start(try DownloadPlan.from(plan), notice: DownloadNotice.from(notice), promise)
       } catch {
         promise.reject(error)
       }

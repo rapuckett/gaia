@@ -19,7 +19,9 @@ export function useOfflineChoice(): OfflineChoice {
     }, []);
     const on = offlineEngineAvailable() && enabled;
     const ready = useOfflineStore((s) => s.models.small.download?.phase === 'ready' || s.models.large.download?.phase === 'ready');
-    useEffect(() => (on ? useOfflineStore.getState().watchDownload() : undefined), [on]);
+    useEffect(() => {
+        if (on) useOfflineStore.getState().followDownloads();
+    }, [on]);
     if (!on) return 'off';
     return ready ? 'ready' : 'notReady';
 }
