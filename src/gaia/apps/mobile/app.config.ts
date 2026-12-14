@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { execFileSync } from 'child_process';
 import { readFileSync } from 'fs';
 
 import type { ExpoConfig } from 'expo/config';
@@ -76,6 +77,39 @@ export function readOfflineEngine(value: string | undefined): boolean {
         `GAIA_OFFLINE_ENGINE must be "1" or unset, but it is "${value}". ` +
             'Set it only for the offline-engine spike build; see src/gaia/apps/mobile/optional-modules/gaia-offline-engine/README.md.',
     );
+}
+
+type GitRunner = (args: string[]) => string;
+
+// Inherited GIT_* variables (a hook's GIT_DIR) would point git at another repo.
+const gitInThisCheckout: GitRunner = (args) => {
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+    return execFileSync('git', args, { cwd: __dirname, env: env as NodeJS.ProcessEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+};
+
+/**
+ * The commit an offline-engine build is made from, which the phone's eval export names (build.commit): GAIA_BUILD_COMMIT
+ * when set, else this checkout's HEAD, with "-dirty" when tracked files differ from it. Fails rather than guess.
+ */
+export function readBuildCommit(source: Record<string, string | undefined> = process.env, git: GitRunner = gitInThisCheckout): string {
+    const given = source.GAIA_BUILD_COMMIT;
+    if (given !== undefined && given !== '') {
+        if (/^[0-9a-f]{40}(-dirty)?$/.test(given)) return given;
+        throw new Error(`GAIA_BUILD_COMMIT must be a full 40-character commit sha (optionally ending in -dirty), but it is "${given}".`);
+    }
+    let sha: string;
+    let changed: string;
+    try {
+        sha = git(['rev-parse', 'HEAD']);
+        changed = git(['status', '--porcelain', '--untracked-files=no']);
+    } catch (error) {
+        throw new Error(
+            `An offline-engine build records its commit for the eval export, but git failed in ${__dirname}: ${error instanceof Error ? error.message : String(error)}. ` +
+                'Build from a git checkout, or set GAIA_BUILD_COMMIT to the commit being built.',
+        );
+    }
+    if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`git rev-parse HEAD gave "${sha}", not a commit sha; set GAIA_BUILD_COMMIT to the commit being built.`);
+    return changed === '' ? sha : `${sha}-dirty`;
 }
 
 export type ApsEnvironment = 'development' | 'production' | 'none';
@@ -250,8 +284,12 @@ export default function appConfig(): ExpoConfig {
             ...(offlineEngine ? [['./plugins/withOfflineEngine', { iosDeploymentTarget: OFFLINE_ENGINE_IOS }] as [string, unknown]] : []),
         ],
         // Expo's config turns a null in `extra` into {}, so a platform without push is left out instead.
-        extra: push
-            ? { push: { relayUrl: push.relayUrl, ...(push.ios ? { ios: push.ios } : {}), ...(push.android ? { android: { appId: push.android.appId } } : {}) } }
-            : {},
+        extra: {
+            ...(push
+                ? { push: { relayUrl: push.relayUrl, ...(push.ios ? { ios: push.ios } : {}), ...(push.android ? { android: { appId: push.android.appId } } : {}) } }
+                : {}),
+            // The offline eval's export names the commit it ran on; only builds with the engine carry it.
+            ...(offlineEngine ? { offlineEval: { commit: readBuildCommit() } } : {}),
+        },
     };
 }
