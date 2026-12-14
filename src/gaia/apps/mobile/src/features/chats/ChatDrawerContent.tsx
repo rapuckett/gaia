@@ -9,7 +9,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { APP_NAME } from '@webui/utils/constants';
 import { hiddenAutomatedCount } from '@webui/utils/sessionGrouping';
 
-import { useDeleteSession, useMarkRead, useRenameSession, useSessions, useSessionSearch, useSetPinned } from '@/data';
+import { useDeleteSession, useLoadGate, useMarkRead, useRenameSession, useSessions, useSessionSearch, useSetPinned } from '@/data';
 import { ModelStatusPill } from '@/features/model';
 import { openSettings } from '@/features/settings/openSettings';
 import { useGateUnreachable } from '@/features/setup/gateUnreachable';
@@ -131,6 +131,8 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     );
     const hiddenCount = hiddenAutomatedCount([...(sessions.data?.sessions ?? [])]);
     const state = chatListState(sessions, sections);
+    const gate = useLoadGate([sessions]);
+    const timedOut = state === 'loading' && gate.phase === 'failed';
     const searchFailed = q !== '' && search.query === q && search.isError;
     const settled = search.settled || searchFailed;
     const rowCount = sections.reduce((n, s) => n + s.data.length, 0);
@@ -225,8 +227,8 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                     <Notice tone={copied.tone} role={copied.tone === 'success' ? 'status' : undefined} message={copied.message} />
                 </Stack>
             ) : null}
-            {state === 'loading' && !pcMissing ? <ListSkeleton rows={8} /> : null}
-            {state === 'error' ? <ListError error={sessions.error} unavailable={gateUnreachable} onRetry={() => void sessions.refetch()} /> : null}
+            {state === 'loading' && !pcMissing && !timedOut ? <ListSkeleton rows={8} /> : null}
+            {state === 'error' || timedOut ? <ListError error={sessions.error ?? gate.error} unavailable={gateUnreachable} onRetry={gate.retry} /> : null}
             {state === 'empty' && q === '' ? <EmptyState title={t('sidebar.empty')} /> : null}
             {q !== '' && searchFailed ? (
                 <Notice

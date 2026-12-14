@@ -4,12 +4,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { Automation, Schedule } from '@/api/client.types';
-import { useAutomationAction, useAutomations, useDeleteAutomation, useDeleteSchedule, useRunSchedule, useQueryFailure, useSchedules, useUpdateScheduleStatus } from '@/data';
+import { useAutomationAction, useAutomations, useDeleteAutomation, useDeleteSchedule, useLoadGate, useQueryFailure, useRunSchedule, useSchedules, useUpdateScheduleStatus } from '@/data';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { SCHEDULES_POLL_MS } from '@/api/constants';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useScreenFocused } from '@/platform/useScreenFocused';
-import { Button, ErrorState, Icon, IconButton, List, ListSkeleton, Notice, Row, Screen, Stack, Text, useTheme } from '@/ui';
+import { LoadGateView } from '@/features/states/LoadGateView';
+import { Button, Icon, IconButton, List, ListSkeleton, Notice, Row, Screen, Stack, Text, useTheme } from '@/ui';
 import { Clock, Plus, X } from '@/ui/icons';
 
 import { ConfirmSheet } from '../setup/sheets/ConfirmSheet';
@@ -86,7 +87,7 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
     const { space } = useTheme();
     const focused = useScreenFocused();
     const query = useSchedules({ focused });
-    const failure = useQueryFailure(query);
+    const gate = useLoadGate([query]);
     const update = useUpdateScheduleStatus();
     const run = useRunSchedule();
     const remove = useDeleteSchedule();
@@ -224,10 +225,7 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
                     />
                 </Row>
             </Stack>
-            {query.isPending && !failure.failed ? <ListSkeleton rows={4} /> : null}
-            {failure.failed ? (
-                <ErrorState title={t('schedules.loadFailed')} message={describeHttpFailure(failure.error, t).text} detail={describeHttpFailure(failure.error, t).detail} onRetry={() => void query.refetch()} />
-            ) : null}
+            <LoadGateView gate={gate} skeleton={<ListSkeleton rows={4} />} failedTitle={t('schedules.loadFailed')} />
             {query.data && !showList ? (
                 <Stack flex={1} align="center" justify="center" gap="md" padding="xl" testID="schedules-empty">
                     <Icon icon={Clock} size="lg" tone="muted" />

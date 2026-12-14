@@ -150,7 +150,7 @@ describeNative('ConnectorsGallery list states', () => {
 
     it.each([
         ['loading', 'Connect accounts and MCP servers so GAIA can use them on your behalf. Choose what GAIA may do with each one.'],
-        ['none', 'No connectors are available.'],
+        ['none', 'No connectors yet'],
         ['error', /connectors service is not running/],
         ['groups', 'Unavailable'],
         ['code', 'Sign in with a code'],
