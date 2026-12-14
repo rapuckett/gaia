@@ -20,7 +20,8 @@ type Node = { parent: unknown; props: Record<string, unknown> };
 /** The nearest view on the way up that carries reanimated enter and exit animations (Presence, Swap, AnimatedRow, AnimatedCell). */
 function animatedAbove(node: unknown): Node | null {
     for (let up = (node as Node).parent as Node | null; up; up = up.parent as Node | null) {
-        if (typeof up.props.entering === 'function' && typeof up.props.exiting === 'function') return up;
+        // Exits animate on every platform; Android has no entering (ENTERING_ENABLED).
+        if (typeof up.props.exiting === 'function') return up;
     }
     return null;
 }
