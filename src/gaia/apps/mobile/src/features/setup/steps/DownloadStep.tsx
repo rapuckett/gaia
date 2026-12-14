@@ -22,7 +22,7 @@ import {
 } from '@/data';
 import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Button, Card, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text, FirstLine } from '@/ui';
+import { Button, Card, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 
 import { shortModelName } from '../../new-chat/warmUp';
 import { useKeyAccepted } from '../keyAccepted';
@@ -285,7 +285,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
             <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.download.title')}</Text>
             <Text tone="secondary">{t('setup.download.lede')}</Text>
             {cloudModel ? (
-                <Notice tone="success" message={t('setup.key.accepted', { model: shortModelName(cloudModel) })} testID="download-key-accepted" />
+                <Presence show kind="height"><Notice tone="success" message={t('setup.key.accepted', { model: shortModelName(cloudModel) })} testID="download-key-accepted" /></Presence>
             ) : null}
 
             {!view ? (
@@ -349,7 +349,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
                 </Card>
             ) : null}
 
-            {lost ? <Notice tone="danger" message={lost.text} detail={lost.detail} /> : null}
+            {lost ? <Presence show kind="height"><Notice tone="danger" message={lost.text} detail={lost.detail} /></Presence> : null}
 
             {stoppedEarly || stoppedNote ? (
                 <Stack gap="xs">
@@ -365,7 +365,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
             ) : null}
 
             {local.length > 0 ? <Text role="caption" tone="secondary">{t('setup.download.localOptionalNote')}</Text> : null}
-            {failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} /> : null}
+            {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} /></Presence> : null}
             {run ? <SetupLogs run={run} failed={!!view?.runFailed || rows.some((m) => m.state === 'failed')} /> : null}
             {footer ? <SetupFooter>{footer}</SetupFooter> : null}
             {sheet}

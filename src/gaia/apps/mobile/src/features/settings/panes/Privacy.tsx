@@ -13,7 +13,7 @@ import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useActiveModel, useLocalModels, useSessions, useSetNetworkPolicy, useSettings, useSystemStatus } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Card, Disclosure, IconButton, Ltr, Notice, Row, Stack, Switch, Text } from '@/ui';
+import { Card, Disclosure, IconButton, Ltr, Notice, Row, Stack, Switch, Text, Presence } from '@/ui';
 import { Archive, Check, Copy } from '@/ui/icons';
 
 import { SaveReportAction } from '@/features/logs/SaveReportAction';
@@ -109,9 +109,9 @@ function LocalOnly() {
                         />
                     )}
                     {refused ? (
-                        <Notice tone="info" message={t('mobileApp.settings.pcOnly')} testID="privacy-pc-only" />
+                        <Presence show kind="height"><Notice tone="info" message={t('mobileApp.settings.pcOnly')} testID="privacy-pc-only" /></Presence>
                     ) : error ? (
-                        <Notice tone="danger" message={describeHttpFailure(error, t).text} detail={describeHttpFailure(error, t).detail} testID="privacy-policy-error" />
+                        <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(error, t).text} detail={describeHttpFailure(error, t).detail} testID="privacy-policy-error" /></Presence>
                     ) : result ? (
                         <Stack gap="sm">
                             <Notice tone={result.tone} message={result.text} testID="privacy-policy-result" />

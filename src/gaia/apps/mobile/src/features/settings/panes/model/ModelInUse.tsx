@@ -3,7 +3,7 @@
 
 import type { ActiveModel, ProviderModel } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
-import { Badge, Ltr, Notice, Row, Select, Spinner, Stack, Surface, Text, FirstLine } from '@/ui';
+import { Badge, Ltr, Notice, Row, Select, Spinner, Stack, Surface, Text, FirstLine, Presence } from '@/ui';
 
 import { SettingsAnchor } from '../../targets';
 import { ContextCap } from './ContextCap';
@@ -70,9 +70,9 @@ export function ModelInUse({ active, readFailed, row, localModels, waitingServer
                             </Text>
                         </Row>
                     )}
-                    {active?.config_error ? <Notice tone="danger" message={active.config_error} /> : null}
+                    {active?.config_error ? <Presence show kind="height"><Notice tone="danger" message={active.config_error} /></Presence> : null}
                     {model && !remote && row?.available === false ? (
-                        <Notice tone="danger" message={t('mobileApp.settings.model.inUseCantRun')} />
+                        <Presence show kind="height"><Notice tone="danger" message={t('mobileApp.settings.model.inUseCantRun')} /></Presence>
                     ) : null}
                     {model ? (
                         <Row gap="sm" wrap>

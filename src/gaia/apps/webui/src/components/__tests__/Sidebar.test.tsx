@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Sidebar } from '../Sidebar';
 import { useChatStore } from '../../stores/chatStore';
+import { flushUndo, resetUndo } from '../../stores/undoStore';
 import { useModelStore } from '../../stores/modelStore';
 import { useDeviceStore } from '../../stores/deviceStore';
 import * as api from '../../services/api';
@@ -29,6 +30,7 @@ const SESSIONS = [
 ];
 
 beforeEach(() => {
+    resetUndo();
     vi.clearAllMocks();
     // Only Date is faked, so RTL's async helpers keep real timers.
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -139,6 +141,8 @@ describe('Sidebar', () => {
         expect(mockedApi.deleteSession).not.toHaveBeenCalled();
 
         fireEvent.click(screen.getByRole('button', { name: 'Confirm delete Tax questions' }));
+        expect(mockedApi.deleteSession).not.toHaveBeenCalled();
+        act(() => flushUndo());
         await waitFor(() => expect(mockedApi.deleteSession).toHaveBeenCalledExactlyOnceWith('c'));
         await waitFor(() => expect(screen.queryByText('Tax questions')).not.toBeInTheDocument());
     });
@@ -180,6 +184,7 @@ describe('Sidebar', () => {
         expect(screen.getByText('Delete 2 unsent?')).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: 'Confirm delete Tax questions and its 2 unsent messages' }));
+        act(() => flushUndo());
         await waitFor(() => expect(mockedApi.deleteSession).toHaveBeenCalledExactlyOnceWith('c'));
         await waitFor(() => expect(useChatStore.getState().messageQueues.c).toBeUndefined());
     });
@@ -204,6 +209,7 @@ describe('Sidebar', () => {
         render(<Sidebar onNewChat={vi.fn()} />);
         fireEvent.click(screen.getByRole('button', { name: 'Delete Tax questions' }));
         fireEvent.click(screen.getByRole('button', { name: 'Confirm delete Tax questions and its 1 unsent message' }));
+        act(() => flushUndo());
         expect(await screen.findByRole('alert')).toHaveTextContent('Database is locked');
         expect(useChatStore.getState().messageQueues.c.map((m) => m.text)).toEqual(['keep me']);
     });
@@ -214,6 +220,7 @@ describe('Sidebar', () => {
         render(<Sidebar onNewChat={vi.fn()} />);
         fireEvent.click(screen.getByRole('button', { name: 'Delete Tax questions' }));
         fireEvent.click(screen.getByRole('button', { name: 'Confirm delete Tax questions' }));
+        act(() => flushUndo());
         expect(await screen.findByRole('alert')).toHaveTextContent('Database is locked');
         expect(screen.getByText('Tax questions')).toBeInTheDocument();
     });

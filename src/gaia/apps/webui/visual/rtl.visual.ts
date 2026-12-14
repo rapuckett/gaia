@@ -1067,6 +1067,21 @@ const GAIACPP_MISSING_TURN = [
 ];
 
 for (const locale of ['en', 'ar']) {
+    test(`deleting a chat offers Undo, and a failed delete says so (${locale})`, async ({ page }) => {
+        await open(page, '', locale);
+        const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
+        await row.hover();
+        await row.locator('.sb-row-delete').click();
+        await row.locator('.sb-row-delete').click();
+        await expect(page.locator('.undo-bar')).toBeVisible();
+        await shot(page, `undo-bar-chat-${locale}`);
+        expect(await audit(page)).toEqual([]);
+        await page.locator('.undo-bar-action').click();
+        await expect(row).toBeVisible();
+    });
+}
+
+for (const locale of ['en', 'ar']) {
     test(`chat titles in the sidebar use the whole row (${locale})`, async ({ page }) => {
         await open(page, '', locale);
         const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });

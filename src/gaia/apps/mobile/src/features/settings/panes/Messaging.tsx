@@ -16,7 +16,7 @@ import { PcOnlyAction } from '@/features/logs/PcOnlyAction';
 import { ConfirmSheet } from '@/features/setup/sheets/ConfirmSheet';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
-import { Badge, Button, Card, Disclosure, Divider, Ltr, Notice, Row, Spinner, Stack, StatusDot, Surface, Text, TextField, FirstLine } from '@/ui';
+import { Badge, Button, Card, Disclosure, Divider, Ltr, Notice, Row, Spinner, Stack, StatusDot, Surface, Text, TextField, FirstLine, Presence } from '@/ui';
 import { Check, Copy, ExternalLink, Link2, Play, Plug, RefreshCw, RotateCw, Square, Trash2, Zap, type LucideIcon } from '@/ui/icons';
 
 import { isPcRefusal } from '../PcOnlyNotice';
@@ -147,7 +147,7 @@ function PairingCode({ code }: { code: string }) {
                     testID="messaging-copy-code"
                 />
             </Row>
-            {copied === 'failed' ? <Notice tone="danger" message={t('settings.messaging.copyFailed')} /> : null}
+            {copied === 'failed' ? <Presence show kind="height"><Notice tone="danger" message={t('settings.messaging.copyFailed')} /></Presence> : null}
         </Stack>
     );
 }
@@ -387,7 +387,7 @@ function StatusView({ s }: { s: DiscordStatus }) {
                     ) : null}
                 </Stack>
             ) : null}
-            {!s.connected && s.state === 'conflict' ? <Notice tone="warning" message={t('settings.messaging.state.conflict')} /> : null}
+            {!s.connected && s.state === 'conflict' ? <Presence show kind="height"><Notice tone="warning" message={t('settings.messaging.state.conflict')} /></Presence> : null}
 
             {s.connected && starting ? (
                 <Row gap="sm">
@@ -501,7 +501,7 @@ function StatusView({ s }: { s: DiscordStatus }) {
                 </Stack>
             ) : null}
 
-            {failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} testID="messaging-action-failed" /> : null}
+            {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="messaging-action-failed" /></Presence> : null}
 
             {s.connected ? (
                 refused('disconnect') ? (

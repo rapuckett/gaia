@@ -12,7 +12,7 @@ import type { SetupCatalogEntry, SetupModelProgress, SetupPlan } from '@webui/ty
 
 import { useRemoveSetupModel, useSaveModelChoices, useSelectModel, useSetupPlan, useSetupStatus } from '@/data';
 import { plainOr, serverText, useLocaleCode, useT } from '@/i18n/useT';
-import { Badge, Button, Disclosure, Notice, Row, Select, SettingsGroup, Spinner, Stack, Text, FirstLine } from '@/ui';
+import { Badge, Button, Disclosure, Notice, Row, Select, SettingsGroup, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 
 import { SelectionSummary } from '../../../setup/steps/Checklist';
 import { MarkedRow, Warn } from '../../../setup/steps/ModelRows';
@@ -220,12 +220,14 @@ export function LocalModels() {
                 <Stack gap="md">
                     <Text role="caption" tone="muted">{t('mobileApp.settings.models.lede')}</Text>
                     {planQuery.error ? (
-                        <Notice
-                            tone="danger"
-                            message={plainOr(t, 'setup.models.listFailed', {}, planQuery.error, 'reason')}
-                            detail={serverText(planQuery.error)}
-                            action={{ label: t('setup.tryAgain'), onPress: () => void planQuery.refetch() }}
-                        />
+                        <Presence show kind="height">
+                            <Notice
+                                tone="danger"
+                                message={plainOr(t, 'setup.models.listFailed', {}, planQuery.error, 'reason')}
+                                detail={serverText(planQuery.error)}
+                                action={{ label: t('setup.tryAgain'), onPress: () => void planQuery.refetch() }}
+                            />
+                        </Presence>
                     ) : null}
                     {plan && !plan.lemonade.reachable ? <Text role="caption" tone="muted">{t('mobileApp.settings.models.unavailable')}</Text> : null}
                     {!plan && !planQuery.error ? (
@@ -267,10 +269,10 @@ export function LocalModels() {
                             />
                         </>
                     ) : null}
-                    {notice?.ok ? <Notice tone="success" message={notice.text} testID="local-notice-ok" /> : null}
+                    {notice?.ok ? <Presence show kind="height"><Notice tone="success" message={notice.text} testID="local-notice-ok" /></Presence> : null}
                     {notice && !notice.ok
                         ? notice.text
-                            ? <Notice tone="warning" message={notice.text} testID="local-notice-not-switched" />
+                            ? <Presence show kind="height"><Notice tone="warning" message={notice.text} testID="local-notice-not-switched" /></Presence>
                             : <LocalError error={notice.error} />
                         : null}
                 </Stack>
