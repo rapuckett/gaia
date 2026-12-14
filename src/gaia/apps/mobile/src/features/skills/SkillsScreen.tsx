@@ -18,6 +18,7 @@ import {
     ListSkeleton,
     Ltr,
     Notice,
+    Presence,
     Row,
     Screen,
     SearchField,
@@ -119,7 +120,11 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
                                 ))}
                             </Row>
                         ) : null}
-                        {featuredError ? <Notice tone="danger" message={t('mobileApp.error.featuredLibrariesFailed')} detail={featuredError} /> : null}
+                        {featuredError ? (
+                            <Presence show kind="height">
+                                <Notice tone="danger" message={t('mobileApp.error.featuredLibrariesFailed')} detail={featuredError} />
+                            </Presence>
+                        ) : null}
                         <TextField
                             value={link}
                             onChangeText={setLink}
