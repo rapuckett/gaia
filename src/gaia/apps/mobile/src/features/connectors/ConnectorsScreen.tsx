@@ -203,7 +203,6 @@ export function ConnectorsBody({ initialExpanded, initialJustConnected, initialS
                                 icon={Plug}
                                 title={t('mobileApp.connectors.empty.title')}
                                 message={t('mobileApp.connectors.empty.body')}
-                                action={{ label: t('mobileApp.connectors.mcpGuide'), onPress: () => openLinkFromPress(MCP_GUIDE_URL) }}
                             />
                         ) : null}
                         {noMatch ? <Text tone="muted">{t('settings.connectors.noMatch')}</Text> : null}
@@ -251,18 +250,16 @@ export function ConnectorsBody({ initialExpanded, initialJustConnected, initialS
                             : null}
                     </Stack>
                 </LoadGateView>
-                {gate.phase === 'ready' && rows.length === 0 ? null : (
-                    <Stack align="start">
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            label={t('mobileApp.connectors.mcpGuide')}
-                            iconEnd={ExternalLink}
-                            onPress={() => openLinkFromPress(MCP_GUIDE_URL)}
-                            testID="connectors-mcp-guide"
-                        />
-                    </Stack>
-                )}
+                <Stack align="start">
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        label={t('mobileApp.connectors.mcpGuide')}
+                        iconEnd={ExternalLink}
+                        onPress={() => openLinkFromPress(MCP_GUIDE_URL)}
+                        testID="connectors-mcp-guide"
+                    />
+                </Stack>
             </Stack>
             {sheetRow && sheetForm ? (
                 <ConnectorSetupSheet
