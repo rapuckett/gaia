@@ -13,6 +13,7 @@ import { Check, Copy } from '@/ui/icons';
 
 import type { OfflineRunRecord } from '../../../optional-modules/gaia-offline-engine';
 import { crashNoteKey } from './crashNote';
+import { Fade } from './Fade';
 import { SettingsHeader } from '../settings/SettingsHeader';
 import { OfflineModelCard, OfflineModelPicker } from './OfflineModelCard';
 import { useOfflineStore, type OfflineMessage } from './offlineStore';
@@ -143,7 +144,11 @@ export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; 
                         <Button label={t('mobileApp.offline.newChat')} variant="ghost" onPress={() => void store().reset()} disabled={phase !== 'ready' || messages.length === 0} testID="offline-reset" />
                     </Row>
                 )}
-                {error ? <Notice tone="danger" message={t('mobileApp.offline.failed', { reason: isolate(error, 'ltr') })} testID="offline-error" /> : null}
+                {error ? (
+                    <Fade>
+                        <Notice tone="danger" message={t('mobileApp.offline.failed', { reason: isolate(error, 'ltr') })} testID="offline-error" />
+                    </Fade>
+                ) : null}
                 {messages.length > 0 ? null : phase === 'ready' ? (
                     <Text role="caption" tone="muted" testID="offline-empty">{t('mobileApp.offline.readyEmpty')}</Text>
                 ) : downloaded && phase !== 'closing' ? (

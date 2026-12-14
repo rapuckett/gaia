@@ -3,6 +3,6 @@
 
 export { OfflineChatScreen } from './OfflineChatScreen';
 export { OfflineEngineCard } from './OfflineEngineCard';
-export { hydrateOfflineStore, offlineEngineAvailable, useOfflineStore } from './offlineStore';
+export { followOfflineDownloads, hydrateOfflineStore, offlineEngineAvailable, useOfflineStore } from './offlineStore';
 export { OfflineUnreachableLine, useOfflineUnreachable } from './OfflineUnreachable';
 export { runOfflineSmokeIfAsked } from './smoke';

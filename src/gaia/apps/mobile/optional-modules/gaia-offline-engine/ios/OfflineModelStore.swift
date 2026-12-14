@@ -107,16 +107,29 @@ enum OfflineModelDownloadSession {
     model == OfflineModelStore.modelName ? identifier : "\(identifier).\(model)"
   }
 
+  /// The model folder a session identifier is for; nil for a session that isn't a model download.
+  static func model(forSessionIdentifier session: String) -> String? {
+    if session == identifier { return OfflineModelStore.modelName }
+    guard session.hasPrefix("\(identifier).") else { return nil }
+    let model = String(session.dropFirst(identifier.count + 1))
+    do {
+      try OfflineModelStore.checkName(model)
+    } catch {
+      return nil
+    }
+    return model
+  }
+
   /// Never cellular, never an expensive or constrained network (a hotspot, Low Data Mode). Background, so a transfer
-  /// goes on while the app is suspended.
+  /// goes on while the app is suspended or ended by iOS.
   static func configuration(for model: String) -> URLSessionConfiguration {
     let config = URLSessionConfiguration.background(withIdentifier: sessionIdentifier(for: model))
     config.allowsCellularAccess = false
     config.allowsExpensiveNetworkAccess = false
     config.allowsConstrainedNetworkAccess = false
     config.isDiscretionary = false
-    // A relaunch reattaches and pauses (OfflineModelDownloader), so nothing needs the app woken in the background.
-    config.sessionSendsLaunchEvents = false
+    // iOS wakes or relaunches the app when a file lands, so the next file starts and the finish is announced.
+    config.sessionSendsLaunchEvents = true
     config.httpMaximumConnectionsPerHost = 2
     return config
   }

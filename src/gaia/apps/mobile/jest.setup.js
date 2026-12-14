@@ -12,8 +12,13 @@ jest.mock('react-native-gesture-handler', () => ({
 }));
 jest.mock('react-native-reanimated', () => {
     const { View } = require('react-native');
+    // Layout animations are builders whose settings chain; the test renderer ignores them.
+    const builder = { duration: () => builder };
     return {
         __esModule: true,
+        FadeIn: builder,
+        FadeOut: builder,
+        LinearTransition: builder,
         default: { View, createAnimatedComponent: (component) => component },
         Easing: { bezier: () => undefined, inOut: () => undefined, ease: undefined },
         cancelAnimation: () => undefined,
