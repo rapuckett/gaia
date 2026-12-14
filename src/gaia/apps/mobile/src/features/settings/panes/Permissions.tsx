@@ -53,29 +53,29 @@ function SavedGrants({ saved, refused, onRemove, onRemoveOne, undoBar }: { undoB
                 <Text role="caption" tone="muted">{t(saved.length ? 'settings.permissions.savedLede' : 'settings.permissions.savedNone')}</Text>
                 {undoBar}
                 <AnimatedRows style={{ gap: space.sm }}>
-                {saved.map((g, i) => (
-                    <AnimatedRow key={g.key}>
-                    <Stack gap="xs">
-                        <Divider />
-                        <Row gap="sm" align="start">
-                            {/* A long path wraps anywhere inside this column; Remove keeps its width beside it. */}
-                            <View style={{ flex: 1, minWidth: 0 }} testID={`saved-grant-label-${i}`}>
-                                <Text role="caption" mono><Ltr>{visibleStrict(g.label)}</Ltr></Text>
-                            </View>
-                            {refused ? null : (
-                                <View style={{ flexShrink: 0 }} testID={`saved-grant-remove-slot-${i}`}>
-                                    <SmallButton
-                                        label={t.bare('settings.permissions.remove')}
-                                        accessibilityLabel={t('settings.permissions.removeAria', { name: visibleStrict(g.label) })}
-                                        onPress={() => onRemoveOne(g)}
-                                        testID={`saved-grant-remove-${i}`}
-                                    />
-                                </View>
-                            )}
-                        </Row>
-                    </Stack>
-                    </AnimatedRow>
-                ))}
+                    {saved.map((g, i) => (
+                        <AnimatedRow key={g.key}>
+                            <Stack gap="xs">
+                                <Divider />
+                                <Row gap="sm" align="start">
+                                    {/* A long path wraps anywhere inside this column; Remove keeps its width beside it. */}
+                                    <View style={{ flex: 1, minWidth: 0 }} testID={`saved-grant-label-${i}`}>
+                                        <Text role="caption" mono><Ltr>{visibleStrict(g.label)}</Ltr></Text>
+                                    </View>
+                                    {refused ? null : (
+                                        <View style={{ flexShrink: 0 }} testID={`saved-grant-remove-slot-${i}`}>
+                                            <SmallButton
+                                                label={t.bare('settings.permissions.remove')}
+                                                accessibilityLabel={t('settings.permissions.removeAria', { name: visibleStrict(g.label) })}
+                                                onPress={() => onRemoveOne(g)}
+                                                testID={`saved-grant-remove-${i}`}
+                                            />
+                                        </View>
+                                    )}
+                                </Row>
+                            </Stack>
+                        </AnimatedRow>
+                    ))}
                 </AnimatedRows>
                 {refused ? (
                     saved.length ? <PcOnlyNotice testID="saved-grants-pc-only" /> : null
