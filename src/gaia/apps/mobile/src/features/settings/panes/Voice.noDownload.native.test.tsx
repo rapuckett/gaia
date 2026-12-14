@@ -54,8 +54,6 @@ afterEach(() => {
 });
 
 describeNative('Settings > Voice never offers a GAIA download', () => {
-    // The Android fix line sends people to their phone's own language settings, where its word "Download" is the OS's.
-    const ALLOWED = ['voice-phone-own-speech', 'voice-language-fix'];
     const states: [string, boolean, 'ios' | 'android', boolean][] = [
         ['no module, iOS', false, 'ios', false],
         ['no module, Android', false, 'android', false],
@@ -76,10 +74,9 @@ describeNative('Settings > Voice never offers a GAIA download', () => {
             expect(screen.getByTestId('voice-language-ar-SA-status').props.children).toBe(t('mobileApp.voice.status.notSetUp'));
         }
         expect(screen.getByText(t('mobileApp.voice.phoneOwnSpeech'))).toBeTruthy();
-        const read = spoken(screen.root!, ALLOWED);
+        const read = spoken(screen.root!, []);
         expect(read.filter((s) => /download/i.test(s))).toEqual([]);
         expect(screen.queryByRole('button', { name: /download/i })).toBeNull();
-        if (notSetUp && os === 'ios') expect(spoken(screen.root!, ['voice-phone-own-speech']).filter((s) => /download/i.test(s))).toEqual([]);
         queryClient.clear();
     });
 });

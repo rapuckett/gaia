@@ -6008,7 +6008,7 @@ const messages: Messages = {
     'mobileApp.voice.noVoice.title': "Dieses Handy kann Antworten nicht auf {language} vorlesen",
     'mobileApp.voice.missing.title': "Spracherkennung für {language} ist nicht auf diesem Handy",
     'mobileApp.voice.missing.ios': "Füge sie unter Einstellungen › Allgemein › Tastatur › Diktiersprachen hinzu.",
-    'mobileApp.voice.missing.android': "Lade sie für die Erkennung auf dem Gerät in den Spracheinstellungen deines Handys.",
+    'mobileApp.voice.missing.android': "Füge sie in den Spracheinstellungen deines Handys hinzu, damit sie auf diesem Handy funktioniert.",
     'mobileApp.voice.oldOs.title': "Dieses Handy kann Sprache nicht selbst erkennen",
     'mobileApp.voice.oldOs.body': "Sprache braucht Android 12 oder neuer. Tippen funktioniert wie gewohnt.",
     'mobileApp.voice.noPermission.title': "GAIA kann dich nicht hören",

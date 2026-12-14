@@ -6617,7 +6617,7 @@ const messages: Messages = {
     'mobileApp.voice.noVoice.title': "Este telefone não consegue ler respostas em voz alta em {language}",
     'mobileApp.voice.missing.title': "O reconhecimento de fala para {language} não está neste telefone",
     'mobileApp.voice.missing.ios': "Adicione em Ajustes › Geral › Teclado › Idiomas de Ditado.",
-    'mobileApp.voice.missing.android': "Baixe para o reconhecimento no dispositivo nas configurações de idioma do seu telefone.",
+    'mobileApp.voice.missing.android': "Adicione nas configurações de idioma do seu telefone para que funcione neste telefone.",
     'mobileApp.voice.oldOs.title': "Este telefone não consegue reconhecer fala sozinho",
     'mobileApp.voice.oldOs.body': "A voz precisa do Android 12 ou mais recente. Digitar funciona normalmente.",
     'mobileApp.voice.noPermission.title': "O GAIA não consegue ouvir você",

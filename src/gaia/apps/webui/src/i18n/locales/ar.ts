@@ -6201,7 +6201,7 @@ const messages: Messages = {
     'mobileApp.voice.noVoice.title': "لا يستطيع هذا الهاتف قراءة الإجابات بصوت عالٍ باللغة {language}",
     'mobileApp.voice.missing.title': "التعرّف على الكلام باللغة {language} غير موجود على هذا الهاتف",
     'mobileApp.voice.missing.ios': "أضفها من الإعدادات › عام › لوحة المفاتيح › لغات الإملاء.",
-    'mobileApp.voice.missing.android': "نزّلها للتعرّف على الجهاز من إعدادات اللغة في هاتفك.",
+    'mobileApp.voice.missing.android': "أضفها من إعدادات اللغة في هاتفك لتعمل على هذا الهاتف.",
     'mobileApp.voice.oldOs.title': "لا يستطيع هذا الهاتف التعرّف على الكلام بمفرده",
     'mobileApp.voice.oldOs.body': "يحتاج الصوت إلى Android 12 أو أحدث. الكتابة تعمل كالمعتاد.",
     'mobileApp.voice.noPermission.title': "لا يستطيع GAIA سماعك",

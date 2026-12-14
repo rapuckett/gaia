@@ -6206,7 +6206,7 @@ export const enMessages = {
     'mobileApp.voice.noVoice.title': "This phone can't read answers aloud in {language}",
     'mobileApp.voice.missing.title': "Speech recognition for {language} isn't on this phone",
     'mobileApp.voice.missing.ios': "Add it in Settings › General › Keyboard › Dictation Languages.",
-    'mobileApp.voice.missing.android': "Download it for on-device recognition in your phone's language settings.",
+    'mobileApp.voice.missing.android': "Add it in your phone's language settings so it works on this phone.",
     'mobileApp.voice.oldOs.title': "This phone can't recognize speech on its own",
     'mobileApp.voice.oldOs.body': "Voice needs Android 12 or later. Typing works as usual.",
     'mobileApp.voice.noPermission.title': "GAIA can't hear you",
