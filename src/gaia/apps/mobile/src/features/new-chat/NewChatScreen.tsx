@@ -136,6 +136,11 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: false }));
     }, []);
     if (keptForAgent && agentProblem === null) setKeptForAgent(false);
+    const [attention, setAttention] = useState(0);
+    const attendToCard = useCallback(() => {
+        showCard();
+        setAttention((n) => n + 1);
+    }, [showCard]);
     const send = useCallback(
         (message: string) => {
             if (agentProblem) {
@@ -301,7 +306,8 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         inputRef={inputRef}
                         onChange={setText}
                         onSend={send}
-                        disabledReason={startingReason(status, t) ?? undefined}
+                        disabledReason={startingReason(status, t) ?? (agentProblem !== null ? t('mobileApp.composer.agentUnavailable') : undefined)}
+                        onDisabledPress={startingReason(status, t) === null && agentProblem !== null ? attendToCard : undefined}
                         attachments={pcMissing ? undefined : attachments}
                         pairFirst={pcMissing}
                         initialAskedToPair={initialAskedToPair}
@@ -394,7 +400,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 {!state.sending && !pcMissing && startingReason(status, t) === null && <TryChips cards={startScreen?.cards} leave={briefShown ? ['document-brief'] : undefined} pending={startQuery.isPending && !startSlow} onPick={fillExample} />}
                 {agentProblem !== null && (
                     <View onLayout={showCard} testID="agent-recovery-slot">
-                        <AgentRecovery problem={agentProblem} answeredAt={assistant.answeredAt} onRetry={assistant.retry} kept={keptForAgent} />
+                        <AgentRecovery problem={agentProblem} answeredAt={assistant.answeredAt} onRetry={assistant.retry} kept={keptForAgent} attention={attention} />
                     </View>
                 )}
                 {assistant.problem !== null && (

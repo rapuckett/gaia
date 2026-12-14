@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -67,6 +67,34 @@ describeNative('Permissions pane', () => {
         await screen.findByText(/^New chats run routine work/);
         expect(screen.queryByTestId('perm-confirm')).toBeNull();
         expect((await client.listAllPermissions()).default_mode).toBe('auto');
+        queryClient.clear();
+    });
+
+    it('while a default-mode save runs, a spinner shows and the other segments are disabled instead of dropping taps', async () => {
+        const client = createFakeClient({ defaultPermissionMode: 'ask' });
+        let finish: () => void = () => undefined;
+        const original = client.setDefaultPermissionMode.bind(client);
+        client.setDefaultPermissionMode = (mode) => new Promise((resolve) => (finish = () => resolve(original(mode))));
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(<Permissions />, {
+            wrapper: ({ children }: { children: ReactNode }) => (
+                <QueryClientProvider client={queryClient}>
+                    <GaiaClientProvider client={client}>
+                        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                            <ThemeProvider>
+                                <SheetHost>{children}</SheetHost>
+                            </ThemeProvider>
+                        </SafeAreaProvider>
+                    </GaiaClientProvider>
+                </QueryClientProvider>
+            ),
+        });
+        await screen.findByText(/^New chats ask/);
+        fireEvent.press(screen.getByTestId('permissions-default-mode-auto'));
+        await waitFor(() => expect(screen.getByTestId('permissions-default-mode-ask').props['aria-disabled'] ?? screen.getByTestId('permissions-default-mode-ask').props.accessibilityState?.disabled).toBeTruthy());
+        expect(screen.getByTestId('permissions-default-mode-auto').props['aria-disabled']).toBeFalsy();
+        finish();
+        await waitFor(() => expect(screen.getByTestId('permissions-default-mode-ask').props['aria-disabled']).toBeFalsy());
         queryClient.clear();
     });
 

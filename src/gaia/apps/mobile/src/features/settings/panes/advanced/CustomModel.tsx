@@ -10,6 +10,7 @@ import type { Settings } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { useUpdateSettings } from '@/data';
 import { useT } from '@/i18n/useT';
+import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { Button, Notice, Stack, Text, TextField, Presence } from '@/ui';
 
 import { ActionError } from './errors';
@@ -28,6 +29,7 @@ export function CustomModel({ settings }: { settings: Settings }) {
     const save = useUpdateSettings();
     const saved = settings.custom_model ?? '';
     const [value, setValue] = useState(saved);
+    const typeFirst = useTypeFirst(value);
     const dirty = value.trim() !== saved.trim();
     const note = customModelNote(saved, settings.model_status);
     const justSaved = save.isSuccess && !dirty;
@@ -51,8 +53,10 @@ export function CustomModel({ settings }: { settings: Settings }) {
                 disabled={save.isPending}
                 returnKeyType="done"
                 onSubmitEditing={() => {
-                    if (dirty && !save.isPending) apply();
+                    if (!value.trim()) typeFirst.flag();
+                    else if (dirty && !save.isPending) apply();
                 }}
+                error={typeFirst.error}
                 testID="advanced-custom-model"
             />
             <Button

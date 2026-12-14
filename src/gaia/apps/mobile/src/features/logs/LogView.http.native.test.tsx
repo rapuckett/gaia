@@ -63,6 +63,19 @@ describeNative('LogView controls over HTTP', () => {
         expect(screen.getByText(/fine line/)).toBeTruthy();
     });
 
+    it('Copy and Share with no lines to send say there is nothing yet, and send nothing', async () => {
+        const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+        (Clipboard.setStringAsync as jest.Mock).mockClear();
+        await mountView(false, () => jsonResponse({ ...READ, lines: [{ text: 'INFO fine line', severity: 'info' }] }));
+        await screen.findByText(/fine line/);
+        await fireEvent.press(screen.getByTestId('log-problems-only'));
+        await fireEvent.press(screen.getByTestId('log-copy'));
+        expect(await screen.findByText('No log lines yet. Refresh, or turn on Follow.')).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('log-share'));
+        expect(Clipboard.setStringAsync).not.toHaveBeenCalled();
+        expect(share).not.toHaveBeenCalled();
+    });
+
     it('the follow chip is a checkbox that flips, and a refresh reads again from the top', async () => {
         const { calls } = await mountView(true);
         await screen.findByText(/fine line/);

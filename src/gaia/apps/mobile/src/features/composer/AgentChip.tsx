@@ -4,6 +4,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
+import { View } from 'react-native';
 
 import { AGENT_OPTIONS } from '@webui/components/setup/agentPrograms';
 import { isFastAgent } from '@webui/utils/agentRecovery.core';
@@ -16,7 +17,7 @@ import { isPcRefusal } from '@/features/settings/PcOnlyNotice';
 import { openChat } from '@/features/nav/navigation';
 import { failureLine, programName } from '@/features/settings/panes/model/agentText';
 import { useT, type Translate } from '@/i18n/useT';
-import { Button, Chip, Divider, ListRow, Notice, Sheet, Stack } from '@/ui';
+import { Button, Chip, Divider, ListRow, Notice, Sheet, Spinner, Stack } from '@/ui';
 import { Feather } from '@/ui/icons';
 
 import { ControlChip } from './ControlChip';
@@ -99,17 +100,22 @@ function AgentMenu({ open, onClose, current }: { open: boolean; onClose: () => v
                         ) : null}
                     </Notice>
                 ) : null}
-                {AGENT_OPTIONS.map((o) => (
-                    <ListRow
-                        key={o.id}
-                        title={t(o.label)}
-                        subtitle={t(NOTES[o.id])}
-                        subtitleLines={3}
-                        checked={current === o.id}
-                        onPress={save.isPending ? undefined : () => choose(o.id)}
-                        testID={`agent-menu-${o.id}`}
-                    />
-                ))}
+                {AGENT_OPTIONS.map((o) => {
+                    const saving = save.isPending && save.variables === o.id;
+                    return (
+                        <View key={o.id} aria-busy={saving} style={{ opacity: save.isPending && !saving ? 0.45 : 1 }}>
+                            <ListRow
+                                title={t(o.label)}
+                                subtitle={t(NOTES[o.id])}
+                                subtitleLines={3}
+                                checked={current === o.id}
+                                trailing={saving ? <Spinner size="sm" /> : undefined}
+                                onPress={save.isPending ? undefined : () => choose(o.id)}
+                                testID={`agent-menu-${o.id}`}
+                            />
+                        </View>
+                    );
+                })}
                 <Divider />
                 <ListRow
                     title={t('agentMenu.settings')}

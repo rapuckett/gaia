@@ -16,6 +16,7 @@ import { PermissionPrompt, type PermissionPromptProps } from './PermissionPrompt
 
 interface ButtonSeen {
     onPress: () => void;
+    disabled?: boolean;
     onAccessibilityAction?: (e: AccessibilityActionEvent) => void;
     onAccessibilityTap?: () => void;
     accessibilityActions?: readonly { name: string }[];
@@ -41,7 +42,7 @@ jest.mock('react-native-reanimated', () => {
         FadeOutDown: 'FadeOutDown',
         useReducedMotion: () => mockMotion.reduced,
         useAnimatedStyle: () => ({}),
-        useSharedValue: (value: unknown) => ({ value }),
+        useSharedValue: (value: unknown) => jest.requireActual<typeof import('react')>('react').useRef({ value }).current,
         withSequence: (value: unknown) => value,
         withTiming: (value: unknown) => value,
     };

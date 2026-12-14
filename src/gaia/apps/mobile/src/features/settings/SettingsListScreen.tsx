@@ -5,11 +5,14 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { View, type ScrollView } from 'react-native';
 
+import { isolate } from '@webui/i18n/registry';
+
 import { useT } from '@/i18n/useT';
 import { onHardwareKey, useHardwareKeyboard, type HardwareKey } from '@/platform/hardwareKeyboard';
 import { Icon, IconButton, ListRow, Screen, SearchField, Stack, Text } from '@/ui';
 import { ChevronRight, X } from '@/ui/icons';
 
+import { FieldLine } from '../states/FieldLine';
 import { isMovedSection } from './movedSections';
 import { openSettings } from './openSettings';
 import { SECTION_ORDER, SETTINGS_SECTIONS, type SectionId } from './sections';
@@ -59,6 +62,7 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
     const [selected, setSelected] = useState<SectionId>(() => initialSection ?? current ?? SECTION_ORDER[0]);
     const [outlined, setOutlined] = useState<SectionId | null>(null);
     const [query, setQuery] = useState(initialQuery);
+    const [noMatchFor, setNoMatchFor] = useState<string | null>(null);
     const searching = query.trim() !== '';
     const hits = searching ? searchPhoneSettings(query, t.locale) : [];
     const scrollRef = useRef<Scroller>(null);
@@ -114,11 +118,12 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
                         <SearchField
                             value={query}
                             onChangeText={setQuery}
-                            onSubmitEditing={() => hits[0] && pick(hits[0])}
+                            onSubmitEditing={() => (hits[0] ? pick(hits[0]) : setNoMatchFor(query.trim()))}
                             placeholder={t.bare('settings.search.placeholder')}
                             accessibilityLabel={t('settings.search')}
                             testID="settings-search"
                         />
+                        <FieldLine message={noMatchFor && noMatchFor === query.trim() ? t('mobileApp.settings.noMatch', { query: isolate(query.trim(), 'ltr') }) : undefined} />
                     </Stack>
                 </>
             }

@@ -29,28 +29,29 @@ export function useApprovalArm({ keyboard = false }: { keyboard?: boolean } = {}
     const ready = useRef(false);
     const [shown, setShown] = useState(false);
     const opacity = useSharedValue(0);
-    const fade = useRef(opacity);
-    fade.current = opacity;
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    const rearm = useCallback(() => {
+    const start = useCallback(() => {
         ready.current = false;
-        setShown(false);
-        fade.current.value = withSequence(withTiming(0.45, { duration: 100 }), withTiming(1, { duration: APPROVAL_ARM_MS }));
+        opacity.value = withSequence(withTiming(0.45, { duration: 100 }), withTiming(1, { duration: APPROVAL_ARM_MS }));
         clearTimeout(timer.current);
         timer.current = setTimeout(() => {
             ready.current = true;
             setShown(true);
         }, APPROVAL_ARM_MS);
-    }, []);
+    }, [opacity]);
+    const rearm = useCallback(() => {
+        setShown(false);
+        start();
+    }, [start]);
     const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
     useEffect(() => {
-        rearm();
+        start();
         const subs = keyboard ? KEYBOARD_MOVES.map((name) => KeyboardEvents.addListener(name, rearm)) : [];
         return () => {
             clearTimeout(timer.current);
             ready.current = false;
             subs.forEach((sub) => sub.remove());
         };
-    }, [keyboard, rearm]);
+    }, [keyboard, rearm, start]);
     return useMemo(() => ({ armed: () => ready.current, rearm, ready: shown, fadeStyle }), [rearm, shown, fadeStyle]);
 }

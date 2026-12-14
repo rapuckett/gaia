@@ -33,7 +33,7 @@ const MAINTENANCE: [string, string, string][] = [
     ['rebuildFts', '/api/memory/rebuild-fts', 'FTS indexes rebuilt successfully'],
 ];
 
-function mount() {
+function mount(holdConsolidate = false) {
     let goals: Goal[] = SAMPLE_GOALS.map((g) => ({ ...g }));
     const { fetch, calls } = createRecordingFetch((call) => {
         const url = new URL(call.url);
@@ -46,6 +46,7 @@ function mount() {
         if (url.pathname === '/api/memory/store') return jsonResponse({ agent: 'gaiapy', supports: { goals: true } });
         if (url.pathname === '/api/memory/settings') return jsonResponse({ memory_enabled: true, mcp_memory_enabled: false, system_discovery_consent: false });
         if (url.pathname === '/api/goals') return jsonResponse({ goals, total: goals.length });
+        if (holdConsolidate && call.method === 'POST' && url.pathname === '/api/memory/consolidate') return new Promise<never>(() => undefined) as never;
         if (call.method === 'POST' && url.pathname === '/api/memory/consolidate') return jsonResponse({ status: 'ok', consolidated: 3, extracted_items: 12 });
         if (call.method === 'POST' && url.pathname === '/api/memory/rebuild-embeddings') return jsonResponse({ status: 'ok', backfilled: 6, total_without: 0 });
         if (call.method === 'POST' && url.pathname === '/api/memory/reconcile') return jsonResponse({ status: 'ok', pairs_checked: 4, reinforced: 1, contradicted: 0 });
@@ -81,6 +82,19 @@ describeNative('Memory maintenance and goal suggestions against the real client'
         await waitFor(() => expect(writes(calls)).toHaveLength(1));
         expect(writes(calls)[0]).toMatchObject({ method: 'POST', url: `${BASE}${path}`, headers: AUTH, body: undefined });
         expect(await screen.findByText(new RegExp(notice))).toBeTruthy();
+        queryClient.clear();
+    });
+
+    it('a second maintenance action while one runs says so and sends nothing', async () => {
+        const { calls, queryClient, wrapper } = mount(true);
+        await render(<MemoryScreen onBack={() => undefined} initialTab="advanced" />, { wrapper });
+        await fireEvent.press(await screen.findByTestId('memory-maintenance'));
+        await fireEvent.press(await screen.findByTestId('memory-action-consolidate'));
+        await waitFor(() => expect(writes(calls)).toHaveLength(1));
+        await fireEvent.press(await screen.findByTestId('memory-maintenance'));
+        await fireEvent.press(await screen.findByTestId('memory-action-reconcile'));
+        expect(await screen.findByText('Another maintenance task is running. Start this one when it finishes.')).toBeTruthy();
+        expect(writes(calls)).toHaveLength(1);
         queryClient.clear();
     });
 

@@ -183,8 +183,12 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
     // Only the person's Add sends the path; the PC decides whether this chat may read it.
     async function submitPath() {
         const typed = path.trim();
-        if (!typed || busy || !pcChatId) return;
+        if (!typed || busy) return;
         setPathOpen(false);
+        if (!pcChatId) {
+            setLine({ kind: 'unreadable', message: t('mobileApp.docs.pathNoPc', { screen: t('mobileApp.pairing.pcs.title') }) });
+            return;
+        }
         onStart?.();
         const name = pathName(cleanPastedPath(typed));
         setLine({ kind: 'busy', name });

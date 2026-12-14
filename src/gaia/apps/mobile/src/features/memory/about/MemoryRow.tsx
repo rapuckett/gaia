@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import * as Clipboard from 'expo-clipboard';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import { View, type TextInput } from 'react-native';
 
 import { keepTogether, ref, type MessageKey, type Params, type Say } from '@webui/i18n/registry';
 import { dueInputValue, dueLabel, relativeDay, sourceKey, type AboutYouItem } from '@webui/utils/memoryFormat.core';
@@ -73,9 +73,17 @@ export function MemoryRow({ item, forgetting, onForget, notify }: MemoryRowProps
     const dueChanged = reminder && nextDue !== null && nextDue !== dueInputValue(item.due_at);
     const dueWrong = reminder && draftWhen.trim() !== '' && nextDue === null;
 
+    const [tried, setTried] = useState(false);
+    const draftRef = useRef<ComponentRef<typeof TextInput>>(null);
+
     const save = () => {
         const content = draft.trim();
-        if (!content || dueWrong) return;
+        if (!content) {
+            setTried(true);
+            draftRef.current?.focus();
+            return;
+        }
+        if (dueWrong) return;
         if (content === item.content && !dueChanged) {
             setEditing(false);
             return;
@@ -113,6 +121,8 @@ export function MemoryRow({ item, forgetting, onForget, notify }: MemoryRowProps
                             multiline
                             maxLines={6}
                             autoFocus
+                            inputRef={draftRef}
+                            error={tried && !draft.trim() ? t('mobileApp.mem.aboutNeeded') : undefined}
                             testID={`memory-about-edit-${item.id}`}
                         />
                         {reminder ? (
@@ -125,7 +135,7 @@ export function MemoryRow({ item, forgetting, onForget, notify }: MemoryRowProps
                             />
                         ) : null}
                         <Row gap="sm" wrap stack>
-                            <Button label={t.bare('mem.about.save')} accessibilityLabel={t('mem.about.save')} variant="primary" size="sm" busy={edit.isPending} disabled={!draft.trim() || dueWrong} onPress={save} testID={`memory-about-save-${item.id}`} />
+                            <Button label={t.bare('mem.about.save')} accessibilityLabel={t('mem.about.save')} variant="primary" size="sm" busy={edit.isPending} onPress={save} testID={`memory-about-save-${item.id}`} />
                             <Button label={t.bare('mem.about.cancel')} accessibilityLabel={t('mem.about.cancel')} variant="secondary" size="sm" disabled={edit.isPending} onPress={() => setEditing(false)} />
                         </Row>
                     </Stack>

@@ -94,21 +94,21 @@ describeNative('ConnectorsScreen key store', () => {
         queryClient.clear();
     });
 
-    it('shows a held-back tile as plain text, and makes it expandable again once the store unlocks', async () => {
+    it('a tap on a held-back tile says why it cannot be used yet, and it connects again once the store unlocks', async () => {
         const { data, queryClient, wrap } = setup('locked', [], MICROSOFT);
         await render(<ConnectorsScreen />, { wrapper: wrap });
         expect(await screen.findByText(HELD_BACK)).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Microsoft' })).toBeNull();
-        expect(screen.queryByTestId('tile-chevron')).toBeNull();
         expect(screen.queryByText('OAuth')).toBeNull();
         expect(screen.queryByText('Connected')).toBeNull();
+        await fireEvent.press(screen.getByRole('button', { name: 'Microsoft' }));
+        expect(await screen.findByTestId('connector-unread-microsoft')).toBeTruthy();
+        expect(screen.getByText(/can't read the saved sign-in for/)).toBeTruthy();
+        expect(screen.queryByText('Connect')).toBeNull();
 
         data.connectors = [MICROSOFT];
         delete data.connectorsKeyStore;
         await act(() => queryClient.invalidateQueries());
-        expect(await screen.findByTestId('tile-chevron')).toBeTruthy();
-        expect(screen.queryByText(HELD_BACK)).toBeNull();
-        await fireEvent.press(screen.getByRole('button', { name: 'Microsoft' }));
+        await waitFor(() => expect(screen.queryByText(HELD_BACK)).toBeNull());
         expect(await screen.findByText('Connect')).toBeTruthy();
         queryClient.clear();
     });

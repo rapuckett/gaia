@@ -38,6 +38,7 @@ import {
 import { ArrowUp, Brain, Check, ChevronDown, ChevronRight, Code, Eye, File, FileText, Folder, House, Monitor, Download, Table, X } from '@/ui/icons';
 import type { LucideIcon } from '@/ui/icons';
 
+import { FieldLine } from '../states/FieldLine';
 import { askPrompt, breadcrumbs, canAct, emptyKey, FILE_TYPE_FILTERS, folderName, QUICK_LINK_LABELS, searchScopeText, visibleEntries } from './fileBrowserModel';
 
 const QUICK_LINK_ICONS: Record<string, LucideIcon> = { home: House, desktop: Monitor, documents: FileText, download: Download };
@@ -106,13 +107,14 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
 
     const [path, setPath] = useState<string | undefined>(initial?.path);
     const [text, setText] = useState(initial?.search ?? '');
+    const [emptySearch, setEmptySearch] = useState(false);
     const [submitted, setSubmitted] = useState<string | null>(initial?.search ?? null);
     const [typeFilter, setTypeFilter] = useState('');
     const [filterOpen, setFilterOpen] = useState(false);
     const [showHidden, setShowHidden] = useState(false);
     const [selected, setSelected] = useState<ReadonlySet<string>>(new Set(initial?.selected));
     const [quickLinks, setQuickLinks] = useState<QuickLink[]>([]);
-    const [result, setResult] = useState<{ tone: 'success' | 'danger'; message: string; detail?: string } | null>(null);
+    const [result, setResult] = useState<{ tone: 'success' | 'danger' | 'warning'; message: string; detail?: string } | null>(null);
 
     const browse = useBrowseFiles(chatId, path);
     const search = useSearchFiles(chatId, submitted, typeFilter);
@@ -147,6 +149,7 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
     };
     const runSearch = () => {
         if (text.trim()) setSubmitted(text.trim());
+        else setEmptySearch(true);
     };
     const leaveSearch = () => {
         setSubmitted(null);
@@ -256,6 +259,7 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
                     accessibilityLabel={t('fileBrowser.searchAria')}
                     onSubmitEditing={runSearch}
                 />
+                <FieldLine message={emptySearch && !text.trim() ? t('mobileApp.files.typeName') : undefined} />
                 <Row gap="sm">
                     <Button label={filterLabel} iconEnd={ChevronDown} testID="file-type-filter" accessibilityLabel={`${t('fileBrowser.typeFilter')}: ${filterLabel}`} onPress={() => setFilterOpen(true)} />
                 </Row>
@@ -335,7 +339,7 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
                                 subtitleTone={unsupported && narrow ? 'warning' : undefined}
                                 selected={picked}
                                 accessibilityLabel={isFolder ? item.name : unsupported ? [t('fileBrowser.selectAria', { name: item.name }), reason].join(', ') : t('fileBrowser.selectAria', { name: item.name })}
-                                onPress={isFolder ? () => open(item.path) : unsupported ? undefined : () => toggle(item.path)}
+                                onPress={isFolder ? () => open(item.path) : unsupported ? () => setResult({ tone: 'warning', message: t('mobileApp.files.cantAdd', { name: isolate(item.name, 'ltr') }) }) : () => toggle(item.path)}
                                 leading={
                                     isFolder ? (
                                         <Icon icon={fileIcon(item)} size="md" tone="accent" />
