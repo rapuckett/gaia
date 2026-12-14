@@ -16,15 +16,16 @@ import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useLocaleCode, useT } from '@/i18n/useT';
 import { pickLanguage } from '@/state/languageSwitch';
 import { Row, SegmentedControl, Select, SmallButton, Stack, Surface, Switch, Text, useAppearance } from '@/ui';
-import { Brain, Clock, FileText, Settings } from '@/ui/icons';
+import { Brain, Clock, FileText, Settings, Sparkles } from '@/ui/icons';
 import type { LucideIcon } from '@/ui/icons';
 
 import { UnsupportedCard } from './UnsupportedCard';
 
-const PAGES: Record<AppPage, { label: MessageKey; icon: LucideIcon; route: '/memory' | '/schedules' | null }> = {
+const PAGES: Record<AppPage, { label: MessageKey; icon: LucideIcon; route: '/memory' | '/schedules' | '/skills' | null }> = {
     memory: { label: 'appHelp.open.memory', icon: Brain, route: '/memory' },
     documents: { label: 'appHelp.open.documents', icon: FileText, route: null },
     schedules: { label: 'appHelp.open.schedules', icon: Clock, route: '/schedules' },
+    skills: { label: 'appHelp.open.skills', icon: Sparkles, route: '/skills' },
 };
 
 const SCHEMES: { value: 'light' | 'dark' | 'system'; label: MessageKey }[] = [

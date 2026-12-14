@@ -17,6 +17,7 @@ afterEach(() => { delete win.gaiaAPI; delete win.gaiaUpdater; });
 
 const labels = (query: string, locale = 'en') => searchSettings(query, locale).map((e) => e.label);
 const sections = (query: string, locale = 'en') => searchSettings(query, locale).map((e) => e.section);
+const pages = (query: string, locale = 'en') => searchSettings(query, locale).map((e) => e.page);
 const CODES = LOCALES.map((l) => l.meta.code);
 
 /** `query` must put `label` in the first `within` results. */
@@ -364,8 +365,15 @@ describe('every setting in the index', () => {
     });
 
     it('covers every section', () => {
-        const SECTIONS = ['general', 'setup', 'mode', 'model', 'features', 'images', 'permissions', 'skills', 'connectors', 'messaging', 'devices', 'automations', 'memory', 'notifications', 'voice', 'privacy', 'advanced', 'developer', 'about'];
-        expect([...new Set(SEARCH_ENTRIES.map((e) => e.section))].sort()).toEqual([...SECTIONS].sort());
+        const SECTIONS = ['general', 'setup', 'mode', 'model', 'features', 'images', 'permissions', 'connectors', 'messaging', 'devices', 'automations', 'memory', 'notifications', 'voice', 'privacy', 'advanced', 'developer', 'about'];
+        expect([...new Set(SEARCH_ENTRIES.map((e) => e.section).filter(Boolean))].sort()).toEqual([...SECTIONS].sort());
+    });
+
+    it('finds Skills as a page of its own, not a Settings section', () => {
+        for (const q of ['skills', 'skill', 'add skills', 'plugin']) {
+            expect(pages(q)[0], q).toBe('skills');
+            expect(sections(q)[0], q).toBeUndefined();
+        }
     });
 });
 
