@@ -9,7 +9,7 @@ import { backendLabel, loadedModelDetail, modelKindLabel, OWNER_LABELS, runsOn }
 
 import { modelServerKeys, useModelActions, useModelServer, useSetModelServerBackend } from '@/data';
 import { technicalDetail, useT } from '@/i18n/useT';
-import { Button, LabelValueRow, Ltr, Notice, Row, SegmentedControl, Spinner, Stack, Text, FirstLine } from '@/ui';
+import { Button, LabelValueRow, Ltr, Notice, Row, SegmentedControl, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 
 import { modelLabel } from '@/features/composer/RunModeMenu';
 import { openSettings } from '../../openSettings';
@@ -152,7 +152,7 @@ export function ModelServerPanel() {
                         </Text>
                     </>
                 )}
-                {setBackend.isSuccess ? <Notice tone="success" message={t('settings.server.savedBackend')} /> : null}
+                {setBackend.isSuccess ? <Presence show kind="height"><Notice tone="success" message={t('settings.server.savedBackend')} /></Presence> : null}
                 {setBackend.isError ? <ActionError error={setBackend.error} /> : null}
             </Stack>
 
@@ -175,7 +175,7 @@ export function ModelServerPanel() {
                     />
                 ) : null}
                 {reloaded && chat?.name && !actions.error && actions.loadBlocked === null ? (
-                    <Notice tone="success" message={t('settings.server.reloading', { name: isolate(chat.name, 'ltr') })} />
+                    <Presence show kind="height"><Notice tone="success" message={t('settings.server.reloading', { name: isolate(chat.name, 'ltr') })} /></Presence>
                 ) : null}
                 {actions.error ? <ActionError error={actions.error} /> : null}
             </Stack>

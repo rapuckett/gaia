@@ -7,7 +7,7 @@ import { isServerDown } from '@webui/utils/serverDown';
 
 import { useContextChoice, useSetContextChoice } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Disclosure, Notice, Row, Select, Spinner, Stack, Text, FirstLine } from '@/ui';
+import { Disclosure, Notice, Row, Select, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 
 import { RELOAD_POLL_MS, RELOAD_WAIT_MS } from '../../../chat/session-panel/ChatContextSize';
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
@@ -128,8 +128,8 @@ export function ContextSize({ model }: { model: string }) {
                         <Text role="caption" tone="muted">{t('settings.ctx.applying')}</Text>
                     </Row>
                 ) : null}
-                {shownNotice ? <Notice tone={shownNotice.noticeTone === 'ok' ? 'success' : 'info'} message={shownNotice.text} testID="ctx-size-notice" /> : null}
-                {isPcRefusal(save.error) ? <PcOnlyNotice testID="ctx-size-pc-only" /> : save.error ? <Notice tone="danger" message={errorText(save.error, t)} /> : null}
+                {shownNotice ? <Presence show kind="height"><Notice tone={shownNotice.noticeTone === 'ok' ? 'success' : 'info'} message={shownNotice.text} testID="ctx-size-notice" /></Presence> : null}
+                {isPcRefusal(save.error) ? <PcOnlyNotice testID="ctx-size-pc-only" /> : save.error ? <Presence show kind="height"><Notice tone="danger" message={errorText(save.error, t)} /></Presence> : null}
             </Stack>
         </SettingsAnchor>
     );

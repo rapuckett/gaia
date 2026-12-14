@@ -7,7 +7,7 @@ import { formatSize, ltrIn } from '@webui/components/setup/format';
 
 import { useActiveModel, useGpuMemory } from '@/data';
 import { describeHttpFailure, useLocaleCode, useT } from '@/i18n/useT';
-import { ChoiceList, Disclosure, Notice, Row, Stack, Text } from '@/ui';
+import { ChoiceList, Disclosure, Notice, Row, Stack, Text, Presence } from '@/ui';
 
 import { defaultTarget } from '../../../setup/steps/gpu';
 import { SettingsAnchor } from '../../targets';
@@ -41,7 +41,7 @@ export function GpuMemory() {
         <SettingsAnchor name="gpu-memory" onTarget={() => setPicked(true)}>
             <Disclosure title={t('gpu.settingsTitle')} open={open} onToggle={() => setPicked(!open)} headerTestID="gpu-memory-toggle" testID="gpu-memory">
                 <Stack gap="sm">
-                    {failureText ? <Notice tone="danger" message={failureText.text} detail={failureText.detail} testID="gpu-memory-error" /> : null}
+                    {failureText ? <Presence show kind="height"><Notice tone="danger" message={failureText.text} detail={failureText.detail} testID="gpu-memory-error" /></Presence> : null}
                     {status?.applies && status.total_gb != null && status.gpu_gb != null ? (
                         <>
                             <Text role="caption" tone="secondary">{t('mobileApp.gpu.body', { total: gb(status.total_gb), gpu: gb(status.gpu_gb) })}</Text>

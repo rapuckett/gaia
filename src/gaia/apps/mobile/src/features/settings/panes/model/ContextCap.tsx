@@ -5,7 +5,7 @@ import { formatWindow } from '@webui/components/modelMeta';
 
 import { useContextCap, useSetContextCap } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Notice, Row, Select, Spinner, Stack, Text, FirstLine } from '@/ui';
+import { Notice, Row, Select, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { SettingsAnchor } from '../../targets';
@@ -24,7 +24,7 @@ export function ContextCap({ model }: { model: string | null }) {
         return isPcRefusal(query.error) ? (
             <PcOnlyNotice testID="ctx-cap-pc-only" />
         ) : query.error ? (
-            <Notice tone="danger" message={errorText(query.error, t)} testID="ctx-cap-error" />
+            <Presence show kind="height"><Notice tone="danger" message={errorText(query.error, t)} testID="ctx-cap-error" /></Presence>
         ) : null;
     }
 
@@ -60,8 +60,8 @@ export function ContextCap({ model }: { model: string | null }) {
                         <Text role="caption" tone="muted">{t('settings.ctx.applying')}</Text>
                     </Row>
                 ) : null}
-                {save.isSuccess ? <Notice tone="success" message={t('settings.cap.saved')} testID="ctx-cap-saved" /> : null}
-                {isPcRefusal(save.error) ? <PcOnlyNotice testID="ctx-cap-pc-only" /> : save.error ? <Notice tone="danger" message={errorText(save.error, t)} testID="ctx-cap-error" /> : null}
+                {save.isSuccess ? <Presence show kind="height"><Notice tone="success" message={t('settings.cap.saved')} testID="ctx-cap-saved" /></Presence> : null}
+                {isPcRefusal(save.error) ? <PcOnlyNotice testID="ctx-cap-pc-only" /> : save.error ? <Presence show kind="height"><Notice tone="danger" message={errorText(save.error, t)} testID="ctx-cap-error" /></Presence> : null}
             </Stack>
         </SettingsAnchor>
     );
