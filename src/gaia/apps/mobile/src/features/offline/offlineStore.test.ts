@@ -247,7 +247,7 @@ describe('offline engine store', () => {
         const posted = engine.posted().map((n) => ({ ...n, body: n.body.replace(/[\u2066-\u2069]/g, '') }));
         expect(posted).toEqual([
             { title: 'Offline model downloaded', body: 'Qwen4 35B is on this phone. Open GAIA to chat with it, no PC needed.' },
-            { title: 'Offline model download stopped', body: 'Qwen3.5 2B stopped downloading. Open GAIA to see why and retry.' },
+            { title: 'Offline model download stopped', body: 'Qwen3.5 2B stopped downloading. Open GAIA to see why and pick it up again.' },
         ]);
     });
 

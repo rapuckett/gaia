@@ -6,6 +6,7 @@ import { ChevronDown, Loader2 } from 'lucide-react';
 import * as providersApi from '../../services/providersApi';
 import { useT } from '../../i18n/useT';
 import { ErrorNotice } from './ErrorNotice';
+import { Presence } from '../motion';
 
 /** Providers offered by name: only ones GAIA has run its agent benchmark on. */
 export const PROVIDER_PRESETS = [
@@ -160,7 +161,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                     {busy ? <Loader2 size={13} className="spin" /> : null} {t('settings.providers.connect')}
                 </button>
             </div>
-            {error && <ErrorNotice message={error} />}
+            <Presence show={!!error} kind="height">{error ? <ErrorNotice message={error} /> : null}</Presence>
         </form>
     );
 }

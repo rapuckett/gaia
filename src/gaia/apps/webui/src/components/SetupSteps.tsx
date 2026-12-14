@@ -15,6 +15,7 @@ import {
     catalogOf, isEmbedding, isVision, pendingDownloads, resolveVision, shortfall, recommendedSelection,
     type Selection,
 } from './setup/selection';
+import { Presence } from './motion';
 
 interface ModelsStepProps {
     plan: SetupPlan | null;
@@ -94,7 +95,7 @@ export function ModelsStep({
                         {busy && <Loader2 size={13} className="spin" aria-hidden="true" />} {t('setup.finish')}
                     </button>
                 </SetupFooter>
-                {error && <p className="setup-error" role="alert">{error}</p>}
+                <Presence show={!!error} kind="height">{error ? <p className="setup-error" role="alert">{error}</p> : null}</Presence>
             </div>
         );
     }
@@ -118,7 +119,7 @@ export function ModelsStep({
                     <p className="setup-error" id="setup-no-chat">{t('setup.models.noChatReason')}</p>
                 </Reveal>
                 {big.length > 0 && <span className="visually-hidden">{big.map((e) => tooBigText(e, t)).join(' ')}</span>}
-                {error && <p className="setup-error" role="alert">{error}</p>}
+                <Presence show={!!error} kind="height">{error ? <p className="setup-error" role="alert">{error}</p> : null}</Presence>
                 <SetupFooter>
                     <button type="button" className="btn-secondary" onClick={onBack} disabled={busy}>{t('setup.back')}</button>
                     <button

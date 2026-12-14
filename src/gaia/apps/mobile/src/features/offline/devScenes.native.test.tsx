@@ -41,7 +41,7 @@ const SAYS: Record<string, RegExp> = {
     downloading: /^12\.4 GB of 46\.9 GB · about 3 hours left$/,
     'downloading-notifications-off': /^You can switch apps or lock your phone\. The download keeps going, but notifications are off for GAIA, so check back here to see when it's done\.$/,
     'downloading-notifications-unasked': /^You can switch apps or lock your phone\. The download keeps going\.$/,
-    stalled: /^Nothing has arrived for over a minute\. Retry starts the download again from where it got to\.$/,
+    stalled: /^Nothing has arrived for over a minute\. Retry picks up where it left off\.$/,
     'waiting-wifi': /^Paused until this phone is on Wi\u2011Fi\.$/,
     paused: /^Paused\. 12\.4 GB of 46\.9 GB downloaded\.$/,
     checking: /^Checking the downloaded files \(12 of 37\)\.$/,

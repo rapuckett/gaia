@@ -12,6 +12,7 @@ import { ConfirmSheet } from './ConfirmSheet';
 import { SetupFooter } from './SetupFooter';
 import { formatSize } from './format';
 import { copyableCommand, gpuGbAtSetting, osName, restartLine, splitFigures } from './gpuMemory';
+import { Presence } from '../motion';
 
 export { copyableCommand, gpuGbAtSetting, restartLine };
 
@@ -376,7 +377,7 @@ export function GpuMemoryPanel({ status, onStatus, mode, names, onSkip, onContin
                     <span>{t('gpu.denied')}</span>
                 </div>
             )}
-            {outcome?.kind === 'error' && <p className="setup-error" role="alert">{outcome.message}</p>}
+            <Presence show={!!(outcome?.kind === 'error')} kind="height">{outcome?.kind === 'error' ? <p className="setup-error" role="alert">{outcome.message}</p> : null}</Presence>
 
             {!guided && (() => {
                 const apply = !restartPending && canApply && presets.length > 0 && (

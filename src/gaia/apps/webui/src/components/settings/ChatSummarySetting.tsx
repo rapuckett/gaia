@@ -7,6 +7,7 @@ import type { Settings } from '../../types';
 import { useT } from '../../i18n/useT';
 import { log } from '../../utils/logger';
 import { SaveError } from './SaveError';
+import { Presence } from '../motion';
 
 type Summary = Pick<Settings, 'history_compaction' | 'history_compaction_locked'>;
 
@@ -67,10 +68,10 @@ export function ChatSummarySetting() {
                 </span>
             </label>
             <p className="settings-hint" id="chat-summary-hint">{t('settings.memory.summarizeHint')}</p>
-            {summary?.history_compaction_locked && (
-                <p className="model-status-hint">{t('settings.memory.summarizeLocked')}</p>
-            )}
-            {error && <SaveError message={error} />}
+            <Presence show={!!summary?.history_compaction_locked} kind="height">
+                {summary?.history_compaction_locked ? <p className="model-status-hint">{t('settings.memory.summarizeLocked')}</p> : null}
+            </Presence>
+            <Presence show={!!error} kind="height">{error ? <SaveError message={error} /> : null}</Presence>
         </section>
     );
 }

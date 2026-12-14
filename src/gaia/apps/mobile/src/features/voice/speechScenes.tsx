@@ -71,22 +71,25 @@ function DictationUnavailable({ reason, os }: { reason: Reason; os: SpeechOs }) 
     return (
         <SpeechScene seed="ready" os={os} fake={fake}>
             <ConnectionOverride.Provider value={PAIRED}>
-                <PressedComposer />
+                <PressedComposer fake={fake} />
             </ConnectionOverride.Provider>
         </SpeechScene>
     );
 }
 
-function PressedComposer() {
+function PressedComposer({ fake }: { fake: FakeSpeech }) {
     const [text, setText] = useState('Note for the team:');
     const composer = useRef<ComposerControl>(null);
-    const pressed = useRef(false);
-    // A dev double mount mustn't press twice.
+    // The press waits for the fake to answer, so a cold start (Android) can't tap before it is ready; a dev double mount presses once.
     useEffect(() => {
-        if (pressed.current) return;
-        pressed.current = true;
-        composer.current?.toggleDictation();
-    }, []);
+        let gone = false;
+        void Promise.all([fake.languages(), fake.recognitionAvailability('en-US')]).then(() => {
+            if (!gone) composer.current?.toggleDictation();
+        });
+        return () => {
+            gone = true;
+        };
+    }, [fake]);
     return (
         <Screen scroll keyboard="avoid">
             <Composer value={text} onChange={setText} onSend={none} micPermission={granted} ref={composer} />
