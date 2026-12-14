@@ -7,7 +7,7 @@ import type { ConnectorRow } from '@/api/client.types';
 import { ChipButton } from '@/features/schedules/ChipButton';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useAnnounce } from '@/platform/useAnnounce';
-import { Button, Notice, Row, Spinner, Stack, Surface, Text } from '@/ui';
+import { Button, Notice, Row, Spinner, Stack, Surface, Text, FirstLine } from '@/ui';
 
 import { useBrowserSignIn, type BrowserSignIn } from './browserSignIn';
 
@@ -55,8 +55,10 @@ export function BrowserSignInWaiting({ state, name, onCancel }: { state: 'browse
         <Surface tone="secondary" border radius="md" padding="md" testID="browser-sign-in-block">
             <Stack gap="sm">
                 <View accessibilityLiveRegion="polite">
-                    <Row gap="sm">
-                        <Spinner size="sm" />
+                    <Row align="start" gap="sm">
+                        <FirstLine role="label">
+                            <Spinner size="sm" />
+                        </FirstLine>
                         <Text role="label" tone="secondary">
                             {state === 'browser' ? t('mobileApp.connectors.browserWaiting', { name }) : t('mobileApp.connectors.browserFinishing')}
                         </Text>

@@ -3,7 +3,7 @@
 
 import { useCloudPrices } from '@/data';
 import { plainFailure, useT } from '@/i18n/useT';
-import { Divider, Notice, Row, Spinner, Stack, Text } from '@/ui';
+import { Divider, Notice, Row, Spinner, Stack, Text, FirstLine } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { priceText } from './modelText';
@@ -21,8 +21,10 @@ export function CloudPrices({ provider }: { provider: string }) {
     }
     if (!list) {
         return (
-            <Row gap="sm">
-                <Spinner />
+            <Row align="start" gap="sm">
+                <FirstLine role="caption">
+                    <Spinner />
+                </FirstLine>
                 <Text role="caption" tone="muted">{t('settings.price.loading')}</Text>
             </Row>
         );

@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { useT } from '@/i18n/useT';
 import { openPcFile } from '@/features/files/openPcFile';
 import { useFileScope } from '@/features/files/scopeContext';
-import { Button, Disclosure, Icon, Row, Stack, Text } from '@/ui';
+import { Button, Disclosure, Icon, Row, Stack, Text, FirstLine } from '@/ui';
 import { FileText, Folder } from '@/ui/icons';
 
 const PREVIEW_COUNT = 5;
@@ -95,8 +95,10 @@ export function FileListView({ fileList }: { fileList: NonNullable<AgentStep['fi
                 const isFolder = file.kind === 'folder';
                 const path = typeof file.file_path === 'string' && !isFolder ? file.file_path : null;
                 return (
-                    <Row key={i} gap="sm" wrap>
-                        <Icon icon={isFolder ? Folder : FileText} size="sm" tone="muted" />
+                    <Row align="start" key={i} gap="sm" wrap>
+                        <FirstLine role="label">
+                            <Icon icon={isFolder ? Folder : FileText} size="sm" tone="muted" />
+                        </FirstLine>
                         {path ? <PathLink path={path} label={name} /> : <Text role="label" dir="ltr">{isolate(name, 'ltr')}</Text>}
                         {file.directory ? (
                             <Text role="caption" tone="muted" dir="ltr">

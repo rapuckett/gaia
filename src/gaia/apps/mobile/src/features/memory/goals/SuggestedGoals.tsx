@@ -3,7 +3,7 @@
 
 import type { Goal } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
-import { Button, Icon, Row, Stack, Surface, Text } from '@/ui';
+import { Button, Icon, Row, Stack, Surface, Text, FirstLine } from '@/ui';
 import { Zap } from '@/ui/icons';
 
 interface SuggestedGoalsProps {
@@ -21,8 +21,10 @@ export function SuggestedGoals({ goals, busyId, onAccept, onReject }: SuggestedG
     return (
         <Surface tone="secondary" radius="lg" border="accent" padding="md" testID="goals-suggested">
             <Stack gap="md">
-                <Row gap="sm">
-                    <Icon icon={Zap} size="sm" tone="accent" />
+                <Row align="start" gap="sm">
+                    <FirstLine role="label">
+                        <Icon icon={Zap} size="sm" tone="accent" />
+                    </FirstLine>
                     <Stack flex={1}>
                         <Text role="label" weight="semibold" accessibilityRole="header">
                             {t.plural('mobileApp.mem.goals.suggested', goals.length, { n: goals.length })}

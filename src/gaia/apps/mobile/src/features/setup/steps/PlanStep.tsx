@@ -13,7 +13,7 @@ import type { SetupRunOptions } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { useAgentPrograms, useApplyTestedBackend, useCloudProviders, useSetupPlan, useSetupPreflight, useStartSetup } from '@/data';
 import { describeHttpFailure, useLocaleCode, useT, type Translate } from '@/i18n/useT';
-import { Button, Card, Disclosure, Ltr, Notice, Pressable, Row, Spinner, Stack, Text } from '@/ui';
+import { Button, Card, Disclosure, Ltr, Notice, Pressable, Row, Spinner, Stack, Text, FirstLine } from '@/ui';
 
 import { SetupFooter } from '../SetupFooter';
 import type { SetupStepContext } from '../SetupScreen';
@@ -248,8 +248,10 @@ export function PlanStep({ ctx }: { ctx: SetupStepContext }) {
     }
     if (!plan || !selection) {
         return (
-            <Row gap="sm">
-                <Spinner size="sm" />
+            <Row align="start" gap="sm">
+                <FirstLine>
+                    <Spinner size="sm" />
+                </FirstLine>
                 <Text tone="secondary">{t('setup.check.lede')}</Text>
             </Row>
         );

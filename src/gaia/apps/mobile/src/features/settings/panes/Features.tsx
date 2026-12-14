@@ -9,7 +9,7 @@ import type { HarnessModeId, HarnessPartId, HarnessParts, HarnessUpdate, Harness
 import { GaiaNetworkError } from '@/api/errors';
 import { harnessRefusal, useHarness, useUpdateHarness } from '@/data';
 import { describeHttpFailure, serverText, useT, type Translate } from '@/i18n/useT';
-import { Card, ChoiceList, Disclosure, Notice, Row, SmallButton, Spinner, Stack, Switch, Text } from '@/ui';
+import { Card, ChoiceList, Disclosure, Notice, Row, SmallButton, Spinner, Stack, Switch, Text, FirstLine } from '@/ui';
 import { RotateCcw } from '@/ui/icons';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
@@ -102,8 +102,10 @@ export default function Features() {
     if (!view) {
         return (
             <Stack padding="lg">
-                <Row gap="sm">
-                    <Spinner size="sm" />
+                <Row align="start" gap="sm">
+                    <FirstLine>
+                        <Spinner size="sm" />
+                    </FirstLine>
                     <Text role="body" tone="secondary">
                         {t('settings.loading')}
                     </Text>

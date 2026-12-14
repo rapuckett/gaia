@@ -11,7 +11,7 @@ import { providerName, providerNotice } from '@webui/utils/providerText';
 import type { ProviderModel, RunMode as Mode, RunModeId } from '@/api/client.types';
 import { useActiveModel, useActiveRuns, useChangeRunMode, useIsFastAgent, useProviderLists, useProviders, useRunModes, type ProviderRow, type RunModeChange } from '@/data';
 import { describeHttpFailure, serverText, useT } from '@/i18n/useT';
-import { Badge, Card, Icon, Notice, Row, Select, SmallButton, Spinner, Stack, Text } from '@/ui';
+import { Badge, Card, Icon, Notice, Row, Select, SmallButton, Spinner, Stack, Text, FirstLine } from '@/ui';
 import { Cloud, Cpu, RotateCcw } from '@/ui/icons';
 
 import { openSettings } from '../openSettings';
@@ -70,8 +70,10 @@ export default function RunMode() {
     if (!modes.data) {
         return (
             <Stack padding="lg">
-                <Row gap="sm">
-                    <Spinner size="sm" />
+                <Row align="start" gap="sm">
+                    <FirstLine>
+                        <Spinner size="sm" />
+                    </FirstLine>
                     <Text role="body" tone="secondary">
                         {t('settings.loading')}
                     </Text>

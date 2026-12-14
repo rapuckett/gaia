@@ -16,7 +16,7 @@ import { ProviderConnect } from '@/features/connectors/ProviderConnect';
 import { openSettings } from '@/features/settings/openSettings';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useAnnounce } from '@/platform/useAnnounce';
-import { Button, Icon, Notice, Row, Spinner, Stack, Surface, Text } from '@/ui';
+import { Button, Icon, Notice, Row, Spinner, Stack, Surface, Text, FirstLine } from '@/ui';
 import { CircleCheck, Link2, Settings } from '@/ui/icons';
 
 import { UnsupportedCard } from './UnsupportedCard';
@@ -59,7 +59,9 @@ export function ConnectAccountCard({ data }: { data: unknown }) {
             <View role="group" aria-label={t('connectCard.label')}>
                 <Stack gap="md">
                     <Row gap="sm" align="start">
-                        <Icon icon={Link2} size="sm" tone="secondary" />
+                        <FirstLine role="label">
+                            <Icon icon={Link2} size="sm" tone="secondary" />
+                        </FirstLine>
                         {/* An unfinished sign-in is news, not an error: Android reads the change politely, iOS hears useAnnounce. The region is always there, so Android sees the change. */}
                         <View style={{ flex: 1 }} role={ended === 'failed' ? 'alert' : undefined} accessibilityLiveRegion="polite">
                             <Text role="label" tone={ended === 'cancelled' ? 'muted' : undefined} testID={ended === 'cancelled' ? 'connect-card-cancelled' : undefined}>
@@ -156,8 +158,10 @@ function ProviderRow({
         <Stack gap="sm">
             {saysConnected && !account ? (
                 <View role="status">
-                    <Row gap="xs">
-                        <Icon icon={CircleCheck} size="sm" tone="success" />
+                    <Row align="start" gap="xs">
+                        <FirstLine role="label">
+                            <Icon icon={CircleCheck} size="sm" tone="success" />
+                        </FirstLine>
                         <Text role="label" tone="success">
                             {added ? t('connectCard.addedAccount', { address: address(added), name }) : t('connectCard.connected', { name })}
                         </Text>

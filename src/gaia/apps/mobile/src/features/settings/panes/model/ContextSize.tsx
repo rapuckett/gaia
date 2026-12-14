@@ -7,7 +7,7 @@ import { isServerDown } from '@webui/utils/serverDown';
 
 import { useContextChoice, useSetContextChoice } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Disclosure, Notice, Row, Select, Spinner, Stack, Text } from '@/ui';
+import { Disclosure, Notice, Row, Select, Spinner, Stack, Text, FirstLine } from '@/ui';
 
 import { RELOAD_POLL_MS, RELOAD_WAIT_MS } from '../../../chat/session-panel/ChatContextSize';
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
@@ -71,8 +71,10 @@ export function ContextSize({ model }: { model: string }) {
                         <Notice tone="danger" message={errorText(choice.error, t)} />
                     )
                 ) : (
-                    <Row gap="sm">
-                        <Spinner />
+                    <Row align="start" gap="sm">
+                        <FirstLine role="caption">
+                            <Spinner />
+                        </FirstLine>
                         <Text role="caption" tone="muted">{t('settings.ctx.checking')}</Text>
                     </Row>
                 )}
@@ -119,8 +121,10 @@ export function ContextSize({ model }: { model: string }) {
                     <Text role="caption" tone="muted">{t('settings.ctx.loadedAt', { size: isolate(ctxLabel(view.loaded_ctx)) })}</Text>
                 ) : null}
                 {save.isPending ? (
-                    <Row gap="sm">
-                        <Spinner />
+                    <Row align="start" gap="sm">
+                        <FirstLine role="caption">
+                            <Spinner />
+                        </FirstLine>
                         <Text role="caption" tone="muted">{t('settings.ctx.applying')}</Text>
                     </Row>
                 ) : null}
