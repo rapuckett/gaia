@@ -18,8 +18,14 @@ public class GaiaSpeechModule: Module {
 
     Events("partial", "final", "listenError", "level", "speakStart", "speakEnd")
 
+    Function("logStep") { (line: String) in
+      voiceStep(line)
+    }
+
     AsyncFunction("languages") { (promise: Promise) in
       Task {
+        let started = Date()
+        voiceStep("languages", "start")
         let known = await OnDeviceRecognition.knownTags()
         let installed = await OnDeviceRecognition.installedAnalyzerTags()
         let voiceTags = Set(SpeechVoices.offline(nil).map(\.language))
@@ -34,16 +40,21 @@ public class GaiaSpeechModule: Module {
             "speech": available(SpeechVoices.availability(tag)),
           ])
         }
+        voiceStep("languages", "done", since: started, ["count": languages.count])
         promise.resolve(languages)
       }
     }
 
     AsyncFunction("recognitionAvailability") { (tag: String, promise: Promise) in
       Task {
+        let started = Date()
+        voiceStep("recognitionAvailability", "start", ["tag": tag])
         if let refusal = SpeechPermissions.refusal() {
+          voiceStep("recognitionAvailability", "refused", since: started, refusal.event)
           promise.resolve(refusal.availability)
         } else {
           let recognition = await OnDeviceRecognition.resolve(tag)
+          voiceStep("recognitionAvailability", "done", since: started, ["tag": tag, "engine": recognition?.name ?? "none"])
           promise.resolve(available(recognition == nil ? .languageNotOnDevice(tag) : nil))
         }
       }
@@ -54,7 +65,13 @@ public class GaiaSpeechModule: Module {
     }
 
     AsyncFunction("requestPermissions") { (promise: Promise) in
-      Task { promise.resolve(available(await SpeechPermissions.request())) }
+      Task {
+        let started = Date()
+        voiceStep("requestPermissions", "start")
+        let refusal = await SpeechPermissions.request()
+        voiceStep("requestPermissions", "done", since: started, refusal?.event ?? ["ok": true])
+        promise.resolve(available(refusal))
+      }
     }
 
     AsyncFunction("listen") { (options: ListenOptions, promise: Promise) in

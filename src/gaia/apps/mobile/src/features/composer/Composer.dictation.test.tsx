@@ -10,6 +10,7 @@ import { ConnectionOverride } from '@/features/pairing/routes';
 import { FakeSpeech } from '@/features/voice/fakeSpeech';
 import { SpeechOverride } from '@/features/voice/speech';
 import { hydrateVoicePrefs, useVoicePrefs } from '@/features/voice/voicePrefs';
+import { recentVoiceSteps, STEP_TIMEOUT_MS, VoiceStepTimeout } from '@/features/voice/voiceSteps';
 
 import { Composer } from './Composer';
 
@@ -19,7 +20,8 @@ jest.mock('@/features/voice/pairRoute', () => ({ openPairing: jest.fn() }));
 jest.mock('./AttachButton', () => ({ AttachButton: 'AttachButton' }));
 jest.mock('./AttachmentChips', () => ({ AttachmentChips: 'AttachmentChips' }));
 jest.mock('@/i18n/useT', () => ({
-    deviceLanguageCode: () => 'en-US',
+    deviceLanguageCode: () => 'en',
+    deviceLanguageTag: () => 'en-US',
     useLocaleCode: () => 'en',
     useT: () => Object.assign((key: string) => key, { bare: (key: string) => key, plural: (key: string) => key }),
 }));
@@ -127,12 +129,66 @@ describe('Composer dictation', () => {
         }
     });
 
-    it('a refused microphone never listens', async () => {
+    it('a refused microphone never listens, and says so with the way to Settings', async () => {
         mockAsk.mockResolvedValue('denied');
         const speech = new FakeSpeech();
         const r = await mount(speech, PAIRED);
         await tapMic(r);
         expect(speech.listens).toEqual([]);
+        expect(find(r, 'SpeechUnavailableNotice')!.props.message).toMatchObject({ title: 'mobileApp.voice.noPermission.title', actions: ['openSettings', 'dismiss'] });
+    });
+
+    it("asks only about the phone's own language: no slow read of every language before listening", async () => {
+        mockAsk.mockResolvedValue('granted');
+        const speech = new FakeSpeech();
+        const r = await mount(speech, null);
+        await tapMic(r);
+        expect(speech.calls).toEqual(['recognitionAvailability', 'requestPermissions', 'listen']);
+        expect(find(r, 'DictateButton')!.props.phase).toBe('listening');
+        expect(recentVoiceSteps().slice(-3)).toEqual([
+            'listen start {"tag":"en-US"}',
+            expect.stringMatching(/^listen done \{"tag":"en-US","ms":\d+\}$/),
+            'dictation listening {"tag":"en-US"}',
+        ]);
+    });
+
+    it('shows the mic busy while the phone checks, and names the call that hung once it times out', async () => {
+        jest.useFakeTimers();
+        try {
+            mockAsk.mockResolvedValue('granted');
+            const speech = new FakeSpeech();
+            speech.hang.add('recognitionAvailability');
+            const r = await mount(speech, PAIRED);
+            await tapMic(r);
+            expect(find(r, 'DictateButton')!.props.phase).toBe('opening');
+            expect(find(r, 'DictationNotice')!.props.micFailure).toBeNull();
+            await act(async () => jest.advanceTimersByTime(STEP_TIMEOUT_MS.recognitionAvailability));
+            const failure = find(r, 'DictationNotice')!.props.micFailure;
+            expect(failure).toBeInstanceOf(VoiceStepTimeout);
+            expect((failure as VoiceStepTimeout).step).toBe('recognitionAvailability');
+            expect(find(r, 'DictateButton')!.props.phase).toBe('idle');
+            expect(speech.listens).toEqual([]);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('a listen that never starts times out with its name and stops the recognizer', async () => {
+        jest.useFakeTimers();
+        try {
+            mockAsk.mockResolvedValue('granted');
+            const speech = new FakeSpeech();
+            speech.hang.add('listen');
+            const r = await mount(speech, PAIRED);
+            await tapMic(r);
+            expect(find(r, 'DictateButton')!.props.phase).toBe('opening');
+            await act(async () => jest.advanceTimersByTime(STEP_TIMEOUT_MS.listen));
+            expect(find(r, 'DictationNotice')!.props.control.state.error).toMatchObject({ hung: 'listen' });
+            expect(find(r, 'DictateButton')!.props.phase).toBe('idle');
+            expect(speech.cancels).toBe(1);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     it("a phone that can't recognize the language shows Design's warning, keeps the text and never touches the PC", async () => {

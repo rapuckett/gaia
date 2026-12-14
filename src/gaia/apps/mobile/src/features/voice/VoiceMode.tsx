@@ -22,12 +22,13 @@ import { ChatPrompts } from '../chat/ChatPrompts';
 import { PermissionPrompt } from '../chat/permission/PermissionPrompt';
 import { usePermissionPrompt } from '../chat/permission/usePermissionPrompt';
 import { speechMessage } from './speechMessage';
-import { VoiceUnavailable } from './SpeechUnavailable';
+import { VoiceStartFailed, VoiceStarting, VoiceUnavailable } from './SpeechUnavailable';
 import { useSpeech } from './speech';
-import type { GaiaSpeech } from './speechTypes';
+import type { GaiaSpeech, SpeechUnavailable } from './speechTypes';
 import { useMicAccess, type MicAccess } from './useMicAccess';
 import { useSpeechGate } from './useSpeechGate';
 import { createVoiceLoop, feedTap, type VoiceHost } from './voiceLoop';
+import { timedStep, VoiceNotInBuild, voiceStep } from './voiceSteps';
 import { VoiceNoTarget, useOfflineChoice } from './VoiceNoTarget';
 import { useVoicePrefs } from './voicePrefs';
 import { VoiceScreen } from './VoiceScreen';
@@ -120,7 +121,7 @@ export function VoiceMode({ chatId, useMic = useMicAccess, onClose, onBackToChat
     const offline = useOfflineChoice();
     const [offlineChosen, setOfflineChosen] = useState(false);
     const target: VoiceTarget | null = paired ? 'pc' : offlineChosen && offline === 'ready' ? 'offline' : null;
-    if (!speech) return null;
+    if (!speech) return <VoiceStartFailed error={new VoiceNotInBuild()} onRetry={onClose} onClose={onClose} />;
     if (!target) return <VoiceNoTarget offline={offline} onPair={onPair} onUseOffline={() => setOfflineChosen(true)} onOpenOffline={onOpenOffline} onClose={onClose} />;
     return (
         <VoiceSession
@@ -152,6 +153,8 @@ function VoiceSession({ speech, target, chatId, useMic, onClose, onBackToChat, o
         askRef.current = mic.ask;
     });
     const [tag, setTag] = useState<string | null>(null);
+    const [failure, setFailure] = useState<unknown>(null);
+    const [attempt, setAttempt] = useState(0);
     // The denied card re-checks on its own on return from Settings.
     const openSettings = useCallback(() => {
         askRef.current().catch((err: unknown) => console.warn("[voice] couldn't ask for the microphone", err));
@@ -159,30 +162,56 @@ function VoiceSession({ speech, target, chatId, useMic, onClose, onBackToChat, o
 
     useEffect(() => {
         let cancelled = false;
+        voiceStep('voiceMode.open', 'start', { target, attempt });
         // The phone must hear on its own before the microphone is asked for; nothing falls back to the PC.
         speechGate
             .check()
             .then(async (checked) => {
+                // No tag: the gate is showing why.
                 if (!checked || cancelled) return;
                 const outcome = await askRef.current();
+                voiceStep('voiceMode.open', 'mic', { outcome });
                 if (cancelled) return;
-                if (outcome === 'granted') setTag(checked);
-                else onClose();
+                if (outcome === 'dismissed') {
+                    onClose();
+                    return;
+                }
+                if (outcome === 'denied') {
+                    speechGate.report({ reason: 'no_permission', which: 'microphone' });
+                    return;
+                }
+                // The speech prompt waits on the person, so it's answered before the loop's first listen.
+                const permission = await timedStep('requestPermissions', speech.requestPermissions());
+                if (cancelled) return;
+                if (!permission.ok) {
+                    const { ok: _ok, ...refused } = permission;
+                    speechGate.report(refused as SpeechUnavailable);
+                    return;
+                }
+                voiceStep('voiceMode.open', 'ready', { tag: checked });
+                setTag(checked);
             })
             .catch((err: unknown) => {
-                console.warn("[voice] couldn't ask the phone whether it can recognize speech", err);
-                if (!cancelled) onClose();
+                voiceStep('voiceMode.open', 'failed', { error: err instanceof Error ? err.name : typeof err });
+                if (!cancelled) setFailure(err);
             });
         return () => {
             cancelled = true;
         };
-        // Once per open, as the tap that opened it.
+        // Once per open, as the tap that opened it, and again on Try again.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [attempt]);
 
     if (speechGate.blocked) return <VoiceUnavailable message={speechGate.blocked.message} language={speechGate.blocked.language} onVoiceSettings={onVoiceSettings} onClose={onClose} />;
+    if (failure) {
+        const retry = () => {
+            setFailure(null);
+            setAttempt((n) => n + 1);
+        };
+        return <VoiceStartFailed error={failure} onRetry={retry} onClose={onClose} />;
+    }
     if (mic.element) return <>{mic.element}</>;
-    if (!tag) return null;
+    if (!tag) return <VoiceStarting />;
     return (
         <VoiceRunning
             speech={speech}

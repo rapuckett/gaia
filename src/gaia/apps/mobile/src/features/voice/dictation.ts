@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { isSpeechUnavailable, type GaiaSpeech, type SpeechListenError, type SpeechUnavailable } from './speechTypes';
+import { timedStep, VoiceNotInBuild, VoiceStepTimeout, voiceStep, type TimedStep } from './voiceSteps';
 
 /** `opening` is the recognizer starting: the mic button is busy. */
 export type DictationPhase = 'idle' | 'opening' | 'listening' | 'finishing';
@@ -9,6 +10,8 @@ export type DictationPhase = 'idle' | 'opening' | 'listening' | 'finishing';
 /** The recognizer stopped for a reason other than the phone lacking something (those go to `onUnavailable`). */
 export interface DictationFailure {
     detail: string;
+    /** The phone's call that never answered, when that is why. */
+    hung?: TimedStep;
 }
 
 export interface DictationState {
@@ -71,7 +74,7 @@ export class Dictation {
     }
 
     private speech(): GaiaSpeech {
-        if (!this.deps.speech) throw new Error("This build of the GAIA app can't recognize speech on the phone.");
+        if (!this.deps.speech) throw new VoiceNotInBuild();
         return this.deps.speech;
     }
 
@@ -101,9 +104,12 @@ export class Dictation {
         this.set({ error: null, limited: false });
     }
 
-    /** Listens in `tag`, a language the phone has on the device. */
+    /** Listens in `tag`, a language the phone has on the device. Throws when a run is already going. */
     async start(tag: string): Promise<void> {
-        if (this.run || this.state.phase !== 'idle') return;
+        if (this.run || this.state.phase !== 'idle') {
+            voiceStep('dictation.start', 'busy', { phase: this.state.phase });
+            throw new Error(`Dictation is already ${this.state.phase === 'idle' ? 'starting' : this.state.phase}.`);
+        }
         const speech = this.speech();
         const run = ++lastRun;
         this.run = run;
@@ -116,17 +122,26 @@ export class Dictation {
             speech.addListener('level', ({ rms }) => this.run === run && this.setLevel(rms)),
         ];
         try {
-            await speech.listen({ tag, partials: true });
+            // The speech prompt waits on the person, so it comes before the listen that has to answer quickly.
+            const permission = await timedStep('requestPermissions', speech.requestPermissions());
+            if (!permission.ok) {
+                const { ok: _ok, ...refused } = permission;
+                throw refused as SpeechUnavailable;
+            }
+            if (this.run !== run) return;
+            await timedStep('listen', speech.listen({ tag, partials: true }), { tag });
         } catch (err) {
             if (this.run !== run) return;
-            this.teardown(run, false);
+            const hung = err instanceof VoiceStepTimeout ? err.step : undefined;
+            this.teardown(run, hung !== undefined);
             this.set({ ...DICTATION_IDLE });
             if (isSpeechUnavailable(err)) this.deps.onUnavailable(err);
-            else this.set({ error: { detail: messageOf(err) } });
+            else this.set({ error: { detail: messageOf(err), hung } });
             return;
         }
         // The recognizer can end or fail while listen was still resolving; then the run is already over.
         if (this.run !== run) return;
+        voiceStep('dictation', 'listening', { tag });
         this.set({ phase: 'listening', startedAt: (this.deps.now ?? Date.now)() });
         this.cap = setTimeout(() => {
             if (this.run !== run) return;
@@ -154,12 +169,14 @@ export class Dictation {
     /** iOS ends a recognition on its own after a pause; Android after silence. Either way the run is over. */
     private onFinal(run: number, raw: string): void {
         const text = raw.trim();
+        voiceStep('dictation', 'final', { heard: text !== '' });
         if (text) this.finals.push(text);
         this.set({ committed: joined(this.finals), partial: '' });
         this.finish(run, false);
     }
 
     private onError(run: number, error: SpeechListenError): void {
+        voiceStep('dictation', 'listenError', { reason: error.reason });
         if (error.reason === 'failed') {
             this.fail(run, error.detail);
             return;

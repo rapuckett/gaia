@@ -5,7 +5,7 @@ import { translator } from '@/i18n/useT';
 
 import { speechMessage } from './speechMessage';
 import type { Availability } from './speechTypes';
-import { pickLanguage } from './voicePrefs';
+import { pickLanguage, quickLanguage } from './voicePrefs';
 
 const t = translator('en');
 
@@ -71,5 +71,20 @@ describe('pickLanguage', () => {
         expect(pickLanguage(null, 'pt-BR', 'es', tags)).toBe('es-MX');
         expect(pickLanguage(null, 'pt-BR', 'de', tags)).toBe('en-US');
         expect(pickLanguage(null, 'en', 'en', [])).toBeNull();
+    });
+    it("takes the app's language in the phone's own region, not the first region alphabetically", () => {
+        const english = ['en-AE', 'en-AU', 'en-GB', 'en-US'];
+        expect(pickLanguage(null, 'en', 'en-US', english)).toBe('en-US');
+        expect(pickLanguage(null, 'en', 'de-DE', english)).toBe('en-AE');
+    });
+});
+
+describe('quickLanguage', () => {
+    it("is the saved choice, or the phone's own tag when the app speaks its language; else only the full list can tell", () => {
+        expect(quickLanguage('de-DE', 'en', 'en-US')).toBe('de-DE');
+        expect(quickLanguage(null, 'en', 'en-GB')).toBe('en-GB');
+        expect(quickLanguage(null, 'en', 'de-DE')).toBeNull();
+        expect(quickLanguage(null, 'en', 'en')).toBeNull();
+        expect(quickLanguage(null, 'en', '')).toBeNull();
     });
 });

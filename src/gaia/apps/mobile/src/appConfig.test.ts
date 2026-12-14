@@ -190,6 +190,20 @@ describe('app config', () => {
         }
     });
 
+    it('gives a flagged TestFlight build both prompts a mic tap needs: the microphone and speech recognition', () => {
+        const saved = process.env.GAIA_OFFLINE_ENGINE;
+        process.env.GAIA_OFFLINE_ENGINE = '1';
+        try {
+            const config = configFor('production');
+            // iOS ends the app on a request whose usage string is missing.
+            expect(config.ios?.infoPlist?.NSSpeechRecognitionUsageDescription).toEqual(expect.stringMatching(/\S/));
+            expect(pluginOptions(config, 'expo-audio').microphonePermission).toEqual(expect.stringMatching(/\S/));
+        } finally {
+            if (saved === undefined) delete process.env.GAIA_OFFLINE_ENGINE;
+            else process.env.GAIA_OFFLINE_ENGINE = saved;
+        }
+    });
+
     it('localizes every iOS permission prompt and the app name in Arabic', () => {
         const config = configFor('development');
         const file = (config.locales as Record<string, string> | undefined)?.ar;
