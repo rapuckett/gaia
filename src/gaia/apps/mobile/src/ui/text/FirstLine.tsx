@@ -17,6 +17,8 @@ export interface FirstLineProps {
     maxScale?: number;
     /** The text beside the icon is `compact`, so it stops at the compact cap. */
     compact?: boolean;
+    /** The mark's height when it can be taller than the line, so it overflows the line evenly instead of pushing the text down. */
+    markHeight?: number;
     children: ReactNode;
 }
 
@@ -25,14 +27,16 @@ export interface FirstLineProps {
  * first line at every text size. It works on either side of the text, so it serves leading and
  * trailing marks alike. The row around it aligns to `start`; never center a mark on the whole block.
  */
-export function FirstLine({ role = 'body', inset = 0, maxScale, compact, children }: FirstLineProps) {
+export function FirstLine({ role = 'body', inset = 0, maxScale, compact, markHeight, children }: FirstLineProps) {
     const { fontScale } = useWindowDimensions();
     const { type } = useTheme();
     const rtl = useDirection() === 'rtl';
     const scale = Math.min(fontScale, maxScale ?? maxScaleFor(role, compact) ?? fontScale);
+    const line = lineHeightOf(type[role], role, rtl) * scale;
+    const overflow = markHeight !== undefined && markHeight > line ? (markHeight - line) / 2 : 0;
     return (
-        <View testID="first-line" style={{ minHeight: lineHeightOf(type[role], role, rtl) * scale, marginTop: inset, justifyContent: 'center', alignItems: 'center' }}>
-            {children}
+        <View testID="first-line" style={{ minHeight: line, marginTop: inset, justifyContent: 'center', alignItems: 'center' }}>
+            {overflow ? <View style={{ marginVertical: -overflow }}>{children}</View> : children}
         </View>
     );
 }
