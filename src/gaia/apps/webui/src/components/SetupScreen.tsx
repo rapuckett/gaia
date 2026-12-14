@@ -51,6 +51,7 @@ import type {
 } from '../types';
 import './SetupScreen.css';
 import './setup/setup.css';
+import { Presence } from './motion';
 
 const CHOICES: Array<{ id: ProviderId; title: MessageKey | string; note: MessageKey }> = [
     { id: 'local', title: 'setup.where.local', note: 'setup.where.localNote' },
@@ -1456,7 +1457,7 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
                     />
                 </section>
             )}
-            {agentError && <p className="setup-error" role="alert">{t('setup.agent.saveFailed', { error: agentError })}</p>}
+            <Presence show={!!agentError} kind="height">{agentError ? <p className="setup-error" role="alert">{t('setup.agent.saveFailed', { error: agentError })}</p> : null}</Presence>
             {(agentSaving || (!agentJob && !agentError)) && (
                 <p className="setup-hint" role="status"><Loader2 size={13} className="spin" aria-hidden="true" /> {t('setup.download.starting')}</p>
             )}
@@ -1578,7 +1579,7 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
                                     <p className="setup-hint">{t('setup.models.useRecommendedNote')}</p>
                                 </>
                             )}
-                            {startError && <SetupAlert text={startError} />}
+                            <Presence show={!!startError} kind="height">{startError ? <SetupAlert text={startError} /> : null}</Presence>
                             {/* The server start was refused before any run existed: nothing else offers a retry. */}
                             {startError && !serverRun && plan && !plan.lemonade.reachable && (
                                 <SetupFooter>
@@ -1682,7 +1683,7 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
                                 </div>
                             )}
                             {short && <p className="setup-error" role="alert">{t('setup.summary.short', { need: formatSize(short.needGb), free: formatSize(short.freeGb), drive: t('setup.summary.theDrive'), freeUp: formatSize(short.freeUpGb) })}</p>}
-                            {(actionError ?? startError) && <SetupAlert text={(actionError ?? startError)!} />}
+                            <Presence show={!!(actionError ?? startError)} kind="height">{(actionError ?? startError) ? <SetupAlert text={(actionError ?? startError)!} /> : null}</Presence>
                             {where !== 'cloud' && (
                                 <details className="setup-disclosure">
                                     <summary>{t('setup.plan.whatDownloads')}</summary>
@@ -1842,7 +1843,7 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
                             )}
                             {keyState.busy && !keyState.waiting && <p className="setup-hint" role="status">{t('setup.key.testing')}</p>}
                             {keyState.busy && keyState.waiting && <p className="setup-hint" role="status">{keyState.waiting}</p>}
-                            {keyState.error && <p className="setup-error" role="alert">{keyState.error}</p>}
+                            <Presence show={!!keyState.error} kind="height">{keyState.error ? <p className="setup-error" role="alert">{keyState.error}</p> : null}</Presence>
                             <SetupFooter>
                                 <button type="button" className="btn-secondary" onClick={backToPlan} disabled={keyState.busy}>{t('setup.back')}</button>
                                 <button type="submit" form="setup-key-form" className="btn-primary" disabled={keyState.busy || unavailable(choice) || runGoing}>
@@ -1971,7 +1972,7 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
                                         )}
                                 </>
                             )}
-                            {(actionError || startError) && <SetupAlert text={(actionError ?? startError)!} />}
+                            <Presence show={!!(actionError || startError)} kind="height">{(actionError || startError) ? <SetupAlert text={(actionError ?? startError)!} /> : null}</Presence>
                         </>
                     )}
 
@@ -2000,7 +2001,7 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
                                     <pre dir="ltr">{fullRun.error}</pre>
                                 </details>
                             )}
-                            {(actionError || startError) && <SetupAlert text={(actionError ?? startError)!} />}
+                            <Presence show={!!(actionError || startError)} kind="height">{(actionError || startError) ? <SetupAlert text={(actionError ?? startError)!} /> : null}</Presence>
                         </>
                     )}
 
@@ -2022,7 +2023,7 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
                                     </button>
                                 </SetupFooter>
                                 {!cloud && finalPlan && <ReadySummary plan={finalPlan} chatModel={answering} gpu={gpu} />}
-                                {startError && <SetupAlert text={startError} />}
+                                <Presence show={!!startError} kind="height">{startError ? <SetupAlert text={startError} /> : null}</Presence>
                                 {(fullRun?.tests ?? []).filter((r) => r.state === 'failed').map((r) => (
                                     <p key={`${r.job}:${r.subject ?? ''}`} className="setup-failed-extra" role="alert">
                                         {t('setup.ready.extraFailed', { job: t(`setup.test.job.${r.job}`) })}

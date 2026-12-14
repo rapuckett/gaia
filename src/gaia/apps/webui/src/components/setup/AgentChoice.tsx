@@ -15,6 +15,7 @@ import { agentName, AgentDownloadRow, useAgentDownload } from './AgentDownload';
 import { AGENT_OPTIONS as OPTIONS, AGENT_WHY as WHY, agentInstalled, agentNeedsDownload, agentOff, type AgentPick } from './agentPrograms';
 import { formatBytes } from './format';
 import './setup.css';
+import { Presence } from '../motion';
 
 export type { AgentPick };
 
@@ -192,7 +193,7 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
                 {t('setup.agent.title')}
                 {saving && <Loader2 size={13} className="spin" aria-hidden="true" />}
             </h3>
-            {loadError && <p className="agent-choice-error" role="alert">{t('setup.agent.loadFailed', { error: loadError })}</p>}
+            <Presence show={!!loadError} kind="height">{loadError ? <p className="agent-choice-error" role="alert">{t('setup.agent.loadFailed', { error: loadError })}</p> : null}</Presence>
             {listing && (
                 <>
                     <RadioGroup className="setup-choices" aria-labelledby={titleId}>

@@ -21,6 +21,7 @@ import { ModelServerPanel } from './ModelServerPanel';
 import { SaveError } from './SaveError';
 import { SettingsDisclosure } from './SettingsDisclosure';
 import '../SettingsModal.css';
+import { Presence } from '../motion';
 
 /** Model server status and choice, logs, and the custom model id. */
 export function AdvancedSettings() {
@@ -192,7 +193,7 @@ export function AdvancedSettings() {
                                 </button>
                             </div>
                         )}
-                        {notDownloaded && downloadError && <ErrorNotice message={downloadError} />}
+                        <Presence show={notDownloaded && !!downloadError} kind="height">{downloadError ? <ErrorNotice message={downloadError} /> : null}</Presence>
 
                         {needsLoad && (
                             <div className="model-action-row model-action-row--load">
@@ -262,7 +263,7 @@ export function AdvancedSettings() {
                                     </button>
                                 </div>
                             )}
-                            {!notDownloaded && downloadError && <ErrorNotice message={downloadError} />}
+                            <Presence show={!notDownloaded && !!downloadError} kind="height">{downloadError ? <ErrorNotice message={downloadError} /> : null}</Presence>
                         </details>
                     </>
                 ) : (

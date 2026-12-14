@@ -7,6 +7,7 @@ import * as api from '../../services/api';
 import { useT } from '../../i18n/useT';
 import { ErrorNotice } from './ErrorNotice';
 import type { CustomModelReport } from '../../types';
+import { Presence } from '../motion';
 
 /** Paste a Hugging Face link, see what GAIA checked, and add the model to the list. */
 export function AddCustomModel({ onAdded }: { onAdded: (displayName: string) => void }) {
@@ -136,7 +137,7 @@ export function AddCustomModel({ onAdded }: { onAdded: (displayName: string) => 
                     <span className="settings-hint">{t('settings.model.sizeDownload', { size: `${report.size_gb} GB` })}</span>
                 </div>
             )}
-            {error && <ErrorNotice message={error} />}
+            <Presence show={!!error} kind="height">{error ? <ErrorNotice message={error} /> : null}</Presence>
         </form>
     );
 }
