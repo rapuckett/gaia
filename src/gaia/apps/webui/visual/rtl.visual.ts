@@ -12765,6 +12765,7 @@ for (const locale of ['ar', 'en']) {
         } })));
         const notice = page.locator('.app-notice.is-warning');
         await expect(notice).toBeVisible();
+        await shot(page, `first-line-notice-${locale}`);
         const [m] = await firstLineGaps(notice, null, ':scope > span');
         expect(m.lines, 'the text wraps').toBeGreaterThanOrEqual(2);
         expect(m.gap, 'icon center vs first line center').toBeLessThanOrEqual(2);
@@ -12775,6 +12776,7 @@ for (const locale of ['ar', 'en']) {
         await open(page, '', locale, (p) => withCrashedBackend(p, 'stopped', NOW.getTime() - 300_000));
         const banner = page.locator('.connection-banner');
         await expect(banner.locator('.connection-banner__text').first()).toBeVisible();
+        await shot(page, `first-line-banner-${locale}`);
         const [m] = await firstLineGaps(banner.first(), '.connection-banner__icon svg', '.connection-banner__text');
         expect(m.lines, 'the text wraps').toBeGreaterThanOrEqual(2);
         expect(m.gap, 'icon center vs first line center').toBeLessThanOrEqual(2);
@@ -12788,6 +12790,7 @@ for (const locale of ['ar', 'en']) {
         await dialog.locator('[data-section="advanced"]').click();
         const summaries = dialog.locator('.settings-disclosure > summary');
         await expect(summaries.first()).toBeVisible();
+        await shot(page, `first-line-disclosure-${locale}`);
         const all = await firstLineGaps(summaries, '.settings-disclosure-chevron', '.settings-disclosure-title');
         const wrapped = await summaries.evaluateAll((els) => els.filter((el) => {
             const text = el.querySelector('.settings-disclosure-text')!.getBoundingClientRect();
