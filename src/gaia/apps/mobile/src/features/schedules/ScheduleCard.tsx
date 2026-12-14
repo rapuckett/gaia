@@ -9,7 +9,7 @@ import type { MessageKey, Say } from '@webui/i18n/registry';
 import type { Schedule } from '@/api/client.types';
 import { useScheduleResults } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { ActionSheet, Button, Disclosure, Icon, IconButton, Notice, Pressable, Row, Stack, Surface, Text, useTheme, type SheetAction } from '@/ui';
+import { ActionSheet, Button, Disclosure, Icon, IconButton, Notice, Pressable, Row, Stack, Surface, Text, useTheme, type SheetAction, FirstLine } from '@/ui';
 import { Clock, Ellipsis, Pause, Pencil, Play, Trash2, Zap } from '@/ui/icons';
 
 import { dateLocale, translator } from '@webui/i18n/translator';
@@ -106,8 +106,10 @@ export function ScheduleCard({ schedule, now, runPending, onOpenChat, onRunNow, 
                         <Text role="label" tone="secondary" numberOfLines={3}>
                             {schedule.prompt}
                         </Text>
-                        <Row gap="xs">
-                            <Icon icon={Clock} size="sm" tone="muted" />
+                        <Row align="start" gap="xs">
+                            <FirstLine role="label">
+                                <Icon icon={Clock} size="sm" tone="muted" />
+                            </FirstLine>
                             <Stack flex={1}>
                                 <Text role="label" tone="muted">
                                     {described ?? schedule.description}

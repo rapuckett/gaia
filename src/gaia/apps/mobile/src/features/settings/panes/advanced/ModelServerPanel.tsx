@@ -9,7 +9,7 @@ import { backendLabel, loadedModelDetail, modelKindLabel, OWNER_LABELS, runsOn }
 
 import { modelServerKeys, useModelActions, useModelServer, useSetModelServerBackend } from '@/data';
 import { technicalDetail, useT } from '@/i18n/useT';
-import { Button, LabelValueRow, Ltr, Notice, Row, SegmentedControl, Spinner, Stack, Text } from '@/ui';
+import { Button, LabelValueRow, Ltr, Notice, Row, SegmentedControl, Spinner, Stack, Text, FirstLine } from '@/ui';
 
 import { modelLabel } from '@/features/composer/RunModeMenu';
 import { openSettings } from '../../openSettings';
@@ -54,8 +54,10 @@ export function ModelServerPanel() {
 
     if (query.isPending) {
         return (
-            <Row gap="sm">
-                <Spinner />
+            <Row align="start" gap="sm">
+                <FirstLine role="label">
+                    <Spinner />
+                </FirstLine>
                 <Text role="label" tone="muted">{t('settings.server.checkingServer')}</Text>
             </Row>
         );

@@ -15,7 +15,7 @@ import { agentName, failureLine, type AgentLine } from '@/features/settings/pane
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { AgentDownloadRow } from '@/features/setup/steps/AgentDownloadRow';
 import { useT } from '@/i18n/useT';
-import { Button, Disclosure, Row, Spinner, Stack, Text, useTheme } from '@/ui';
+import { Button, Disclosure, Row, Spinner, Stack, Text, useTheme, FirstLine } from '@/ui';
 import { Download } from '@/ui/icons';
 
 const NAME = 'gaiacpp';
@@ -158,8 +158,10 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
                     <AgentDownloadRow job={job} name={NAME} onRetry={() => void download.start()} interrupted={download.interrupted} failure={download.failure} />
                 ) : null}
                 {showStarting ? (
-                    <Row gap="sm" align="center">
-                        <Spinner size="sm" />
+                    <Row gap="sm" align="start">
+                        <FirstLine role="label">
+                            <Spinner size="sm" />
+                        </FirstLine>
                         <View accessibilityLiveRegion="polite">
                             <Text role="label" tone="secondary" accessibilityRole="summary">{startingText}</Text>
                         </View>

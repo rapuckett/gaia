@@ -4,7 +4,7 @@
 import { View } from 'react-native';
 
 import { useT } from '@/i18n/useT';
-import { Button, Icon, IconButton, Row, Text, useTheme } from '@/ui';
+import { Button, Icon, IconButton, Row, Text, useTheme, FirstLine } from '@/ui';
 import { TriangleAlert, X } from '@/ui/icons';
 import { useLargeText } from '@/ui/theme/a11y';
 
@@ -37,7 +37,9 @@ export function ServerDownCard({
             style={{ backgroundColor: colors.accentYellowDim, borderColor: colors.accentYellow, borderWidth: 1, borderRadius: radius.md, padding: space.md }}
         >
             <Row gap="md" align="start">
-                <Icon icon={TriangleAlert} size="md" tone="warning" />
+                <FirstLine role="ui">
+                    <Icon icon={TriangleAlert} size="md" tone="warning" />
+                </FirstLine>
                 <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
                     <Text role="ui" weight="semibold">{banner.title}</Text>
                     {banner.message ? <Text role="label" tone="secondary">{banner.message}</Text> : null}

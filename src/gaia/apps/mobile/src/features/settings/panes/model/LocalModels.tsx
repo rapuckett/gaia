@@ -12,7 +12,7 @@ import type { SetupCatalogEntry, SetupModelProgress, SetupPlan } from '@webui/ty
 
 import { useRemoveSetupModel, useSaveModelChoices, useSelectModel, useSetupPlan, useSetupStatus } from '@/data';
 import { plainOr, serverText, useLocaleCode, useT } from '@/i18n/useT';
-import { Badge, Button, Disclosure, Notice, Row, Select, SettingsGroup, Spinner, Stack, Text } from '@/ui';
+import { Badge, Button, Disclosure, Notice, Row, Select, SettingsGroup, Spinner, Stack, Text, FirstLine } from '@/ui';
 
 import { SelectionSummary } from '../../../setup/steps/Checklist';
 import { MarkedRow, Warn } from '../../../setup/steps/ModelRows';
@@ -229,8 +229,10 @@ export function LocalModels() {
                     ) : null}
                     {plan && !plan.lemonade.reachable ? <Text role="caption" tone="muted">{t('mobileApp.settings.models.unavailable')}</Text> : null}
                     {!plan && !planQuery.error ? (
-                        <Row gap="sm">
-                            <Spinner size="sm" />
+                        <Row align="start" gap="sm">
+                            <FirstLine role="caption">
+                                <Spinner size="sm" />
+                            </FirstLine>
                             <Text role="caption" tone="muted">{t('mobileApp.setup.models.loading')}</Text>
                         </Row>
                     ) : null}

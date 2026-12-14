@@ -817,8 +817,10 @@ export function PermissionPrompt({
                 accessibilityLabel={t('prompt.everywhere')}
                 testID="perm-everywhere"
             >
-                <Row gap="sm">
-                    <Icon icon={everywhere ? CircleCheck : Circle} size="sm" tone={everywhere ? 'accent' : 'muted'} />
+                <Row align="start" gap="sm">
+                    <FirstLine role="caption" maxScale={CARD_MAX_SCALE}>
+                        <Icon icon={everywhere ? CircleCheck : Circle} size="sm" tone={everywhere ? 'accent' : 'muted'} />
+                    </FirstLine>
                     <Stack flex={1}>
                         <Text role="caption" tone="secondary" maxScale={CARD_MAX_SCALE}>
                             {t('prompt.everywhere')}

@@ -9,7 +9,7 @@ import { distinctLabels, groupModels } from '@webui/utils/modelList.core';
 import type { ProviderModel } from '@/api/client.types';
 import { useRemoveCustomModel, useStartModelDownload } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Button, Divider, Notice, Row, SearchField, SettingsGroup, Sheet, Spinner, Stack, Text } from '@/ui';
+import { Button, Divider, Notice, Row, SearchField, SettingsGroup, Sheet, Spinner, Stack, Text, FirstLine } from '@/ui';
 
 import { useConfirmSheet } from '../../../setup/sheets/ConfirmSheet';
 import { noFitRequest } from '../../../setup/sheets/setupConfirm';
@@ -173,8 +173,10 @@ export function ModelList({ provider, remote, models, activeModel, switching, on
             {notice?.ok ? <Notice tone="success" message={notice.text} /> : null}
             {notice && !notice.ok ? <Notice tone="danger" message={notice.text} /> : null}
             {!models ? (
-                <Row gap="sm">
-                    <Spinner />
+                <Row align="start" gap="sm">
+                    <FirstLine role="label">
+                        <Spinner />
+                    </FirstLine>
                     <Text role="label" tone="muted">{t('settings.loading')}</Text>
                 </Row>
             ) : null}

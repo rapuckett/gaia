@@ -10,7 +10,7 @@ import { isolate, pluralKey, type Say } from '@webui/i18n/registry';
 import { useFileStatus, useLocalModels, useMessages } from '@/data';
 import { openPcFile } from '@/features/files/openPcFile';
 import { plainFailure, useT } from '@/i18n/useT';
-import { Icon, Notice, Pressable, Row, Stack, Text } from '@/ui';
+import { Icon, Notice, Pressable, Row, Stack, Text, FirstLine } from '@/ui';
 import { Cloud, ExternalLink, FileText, Globe, Monitor } from '@/ui/icons';
 
 import { PanelSection } from './PanelSection';
@@ -89,7 +89,9 @@ function Sources({ summary }: { summary: TurnSummary }) {
                         onPress={() => void WebBrowser.openBrowserAsync(p.url)}
                     >
                         <Row gap="sm" align="start">
-                            <Icon icon={Globe} size="sm" tone="muted" />
+                            <FirstLine>
+                                <Icon icon={Globe} size="sm" tone="muted" />
+                            </FirstLine>
                             <Stack flex={1} gap="xs">
                                 <Row gap="xs">
                                     <Text tone="accent" numberOfLines={2}>
@@ -107,7 +109,9 @@ function Sources({ summary }: { summary: TurnSummary }) {
                 ))}
                 {documents.map((d) => (
                     <Row key={d.path} gap="sm" align="start">
-                        <Icon icon={FileText} size="sm" tone="muted" />
+                        <FirstLine>
+                            <Icon icon={FileText} size="sm" tone="muted" />
+                        </FirstLine>
                         <Stack flex={1} gap="xs">
                             <Text numberOfLines={2}>{isolate(d.name, 'ltr')}</Text>
                             <Text role="caption" tone="muted">
@@ -141,7 +145,9 @@ function Files({ sessionId, summary }: { sessionId: string; summary: TurnSummary
                         current?.exists === true && typeof current.mtime === 'number' && typeof f.mtime === 'number' && current.mtime !== f.mtime;
                     return (
                         <Row key={f.path} gap="sm" align="start">
-                            <Icon icon={FileText} size="sm" tone="muted" />
+                            <FirstLine>
+                                <Icon icon={FileText} size="sm" tone="muted" />
+                            </FirstLine>
                             <Stack flex={1} gap="xs">
                                 <Text tone={gone ? 'muted' : 'primary'} numberOfLines={2}>
                                     {isolate(f.name, 'ltr')}

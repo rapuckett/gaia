@@ -13,7 +13,7 @@ import type { ProviderModel, RunModeId } from '@/api/client.types';
 import { useActiveModel, useChangeRunMode, useDownloadModel, useProviderModels, useProviders, useRunModes, useSelectModel, type ProviderRow } from '@/data';
 import { openSettings } from '@/features/settings/openSettings';
 import { describeHttpFailure, technicalDetail, useT, type Translate } from '@/i18n/useT';
-import { Badge, Button, Divider, Icon, IconButton, ListRow, Ltr, Notice, Pressable, ProgressLine, Row, Sheet, Spinner, Stack, StatusDot, Text, useTheme } from '@/ui';
+import { Badge, Button, Divider, Icon, IconButton, ListRow, Ltr, Notice, Pressable, ProgressLine, Row, Sheet, Spinner, Stack, StatusDot, Text, useTheme, FirstLine } from '@/ui';
 import { Check, ChevronDown, ChevronRight, Cloud, Cpu, Info, KeyRound, SlidersHorizontal } from '@/ui/icons';
 
 import { missedPoll, newStartWatch } from './downloadStart.core';
@@ -382,9 +382,11 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                         >
                             <View style={{ paddingHorizontal: space.lg, paddingVertical: space.sm, minHeight: 48 }}>
                                 <Row gap="md" align="start">
-                                    <View style={{ width: ICON_BOX, height: ICON_BOX, marginTop: 2, alignItems: 'center', justifyContent: 'center' }}>
-                                        {switching ? <Spinner size="sm" /> : picked ? <Icon icon={Check} size="sm" tone="accent" /> : null}
-                                    </View>
+                                    <FirstLine role="ui">
+                                        <View style={{ width: ICON_BOX, height: ICON_BOX, alignItems: 'center', justifyContent: 'center' }}>
+                                            {switching ? <Spinner size="sm" /> : picked ? <Icon icon={Check} size="sm" tone="accent" /> : null}
+                                        </View>
+                                    </FirstLine>
                                     <View style={{ flex: 1, minWidth: 0 }}>
                                         <Row gap="xs" align="center" wrap>
                                             <Text role="ui" weight={picked ? 'semibold' : 'medium'} numberOfLines={2}>
@@ -532,8 +534,10 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                         {mode === 'local' ? (
                             <>
                                 {local.isLoading ? (
-                                    <Row gap="sm">
-                                        <Spinner size="sm" />
+                                    <Row align="start" gap="sm">
+                                        <FirstLine role="caption">
+                                            <Spinner size="sm" />
+                                        </FirstLine>
                                         <Text role="caption" tone="secondary">
                                             {t('modelMenu.loading')}
                                         </Text>
@@ -584,8 +588,10 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                 {switchError ? <Notice tone="danger" message={switchError.message} detail={switchError.detail} onDismiss={() => onSwitchError(null)} dismissLabel={t('modelChip.switchFailed')} testID="run-mode-switch-error" /> : null}
                 {error ? <Notice tone="danger" message={error.text} detail={error.detail} testID="run-mode-error" /> : null}
                 {modes.isLoading ? (
-                    <Row gap="sm">
-                        <Spinner size="sm" />
+                    <Row align="start" gap="sm">
+                        <FirstLine role="caption">
+                            <Spinner size="sm" />
+                        </FirstLine>
                         <Text role="caption" tone="secondary">
                             {t('modelMenu.loading')}
                         </Text>
