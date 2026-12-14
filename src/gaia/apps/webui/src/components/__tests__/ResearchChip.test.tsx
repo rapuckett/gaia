@@ -139,7 +139,7 @@ describe('ResearchChip on gaiacpp', () => {
         expect(researchNeedsSkills('/docx draft a memo', null)).toBe(true);
     });
 
-    it('renders the chip when Full-featured is active', () => {
+    it('renders the chip when Full\u2011featured is active', () => {
         useActiveAgentStore.setState({ current: 'gaiapy' });
         render(<ResearchChip sessionId={null} />);
         expect(screen.getByRole('button', { name: 'Research' })).toBeInTheDocument();

@@ -145,7 +145,7 @@ describe('ImageSettings', () => {
         expect(await screen.findByLabelText('Model')).toBeTruthy();
         expect(await screen.findByLabelText('Reading images')).toBeInTheDocument();
         expect(mockedApi.getImageSettings).toHaveBeenCalledTimes(1);
-        expect(screen.queryByText(/only apply to Full-featured/)).toBeNull();
+        expect(screen.queryByText(/only apply to Full\u2011featured/)).toBeNull();
     });
 
     it('offers to download the chosen model now, and shows its progress', async () => {

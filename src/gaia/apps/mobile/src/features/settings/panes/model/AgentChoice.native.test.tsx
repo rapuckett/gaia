@@ -149,9 +149,9 @@ describeNative('AgentChoice in Settings', () => {
         await mount({ agentPrograms: listing({ installed: true, can_download: false }) });
         const row = await screen.findByTestId('agent-choice-gaiapy');
         const label = (row.props as { accessibilityLabel: string }).accessibilityLabel;
-        expect(label.indexOf('Full-featured')).toBeGreaterThanOrEqual(0);
-        expect(label.indexOf('Full-featured')).toBeLessThan(label.indexOf('gaiapy'));
+        expect(label.indexOf('Full\u2011featured')).toBeGreaterThanOrEqual(0);
+        expect(label.indexOf('Full\u2011featured')).toBeLessThan(label.indexOf('gaiapy'));
         const text = JSON.stringify(row.children ?? row);
-        expect(text.indexOf('Full-featured')).toBeLessThan(text.indexOf('gaiapy'));
+        expect(text.indexOf('Full\u2011featured')).toBeLessThan(text.indexOf('gaiapy'));
     });
 });

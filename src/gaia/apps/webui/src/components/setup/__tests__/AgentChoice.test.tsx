@@ -38,7 +38,7 @@ describe('AgentChoice', () => {
         const cpp = await radio(/gaiacpp/);
         expect(py).toHaveAttribute('aria-checked', 'true');
         expect(cpp).toHaveAttribute('aria-checked', 'false');
-        expect(py).toHaveTextContent(/^Full-featuredgaiapy412 MB$/);
+        expect(py).toHaveTextContent(/^Full\u2011featuredgaiapy412 MB$/);
         expect(cpp).toHaveTextContent(/^Fast and lightgaiacpp7 MBRecommended$/);
         // The friendly name leads; the id is the quiet second label docs and the CLI use.
         expect(cpp.querySelector('.agent-choice-what')?.firstElementChild).toHaveTextContent('Fast and light');
@@ -51,7 +51,7 @@ describe('AgentChoice', () => {
 
         fireEvent.click(more);
         expect(more).toHaveAttribute('aria-expanded', 'true');
-        expect(screen.getByText(/Full-featured \(gaiapy\) has every tool and feature, and is the most tested/)).toBeVisible();
+        expect(screen.getByText(/Full\u2011featured \(gaiapy\) has every tool and feature, and is the most tested/)).toBeVisible();
         expect(screen.getByText(/Fast and light \(gaiacpp\) starts in a fraction of a second/)).toBeVisible();
         expect(screen.getByText('You can switch later in Settings › Agent & model.')).toBeVisible();
     });
@@ -126,7 +126,7 @@ describe('AgentChoice', () => {
         mockedApi.getAgentPrograms.mockResolvedValue({ ...AGENT_PROGRAMS, programs: AGENT_PROGRAMS.programs.map((p) => ({ ...p, size_bytes: null })) });
         render(<AgentChoice />);
         expect(await radio(/gaiacpp/)).toHaveTextContent(/^Fast and lightgaiacppRecommended$/);
-        expect(await radio(/gaiapy/)).toHaveTextContent(/^Full-featuredgaiapy$/);
+        expect(await radio(/gaiapy/)).toHaveTextContent(/^Full\u2011featuredgaiapy$/);
         expect(document.querySelector('.agent-choice-size')).toBeNull();
     });
 
@@ -383,7 +383,7 @@ describe('AgentChoice in Settings: downloading gaiacpp', () => {
         fireEvent.click(await download());
         const alert = await screen.findByRole('alert');
         expect(alert).toHaveTextContent("Fast and light didn't download.");
-        expect(alert).toHaveTextContent('Full-featured stays the agent.');
+        expect(alert).toHaveTextContent('Full\u2011featured stays the agent.');
         expect(alert).toBeVisible();
         expect(screen.getByRole('radio', { name: /gaiapy/ })).toHaveAttribute('aria-checked', 'true');
         expect(mockedApi.updateSettings).not.toHaveBeenCalled();

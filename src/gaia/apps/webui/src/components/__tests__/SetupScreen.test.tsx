@@ -1078,7 +1078,7 @@ describe('SetupScreen: agent', () => {
     it('the plan names the agent, and Change opens Customize at the agent picker', async () => {
         const scrolled = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
         const plan = within(await open().then(planScreen));
-        expect(await plan.findByText(/^Agent: Full-featured/)).toBeInTheDocument();
+        expect(await plan.findByText(/^Agent: Full\u2011featured/)).toBeInTheDocument();
         fireEvent.click(plan.getByRole('button', { name: 'Change the agent' }));
         expect(await screen.findByRole('heading', { name: 'Choose your agent and models' })).toBeInTheDocument();
         const title = screen.getByRole('heading', { name: 'Agent' });
@@ -1097,7 +1097,7 @@ describe('SetupScreen: agent', () => {
     it('names the agent a downloadable gaiacpp could replace', async () => {
         mockedApi.getAgentPrograms.mockResolvedValue(withoutGaiacpp());
         const plan = within(await open().then(planScreen));
-        expect(await plan.findByText(/^Agent: Full-featured/)).toBeInTheDocument();
+        expect(await plan.findByText(/^Agent: Full\u2011featured/)).toBeInTheDocument();
     });
 
     it("leaves the agent out where gaiacpp can't be had, so there is nothing to change", async () => {
@@ -1114,7 +1114,7 @@ describe('SetupScreen: agent', () => {
         const cloudCard = screen.getByRole('region', { name: 'Cloud model' });
         fireEvent.click(cloudCard);
         expect(screen.getByRole('radio', { name: 'Use a cloud model' })).toBeChecked();
-        expect(within(cloudCard).getByText(/^Agent: Full-featured/)).toBeInTheDocument();
+        expect(within(cloudCard).getByText(/^Agent: Full\u2011featured/)).toBeInTheDocument();
         expect(within(screen.getByRole('region', { name: 'Recommended setup' })).queryByRole('button', { name: 'Change the agent' })).toBeNull();
 
         fireEvent.click(within(cloudCard).getByRole('button', { name: 'Change the agent' }));
@@ -1191,7 +1191,7 @@ describe('SetupScreen: agent', () => {
         expect(await screen.findByText(`Couldn't switch the agent: ${busy}`)).toBeInTheDocument();
         expect(mockedApi.startSetup).not.toHaveBeenCalled();
         expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Carry on with Full-featured' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Carry on with Full\u2011featured' }));
         await waitFor(() => expect(mockedApi.startSetup).toHaveBeenCalledTimes(1));
         expect(mockedApi.updateSettings).toHaveBeenCalledTimes(1);
     });
@@ -1263,11 +1263,11 @@ describe('SetupScreen: agent', () => {
             await pick(/gaiacpp/);
             clickContinue();
             const failed = (await screen.findByText("Fast and light didn't download.")).closest('[role="alert"]') as HTMLElement;
-            expect(failed).toHaveTextContent('Try again, or carry on with Full-featured');
+            expect(failed).toHaveTextContent('Try again, or carry on with Full\u2011featured');
             expect(mockedApi.startSetup).not.toHaveBeenCalled();
             fireEvent.click(within(failed).getByRole('button', { name: /Retry/ }));
             await waitFor(() => expect(mockedApi.startAgentDownload).toHaveBeenCalledTimes(2));
-            fireEvent.click(await screen.findByRole('button', { name: 'Carry on with Full-featured' }));
+            fireEvent.click(await screen.findByRole('button', { name: 'Carry on with Full\u2011featured' }));
             await waitFor(() => expect(mockedApi.startSetup).toHaveBeenCalledTimes(1));
             expect(mockedApi.updateSettings).not.toHaveBeenCalled();
         });

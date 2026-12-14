@@ -86,7 +86,7 @@ describe('Memory page with gaiacpp selected', () => {
         expect(screen.queryByText(/aren't available while Fast and light/)).not.toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('tab', { name: /Goals/ }));
-        expect(screen.queryByText("Goals work on Full-featured's memory and aren't available while Fast and light is your agent.")).not.toBeInTheDocument();
+        expect(screen.queryByText("Goals work on Full\u2011featured's memory and aren't available while Fast and light is your agent.")).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: /New goal/i })).toBeInTheDocument();
         expect(mockedApi.listGoals).toHaveBeenCalled();
         expect(mockedApi.getGoalStats).toHaveBeenCalled();

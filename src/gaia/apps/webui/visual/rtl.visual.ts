@@ -3889,7 +3889,7 @@ for (const [locale, theme] of [['ar', 'light'], ['ar', 'dark'], ['en', 'light'],
         expect(await audit(page)).toEqual([]);
     });
 
-    test(`image creation settings on Fast and light match Full-featured (${locale}, ${theme})`, async ({ page }) => {
+    test(`image creation settings on Fast and light match Full\u2011featured (${locale}, ${theme})`, async ({ page }) => {
         await open(page, '', locale, (p) => withAgentPrograms(p, { current: 'gaiacpp' }), theme);
         await page.getByRole('button', { name: /Settings/ }).first().click();
         await page.getByRole('dialog').locator('[data-section="images"]').click();
@@ -3908,7 +3908,7 @@ for (const [locale, theme] of [['ar', 'light'], ['ar', 'dark'], ['en', 'light'],
         await expect(notice).toBeVisible();
         await expect(notice).toContainText(locale === 'ar'
             ? 'يبحث «سريع وخفيف» في الذاكرة بالكلمات لا بالمتجهات. بدّل إلى «كامل الميزات» لاختيار نموذج التضمين وملخصات المحادثة.'
-            : 'Fast and light searches memory by words rather than vectors. Switch to Full-featured to choose the embedding model and chat summaries.');
+            : 'Fast and light searches memory by words rather than vectors. Switch to Full\u2011featured to choose the embedding model and chat summaries.');
         await expect(page.locator('#chat-summary-title')).toHaveCount(0);
         await expect(page.locator('#embedder-device')).toHaveCount(0);
         await shot(page, `memory-settings-fast-agent-${locale}-${theme}`);
@@ -5751,7 +5751,7 @@ for (const locale of ['ar', 'en']) {
             if (locale === 'ar') expect(await untranslated(page)).toEqual([]);
         });
 
-        test('Document search with Memory off on Full-featured: turning it off frees the search model, size kept whole', async ({ page }) => {
+        test('Document search with Memory off on Full\u2011featured: turning it off frees the search model, size kept whole', async ({ page }) => {
             await openFeatures(page, locale, harness('balanced', { memory: false }, { harness: 'gaiapy' }));
             const row = page.locator('.features-part[data-part="document_search"]');
             await expect(row.locator('bdi[dir="ltr"]')).toHaveText('0.8 GB');
@@ -7566,7 +7566,7 @@ const withNativeAgentFailure = (python: boolean) => async (page: Page): Promise<
 
 for (const locale of ['ar', 'en']) {
     for (const python of [true, false]) {
-        test(`a turn that failed on gaiacpp says so and offers Full-featured, switching only when asked (${python ? 'switch' : 'no gaiapy'}, ${locale})`, async ({ page }) => {
+        test(`a turn that failed on gaiacpp says so and offers Full\u2011featured, switching only when asked (${python ? 'switch' : 'no gaiapy'}, ${locale})`, async ({ page }) => {
             const saves: unknown[] = [];
             await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
                 await withNativeAgentFailure(python)(p);
@@ -8150,7 +8150,7 @@ for (const locale of ['ar', 'en']) {
 }
 
 for (const locale of ['ar', 'en']) {
-    test(`a chat that failed on gaiacpp names the agent and offers Full-featured, not another model (${locale})`, async ({ page }) => {
+    test(`a chat that failed on gaiacpp names the agent and offers Full\u2011featured, not another model (${locale})`, async ({ page }) => {
         const s = scene('test-failed-agent-gaiacpp');
         await open(page, '', locale, (p) => withSetup(p, s.answers));
         await s.reach(page);
@@ -8166,7 +8166,7 @@ for (const locale of ['ar', 'en']) {
         // Two ways on, Full-featured the main one; the model picker is not one of them.
         await expect(page.locator('.setup-footer-row button')).toHaveCount(2);
         await expect(page.locator('.setup-footer-row .btn-primary')).toHaveCount(1);
-        await expect(page.locator('.setup-footer-row .btn-primary')).toContainText('Full-featured');
+        await expect(page.locator('.setup-footer-row .btn-primary')).toContainText('Full\u2011featured');
         if (locale === 'ar') expect(await leftoverEnglish(page)).toEqual([]);
     });
 }

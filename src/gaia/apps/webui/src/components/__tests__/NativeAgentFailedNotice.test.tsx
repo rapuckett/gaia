@@ -16,7 +16,7 @@ import { AGENT_PROGRAMS, SETTINGS } from '../../test/setupApiMocks';
 vi.mock('../../services/api');
 
 const text = (el: HTMLElement) => stripIsolates(el.textContent ?? '');
-const usePython = () => screen.getByRole('button', { name: 'Use Full-featured' });
+const usePython = () => screen.getByRole('button', { name: 'Use Full\u2011featured' });
 
 beforeEach(() => {
     vi.resetAllMocks();
@@ -26,11 +26,11 @@ beforeEach(() => {
 });
 
 describe('NativeAgentFailedNotice', () => {
-    it('stays out of it when the model server is down: Full-featured would fail the same way', () => {
+    it('stays out of it when the model server is down: Full\u2011featured would fail the same way', () => {
         useChatStore.setState({ systemStatus: { lemonade_running: false, lemonade_probe: 'down' } as SystemStatus });
         render(<NativeAgentFailedNotice />);
         expect(screen.queryByRole('note')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Use Full-featured' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Use Full\u2011featured' })).not.toBeInTheDocument();
     });
 
     it('still speaks up when the model server is down but the chat runs on a cloud model', () => {
@@ -55,7 +55,7 @@ describe('NativeAgentFailedNotice', () => {
     it('switches to the Python agent through the settings endpoint when asked', async () => {
         render(<NativeAgentFailedNotice />);
         await userEvent.click(usePython());
-        expect(await screen.findByRole('status')).toHaveTextContent('Switched to Full-featured. It answers from your next message, so send this one again.');
+        expect(await screen.findByRole('status')).toHaveTextContent('Switched to Full\u2011featured. It answers from your next message, so send this one again.');
         expect(api.updateSettings).toHaveBeenCalledWith({ flagship_agent: 'gaiapy' });
     });
 
@@ -63,7 +63,7 @@ describe('NativeAgentFailedNotice', () => {
         vi.mocked(api.updateSettings).mockRejectedValue(new Error('GAIA is answering in a chat, and switching agents now would cut that answer off.'));
         render(<NativeAgentFailedNotice />);
         await userEvent.click(usePython());
-        expect(text(await screen.findByRole('alert'))).toContain("Couldn't switch to Full-featured: GAIA is answering in a chat");
+        expect(text(await screen.findByRole('alert'))).toContain("Couldn't switch to Full\u2011featured: GAIA is answering in a chat");
         expect(screen.queryByRole('status')).not.toBeInTheDocument();
         expect(usePython()).toBeEnabled();
     });
@@ -79,7 +79,7 @@ describe('NativeAgentFailedNotice', () => {
         expect(api.updateSettings).not.toHaveBeenCalled();
     });
 
-    it('names Fast and light in Arabic too when Full-featured is not on this PC', async () => {
+    it('names Fast and light in Arabic too when Full\u2011featured is not on this PC', async () => {
         useChatStore.setState({ locale: 'ar' });
         vi.mocked(api.getAgentPrograms).mockResolvedValue({
             ...AGENT_PROGRAMS, current: 'gaiacpp',
