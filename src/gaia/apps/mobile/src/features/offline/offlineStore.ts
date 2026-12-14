@@ -59,6 +59,11 @@ function engine(): OfflineEngineNative {
     return native;
 }
 
+/** The engine itself, for the eval runner's turns; throws, naming the build flag, in a build without it. */
+export function offlineNative(): OfflineEngineNative {
+    return engine();
+}
+
 const etas: Record<OfflineModelKey, OfflineEta> = { small: new OfflineEta(), large: new OfflineEta() };
 
 /** One model's download, its estimate and its copied folder: each model keeps its own. */

@@ -5,7 +5,18 @@ package ai.amd.gaia.speech
 
 import android.content.Intent
 import android.speech.RecognizerIntent
+import android.util.Log
 import java.util.Locale
+
+/** One `GAIA_VOICE_STEP` line in logcat, so a device run shows where a mic tap stopped. Never audio, transcripts or tokens. */
+internal fun voiceStep(line: String) {
+  Log.i("GaiaSpeech", "GAIA_VOICE_STEP $line")
+}
+
+/** A native step: `native.<step> <phase> <fields>`. */
+internal fun voiceStep(step: String, phase: String, fields: Map<String, Any> = emptyMap()) {
+  voiceStep("native.$step $phase ${org.json.JSONObject(fields)}")
+}
 
 /** Why the phone can't do it on the device; the JS side names the fix. */
 internal sealed class SpeechRefusal(private val fields: Map<String, Any>) {
