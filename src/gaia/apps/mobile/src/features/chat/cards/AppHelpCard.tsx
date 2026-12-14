@@ -11,7 +11,6 @@ import { GaiaApiError } from '@/api/errors';
 import { useMemorySettings, useUpdateMemorySettings } from '@/data';
 import { openLibrary } from '@/features/nav/libraryEntry';
 import { SETTINGS_SECTIONS, type SectionId } from '@/features/settings/sections';
-import { isMovedSection } from '@/features/settings/movedSections';
 import { openSettings } from '@/features/settings/openSettings';
 import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useLocaleCode, useT } from '@/i18n/useT';
@@ -22,10 +21,11 @@ import type { LucideIcon } from '@/ui/icons';
 
 import { UnsupportedCard } from './UnsupportedCard';
 
-const PAGES: Record<AppPage, { label: MessageKey; icon: LucideIcon; route: '/memory' | '/schedules' | null }> = {
+const PAGES: Record<AppPage, { label: MessageKey; icon: LucideIcon; route: '/memory' | '/schedules' | '/skills' | null }> = {
     memory: { label: 'appHelp.open.memory', icon: Brain, route: '/memory' },
     documents: { label: 'appHelp.open.documents', icon: FileText, route: null },
     schedules: { label: 'appHelp.open.schedules', icon: Clock, route: '/schedules' },
+    skills: { label: 'appHelp.open.skills', icon: Sparkles, route: '/skills' },
 };
 
 const SCHEMES: { value: 'light' | 'dark' | 'system'; label: MessageKey }[] = [
@@ -50,9 +50,6 @@ function usePlace(placeId: string): { label: string; icon: LucideIcon; go: () =>
         return { label: t(page.label), icon: page.icon, go: () => (page.route ? router.push(page.route) : openLibrary(router)) };
     }
     const { section, target, provider } = place;
-    if (isMovedSection(section)) {
-        return { label: t('mobileApp.skills.open'), icon: Sparkles, go: () => openSettings(section) };
-    }
     if (!(section in SETTINGS_SECTIONS)) return null;
     const id = section as SectionId;
     return {
