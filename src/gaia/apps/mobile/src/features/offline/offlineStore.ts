@@ -2,12 +2,17 @@
 // SPDX-License-Identifier: MIT
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { type EventSubscription } from 'expo';
 import { useSyncExternalStore } from 'react';
+import { AppState, type NativeEventSubscription } from 'react-native';
 import { create } from 'zustand';
+
+import { STALL_STUCK_S } from '@webui/components/setup/format';
 
 import {
     offlineEngine,
     type OfflineDownloadEvent,
+    type OfflineDownloadNotice,
     type OfflineDownloadPlan,
     type OfflineDownloadState,
     type OfflineEngineNative,
@@ -18,6 +23,7 @@ import {
 } from '../../../optional-modules/gaia-offline-engine';
 import { OfflineEta } from './downloadText';
 import { type DeviceFacts, modelFit } from './deviceFit';
+import { expoNotifier, type NotifyAnswer, type OfflineNotifier } from './downloadNotify';
 import { loadOptions, MAX_REPLY_TOKENS, TEMPERATURE } from './engineConfig';
 import { DEFAULT_MODEL_KEY, isModelKey, modelKeyForFolder, OFFLINE_MODEL_KEYS, OFFLINE_MODELS, type OfflineModelEntry, type OfflineModelKey } from './modelFiles';
 
@@ -30,14 +36,46 @@ const galleryListeners = new Set<() => void>();
 
 /** Drives the offline screens with a fake engine in `/dev/offline` scenes; null puts the real module back. */
 export function setGalleryOfflineEngine(native: OfflineEngineNative | null): void {
+    stopFollowingDownloads();
     galleryEngine = native;
     galleryListeners.forEach((listener) => listener());
+}
+
+/** The store's one subscription to the engine's download events, made by followDownloads and kept until the engine changes. */
+interface Following {
+    native: OfflineEngineNative;
+    events: EventSubscription;
+    app: NativeEventSubscription;
+    ticker: ReturnType<typeof setInterval> | null;
+    /** The app is in the background, where nothing is drawn and no wait for a stall counts. */
+    away: boolean;
+}
+
+let following: Following | null = null;
+
+/** Stops following the downloads, for a gallery engine swap or a test's end; the next followDownloads starts again. */
+export function stopFollowingDownloads(): void {
+    if (!following) return;
+    following.events.remove();
+    following.app.remove();
+    if (following.ticker) clearInterval(following.ticker);
+    following = null;
+    OFFLINE_MODEL_KEYS.forEach((key) => (lastMove[key] = null));
 }
 
 const subscribeGallery = (listener: () => void) => {
     galleryListeners.add(listener);
     return () => void galleryListeners.delete(listener);
 };
+
+let notifierOverride: OfflineNotifier | null = null;
+
+/** Gallery scenes and tests answer the notification question themselves; null puts expo-notifications back. */
+export function setOfflineNotifier(notifier: OfflineNotifier | null): void {
+    notifierOverride = notifier;
+}
+
+const notifier = (): OfflineNotifier => notifierOverride ?? expoNotifier;
 
 /** True while a gallery scene's fake engine stands in for the native module. */
 export function useGalleryOfflineEngineSet(): boolean {
@@ -66,6 +104,27 @@ export function offlineNative(): OfflineEngineNative {
 
 const etas: Record<OfflineModelKey, OfflineEta> = { small: new OfflineEta(), large: new OfflineEta() };
 
+/** A running download that has received nothing for this long says so, with Retry. */
+export const STALL_MS = STALL_STUCK_S * 1000;
+const STALL_TICK_MS = 5_000;
+
+/** When each model's download last moved; time the app spent away never counts. */
+const lastMove: Record<OfflineModelKey, { bytes: number; at: number } | null> = { small: null, large: null };
+
+/** True when this download has sat still for STALL_MS; any new byte or change of phase starts the wait again. */
+function trackStall(key: OfflineModelKey, download: OfflineDownloadState, now: number): boolean {
+    if (download.phase !== 'downloading') {
+        lastMove[key] = null;
+        return false;
+    }
+    const last = lastMove[key];
+    if (!last || download.receivedBytes > last.bytes) {
+        lastMove[key] = { bytes: download.receivedBytes, at: now };
+        return false;
+    }
+    return now - last.at >= STALL_MS;
+}
+
 /** One model's download, its estimate and its copied folder: each model keeps its own. */
 export interface OfflineModelState {
     /** The model download as the engine last said; null until read. */
@@ -76,9 +135,11 @@ export interface OfflineModelState {
     copied: string | null;
     /** True once the model folder in place came from a Finder copy rather than a download. */
     imported: boolean;
+    /** Downloading, but nothing has arrived for STALL_MS while the app was open. */
+    stalled: boolean;
 }
 
-const emptyModel = (): OfflineModelState => ({ download: null, eta: null, copied: null, imported: false });
+const emptyModel = (): OfflineModelState => ({ download: null, eta: null, copied: null, imported: false, stalled: false });
 
 export interface OfflineMessage {
     id: string;
@@ -109,6 +170,8 @@ interface OfflineState {
     models: Record<OfflineModelKey, OfflineModelState>;
     /** What this phone has: memory read from the native side, and the free space where the models go. */
     device: DeviceFacts;
+    /** Whether a finished or failed download can notify; null until read, and while the phone has never been asked. */
+    notify: NotifyAnswer | null;
     setEnabled(on: boolean): Promise<void>;
     /** Moves the picker; never moves while a model is loading or loaded, and never loads or downloads anything. */
     select(key: OfflineModelKey): void;
@@ -127,10 +190,20 @@ interface OfflineState {
     stop(): void;
     reset(): Promise<void>;
     close(): Promise<void>;
-    /** Reads every model's download, free space and the phone's memory, then follows the downloads' events until the returned function is called. */
-    watchDownload(): () => void;
-    startDownload(key?: OfflineModelKey): Promise<void>;
+    /**
+     * Reads every model's download, free space and the phone's memory again, and makes sure the store follows the
+     * downloads. Following outlives the screen that asked, so leaving a screen never stops or hides a download.
+     */
+    followDownloads(): void;
+    /** Starts or resumes, then asks to notify when it ends (iOS shows its question once); `notice` is that notification's words. */
+    startDownload(key?: OfflineModelKey, notice?: OfflineDownloadNotice): Promise<void>;
     pauseDownload(key?: OfflineModelKey): Promise<void>;
+    /** A stopped download resumes; a stalled one is stopped and resumed from its resume data. */
+    retryDownload(key?: OfflineModelKey, notice?: OfflineDownloadNotice): Promise<void>;
+    /** Reads, without asking, whether a finished download can notify. */
+    readNotify(): void;
+    /** Marks a download that has sat still for STALL_MS; the follower calls it every few seconds while one runs. Only news from the engine clears it. */
+    checkStalls(now?: number): void;
     /** "Use the copied model folder": moves it into place, then checks it as a download is checked. */
     importCopiedFolder(key?: OfflineModelKey): Promise<void>;
     /** Looks for the copied folder again, for once the copy has finished. */
@@ -203,6 +276,28 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
         }
     };
 
+    const take = (key: OfflineModelKey, download: OfflineDownloadState, now = Date.now()) =>
+        set(patchModel(key, { download, eta: etas[key].update(download, now), stalled: trackStall(key, download, now) }));
+
+    const downloading = () => OFFLINE_MODEL_KEYS.some((key) => get().models[key].download?.phase === 'downloading');
+
+    const disarmTicker = () => {
+        if (following?.ticker) clearInterval(following.ticker);
+        if (following) following.ticker = null;
+    };
+
+    /** Checks for a stall every few seconds while a download runs and the app is open; stops itself when none runs. */
+    const armTicker = () => {
+        if (!following || following.away || following.ticker || !downloading()) return;
+        const ticker = setInterval(() => {
+            get().checkStalls();
+            if (!downloading()) disarmTicker();
+        }, STALL_TICK_MS);
+        // Node's timers (Jest) have unref; the check alone must never keep a test run open.
+        (ticker as { unref?: () => void }).unref?.();
+        following.ticker = ticker;
+    };
+
     return {
         enabled: false,
         hydrated: false,
@@ -215,6 +310,7 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
         loaded: null,
         models: { small: emptyModel(), large: emptyModel() },
         device: { physicalBytes: null, availableBytes: null, freeBytes: null },
+        notify: null,
 
         setEnabled: async (on) => {
             set({ enabled: on });
@@ -323,9 +419,32 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
             }
         },
 
-        watchDownload: () => {
+        followDownloads: () => {
             const engineNative = native();
-            const take = (key: OfflineModelKey, download: OfflineDownloadState) => set(patchModel(key, { download, eta: etas[key].update(download, Date.now()) }));
+            if (following?.native !== engineNative) {
+                stopFollowingDownloads();
+                const events = engineNative.addListener('onDownload', (event: OfflineDownloadEvent) => {
+                    const key = modelKeyForFolder(event.model);
+                    if (!key) return;
+                    const before = get().models[key].download?.phase;
+                    take(key, event);
+                    // Free space moves only when files land or go; read it again on each change of phase.
+                    if (before !== event.phase) {
+                        readFree();
+                        readCopied(key);
+                    }
+                    armTicker();
+                });
+                const app = AppState.addEventListener('change', (state) => {
+                    if (!following) return;
+                    following.away = state !== 'active';
+                    if (following.away) return disarmTicker();
+                    // Back from the background: progress is read afresh, and the stall wait starts again from now.
+                    OFFLINE_MODEL_KEYS.forEach((key) => (lastMove[key] = null));
+                    get().followDownloads();
+                });
+                following = { native: engineNative, events, app, ticker: null, away: false };
+            }
             readDevice();
             for (const key of OFFLINE_MODEL_KEYS) {
                 try {
@@ -335,26 +454,44 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
                 }
                 readCopied(key);
             }
-            const events = engineNative.addListener('onDownload', (event: OfflineDownloadEvent) => {
-                const key = modelKeyForFolder(event.model);
-                if (!key) return;
-                const before = get().models[key].download?.phase;
-                take(key, event);
-                // Free space moves only when files land or go; read it again on each change of phase.
-                if (before !== event.phase) {
-                    readFree();
-                    readCopied(key);
-                }
-            });
-            return () => events.remove();
+            armTicker();
         },
 
-        startDownload: async (key = get().selected) => {
+        startDownload: async (key = get().selected, notice) => {
             set({ error: null });
             try {
-                await native().startDownload(OFFLINE_MODELS[key].folder, planOf(OFFLINE_MODELS[key]));
+                await native().startDownload(OFFLINE_MODELS[key].folder, planOf(OFFLINE_MODELS[key]), ...(notice ? [notice] : []));
             } catch (error) {
                 set({ error: messageOf(error) });
+                return;
+            }
+            get().followDownloads();
+            // Asked once the download runs, so the question never holds it up; a refusal leaves it running.
+            if (get().notify?.state !== 'granted') set({ notify: await notifier().ask() });
+        },
+
+        readNotify: () => {
+            void notifier()
+                .read()
+                .then((notify) => set({ notify }));
+        },
+
+        retryDownload: async (key = get().selected, notice) => {
+            set({ error: null });
+            const { download, stalled } = get().models[key];
+            if (download?.phase === 'downloading' && stalled) await get().pauseDownload(key);
+            if (get().error) return;
+            set(patchModel(key, { stalled: false }));
+            lastMove[key] = null;
+            await get().startDownload(key, notice);
+        },
+
+        // Only ever marks a stall: what clears one is news from the engine (take), which this can't have.
+        checkStalls: (now = Date.now()) => {
+            for (const key of OFFLINE_MODEL_KEYS) {
+                const { download, stalled } = get().models[key];
+                if (!download || stalled) continue;
+                if (trackStall(key, download, now)) set(patchModel(key, { stalled: true }));
             }
         },
 
@@ -399,6 +536,11 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
         },
     };
 });
+
+/** From app start, so a download is followed (its stalls, its end) whatever screen is open; a no-op without the engine. */
+export function followOfflineDownloads(): void {
+    if (offlineEngineAvailable()) useOfflineStore.getState().followDownloads();
+}
 
 /** Reads the saved switch and model; a build without the engine never touches storage for them. */
 export function hydrateOfflineStore(): Promise<void> {

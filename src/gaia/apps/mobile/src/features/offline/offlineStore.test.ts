@@ -3,11 +3,13 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { downloadState, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
+import { translator } from '@/i18n/useT';
+import { downloadState, fakeNotifier, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
 
+import { downloadNotice } from './downloadNotify';
 import { EXPERT_CACHE_MB, MAX_REPLY_TOKENS, MEASURED_SETTINGS, systemPrompt } from './engineConfig';
 import { DEFAULT_MODEL_KEY, OFFLINE_MODELS } from './modelFiles';
-import { hydrateOfflineStore, offlineEngineAvailable, useOfflineStore } from './offlineStore';
+import { hydrateOfflineStore, offlineEngineAvailable, setOfflineNotifier, STALL_MS, stopFollowingDownloads, useOfflineStore } from './offlineStore';
 
 let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
 jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => mockNative }));
@@ -34,9 +36,12 @@ async function loaded() {
 describe('offline engine store', () => {
     beforeEach(() => {
         useOfflineStore.setState(INITIAL, true);
+        setOfflineNotifier(fakeNotifier());
         void AsyncStorage.clear();
     });
     afterEach(() => {
+        stopFollowingDownloads();
+        setOfflineNotifier(null);
         mockNative = null;
     });
 
@@ -155,16 +160,95 @@ describe('offline engine store', () => {
         expect(useOfflineStore.getState().error).toBe('this phone needs 48920532176 bytes free and has 1000');
     });
 
-    it('follows download events and stops following when asked', async () => {
+    it('keeps following the downloads after the screen that asked has gone', async () => {
         const engine = fakeOfflineEngine(READY_FOLDER, { download: downloadState('paused', { receivedBytes: 5 }) });
         mockNative = engine.native;
-        const unwatch = useOfflineStore.getState().watchDownload();
+        useOfflineStore.getState().followDownloads();
         expect(useOfflineStore.getState().models.large.download?.phase).toBe('paused');
         engine.setDownload(downloadState('downloading', { receivedBytes: 10 }));
         expect(useOfflineStore.getState().models.large.download).toMatchObject({ phase: 'downloading', receivedBytes: 10 });
-        unwatch();
+        // A second screen asking again neither doubles the subscription nor loses it.
+        useOfflineStore.getState().followDownloads();
+        expect(engine.downloadListenerCount()).toBe(1);
         engine.setDownload(downloadState('ready'));
-        expect(useOfflineStore.getState().models.large.download?.phase).toBe('downloading');
+        expect(useOfflineStore.getState().models.large.download?.phase).toBe('ready');
+    });
+
+    it('reattaches after a relaunch: a download iOS kept going shows its progress, and nothing restarts it', async () => {
+        const engine = setup({ download: downloadState('downloading', { receivedBytes: 12_400_000_000, filesDone: 2 }) });
+        useOfflineStore.getState().followDownloads();
+        engine.relaunch();
+        stopFollowingDownloads();
+        useOfflineStore.setState(INITIAL, true);
+        // iOS went on while the app was gone; the new process reads where it got to.
+        engine.setDownload(downloadState('downloading', { receivedBytes: 20_000_000_000, filesDone: 4 }));
+        useOfflineStore.getState().followDownloads();
+        expect(useOfflineStore.getState().models.large.download).toMatchObject({ phase: 'downloading', receivedBytes: 20_000_000_000, filesDone: 4 });
+        expect(engine.native.startDownload).not.toHaveBeenCalled();
+        engine.setDownload(downloadState('downloading', { receivedBytes: 21_000_000_000, filesDone: 4 }));
+        expect(useOfflineStore.getState().models.large.download?.receivedBytes).toBe(21_000_000_000);
+    });
+
+    it('marks a download stalled after a minute with nothing arriving, and clears it when bytes move', async () => {
+        const engine = setup({ download: downloadState('downloading', { receivedBytes: 10 }) });
+        useOfflineStore.getState().followDownloads();
+        const start = Date.now();
+        useOfflineStore.getState().checkStalls(start + STALL_MS - 1_000);
+        expect(useOfflineStore.getState().models.large.stalled).toBe(false);
+        useOfflineStore.getState().checkStalls(start + STALL_MS);
+        expect(useOfflineStore.getState().models.large.stalled).toBe(true);
+        engine.setDownload(downloadState('downloading', { receivedBytes: 20 }));
+        expect(useOfflineStore.getState().models.large.stalled).toBe(false);
+    });
+
+    it('retries a stalled download by pausing it, keeping its resume data, and starting it again', async () => {
+        const engine = setup({ download: downloadState('downloading', { receivedBytes: 10 }) });
+        useOfflineStore.setState({ selected: 'large' });
+        useOfflineStore.getState().followDownloads();
+        useOfflineStore.getState().checkStalls(Date.now() + STALL_MS);
+        await useOfflineStore.getState().retryDownload();
+        expect(engine.native.pauseDownload).toHaveBeenCalledWith(LARGE.folder);
+        expect(engine.native.startDownload).toHaveBeenCalledWith(LARGE.folder, MODEL_PLAN);
+        expect(engine.native.pauseDownload.mock.invocationCallOrder[0]).toBeLessThan(engine.native.startDownload.mock.invocationCallOrder[0]!);
+        expect(useOfflineStore.getState().models.large).toMatchObject({ stalled: false, download: { phase: 'downloading' } });
+    });
+
+    it('asks to notify only once a download has started, and a refusal leaves it running', async () => {
+        const notifier = fakeNotifier({ state: 'off' });
+        setOfflineNotifier(notifier);
+        const engine = setup({ download: downloadState('none') });
+        useOfflineStore.setState({ selected: 'large' });
+        useOfflineStore.getState().followDownloads();
+        expect(notifier.asks()).toBe(0);
+        await useOfflineStore.getState().startDownload();
+        expect(notifier.asks()).toBe(1);
+        expect(engine.native.startDownload.mock.invocationCallOrder[0]).toBeDefined();
+        expect(useOfflineStore.getState()).toMatchObject({ notify: { state: 'off' }, models: { large: { download: { phase: 'downloading' } } } });
+    });
+
+    it('never asks to notify when the download was refused', async () => {
+        const notifier = fakeNotifier();
+        setOfflineNotifier(notifier);
+        const engine = setup({ download: downloadState('none') });
+        engine.native.startDownload.mockRejectedValueOnce(new Error('this phone needs 3000000000 bytes free and has 1000'));
+        await useOfflineStore.getState().startDownload('large');
+        expect(notifier.asks()).toBe(0);
+        expect(useOfflineStore.getState().error).toBe('this phone needs 3000000000 bytes free and has 1000');
+    });
+
+    it('hands the native downloader the notification, which it posts once the download finishes or fails', async () => {
+        const t = translator('en');
+        const engine = setup({ download: downloadState('none'), smallDownload: downloadState('none', {}, 'small') });
+        await useOfflineStore.getState().startDownload('large', downloadNotice(t, 'large'));
+        engine.setDownload(downloadState('checking', { receivedBytes: LARGE.bytes }));
+        engine.setDownload(downloadState('ready'));
+        await useOfflineStore.getState().startDownload('small', downloadNotice(t, 'small'));
+        engine.setDownload(downloadState('stopped', { error: 'The network connection was lost.' }, 'small'), 'small');
+        const posted = engine.posted().map((n) => ({ ...n, body: n.body.replace(/[\u2066-\u2069]/g, '') }));
+        expect(posted).toEqual([
+            { title: 'Offline model downloaded', body: 'Qwen4 35B is on this phone. Open GAIA to chat with it, no PC needed.' },
+            { title: 'Offline model download stopped', body: 'Qwen3.5 2B stopped downloading. Open GAIA to see why and retry.' },
+        ]);
     });
 
     it('unloads the model before deleting its files, when it is the one loaded', async () => {
@@ -200,26 +284,24 @@ describe('offline engine store', () => {
 
         it('opens a model an earlier build downloaded: the Qwen4 folder name is the Large model\'s', async () => {
             const engine = setup();
-            const unwatch = useOfflineStore.getState().watchDownload();
+            useOfflineStore.getState().followDownloads();
             expect(engine.native.downloadState).toHaveBeenCalledWith('Qwen4-35B-A3B-NVFP4');
             expect(useOfflineStore.getState().models.large.download?.phase).toBe('ready');
             expect(useOfflineStore.getState().modelFolder('large')).toMatch(/\/OfflineModels\/Qwen4-35B-A3B-NVFP4$/);
-            unwatch();
         });
 
         it('keeps each model\'s download apart: a Ready Large and a downloading Small coexist', async () => {
             const engine = setup({ download: downloadState('ready'), smallDownload: downloadState('paused', { receivedBytes: 700_000_000 }, 'small') });
-            const unwatch = useOfflineStore.getState().watchDownload();
+            useOfflineStore.getState().followDownloads();
             engine.setDownload(downloadState('downloading', { receivedBytes: 900_000_000 }, 'small'), 'small');
             const { models } = useOfflineStore.getState();
             expect(models.small.download).toMatchObject({ phase: 'downloading', receivedBytes: 900_000_000 });
             expect(models.large.download?.phase).toBe('ready');
-            unwatch();
         });
 
         it('routes a pause, a delete and a copy to the model asked for and leaves the other alone', async () => {
             const engine = setup({ download: downloadState('ready'), smallDownload: downloadState('downloading', { receivedBytes: 5 }, 'small') });
-            const unwatch = useOfflineStore.getState().watchDownload();
+            useOfflineStore.getState().followDownloads();
             await useOfflineStore.getState().pauseDownload('small');
             expect(engine.native.pauseDownload).toHaveBeenCalledWith(SMALL.folder);
             await useOfflineStore.getState().deleteDownload('small');
@@ -227,7 +309,6 @@ describe('offline engine store', () => {
             expect(useOfflineStore.getState().models.small.download?.phase).toBe('none');
             expect(useOfflineStore.getState().models.large.download?.phase).toBe('ready');
             expect(engine.native.deleteDownload).not.toHaveBeenCalledWith(LARGE.folder);
-            unwatch();
         });
 
         it('deleting the model that is not loaded leaves the loaded one running', async () => {

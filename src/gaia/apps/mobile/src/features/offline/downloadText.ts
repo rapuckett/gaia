@@ -8,6 +8,7 @@ import { pluralCategory } from '@/i18n/plural';
 import type { Translate } from '@/i18n/useT';
 
 import type { OfflineDownloadState } from '../../../optional-modules/gaia-offline-engine';
+import type { NotifyAnswer } from './downloadNotify';
 import { SPACE_MARGIN_BYTES } from './engineConfig';
 
 /** Seconds of steady downloading before an estimate shows, so it never jumps around early. */
@@ -72,8 +73,8 @@ export interface StatusLine {
     tone: 'secondary' | 'warning' | 'danger' | 'success';
 }
 
-/** The card's one status line for a running, paused, stopped or finished download; null before it starts. */
-export function statusLine(state: OfflineDownloadState, eta: number | null, t: Translate, model: string, imported = false): StatusLine | null {
+/** The card's one status line for a running, stalled, paused, stopped or finished download; null before it starts. */
+export function statusLine(state: OfflineDownloadState, eta: number | null, t: Translate, model: string, imported = false, stalled = false): StatusLine | null {
     const done = size(state.receivedBytes);
     const total = size(state.totalBytes);
     switch (state.phase) {
@@ -83,6 +84,7 @@ export function statusLine(state: OfflineDownloadState, eta: number | null, t: T
             if (state.refetching && imported) {
                 return { text: t('mobileApp.offline.copied.mismatch', { file: isolate(state.refetching, 'ltr') }), tone: 'warning' };
             }
+            if (stalled) return { text: t('mobileApp.offline.download.stalled'), tone: 'warning' };
             if (state.refetching) return { text: t('mobileApp.offline.download.refetch', { file: isolate(state.refetching, 'ltr') }), tone: 'secondary' };
             const progress = t('mobileApp.offline.download.progress', { done, total });
             return { text: eta === null ? progress : `${progress} · ${t('mobileApp.offline.download.eta', { eta: etaText(eta, t) })}`, tone: 'secondary' };
@@ -101,5 +103,18 @@ export function statusLine(state: OfflineDownloadState, eta: number | null, t: T
             return { text: t('mobileApp.offline.download.stopped', { reason: isolate((state.error ?? '').replace(/\.+$/, ''), 'ltr') }), tone: 'danger' };
         case 'ready':
             return { text: t('mobileApp.offline.download.ready', { model, size: total }), tone: 'success' };
+    }
+}
+
+/** Under a running download: it goes on when the person leaves, and whether a notification will say when it ends. */
+export function backgroundLine(notify: NotifyAnswer | null, t: Translate): string {
+    if (!notify) return t('mobileApp.offline.download.leave');
+    switch (notify.state) {
+        case 'granted':
+            return t('mobileApp.offline.download.leaveNotify');
+        case 'off':
+            return t('mobileApp.offline.download.leaveNotifyOff');
+        case 'unavailable':
+            return t('mobileApp.offline.download.leaveNotifyFailed', { reason: isolate(notify.reason.replace(/\.+$/, ''), 'ltr') });
     }
 }
