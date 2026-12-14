@@ -71,14 +71,17 @@ describeNative('new chat internet', () => {
     it('is on before the first message with no chip; the + menu holds the switch', async () => {
         await mount();
         await fireEvent.press(await screen.findByTestId('composer-attach', opts));
-        expect(screen.getByRole('switch', { name: /^Internet\./, checked: true, ...opts })).toBeTruthy();
+        expect(await screen.findByRole('switch', { name: /^Internet\./, checked: true, ...opts })).toBeTruthy();
         expect(screen.queryByTestId('internet-chip', opts)).toBeNull();
     });
 
     it('turned off, shows a No internet chip that turns it back on in one tap', async () => {
         await mount();
         await turnOff();
-        expect(screen.getByRole('switch', { name: /^Internet\./, checked: false, ...opts })).toBeTruthy();
+        // The sheet unmounts once its close animation ends, so reopen it rather than read a closing one.
+        await fireEvent.press(await screen.findByTestId('composer-attach', opts));
+        expect(await screen.findByRole('switch', { name: /^Internet\./, checked: false, ...opts })).toBeTruthy();
+        await fireEvent.press(screen.getByText('Cancel', opts));
         const chip = await screen.findByTestId('internet-chip', opts);
         expect(chip.props.accessibilityLabel).toBe('Internet is off for this chat. Turn it on');
         expect(screen.getAllByText('No internet', opts).length).toBeGreaterThan(0);
