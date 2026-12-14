@@ -21,6 +21,7 @@ import {
     useConnectorChecks,
     useConnectorGrants,
     useConnectors,
+    useLoadGate,
     useConnectorServerAction,
     useRetryKeyStore,
     type ConnectorCheck,
@@ -28,15 +29,16 @@ import {
 import { ApproveOnPcNotice } from '@/features/devices/ApproveOnPcNotice';
 import { useDevicePrompt } from '@/features/devices/devicePrompts';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
+import { LoadGateView } from '@/features/states/LoadGateView';
 import { ChipButton } from '@/features/schedules/ChipButton';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { SettingsGroup } from '@/features/skills/SettingsGroup';
 import { failureNoticeProps } from '@/features/chat/header/failureText';
 import { describeHttpFailure, useDirection, useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
-import { ActionSheet, Button, Disclosure, EmptyState, ErrorState, Icon, IconButton, Pressable, ListSkeleton, Notice, Row, Screen, Spinner, Stack, Surface, Switch, Text, TextField, Ltr, useTheme, PRESSABLE_MIN_SIZE, FirstLine } from '@/ui';
+import { ActionSheet, Button, Disclosure, EmptyState, Icon, IconButton, Pressable, ListSkeleton, Notice, Row, Screen, Spinner, Stack, Surface, Switch, Text, TextField, Ltr, useTheme, PRESSABLE_MIN_SIZE, FirstLine } from '@/ui';
 import { lineHeightOf } from '@/ui/text/Text';
-import { ChevronDown, ChevronRight, CircleCheck, Ellipsis, ExternalLink, Pause, Play, Trash2 } from '@/ui/icons';
+import { ChevronDown, ChevronRight, CircleCheck, Ellipsis, ExternalLink, Pause, Play, Plug, Trash2 } from '@/ui/icons';
 
 import {
     activatableAgents,
@@ -137,8 +139,7 @@ export function ConnectorsBody({ initialExpanded, initialJustConnected, initialS
         setOpenGroups((prev) => ({ ...prev, accounts: true }));
     }
 
-    const failure = connectors.error ?? agentMcps.error;
-    const loading = connectors.isPending || agentMcps.isPending;
+    const gate = useLoadGate([connectors, agentMcps]);
     const toggle = (id: string) => setExpanded((prev) => (prev === id ? null : id));
     const groupOpen = (id: string, byDefault: boolean) => !!q || (openGroups[id] ?? byDefault);
     const setGroup = (id: string, byDefault: boolean) => () =>
@@ -184,19 +185,8 @@ export function ConnectorsBody({ initialExpanded, initialJustConnected, initialS
             <Stack gap="md" paddingX="lg" paddingY="md">
                 <Text role="ui" tone="secondary">{t('settings.connectors.lede')}</Text>
                 {notice ? <Notice tone="info" message={notice} /> : null}
-                {failure ? (
-                    <ErrorState
-                        title={describeHttpFailure(failure, t).text}
-                        detail={describeHttpFailure(failure, t).detail}
-                        onRetry={() => {
-                            void connectors.refetch();
-                            void agentMcps.refetch();
-                        }}
-                    />
-                ) : loading ? (
-                    <ListSkeleton rows={6} />
-                ) : (
-                    <>
+                <LoadGateView gate={gate} skeleton={<ListSkeleton rows={6} />}>
+                    <Stack gap="md">
                         {connectors.data?.key_store ? (
                             <KeyStoreNotice state={connectors.data.key_store} onSettled={() => void connectors.refetch()} />
                         ) : null}
@@ -208,7 +198,14 @@ export function ConnectorsBody({ initialExpanded, initialJustConnected, initialS
                                 accessibilityLabel={t('settings.connectors.search')}
                             />
                         ) : null}
-                        {rows.length === 0 ? <EmptyState title={t('settings.connectors.none')} /> : null}
+                        {rows.length === 0 ? (
+                            <EmptyState
+                                icon={Plug}
+                                title={t('mobileApp.connectors.empty.title')}
+                                message={t('mobileApp.connectors.empty.body')}
+                                action={{ label: t('mobileApp.connectors.mcpGuide'), onPress: () => openLinkFromPress(MCP_GUIDE_URL) }}
+                            />
+                        ) : null}
                         {noMatch ? <Text tone="muted">{t('settings.connectors.noMatch')}</Text> : null}
                         {renderGroup(
                             'unavailable',
@@ -252,18 +249,20 @@ export function ConnectorsBody({ initialExpanded, initialJustConnected, initialS
                                   )),
                               )
                             : null}
-                    </>
+                    </Stack>
+                </LoadGateView>
+                {gate.phase === 'ready' && rows.length === 0 ? null : (
+                    <Stack align="start">
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            label={t('mobileApp.connectors.mcpGuide')}
+                            iconEnd={ExternalLink}
+                            onPress={() => openLinkFromPress(MCP_GUIDE_URL)}
+                            testID="connectors-mcp-guide"
+                        />
+                    </Stack>
                 )}
-                <Stack align="start">
-                    <Button
-                        size="sm"
-                        variant="secondary"
-                        label={t('mobileApp.connectors.mcpGuide')}
-                        iconEnd={ExternalLink}
-                        onPress={() => openLinkFromPress(MCP_GUIDE_URL)}
-                        testID="connectors-mcp-guide"
-                    />
-                </Stack>
             </Stack>
             {sheetRow && sheetForm ? (
                 <ConnectorSetupSheet

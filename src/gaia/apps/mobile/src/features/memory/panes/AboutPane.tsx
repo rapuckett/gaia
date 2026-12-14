@@ -5,7 +5,7 @@ import { Fragment, useState } from 'react';
 
 import { ABOUT_GROUPS, ABOUT_PAGE_SIZE, oneLineQuote, type AboutYouItem } from '@webui/utils/memoryFormat.core';
 
-import { useAddMemory, useForgetMemory, useMemoryKnowledge } from '@/data';
+import { useAddMemory, useForgetMemory, useLoadGate, useMemoryKnowledge } from '@/data';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { plainFailure, plainFailureText, useT } from '@/i18n/useT';
 import { Button, Divider, LoadingState, SectionHeader, Stack, Surface, Text } from '@/ui';
@@ -19,6 +19,7 @@ export function AboutPane({ notify, dismissNotice, memoryEnabled, onOpenAdvanced
     const [want, setWant] = useState(ABOUT_PAGE_SIZE);
     const [forgetting, setForgetting] = useState<string | null>(null);
     const list = useMemoryKnowledge(want);
+    const gate = useLoadGate([list]);
     const forget = useForgetMemory();
     const restore = useAddMemory();
 
@@ -76,7 +77,7 @@ export function AboutPane({ notify, dismissNotice, memoryEnabled, onOpenAdvanced
     const groups = ABOUT_GROUPS.map((group) => ({ ...group, rows: (items ?? []).filter((item) => group.categories.includes(item.category)) })).filter(
         (group) => group.rows.length > 0,
     );
-    const loadFailure = list.error ? plainFailure(t, 'mem.about.loadFailed', {}, list.error) : null;
+    const loadFailure = gate.phase === 'failed' ? plainFailure(t, 'mem.about.loadFailed', {}, gate.error) : null;
 
     return (
         <Stack gap="lg" paddingY="md" testID="memory-pane-about">
@@ -97,7 +98,7 @@ export function AboutPane({ notify, dismissNotice, memoryEnabled, onOpenAdvanced
                             {loadFailure.detail}
                         </Text>
                     ) : null}
-                    <Button label={t.bare('mem.about.retry')} accessibilityLabel={t('mem.about.retry')} variant="secondary" onPress={() => void list.refetch()} />
+                    <Button label={t.bare('mem.about.retry')} accessibilityLabel={t('mem.about.retry')} variant="secondary" onPress={gate.retry} />
                 </Stack>
             ) : !items ? (
                 <LoadingState />

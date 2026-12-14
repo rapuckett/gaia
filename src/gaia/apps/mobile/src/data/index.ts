@@ -38,6 +38,7 @@ export * from './setup';
 export * from './skills';
 export * from './images';
 export * from './harness';
+export * from './loadGate';
 export * from './runModes';
 export * from './speech';
 export * from './voice';

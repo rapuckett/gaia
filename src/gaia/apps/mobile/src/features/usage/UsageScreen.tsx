@@ -10,9 +10,10 @@ import { WINDOWS } from '@webui/utils/usage.core';
 
 import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
-import { useClearUsage, useQueryFailure, useUsage } from '@/data';
+import { useClearUsage, useLoadGate, useUsage } from '@/data';
+import { NeedsPc } from '@/features/pairing/NeedsPc';
 import { plainFailure, useT } from '@/i18n/useT';
-import { ActionSheet, Button, EmptyState, ErrorState, Notice, Screen, SegmentedControl, Select, Skeleton, Stack, Text, useTheme } from '@/ui';
+import { ActionSheet, Button, EmptyState, ErrorState, Notice, Screen, SegmentedControl, Select, Skeleton, Stack, Swap, Text, useTheme } from '@/ui';
 import { ChartColumn, Trash2 } from '@/ui/icons';
 
 import { PcOnlyAction } from '../logs/PcOnlyAction';
@@ -46,7 +47,7 @@ export function UsageScreen({ onBack, initialDays = 30 }: { onBack: () => void; 
     const [picked, setPicked] = useState<{ days: number; index: number } | null>(null);
     const [confirming, setConfirming] = useState(false);
     const usage = useUsage(days);
-    const { failed, error } = useQueryFailure(usage);
+    const gate = useLoadGate([usage]);
     const clear = useClearUsage();
     const clearRefused = useDeviceRefused('DELETE', ENDPOINTS.usage);
     const timeLegend = useTimeLegend();
@@ -64,9 +65,11 @@ export function UsageScreen({ onBack, initialDays = 30 }: { onBack: () => void; 
         .join(', ');
 
     let body;
-    if (failed) {
-        const plain = plainFailure(t, 'usage.error', undefined, error, 'reason');
-        body = <ErrorState title={plain.text} detail={plain.detail} onRetry={() => void usage.refetch()} />;
+    if (gate.phase === 'failed') {
+        const plain = plainFailure(t, 'usage.error', undefined, gate.error, 'reason');
+        body = <ErrorState title={plain.text} detail={plain.detail} onRetry={gate.retry} />;
+    } else if (gate.phase === 'noPc') {
+        body = <NeedsPc />;
     } else if (!report) {
         body = <Loading label={t('usage.loading')} />;
     } else if (answers === 0) {
@@ -168,7 +171,7 @@ export function UsageScreen({ onBack, initialDays = 30 }: { onBack: () => void; 
                         testID="usage-price-as"
                     />
                 ) : null}
-                {body}
+                <Swap keyed={gate.phase === 'ready' ? (answers === 0 ? 'empty' : 'data') : gate.phase}>{body}</Swap>
             </Stack>
             <ActionSheet
                 open={confirming}

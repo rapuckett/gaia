@@ -10,10 +10,11 @@ import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import type { DefaultPermissionMode, PermissionMode, SavedGrant, SessionPermissions } from '@/api/client.types';
-import { useAllPermissions, usePermissionActions, useSessions } from '@/data';
+import { useAllPermissions, useLoadGate, usePermissionActions, useSessions } from '@/data';
+import { LoadGateView } from '@/features/states/LoadGateView';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import {
-    ActionSheet, Badge, Button, Card, Disclosure, Divider, ErrorState, IconButton, ListSkeleton, Ltr, Notice, PRESSABLE_MIN_SIZE, Pressable, Row, SegmentedControl, Sheet, SmallButton, Stack, Text,
+    ActionSheet, Badge, Button, Card, Disclosure, Divider, IconButton, ListSkeleton, Ltr, Notice, PRESSABLE_MIN_SIZE, Pressable, Row, SegmentedControl, Sheet, SmallButton, Stack, Text,
 } from '@/ui';
 import { Ellipsis } from '@/ui/icons';
 
@@ -83,6 +84,7 @@ function SavedGrants({ saved, refused, onRemove }: { saved: SavedGrant[]; refuse
 export default function Permissions() {
     const t = useT();
     const all = useAllPermissions();
+    const gate = useLoadGate([all]);
     const sessions = useSessions();
     const { setDefault, setChatMode, revoke, removeSaved } = usePermissionActions();
     const defaultRefused = useDeviceRefused('PUT', ENDPOINTS.chatPermissionsDefault);
@@ -168,10 +170,8 @@ export default function Permissions() {
 
                 {all.isError && isPcRefusal(all.error) ? (
                     <PcOnlyNotice testID="permissions-pc-only" />
-                ) : all.isError ? (
-                    <ErrorState title={describeHttpFailure(all.error, t).text} detail={describeHttpFailure(all.error, t).detail} onRetry={() => void all.refetch()} />
-                ) : all.isPending ? (
-                    <ListSkeleton rows={2} />
+                ) : gate.phase !== 'ready' ? (
+                    <LoadGateView gate={gate} skeleton={<ListSkeleton rows={2} />} />
                 ) : rows.length === 0 ? (
                     // Said only when it is true: an answer kept for every chat is allowed without asking too.
                     saved.length === 0 ? <Text role="caption" tone="muted">{t('settings.permissions.none')}</Text> : null
