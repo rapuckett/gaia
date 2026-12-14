@@ -8,7 +8,7 @@ import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useAddProvider } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Button, Disclosure, Notice, Select, Stack, Text, TextField } from '@/ui';
+import { Button, Disclosure, Notice, Select, Stack, Text, TextField, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { isolate } from './modelText';
@@ -204,7 +204,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                         onPress={submit}
                         testID="add-provider-connect"
                     />
-                    {failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} testID="add-provider-error" /> : null}
+                    {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="add-provider-error" /></Presence> : null}
                 </>
             )}
         </Stack>

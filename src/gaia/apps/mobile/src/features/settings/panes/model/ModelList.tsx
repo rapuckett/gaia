@@ -9,7 +9,7 @@ import { distinctLabels, groupModels } from '@webui/utils/modelList.core';
 import type { ProviderModel } from '@/api/client.types';
 import { useRemoveCustomModel, useStartModelDownload } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Button, Divider, Notice, Row, SearchField, SettingsGroup, Sheet, Spinner, Stack, Text, FirstLine } from '@/ui';
+import { Button, Divider, Notice, Row, SearchField, SettingsGroup, Sheet, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 
 import { useConfirmSheet } from '../../../setup/sheets/ConfirmSheet';
 import { noFitRequest } from '../../../setup/sheets/setupConfirm';
@@ -169,9 +169,9 @@ export function ModelList({ provider, remote, models, activeModel, switching, on
                     testID="model-search"
                 />
             ) : null}
-            {pcOnly ? <Notice tone="info" message={t('mobileApp.settings.pcOnly')} testID="model-pc-only" /> : null}
-            {notice?.ok ? <Notice tone="success" message={notice.text} /> : null}
-            {notice && !notice.ok ? <Notice tone="danger" message={notice.text} /> : null}
+            {pcOnly ? <Presence show kind="height"><Notice tone="info" message={t('mobileApp.settings.pcOnly')} testID="model-pc-only" /></Presence> : null}
+            {notice?.ok ? <Presence show kind="height"><Notice tone="success" message={notice.text} /></Presence> : null}
+            {notice && !notice.ok ? <Presence show kind="height"><Notice tone="danger" message={notice.text} /></Presence> : null}
             {!models ? (
                 <Row align="start" gap="sm">
                     <FirstLine role="label">

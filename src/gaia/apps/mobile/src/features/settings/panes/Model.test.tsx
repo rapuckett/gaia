@@ -44,6 +44,7 @@ jest.mock('@/ui', () => {
         FirstLine: Pass,
         Ltr: Pass,
         PillTabs: () => null,
+        Presence: Pass,
         Notice: ({ message, role }: { message?: string; role?: string }) => <RNText role={role}>{message}</RNText>,
         Row: Pass,
         Select: (p: { label: string; onChange: (v: string) => void }) => {

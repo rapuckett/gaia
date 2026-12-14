@@ -16,7 +16,7 @@ import { describeHttpFailure, ltr, useT, type Translate } from '@/i18n/useT';
 import { ApproveOnPcNotice } from '@/features/devices/ApproveOnPcNotice';
 import { useDevicePrompt } from '@/features/devices/devicePrompts';
 import { PcOnlyAction } from '@/features/logs/PcOnlyAction';
-import { Badge, Button, Notice, Row, Stack, Surface, Text, TextField } from '@/ui';
+import { Badge, Button, Notice, Row, Stack, Surface, Text, TextField, Presence } from '@/ui';
 import { KeyRound, Trash2 } from '@/ui/icons';
 
 import { useConfirmSheet } from '../../../setup/sheets/ConfirmSheet';
@@ -207,13 +207,15 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                 ) : null}
             </Row>
             {locked ? (
-                <Notice
-                    tone="warning"
-                    message={t('settings.key.storeLocked')}
-                    detail={lockedDetail}
-                    action={retryRefused || busy || storePrompt.hideAction ? undefined : { label: t('settings.key.unlockAgain'), onPress: onRetryStore }}
-                    testID="provider-key-locked"
-                />
+                <Presence show kind="height">
+                    <Notice
+                        tone="warning"
+                        message={t('settings.key.storeLocked')}
+                        detail={lockedDetail}
+                        action={retryRefused || busy || storePrompt.hideAction ? undefined : { label: t('settings.key.unlockAgain'), onPress: onRetryStore }}
+                        testID="provider-key-locked"
+                    />
+                </Presence>
             ) : null}
             {!hasKey && state === 'unknown' ? (
                 <Text role="caption" tone="muted" testID="provider-key-waiting">{t('settings.key.waitingOs')}</Text>
@@ -360,24 +362,26 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                 <Text role="caption" tone="muted" testID="provider-key-not-connected">{t('settings.key.notConnectedHint', { name: isolateUnit(name) })}</Text>
             ) : null}
             {providerError ? (
-                <Notice
-                    tone="danger"
-                    message={t('mobileApp.settings.key.providerError', { name: isolateUnit(name) })}
-                    detail={providerError}
-                    testID="provider-key-error"
-                />
+                <Presence show kind="height">
+                    <Notice
+                        tone="danger"
+                        message={t('mobileApp.settings.key.providerError', { name: isolateUnit(name) })}
+                        detail={providerError}
+                        testID="provider-key-error"
+                    />
+                </Presence>
             ) : null}
             {refused && refusedDetail ? (
-                <Notice tone="info" message={t('mobileApp.settings.pcOnly')} detail={refusedDetail} testID="provider-key-pc-only" />
+                <Presence show kind="height"><Notice tone="info" message={t('mobileApp.settings.pcOnly')} detail={refusedDetail} testID="provider-key-pc-only" /></Presence>
             ) : refused ? (
                 <PcOnlyNotice testID="provider-key-pc-only" />
             ) : null}
             {!retryRefused ? <ApproveOnPcNotice kind="keyStore" action="keyStoreRetry" onRetry={onRetryStore} /> : null}
             {outcome && outcome.tone !== 'locked' ? (
-                <Notice tone={outcome.tone} message={outcome.text} detail={outcome.detail} testID="provider-key-outcome" />
+                <Presence show kind="height"><Notice tone={outcome.tone} message={outcome.text} detail={outcome.detail} testID="provider-key-outcome" /></Presence>
             ) : null}
             {provider.known_models ? (
-                <Notice tone="info" role="note" message={t('settings.key.knownList', { name: isolateUnit(name) })} testID="provider-key-known-list" />
+                <Presence show kind="height"><Notice tone="info" role="note" message={t('settings.key.knownList', { name: isolateUnit(name) })} testID="provider-key-known-list" /></Presence>
             ) : null}
             {sheet}
         </Stack>

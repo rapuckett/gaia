@@ -9,7 +9,7 @@ import { useDeviceRefused } from '@/api/routeAccess';
 import { useChooseModelsFolder } from '@/data';
 import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Button, Disclosure, Ltr, Notice, Stack, Text, TextField } from '@/ui';
+import { Button, Disclosure, Ltr, Notice, Stack, Text, TextField, Presence } from '@/ui';
 
 /** Dev scenes: the form opened with this path typed (a /Users/Shared/GAIA demo/… one), and Use this folder pressed on arrival when `submit`. */
 export const SeedModelsFolder = createContext<{ path?: string; submit?: boolean } | null>(null);
@@ -91,7 +91,7 @@ export function ModelsFolderForm({ folder }: { folder: string | null }) {
                         <Button label={t('setup.modelsFolder.use')} variant="primary" busy={busy} disabled={busy || !path.trim()} onPress={submit} testID="models-folder-use" />
                     </>
                 )}
-                {failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} testID="models-folder-error" /> : null}
+                {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="models-folder-error" /></Presence> : null}
             </Stack>
         </Disclosure>
     );

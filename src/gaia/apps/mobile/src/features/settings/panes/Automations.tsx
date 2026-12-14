@@ -10,7 +10,7 @@ import { GaiaApiError } from '@/api/errors';
 import { useAutomationAction, useAutomations, useDeleteAutomation, useQueryFailure } from '@/data';
 import { dateLocale, translator } from '@webui/i18n/translator';
 import { technicalDetail, useT, type Translate } from '@/i18n/useT';
-import { Badge, Button, Card, ErrorState, Icon, Notice, Row, Spinner, Stack, Text, FirstLine } from '@/ui';
+import { Badge, Button, Card, ErrorState, Icon, Notice, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 import { Bell } from '@/ui/icons';
 
 import { ConfirmSheet } from '../../setup/sheets/ConfirmSheet';
@@ -174,21 +174,25 @@ export default function Automations() {
                     </Text>
                 ) : null}
                 {list && list.delivers === false && items.length > 0 ? (
-                    <Notice
-                        tone="warning"
-                        message={t('settings.automations.noDelivery')}
-                        action={{ label: t('settings.automations.openMessaging'), onPress: () => openSettings('messaging', undefined, 'automations') }}
-                        testID="automations-no-delivery"
-                    />
+                    <Presence show kind="height">
+                        <Notice
+                            tone="warning"
+                            message={t('settings.automations.noDelivery')}
+                            action={{ label: t('settings.automations.openMessaging'), onPress: () => openSettings('messaging', undefined, 'automations') }}
+                            testID="automations-no-delivery"
+                        />
+                    </Presence>
                 ) : null}
                 {actionError ? (
-                    <Notice
-                        tone="danger"
-                        message={t('mobileApp.settings.automations.actionFailed')}
-                        detail={failureDetail(actionError)}
-                        onDismiss={() => setActionError(null)}
-                        testID="automations-action-failed"
-                    />
+                    <Presence show kind="height">
+                        <Notice
+                            tone="danger"
+                            message={t('mobileApp.settings.automations.actionFailed')}
+                            detail={failureDetail(actionError)}
+                            onDismiss={() => setActionError(null)}
+                            testID="automations-action-failed"
+                        />
+                    </Presence>
                 ) : null}
                 {list && items.length === 0 ? (
                     <Stack align="center" gap="md" padding="xl" testID="automations-empty">

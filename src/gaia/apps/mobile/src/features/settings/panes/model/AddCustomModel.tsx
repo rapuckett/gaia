@@ -6,7 +6,7 @@ import { createContext, useContext, useRef, useState } from 'react';
 import type { CustomModelReport } from '@/api/client.types';
 import { useAddCustomModel, useCheckCustomModel } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Button, ChoiceList, Disclosure, Icon, Notice, Row, SettingsGroup, Stack, Text, TextField, FirstLine } from '@/ui';
+import { Button, ChoiceList, Disclosure, Icon, Notice, Row, SettingsGroup, Stack, Text, TextField, FirstLine, Presence } from '@/ui';
 import { Check, TriangleAlert, X } from '@/ui/icons';
 
 import { errorText, isolate, refusedOnPhone } from './modelText';
@@ -167,7 +167,7 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
                         <Text role="caption" tone="muted">{t('settings.model.sizeDownload', { size: isolate(`${report.size_gb} GB`) })}</Text>
                     </Stack>
                 ) : null}
-                {error ? <Notice tone={error === t('mobileApp.settings.pcOnly') ? 'info' : 'danger'} message={error} /> : null}
+                {error ? <Presence show kind="height"><Notice tone={error === t('mobileApp.settings.pcOnly') ? 'info' : 'danger'} message={error} /></Presence> : null}
             </Stack>
         </SettingsGroup>
     );

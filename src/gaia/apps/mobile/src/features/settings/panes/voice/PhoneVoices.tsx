@@ -12,7 +12,7 @@ import type { GaiaSpeech, SpeechUnavailable, SpeechVoice } from '@/features/voic
 import { namedVoices, pickVoice, usePhoneLanguages, usePhoneVoices, useRecognitionLanguage, type NamedVoice } from '@/features/voice/usePhoneSpeech';
 import { useVoicePrefs } from '@/features/voice/voicePrefs';
 import { plainFailure, useT } from '@/i18n/useT';
-import { Button, Card, ChoiceList, Notice, Row, Spinner, Stack, Text } from '@/ui';
+import { Button, Card, ChoiceList, Notice, Row, Spinner, Stack, Text, Presence } from '@/ui';
 import { Square, Volume2 } from '@/ui/icons';
 
 const isUnavailable = (error: unknown): error is SpeechUnavailable =>
@@ -76,9 +76,9 @@ function Voices({ speech }: { speech: GaiaSpeech }) {
             <Stack gap="sm">
                 {body}
                 {unavailable ? (
-                    <Notice tone="warning" message={t(unavailable.body, unavailable.language ? { language: keepTogether(name) } : undefined)} onDismiss={preview.clearFailure} dismissLabel={t('dictation.dismiss')} testID="voice-hear-it-unavailable" />
+                    <Presence show kind="height"><Notice tone="warning" message={t(unavailable.body, unavailable.language ? { language: keepTogether(name) } : undefined)} onDismiss={preview.clearFailure} dismissLabel={t('dictation.dismiss')} testID="voice-hear-it-unavailable" /></Presence>
                 ) : null}
-                {failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} onDismiss={preview.clearFailure} dismissLabel={t('dictation.dismiss')} testID="voice-hear-it-error" /> : null}
+                {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} onDismiss={preview.clearFailure} dismissLabel={t('dictation.dismiss')} testID="voice-hear-it-error" /></Presence> : null}
             </Stack>
         </Card>
     );

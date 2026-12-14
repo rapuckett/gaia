@@ -9,7 +9,7 @@ import type { HarnessModeId, HarnessPartId, HarnessParts, HarnessUpdate, Harness
 import { GaiaNetworkError } from '@/api/errors';
 import { harnessRefusal, useHarness, useUpdateHarness } from '@/data';
 import { describeHttpFailure, serverText, useT, type Translate } from '@/i18n/useT';
-import { Card, ChoiceList, Disclosure, Notice, Row, SmallButton, Spinner, Stack, Switch, Text, FirstLine } from '@/ui';
+import { Card, ChoiceList, Disclosure, Notice, Row, SmallButton, Spinner, Stack, Switch, Text, FirstLine, Presence } from '@/ui';
 import { RotateCcw } from '@/ui/icons';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
@@ -169,7 +169,7 @@ export default function Features() {
             <Text role="body" tone="secondary">
                 {t('features.lede')}
             </Text>
-            {view.busy ? <Notice tone="info" role="status" message={t('features.busy')} testID="features-busy" /> : null}
+            {view.busy ? <Presence show kind="height"><Notice tone="info" role="status" message={t('features.busy')} testID="features-busy" /></Presence> : null}
             <Card>
                 <ChoiceList
                     accessibilityLabel={t('features.modesLabel')}

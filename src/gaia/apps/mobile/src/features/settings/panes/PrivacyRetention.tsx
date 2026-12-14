@@ -10,7 +10,7 @@ import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useChatRetention, useSetChatRetention } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Button, Disclosure, Notice, Sheet, Stack, Switch, Text, TextField } from '@/ui';
+import { Button, Disclosure, Notice, Sheet, Stack, Switch, Text, TextField, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
@@ -84,7 +84,7 @@ export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolea
                     {isPcRefusal(retention.error) || writeRefused || refused ? (
                         <PcOnlyNotice testID="retention-pc-only" />
                     ) : failure ? (
-                        <Notice tone="danger" message={failure.text} detail={failure.detail} testID="retention-read-error" />
+                        <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="retention-read-error" /></Presence>
                     ) : null}
                     {saved === undefined ? null : refused ? (
                         <Text role="body" weight="medium" testID="retention-value">
@@ -132,9 +132,9 @@ export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolea
                             />
                         </>
                     )}
-                    {result ? <Notice tone="success" message={result} testID="retention-saved" /> : null}
-                    {rejected ? <Notice tone="danger" message={t('settings.retention.fix')} testID="retention-rejected" /> : null}
-                    {save.error && !rejected && !writeRefused ? <Notice tone="danger" message={describeHttpFailure(save.error, t).text} detail={describeHttpFailure(save.error, t).detail} testID="retention-error" /> : null}
+                    {result ? <Presence show kind="height"><Notice tone="success" message={result} testID="retention-saved" /></Presence> : null}
+                    {rejected ? <Presence show kind="height"><Notice tone="danger" message={t('settings.retention.fix')} testID="retention-rejected" /></Presence> : null}
+                    {save.error && !rejected && !writeRefused ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(save.error, t).text} detail={describeHttpFailure(save.error, t).detail} testID="retention-error" /></Presence> : null}
                 </Stack>
             </Disclosure>
             <Sheet
