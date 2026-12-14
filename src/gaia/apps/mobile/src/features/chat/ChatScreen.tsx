@@ -12,6 +12,7 @@ import { needsOutcome, nextToSend } from '@webui/utils/messageQueue';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
 
 import { useChatReadAloud } from '@/features/audio/useChatReadAloud';
+import { drawerDiag } from '@/features/diagnostics/drawerDiag';
 import { modelMenuKeys, useAnswerQuestion, useChatStream, useContextUsage, useSystemStatus, usePermissionMode, useMessages, useRefreshTurnChanges, useSession } from '@/data';
 import type { QueuedPick } from '@/features/composer/RunModeMenu';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
@@ -224,7 +225,13 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
             header={<ChatHeader sessionId={sessionId} onOpenSessionPanel={() => setPanelOpen(true)} onManageDocuments={onManageDocuments} />}
             footer={
                 // Pinned to the bottom: anything here changing height moves the approval card, so its taps wait again.
-                <View testID="chat-footer" onLayout={() => promptRearm.current?.()}>
+                <View
+                    testID="chat-footer"
+                    onLayout={(e) => {
+                        drawerDiag('footer-layout', { h: e.nativeEvent.layout.height });
+                        promptRearm.current?.();
+                    }}
+                >
                     <FlagshipAgentBanner />
                     <ModelRestoreNotice />
                     {actionError ? (
@@ -316,7 +323,14 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                 </View>
             }
         >
-            <View style={{ flex: 1, minHeight: 0 }} onLayout={(e) => setList({ height: Math.round(e.nativeEvent.layout.height), keyboardUp })} testID="chat-transcript-area">
+            <View
+                style={{ flex: 1, minHeight: 0 }}
+                onLayout={(e) => {
+                    drawerDiag('transcript-layout', { h: e.nativeEvent.layout.height, keyboardUp });
+                    setList({ height: Math.round(e.nativeEvent.layout.height), keyboardUp });
+                }}
+                testID="chat-transcript-area"
+            >
                 {session.isError ? (
                     <ErrorState title={sessionFailure.text} detail={sessionFailure.detail} onRetry={() => void session.refetch()} />
                 ) : (

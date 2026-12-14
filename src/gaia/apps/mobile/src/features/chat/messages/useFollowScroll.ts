@@ -4,6 +4,8 @@
 import { useCallback, useRef, useState } from 'react';
 import type { FlatList, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 
+import { drawerDiag } from '@/features/diagnostics/drawerDiag';
+
 /** Within this many points of the newest message the list keeps following it. */
 export const FOLLOW_PX = 24;
 /** The jump button shows once the reader is this far from the newest message (the web's 200). */
@@ -25,6 +27,7 @@ export function useFollowScroll<T>() {
     }, []);
 
     const jumpToBottom = useCallback(() => {
+        drawerDiag('jump-to-bottom');
         listRef.current?.scrollToOffset({ offset: 0, animated: true });
     }, []);
 

@@ -3,6 +3,8 @@
 
 import { logVoiceStep } from '../../../modules/gaia-speech';
 
+import { diagLine } from '@/features/diagnostics/diagLog';
+
 /** A value a step line may carry: names, counts and timings only, never audio, transcripts or tokens. */
 export type StepField = string | number | boolean | null;
 
@@ -47,6 +49,7 @@ export function voiceStep(step: string, phase: string, fields: Record<string, St
     recent.push(line);
     if (recent.length > RECENT) recent.shift();
     logVoiceStep(line);
+    diagLine('GAIA_VOICE_STEP', line);
 }
 
 /** The latest step lines, oldest first. */
