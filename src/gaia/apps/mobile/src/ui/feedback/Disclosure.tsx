@@ -8,7 +8,6 @@ import { Pressable } from '../controls/Pressable';
 import { ChevronDown, ChevronRight } from '../icons';
 import { Row, Stack } from '../layout/layout';
 import { FirstLine } from '../text/FirstLine';
-import { useLargeText } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
 
@@ -39,11 +38,10 @@ export interface DisclosureProps {
 
 export function Disclosure({ title, open, onToggle, children, leading, trailing, hint, hintDanger, accessibilityLabel, count, boxed, testID, headerTestID, maxScale }: DisclosureProps) {
     const { colors, radius, space } = useTheme();
-    const largeText = useLargeText();
     const header = (
         <Pressable onPress={onToggle} accessibilityLabel={accessibilityLabel ?? title} aria-expanded={open} testID={headerTestID}>
             <View style={boxed ? { paddingHorizontal: space.md, paddingVertical: space.sm } : undefined}>
-                <Row gap="sm" align={hint || largeText ? 'start' : 'center'}>
+                <Row gap="sm" align="start">
                     <FirstLine role="ui" maxScale={maxScale}>
                         <Icon icon={open ? ChevronDown : ChevronRight} size="sm" tone="secondary" />
                     </FirstLine>
@@ -58,13 +56,15 @@ export function Disclosure({ title, open, onToggle, children, leading, trailing,
                             </Text>
                         ) : null}
                     </Stack>
-                    {trailing}
+                    {trailing ? <FirstLine role="ui" maxScale={maxScale}>{trailing}</FirstLine> : null}
                     {count !== undefined ? (
+                        <FirstLine role="ui" maxScale={maxScale}>
                         <View style={{ backgroundColor: colors.bgHover, borderRadius: radius.full, paddingHorizontal: 7, minWidth: 22 }}>
                             <Text role="caption" tone="secondary" align="center">
                                 {String(count)}
                             </Text>
                         </View>
+                        </FirstLine>
                     ) : null}
                 </Row>
             </View>

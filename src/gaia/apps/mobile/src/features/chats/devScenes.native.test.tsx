@@ -84,7 +84,8 @@ describeNative('drawer gallery route', () => {
         const title = await screen.findByText('Recipe ideas for the weekend');
         const row = title.parent!.parent!;
         expect(row.children).toHaveLength(1);
-        const surface = row.parent!;
+        let surface = row.parent!;
+        while (surface.props.style?.paddingHorizontal === undefined) surface = surface.parent!;
         expect(surface.props.style.paddingHorizontal).toBe(16);
         expect(surface.props.style.paddingStart).toBeUndefined();
     });

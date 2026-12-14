@@ -12,6 +12,7 @@ import {
 } from '@webui/components/setup/selection';
 import type { SetupCatalogEntry, SetupPlan } from '@webui/types';
 
+import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { useLocaleCode, useT } from '@/i18n/useT';
 import { Badge, Card, Disclosure, Pressable, Row, Stack, Text } from '@/ui';
 
@@ -196,8 +197,6 @@ export function JobModels({ plan, selection, onSelection, disabled }: {
 
             <Job title={t('setup.job.extras')}>
                 <Hint>{t('setup.job.extrasNote')}</Hint>
-                {speech ? <CheckJob label={t('setup.job.speech')} note={t('setup.job.speechNote')} size={sizeOf(speech)} checked={selection.ticked.has(speech.id)} disabled={disabled} onChange={(on) => set(speech.id, on)} /> : null}
-                {voice ? <CheckJob label={t('setup.job.voice')} note={t('setup.job.voiceNote')} size={sizeOf(voice)} checked={selection.ticked.has(voice.id)} disabled={disabled} onChange={(on) => set(voice.id, on)} /> : null}
                 {images && onServer.length === 0 ? (
                     <CheckJob
                         label={t('setup.job.images')}
@@ -210,6 +209,13 @@ export function JobModels({ plan, selection, onSelection, disabled }: {
                     />
                 ) : null}
             </Job>
+
+            {speech || voice ? (
+                <PcVoiceGroup testID="setup-pc-voice">
+                    {speech ? <CheckJob label={t('setup.job.speech')} note={t('setup.job.speechNote')} size={sizeOf(speech)} checked={selection.ticked.has(speech.id)} disabled={disabled} onChange={(on) => set(speech.id, on)} /> : null}
+                    {voice ? <CheckJob label={t('setup.job.voice')} note={t('setup.job.voiceNote')} size={sizeOf(voice)} checked={selection.ticked.has(voice.id)} disabled={disabled} onChange={(on) => set(voice.id, on)} /> : null}
+                </PcVoiceGroup>
+            ) : null}
 
             {onServer.length > 0 ? (
                 <Job title={t('setup.job.images')}>

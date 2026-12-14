@@ -49,6 +49,9 @@ export function chooseBackend(plan: SetupPlan, selection: Selection, which: 'gpu
     return selection;
 }
 
+/** A speech or voice model: it serves voice on the PC, never the phone's own. */
+export const isPcVoice = (e: Pick<SetupCatalogEntry, 'roles'>): boolean => e.roles.includes('speech') || e.roles.includes('voice');
+
 /** What a model is for, in fixed words. */
 export function purposeChips(e: SetupCatalogEntry, t: Translate): string[] {
     const chips: string[] = [];
