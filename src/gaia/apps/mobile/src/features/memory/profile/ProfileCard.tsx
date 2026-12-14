@@ -9,7 +9,7 @@ import { isolate } from '@webui/i18n/registry';
 import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useT } from '@/i18n/useT';
-import { Button, Card, ChoiceList, Disclosure, Icon, Ltr, Notice, Row, ScrollBox, Stack, Switch, Text } from '@/ui';
+import { Button, Card, ChoiceList, Disclosure, Icon, Ltr, Notice, Row, ScrollBox, Stack, Switch, Text, FirstLine } from '@/ui';
 import { CircleCheck, Cpu, Sparkles, Square } from '@/ui/icons';
 
 import { PcOnlyNotice } from '../../settings/PcOnlyNotice';
@@ -84,8 +84,10 @@ export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: Memor
     return (
         <Card padding="lg" testID={`profile-${kind}`}>
             <Stack gap="md">
-                <Row gap="sm" accessibilityRole="header">
-                    <Icon icon={copy.icon} size="md" tone="secondary" />
+                <Row align="start" gap="sm" accessibilityRole="header">
+                    <FirstLine>
+                        <Icon icon={copy.icon} size="md" tone="secondary" />
+                    </FirstLine>
                     <Stack flex={1}>
                         <Text role="body" weight="semibold">
                             {t(copy.title)}
@@ -186,8 +188,10 @@ export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: Memor
                 ) : null}
 
                 {phase === 'review' && items.length === 0 ? (
-                    <Row gap="sm" testID={`profile-${kind}-empty`}>
-                        <Icon icon={CircleCheck} size="sm" tone="muted" />
+                    <Row align="start" gap="sm" testID={`profile-${kind}-empty`}>
+                        <FirstLine>
+                            <Icon icon={CircleCheck} size="sm" tone="muted" />
+                        </FirstLine>
                         <Text tone="muted">{t(copy.empty)}</Text>
                     </Row>
                 ) : null}

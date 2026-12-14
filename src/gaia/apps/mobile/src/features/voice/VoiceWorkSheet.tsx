@@ -3,7 +3,8 @@
 
 import { useT } from '@/i18n/useT';
 import { useVoiceStore, type VoiceLogRow } from '@/state/voice';
-import { Icon, Row, Sheet, Stack, Surface, Text } from '@/ui';
+import { FirstLine, Icon, Row, Sheet, Stack, Surface, Text } from '@/ui';
+import { space } from '@/ui/tokens/space';
 import { Check, Info, Mic, Volume2, Wrench, X } from '@/ui/icons';
 
 import { Markdown } from '../chat/markdown/Markdown';
@@ -19,7 +20,9 @@ function LogRow({ row }: { row: VoiceLogRow }) {
     const icon = row.kind === 'user' ? Mic : row.kind === 'status' ? Volume2 : row.kind === 'tool' ? Wrench : Info;
     return (
         <Row gap="md" align="start" testID={`voice-log-${row.kind}`}>
-            <Icon icon={icon} size="sm" tone={row.kind === 'user' ? 'accent' : 'muted'} />
+            <FirstLine role={row.kind === 'tool' ? 'ui' : 'body'} inset={row.kind === 'tool' ? space.sm : 0}>
+                <Icon icon={icon} size="sm" tone={row.kind === 'user' ? 'accent' : 'muted'} />
+            </FirstLine>
             {row.kind === 'tool' ? (
                 <Surface tone="card" radius="lg" padding="sm">
                     <Stack gap="xs">

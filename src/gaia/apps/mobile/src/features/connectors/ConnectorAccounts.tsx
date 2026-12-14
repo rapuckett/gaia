@@ -10,7 +10,7 @@ import type { ConnectorAccount, ConnectorRow } from '@/api/client.types';
 import { useChangeConnectorAccount } from '@/data';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { ActionSheet, Button, Icon, Ltr, Notice, Row, Stack, Surface, Text, useTheme } from '@/ui';
+import { ActionSheet, Button, Icon, Ltr, Notice, Row, Stack, Surface, Text, useTheme, FirstLine } from '@/ui';
 import { CircleAlert, CircleCheck, Trash2 } from '@/ui/icons';
 
 import { ProviderConnect } from './ProviderConnect';
@@ -22,15 +22,19 @@ export function AccountStatus({ account }: { account: ConnectorAccount }) {
     const t = useT();
     if (account.status === 'ok') {
         return (
-            <Row gap="xs">
-                <Icon icon={CircleCheck} size="sm" tone="success" />
+            <Row align="start" gap="xs">
+                <FirstLine role="label">
+                    <Icon icon={CircleCheck} size="sm" tone="success" />
+                </FirstLine>
                 <Text role="label" tone="success">{t('settings.connectors.connected')}</Text>
             </Row>
         );
     }
     return (
-        <Row gap="xs">
-            <Icon icon={CircleAlert} size="sm" tone="danger" />
+        <Row align="start" gap="xs">
+            <FirstLine role="label">
+                <Icon icon={CircleAlert} size="sm" tone="danger" />
+            </FirstLine>
             <Text role="label" tone="danger">{t(account.status === 'reauth_required' ? 'settings.connectors.signInExpired' : 'settings.connectors.notWorking')}</Text>
         </Row>
     );

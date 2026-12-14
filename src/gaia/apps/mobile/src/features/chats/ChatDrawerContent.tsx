@@ -25,6 +25,7 @@ import {
     Icon,
     IconButton,
     ListRow,
+    FirstLine,
     ListSkeleton,
     Notice,
     Row,
@@ -314,7 +315,11 @@ function ListError({ error, unavailable, onRetry }: { error: unknown; unavailabl
     return (
         <Stack paddingX="lg" paddingY="sm" gap="sm" align="start">
             <Row gap="sm" align="start">
-                {unavailable ? null : <Icon icon={CircleAlert} size="sm" tone="danger" />}
+                {unavailable ? null : (
+                    <FirstLine role="label">
+                        <Icon icon={CircleAlert} size="sm" tone="danger" />
+                    </FirstLine>
+                )}
                 <Stack flex={1} gap="xs">
                     <Text role="label" tone="muted" accessibilityRole={unavailable ? undefined : 'alert'}>{failure.text}</Text>
                     {failure.detail ? <Text role="caption" tone="muted" dir="ltr">{failure.detail}</Text> : null}

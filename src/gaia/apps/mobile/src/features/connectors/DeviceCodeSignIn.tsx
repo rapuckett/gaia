@@ -9,7 +9,7 @@ import { useDeviceSignIn } from '@/data';
 import { ChipButton } from '@/features/schedules/ChipButton';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
-import { Button, Ltr, Notice, Row, Spinner, Stack, Surface, Text } from '@/ui';
+import { Button, Ltr, Notice, Row, Spinner, Stack, Surface, Text, FirstLine } from '@/ui';
 import { Check, Copy, ExternalLink } from '@/ui/icons';
 
 const HTTPS = /^https:\/\//i;
@@ -109,8 +109,10 @@ export function DeviceCodeBlock({ code, onCancel }: { code: ConnectorDeviceAuthR
                 </Row>
                 {copied === 'failed' ? <Notice tone="danger" message={t('settings.messaging.copyFailed')} /> : null}
                 {!https ? <Notice tone="danger" message={t('mobileApp.connectors.codeNotHttps')} /> : null}
-                <Row gap="sm">
-                    <Spinner size="sm" />
+                <Row align="start" gap="sm">
+                    <FirstLine role="label">
+                        <Spinner size="sm" />
+                    </FirstLine>
                     <Text role="label" tone="muted">{t('settings.connectors.waiting')}</Text>
                 </Row>
                 <Text role="caption" tone="muted">{t('mobileApp.connectors.codeHint')}</Text>

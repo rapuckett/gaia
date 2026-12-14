@@ -8,7 +8,7 @@ import { isServerDown } from '@webui/utils/serverDown';
 
 import { useSetThinkingChoice, useThinkingChoice } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Disclosure, Notice, Row, Select, Spinner, Stack, Text } from '@/ui';
+import { Disclosure, Notice, Row, Select, Spinner, Stack, Text, FirstLine } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { SettingsAnchor } from '../../targets';
@@ -68,8 +68,10 @@ export function ThinkingLevel({ model }: { model: string }) {
                     </>
                 ) : null}
                 {save.isPending ? (
-                    <Row gap="sm">
-                        <Spinner />
+                    <Row align="start" gap="sm">
+                        <FirstLine role="caption">
+                            <Spinner />
+                        </FirstLine>
                         <Text role="caption" tone="muted">{t('settings.ctx.applying')}</Text>
                     </Row>
                 ) : null}

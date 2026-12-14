@@ -10,7 +10,7 @@ import { GaiaApiError } from '@/api/errors';
 import { useAutomationAction, useAutomations, useDeleteAutomation, useQueryFailure } from '@/data';
 import { dateLocale, translator } from '@webui/i18n/translator';
 import { technicalDetail, useT, type Translate } from '@/i18n/useT';
-import { Badge, Button, Card, ErrorState, Icon, Notice, Row, Spinner, Stack, Text } from '@/ui';
+import { Badge, Button, Card, ErrorState, Icon, Notice, Row, Spinner, Stack, Text, FirstLine } from '@/ui';
 import { Bell } from '@/ui/icons';
 
 import { ConfirmSheet } from '../../setup/sheets/ConfirmSheet';
@@ -149,8 +149,10 @@ export default function Automations() {
                     {t('settings.automations.lede')}
                 </Text>
                 {query.isPending && !failure.failed ? (
-                    <Row gap="sm">
-                        <Spinner size="sm" />
+                    <Row align="start" gap="sm">
+                        <FirstLine role="label">
+                            <Spinner size="sm" />
+                        </FirstLine>
                         <Text role="label" tone="muted">
                             {t('settings.loading')}
                         </Text>

@@ -5,7 +5,7 @@ import type { MessageKey, Say } from '@webui/i18n/registry';
 
 import type { Automation } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
-import { Badge, Button, Icon, Row, Stack, Surface, Text } from '@/ui';
+import { Badge, Button, Icon, Row, Stack, Surface, Text, FirstLine } from '@/ui';
 import { Bot, Clock, Pause, Play, Trash2 } from '@/ui/icons';
 
 import { everyPhrase } from '@/features/settings/panes/automationText';
@@ -53,8 +53,10 @@ export function ChatScheduleCard({ item, now, onTogglePaused, onDelete }: ChatSc
                     <Badge label={statusLabel.charAt(0).toLocaleUpperCase(t.locale) + statusLabel.slice(1)} tone={item.paused ? 'warning' : 'success'} />
                 </Row>
                 <Stack testID={`chat-schedule-origin-${item.id}`} accessible accessibilityLabel={`${t(kindKey(item))}. ${t('schedules.fromChat')}`}>
-                    <Row gap="xs">
-                        <Icon icon={Bot} size="sm" tone="muted" />
+                    <Row align="start" gap="xs">
+                        <FirstLine role="label">
+                            <Icon icon={Bot} size="sm" tone="muted" />
+                        </FirstLine>
                         <Text role="label" tone="muted">
                             {t(kindKey(item))}
                         </Text>
@@ -67,8 +69,10 @@ export function ChatScheduleCard({ item, now, onTogglePaused, onDelete }: ChatSc
                 ) : null}
                 <Row gap="md" wrap>
                     {repeat ? (
-                        <Row gap="xs">
-                            <Icon icon={Clock} size="sm" tone="muted" />
+                        <Row align="start" gap="xs">
+                            <FirstLine role="label">
+                                <Icon icon={Clock} size="sm" tone="muted" />
+                            </FirstLine>
                             <Text role="label" tone="muted">
                                 {repeat}
                             </Text>

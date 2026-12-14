@@ -12,7 +12,7 @@ import { GaiaApiError } from '@/api/errors';
 import { requireClient, useGaiaClient } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useModelNeededStore } from '@/state/modelNeeded';
-import { Button, Notice, ProgressLine, Row, Sheet, Spinner, Stack, Text } from '@/ui';
+import { Button, Notice, ProgressLine, Row, Sheet, Spinner, Stack, Text, FirstLine } from '@/ui';
 
 import { needLine } from './modelStatusText';
 
@@ -188,8 +188,10 @@ export function NeedPrompt({ need, initial }: { need: ModelNeed; initial?: NeedP
                     percent != null ? (
                         <ProgressLine value={percent / 100} label={t('modelNeeded.dialog')} />
                     ) : (
-                        <Row gap="sm">
-                            <Spinner />
+                        <Row align="start" gap="sm">
+                            <FirstLine role="label">
+                                <Spinner />
+                            </FirstLine>
                             <Text role="label">{t('modelNeeded.starting')}</Text>
                         </Row>
                     )
