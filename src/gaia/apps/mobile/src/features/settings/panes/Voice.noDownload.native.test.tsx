@@ -54,6 +54,8 @@ afterEach(() => {
 });
 
 describeNative('Settings > Voice never offers a GAIA download', () => {
+    // Only the line that says there is nothing to download may use the word; the Android language line may not.
+    const ALLOWED = ['voice-phone-own-speech'];
     const states: [string, boolean, 'ios' | 'android', boolean][] = [
         ['no module, iOS', false, 'ios', false],
         ['no module, Android', false, 'android', false],
@@ -74,7 +76,7 @@ describeNative('Settings > Voice never offers a GAIA download', () => {
             expect(screen.getByTestId('voice-language-ar-SA-status').props.children).toBe(t('mobileApp.voice.status.notSetUp'));
         }
         expect(screen.getByText(t('mobileApp.voice.phoneOwnSpeech'))).toBeTruthy();
-        const read = spoken(screen.root!, []);
+        const read = spoken(screen.root!, ALLOWED);
         expect(read.filter((s) => /download/i.test(s))).toEqual([]);
         expect(screen.queryByRole('button', { name: /download/i })).toBeNull();
         queryClient.clear();
