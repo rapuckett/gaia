@@ -15,7 +15,7 @@ import { UndoBar, useUndo } from '@/features/undo';
 import { LoadGateView } from '@/features/states/LoadGateView';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import {
-    ActionSheet, AnimatedRow, AnimatedRows, Badge, Button, Card, Disclosure, Divider, IconButton, ListSkeleton, Ltr, Notice, PRESSABLE_MIN_SIZE, Pressable, Row, SegmentedControl, Sheet, SmallButton, Stack, Text, useTheme,
+    ActionSheet, AnimatedRow, AnimatedRows, Badge, Button, Card, Disclosure, Divider, IconButton, ListSkeleton, Ltr, Notice, PRESSABLE_MIN_SIZE, Presence, Pressable, Row, SegmentedControl, Sheet, SmallButton, Stack, Text, useTheme,
 } from '@/ui';
 import { Ellipsis } from '@/ui/icons';
 
@@ -189,8 +189,8 @@ export default function Permissions() {
 
                 {all.data ? <SavedGrants saved={visibleSaved} refused={savedRouteRefused || savedPcOnly} onRemove={removeSavedGrant} onRemoveOne={removeOne} undoBar={<UndoBar undo={savedRemoval} failureKey="mobileApp.undo.removeFailed" testID="saved-undo-bar" />} /> : null}
 
-                {error ? <Notice tone={error.info ? 'info' : 'danger'} message={error.text} detail={error.detail} testID="permissions-error" /> : null}
-                {revokedAll ? <Notice tone="success" message={t('settings.permissions.revokedAll')} testID="permissions-revoked-all" /> : null}
+                {error ? <Presence show kind="height"><Notice tone={error.info ? 'info' : 'danger'} message={error.text} detail={error.detail} testID="permissions-error" /></Presence> : null}
+                {revokedAll ? <Presence show kind="height"><Notice tone="success" message={t('settings.permissions.revokedAll')} testID="permissions-revoked-all" /></Presence> : null}
 
                 {all.isError && isPcRefusal(all.error) ? (
                     <PcOnlyNotice testID="permissions-pc-only" />
