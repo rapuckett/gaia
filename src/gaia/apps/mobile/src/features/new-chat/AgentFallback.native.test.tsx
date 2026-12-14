@@ -32,11 +32,11 @@ const t = translator('en');
 const READY = { lemonade_running: true, context_size_sufficient: true, init_state: 'ready', model_loaded: 'Gemma-4-E4B-it-GGUF' } as unknown as SystemStatus;
 const MISSING: AgentProblem = { code: 'gaiacpp_missing', detail: 'gaiacpp is not installed on this PC.' };
 const START: StartScreen = { cards: [], working_folder: { path: '/Users/Shared', name: 'Shared', gaia_folder: false, choosable: false } };
-const listing = (pyInstalled: boolean): AgentPrograms => ({
+const listing = (pyInstalled: boolean, downloadable = false): AgentPrograms => ({
     current: 'gaiacpp',
     programs: [
         { id: 'gaiapy', installed: pyInstalled, size_bytes: null, can_download: false, unavailable_reason: null },
-        { id: 'gaiacpp', installed: false, size_bytes: 9_400_000, can_download: true, unavailable_reason: null },
+        { id: 'gaiacpp', installed: false, size_bytes: 9_400_000, can_download: downloadable, unavailable_reason: null },
     ],
     download: { state: 'idle', bytes_done: 0, bytes_total: null, error: null },
 });
@@ -118,6 +118,56 @@ describeNative('the new chat when the chosen agent is not on the PC', () => {
         expect(screen.getByText(t('newChat.tryAgain'))).toBeTruthy();
         expect(screen.getByDisplayValue('Plan my week')).toBeTruthy();
         expect(client.created).toEqual([]);
+    });
+
+    describe('when the chosen agent can be downloaded', () => {
+        const NAME = t.bare('setup.agent.gaiacpp');
+        const FF = t.bare('setup.agent.gaiapy');
+        const job = (state: 'downloading' | 'done' | 'failed', bytes_done = 3_100_000) => ({ state, bytes_done, bytes_total: 9_400_000, error: state === 'failed' ? 'Connection reset.' : null });
+
+        it('offers Download with its size beside Use Full\u2011featured, and the placeholder stays', async () => {
+            await open({ agentPrograms: listing(true, true) });
+            expect(await screen.findByText(t.compose((say) => say('mobileApp.newChat.agentFallback.download', { name: say('setup.agent.gaiacpp'), available: say('setup.agent.gaiapy') })))).toBeTruthy();
+            expect(screen.getByTestId('agent-fallback-download')).toBeTruthy();
+            expect(screen.getByText(/^Download .+ \(.*MB\)$/)).toBeTruthy();
+            expect(screen.getByTestId('agent-fallback-use')).toBeTruthy();
+            expect(screen.queryByTestId('agent-recovery')).toBeNull();
+            expect(screen.getByPlaceholderText(t.bare('mobileApp.newChat.agentFallback.placeholder'))).toBeTruthy();
+        });
+
+        it('a download in progress shows the row, and Use Full\u2011featured stays', async () => {
+            const client = await open({ agentPrograms: listing(true, true), agentDownloads: [job('downloading')] });
+            await fireEvent.press(await screen.findByTestId('agent-fallback-download'));
+            expect(await screen.findByTestId('agent-download-row')).toBeTruthy();
+            expect(client.agentDownloadStarts).toBe(1);
+            expect(screen.queryByTestId('agent-fallback-download')).toBeNull();
+            expect(screen.getByTestId('agent-fallback-use')).toBeTruthy();
+        });
+
+        it('when it is done the ready line shows and Send works with the chosen agent, saving nothing', async () => {
+            const client = await open({ agentPrograms: listing(true, true), agentDownloads: [job('done', 9_400_000)] }, 'Plan my week');
+            await fireEvent.press(await screen.findByTestId('agent-fallback-download'));
+            expect(await screen.findByText(t('mobileApp.newChat.agentFallback.ready', { name: NAME }), undefined, { timeout: 4000 })).toBeTruthy();
+            await waitFor(() => expect(screen.queryByTestId('agent-fallback')).toBeNull());
+            await fireEvent.press(screen.getByTestId('composer-send'));
+            await waitFor(() => expect(client.created.length).toBe(1));
+            expect(client.flagshipAgentSets).toEqual([]);
+            void FF;
+        });
+
+        it('a failed download shows its error, Try again and Use Full\u2011featured', async () => {
+            await open({ agentPrograms: listing(true, true), agentDownloads: [job('failed', 0)] });
+            await fireEvent.press(await screen.findByTestId('agent-fallback-download'));
+            expect(await screen.findByTestId('agent-download-retry', undefined, { timeout: 4000 })).toBeTruthy();
+            expect(screen.getByText(t('setup.agent.downloadFailed', { name: NAME }))).toBeTruthy();
+            expect(screen.getByTestId('agent-fallback-use')).toBeTruthy();
+        });
+    });
+
+    it('offers no Download when the agent cannot be downloaded', async () => {
+        await open({ agentPrograms: listing(true, false) });
+        await screen.findByTestId('agent-fallback');
+        expect(screen.queryByTestId('agent-fallback-download')).toBeNull();
     });
 
     it('shows the card, and no line, when no agent can start', async () => {
