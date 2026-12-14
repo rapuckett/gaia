@@ -814,7 +814,7 @@ export function PermissionPrompt({
     const everywhereChoice = (
         <Presence show={!!scope && !!onEverywhere && !expired} kind="height">
             <Pressable
-                onPress={() => onEverywhere(!everywhere)}
+                onPress={() => onEverywhere?.(!everywhere)}
                 disabled={busy}
                 accessibilityRole="checkbox"
                 aria-checked={everywhere}
