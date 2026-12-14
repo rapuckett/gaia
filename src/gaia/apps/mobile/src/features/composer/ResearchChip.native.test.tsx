@@ -59,13 +59,13 @@ describeNative('Research in the composer', () => {
         await mount();
         expect(screen.queryByTestId('research-chip', opts)).toBeNull();
         await fireEvent.press(screen.getByTestId('composer-attach', opts));
-        expect(screen.getByRole('switch', { name: /^Research\./, checked: false, ...opts })).toBeTruthy();
+        expect(await screen.findByRole('switch', { name: /^Research\./, checked: false, ...opts })).toBeTruthy();
         await fireEvent.press(row());
-        expect(screen.getByRole('switch', { name: /^Research\./, checked: true, ...opts })).toBeTruthy();
+        expect(await screen.findByRole('switch', { name: /^Research\./, checked: true, ...opts })).toBeTruthy();
         expect(chip().props.accessibilityLabel).toBe('Research is on. Turn it off');
         await fireEvent.press(chip());
         await waitFor(() => expect(screen.queryByTestId('research-chip', opts)).toBeNull());
-        expect(screen.getByRole('switch', { name: /^Research\./, checked: false, ...opts })).toBeTruthy();
+        expect(await screen.findByRole('switch', { name: /^Research\./, checked: false, ...opts })).toBeTruthy();
     });
 
     it('a retired agent leaves the row disabled, with the reason in words', async () => {
