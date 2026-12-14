@@ -41,6 +41,7 @@ import { SettingsDisclosure } from './settings/SettingsDisclosure';
 import { ltrIn } from './setup/format';
 import { useAnnounce } from './LiveAnnouncer';
 import './ConnectorsSection.css';
+import { Presence } from './motion';
 
 export { connectScopes };
 
@@ -357,23 +358,27 @@ export function ConnectorsSection() {
         <section className="connectors-section" aria-label={t('settings.section.connectors')}>
             <p className="settings-pane-lede">{t('settings.connectors.lede')}</p>
 
-            {error && (
-                <div className="error-banner">
-                    <AlertCircle size={14} />
-                    <span>{error}</span>
-                </div>
-            )}
+            <Presence show={!!error} kind="height">
+                {error ? (
+                    <div className="error-banner">
+                        <AlertCircle size={14} />
+                        <span>{error}</span>
+                    </div>
+                ) : null}
+            </Presence>
 
-            {disconnectNotice && (
-                <div
-                    className="error-banner"
-                    role="status"
-                    onClick={() => setDisconnectNotice(null)}
-                >
-                    <AlertCircle size={14} />
-                    <span>{disconnectNotice}</span>
-                </div>
-            )}
+            <Presence show={!!disconnectNotice} kind="height">
+                {disconnectNotice ? (
+                    <div
+                        className="error-banner"
+                        role="status"
+                        onClick={() => setDisconnectNotice(null)}
+                    >
+                        <AlertCircle size={14} />
+                        <span>{disconnectNotice}</span>
+                    </div>
+                ) : null}
+            </Presence>
 
             {keyStore === 'locked' && (
                 <div className="settings-notice connectors-keystore" role="status">
