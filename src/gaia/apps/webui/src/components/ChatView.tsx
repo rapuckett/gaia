@@ -212,6 +212,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
     useEffect(() => () => useReadAloudStore.getState().stop(), []);
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const messagesScrollRef = useRef<HTMLDivElement>(null);
+    const messagesColumnRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLTextAreaElement>(null);
 
     useTerminalShortcut();
@@ -402,6 +403,24 @@ export function ChatView({ sessionId }: ChatViewProps) {
     const firstShown = Math.max(0, rows.length - shownCount);
     const shownRows = firstShown ? rows.slice(firstShown) : rows;
 
+    // content-visibility measures new rows a frame late, so a scroll to the end lands short;
+    // that frame's ResizeObserver puts a follower back on the end before it paints.
+    const pinRef = useRef(0);
+    const pinUntilMeasured = useCallback(() => {
+        const pin = ++pinRef.current;
+        requestAnimationFrame(() => setTimeout(() => { if (pinRef.current === pin) pinRef.current = 0; }));
+    }, []);
+    useEffect(() => {
+        const el = messagesScrollRef.current;
+        const column = messagesColumnRef.current;
+        if (!el || !column || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(() => {
+            if (pinRef.current && isNearBottomRef.current && !userScrolling()) el.scrollTop = el.scrollHeight;
+        });
+        observer.observe(column);
+        return () => observer.disconnect();
+    }, [userScrolling]);
+
     // Auto-scroll (throttled) — scrolls at most once per 100ms while
     // streaming, and also schedules a trailing scroll so the final chunk
     // is never missed.  Only fires when the user hasn't scrolled away.
@@ -418,6 +437,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
             lastScrollRef.current = Date.now();
             // Instant: a smooth follow still in flight would override the reader's wheel.
             messagesEndRef.current?.scrollIntoView({ behavior: 'instant' });
+            pinUntilMeasured();
         };
 
         // A loaded history lands on its end before it paints; only streaming chunks wait.
@@ -1907,7 +1927,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
             <SessionDocsBar sessionId={sessionId} onDetachFailed={handleDetachFailed} />
 
             <div className="messages-scroll" ref={messagesScrollRef} {...followListProps}>
-                <div className="messages-column">
+                <div className="messages-column" ref={messagesColumnRef}>
                     {isLoadingMessages && !openingShown && (
                         <div className="skeleton-messages" aria-label={t('chat.loadingMessages')}>
                             {[0, 1, 2].map((i) => (
