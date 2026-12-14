@@ -357,7 +357,8 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
     const addPendingDelete = useChatStore((s) => s.addPendingDelete);
     const removePendingDelete = useChatStore((s) => s.removePendingDelete);
     const openSettings = useChatStore((s) => s.openSettings);
-    const skillsOpen = useChatStore((s) => s.settingsSection === 'skills');
+    const skillsOpen = useChatStore((s) => s.showSkills);
+    const setShowSkills = useChatStore((s) => s.setShowSkills);
     const setShowMemoryDashboard = useChatStore((s) => s.setShowMemoryDashboard);
     const setShowUsageDashboard = useChatStore((s) => s.setShowUsageDashboard);
     const setShowSchedules = useChatStore((s) => s.setShowSchedules);
@@ -645,7 +646,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
         { key: 'schedules', label: t('sidebar.schedules'), icon: Clock, on: showSchedules, onClick: () => { setShowSchedules(true); closeOnMobile(); } },
         { key: 'connectors', label: t('settings.section.connectors'), icon: Plug, on: false, onClick: () => { openSettings('connectors'); closeOnMobile(); } },
         { key: 'documents', label: t('sidebar.documents'), icon: FileText, on: false, onClick: () => { setShowDocLibrary(true); closeOnMobile(); } },
-        { key: 'skills', label: t('settings.section.skills'), icon: Sparkles, on: skillsOpen, onClick: () => { openSettings('skills'); closeOnMobile(); } },
+        { key: 'skills', label: t('settings.section.skills'), icon: Sparkles, on: skillsOpen, onClick: () => { setShowSkills(true); closeOnMobile(); } },
     ];
 
     return (

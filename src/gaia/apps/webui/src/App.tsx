@@ -70,6 +70,7 @@ import type { SetupCheck, StartCard } from './types';
 // Heavy, occasional screens load on first use.
 const MemoryDashboard = lazy(() => import('./components/MemoryDashboard').then((m) => ({ default: m.MemoryDashboard })));
 const UsageDashboard = lazy(() => import('./components/UsageDashboard').then((m) => ({ default: m.UsageDashboard })));
+const SkillsPage = lazy(() => import('./components/SkillsPage').then((m) => ({ default: m.SkillsPage })));
 const ScheduleManager = lazy(() => import('./components/ScheduleManager').then((m) => ({ default: m.ScheduleManager })));
 const DocumentLibrary = lazy(() => import('./components/DocumentLibrary').then((m) => ({ default: m.DocumentLibrary })));
 const FileBrowser = lazy(() => import('./components/FileBrowser').then((m) => ({ default: m.FileBrowser })));
@@ -162,6 +163,7 @@ function App() {
     const showMemoryDashboard = useChatStore((s) => s.showMemoryDashboard);
     const showUsageDashboard = useChatStore((s) => s.showUsageDashboard);
     const showSchedules = useChatStore((s) => s.showSchedules);
+    const showSkills = useChatStore((s) => s.showSkills);
     const sidebarOpen = useChatStore((s) => s.sidebarOpen);
     const sidebarCollapsed = useChatStore((s) => s.sidebarCollapsed);
     const setSidebarOpen = useChatStore((s) => s.setSidebarOpen);
@@ -725,6 +727,7 @@ function App() {
         store.setShowMemoryDashboard(false);
         store.setShowUsageDashboard(false);
         store.setShowSchedules(false);
+        store.setShowSkills(false);
         choseNewChatRef.current = true;
         setHeldForAgent(false);
         setCurrentSession(null);
@@ -749,6 +752,7 @@ function App() {
         store.setShowMemoryDashboard(false);
         store.setShowUsageDashboard(false);
         store.setShowSchedules(false);
+        store.setShowSkills(false);
         setShowNotificationPanel(false);
         openChatFromTray(id);
     }, [openChatFromTray]);
@@ -996,11 +1000,13 @@ function App() {
     }
 
     // Beside a chat or a new chat, in the desktop app only.
-    const paneApi = !showMemoryDashboard && !showUsageDashboard && !showSchedules ? browserPaneApi() : undefined;
+    const paneApi = !showMemoryDashboard && !showUsageDashboard && !showSchedules && !showSkills ? browserPaneApi() : undefined;
     const main = showMemoryDashboard ? (
         <Suspense fallback={<Loading />}><MemoryDashboard /></Suspense>
     ) : showUsageDashboard ? (
         <Suspense fallback={<Loading />}><UsageDashboard /></Suspense>
+    ) : showSkills ? (
+        <Suspense fallback={<Loading />}><SkillsPage onUseSkill={useSkill} /></Suspense>
     ) : currentSessionId ? (
         <ChatView key={currentSessionId} sessionId={currentSessionId} />
     ) : (
@@ -1080,14 +1086,14 @@ function App() {
                 )}
                 {/* Leaving the crashed area, or New chat again, clears the crash. */}
                 <ErrorBoundary
-                    resetKey={showMemoryDashboard ? 'memory' : showUsageDashboard ? 'usage' : (currentSessionId ?? `new-${newChatFocus}`)}
+                    resetKey={showMemoryDashboard ? 'memory' : showUsageDashboard ? 'usage' : showSkills ? 'skills' : (currentSessionId ?? `new-${newChatFocus}`)}
                     area="main"
                 >
                     {main}
                 </ErrorBoundary>
             </div>
             {paneApi && <BrowserPane api={paneApi} />}
-            {!showMemoryDashboard && !showSchedules && <ArtifactPane />}
+            {!showMemoryDashboard && !showSchedules && !showSkills && <ArtifactPane />}
 
             {showSchedules && <Suspense fallback={null}><ScheduleManager /></Suspense>}
             {showDocLibrary && <Suspense fallback={null}><DocumentLibrary /></Suspense>}
@@ -1111,7 +1117,7 @@ function App() {
                     />
                 </Suspense>
             )}
-            {settingsSection && <SettingsDialog onUseSkill={useSkill} />}
+            {settingsSection && <SettingsDialog />}
             <ModelNeededDialog />
             <LogsDialog />
             {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
