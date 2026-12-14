@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 
 import type { ActiveModel, SkillInfo, ChatSpending, CommandsAskReason, PermissionMode, ContextUsage, LocalModelStatus, ProviderModel, RunModesView } from '@/api/client.types';
@@ -20,15 +21,18 @@ import { Composer } from './Composer';
 import { FolderChip } from './FolderChip';
 import { PermissionChip } from './PermissionChip';
 import { PrivateChip } from './PrivateChip';
-import type { Attachments } from './useAttachments';
+import type { Attachment, Attachments } from './useAttachments';
+import type { HeldMessage } from './composerQueue';
+import { QueuedMessages } from './QueuedMessages';
 import { ContextMeter, ContextWarning } from './ContextMeter';
+import type { ComposerOptions } from './composerOptions';
 import { RunModeChip } from './RunModeChip';
 import { SpendMeter } from './SpendMeter';
 import { useResearch } from './ResearchChip';
 import { useResearchStore } from '@/state/research';
 
 /** Developer gallery (`/dev/composer?state=`): the context meter, spend meter, run mode menu and picked-model load banner in each state. */
-export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'cloudRow', 'cloudRowLong', 'cloudRowAr', 'cloudRowSheet', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionAuto', 'permissionAutoMenu', 'permissionAutoWaiting', 'permissionChecking', 'permissionUnknown', 'permissionWorkspaceMenu', 'permissionWorkspaceNotInstalled', 'permissionWorkspaceUnsupportedOs', 'permissionWorkspaceBlocked', 'permissionWorkspaceNoFolders', 'private-off', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills'] as const;
+export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'cloudRow', 'cloudRowLong', 'cloudRowAr', 'cloudRowSheet', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionAuto', 'permissionAutoMenu', 'permissionAutoWaiting', 'permissionChecking', 'permissionUnknown', 'permissionWorkspaceMenu', 'permissionWorkspaceNotInstalled', 'permissionWorkspaceUnsupportedOs', 'permissionWorkspaceBlocked', 'permissionWorkspaceNoFolders', 'private-off', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills', 'options-open', 'options-open-chat', 'attachment-undo', 'queued-undo'] as const;
 export type ComposerMenuState = (typeof COMPOSER_MENU_STATES)[number];
 
 const USAGE: ContextUsage = {
@@ -166,6 +170,60 @@ const LOCAL_STATUS: LocalModelStatus = {
     display_name: 'Gemma 4 E4B', placement: null, ctx_size: 65536, memory: null, memory_error: null, error: null, base_url: null, owner: 'gaia', busy: false, restarting: false, restart_error: null,
 };
 
+const OPTION_SCENES: readonly string[] = ['options-open', 'options-open-chat', 'attachment-undo', 'queued-undo'];
+const att = (id: string, name: string): Attachment => ({ id, key: id, name, uri: '', isImage: false, isMedia: false, status: 'uploaded' });
+const HELD: HeldMessage[] = [
+    { id: 1, text: 'Check the budget numbers once you are done', state: 'queued' },
+    { id: 2, text: 'Then draft a short summary for the team', state: 'queued' },
+];
+
+/** The + "Message options" sheet (new chat, open chat) and the Undo bars after removing an attachment or a queued message; the Runs on row opens the run mode settings scene. */
+function OptionsScene({ state }: { state: ComposerMenuState }) {
+    const t = useT();
+    const router = useRouter();
+    const [research, setResearch] = useState(false);
+    const [internet, setInternet] = useState(true);
+    const [items, setItems] = useState<Attachment[]>(() => (state === 'attachment-undo' ? [att('a', 'quarterly-report.pdf'), att('b', 'standup-notes.txt')] : []));
+    const [held, setHeld] = useState<HeldMessage[]>(HELD);
+    const attachments: Attachments = {
+        ...NO_ATTACHMENTS,
+        items,
+        add: () => undefined,
+        addFailed: () => undefined,
+        remove: (id) => setItems((prev) => prev.filter((i) => i.id !== id)),
+        restore: (item, index) => setItems((prev) => [...prev.slice(0, index), item, ...prev.slice(index)]),
+        hasUploaded: items.length > 0,
+    };
+    const options: ComposerOptions = {
+        research: { on: research, onChange: setResearch },
+        internet: state === 'options-open-chat' ? { kind: 'chat', sessionId: 'dev', onDetails: () => undefined } : { kind: 'switch', on: internet, onChange: setInternet },
+        runsOn: { place: t('mobileApp.composer.runsOnPlace', { mode: t('runMode.local') }), onOpen: () => router.push({ pathname: '/dev/settings', params: { state: 'mode-local' } }) },
+    };
+    return (
+        <Stack gap="md">
+            {state === 'queued-undo' ? (
+                <QueuedMessages
+                    items={held}
+                    replying
+                    seedRemove={2}
+                    onRemove={(id) => setHeld((prev) => prev.filter((m) => m.id !== id))}
+                    onRestore={(item, index) => setHeld((prev) => [...prev.slice(0, index), item, ...prev.slice(index)])}
+                    onRetry={() => undefined}
+                />
+            ) : null}
+            <Composer
+                onSend={() => undefined}
+                onStop={() => undefined}
+                running={state === 'queued-undo'}
+                attachments={attachments}
+                attachMenu={state.startsWith('options-open') ? { open: true } : undefined}
+                seedRemoveAttachment={state === 'attachment-undo' ? 'a' : undefined}
+                options={options}
+            />
+        </Stack>
+    );
+}
+
 function ResearchComposer({ state, usage }: { state: ComposerMenuState; usage: ContextUsage }) {
     const research = useResearch('dev');
     const [text, setText] = useState(state === 'research-skills' ? '/' : '');
@@ -178,15 +236,13 @@ function ResearchComposer({ state, usage }: { state: ComposerMenuState; usage: C
             value={text}
             onChange={setText}
             onSend={() => undefined}
+            attachments={NO_ATTACHMENTS}
             wrap={research.wrap}
             placeholder={research.placeholder}
             options={{ research: research.option }}
             leftControls={<PermissionChip mode="ask" onChange={() => undefined} />}
             rightControls={
-                <>
-                    <ContextMeter usage={usage} onDetails={() => undefined} />
-                    <RunModeChip />
-                </>
+                <ContextMeter usage={usage} onDetails={() => undefined} />
             }
         />
     );
@@ -197,6 +253,8 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
     const cloudRow = state.startsWith('cloudRow');
     const cloud = cloudRow || state === 'spend' || state === 'spendOpen' || state === 'menuCloudInUse' || state === 'menuDownload';
     const spendScene = cloud;
+    // The product composer has no run mode chip; only the scenes about its menu keep it.
+    const runModeScene = MENU_STATES.includes(state) || state === 'cloudRowSheet';
     const chipScene = state.startsWith('permission') || state.startsWith('private-') || state === 'folder-own' || state === 'folder-add';
     const client = useMemo(() => {
         const noKey = ['menu', 'menuInfo', 'menuSwitching', 'menuNeverStarted', 'menuNoKey', 'menuKeyNotWorking'].includes(state);
@@ -251,7 +309,9 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
                                 </Stack>
                             ) : null}
                             <ContextWarning usage={state === 'warning' ? usage : null} sessionId="dev" />
-                            {state.startsWith('research-') ? (
+                            {OPTION_SCENES.includes(state) ? (
+                                <OptionsScene state={state} />
+                            ) : state.startsWith('research-') ? (
                                 <ResearchComposer state={state} usage={usage} />
                             ) : (
                             <Composer
@@ -273,6 +333,7 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
                                     <>
                                         <SpendMeter sessionId="dev" busy={false} initialOpen={state === 'spendOpen'} />
                                         {spendScene ? null : <ContextMeter usage={usage} initialOpen={state === 'context'} onDetails={noop} onChangeSize={noop} />}
+                                        {runModeScene ? (
                                         <RunModeChip
                                             sessionId="dev"
                                             initialOpen={MENU_STATES.includes(state) || state === 'cloudRowSheet'}
@@ -284,6 +345,7 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
                                             initialQueued={state === 'menuQueued' || state === 'menuQueuedFailed' ? { model: CLOUD_ID, name: 'Qwen3.6', mode: 'cloud' } : undefined}
                                             turnRunning={state === 'menuQueued'}
                                         />
+                                        ) : null}
                                     </>
                                     )
                                 }
