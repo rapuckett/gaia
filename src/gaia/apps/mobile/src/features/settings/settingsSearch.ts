@@ -76,11 +76,13 @@ export interface SettingsHit {
 }
 
 function toHit(entry: SearchEntry): SettingsHit | null {
-    if (!isSectionId(entry.section) && !isMovedSection(entry.section)) return null;
-    if (entry.label === `settings.section.${entry.section}`) return { label: entry.label, section: entry.section, setting: false };
+    // A PC page of its own (Skills) is a moved section on the phone.
+    const section = entry.section ?? entry.page;
+    if (!isSectionId(section) && !isMovedSection(section)) return null;
+    if (entry.label === `settings.section.${section}`) return { label: entry.label, section, setting: false };
     const phone = ON_PHONE[entry.label];
     if (!phone) return null;
-    return { label: entry.label, params: entry.params, section: entry.section, setting: true, target: phone.target, provider: entry.provider };
+    return { label: entry.label, params: entry.params, section, setting: true, target: phone.target, provider: entry.provider };
 }
 
 /** The PC's matcher, keeping only what the phone has: its sections and the settings in `ON_PHONE`. */
