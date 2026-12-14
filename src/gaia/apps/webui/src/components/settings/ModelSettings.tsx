@@ -32,6 +32,7 @@ import { CloudPrices } from './CloudPrices';
 import { SpendingLimit } from './SpendingLimit';
 import './CloudSpending.css';
 import type { ProviderId, ProviderInfo, ProviderModel } from '../../types';
+import { Presence } from '../motion';
 
 export const DOWNLOAD_POLL_MS = 2000;
 
@@ -402,9 +403,9 @@ export function ModelSettings() {
                 </p>
             )}
 
-            {loadError && (
-                <ErrorNotice message={loadError} onRetry={() => { void loadProviders(); void loadModels(chosen); }} />
-            )}
+            <Presence show={!!loadError} kind="height">
+                {loadError ? <ErrorNotice message={loadError} onRetry={() => { void loadProviders(); void loadModels(chosen); }} /> : null}
+            </Presence>
 
             {provider && !adding && (
                 <section className="settings-card" aria-label={providerName(t, provider)}>
@@ -569,8 +570,8 @@ export function ModelSettings() {
                         </form>
                     )}
 
-                    {notice?.ok && <p className="settings-ok">{notice.text}</p>}
-                    {notice && !notice.ok && <ErrorNotice message={notice.text} />}
+                    <Presence show={!!notice?.ok} kind="height">{notice?.ok ? <p className="settings-ok">{notice.text}</p> : null}</Presence>
+                    <Presence show={!!notice && !notice.ok} kind="height">{notice && !notice.ok ? <ErrorNotice message={notice.text} /> : null}</Presence>
 
                     {provider.known_models && (
                         <p className="settings-hint" role="status">
@@ -593,7 +594,7 @@ export function ModelSettings() {
                                     aria-label={t('settings.model.search')}
                                 />
                             )}
-                            {modelsError && !(loadError && isServerDown(modelsError)) && <ErrorNotice message={modelsError} />}
+                            <Presence show={!!modelsError && !(loadError && isServerDown(modelsError))} kind="height">{modelsError ? <ErrorNotice message={modelsError} /> : null}</Presence>
                             {!models && !modelsError && <p className="settings-hint"><Loader2 size={13} className="spin" /> {t('settings.loading')}</p>}
                             {models && filtered.length === 0 && !modelsError && (
                                 <p className="settings-hint">{searching || !local ? t('settings.model.noMatch') : t('settings.model.noModels')}</p>

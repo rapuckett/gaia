@@ -10,6 +10,7 @@ import type { PreflightReport, SetupPlan } from '../../types';
 import { deviceText, facts, installed, JOB_KEYS, specText } from './detected';
 import { formatSize } from './format';
 import { onDiskKey } from './ModelChecklist';
+import { Presence } from '../motion';
 
 export { specText };
 
@@ -107,7 +108,7 @@ export function DetectedSummary({ plan, hardware, onChangeMemory }: { plan: Setu
                         </button>
                     )
                 ))}
-                {openError && <p className="setup-error" role="alert">{openError}</p>}
+                <Presence show={!!openError} kind="height">{openError ? <p className="setup-error" role="alert">{openError}</p> : null}</Presence>
             </div>
 
             {/* The backend's own words, in English, wait behind a translated heading. */}

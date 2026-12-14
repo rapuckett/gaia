@@ -490,7 +490,7 @@ describeNative('a download that outlives the screen', () => {
     it('turns a stall into a warning with Retry, which starts the download again', async () => {
         const engine = await show(downloadState('downloading', { receivedBytes: 12_400_000_000 }));
         await act(async () => useOfflineStore.getState().checkStalls(Date.now() + STALL_MS));
-        expect(textOf('offline-download-status')).toBe('Nothing has arrived for over a minute. Retry starts the download again from where it got to.');
+        expect(textOf('offline-download-status')).toBe('Nothing has arrived for over a minute. Retry picks up where it left off.');
         expect(screen.queryByTestId('offline-download-pause')).toBeNull();
         await fireEvent.press(screen.getByTestId('offline-download-retry'));
         expect(engine.native.pauseDownload).toHaveBeenCalledWith(LARGE.folder);

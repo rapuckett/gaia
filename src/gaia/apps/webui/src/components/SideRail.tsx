@@ -24,6 +24,7 @@ import { tEn, useT, type Translate } from '../i18n/useT';
 import './SideRail.css';
 import { visibleName } from './CalendarApproval';
 import { liveDataFailed, turnHasDetails } from '../utils/sessionFocus.core';
+import { Presence } from './motion';
 
 export { liveDataFailed, turnHasDetails };
 
@@ -269,10 +270,10 @@ function FilesSection({ summary, sessionId }: { summary: TurnSummary; sessionId?
                     );
                 })}
             </ul>
-            {error && <p className="side-rail-error" role="alert">{error}</p>}
-            {checkError && (
-                <p className="side-rail-error">{t('rail.checkFailed', { error: checkError })}</p>
-            )}
+            <Presence show={!!error} kind="height">{error ? <p className="side-rail-error" role="alert">{error}</p> : null}</Presence>
+            <Presence show={!!checkError} kind="height">
+                {checkError ? <p className="side-rail-error">{t('rail.checkFailed', { error: checkError })}</p> : null}
+            </Presence>
         </Section>
     );
 }

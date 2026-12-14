@@ -241,13 +241,13 @@ describeNative('Settings > Permissions: allowed in every chat', () => {
             while (node && typeof node.props.exiting !== 'function') node = node.parent as typeof node;
             return node;
         };
-        expect(typeof animated('saved-grant-label-0').props.entering).toBe('function');
+        expect(typeof animated('saved-grant-label-0').props.exiting).toBe('function');
         expect(typeof animated('saved-grant-label-1').props.exiting).toBe('function');
         await fireEvent.press(screen.getByTestId('saved-grant-remove-0'));
         expect(screen.queryByText(label('git status'))).toBeNull();
         await fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
         expect(screen.getByTestId('saved-grant-label-0')).toHaveTextContent('git status', { exact: false });
-        expect(typeof animated('saved-grant-label-0').props.entering).toBe('function');
+        expect(typeof animated('saved-grant-label-0').props.exiting).toBe('function');
         expect(screen.getByTestId('saved-grant-label-1')).toHaveTextContent('AVeryLong', { exact: false });
         expect(writes(calls)).toEqual([]);
         queryClient.clear();

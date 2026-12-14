@@ -22,6 +22,7 @@ import {
 import { ErrorNotice, isServerDown } from './ErrorNotice';
 import { SettingsDisclosure } from './SettingsDisclosure';
 import '../setup/setup.css';
+import { Presence } from '../motion';
 
 function errorText(err: unknown): string {
     return err instanceof Error ? err.message : String(err);
@@ -236,7 +237,7 @@ export function LocalModelsSections({ downloadsSlot }: { downloadsSlot?: HTMLEle
                 <section className="settings-field models-pane-section" aria-labelledby="settings-models-title">
                     <span className="visually-hidden" id="settings-models-title">{t('settings.models.title')}</span>
                     <p className="settings-hint">{t('settings.models.lede')}</p>
-                    {planError && <ErrorNotice message={planError} />}
+                    <Presence show={!!planError} kind="height">{planError ? <ErrorNotice message={planError} /> : null}</Presence>
                     {plan && !plan.lemonade.reachable && (
                         <p className="settings-hint">{t('settings.models.unavailable')}</p>
                     )}
@@ -275,8 +276,8 @@ export function LocalModelsSections({ downloadsSlot }: { downloadsSlot?: HTMLEle
                             </div>
                         </>
                     )}
-                    {notice?.ok && <p className="settings-ok">{notice.text}</p>}
-                    {notice && !notice.ok && <ErrorNotice message={notice.text} />}
+                    <Presence show={!!notice?.ok} kind="height">{notice?.ok ? <p className="settings-ok">{notice.text}</p> : null}</Presence>
+                    <Presence show={!!notice && !notice.ok} kind="height">{notice && !notice.ok ? <ErrorNotice message={notice.text} /> : null}</Presence>
                 </section>
             </SettingsDisclosure>
 

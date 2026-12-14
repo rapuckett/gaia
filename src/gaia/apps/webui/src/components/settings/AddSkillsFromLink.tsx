@@ -10,6 +10,7 @@ import { CLAIMS_ESCAPE } from '../../hooks/useEscapeToClose';
 import { useAnnounce } from '../LiveAnnouncer';
 import { requestErrorText } from '../../utils/requestErrors';
 import { SkillDescription } from './SkillDescription';
+import { Presence } from '../motion';
 import type { FeaturedLibrary, LinkAddResult, LinkPreview, LinkSkill } from '../../types';
 
 /** A link with nothing behind it in the user's language, naming the link they pasted; other errors as sent. */
@@ -164,119 +165,123 @@ export function AddSkillsFromLink({ onAdded }: { onAdded: () => void }) {
                     {busy === 'preview' ? <><Loader2 size={13} className="spin" /> {t('settings.skills.link.reading')}</> : t('settings.skills.link.read')}
                 </button>
             </form>
-            {error && <p className="settings-error" role="alert">{error}</p>}
+            <Presence show={!!error} kind="height">{error ? <p className="settings-error" role="alert">{error}</p> : null}</Presence>
 
-            {preview && (
-                <div className="skill-link-preview">
-                    <details className="skill-link-warning" role="note">
-                        <summary>
-                            <AlertTriangle size={14} aria-hidden="true" />
-                            {t('settings.skills.link.trust')}
-                        </summary>
-                        <p><bdi>{preview.warning}</bdi></p>
-                    </details>
-                    <div className="skill-link-head">
-                        <span>{t('settings.skills.link.found', { n: preview.skills.length, source: preview.source })}</span>
-                        {selectable.length > 1 && (
-                            <button
-                                type="button"
-                                className="btn-secondary"
-                                onClick={() => setPicked(allPicked ? new Set() : new Set(selectable.map((s) => s.name)))}
-                            >
-                                {allPicked ? t('settings.skills.link.none') : t('settings.skills.link.all')}
-                            </button>
-                        )}
-                    </div>
-                    <ul className="skill-list skill-link-list">
-                        {preview.skills.map((s) => {
-                            const can = addable(s, allowCode);
-                            const tag = s.error ? (s.verdict === 'BLOCK' ? t('settings.skills.link.tagBlocked') : t('settings.skills.link.tagUnreadable'))
-                                : s.installed && !s.update ? t('settings.skills.link.tagElsewhere')
-                                : s.update ? t('settings.skills.link.tagUpdate')
-                                : null;
-                            const why = s.error
-                                ?? (s.installed && !s.update ? t('settings.skills.link.whyElsewhere')
-                                    : s.update ? t('settings.skills.link.whyUpdate')
-                                    : null);
-                            const hasDetails = !!why || s.findings.length > 0 || (s.has_code && !allowCode);
-                            return (
-                                <li key={s.path} className="skill-row">
-                                    <label className="skill-link-pick">
-                                        <input
-                                            type="checkbox"
-                                            checked={can && picked.has(s.name)}
-                                            disabled={!can}
-                                            onChange={() => toggle(s.name)}
-                                            aria-label={t('settings.skills.link.addAria', { name: s.name })}
-                                        />
-                                        <span className="skill-row-text">
-                                            <span className="skill-row-name">
-                                                {s.name}
-                                                {tag && <span className={`skill-link-tag${s.error ? ' is-bad' : ''}`}>{tag}</span>}
-                                                {s.has_code && <span className="skill-link-tag">{t('settings.skills.link.tagCode')}</span>}
-                                                {s.verdict === 'REVIEW' && <span className="skill-link-tag">{t('settings.skills.link.tagReview')}</span>}
-                                            </span>
-                                            {s.description && <SkillDescription text={s.description} />}
-                                            {s.permissions.length > 0 ? (
-                                                <span className="skill-link-perms">
-                                                    <span className="skill-link-perms-label">{t('settings.skills.link.can')}</span>
-                                                    <ul aria-label={t('settings.skills.link.permsAria', { name: s.name })}>
-                                                        {s.permissions.map((p) => (
-                                                            <li key={p.grant}>
-                                                                <bdi>{p.text}</bdi> <bdi dir="ltr"><code>{p.grant}</code></bdi>
-                                                            </li>
-                                                        ))}
-                                                    </ul>
-                                                </span>
-                                            ) : (
-                                                <span className="skill-link-perms">
-                                                    {t(s.permissions_unreadable ? 'settings.skills.link.permissionsUnreadable' : 'settings.skills.link.noPermissions')}
-                                                </span>
-                                            )}
-                                            {hasDetails && (
-                                                <details className="skill-link-findings">
-                                                    <summary>{t('settings.skills.link.details')}</summary>
-                                                    {why && <p><bdi>{why}</bdi></p>}
-                                                    {s.has_code && !allowCode && <p>{t('settings.skills.link.shipsCode')}</p>}
-                                                    {s.findings.length > 0 && <ul>{s.findings.map((f) => <li key={f}><bdi>{f}</bdi></li>)}</ul>}
-                                                </details>
-                                            )}
-                                        </span>
-                                    </label>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                    <div className="skill-link-actions">
-                        {hasCode && (
-                            <label className="skill-link-code" title={t('settings.skills.link.codeHint')}>
-                                <input type="checkbox" checked={allowCode} onChange={(e) => toggleCode(e.target.checked)} />
-                                <span>{t('settings.skills.link.includeCode')}</span>
-                            </label>
-                        )}
-                        <button type="button" className="btn-secondary" onClick={() => setPreview(null)} disabled={busy !== null}>
-                            {t('settings.skills.link.cancel')}
-                        </button>
-                        <button type="button" className="btn-primary" onClick={() => void add()} disabled={picked.size === 0 || busy !== null}>
-                            {busy === 'add' ? <><Loader2 size={13} className="spin" /> {t('settings.skills.link.adding')}</> : t('settings.skills.link.add', { n: picked.size })}
-                        </button>
-                    </div>
-                </div>
-            )}
-
-            {result && (
-                <div className="skill-link-result">
-                    {result.added.length > 0 && <p>{summarize(result, t)}</p>}
-                    {Object.keys(result.failed).length > 0 && (
-                        <details>
-                            <summary>{t('settings.skills.link.notAdded', { n: Object.keys(result.failed).length })}</summary>
-                            <ul className="grant-list">
-                                {Object.entries(result.failed).map(([name, why]) => <li key={name}><bdi><strong>{name}</strong></bdi> — <bdi>{why}</bdi></li>)}
-                            </ul>
+            <Presence show={!!preview} kind="height">
+                {preview ? (
+                    <div className="skill-link-preview">
+                        <details className="skill-link-warning" role="note">
+                            <summary>
+                                <AlertTriangle size={14} aria-hidden="true" />
+                                {t('settings.skills.link.trust')}
+                            </summary>
+                            <p><bdi>{preview.warning}</bdi></p>
                         </details>
-                    )}
-                </div>
-            )}
+                        <div className="skill-link-head">
+                            <span>{t('settings.skills.link.found', { n: preview.skills.length, source: preview.source })}</span>
+                            {selectable.length > 1 && (
+                                <button
+                                    type="button"
+                                    className="btn-secondary"
+                                    onClick={() => setPicked(allPicked ? new Set() : new Set(selectable.map((s) => s.name)))}
+                                >
+                                    {allPicked ? t('settings.skills.link.none') : t('settings.skills.link.all')}
+                                </button>
+                            )}
+                        </div>
+                        <ul className="skill-list skill-link-list">
+                            {preview.skills.map((s) => {
+                                const can = addable(s, allowCode);
+                                const tag = s.error ? (s.verdict === 'BLOCK' ? t('settings.skills.link.tagBlocked') : t('settings.skills.link.tagUnreadable'))
+                                    : s.installed && !s.update ? t('settings.skills.link.tagElsewhere')
+                                    : s.update ? t('settings.skills.link.tagUpdate')
+                                    : null;
+                                const why = s.error
+                                    ?? (s.installed && !s.update ? t('settings.skills.link.whyElsewhere')
+                                        : s.update ? t('settings.skills.link.whyUpdate')
+                                        : null);
+                                const hasDetails = !!why || s.findings.length > 0 || (s.has_code && !allowCode);
+                                return (
+                                    <li key={s.path} className="skill-row">
+                                        <label className="skill-link-pick">
+                                            <input
+                                                type="checkbox"
+                                                checked={can && picked.has(s.name)}
+                                                disabled={!can}
+                                                onChange={() => toggle(s.name)}
+                                                aria-label={t('settings.skills.link.addAria', { name: s.name })}
+                                            />
+                                            <span className="skill-row-text">
+                                                <span className="skill-row-name">
+                                                    {s.name}
+                                                    {tag && <span className={`skill-link-tag${s.error ? ' is-bad' : ''}`}>{tag}</span>}
+                                                    {s.has_code && <span className="skill-link-tag">{t('settings.skills.link.tagCode')}</span>}
+                                                    {s.verdict === 'REVIEW' && <span className="skill-link-tag">{t('settings.skills.link.tagReview')}</span>}
+                                                </span>
+                                                {s.description && <SkillDescription text={s.description} />}
+                                                {s.permissions.length > 0 ? (
+                                                    <span className="skill-link-perms">
+                                                        <span className="skill-link-perms-label">{t('settings.skills.link.can')}</span>
+                                                        <ul aria-label={t('settings.skills.link.permsAria', { name: s.name })}>
+                                                            {s.permissions.map((p) => (
+                                                                <li key={p.grant}>
+                                                                    <bdi>{p.text}</bdi> <bdi dir="ltr"><code>{p.grant}</code></bdi>
+                                                                </li>
+                                                            ))}
+                                                        </ul>
+                                                    </span>
+                                                ) : (
+                                                    <span className="skill-link-perms">
+                                                        {t(s.permissions_unreadable ? 'settings.skills.link.permissionsUnreadable' : 'settings.skills.link.noPermissions')}
+                                                    </span>
+                                                )}
+                                                {hasDetails && (
+                                                    <details className="skill-link-findings">
+                                                        <summary>{t('settings.skills.link.details')}</summary>
+                                                        {why && <p><bdi>{why}</bdi></p>}
+                                                        {s.has_code && !allowCode && <p>{t('settings.skills.link.shipsCode')}</p>}
+                                                        {s.findings.length > 0 && <ul>{s.findings.map((f) => <li key={f}><bdi>{f}</bdi></li>)}</ul>}
+                                                    </details>
+                                                )}
+                                            </span>
+                                        </label>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                        <div className="skill-link-actions">
+                            {hasCode && (
+                                <label className="skill-link-code" title={t('settings.skills.link.codeHint')}>
+                                    <input type="checkbox" checked={allowCode} onChange={(e) => toggleCode(e.target.checked)} />
+                                    <span>{t('settings.skills.link.includeCode')}</span>
+                                </label>
+                            )}
+                            <button type="button" className="btn-secondary" onClick={() => setPreview(null)} disabled={busy !== null}>
+                                {t('settings.skills.link.cancel')}
+                            </button>
+                            <button type="button" className="btn-primary" onClick={() => void add()} disabled={picked.size === 0 || busy !== null}>
+                                {busy === 'add' ? <><Loader2 size={13} className="spin" /> {t('settings.skills.link.adding')}</> : t('settings.skills.link.add', { n: picked.size })}
+                            </button>
+                        </div>
+                    </div>
+                ) : null}
+            </Presence>
+
+            <Presence show={!!result} kind="height">
+                {result ? (
+                    <div className="skill-link-result">
+                        {result.added.length > 0 && <p>{summarize(result, t)}</p>}
+                        {Object.keys(result.failed).length > 0 && (
+                            <details>
+                                <summary>{t('settings.skills.link.notAdded', { n: Object.keys(result.failed).length })}</summary>
+                                <ul className="grant-list">
+                                    {Object.entries(result.failed).map(([name, why]) => <li key={name}><bdi><strong>{name}</strong></bdi> — <bdi>{why}</bdi></li>)}
+                                </ul>
+                            </details>
+                        )}
+                    </div>
+                ) : null}
+            </Presence>
         </div>
     );
 }

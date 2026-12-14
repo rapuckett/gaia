@@ -9,6 +9,7 @@ import { isolate } from '../../i18n/registry';
 import { ConfirmSheet } from '../setup/ConfirmSheet';
 import { log } from '../../utils/logger';
 import '../TurnChanges.css';
+import { Presence } from '../motion';
 
 const MIN_DAYS = 1;
 const MAX_DAYS = 3650;
@@ -127,7 +128,7 @@ export function ChatRetentionSettings() {
                             {t('settings.retention.daysUnit')}
                         </span>
                     </div>
-                    {daysInvalid && <p id="retention-days-error" className="settings-error">{t('settings.retention.daysError')}</p>}
+                    <Presence show={daysInvalid} kind="height">{daysInvalid ? <p id="retention-days-error" className="settings-error">{t('settings.retention.daysError')}</p> : null}</Presence>
                     <button type="button" className="btn-primary" onClick={submit} disabled={!dirty || saving}>
                         {saving ? t('settings.models.applying') : t('settings.advanced.save')}
                     </button>
@@ -145,7 +146,9 @@ export function ChatRetentionSettings() {
                     <p>{t('settings.retention.confirmBody', { days: isolate(String(wanted), 'ltr') })}</p>
                 </ConfirmSheet>
             )}
-            {result && <p className={result.ok ? 'settings-ok' : 'settings-error'} role={result.ok ? 'status' : 'alert'}>{result.text}</p>}
+            <Presence show={!!result} kind="height">
+                {result ? <p className={result.ok ? 'settings-ok' : 'settings-error'} role={result.ok ? 'status' : 'alert'}>{result.text}</p> : null}
+            </Presence>
         </div>
     );
 }

@@ -7,6 +7,7 @@ import { getUpdaterBridge, useUpdateStatus } from '../../hooks/useUpdateStatus';
 import { updateErrorText } from '../../hooks/updateError';
 import { dateLocale, useT } from '../../i18n/useT';
 import { log } from '../../utils/logger';
+import { Presence } from '../motion';
 
 /**
  * Setup failed: offer the older version setup last finished on, so a broken
@@ -77,7 +78,7 @@ export function GoBackOffer({ className }: { className?: string }) {
                     </button>
                 </div>
             )}
-            {error && <p className="setup-error" role="alert">{error}</p>}
+            <Presence show={!!error} kind="height">{error ? <p className="setup-error" role="alert">{error}</p> : null}</Presence>
             <details className="dl-details">
                 <summary>{t('setup.progress.details')}</summary>
                 <p className="setup-hint">{t('setup.goBack.note', { version: last.version, current: update.currentVersion ?? '' })}</p>
