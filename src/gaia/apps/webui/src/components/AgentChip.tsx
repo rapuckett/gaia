@@ -96,7 +96,7 @@ export function AgentChip() {
                             </span>
                             <span className="popover-item-body">
                                 <span className="popover-item-title">{t(a.label)}</span>
-                                <span className="popover-item-note">{t(a.note)}</span>
+                                <span className="popover-item-note">{t.bare(a.note)}</span>
                             </span>
                         </button>
                     ))}
