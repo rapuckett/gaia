@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ChevronRight, Loader2 } from 'lucide-react';
 import * as api from '../../services/api';
 import { useT } from '../../i18n/useT';
+import { Presence } from '../motion';
 
 const reason = (err: unknown) =>
     err instanceof api.ApiError ? err.detail || err.message : err instanceof Error ? err.message : String(err);
@@ -82,7 +83,7 @@ export function ModelsFolderForm({ folder, onChanged }: { folder: string | null;
                             </div>
                         </>
                     )}
-                    {error && <p className="setup-error" role="alert">{error}</p>}
+                    <Presence show={!!error} kind="height">{error ? <p className="setup-error" role="alert">{error}</p> : null}</Presence>
                 </form>
             )}
         </div>

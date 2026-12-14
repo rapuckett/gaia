@@ -75,6 +75,7 @@ import { leadLine } from '../voice/spoken';
 import { dominantDirection } from '../i18n/textDirection.core';
 import './MessageBubble.css';
 import { visibleName, markStrayDirection } from './CalendarApproval';
+import { Presence } from './motion';
 
 interface MessageBubbleProps {
     message: Message;
@@ -541,12 +542,14 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                     {message.role === 'assistant' && !isStreaming && !finalOnTimeline && (
                         <MoodEyes glyph={final} playMood={latest} />
                     )}
-                    {isError && !fixShownBelow && (
-                        <div className="error-banner">
-                            <AlertTriangle size={14} />
-                            <span>{t(failedTurn && failedTurn.kind !== 'unknown' ? `failedTurn.${failedTurn.kind}.title` : 'msg.error')}</span>
-                        </div>
-                    )}
+                    <Presence show={isError && !fixShownBelow} kind="height" appear={false}>
+                        {isError && !fixShownBelow ? (
+                            <div className="error-banner">
+                                <AlertTriangle size={14} />
+                                <span>{t(failedTurn && failedTurn.kind !== 'unknown' ? `failedTurn.${failedTurn.kind}.title` : 'msg.error')}</span>
+                            </div>
+                        ) : null}
+                    </Presence>
                     {/* Structured cards (#2108) — finalized message.cards wins;
                         the prop is the live-streaming path. Always above the
                         markdown content. */}

@@ -199,7 +199,7 @@ describe('AddSkillsFromLink', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Read' }));
         await screen.findByText('deslop');
         fireEvent.keyDown(box, { key: 'Escape' });
-        expect(screen.queryByText('deslop')).not.toBeInTheDocument();
+        await waitFor(() => expect(screen.queryByText('deslop')).not.toBeInTheDocument());
         expect(onClose).not.toHaveBeenCalled();
         expect(box).toHaveValue(LINK);
         // The box still holds the link, so the next Escape clears it; the one after closes Settings.

@@ -15,6 +15,7 @@ import { ErrorNotice } from './ErrorNotice';
 import { ExperimentalBackendsSwitch } from '../ExperimentalBackendsSwitch';
 import { UntestedBackendTag } from '../UntestedBackendTag';
 import type { ModelServerInfo } from '../../types/api.gen';
+import { Presence } from '../motion';
 
 function Row({ label, value, title }: { label: string; value: string; title?: string }) {
     return (
@@ -190,8 +191,8 @@ export function ModelServerPanel() {
                         </span>
                     </>
                 )}
-                {notice?.ok && <p className="settings-ok">{notice.text}</p>}
-                {notice && !notice.ok && <ErrorNotice message={notice.text} />}
+                <Presence show={!!notice?.ok} kind="height">{notice?.ok ? <p className="settings-ok">{notice.text}</p> : null}</Presence>
+                <Presence show={!!notice && !notice.ok} kind="height">{notice && !notice.ok ? <ErrorNotice message={notice.text} /> : null}</Presence>
             </div>
 
             <ExperimentalBackendsSwitch enabled={!!info.experimental_backends} onChanged={setInfo} disabled={saving !== null} />

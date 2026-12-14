@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useT } from '../../i18n/useT';
 import * as api from '../../services/api';
 import type { SetupNpuProblem } from '../../types';
+import { Presence } from '../motion';
 
 const NPU_PROBLEM_KEYS = {
     driver: ['setup.npu.problem.driver', 'setup.npu.fix.driver'],
@@ -84,7 +85,7 @@ export function NpuNotReady({ problems, disabled, onRecheck, id = 'setup-npu-pro
             <p>{t('setup.npu.notReady')}</p>
             <ul>{problems.map((p) => <NpuProblem key={p.code} problem={p} />)}</ul>
             <p className="setup-hint">{t('setup.npu.meanwhile')}</p>
-            {error && <p className="setup-npu-error" role="alert">{error}</p>}
+            <Presence show={!!error} kind="height">{error ? <p className="setup-npu-error" role="alert">{error}</p> : null}</Presence>
             <div className="setup-npu-actions">
                 {canFix && (
                     <button type="button" className="btn-primary" disabled={disabled || busy} onClick={() => void act(api.fixSetupNpuMemlock, 'setup.npu.fixError.failed')}>
