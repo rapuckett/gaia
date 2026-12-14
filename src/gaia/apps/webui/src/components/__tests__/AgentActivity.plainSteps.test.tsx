@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useChatStore } from '../../stores/chatStore';
 import { LONGEST_MOOD_MS } from '../../utils/gaiaEyes';
 import { describe, expect, it, vi } from 'vitest';
@@ -114,7 +114,7 @@ describe('plan checklist', () => {
 
         expect(plans.map((p) => p.planStatuses)).toEqual([['failed', 'pending', 'pending'], ['running']]);
         const { container } = render(<AgentActivity steps={steps} isActive={true} />);
-        const live = container.querySelector('.agent-activity > .flow-plan') as HTMLElement;
+        const live = container.querySelector('.agent-activity > .flow-plan-slot .flow-plan') as HTMLElement;
         expect(within(live).getAllByRole('listitem').map((li) => li.getAttribute('aria-label')))
             .toEqual(['Running: Searching the web: x']);
     });
@@ -521,13 +521,14 @@ describe('timeline', () => {
         ]);
     });
 
-    it('keeps the stretch that is running open, and folds it once a note follows', () => {
+    it('keeps the stretch that is running open, and folds it once a note follows', async () => {
         const first = [note(1, 'Looking around.'), call(2, 'Reading file: a.txt'), call(3, 'Reading file: b.txt')];
         const { rerender } = render(<AgentActivity steps={first} isActive={false} running />);
         expect(screen.getByText('Reading file: a.txt')).toBeInTheDocument();
 
         rerender(<AgentActivity steps={[...first, note(4, 'Found it.')]} isActive={false} running />);
-        expect(screen.queryByText('Reading file: a.txt')).toBeNull();
+        // The open run fades out as its summary fades in.
+        await waitFor(() => expect(screen.queryByText('Reading file: a.txt')).toBeNull());
         expect(screen.getByRole('button', { name: /^Read file ×2$/ })).toHaveAttribute('aria-expanded', 'false');
     });
 
