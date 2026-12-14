@@ -1,16 +1,17 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
 
-import { isMessageKey, type MessageKey } from '@webui/i18n/registry';
+import { isMessageKey, isolate, type MessageKey } from '@webui/i18n/registry';
 import { visibleStrict } from '@webui/utils/calendarApproval.core';
 import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import type { DefaultPermissionMode, PermissionMode, SavedGrant, SessionPermissions } from '@/api/client.types';
 import { useAllPermissions, useLoadGate, usePermissionActions, useSessions } from '@/data';
+import { UndoBar, useUndo } from '@/features/undo';
 import { LoadGateView } from '@/features/states/LoadGateView';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import {
@@ -42,13 +43,14 @@ function grantKindKey(key: string) {
 }
 
 /** "Allowed in every chat": each saved answer with its Remove, and Remove all past one, as on the PC. */
-function SavedGrants({ saved, refused, onRemove }: { saved: SavedGrant[]; refused: boolean; onRemove(key?: string): void }) {
+function SavedGrants({ saved, refused, onRemove, onRemoveOne, undoBar }: { undoBar: ReactNode; saved: SavedGrant[]; refused: boolean; onRemove(key?: string): void; onRemoveOne(grant: SavedGrant): void }) {
     const t = useT();
     return (
         <Card padding="lg" testID="saved-grants">
             <Stack gap="sm">
                 <Text role="ui" weight="medium" accessibilityRole="header">{t('settings.permissions.saved')}</Text>
                 <Text role="caption" tone="muted">{t(saved.length ? 'settings.permissions.savedLede' : 'settings.permissions.savedNone')}</Text>
+                {undoBar}
                 {saved.map((g, i) => (
                     <Stack key={g.key} gap="xs">
                         <Divider />
@@ -62,7 +64,7 @@ function SavedGrants({ saved, refused, onRemove }: { saved: SavedGrant[]; refuse
                                     <SmallButton
                                         label={t.bare('settings.permissions.remove')}
                                         accessibilityLabel={t('settings.permissions.removeAria', { name: visibleStrict(g.label) })}
-                                        onPress={() => onRemove(g.key)}
+                                        onPress={() => onRemoveOne(g)}
                                         testID={`saved-grant-remove-${i}`}
                                     />
                                 </View>
@@ -129,6 +131,23 @@ export default function Permissions() {
         setRevokedAll(false);
         removeSaved.mutateAsync({ key }).then(undefined, (err: unknown) => (isPcRefusal(err) ? setSavedPcOnly(true) : fail(err)));
     };
+    // One saved grant is removed only when its hold ends; Undo just cancels, so what comes back is exactly what was there.
+    const mutateSaved = removeSaved.mutateAsync;
+    const dropSaved = useCallback(
+        (key: string) =>
+            mutateSaved({ key }).then(undefined, (err: unknown) => {
+                if (!isPcRefusal(err)) throw err;
+                setSavedPcOnly(true);
+            }),
+        [mutateSaved],
+    );
+    const savedRemoval = useUndo<string>({ commit: dropSaved });
+    const removeOne = (g: SavedGrant) => {
+        setError(null);
+        setRevokedAll(false);
+        savedRemoval.defer(g.key, t('mobileApp.undo.grantRemoved', { grant: isolate(visibleStrict(g.label), 'ltr') }));
+    };
+    const visibleSaved = saved.filter((g) => !savedRemoval.hidden.includes(g.key));
 
     return (
         <SettingsAnchor name="pane">
@@ -163,7 +182,7 @@ export default function Permissions() {
                     </Stack>
                 </Card>
 
-                {all.data ? <SavedGrants saved={saved} refused={savedRouteRefused || savedPcOnly} onRemove={removeSavedGrant} /> : null}
+                {all.data ? <SavedGrants saved={visibleSaved} refused={savedRouteRefused || savedPcOnly} onRemove={removeSavedGrant} onRemoveOne={removeOne} undoBar={<UndoBar undo={savedRemoval} failureKey="mobileApp.undo.removeFailed" testID="saved-undo-bar" />} /> : null}
 
                 {error ? <Notice tone={error.info ? 'info' : 'danger'} message={error.text} detail={error.detail} testID="permissions-error" /> : null}
                 {revokedAll ? <Notice tone="success" message={t('settings.permissions.revokedAll')} testID="permissions-revoked-all" /> : null}

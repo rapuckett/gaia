@@ -3,10 +3,13 @@
 
 import { splitUploadedImages } from '@webui/utils/messageImages';
 
+import { useCallback } from 'react';
+
 import { GaiaApiError, GaiaError } from '@/api/errors';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
 import { View } from 'react-native';
 
+import { UndoBar, useUndo } from '@/features/undo';
 import { Button, Icon, IconButton, Row, Stack, Text, useTheme } from '@/ui';
 import { Image as ImageIcon, RotateCcw, X } from '@/ui/icons';
 
@@ -15,6 +18,8 @@ import type { HeldMessage } from './composerQueue';
 export interface QueuedMessagesProps {
     items: readonly HeldMessage[];
     onRemove(id: number): void;
+    /** Puts a removed message back at its place when Undo is pressed. */
+    onRestore?(item: HeldMessage, index: number): void;
     onRetry(id: number): void;
     /** Absent when no running reply can take a message. */
     onSteer?(id: number): void;
@@ -71,7 +76,30 @@ function FailureDetail({ item, t }: { item: HeldMessage; t: Translate }) {
 }
 
 /** Messages typed while GAIA answers, oldest first. */
-export function QueuedMessages({ items, onRemove, onRetry, onSteer, replying, busyRetry = false }: QueuedMessagesProps) {
+export function QueuedMessages({ items, onRemove, onRestore, onRetry, onSteer, replying, busyRetry = false }: QueuedMessagesProps) {
+    const t = useT();
+    const noop = useCallback(() => Promise.resolve(), []);
+    const restore = useCallback((r: { item: HeldMessage; index: number }) => onRestore?.(r.item, r.index), [onRestore]);
+    // The removal is applied at once, so nothing is sent during the hold; Undo puts the message back where it was.
+    const undo = useUndo<{ item: HeldMessage; index: number }>({ commit: noop, onUndo: restore });
+    const remove = (item: HeldMessage) => {
+        const index = items.findIndex((m) => m.id === item.id);
+        onRemove(item.id);
+        if (onRestore) undo.defer({ item, index }, t('mobileApp.undo.queuedRemoved'));
+    };
+    return (
+        <>
+            <QueuedList items={items} onRemove={remove} onRetry={onRetry} onSteer={onSteer} replying={replying} busyRetry={busyRetry} />
+            <UndoBar undo={undo} testID="queued-undo-bar" />
+        </>
+    );
+}
+
+interface QueuedListProps extends Omit<QueuedMessagesProps, 'onRemove' | 'onRestore'> {
+    onRemove(item: HeldMessage): void;
+}
+
+function QueuedList({ items, onRemove, onRetry, onSteer, replying, busyRetry = false }: QueuedListProps) {
     const t = useT();
     const { colors, radius, space } = useTheme();
     // A message going out right now already shows in the chat.
@@ -154,7 +182,7 @@ export function QueuedMessages({ items, onRemove, onRetry, onSteer, replying, bu
                                     icon={X}
                                     size="sm"
                                     label={t('queue.removeAria', { text: label })}
-                                    onPress={() => onRemove(item.id)}
+                                    onPress={() => onRemove(item)}
                                     testID={`queued-remove-${item.id}`}
                                 />
                             ) : null}

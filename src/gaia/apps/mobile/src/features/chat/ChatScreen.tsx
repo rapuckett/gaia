@@ -281,6 +281,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                         replying={busy}
                         busyRetry={queue.busyRetry}
                         onRemove={queue.remove}
+                        onRestore={queue.reinsert}
                         onRetry={queue.retry}
                         onSteer={steerable && !queue.returning ? queue.steer : undefined}
                     />
