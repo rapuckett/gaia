@@ -17,11 +17,13 @@ import { PermissionPrompt } from './permission/PermissionPrompt';
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
 type Node = { parent: unknown; props: Record<string, unknown> };
+// Android fades in with an animated style instead of `entering`; ui/motion's own tests check it.
+const enters = (props: Record<string, unknown>) => Platform.OS === 'android' || typeof props.entering === 'function';
+
 /** The nearest view on the way up that carries reanimated enter and exit animations (Presence, Swap, AnimatedRow, AnimatedCell). */
 function animatedAbove(node: unknown): Node | null {
     for (let up = (node as Node).parent as Node | null; up; up = up.parent as Node | null) {
-        // Exits animate on every platform; Android has no entering (ENTERING_ENABLED).
-        if (typeof up.props.exiting === 'function') return up;
+        if (enters(up.props) && typeof up.props.exiting === 'function') return up;
     }
     return null;
 }
