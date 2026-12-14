@@ -10,7 +10,10 @@ import { isMacPlatform } from '../../utils/platform';
 export interface SearchEntry {
     label: MessageKey;
     params?: Params;
-    section: SettingsSection;
+    /** The Settings section it opens; absent for a result that opens a page of its own. */
+    section?: SettingsSection;
+    /** The page it opens instead of a section. */
+    page?: SearchPage;
     /** The setting inside the section; without one the result opens the section. */
     target?: string;
     /** The Agent & model view the setting is on. */
@@ -23,8 +26,11 @@ export interface SearchEntry {
     shown?: () => boolean;
 }
 
+/** Somewhere outside Settings a search result can open. */
+export type SearchPage = 'skills';
+
 export const SETTINGS_SECTIONS: SettingsSection[] = [
-    'general', 'setup', 'mode', 'model', 'features', 'images', 'permissions', 'skills', 'connectors', 'messaging', 'devices', 'automations', 'memory', 'notifications', 'voice', 'privacy', 'advanced', 'developer', 'about',
+    'general', 'setup', 'mode', 'model', 'features', 'images', 'permissions', 'connectors', 'messaging', 'devices', 'automations', 'memory', 'notifications', 'voice', 'privacy', 'advanced', 'developer', 'about',
 ];
 
 const inDesktopApp = () => !!window.gaiaAPI;
@@ -40,7 +46,6 @@ const SECTION_EXTRA: Partial<Record<SettingsSection, Pick<SearchEntry, 'also' | 
     features: { also: ['features.lede', 'features.modesLabel'], words: 'settings.search.words.features' },
     images: { also: ['images.settings.lede'], words: 'settings.search.words.images' },
     permissions: { also: ['settings.permissions.lede'] },
-    skills: { also: ['settings.skills.lede'], words: 'settings.search.words.skills' },
     connectors: { words: 'settings.search.words.connectors' },
     messaging: { also: ['settings.messaging.pitch'], words: 'settings.search.words.messaging' },
     automations: { also: ['settings.automations.lede'], words: 'settings.search.words.automations' },
@@ -89,7 +94,6 @@ const SETTINGS: SearchEntry[] = [
     { label: 'settings.permissions.startIn', section: 'permissions', target: pick('full-access-default'), also: ['settings.permissions.autoOn', 'perm.autoNote'], words: 'settings.search.words.fullAccess' },
     { label: 'settings.permissions.chats', section: 'permissions', also: ['settings.permissions.revoke'], words: 'settings.search.words.fullAccess' },
 
-    { label: 'settings.skills.link.title', section: 'skills', words: 'settings.search.words.skills' },
 
     { label: 'settings.messaging.discord', section: 'messaging', also: ['settings.messaging.tokenLabel'], words: 'settings.search.words.messaging' },
 
@@ -134,8 +138,15 @@ const SETTINGS: SearchEntry[] = [
 
 const sectionLabel = (section: SettingsSection) => `settings.section.${section}` as MessageKey;
 
+// Skills lives behind the sidebar, not in Settings, but a search for it still lands there.
+const PAGES: SearchEntry[] = [
+    { label: 'settings.section.skills', page: 'skills', also: ['settings.skills.lede'], words: 'settings.search.words.skills' },
+    { label: 'settings.skills.link.title', page: 'skills', words: 'settings.search.words.skills' },
+];
+
 export const SEARCH_ENTRIES: SearchEntry[] = [
     ...SETTINGS_SECTIONS.map((section) => ({ label: sectionLabel(section), section, ...SECTION_EXTRA[section] })),
+    ...PAGES,
     ...SETTINGS,
 ];
 
@@ -170,7 +181,7 @@ function indexFor(locale: string): Indexed[] {
         const say = (key: MessageKey, params?: Params) => fold(translate(locale, key, params), locale);
         index = SEARCH_ENTRIES.map((entry) => {
             const name = say(entry.label, entry.params);
-            const place = `${name} ${say(sectionLabel(entry.section))}`;
+            const place = entry.section ? `${name} ${say(sectionLabel(entry.section))}` : name;
             const known = entry.words ? `${place} ${say(entry.words)}` : place;
             const all = [known, ...(entry.also ?? []).map((key) => say(key))].join(' ');
             return { entry, name, place, known, all, tokens: new Set(all.split(' ')) };

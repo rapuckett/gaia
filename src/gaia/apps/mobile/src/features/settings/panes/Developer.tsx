@@ -9,6 +9,7 @@ import { shortModelName } from '@webui/utils/modelList.core';
 import type { Settings } from '@webui/types';
 
 import { useMcpStatus, useSettings, useUpdateSettings } from '@/data';
+import { DiagnosticsCard } from '@/features/diagnostics/DiagnosticsCard';
 import { OfflineEngineCard, OfflineEvalRow, offlineEngineAvailable } from '@/features/offline';
 import { technicalDetail, useT } from '@/i18n/useT';
 import { Badge, Card, Ltr, Notice, Row, Spinner, Stack, Switch, Text, SmallButton, Sheet } from '@/ui';
@@ -55,6 +56,7 @@ export default function Developer() {
                 )}
                 <DynamicToolsCard />
                 <McpCard />
+                <DiagnosticsCard />
                 {offlineEngineAvailable() ? (
                     <>
                         <OfflineEngineCard />

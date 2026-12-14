@@ -10,6 +10,7 @@ import { parseScheduleRunMarker } from '@webui/utils/scheduleRun.core';
 
 import type { Message } from '@/api/client.types';
 import { useChatActions, useMessages } from '@/data';
+import { drawerDiag, useListDiag, useScrollDiag } from '@/features/diagnostics/drawerDiag';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useChatStatus } from '@/state/chatStreamSelectors';
 import { ErrorState, List, ListSkeleton, Stack, Text } from '@/ui';
@@ -71,7 +72,9 @@ function contextOf(shown: readonly Message[], index: number): MessageContext {
 
 export function MessageListView({ messages, loading = false, error, onRetry, live, sessionId, fixShownBelowId = null, continueShownId = null, idle = false, readOnly = false }: MessageListViewProps) {
     const t = useT();
-    const { listRef, following, showJump, onScroll, jumpToBottom } = useFollowScroll<Message>();
+    const { listRef, following, showJump, onScroll: followScroll, jumpToBottom } = useFollowScroll<Message>();
+    useListDiag({ following, rows: messages.length, loading, error: !!error });
+    const { onScroll, onContentSizeChange } = useScrollDiag(followScroll);
     const [areaHeight, setAreaHeight] = useState(0);
     const latency = useMemo(() => latencyByMessage(messages), [messages]);
     const shown = useMemo(() => messages.filter((m) => m.role !== 'system' || parseScheduleRunMarker(m.content)).reverse(), [messages]);
@@ -82,7 +85,10 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
         shownRef.current = shown;
     });
     const bringIntoView = useCallback(
-        (index: number) => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }),
+        (index: number) => {
+            drawerDiag('scroll-to-index', { index });
+            listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+        },
         [listRef],
     );
 
@@ -127,6 +133,7 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
     const retried = useRef<number | null>(null);
     const onScrollToIndexFailed = useCallback(
         ({ averageItemLength, index }: { averageItemLength: number; index: number }) => {
+            drawerDiag('scroll-to-index-failed', { index });
             listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: true });
             if (retried.current === index) {
                 retried.current = null;
@@ -167,7 +174,13 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
     }
 
     return (
-        <View style={{ flex: 1, minHeight: 0 }} onLayout={(e) => setAreaHeight(e.nativeEvent.layout.height)}>
+        <View
+            style={{ flex: 1, minHeight: 0 }}
+            onLayout={(e) => {
+                drawerDiag('area-layout', { h: e.nativeEvent.layout.height });
+                setAreaHeight(e.nativeEvent.layout.height);
+            }}
+        >
             <List<Message>
                 listRef={listRef}
                 inverted
@@ -183,6 +196,7 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
                 maxToRenderPerBatch={BATCH_ROWS}
                 removeClippedSubviews={Platform.OS === 'android'}
                 onScrollToIndexFailed={onScrollToIndexFailed}
+                onContentSizeChange={onContentSizeChange}
             />
             <JumpButton visible={showJump} onPress={jumpToBottom} areaHeight={areaHeight} />
         </View>

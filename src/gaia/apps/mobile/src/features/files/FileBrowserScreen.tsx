@@ -11,7 +11,8 @@ import { isExtensionSupported } from '@webui/utils/uploadErrors.core';
 
 import type { FileEntry, QuickLink } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
-import { useAddPcFiles, useBrowseFiles, useSearchFiles, useSetupPreflight } from '@/data';
+import { useAddPcFiles, useBrowseFiles, useLoadGate, useSearchFiles, useSetupPreflight } from '@/data';
+import { NeedsPc } from '@/features/pairing/NeedsPc';
 import { describeHttpFailure, useDirection, useT } from '@/i18n/useT';
 import {
     ActionSheet,
@@ -117,14 +118,14 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
     const search = useSearchFiles(chatId, submitted, typeFilter);
     const add = useAddPcFiles();
     const searching = submitted !== null;
+    const gate = useLoadGate([searching ? search : browse]);
 
     // The links stay while a folder loads or a search runs, so they are kept from the last listing that had some.
     const listedLinks = browse.data?.quick_links;
     if (listedLinks && listedLinks.length > 0 && listedLinks !== quickLinks) setQuickLinks(listedLinks);
 
     const denied = path && browse.error instanceof GaiaApiError && browse.error.body?.status === 'os_denied' ? folderName(path) : null;
-    const browseError = browse.isError && !denied ? describeHttpFailure(browse.error, t) : null;
-    const searchError = search.isError ? describeHttpFailure(search.error, t) : null;
+    const failure = gate.phase === 'failed' && !denied ? describeHttpFailure(gate.error, t) : null;
     const currentPath = browse.data?.current_path ?? path ?? '';
     const parentPath = browse.data?.parent_path ?? null;
 
@@ -134,8 +135,8 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
         ? (search.data?.results ?? []).map((r): Item => ({ name: r.name, path: r.path, type: 'file' as const, size: r.size, extension: r.extension || '', modified: r.modified || '' }))
         : shown.map((e): Item => ({ name: e.name, path: e.path, type: e.type === 'folder' ? 'folder' : 'file', size: e.size ?? 0, extension: e.extension ?? '', modified: e.modified ?? '' }));
     const chosen = items.filter((i) => i.type === 'file' && selected.has(i.path)).map((i) => i.path);
-    const loading = searching ? search.isFetching : browse.isPending;
-    const failed = searching ? searchError : browseError;
+    const loading = gate.phase === 'loading';
+    const failed = failure;
 
     const open = (next: string) => {
         setPath(next);
@@ -308,10 +309,11 @@ export function FileBrowserScreen({ chatId, onClose, onPreview, onAsk, initial }
                     </Stack>
                 )}
                 {denied ? <Notice tone="danger" message={t(pcIsMac ? 'fileBrowser.deniedMac' : 'fileBrowser.denied', { name: denied })} /> : null}
-                {failed ? <Notice tone="danger" message={failed.text} detail={failed.detail} action={{ label: t('docs.loadRetry'), onPress: () => void (searching ? search.refetch() : browse.refetch()) }} /> : null}
+                {failed ? <Notice tone="danger" message={failed.text} detail={failed.detail} action={{ label: t('docs.loadRetry'), onPress: gate.retry }} /> : null}
             </Stack>
             {loading && items.length === 0 ? <ListSkeleton rows={4} label={t('fileBrowser.loading')} /> : null}
-            {!loading && !failed && !denied && items.length === 0 ? <EmptyState title={t(emptyKey(searching, entries.length - shown.length))} /> : null}
+            {gate.phase === 'noPc' ? <NeedsPc /> : null}
+            {gate.phase !== 'noPc' && !loading && !failed && !denied && items.length === 0 ? <EmptyState title={t(emptyKey(searching, entries.length - shown.length))} /> : null}
             {items.length > 0 ? (
                 <List
                     data={items}

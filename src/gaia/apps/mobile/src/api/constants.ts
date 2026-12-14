@@ -661,6 +661,8 @@ export const MODEL_NEED_CHECK_LIMIT_MS = 8_000;
 /** What the PC answers a log request from a phone; the model server log opens only on the PC (security.py). */
 export const PC_ONLY_REFUSAL =
     "Do this on the PC running GAIA. It isn't allowed over mobile access, from a paired device or from another computer.";
+/** How long a screen's first read of a list may stay unanswered before the screen says it failed. */
+export const LIST_LOAD_TIMEOUT_MS = 20_000;
 /** How long to wait after a failed resource read before trying again (webui's `RETRY_MS`). */
 export const RESOURCE_RETRY_MS = 5_000;
 /** How often a chat's tools and skills are re-read while its reply runs, so they show once its agent starts. */
