@@ -7,6 +7,7 @@ import Animated, { FadeInDown, FadeOut, FadeOutDown, useReducedMotion } from 're
 import { useT } from '@/i18n/useT';
 import { IconButton, PRESSABLE_MIN_SIZE } from '@/ui';
 import { ArrowDown } from '@/ui/icons';
+import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 
 /** Gap between the button's hit area and the bottom edge of the list's visible area. */
 export const JUMP_EDGE_GAP = 8;
@@ -21,13 +22,14 @@ export function jumpButtonTop(areaHeight: number): number | null {
 /** Slides and fades in and out; under reduced motion it appears at once and fades out. */
 export function JumpButton({ visible, onPress, areaHeight }: { visible: boolean; onPress: () => void; areaHeight: number }) {
     const t = useT();
-    // No entering under reduced motion: its single frame can be dropped on Android (Reanimated 4.7.1), leaving the view at opacity 0.
+    // No entering where it's unsafe (Android) or under reduced motion: it can leave the view at opacity 0.
     const reduced = useReducedMotion();
+    const skipEnter = reduced || !ENTERING_ENABLED;
     const top = jumpButtonTop(areaHeight);
     return (
         <View pointerEvents="box-none" style={{ position: 'absolute', start: 0, end: 0, top: top ?? 0, alignItems: 'center' }}>
             {visible && top !== null ? (
-                <Animated.View entering={reduced ? undefined : FadeInDown} exiting={reduced ? FadeOut : FadeOutDown}>
+                <Animated.View entering={skipEnter ? undefined : FadeInDown} exiting={reduced ? FadeOut : FadeOutDown}>
                     <IconButton icon={ArrowDown} label={t('chat.scrollBottom')} variant="filled" onPress={onPress} testID="jump-to-bottom" />
                 </Animated.View>
             ) : null}

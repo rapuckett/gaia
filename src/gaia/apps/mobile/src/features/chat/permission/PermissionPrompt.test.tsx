@@ -223,11 +223,12 @@ describe('PermissionPrompt entrance', () => {
         expect([buttons['Allow once'].variant, buttons[alwaysLabel()].variant, buttons.Deny.variant]).toEqual(['primary', 'secondary', 'secondary']);
     });
 
-    it('fades in without sliding, and appears at once under reduced motion', async () => {
+    it('fades in without sliding (never on Android, where an entering fade can stick at opacity 0), and appears at once under reduced motion', async () => {
         mockMotion.reduced = false;
         mockMotion.entering.length = 0;
         await mount(prompt({}));
-        expect(mockMotion.entering).toContain('FadeIn');
+        if (Platform.OS === 'android') expect(mockMotion.entering.every((e) => e === undefined)).toBe(true);
+        else expect(mockMotion.entering).toContain('FadeIn');
         expect(mockMotion.entering).not.toContain('FadeInDown');
         mockMotion.reduced = true;
         mockMotion.entering.length = 0;

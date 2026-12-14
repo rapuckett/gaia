@@ -6,16 +6,18 @@ import Animated, { FadeIn, FadeOut, ReduceMotion, useReducedMotion } from 'react
 
 import { useT } from '@/i18n/useT';
 import { Stack, Text } from '@/ui';
+import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 
 const FADE_MS = 220;
 const REDUCED_FADE_MS = 120;
 
 /** Fades in and out; under Reduce Motion the fade is shorter, never an instant change. */
 export function FadeInBlock({ children, testID }: { children: ReactNode; testID?: string }) {
+    // No entering where it's unsafe (Android): it can leave the view at opacity 0.
     const reduced = useReducedMotion();
     const ms = reduced ? REDUCED_FADE_MS : FADE_MS;
     return (
-        <Animated.View entering={FadeIn.duration(ms).reduceMotion(ReduceMotion.Never)} exiting={FadeOut.duration(ms).reduceMotion(ReduceMotion.Never)} testID={testID}>
+        <Animated.View entering={!ENTERING_ENABLED ? undefined : FadeIn.duration(ms).reduceMotion(ReduceMotion.Never)} exiting={FadeOut.duration(ms).reduceMotion(ReduceMotion.Never)} testID={testID}>
             {children}
         </Animated.View>
     );
