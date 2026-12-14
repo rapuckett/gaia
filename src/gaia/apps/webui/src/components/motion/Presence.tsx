@@ -51,10 +51,21 @@ export function Presence({ show, kind = 'fade', as = 'div', className, appear = 
     };
 
     const exitMs = exit(kind).duration;
+    const node = useRef<HTMLElement | null>(null);
     useEffect(() => {
         if (show || !mounted) return;
         const timer = setTimeout(() => done.current(), exitMs + EXIT_MARGIN);
-        return () => clearTimeout(timer);
+        // A native listener: React maps animationend to a vendor-prefixed name where AnimationEvent is missing.
+        const el = node.current;
+        const onEnd = (e: Event) => {
+            const name = (e as AnimationEvent).animationName;
+            if (e.target === el && (!name || /Out$/.test(name))) done.current();
+        };
+        el?.addEventListener('animationend', onEnd);
+        return () => {
+            clearTimeout(timer);
+            el?.removeEventListener('animationend', onEnd);
+        };
     }, [show, mounted, exitMs]);
 
     if (!mounted) return null;
@@ -70,11 +81,8 @@ export function Presence({ show, kind = 'fade', as = 'div', className, appear = 
         as,
         {
             className: classes,
+            ref: node,
             'aria-hidden': show ? undefined : true,
-            onAnimationEnd: (e: { target: unknown; currentTarget: unknown; animationName?: string }) => {
-                // Only the wrapper's own exit counts, not a child's animation or a late enter.
-                if (!show && e.target === e.currentTarget && (e.animationName === undefined || /Out$/.test(e.animationName))) done.current();
-            },
         },
         kind === 'height' ? createElement('div', { className: 'presence-inner' }, body) : body,
     );

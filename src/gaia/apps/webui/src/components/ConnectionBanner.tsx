@@ -103,7 +103,8 @@ interface ConnectionBannerProps {
 /** Slides open and shut with whichever banner the state calls for, or none. */
 export function ConnectionBanner(props: ConnectionBannerProps) {
     const banner = useConnectionBanner(props);
-    return <Presence show={banner !== null} kind="height">{banner}</Presence>;
+    // The parent animates the first appearance, so this one only animates later changes.
+    return <Presence show={banner !== null} kind="height" appear={false}>{banner}</Presence>;
 }
 
 /** The banner the connection state calls for, or null. */
