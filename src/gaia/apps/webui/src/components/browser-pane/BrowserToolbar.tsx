@@ -252,7 +252,7 @@ function PaneMenu({ api, tab }: { api: GaiaBrowserPaneAPI; tab: TabState }) {
                     <span className="popover-item-body">
                         <span className="popover-item-title">{t(tab.control === 'private' ? 'browserPane.shareTab' : 'browserPane.privateTab')}</span>
                         <span className="popover-item-note">
-                            {t(tab.control === 'private' ? 'browserPane.shareTabNote' : 'browserPane.privateTabNote')}
+                            {t.bare(tab.control === 'private' ? 'browserPane.shareTabNote' : 'browserPane.privateTabNote')}
                         </span>
                     </span>
                 </button>
@@ -281,7 +281,7 @@ function PaneMenu({ api, tab }: { api: GaiaBrowserPaneAPI; tab: TabState }) {
                     <Eraser size={14} aria-hidden="true" />
                     <span className="popover-item-body">
                         <span className="popover-item-title">{t('browserPane.clearData')}</span>
-                        <span className="popover-item-note">{t('browserPane.clearDataNote')}</span>
+                        <span className="popover-item-note">{t.bare('browserPane.clearDataNote')}</span>
                     </span>
                 </button>
             </Popover>

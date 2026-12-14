@@ -1,5 +1,5 @@
 {
-    "total": 262,
+    "total": 261,
     "files": {
         "features/chat/ReplyErrors.tsx": 1,
         "features/chat/TurnTail.tsx": 1,
@@ -110,7 +110,6 @@
         "features/setup/steps/ReadyStep.tsx": 2,
         "features/setup/steps/TestStep.tsx": 4,
         "features/skills/AddSkillsSheet.tsx": 3,
-        "features/skills/SkillsScreen.tsx": 1,
         "features/usage/UsageScreen.tsx": 1
     }
 }

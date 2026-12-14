@@ -4,7 +4,7 @@
 import type { ComponentType } from 'react';
 
 import type { LucideIcon } from '@/ui/icons';
-import { Bell, Brain, Clock, Cloud, Code, Cpu, Feather, Image, Info, ListChecks, Lock, MessageSquare, Plug, ShieldQuestion, SlidersHorizontal, Sparkles, Volume2, Wrench } from '@/ui/icons';
+import { Bell, Brain, Clock, Cloud, Code, Cpu, Feather, Image, Info, ListChecks, Lock, MessageSquare, Plug, ShieldQuestion, SlidersHorizontal, Volume2, Wrench } from '@/ui/icons';
 
 import About from './panes/About';
 import Advanced from './panes/Advanced';
@@ -22,7 +22,6 @@ import Permissions from './panes/Permissions';
 import Privacy from './panes/Privacy';
 import RunMode from './panes/RunMode';
 import Setup from './panes/Setup';
-import Skills from './panes/Skills';
 import Voice from './panes/Voice';
 
 /** The web's settings sections, in its nav order; `voice` is Voice: Read aloud, listening and voice mode. */
@@ -34,7 +33,6 @@ export type SectionId =
     | 'features'
     | 'images'
     | 'permissions'
-    | 'skills'
     | 'connectors'
     | 'messaging'
     | 'automations'
@@ -63,7 +61,6 @@ export const SETTINGS_SECTIONS: Record<SectionId, SettingsSectionEntry> = {
     features: { titleKey: 'settings.section.features', icon: Feather, pane: Features },
     images: { titleKey: 'settings.section.images', icon: Image, pane: Images },
     permissions: { titleKey: 'settings.section.permissions', icon: ShieldQuestion, pane: Permissions },
-    skills: { titleKey: 'settings.section.skills', icon: Sparkles, pane: Skills },
     connectors: { titleKey: 'settings.section.connectors', icon: Plug, pane: Connectors },
     messaging: { titleKey: 'settings.section.messaging', icon: MessageSquare, pane: Messaging },
     automations: { titleKey: 'settings.section.automations', icon: Clock, pane: Automations },
