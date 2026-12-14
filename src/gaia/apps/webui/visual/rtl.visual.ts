@@ -12783,7 +12783,6 @@ for (const locale of ['ar', 'en']) {
     });
 
     test(`an icon beside wrapping text centers on its first line: settings disclosure (${locale})`, async ({ page }) => {
-        await page.setViewportSize({ width: 390, height: 844 });
         await open(page, '', locale);
         await page.getByRole('button', { name: /Settings/ }).first().click();
         const dialog = page.getByRole('dialog');
