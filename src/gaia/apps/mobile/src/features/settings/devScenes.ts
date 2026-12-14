@@ -20,7 +20,7 @@ import type { SectionId } from './sections';
 
 /** A settings pane on a fake PC: which section, and the anchor it opens on. */
 export interface SettingsScene {
-    section: Extract<SectionId, 'about' | 'advanced' | 'automations' | 'developer' | 'features' | 'general' | 'images' | 'memory' | 'messaging' | 'mode' | 'model' | 'permissions' | 'privacy' | 'setup' | 'skills' | 'voice'>;
+    section: Extract<SectionId, 'about' | 'advanced' | 'automations' | 'developer' | 'features' | 'general' | 'images' | 'memory' | 'messaging' | 'mode' | 'model' | 'permissions' | 'privacy' | 'setup' | 'voice'> | 'skills';
     target?: string;
     gpuMemory: GpuMemoryStatus | Error;
     status?: FakeClientData['status'];
