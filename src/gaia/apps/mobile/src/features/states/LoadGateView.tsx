@@ -3,6 +3,7 @@
 
 import type { ReactNode } from 'react';
 
+import { GaiaNetworkError } from '@/api/errors';
 import type { LoadGate } from '@/data/loadGate';
 import { NeedsPc } from '@/features/pairing/NeedsPc';
 import { describeHttpFailure, useT } from '@/i18n/useT';
@@ -34,11 +35,13 @@ export function LoadGateView({
     else if (gate.phase === 'noPc') body = <NeedsPc />;
     else if (gate.phase === 'failed') {
         const failure = describe ? describe(gate.error) : describeHttpFailure(gate.error, t);
-        body = failedTitle ? (
-            <ErrorState title={failedTitle} message={failure.text} detail={failure.detail} onRetry={gate.retry} />
-        ) : (
-            <ErrorState title={failure.text} detail={failure.detail} onRetry={gate.retry} />
-        );
+        if (!failedTitle && !describe && gate.error instanceof GaiaNetworkError) {
+            body = <ErrorState title={t('mobileApp.error.networkTitle')} message={t('mobileApp.error.networkBody')} onRetry={gate.retry} />;
+        } else if (failedTitle) {
+            body = <ErrorState title={failedTitle} message={failure.text} detail={failure.detail} onRetry={gate.retry} />;
+        } else {
+            body = <ErrorState title={failure.text} detail={failure.detail} onRetry={gate.retry} />;
+        }
     } else body = skeleton;
     return <Swap keyed={gate.phase}>{body}</Swap>;
 }
