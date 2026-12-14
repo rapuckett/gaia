@@ -15,7 +15,8 @@ import { motion } from '@/ui/tokens/generated';
 
 import { ChatDrawerContent } from './ChatDrawerContent';
 
-jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ replace: jest.fn(), push: jest.fn() }) }));
+const mockReplace = jest.fn();
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ replace: mockReplace, push: jest.fn() }) }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
@@ -25,9 +26,10 @@ const session = (id: string, title: string) => ({
 });
 const advance = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
 
+let openOther: (id: string | null, route?: string | null) => void = () => undefined;
 let appStateHandlers: ((state: string) => void)[] = [];
 
-async function mount(deleteSessionErrors: Record<string, Error> = {}) {
+async function mount(deleteSessionErrors: Record<string, Error> = {}, activeId: string | null = null) {
     const client = createFakeClient({ sessions: [session('a', 'Trip plan'), session('b', 'Taxes')] as never, deleteSessionErrors });
     const wrapper = ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -40,7 +42,9 @@ async function mount(deleteSessionErrors: Record<string, Error> = {}) {
             </GaiaClientProvider>
         </QueryClientProvider>
     );
-    await render(<ChatDrawerContent onSelect={jest.fn()} onClose={jest.fn()} routeNames={[]} />, { wrapper });
+    const drawer = (id: string | null, route: string | null = null) => <ChatDrawerContent activeId={id} activeRoute={route} onSelect={jest.fn()} onClose={jest.fn()} routeNames={[]} />;
+    const view = await render(drawer(activeId), { wrapper });
+    openOther = (id, route) => view.rerender(drawer(id, route));
     await screen.findByText('Trip plan');
     return client;
 }
@@ -56,6 +60,7 @@ async function deleteTripPlan() {
 beforeEach(() => {
     jest.useFakeTimers({ advanceTimers: true });
     appStateHandlers = [];
+    mockReplace.mockClear();
     jest.spyOn(AppState, 'addEventListener').mockImplementation(((type: string, handler: (state: string) => void) => {
         if (type === 'change') appStateHandlers.push(handler);
         return { remove: () => undefined };
@@ -115,5 +120,47 @@ describeNative('deleting a chat from the drawer', () => {
         expect(screen.getByText(/Couldn't delete this chat/)).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
         expect(screen.getByText('Trip plan')).toBeTruthy();
+    });
+
+    it('deleting the open chat leaves it at once; Undo restores the row and goes back to it', async () => {
+        const client = await mount({}, 'a');
+        await deleteTripPlan();
+        expect(mockReplace).toHaveBeenCalledTimes(1);
+        expect(mockReplace).toHaveBeenLastCalledWith('/');
+        expect(client.deletedSessions).toEqual([]);
+        // The route changed to the new-chat screen, so the drawer no longer has an open chat.
+        await act(async () => openOther(null));
+        await fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
+        expect(screen.getByText('Trip plan')).toBeTruthy();
+        expect(mockReplace).toHaveBeenCalledTimes(2);
+        expect(mockReplace).toHaveBeenLastCalledWith({ pathname: '/chat/[id]', params: { id: 'a' } });
+    });
+
+    it('Undo after another chat was opened restores the row without navigating', async () => {
+        await mount({}, 'a');
+        await deleteTripPlan();
+        expect(mockReplace).toHaveBeenCalledTimes(1);
+        // The person opened Taxes meanwhile: the drawer now reports it as the open chat.
+        await act(async () => openOther('b'));
+        await fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
+        expect(screen.getByText('Trip plan')).toBeTruthy();
+        expect(mockReplace).toHaveBeenCalledTimes(1);
+    });
+
+    it('Undo after leaving the new chat for another screen restores the row without navigating', async () => {
+        await mount({}, 'a');
+        await deleteTripPlan();
+        expect(mockReplace).toHaveBeenCalledTimes(1);
+        // No chat is open, but the person went on to Settings.
+        await act(async () => openOther(null, 'settings'));
+        await fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
+        expect(screen.getByText('Trip plan')).toBeTruthy();
+        expect(mockReplace).toHaveBeenCalledTimes(1);
+    });
+
+    it('deleting a chat that is not open does not navigate', async () => {
+        await mount({}, 'b');
+        await deleteTripPlan();
+        expect(mockReplace).not.toHaveBeenCalled();
     });
 });
