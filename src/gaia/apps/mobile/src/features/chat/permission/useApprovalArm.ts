@@ -1,8 +1,9 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardEvents } from 'react-native-keyboard-controller';
+import { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
@@ -13,6 +14,10 @@ export interface ApprovalArm {
     armed(): boolean;
     /** The buttons just moved: start the wait again. */
     rearm(): void;
+    /** The same as `armed()`, as state: the buttons render disabled until it is true. */
+    ready: boolean;
+    /** Fades the buttons in over the wait, so they are armed exactly when they finish appearing. */
+    fadeStyle: ReturnType<typeof useAnimatedStyle>;
 }
 
 /**
@@ -22,14 +27,22 @@ export interface ApprovalArm {
  */
 export function useApprovalArm({ keyboard = false }: { keyboard?: boolean } = {}): ApprovalArm {
     const ready = useRef(false);
+    const [shown, setShown] = useState(false);
+    const opacity = useSharedValue(0);
+    const fade = useRef(opacity);
+    fade.current = opacity;
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const rearm = useCallback(() => {
         ready.current = false;
+        setShown(false);
+        fade.current.value = withSequence(withTiming(0.45, { duration: 100 }), withTiming(1, { duration: APPROVAL_ARM_MS }));
         clearTimeout(timer.current);
         timer.current = setTimeout(() => {
             ready.current = true;
+            setShown(true);
         }, APPROVAL_ARM_MS);
     }, []);
+    const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
     useEffect(() => {
         rearm();
         const subs = keyboard ? KEYBOARD_MOVES.map((name) => KeyboardEvents.addListener(name, rearm)) : [];
@@ -39,5 +52,5 @@ export function useApprovalArm({ keyboard = false }: { keyboard?: boolean } = {}
             subs.forEach((sub) => sub.remove());
         };
     }, [keyboard, rearm]);
-    return useMemo(() => ({ armed: () => ready.current, rearm }), [rearm]);
+    return useMemo(() => ({ armed: () => ready.current, rearm, ready: shown, fadeStyle }), [rearm, shown, fadeStyle]);
 }

@@ -654,7 +654,7 @@ export function PermissionPrompt({
     const shortWindow = height < COMPACT_HEIGHT;
     const bodyMax = Math.max(MIN_BODY_HEIGHT, Math.round(height * BODY_HEIGHT_SHARE));
 
-    // A tap that lands before the card settles was aimed at whatever was there before; it does nothing.
+    // A tap that lands before the card settles was aimed at whatever was there before; the buttons show disabled until then.
     // A screen reader's activation is aimed by focus, so it acts at once: VoiceOver (and Full Keyboard Access)
     // through onAccessibilityTap, TalkBack through the standard activate action, which adds no custom action.
     const guarded = (act: () => void) => ({
@@ -672,7 +672,7 @@ export function PermissionPrompt({
             : {}),
     });
     const answerBy = (choice: PermissionChoice) => ({
-        disabled: busy,
+        disabled: busy || !arm.ready,
         ...guarded(() => {
             if (!busy) onAnswer(choice);
         }),
