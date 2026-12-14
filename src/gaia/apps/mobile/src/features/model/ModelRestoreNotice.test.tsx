@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { keepTogether } from '@webui/i18n/registry';
@@ -72,5 +72,18 @@ describe('ModelRestoreNotice', () => {
         await mount({ status: 'restored', message: 'Put back the saved model.' });
         expect(await screen.findByText(t('mobileApp.model.restored', { name: keepTogether('Gemma 4 E4B') }))).toBeTruthy();
         expect(screen.queryByText('Put back the saved model.')).toBeNull();
+    });
+});
+
+describe('ModelRestoreNotice motion', () => {
+    it('draws its notice inside an animated view, so it fades and collapses instead of popping', async () => {
+        if (Platform.OS === 'web') return;
+        await mount({ status: 'failed', message: 'Could not restore the motion model.' });
+        const notice = await screen.findByTestId('model-restore-notice');
+        let animated = false;
+        for (let up = notice.parent as { parent: unknown; props: Record<string, unknown> } | null; up; up = up.parent as typeof up) {
+            if (typeof up.props.exiting === 'function') animated = true;
+        }
+        expect(animated).toBe(true);
     });
 });
