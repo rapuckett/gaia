@@ -21,7 +21,7 @@ jest.mock('@/features/settings/openSettings', () => ({ openSettings: jest.fn() }
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const opts = { includeHiddenElements: true };
 const noop = () => undefined;
-const ATTACHMENTS: Attachments = { items: [], add: noop, addFailed: noop, remove: noop, clear: noop, uploading: false, hasUploaded: false, compose: (text) => text };
+const ATTACHMENTS: Attachments = { items: [], add: noop, addFailed: noop, remove: noop, restore: noop, clear: noop, uploading: false, hasUploaded: false, compose: (text) => text };
 
 const ENV = { folders: [], removed: [], internet: true, internet_enforced: true, enforced: true };
 
