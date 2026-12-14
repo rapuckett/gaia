@@ -5,7 +5,6 @@ import { splitMatch, type MatchParts } from '@webui/utils/chatSearch';
 
 import { useT } from '@/i18n/useT';
 import { FirstLine, Icon, Pressable, Row, Stack, StatusDot, Text } from '@/ui';
-import { useLargeText } from '@/ui/theme/a11y';
 import { EyeOff } from '@/ui/icons';
 
 import { rowText, statusTone, type ChatRow } from './chatList';
@@ -32,11 +31,10 @@ export function SearchResultRow({ row, query, snippet, onSelect }: SearchResultR
     const t = useT();
     const text = rowText(row, t);
     const title = splitMatch(row.title, query);
-    const largeText = useLargeText();
     return (
         <Pressable accessibilityLabel={text.aria} aria-selected={row.active} minSize={48} onPress={() => onSelect(row.id)}>
             <Stack gap="xs" paddingX="lg" paddingY="sm">
-                <Row gap="xs" align={largeText ? 'start' : 'center'}>
+                <Row gap="xs" align="start">
                     {row.dot && text.status ? (
                         <FirstLine role="ui">
                             <StatusDot tone={statusTone(row.dot)} label={text.status} />
