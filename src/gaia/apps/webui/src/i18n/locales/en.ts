@@ -6813,6 +6813,7 @@ export const enMessages = {
     'settings.shortcut.stop': 'Stop the answer',
     'skills.empty': 'No skill is in use yet. GAIA picks one up when a request needs it.',
     'skills.notRunning': 'This chat\'s agent isn\'t running yet. Skills it uses show here after your next message.',
+    'mobileApp.settings.saveFailed': "Couldn't save that setting. It works for now, but goes back when GAIA restarts.",
 } as const;
 
 export const en: Locale = {

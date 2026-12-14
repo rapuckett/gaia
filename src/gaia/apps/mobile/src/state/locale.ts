@@ -7,6 +7,7 @@ import { create } from 'zustand';
 
 import { isLocaleCode } from '@webui/i18n/registry';
 
+import { saveSetting } from './saveFailed';
 import { appLanguageSetting, type AppLanguageSetting } from '../../modules/gaia-app-language';
 
 const KEY = 'gaia.locale';
@@ -27,7 +28,7 @@ export const useLocaleStore = create<LocaleState>((set) => ({
     hydrated: false,
     setLocale: (locale) => {
         set({ locale });
-        saveLocale(locale);
+        saveLocale();
     },
 }));
 
@@ -35,19 +36,12 @@ function message(err: unknown): string {
     return err instanceof Error ? err.message : String(err);
 }
 
-function saveLocale(code: string | null): void {
-    const perApp = appLanguageSetting();
-    if (perApp) {
-        try {
-            perApp.set(code);
-        } catch (err) {
-            console.error(`Could not save the language as GAIA's language in the phone's Settings: ${message(err)}`);
-        }
-        return;
-    }
-    const write = code ? AsyncStorage.setItem(KEY, code) : AsyncStorage.removeItem(KEY);
-    write.catch((err: unknown) => {
-        console.error(`Could not save the language: ${message(err)}`);
+function saveLocale(): void {
+    saveSetting('language', () => {
+        const perApp = appLanguageSetting();
+        const current = useLocaleStore.getState().locale;
+        if (perApp) return perApp.set(current);
+        return current ? AsyncStorage.setItem(KEY, current) : AsyncStorage.removeItem(KEY);
     });
 }
 

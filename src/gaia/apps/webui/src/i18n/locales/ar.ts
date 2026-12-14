@@ -6808,6 +6808,7 @@ const messages: Messages = {
     'settings.shortcut.stop': 'إيقاف الإجابة',
     'skills.empty': 'لا توجد مهارة قيد الاستخدام بعد. يستعين GAIA بإحداها عندما يحتاجها طلب.',
     'skills.notRunning': 'وكيل هذه المحادثة لا يعمل بعد. تظهر المهارات التي يستخدمها هنا بعد رسالتك التالية.',
+    'mobileApp.settings.saveFailed': "تعذّر حفظ هذا الإعداد. يعمل الآن، لكنه سيعود إلى ما كان عند إعادة تشغيل GAIA.",
 };
 
 export const ar: Locale = {

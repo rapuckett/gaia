@@ -6718,6 +6718,7 @@ const messages: Messages = {
     'settings.permissions.saved': 'In jedem Chat erlaubt',
     'settings.permissions.savedLede': 'GAIA tut das ohne Nachfrage, in jedem Chat, bis du es entfernst. Jeder Eintrag gilt für genau eine Aktion.',
     'settings.permissions.savedNone': 'In keinem Chat ist etwas ohne Nachfrage erlaubt. Um etwas hinzuzufügen, setze das Häkchen bei „Für jeden Chat behalten“, wenn du mit „Immer erlauben“ antwortest.',
+    'mobileApp.settings.saveFailed': "Diese Einstellung konnte nicht gespeichert werden. Sie gilt vorerst, wird aber beim Neustart von GAIA zurückgesetzt.",
 };
 
 export const de: Locale = {

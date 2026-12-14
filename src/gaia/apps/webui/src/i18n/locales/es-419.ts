@@ -6714,6 +6714,7 @@ const messages: Messages = {
     'mobileApp.changes.chat.files.many': '{n} archivos',
     'mobileApp.settings.advanced.dynamicEnable': 'Activar la carga dinámica de herramientas',
     'mobileApp.setup.ledeStart': 'Unos minutos de configuración y luego tu primer chat.',
+    'mobileApp.settings.saveFailed': "No se pudo guardar ese ajuste. Funciona por ahora, pero vuelve a como estaba cuando GAIA se reinicie.",
 };
 
 export const es419: Locale = {
