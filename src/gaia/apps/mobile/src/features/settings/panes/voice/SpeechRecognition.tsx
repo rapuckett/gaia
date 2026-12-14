@@ -74,14 +74,14 @@ function Languages({ speech }: { speech: GaiaSpeech }) {
     );
 }
 
-/** On this phone, or Not downloaded: in words, not color alone. */
+/** On this phone, or Not set up on this phone: in words, not color alone. */
 function Status({ language }: { language: SpeechLanguage }) {
     const t = useT();
     const { recognition } = language;
     if (!recognition.ok && recognition.reason !== 'language_not_on_device') return null;
     return (
         <Text role="label" tone={recognition.ok ? 'success' : 'warning'} testID={`voice-language-${language.tag}-status`}>
-            {t(recognition.ok ? 'mobileApp.voice.status.onPhone' : 'mobileApp.voice.status.notDownloaded')}
+            {t(recognition.ok ? 'mobileApp.voice.status.onPhone' : 'mobileApp.voice.status.notSetUp')}
         </Text>
     );
 }
