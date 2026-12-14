@@ -222,6 +222,8 @@
     --duration-shimmer: 2.4s; /* the live status sweep */
     --stagger: 80ms;          /* gap between siblings entering together */
     --toast-hold: 2.5s;
+    /* How long an Undo stays offered after the action it reverses. Both apps use 5 s (the phone reads it from the generated tokens). */
+    --undo-hold: 5000ms;
 }
 
 [data-theme="dark"] {

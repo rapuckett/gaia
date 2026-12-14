@@ -7,6 +7,7 @@ import { describeFailedTurn, failedTurnBodyKey, failedTurnDetails, type FailedTu
 
 import { useT } from '@/i18n/useT';
 import { openSettings } from '@/features/settings/openSettings';
+import { isMovedSection, type MovedSectionId } from '@/features/settings/movedSections';
 import { isSectionId, type SectionId } from '@/features/settings/sections';
 import { Button, Disclosure, Ltr, Stack, Text } from '@/ui';
 import { Settings } from '@/ui/icons';
@@ -43,7 +44,7 @@ export function FailedLead({ turn, content, retryable }: { turn: FailedTurn; con
 /** One "Open Settings › {tab}" button per tab the fix lives on. */
 export function OpenSettingsButtons({ turn }: { turn: FailedTurn }) {
     const t = useT();
-    const sections = turn.sections.filter((s): s is SectionId => isSectionId(s));
+    const sections = turn.sections.filter((s): s is SectionId | MovedSectionId => isSectionId(s) || isMovedSection(s));
     if (sections.length === 0) return null;
     return (
         <Stack gap="sm" align="start">
@@ -53,7 +54,7 @@ export function OpenSettingsButtons({ turn }: { turn: FailedTurn }) {
                     size="sm"
                     variant="secondary"
                     icon={Settings}
-                    label={t.compose((say) => say('failedTurn.openSettings', { tab: say(`settings.section.${section}`) }))}
+                    label={isMovedSection(section) ? t('mobileApp.skills.open') : t.compose((say) => say('failedTurn.openSettings', { tab: say(`settings.section.${section}`) }))}
                     onPress={() => openSettings(section, targetName(turn.targets[section]))}
                     testID={`open-settings-${section}`}
                 />

@@ -10,6 +10,7 @@ import { onHardwareKey, useHardwareKeyboard, type HardwareKey } from '@/platform
 import { Icon, IconButton, ListRow, Screen, SearchField, Stack, Text } from '@/ui';
 import { ChevronRight, X } from '@/ui/icons';
 
+import { isMovedSection } from './movedSections';
 import { openSettings } from './openSettings';
 import { SECTION_ORDER, SETTINGS_SECTIONS, type SectionId } from './sections';
 import { SettingsHeader } from './SettingsHeader';
@@ -69,8 +70,10 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
     };
     const pick = (hit: SettingsHit) => {
         setQuery('');
-        current = hit.section;
-        setSelected(hit.section);
+        if (!isMovedSection(hit.section)) {
+            current = hit.section;
+            setSelected(hit.section);
+        }
         openSettings(hit.section, hit.target, undefined, undefined, hit.provider);
     };
     const latest = useRef({ selected, outlined, open });
@@ -133,7 +136,7 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
                             key={`${hit.section}:${hit.label}`}
                             testID={`settings-hit-${hit.label}`}
                             title={t(hit.label, hit.params)}
-                            subtitle={hit.setting ? t(SETTINGS_SECTIONS[hit.section].titleKey) : undefined}
+                            subtitle={hit.setting ? t(isMovedSection(hit.section) ? `settings.section.${hit.section}` : SETTINGS_SECTIONS[hit.section].titleKey) : undefined}
                             trailing={<Icon icon={ChevronRight} size="sm" tone="muted" />}
                             onPress={() => pick(hit)}
                         />

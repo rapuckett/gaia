@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef } from 'react';
 import type { ComponentRef } from 'react';
 import type { ScrollView } from 'react-native';
@@ -12,6 +12,7 @@ import { useT } from '@/i18n/useT';
 import { Button, ErrorState, NUMBER_PAD_DONE_BAR_FOOTPRINT, Screen, Stack } from '@/ui';
 import { ArrowLeft } from '@/ui/icons';
 
+import { isMovedSection, MOVED_SECTIONS } from './movedSections';
 import { isSectionId, SETTINGS_SECTIONS, type SectionId } from './sections';
 import { SectionErrorBoundary } from './SectionErrorBoundary';
 import { SettingsHeader } from './SettingsHeader';
@@ -53,6 +54,7 @@ export function SettingsSectionScreen() {
     const params = useLocalSearchParams<{ section: string; target?: string; from?: string; provider?: string; crash?: string }>();
 
     const goBack = () => (router.canGoBack() ? router.back() : router.replace('/settings'));
+    if (isMovedSection(params.section)) return <Redirect href={MOVED_SECTIONS[params.section]} />;
     if (!isSectionId(params.section)) {
         return (
             <Screen header={<SettingsHeader title={t('settings.title')} backLabel={t('setup.back')} onBack={goBack} />}>
