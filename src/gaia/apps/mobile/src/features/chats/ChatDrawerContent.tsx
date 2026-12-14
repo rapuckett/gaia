@@ -40,6 +40,7 @@ import {
 } from '@/ui';
 import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
 import { CircleAlert, Ellipsis, EyeOff, Monitor, SquarePen, X } from '@/ui/icons';
+import { openChat } from '@/features/nav/navigation';
 import { UndoBar, useUndo } from '@/features/undo';
 
 import { ChatRowSheets, type RowSheet } from './ChatRowSheets';
@@ -123,9 +124,24 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
         [search.query, search.data, q],
     );
     const router = useRouter();
-    const remove = useDeleteSession(activeId, () => router.replace('/'));
+    const remove = useDeleteSession();
     const mutateDelete = remove.mutateAsync;
-    const deleteChat = useUndo<string>({ commit: mutateDelete });
+    // The open chat is left the moment its delete is confirmed; Undo goes back only if nothing else was opened since.
+    const leftOpen = useRef<string | null>(null);
+    const reopen = useCallback(
+        (id: string) => {
+            if (leftOpen.current !== id) return;
+            leftOpen.current = null;
+            if (activeId == null) openChat(router, id);
+        },
+        [activeId, router],
+    );
+    const deleteChat = useUndo<string>({ commit: mutateDelete, onUndo: reopen });
+    const confirmDelete = (id: string) => {
+        leftOpen.current = id === activeId ? id : null;
+        deleteChat.defer(id, t('mobileApp.undo.chatDeleted'));
+        if (id === activeId) router.replace('/');
+    };
     const hiddenIds = deleteChat.hidden;
     const shown = useMemo(() => {
         const found = q ? searchedSessions(sessions.data?.sessions ?? [], q, hits) : (sessions.data?.sessions ?? []);
@@ -308,7 +324,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                 onTarget={setTarget}
                 onRename={(id, title) => rename.mutate({ sessionId: id, title }, outcome('rename'))}
                 onSetPinned={(id, pinned) => setPinned.mutate({ id, pinned }, outcome(pinned ? 'pin' : 'unpin'))}
-                onDelete={(id) => deleteChat.defer(id, t('mobileApp.undo.chatDeleted'))}
+                onDelete={confirmDelete}
                 onCopy={copyRow}
             />
         </Screen>
