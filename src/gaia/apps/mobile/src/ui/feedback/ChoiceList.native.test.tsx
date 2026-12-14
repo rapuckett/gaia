@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { AX_FONT_SCALE, atFontScale } from '@/test-support/fontScale';
 import { ThemeProvider } from '@/ui';
 
 import { ChoiceList } from './ChoiceList';
@@ -19,6 +20,25 @@ const wrap = ({ children }: { children: ReactNode }) => (
 );
 
 describeNative('ChoiceList', () => {
+    it('centers the mark on the first line at the default text size, with no hand-tuned offset', async () => {
+        await render(<ChoiceList testID="pick" value="a" options={[{ value: 'a', label: 'A', description: 'more' }]} onChange={jest.fn()} />, { wrapper: wrap });
+        const box = StyleSheet.flatten(screen.getByTestId('first-line').props.style);
+        expect(box.marginTop).toBe(8);
+        expect(box.minHeight).toBeGreaterThan(0);
+        const mark = StyleSheet.flatten(screen.getByTestId('first-line').props.children.props.style);
+        expect(mark.marginTop).toBeUndefined();
+    });
+
+    it('keeps the mark on the first line at large text', async () => {
+        atFontScale(AX_FONT_SCALE);
+        await render(<ChoiceList testID="pick" value="a" options={[{ value: 'a', label: 'A' }]} onChange={jest.fn()} />, { wrapper: wrap });
+        const box = StyleSheet.flatten(screen.getByTestId('first-line').props.style);
+        expect(box.marginTop).toBe(8);
+        const mark = StyleSheet.flatten(screen.getByTestId('first-line').props.children.props.style);
+        expect(mark.marginTop).toBeUndefined();
+        jest.restoreAllMocks();
+    });
+
     it('gives each option a stable id and picks it on press', async () => {
         const onChange = jest.fn();
         await render(<ChoiceList testID="pick" options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} onChange={onChange} />, { wrapper: wrap });
