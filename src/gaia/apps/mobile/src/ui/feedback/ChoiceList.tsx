@@ -9,7 +9,6 @@ import { Check } from '../icons';
 import { Spinner } from '../controls/Spinner';
 import { Row } from '../layout/layout';
 import { FirstLine } from '../text/FirstLine';
-import { useLargeText } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
 
@@ -38,7 +37,6 @@ export type ChoiceListProps = { options: ChoiceOption[]; accessibilityLabel?: st
 // Radio rows pick one; checkbox rows pick several. The mark's shape differs, not just its color.
 export function ChoiceList(props: ChoiceListProps) {
     const { colors, radius, space } = useTheme();
-    const largeText = useLargeText();
     const { options, multiple } = props;
     const picked = (v: string) => (props.multiple ? props.value.includes(v) : props.value === v);
     const toggle = (v: string) => {
@@ -72,7 +70,6 @@ export function ChoiceList(props: ChoiceListProps) {
                                     style={{
                                         width: 22,
                                         height: 22,
-                                        marginTop: largeText ? 0 : 2,
                                         borderWidth: 2,
                                         borderRadius: multiple ? radius.sm : radius.full,
                                         borderColor: on ? colors.accentSolid : colors.border,
