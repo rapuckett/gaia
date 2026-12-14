@@ -9,7 +9,7 @@ import { restoreFailedText } from '@webui/utils/restoreNotice';
 import { useActiveModel } from '@/data';
 import { openSettings } from '@/features/settings/openSettings';
 import { useT } from '@/i18n/useT';
-import { Notice } from '@/ui';
+import { Notice, Presence } from '@/ui';
 
 /** How long a restore that worked stays up, and how often a pending or retrying one is read again. */
 const RESTORED_NOTICE_MS = 6000;
@@ -54,17 +54,21 @@ export function ModelRestoreNotice({ onPick = () => openSettings('model'), holdO
         dismissedThisLaunch.add(message ?? '');
         setDismissed(message);
     };
-    if (!message || dismissed === message || dismissedThisLaunch.has(message)) return null;
+    const show = !!message && dismissed !== message && !dismissedThisLaunch.has(message);
     return (
-        <Notice
-            tone={ok ? 'info' : 'warning'}
-            message={sentence ?? message}
-            detail={detail ?? undefined}
-            action={ok ? undefined : { label: t('startup.pickModel'), onPress: () => { dismiss(); onPick(); } }}
-            onDismiss={dismiss}
-            dismissLabel={t('banner.dismiss')}
-            role="status"
-            testID="model-restore-notice"
-        />
+        <Presence show={show} kind="height">
+            {show ? (
+                <Notice
+                    tone={ok ? 'info' : 'warning'}
+                    message={sentence ?? message}
+                    detail={detail ?? undefined}
+                    action={ok ? undefined : { label: t('startup.pickModel'), onPress: () => { dismiss(); onPick(); } }}
+                    onDismiss={dismiss}
+                    dismissLabel={t('banner.dismiss')}
+                    role="status"
+                    testID="model-restore-notice"
+                />
+            ) : null}
+        </Presence>
     );
 }

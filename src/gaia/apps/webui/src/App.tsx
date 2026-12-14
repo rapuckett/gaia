@@ -4,7 +4,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
-import { Presence } from './components/motion';
+import { Presence, Swap } from './components/motion';
 import { ChatView } from './components/ChatView';
 import { NewChat } from './components/NewChat';
 import { ModelNeededDialog } from './components/ModelNeededDialog';
@@ -1014,6 +1014,9 @@ function App() {
         <NewChat key={`${newChatSeed}:${draftText}`} onSend={startChat} initialText={draftText} focusRequest={newChatFocus} clearAttachmentsRequest={newChatAttachmentsReset} agentMissing={flagshipMissing} agentRefused={heldForAgent} />
     );
 
+    // A page switch cross-fades; switching between chats (or to New chat) is the same page and keeps its own transition.
+    const mainPage = showMemoryDashboard ? 'memory' : showUsageDashboard ? 'usage' : showSkills ? 'skills' : 'chat';
+
     return (
         <div className="app">
             <LiveAnnouncer />
@@ -1073,7 +1076,9 @@ function App() {
                 </Presence>
                 {/* Model downloads, here when the sidebar that usually shows them is closed or collapsed. */}
                 {(!sidebarOpen || sidebarCollapsed) && <DownloadChip placement="main" />}
-                {flagshipMissing && <FlagshipAgentNotice onInstalled={loadAgents} noBuild={noAgentBuild} />}
+                <Presence show={flagshipMissing} kind="height">
+                    <FlagshipAgentNotice onInstalled={loadAgents} noBuild={noAgentBuild} />
+                </Presence>
                 <HarnessNotice ready={setup.state === 'ready'} />
                 <WhatsNew ready={setup.state === 'ready'} />
                 {/* A restore that worked is passing news: a toast, so the page doesn't shift twice. */}
@@ -1098,7 +1103,7 @@ function App() {
                     resetKey={showMemoryDashboard ? 'memory' : showUsageDashboard ? 'usage' : showSkills ? 'skills' : (currentSessionId ?? `new-${newChatFocus}`)}
                     area="main"
                 >
-                    {main}
+                    <Swap keyed={mainPage} className="main-swap">{main}</Swap>
                 </ErrorBoundary>
             </div>
             {paneApi && <BrowserPane api={paneApi} />}
@@ -1107,11 +1112,9 @@ function App() {
             {showSchedules && <Suspense fallback={null}><ScheduleManager /></Suspense>}
             {showDocLibrary && <Suspense fallback={null}><DocumentLibrary /></Suspense>}
             {showFileBrowser && <Suspense fallback={null}><FileBrowser onStartChat={startChatOrHold} /></Suspense>}
-            {showNotificationPanel && (
-                <div className="notification-center-popover">
-                    <NotificationCenter onClose={() => setShowNotificationPanel(false)} onOpenChat={openChatFromNotification} />
-                </div>
-            )}
+            <Presence show={showNotificationPanel} kind="slideUp" className="notification-center-popover">
+                <NotificationCenter onClose={() => setShowNotificationPanel(false)} onOpenChat={openChatFromNotification} />
+            </Presence>
             {showMobileAccess && (
                 <Suspense fallback={null}>
                     <MobileAccessModal

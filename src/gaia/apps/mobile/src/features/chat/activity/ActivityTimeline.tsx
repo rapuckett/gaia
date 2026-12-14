@@ -14,7 +14,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { useT } from '@/i18n/useT';
-import { Disclosure, Icon, Notice, Row, ScrollBox, Stack, Text, FirstLine } from '@/ui';
+import { AnimatedRow, AnimatedRows, Disclosure, Icon, Notice, Row, ScrollBox, Stack, Swap, Text, FirstLine, useTheme } from '@/ui';
 import { Ban, Check, CircleAlert, FolderLock, ShieldAlert, ShieldHalf } from '@/ui/icons';
 
 import { LiveEyes, SettledGlyph } from '../eyes/Eyes';
@@ -126,6 +126,7 @@ function Thought({ step, live, durationMs, now, testID }: { step: ActivityRow; l
 /** What the agent did during a reply: its notes and steps, the finished stretches folded to one line. */
 export function ActivityTimeline({ steps, running = false, awaitingUser = false, answer, finalGlyph = 'brain' }: ActivityTimelineProps) {
     const t = useT();
+    const { space } = useTheme();
     const [openGroups, setOpenGroups] = useState<ReadonlyMap<number, boolean>>(new Map());
     const [nameFilter, setNameFilter] = useState('');
     const [statusFilter, setStatusFilter] = useState<StepStatusFilter>('all');
@@ -143,7 +144,11 @@ export function ActivityTimeline({ steps, running = false, awaitingUser = false,
             case 'thinking':
                 return <Thought key={row.id} step={row} live={running && !!row.active} durationMs={durations.get(row.id)} now={now} testID={`step-thought-${index}`} />;
             case 'tool':
-                return <ToolStepRow key={row.id} step={row} now={now} awaitingUser={running && awaitingUser} testID={`step-row-${index}`} thoughtTestID={`step-thought-${index}`} />;
+                return (
+                    <AnimatedRow key={row.id}>
+                        <ToolStepRow step={row} now={now} awaitingUser={running && awaitingUser} testID={`step-row-${index}`} thoughtTestID={`step-thought-${index}`} />
+                    </AnimatedRow>
+                );
             case 'plan':
                 return row === livePlan ? null : <PlanChecklist key={row.id} step={row} />;
             case 'status':
@@ -225,27 +230,31 @@ export function ActivityTimeline({ steps, running = false, awaitingUser = false,
                 );
                 return (
                     <Stack key={item.id}>
-                        {live ? null : (
-                            <Disclosure
-                                title={summary}
-                                leading={leading}
-                                open={open}
-                                onToggle={() => setOpenGroups((prev) => new Map(prev).set(item.id, !open))}
-                                testID="steps-summary"
-                            />
-                        )}
+                        <Swap keyed={live}>
+                            {live ? null : (
+                                <Disclosure
+                                    title={summary}
+                                    leading={leading}
+                                    open={open}
+                                    onToggle={() => setOpenGroups((prev) => new Map(prev).set(item.id, !open))}
+                                    testID="steps-summary"
+                                />
+                            )}
+                        </Swap>
                         {open ? (
                             live || shown.length >= STEPS_WINDOW_MIN_ROWS ? (
                                 <Stack gap="xs" paddingX="md">
                                     {/* iOS skips a ScrollView's label, so a 1 pt heading names the window for VoiceOver. */}
                                     <View accessible accessibilityRole="header" accessibilityLabel={t('activity.stepsWindow')} style={{ width: 1, height: 1 }} testID="steps-window-name" />
                                     <ScrollBox bordered={false} maxHeight={STEPS_WINDOW_HEIGHT} stickToEnd={live} hint accessibilityLabel={t('activity.stepsWindow')} testID="steps-window">
-                                        <Stack gap="xs">{shown.filter((r) => !isTurnError(r)).map(renderRow)}</Stack>
+                                        <AnimatedRows style={{ gap: space.xs }}>{shown.filter((r) => !isTurnError(r)).map(renderRow)}</AnimatedRows>
                                     </ScrollBox>
                                     {shown.filter(isTurnError).map(renderRow)}
                                 </Stack>
                             ) : (
-                                <Stack paddingX="md">{shown.map(renderRow)}</Stack>
+                                <Stack paddingX="md">
+                                    <AnimatedRows>{shown.map(renderRow)}</AnimatedRows>
+                                </Stack>
                             )
                         ) : (
                             visible.filter(isWarning).map(renderRow)

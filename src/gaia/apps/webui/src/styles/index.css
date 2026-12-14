@@ -405,6 +405,10 @@ a:hover { text-decoration: underline; }
 
 .main-content { display: flex; flex-direction: column; flex: 1; min-width: 0; overflow: hidden; position: relative; }
 
+/* The page cross-fade (App.tsx) fills the main area like the page itself did. */
+.main-swap { flex: 1; min-height: 0; min-width: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.main-swap > .presence { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+
 /* ── View transitions ───────────────────────────────────────────── */
 
 /* ── Notification center trigger/popover ───────────────────────── */
@@ -953,7 +957,9 @@ textarea:focus-visible {
     padding-right: calc(var(--titlebar-controls-w) + 12px);
 }
 /* Notices above the chat header end before the controls, so their actions stay clickable. */
-:root[data-titlebar="overlay"]:not([dir="rtl"]) .main-content > :is(.app-notice, .connection-banner, .download-chip.is-main) {
+/* A notice may sit inside a Presence wrapper while it fades, so match it there too. */
+:root[data-titlebar="overlay"]:not([dir="rtl"]) .main-content > :is(.app-notice, .connection-banner, .download-chip.is-main),
+:root[data-titlebar="overlay"]:not([dir="rtl"]) .main-content > .presence :is(.app-notice, .connection-banner) {
     inline-size: auto;
     margin-right: calc(var(--titlebar-controls-w) + 8px);
 }
