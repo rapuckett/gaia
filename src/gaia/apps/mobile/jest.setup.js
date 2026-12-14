@@ -12,11 +12,20 @@ jest.mock('react-native-gesture-handler', () => ({
 }));
 jest.mock('react-native-reanimated', () => {
     const { View } = require('react-native');
+    const fade = { duration: () => fade, reduceMotion: () => fade };
     return {
         __esModule: true,
         default: { View, createAnimatedComponent: (component) => component },
+        FadeIn: fade,
+        FadeOut: fade,
+        ReduceMotion: { Never: 'never' },
         Easing: { bezier: () => undefined, inOut: () => undefined, ease: undefined },
         cancelAnimation: () => undefined,
+        // A layout transition is a builder whose settings the tests read back.
+        LinearTransition: {
+            duration(ms) { return { ...this, ms }; },
+            easing() { return this; },
+        },
         useAnimatedProps: () => ({}),
         useAnimatedStyle: () => ({}),
         useReducedMotion: () => true,
