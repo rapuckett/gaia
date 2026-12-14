@@ -48,7 +48,11 @@ device class or harness is refused.
 --dry-run runs the task set through a MODEL ON THIS MAC and judges it the same
 way, to prove the judge and the system prompt before phone time. It is
 memory-heavy (SRE schedules it) and refuses to start without an explicit
---engine and --model-dir. Engines: ``tensorfold`` (the qwen4-app-check build
+--engine and --model-dir. Each finished task is saved to
+<out-dir>/generated/<task_id>.json, so a stopped run resumes at the next task
+(rerun the same command); a saved run from another task set, engine, model,
+engine environment or system prompt is refused, never mixed. --generate-only
+stops after generation, so judging can run later, off the engine's memory. Engines: ``tensorfold`` (the qwen4-app-check build
 from TensorFold). llama.cpp has no Mac binary here (only the iOS xcframework),
 so it is not supported.
 """
@@ -497,8 +501,23 @@ def parse_tensorfold_ask(output: str) -> dict:
     }
 
 
+# The Large model's Mac settings (SRE's run); the phone adds its own on top (engineConfig.ts).
+DEFAULT_TENSORFOLD_ENV = {
+    "TF_QWEN4_ROUTED": "1",
+    "TF_QWEN4_RESIDENT_Q8": "1",
+    "TF_QWEN4_RESIDENT_Q8_FILE": "1",
+    "TF_QWEN4_EXPERT_CACHE_MB": "1024",
+}
+_ENGINE_ENV_NAME = re.compile(r"^(TF_QWEN4_|TF_WO_)[A-Z0-9_]+$")
+ASK_MODE = "ask: one process per turn, earlier turns replayed as a transcript"
+
+
 def tensorfold_runner(
-    engine_bin: str, model_dir: str, system_prompt: str, timeout: float = 1800.0
+    engine_bin: str,
+    model_dir: str,
+    system_prompt: str,
+    timeout: float = 1800.0,
+    engine_env: dict[str, str] | None = None,
 ) -> Callable[[list[tuple[str, str]], str, int], dict]:
     """A reply function over TensorFold's macOS check app.
 
@@ -512,7 +531,11 @@ def tensorfold_runner(
         if history:
             transcript = "\n".join(f"User: {u}\nAssistant: {a}" for u, a in history)
             text = f"{transcript}\nUser: {user}"
-        env = {"PATH": os.environ.get("PATH", ""), "TF_QWEN4_SYSTEM": system_prompt}
+        env = {
+            "PATH": os.environ.get("PATH", ""),
+            **(engine_env or {}),
+            "TF_QWEN4_SYSTEM": system_prompt,
+        }
         proc = subprocess.run(
             [engine_bin, model_dir, "ask", text, str(max_new)],
             env=env,
@@ -541,6 +564,40 @@ def _git_head(start: Path) -> str | None:
     return None
 
 
+def _write_json_atomic(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _open_progress(progress_dir: Path, fingerprint: dict) -> dict:
+    """The saved run's manifest, created on a first start; refuses a different run."""
+    manifest_path = progress_dir / "manifest.json"
+    if manifest_path.is_file():
+        saved = json.loads(manifest_path.read_text(encoding="utf-8"))
+        differs = [
+            k
+            for k in sorted(set(fingerprint) | set(saved["fingerprint"]))
+            if fingerprint.get(k) != saved["fingerprint"].get(k)
+        ]
+        if differs:
+            raise IntakeError(
+                f"{progress_dir} holds a dry run with a different {', '.join(differs)}. "
+                "Mixing runs would corrupt the scorecard: use another --out-dir, or "
+                "delete that folder to start over."
+            )
+        return saved
+    now = datetime.now(timezone.utc)
+    manifest = {
+        "fingerprint": fingerprint,
+        "run_id": "dry-" + now.strftime("%Y%m%dT%H%M%SZ"),
+        "timestamp": now.isoformat(),
+    }
+    _write_json_atomic(manifest_path, manifest)
+    return manifest
+
+
 def run_dry(
     task_set: dict,
     reply_fn: Callable[[list[tuple[str, str]], str, int], dict],
@@ -550,10 +607,29 @@ def run_dry(
     system_prompt: str,
     device_class: str,
     max_new_default: int = 512,
-) -> dict:
-    """An export-shaped result from the Mac engine, for the same pipeline."""
+    engine_env: dict[str, str] | None = None,
+    progress_dir: Path | None = None,
+    fingerprint: dict | None = None,
+    generate_only: bool = False,
+    on_task: Callable[[str, bool], None] | None = None,
+) -> dict | None:
+    """An export-shaped result from the Mac engine, for the same pipeline.
+
+    With ``progress_dir`` each finished task is saved as ``<task_id>.json`` the
+    moment it ends, and a rerun skips those. ``generate_only`` returns None once
+    every task is saved.
+    """
+    manifest = _open_progress(progress_dir, fingerprint or {}) if progress_dir else None
     scenarios = []
     for task in task_set["tasks"]:
+        saved = progress_dir / f"{task['id']}.json" if progress_dir else None
+        if saved and saved.is_file():
+            scenarios.append(json.loads(saved.read_text(encoding="utf-8")))
+            if on_task:
+                on_task(task["id"], True)
+            continue
+        if on_task:
+            on_task(task["id"], False)
         started = time.time()
         history: list[tuple[str, str]] = []
         turns = []
@@ -584,12 +660,19 @@ def run_dry(
         }
         if error:
             scenario["error"] = error
+        if saved:
+            _write_json_atomic(saved, scenario)
         scenarios.append(scenario)
+    if generate_only:
+        return None
     prompt_bytes = system_prompt.encode("utf-8")
+    now = datetime.now(timezone.utc)
     return {
         "format": FORMAT,
-        "run_id": "dry-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "run_id": (
+            manifest["run_id"] if manifest else "dry-" + now.strftime("%Y%m%dT%H%M%SZ")
+        ),
+        "timestamp": manifest["timestamp"] if manifest else now.isoformat(),
         "complete": True,
         "config": {"agent_model": model_id, "harness": HARNESS, "model": ""},
         "task_set": {
@@ -608,7 +691,13 @@ def run_dry(
         },
         "engine": {
             "pins": engine_pin,
-            "settings": {"temperature": 0, "multi_turn": "replayed as a transcript"},
+            "settings": {
+                "temperature": 0,
+                "mode": ASK_MODE,
+                "multi_turn": "replayed as a transcript",
+                "max_new": max_new_default,
+                "env": dict(sorted((engine_env or {}).items())),
+            },
         },
         "system_prompt": {
             "sha256": hashlib.sha256(prompt_bytes).hexdigest(),
@@ -650,10 +739,36 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--system-prompt-file", type=Path, help="dry run: the offline system prompt"
     )
+    p.add_argument(
+        "--engine-env",
+        action="append",
+        default=[],
+        metavar="NAME=VALUE",
+        help="dry run: a TF_QWEN4_*/TF_WO_* setting; adds to or replaces the Large "
+        "defaults (ROUTED, RESIDENT_Q8, RESIDENT_Q8_FILE, EXPERT_CACHE_MB=1024)",
+    )
+    p.add_argument(
+        "--generate-only",
+        action="store_true",
+        help="dry run: save the generated tasks and stop; judge by rerunning without it",
+    )
     return p
 
 
-def _dry_export(args: argparse.Namespace, task_set: dict) -> dict:
+def _engine_env(pairs: list[str]) -> dict[str, str]:
+    env = dict(DEFAULT_TENSORFOLD_ENV)
+    for pair in pairs:
+        name, sep, value = pair.partition("=")
+        if not sep or not _ENGINE_ENV_NAME.match(name) or name == "TF_QWEN4_SYSTEM":
+            raise SystemExit(
+                f"--engine-env {pair!r}: use NAME=VALUE with a TF_QWEN4_* or TF_WO_* "
+                "name; the system prompt comes from --system-prompt-file."
+            )
+        env[name] = value
+    return env
+
+
+def _dry_export(args: argparse.Namespace, task_set: dict) -> dict | None:
     missing = [
         f
         for f, v in (("--engine", args.engine), ("--model-dir", args.model_dir))
@@ -677,6 +792,12 @@ def _dry_export(args: argparse.Namespace, task_set: dict) -> dict:
         raise SystemExit(
             "--system-prompt-file must name the offline system prompt to test."
         )
+    if not args.out_dir:
+        raise SystemExit(
+            "--dry-run needs --out-dir: its per-task progress lives there, "
+            "and a rerun resumes from it."
+        )
+    out_dir = args.out_dir
     pin = args.engine_pin or _git_head(Path(args.engine_bin).resolve().parent)
     if not pin:
         raise SystemExit("Pass --engine-pin: no git checkout found above --engine-bin.")
@@ -686,13 +807,37 @@ def _dry_export(args: argparse.Namespace, task_set: dict) -> dict:
         "memory-heavy; SRE schedules it. Stop now (Ctrl-C) if that was not the plan.",
         file=sys.stderr,
     )
+    env = _engine_env(args.engine_env)
+    device_class = args.device_class or "mac-dry-run-tensorfold"
+    fingerprint = {
+        "task_set_sha256": task_set["sha256"],
+        "engine": args.engine,
+        "engine_pin": pin,
+        "model_dir": str(args.model_dir),
+        "system_prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
+        "engine_env": dict(sorted(env.items())),
+        "mode": ASK_MODE,
+    }
+
+    def announce(task_id: str, resumed: bool) -> None:
+        print(
+            f"{'SKIP (saved)' if resumed else 'TASK'} {task_id}",
+            file=sys.stderr,
+            flush=True,
+        )
+
     return run_dry(
         task_set,
-        tensorfold_runner(args.engine_bin, args.model_dir, prompt),
+        tensorfold_runner(args.engine_bin, args.model_dir, prompt, engine_env=env),
         model_id=Path(args.model_dir).name,
         engine_pin=pin,
         system_prompt=prompt,
-        device_class=args.device_class or "mac-dry-run-tensorfold",
+        device_class=device_class,
+        engine_env=env,
+        progress_dir=out_dir / "generated",
+        fingerprint=fingerprint,
+        generate_only=args.generate_only,
+        on_task=announce,
     )
 
 
@@ -702,6 +847,9 @@ def main(argv: list[str] | None = None) -> int:
         task_set = load_task_set(args.task_set)
         if args.dry_run:
             export = _dry_export(args, task_set)
+            if export is None:
+                print(f"Generated every task into {args.out_dir / 'generated'}")
+                return 0
         elif args.export:
             export = json.loads(Path(args.export).read_text(encoding="utf-8"))
         else:
