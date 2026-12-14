@@ -8,7 +8,7 @@ import { isolate } from '@webui/i18n/registry';
 
 import { shareFile } from '@/features/share/shareFile';
 import { describeError, useT, type Translate } from '@/i18n/useT';
-import { Button, Card, Icon, ListRow, Notice, Presence, ProgressLine, Row, Screen, Stack, Text } from '@/ui';
+import { Button, Card, FirstLine, Icon, ListRow, Notice, Presence, ProgressLine, Row, Screen, Stack, Text } from '@/ui';
 import { CircleAlert, CircleCheck } from '@/ui/icons';
 
 import type { OfflineTelemetry } from '../../../../optional-modules/gaia-offline-engine';
@@ -80,7 +80,9 @@ function useTelemetry(): { telemetry: OfflineTelemetry | null; problem: string |
 function CheckLine({ ok, text, testID }: { ok: boolean; text: string; testID: string }) {
     return (
         <Row gap="sm" align="start" testID={testID}>
-            <Icon icon={ok ? CircleCheck : CircleAlert} size="sm" tone={ok ? 'success' : 'warning'} />
+            <FirstLine role="label">
+                <Icon icon={ok ? CircleCheck : CircleAlert} size="sm" tone={ok ? 'success' : 'warning'} />
+            </FirstLine>
             <Stack flex={1}>
                 <Text role="label" tone={ok ? 'secondary' : 'warning'}>{text}</Text>
             </Stack>

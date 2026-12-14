@@ -5,7 +5,7 @@ import { formatCutOffTools, type CutOff } from '@webui/utils/turnEnding.core';
 
 import type { GaiaError } from '@/api/errors';
 import { useT, type Translate } from '@/i18n/useT';
-import { Icon, Row, Stack, Text } from '@/ui';
+import { Icon, Row, Stack, Text, FirstLine } from '@/ui';
 import { Square } from '@/ui/icons';
 
 import { requestFailureServerText, requestFailureText } from './chatErrors';
@@ -29,7 +29,9 @@ export function StoppedNote({ stop }: { stop: Stop }) {
     const { text, detail } = stopText(stop, t);
     return (
         <Row gap="sm" align="start" accessibilityRole="text" testID="stopped-note">
-            <Icon icon={Square} size="sm" tone="secondary" />
+            <FirstLine role="label">
+                <Icon icon={Square} size="sm" tone="secondary" />
+            </FirstLine>
             <Stack flex={1}>
                 <Text role="label" tone="secondary">
                     {text}

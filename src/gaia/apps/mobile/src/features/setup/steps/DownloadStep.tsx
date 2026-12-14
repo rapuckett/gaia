@@ -22,7 +22,7 @@ import {
 } from '@/data';
 import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Button, Card, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
+import { Button, Card, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text, FirstLine } from '@/ui';
 
 import { shortModelName } from '../../new-chat/warmUp';
 import { useKeyAccepted } from '../keyAccepted';
@@ -289,8 +289,10 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
             ) : null}
 
             {!view ? (
-                <Row gap="sm" align="center">
-                    <Spinner />
+                <Row gap="sm" align="start">
+                    <FirstLine role="caption">
+                        <Spinner />
+                    </FirstLine>
                     <Text role="caption" tone="secondary" accessibilityRole="summary">{t('setup.download.starting')}</Text>
                 </Row>
             ) : (
@@ -326,8 +328,10 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
                             {view.active ? <Text role="caption" tone="secondary">{t('setup.progress.keepsGoing')}</Text> : null}
                         </Stack>
                     ) : view.active ? (
-                        <Row gap="sm" align="center">
-                            <Spinner />
+                        <Row gap="sm" align="start">
+                            <FirstLine role="caption">
+                                <Spinner />
+                            </FirstLine>
                             <Text role="caption" tone="secondary" accessibilityRole="summary">{t('setup.download.working')}</Text>
                         </Row>
                     ) : null}

@@ -15,7 +15,7 @@ import { openPolicyReceipts } from '@/features/notifications/openPolicyReceipts'
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
 import { describeError, describeHttpFailure, useT } from '@/i18n/useT';
 import { openLink } from '@/platform/openLink';
-import { Button, Icon, Notice, Row, Stack, Text } from '@/ui';
+import { Button, Icon, Notice, Row, Stack, Text, FirstLine } from '@/ui';
 import { Archive, Info, RotateCcw, ScrollText } from '@/ui/icons';
 
 import { savedActivity } from './activity/savedActivity';
@@ -38,7 +38,9 @@ export function ErrorBanner({ title }: { title?: string }) {
 function PcOnlyLine({ text, testID }: { text: string; testID: string }) {
     return (
         <Row gap="sm" align="start" accessibilityRole="text" testID={testID}>
-            <Icon icon={Info} size="sm" tone="secondary" />
+            <FirstLine role="label">
+                <Icon icon={Info} size="sm" tone="secondary" />
+            </FirstLine>
             <Stack flex={1}>
                 <Text role="label" tone="secondary">
                     {text}

@@ -7,7 +7,7 @@ import { firstSentence, isTypingSkillCommand, matchSkillCommands } from '@webui/
 
 import { useSkills } from '@/data/skills';
 import { ltr, plainOr, serverText, useT } from '@/i18n/useT';
-import { List, ListRow, Row, Spinner, Stack, Surface, Text } from '@/ui';
+import { FirstLine, List, ListRow, Row, Spinner, Stack, Surface, Text } from '@/ui';
 
 /** The menu's tallest size, and the share of the screen it may take, so it never covers the field. */
 const MAX_HEIGHT = 240;
@@ -41,8 +41,12 @@ function OpenSkillMenu({ value, onPick }: SkillMenuProps) {
         const failureDetail = failed ? serverText(skills.error) : undefined;
         return (
             <Surface tone="card" border radius="lg" padding="md" testID="skill-menu">
-                <Row gap="sm">
-                    {failed ? null : <Spinner />}
+                <Row align="start" gap="sm">
+                    {failed ? null : (
+                        <FirstLine role="caption">
+                            <Spinner />
+                        </FirstLine>
+                    )}
                     <Text role="caption" tone={failed ? 'danger' : 'muted'} accessibilityRole={failed ? 'alert' : undefined}>
                         {failed ? plainOr(t, 'composer.skillsFailed', {}, skills.error) : t('composer.skillsLoading')}
                     </Text>

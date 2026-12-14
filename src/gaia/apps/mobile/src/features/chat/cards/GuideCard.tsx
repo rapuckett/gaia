@@ -9,7 +9,7 @@ import type { UnitSystem } from '@webui/components/render/guide/units';
 import { isolate, pluralKey } from '@webui/i18n/registry';
 
 import { useDirection, useT } from '@/i18n/useT';
-import { contentDir, Button, Icon, IconButton, Ltr, Pressable, Row, SegmentedControl, Spacer, Stack, Surface, Text } from '@/ui';
+import { contentDir, Button, Icon, IconButton, Ltr, Pressable, Row, SegmentedControl, Spacer, Stack, Surface, Text, FirstLine } from '@/ui';
 import { Circle, CircleCheck, Copy, Check, Lightbulb, Minus, Play, Plus, Share2, X } from '@/ui/icons';
 
 import { copyText, errorText, shareText } from './guideActions';
@@ -243,7 +243,9 @@ function Guide({ wire, startGuided }: { wire: GuideWire; startGuided: boolean })
                 {features.tip && !tipDismissed ? (
                     <Surface tone="recessed" radius="md" border padding="sm" testID="guide-tip">
                         <Row gap="sm" align="start">
-                            <Icon icon={Lightbulb} tone="accent" size="sm" />
+                            <FirstLine role="label">
+                                <Icon icon={Lightbulb} tone="accent" size="sm" />
+                            </FirstLine>
                             <Stack flex={1}>
                                 <Text role="label" tone="secondary">
                                     {t(features.tip)}

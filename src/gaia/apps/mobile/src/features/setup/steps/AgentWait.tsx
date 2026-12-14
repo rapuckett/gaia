@@ -4,7 +4,7 @@
 import { failureLine, programName } from '@/features/settings/panes/model/agentText';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useT } from '@/i18n/useT';
-import { Button, Card, Row, Spinner, Stack, Text } from '@/ui';
+import { Button, Card, Row, Spinner, Stack, Text, FirstLine } from '@/ui';
 
 import { SetupFooter } from '../SetupFooter';
 import { AgentDownloadRow } from './AgentDownloadRow';
@@ -44,8 +44,10 @@ export function AgentWait({ agent }: { agent: ReturnType<typeof useAgentFirst> }
                 </Stack>
             ) : null}
             {saving || (!job && !error) ? (
-                <Row gap="sm">
-                    <Spinner size="sm" />
+                <Row align="start" gap="sm">
+                    <FirstLine>
+                        <Spinner size="sm" />
+                    </FirstLine>
                     <Text tone="secondary" accessibilityRole="summary">{t('setup.download.starting')}</Text>
                 </Row>
             ) : null}
