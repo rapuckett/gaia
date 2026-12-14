@@ -1,10 +1,30 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { DURATION, EXIT_MARGIN } from '../motion/spec';
+
+/** A removed sheet leaves a dead copy of itself that fades out, so call sites can keep unmounting it directly. */
+function fadeOutCopy(source: HTMLElement): HTMLElement {
+    const copy = source.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+    copy.querySelectorAll('[aria-labelledby], [aria-describedby], [aria-modal], [role]').forEach((el) => {
+        el.removeAttribute('aria-labelledby');
+        el.removeAttribute('aria-describedby');
+        el.removeAttribute('aria-modal');
+        el.removeAttribute('role');
+    });
+    copy.querySelectorAll('button').forEach((el) => el.setAttribute('tabindex', '-1'));
+    copy.classList.add('is-exiting');
+    copy.setAttribute('aria-hidden', 'true');
+    copy.setAttribute('inert', '');
+    document.body.appendChild(copy);
+    window.setTimeout(() => copy.remove(), DURATION.fast + EXIT_MARGIN);
+    return copy;
+}
 
 interface ConfirmSheetProps {
     title: string;
@@ -25,10 +45,22 @@ interface ConfirmSheetProps {
  */
 export function ConfirmSheet({ title, children, confirmLabel, cancelLabel, onConfirm, onCancel, danger, busy }: ConfirmSheetProps) {
     const panel = useRef<HTMLDivElement>(null);
+    const overlay = useRef<HTMLDivElement>(null);
     const safe = useRef<HTMLButtonElement>(null);
+    const leaving = useRef<HTMLElement | null>(null);
     const titleId = useId();
     const bodyId = useId();
     useFocusTrap(panel, true);
+
+    // Layout cleanup runs while the sheet is still in the DOM; StrictMode's trial unmount removes its copy again.
+    useLayoutEffect(() => {
+        leaving.current?.remove();
+        leaving.current = null;
+        const el = overlay.current;
+        return () => {
+            if (el) leaving.current = fadeOutCopy(el);
+        };
+    }, []);
 
     useEffect(() => {
         const returnTo = document.activeElement as HTMLElement | null;
@@ -40,7 +72,7 @@ export function ConfirmSheet({ title, children, confirmLabel, cancelLabel, onCon
     useEscapeToClose(true, onCancel, !busy);
 
     return createPortal(
-        <div className="confirm-overlay">
+        <div ref={overlay} className="confirm-overlay">
             <div
                 ref={panel}
                 className="confirm-sheet"
