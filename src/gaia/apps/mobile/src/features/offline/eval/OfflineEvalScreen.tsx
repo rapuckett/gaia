@@ -318,7 +318,9 @@ export function OfflineEvalScreen({ onBack, onChangeModel }: { onBack: () => voi
         }
     }, []);
     useAnnouncePauses(t);
-    useEffect(() => useOfflineStore.getState().watchDownload(), []);
+    useEffect(() => {
+        useOfflineStore.getState().followDownloads();
+    }, []);
     useEffect(() => {
         if (useOfflineEvalStore.getState().phase === 'idle') void useOfflineEvalStore.getState().hydrate(modelKey);
     }, [modelKey]);

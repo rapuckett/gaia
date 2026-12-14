@@ -6,14 +6,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { isolate } from '@webui/i18n/registry';
 
 import { useT, type Translate } from '@/i18n/useT';
-import { Button, Card, ChoiceList, ProgressLine, Row, Stack, Text } from '@/ui';
+import { Button, Card, ChoiceList, Presence, ProgressLine, Row, Stack, Swap, Text } from '@/ui';
 
 import type { OfflineModelStatus } from '../../../optional-modules/gaia-offline-engine';
 import { useConfirmSheet } from '../setup/sheets/ConfirmSheet';
 import { fitReason, modelFit } from './deviceFit';
 import { downloadNotice } from './downloadNotify';
 import { backgroundLine, size, spaceNeeded, statusLine } from './downloadText';
-import { Fade } from './Fade';
 import { isModelKey, OFFLINE_MODEL_KEYS, OFFLINE_MODELS, type OfflineModelKey } from './modelFiles';
 import { useOfflineStore } from './offlineStore';
 
@@ -159,7 +158,7 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
                 <Text role="label" weight="semibold">{t('modelStatus.model')}</Text>
                 {memoryRefusal ? <Text role="caption" tone="warning" testID="offline-fit">{memoryRefusal}</Text> : null}
                 {phase === 'none' ? (
-                    <Fade key="start">
+                    <Presence show kind="height">
                         <Stack gap="sm">
                             <Text role="caption" tone="secondary">{t('mobileApp.offline.download.intro', { model: modelName, size: size(model.bytes) })}</Text>
                             {spaceText}
@@ -174,46 +173,50 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
                                 />
                             </Row>
                         </Stack>
-                    </Fade>
+                    </Presence>
                 ) : null}
                 {phase !== 'none' && phase !== 'ready' ? (
-                    <Fade key="progress">
+                    <Presence show kind="height">
                         <ProgressLine
                             value={fraction}
                             accessibilityLabel={checking && line ? line.text : t('mobileApp.offline.download.progressLabel', { percent: Math.floor(fraction * 100) })}
                         />
-                    </Fade>
+                    </Presence>
                 ) : null}
                 {line ? (
-                    // Keyed by tone, so a change of state (running, stalled, failed) fades in rather than swapping in place.
-                    <Fade key={`status-${line.tone}`}>
-                        <Text role="caption" tone={line.tone} testID="offline-download-status">
-                            {line.text}
-                        </Text>
-                    </Fade>
+                    // Keyed by tone, so a change of state (running, stalled, failed) cross-fades rather than swapping in place.
+                    <Presence show kind="height">
+                        <Swap keyed={line.tone}>
+                            <Text role="caption" tone={line.tone} testID="offline-download-status">
+                                {line.text}
+                            </Text>
+                        </Swap>
+                    </Presence>
                 ) : null}
                 {leaveLine ? (
-                    <Fade key={`leave-${notify?.state ?? 'unasked'}`}>
-                        <Text role="caption" tone="muted" testID="offline-download-background">
-                            {leaveLine}
-                        </Text>
-                    </Fade>
+                    <Presence show kind="height">
+                        <Swap keyed={notify?.state ?? 'unasked'}>
+                            <Text role="caption" tone="muted" testID="offline-download-background">
+                                {leaveLine}
+                            </Text>
+                        </Swap>
+                    </Presence>
                 ) : null}
-                {(phase === 'paused' || phase === 'stopped') && tooFull ? <Fade key="space">{spaceText}</Fade> : null}
+                {(phase === 'paused' || phase === 'stopped') && tooFull ? <Presence show kind="height">{spaceText}</Presence> : null}
                 {phase === 'downloading' || phase === 'waitingWifi' || phase === 'paused' || phase === 'checking' || phase === 'stopped' ? (
-                    <Fade key="controls">
+                    <Presence show kind="height">
                         <Row gap="sm" wrap>
                             {/* Waiting for Wi-Fi is already a pause, and it picks up by itself once Wi-Fi is back. */}
                             {phase === 'downloading' && stalled ? (
-                                <Fade key="retry-stalled">
+                                <Swap keyed="retry-stalled">
                                     <Button label={t('mobileApp.offline.download.retry')} variant="primary" onPress={() => void store().retryDownload(key, notice())} testID="offline-download-retry" />
-                                </Fade>
+                                </Swap>
                             ) : phase === 'downloading' ? (
-                                <Fade key="pause">
+                                <Swap keyed="pause">
                                     <Button label={t('mobileApp.offline.download.pause')} variant="secondary" onPress={() => void store().pauseDownload(key)} testID="offline-download-pause" />
-                                </Fade>
+                                </Swap>
                             ) : phase === 'paused' || phase === 'stopped' ? (
-                                <Fade key={phase}>
+                                <Swap keyed={phase}>
                                     <Button
                                         label={t(phase === 'stopped' ? 'mobileApp.offline.download.retry' : 'mobileApp.offline.download.resume')}
                                         accessibilityLabel={withReason(t(phase === 'stopped' ? 'mobileApp.offline.download.retry' : 'mobileApp.offline.download.resume'))}
@@ -222,20 +225,20 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
                                         onPress={() => void (phase === 'stopped' ? store().retryDownload(key, notice()) : store().startDownload(key, notice()))}
                                         testID={phase === 'stopped' ? 'offline-download-retry' : 'offline-download-resume'}
                                     />
-                                </Fade>
+                                </Swap>
                             ) : null}
                             <Button label={t('mobileApp.offline.download.cancel')} variant="ghost" onPress={() => void confirmCancel()} testID="offline-download-cancel" />
                         </Row>
-                    </Fade>
+                    </Presence>
                 ) : null}
                 {/* The developer fallback: only when a copy is actually there, and below the download. */}
                 {copied && (phase === 'none' || phase === 'paused' || phase === 'stopped') ? (
-                    <Fade key="copied">
+                    <Presence show kind="height">
                         <CopiedFolderFound folder={model.folder} modelKey={key} />
-                    </Fade>
+                    </Presence>
                 ) : null}
                 {phase === 'ready' ? (
-                    <Fade key="ready">
+                    <Presence show kind="height">
                         <Stack gap="sm">
                             {imported ? (
                                 <Text role="caption" tone="secondary" testID="offline-copied-ready">
@@ -256,7 +259,7 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
                                 <Button label={t('mobileApp.offline.model.delete')} variant="ghost" disabled={engine === 'loading'} onPress={() => void confirmDelete()} testID="offline-model-delete" />
                             </Row>
                         </Stack>
-                    </Fade>
+                    </Presence>
                 ) : null}
             </Stack>
             {sheet}
