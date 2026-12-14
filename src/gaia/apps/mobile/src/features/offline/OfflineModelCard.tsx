@@ -6,12 +6,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { isolate } from '@webui/i18n/registry';
 
 import { useT, type Translate } from '@/i18n/useT';
-import { Button, Card, ChoiceList, ProgressLine, Row, Stack, Text } from '@/ui';
+import { Button, Card, ChoiceList, Presence, ProgressLine, Row, Stack, Swap, Text } from '@/ui';
 
 import type { OfflineModelStatus } from '../../../optional-modules/gaia-offline-engine';
 import { useConfirmSheet } from '../setup/sheets/ConfirmSheet';
 import { fitReason, modelFit } from './deviceFit';
-import { size, spaceNeeded, statusLine } from './downloadText';
+import { downloadNotice } from './downloadNotify';
+import { backgroundLine, size, spaceNeeded, statusLine } from './downloadText';
 import { isModelKey, OFFLINE_MODEL_KEYS, OFFLINE_MODELS, type OfflineModelKey } from './modelFiles';
 import { useOfflineStore } from './offlineStore';
 
@@ -78,18 +79,23 @@ export function OfflineModelPicker() {
 /**
  * The selected model: its size and the phone's free space, then a Wi-Fi-only download with progress, Pause or Resume and
  * Cancel, then Load and Delete. Download is the primary action in every state. A download never starts, or resumes, unless
- * the phone keeps 2 GB free after it.
+ * the phone keeps 2 GB free after it. It keeps going when this screen or the app is left, and a stall or failure offers
+ * Retry. Every part that comes and goes fades.
  */
 export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: opens the Cancel confirmation on mount. */ initialAsk?: 'cancel' } = {}) {
     const t = useT();
     const key = useOfflineStore((s) => s.selected);
     const model = OFFLINE_MODELS[key];
-    const { download, eta, imported, copied } = useOfflineStore((s) => s.models[key]);
+    const { download, eta, imported, copied, stalled } = useOfflineStore((s) => s.models[key]);
     const device = useOfflineStore((s) => s.device);
     const engine = useOfflineStore((s) => s.phase);
+    const notify = useOfflineStore((s) => s.notify);
     const store = useOfflineStore.getState;
     const { ask, sheet } = useConfirmSheet();
-    useEffect(() => store().watchDownload(), [store]);
+    useEffect(() => {
+        store().followDownloads();
+        store().readNotify();
+    }, [store]);
 
     const free = device.freeBytes;
     const phase = download?.phase ?? 'none';
@@ -100,7 +106,9 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
     const memoryRefusal = !fit.ok && fit.kind !== 'storage' ? fitReason(t, model, fit) : null;
     const spaceLine = free === null ? null : tooFull ? t('mobileApp.offline.download.tooFull', { need: size(need), free: size(free) }) : t('mobileApp.offline.download.free', { free: size(free) });
     const modelName = t(key === 'small' ? 'mobileApp.offline.picker.small' : 'mobileApp.offline.picker.large');
-    const line = download ? statusLine(download, eta, t, modelName, imported) : null;
+    const line = download ? statusLine(download, eta, t, modelName, imported, stalled) : null;
+    const leaveLine = phase === 'downloading' || phase === 'waitingWifi' || phase === 'checking' ? backgroundLine(notify, t) : null;
+    const notice = () => downloadNotice(t, key);
     // The folder is listed once per finished download, not per progress event.
     const problem = useMemo(() => (phase === 'ready' ? folderProblem(t, key) : null), [phase, t, key]);
     // Every byte is here while checking, so the bar follows the files checked, short of full until the check ends.
@@ -150,74 +158,108 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
                 <Text role="label" weight="semibold">{t('modelStatus.model')}</Text>
                 {memoryRefusal ? <Text role="caption" tone="warning" testID="offline-fit">{memoryRefusal}</Text> : null}
                 {phase === 'none' ? (
-                    <>
-                        <Text role="caption" tone="secondary">{t('mobileApp.offline.download.intro', { model: modelName, size: size(model.bytes) })}</Text>
-                        {spaceText}
-                        <Row>
-                            <Button
-                                label={t('mobileApp.offline.download.start')}
-                                accessibilityLabel={withReason(t('mobileApp.offline.download.start'))}
-                                variant="primary"
-                                disabled={refused}
-                                onPress={() => void store().startDownload(key)}
-                                testID="offline-download"
-                            />
-                        </Row>
-                    </>
+                    <Presence show kind="height">
+                        <Stack gap="sm">
+                            <Text role="caption" tone="secondary">{t('mobileApp.offline.download.intro', { model: modelName, size: size(model.bytes) })}</Text>
+                            {spaceText}
+                            <Row>
+                                <Button
+                                    label={t('mobileApp.offline.download.start')}
+                                    accessibilityLabel={withReason(t('mobileApp.offline.download.start'))}
+                                    variant="primary"
+                                    disabled={refused}
+                                    onPress={() => void store().startDownload(key, notice())}
+                                    testID="offline-download"
+                                />
+                            </Row>
+                        </Stack>
+                    </Presence>
                 ) : null}
                 {phase !== 'none' && phase !== 'ready' ? (
-                    <ProgressLine
-                        value={fraction}
-                        accessibilityLabel={checking && line ? line.text : t('mobileApp.offline.download.progressLabel', { percent: Math.floor(fraction * 100) })}
-                    />
+                    <Presence show kind="height">
+                        <ProgressLine
+                            value={fraction}
+                            accessibilityLabel={checking && line ? line.text : t('mobileApp.offline.download.progressLabel', { percent: Math.floor(fraction * 100) })}
+                        />
+                    </Presence>
                 ) : null}
                 {line ? (
-                    <Text role="caption" tone={line.tone} testID="offline-download-status">
-                        {line.text}
-                    </Text>
+                    // Keyed by tone, so a change of state (running, stalled, failed) cross-fades rather than swapping in place.
+                    <Presence show kind="height">
+                        <Swap keyed={line.tone}>
+                            <Text role="caption" tone={line.tone} testID="offline-download-status">
+                                {line.text}
+                            </Text>
+                        </Swap>
+                    </Presence>
                 ) : null}
-                {(phase === 'paused' || phase === 'stopped') && tooFull ? spaceText : null}
+                {leaveLine ? (
+                    <Presence show kind="height">
+                        <Swap keyed={notify?.state ?? 'unasked'}>
+                            <Text role="caption" tone="muted" testID="offline-download-background">
+                                {leaveLine}
+                            </Text>
+                        </Swap>
+                    </Presence>
+                ) : null}
+                {(phase === 'paused' || phase === 'stopped') && tooFull ? <Presence show kind="height">{spaceText}</Presence> : null}
                 {phase === 'downloading' || phase === 'waitingWifi' || phase === 'paused' || phase === 'checking' || phase === 'stopped' ? (
-                    <Row gap="sm" wrap>
-                        {/* Waiting for Wi-Fi is already a pause, and it picks up by itself once Wi-Fi is back. */}
-                        {phase === 'downloading' ? (
-                            <Button label={t('mobileApp.offline.download.pause')} variant="secondary" onPress={() => void store().pauseDownload(key)} testID="offline-download-pause" />
-                        ) : phase === 'paused' || phase === 'stopped' ? (
-                            <Button
-                                label={t('mobileApp.offline.download.resume')}
-                                accessibilityLabel={withReason(t('mobileApp.offline.download.resume'))}
-                                variant="primary"
-                                disabled={refused}
-                                onPress={() => void store().startDownload(key)}
-                                testID="offline-download-resume"
-                            />
-                        ) : null}
-                        <Button label={t('mobileApp.offline.download.cancel')} variant="ghost" onPress={() => void confirmCancel()} testID="offline-download-cancel" />
-                    </Row>
+                    <Presence show kind="height">
+                        <Row gap="sm" wrap>
+                            {/* Waiting for Wi-Fi is already a pause, and it picks up by itself once Wi-Fi is back. */}
+                            {phase === 'downloading' && stalled ? (
+                                <Swap keyed="retry-stalled">
+                                    <Button label={t('mobileApp.offline.download.retry')} variant="primary" onPress={() => void store().retryDownload(key, notice())} testID="offline-download-retry" />
+                                </Swap>
+                            ) : phase === 'downloading' ? (
+                                <Swap keyed="pause">
+                                    <Button label={t('mobileApp.offline.download.pause')} variant="secondary" onPress={() => void store().pauseDownload(key)} testID="offline-download-pause" />
+                                </Swap>
+                            ) : phase === 'paused' || phase === 'stopped' ? (
+                                <Swap keyed={phase}>
+                                    <Button
+                                        label={t(phase === 'stopped' ? 'mobileApp.offline.download.retry' : 'mobileApp.offline.download.resume')}
+                                        accessibilityLabel={withReason(t(phase === 'stopped' ? 'mobileApp.offline.download.retry' : 'mobileApp.offline.download.resume'))}
+                                        variant="primary"
+                                        disabled={refused}
+                                        onPress={() => void (phase === 'stopped' ? store().retryDownload(key, notice()) : store().startDownload(key, notice()))}
+                                        testID={phase === 'stopped' ? 'offline-download-retry' : 'offline-download-resume'}
+                                    />
+                                </Swap>
+                            ) : null}
+                            <Button label={t('mobileApp.offline.download.cancel')} variant="ghost" onPress={() => void confirmCancel()} testID="offline-download-cancel" />
+                        </Row>
+                    </Presence>
                 ) : null}
                 {/* The developer fallback: only when a copy is actually there, and below the download. */}
-                {copied && (phase === 'none' || phase === 'paused' || phase === 'stopped') ? <CopiedFolderFound folder={model.folder} modelKey={key} /> : null}
+                {copied && (phase === 'none' || phase === 'paused' || phase === 'stopped') ? (
+                    <Presence show kind="height">
+                        <CopiedFolderFound folder={model.folder} modelKey={key} />
+                    </Presence>
+                ) : null}
                 {phase === 'ready' ? (
-                    <>
-                        {imported ? (
-                            <Text role="caption" tone="secondary" testID="offline-copied-ready">
-                                {t('mobileApp.offline.copied.ready')}
-                            </Text>
-                        ) : null}
-                        {problem ? <Text role="caption" tone="warning" testID="offline-folder-problem">{problem}</Text> : null}
-                        <Row gap="sm" wrap>
-                            <Button
-                                label={t('mobileApp.offline.load')}
-                                accessibilityLabel={memoryRefusal ? `${t('mobileApp.offline.load')}. ${memoryRefusal}` : undefined}
-                                variant="primary"
-                                onPress={() => void store().load(undefined, key)}
-                                busy={engine === 'loading'}
-                                disabled={!!problem || !!memoryRefusal}
-                                testID="offline-load"
-                            />
-                            <Button label={t('mobileApp.offline.model.delete')} variant="ghost" disabled={engine === 'loading'} onPress={() => void confirmDelete()} testID="offline-model-delete" />
-                        </Row>
-                    </>
+                    <Presence show kind="height">
+                        <Stack gap="sm">
+                            {imported ? (
+                                <Text role="caption" tone="secondary" testID="offline-copied-ready">
+                                    {t('mobileApp.offline.copied.ready')}
+                                </Text>
+                            ) : null}
+                            {problem ? <Text role="caption" tone="warning" testID="offline-folder-problem">{problem}</Text> : null}
+                            <Row gap="sm" wrap>
+                                <Button
+                                    label={t('mobileApp.offline.load')}
+                                    accessibilityLabel={memoryRefusal ? `${t('mobileApp.offline.load')}. ${memoryRefusal}` : undefined}
+                                    variant="primary"
+                                    onPress={() => void store().load(undefined, key)}
+                                    busy={engine === 'loading'}
+                                    disabled={!!problem || !!memoryRefusal}
+                                    testID="offline-load"
+                                />
+                                <Button label={t('mobileApp.offline.model.delete')} variant="ghost" disabled={engine === 'loading'} onPress={() => void confirmDelete()} testID="offline-model-delete" />
+                            </Row>
+                        </Stack>
+                    </Presence>
                 ) : null}
             </Stack>
             {sheet}

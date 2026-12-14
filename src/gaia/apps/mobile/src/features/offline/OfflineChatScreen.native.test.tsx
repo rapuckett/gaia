@@ -7,13 +7,13 @@ import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { GaiaClientProvider } from '@/data';
-import { downloadState, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
+import { downloadState, fakeNotifier, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { OfflineChatScreen } from './OfflineChatScreen';
 import { OfflineEngineCard } from './OfflineEngineCard';
-import { useOfflineStore } from './offlineStore';
+import { setOfflineNotifier, stopFollowingDownloads, useOfflineStore } from './offlineStore';
 
 let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
 jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => mockNative }));
@@ -38,9 +38,12 @@ function wrapper({ children }: { children: ReactNode }) {
 describeNative('offline chat', () => {
     beforeEach(() => {
         useOfflineStore.setState({ ...INITIAL, selected: 'large' }, true);
+        setOfflineNotifier(fakeNotifier());
         mockPush.mockClear();
     });
     afterEach(() => {
+        stopFollowingDownloads();
+        setOfflineNotifier(null);
         mockNative = null;
     });
 
