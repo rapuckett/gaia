@@ -13,7 +13,7 @@ import { useDeviceRefused } from '@/api/routeAccess';
 import type { ImageSettingsUpdate } from '@/api/client.types';
 import { isDownloading, useDownloadImageModel, useImageSettings, useLocalModels, useUpdateImageSettings } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Button, Card, Notice, Row, Select, Spinner, Stack, Text, FirstLine } from '@/ui';
+import { Button, Card, Notice, Row, Select, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 
 import { openSettings } from '../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
@@ -95,16 +95,18 @@ export default function Images() {
             </Text>
             <VisionSetting />
             {!data.chat_model_creates_images ? (
-                <Notice
-                    tone="warning"
-                    role="status"
-                    message={t('images.settings.chatModelCannot', { model: nameOf(data.chat_model) })}
-                    action={{ label: t('images.settings.chooseChatModel'), onPress: () => openSettings('model') }}
-                    testID="images-chat-model-cannot"
-                />
+                <Presence show kind="height">
+                    <Notice
+                        tone="warning"
+                        role="status"
+                        message={t('images.settings.chatModelCannot', { model: nameOf(data.chat_model) })}
+                        action={{ label: t('images.settings.chooseChatModel'), onPress: () => openSettings('model') }}
+                        testID="images-chat-model-cannot"
+                    />
+                </Presence>
             ) : null}
             {!data.model_available ? (
-                <Notice tone="danger" message={t('images.settings.modelGone', { model: nameOf(data.model) })} testID="images-model-gone" />
+                <Presence show kind="height"><Notice tone="danger" message={t('images.settings.modelGone', { model: nameOf(data.model) })} testID="images-model-gone" /></Presence>
             ) : null}
             {data.models.length === 0 ? (
                 <Text role="label" tone="muted" testID="images-no-models">
@@ -152,11 +154,13 @@ export default function Images() {
                                     />
                                 )}
                                 {failed || downloadReason ? (
-                                    <Notice
-                                        tone="danger"
-                                        message={t('images.settings.downloadFailed', { reason: downloadReason ?? failed ?? '' })}
-                                        testID="images-download-failed"
-                                    />
+                                    <Presence show kind="height">
+                                        <Notice
+                                            tone="danger"
+                                            message={t('images.settings.downloadFailed', { reason: downloadReason ?? failed ?? '' })}
+                                            testID="images-download-failed"
+                                        />
+                                    </Presence>
                                 ) : null}
                             </Stack>
                         </Card>
@@ -197,7 +201,7 @@ export default function Images() {
                 </>
             )}
             {update.error && isPcRefusal(update.error) ? <PcOnlyNotice testID="images-pc-only" /> : null}
-            {saveLine ? <Notice tone="danger" message={saveLine.text} detail={saveLine.detail} testID="images-save-error" /> : null}
+            {saveLine ? <Presence show kind="height"><Notice tone="danger" message={saveLine.text} detail={saveLine.detail} testID="images-save-error" /></Presence> : null}
         </Stack>
     );
 }

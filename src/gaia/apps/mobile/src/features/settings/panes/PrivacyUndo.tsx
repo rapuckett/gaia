@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { GaiaApiError } from '@/api/errors';
 import { useUndoSettings, useUpdateUndoSettings } from '@/data';
 import { describeHttpFailure, plainFailure, useT } from '@/i18n/useT';
-import { Button, Disclosure, Ltr, Notice, Stack, Text, TextField } from '@/ui';
+import { Button, Disclosure, Ltr, Notice, Stack, Text, TextField, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
@@ -67,7 +67,7 @@ export function PrivacyUndo({ initialOpen = false }: { initialOpen?: boolean }) 
                     {isPcRefusal(undo.error) || isPcRefusal(save.error) ? (
                         <PcOnlyNotice testID="undo-pc-only" />
                     ) : readFailure ? (
-                        <Notice tone="danger" message={readFailure.text} detail={readFailure.detail} testID="undo-read-error" />
+                        <Presence show kind="height"><Notice tone="danger" message={readFailure.text} detail={readFailure.detail} testID="undo-read-error" /></Presence>
                     ) : null}
                     {settings ? (
                         <>
@@ -110,9 +110,9 @@ export function PrivacyUndo({ initialOpen = false }: { initialOpen?: boolean }) 
                                 onPress={submit}
                                 testID="undo-save"
                             />
-                            {saved ? <Notice tone="success" message={t('settings.undo.saved')} testID="undo-saved" /> : null}
-                            {rejected ? <Notice tone="danger" message={t('settings.undo.fix')} testID="undo-rejected" /> : null}
-                            {save.error && !rejected && !isPcRefusal(save.error) ? <Notice tone="danger" message={describeHttpFailure(save.error, t).text} detail={describeHttpFailure(save.error, t).detail} testID="undo-error" /> : null}
+                            {saved ? <Presence show kind="height"><Notice tone="success" message={t('settings.undo.saved')} testID="undo-saved" /></Presence> : null}
+                            {rejected ? <Presence show kind="height"><Notice tone="danger" message={t('settings.undo.fix')} testID="undo-rejected" /></Presence> : null}
+                            {save.error && !rejected && !isPcRefusal(save.error) ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(save.error, t).text} detail={describeHttpFailure(save.error, t).detail} testID="undo-error" /></Presence> : null}
                         </>
                     ) : null}
                 </Stack>

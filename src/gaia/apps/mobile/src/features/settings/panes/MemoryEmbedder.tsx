@@ -7,7 +7,7 @@ import { GaiaApiError } from '@/api/errors';
 import type { EmbedderView } from '@/api/client.types';
 import { useMemoryEmbedder, useSetMemoryEmbedder } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Notice, Row, Select, Spinner, Stack, Text, FirstLine } from '@/ui';
+import { Notice, Row, Select, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 
 import { isolate } from './model/modelText';
 
@@ -79,7 +79,7 @@ export default function MemoryEmbedder() {
                     <Text role="label" tone="muted">{t('settings.memory.embedder.applying')}</Text>
                 </Row>
             ) : null}
-            {set.isSuccess && set.data.changed !== false ? <Notice tone="success" message={t('settings.memory.embedder.changed')} testID="memory-embedder-changed" /> : null}
+            {set.isSuccess && set.data.changed !== false ? <Presence show kind="height"><Notice tone="success" message={t('settings.memory.embedder.changed')} testID="memory-embedder-changed" /></Presence> : null}
             {errorNotice}
         </Stack>
     );

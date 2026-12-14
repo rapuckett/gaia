@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
-import { Badge, Button, Card, Icon, Ltr, ListRow, Notice, Row, Stack, Text } from '@/ui';
+import { Badge, Button, Card, Icon, Ltr, ListRow, Notice, Row, Stack, Text, Presence } from '@/ui';
 import { Check, ChevronRight, Copy, ExternalLink } from '@/ui/icons';
 import { ABOUT_DOCS_URL } from '@webui/utils/aboutLinks.core';
 
@@ -66,7 +66,7 @@ export default function About() {
                             <Button variant="secondary" size="sm" iconEnd={copied ? Check : Copy} label={t(copied ? 'settings.about.copied' : 'settings.about.copy')} onPress={copy} />
                         </Row>
                     ) : null}
-                    {copyError ? <Notice tone="danger" message={copyError} /> : null}
+                    {copyError ? <Presence show kind="height"><Notice tone="danger" message={copyError} /></Presence> : null}
                 </Stack>
                 <Card>
                     <Stack gap="sm">
