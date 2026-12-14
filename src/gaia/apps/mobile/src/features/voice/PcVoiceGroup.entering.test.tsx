@@ -8,12 +8,12 @@ import { createRoot } from 'test-renderer';
 import { FadeInBlock } from './PcVoiceGroup';
 
 jest.mock('react-native-reanimated', () => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports -- the preset's react-native, as jest.setup.js uses
-    const { View } = require('react-native');
+    // A host element, so the props stay readable on web too (react-native-web's View drops unknown ones).
+    const { createElement } = jest.requireActual('react');
     const fade = (name: string) => ({ duration: () => ({ reduceMotion: () => name }) });
     return {
         __esModule: true,
-        default: { View: (p: object) => <View {...p} /> },
+        default: { View: (p: object) => createElement('AnimatedView', p) },
         FadeIn: fade('FadeIn'),
         FadeOut: fade('FadeOut'),
         ReduceMotion: { Never: 'never' },
@@ -24,7 +24,7 @@ jest.mock('react-native-reanimated', () => {
 describe('FadeInBlock', () => {
     it('fades in except on Android, where an entering fade can stick at opacity 0; it always fades out', async () => {
         const r = createRoot();
-        await act(async () => r.render(<FadeInBlock testID="block" />));
+        await act(async () => r.render(<FadeInBlock testID="block">{null}</FadeInBlock>));
         const block = r.container.queryAll((i) => i.props.testID === 'block')[0];
         expect(block.props.entering).toBe(Platform.OS === 'android' ? undefined : 'FadeIn');
         expect(block.props.exiting).toBe('FadeOut');

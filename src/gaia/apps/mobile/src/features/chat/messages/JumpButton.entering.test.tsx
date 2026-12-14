@@ -9,11 +9,11 @@ import { JumpButton } from './JumpButton';
 
 const mockMotion = { reduced: false };
 jest.mock('react-native-reanimated', () => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports -- the preset's react-native, as jest.setup.js uses
-    const { View } = require('react-native');
+    // A host element, so the props stay readable on web too (react-native-web's View drops unknown ones).
+    const { createElement } = jest.requireActual('react');
     return {
         __esModule: true,
-        default: { View: (p: object) => <View testID="jump-motion" {...p} /> },
+        default: { View: (p: object) => createElement('AnimatedView', { ...p, testID: 'jump-motion' }) },
         FadeInDown: 'FadeInDown',
         FadeOut: 'FadeOut',
         FadeOutDown: 'FadeOutDown',
