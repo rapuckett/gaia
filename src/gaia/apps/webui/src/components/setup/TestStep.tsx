@@ -13,6 +13,7 @@ import { AgentRecovery } from '../AgentRecovery';
 import { ConfirmSheet } from './ConfirmSheet';
 import { formatSize } from './format';
 import { SetupFooter } from './SetupFooter';
+import { Presence } from '../motion';
 
 /** A failed test's plain reason, by what went wrong; anything else gets the general one. */
 const WHY: Record<string, Parameters<Translate>[0]> = {
@@ -208,7 +209,7 @@ export function TestStep({ run, expected, names, catalog, onRetry, onChooseAnoth
                         </form>
                     )}
                     {nativeFailed && <p className="setup-failure-hint">{t('setup.agent.hint')}</p>}
-                    {switchError && <p className="setup-result-error">{t('newChat.agent.switchFailed', { error: switchError })}</p>}
+                    <Presence show={!!switchError} kind="height">{switchError ? <p className="setup-result-error">{t('newChat.agent.switchFailed', { error: switchError })}</p> : null}</Presence>
                     {/* The way on sits in the bar like every step's; a damaged file's fix is downloading it again. */}
                     <SetupFooter>
                         {modelAtFault && onChooseAnother && (
