@@ -336,6 +336,8 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
             scroll
             scrollRef={scrollRef}
             footerBleed
+            // On the phone, the PC's state has no bearing on the chat.
+            {...(onPhone ? { banner: null } : {})}
             backdrop={<DotGrid ref={gridRef} dimBehind={dimBehind} onLayout={measureDim} />}
             header={<ScreenHeader />}
             footer={
@@ -408,7 +410,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
             }
         >
             <Stack gap="lg" paddingX="lg" paddingY="xl" flex={1} justify="center">
-                <HarnessNotice />
+                {onPhone ? null : <HarnessNotice />}
                 {!state.sending && (
                     <View ref={greetingRef} collapsable={false} onLayout={measureDim}>
                         <Stack gap="xs">
@@ -423,8 +425,12 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         </Stack>
                     </View>
                 )}
-                <FlagshipAgentBanner />
-                <ModelRestoreNotice />
+                {onPhone ? null : (
+                    <>
+                        <FlagshipAgentBanner />
+                        <ModelRestoreNotice />
+                    </>
+                )}
                 {failedSetup !== null && !onPhone && (
                     <Notice
                         tone="danger"
