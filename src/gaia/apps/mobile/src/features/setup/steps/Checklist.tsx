@@ -9,11 +9,12 @@ import {
 } from '@webui/components/setup/selection';
 import type { SetupCatalogEntry, SetupModelProgress, SetupPlan } from '@webui/types';
 
+import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { useLocaleCode, useT } from '@/i18n/useT';
 import { Badge, Card, Disclosure, Notice, ProgressLine, Row, SearchField, Select, Stack, Text } from '@/ui';
 
 import { MarkedRow, Warn } from './ModelRows';
-import { fitLine, purposeChips, purposeLine, skipCaveat, statusText, tooBigText } from './modelsView';
+import { fitLine, isPcVoice, purposeChips, purposeLine, skipCaveat, statusText, tooBigText } from './modelsView';
 
 const SEARCH_ABOVE = 6;
 
@@ -156,14 +157,25 @@ export function ModelChecklist({ plan, selection, onToggle, onDefaultChat, disab
         />
     );
 
+    // Speech and voice rows sit under their own heading, found by role.
+    const rows = (list: SetupCatalogEntry[], testID: string) => {
+        const voice = list.filter(isPcVoice);
+        return (
+            <>
+                {list.filter((e) => !isPcVoice(e)).map(row)}
+                {voice.length > 0 ? <PcVoiceGroup testID={testID}>{voice.map(row)}</PcVoiceGroup> : null}
+            </>
+        );
+    };
+
     return (
         <Stack gap="md">
-            <Stack gap="md">{main.map(row)}</Stack>
+            <Stack gap="md">{rows(main, 'models-pc-voice')}</Stack>
             <Text role="caption" tone="muted">{t('setup.models.neverDeletes')}</Text>
 
             {more.length > 0 ? (
                 <Disclosure title={t('setup.models.more', { n: String(more.length) })} open={moreOpen} onToggle={() => setMoreOpen(!moreOpen)}>
-                    <Stack gap="md">{more.map(row)}</Stack>
+                    <Stack gap="md">{rows(more, 'models-more-pc-voice')}</Stack>
                 </Disclosure>
             ) : null}
 
