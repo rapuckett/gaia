@@ -40,6 +40,7 @@ import {
 } from '@/ui';
 import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
 import { CircleAlert, Ellipsis, EyeOff, Monitor, SquarePen, X } from '@/ui/icons';
+import { UndoBar, useUndo } from '@/features/undo';
 
 import { ChatRowSheets, type RowSheet } from './ChatRowSheets';
 import { declaredNavEntries, type NavEntry } from './navEntries';
@@ -121,10 +122,15 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
         () => new Map(search.query === q ? (search.data?.results ?? []).map((r) => [r.session_id, r]) : []),
         [search.query, search.data, q],
     );
-    const shown = useMemo(
-        () => (q ? searchedSessions(sessions.data?.sessions ?? [], q, hits) : (sessions.data?.sessions ?? [])),
-        [sessions.data, q, hits],
-    );
+    const router = useRouter();
+    const remove = useDeleteSession(activeId, () => router.replace('/'));
+    const mutateDelete = remove.mutateAsync;
+    const deleteChat = useUndo<string>({ commit: mutateDelete });
+    const hiddenIds = deleteChat.hidden;
+    const shown = useMemo(() => {
+        const found = q ? searchedSessions(sessions.data?.sessions ?? [], q, hits) : (sessions.data?.sessions ?? []);
+        return hiddenIds.length ? found.filter((s) => !hiddenIds.includes(s.id)) : found;
+    }, [sessions.data, q, hits, hiddenIds]);
     const sections = useMemo(
         () => buildChatSections({ sessions: shown, activeId, live, queues, now, showAutomated }),
         [shown, activeId, live, queues, now, showAutomated],
@@ -176,10 +182,8 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
         onSuccess: () => setFailure(null),
         onError: (e: unknown) => setFailure({ kind, error: e }),
     });
-    const router = useRouter();
     const rename = useRenameSession();
     const setPinned = useSetPinned();
-    const remove = useDeleteSession(activeId, () => router.replace('/'));
     const markRead = useMarkRead();
     const mutateRead = markRead.mutate;
     const markSeen = useCallback((id: string) => mutateRead(id, { onError: (e) => setFailure({ kind: 'markRead', error: e }) }), [mutateRead]);
@@ -298,12 +302,13 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                     {largeText ? footerRows : null}
                 </ScrollView>
             )}
+            <UndoBar undo={deleteChat} testID="chat-undo-bar" />
             <ChatRowSheets
                 target={target}
                 onTarget={setTarget}
                 onRename={(id, title) => rename.mutate({ sessionId: id, title }, outcome('rename'))}
                 onSetPinned={(id, pinned) => setPinned.mutate({ id, pinned }, outcome(pinned ? 'pin' : 'unpin'))}
-                onDelete={(id) => remove.mutate(id, outcome('delete'))}
+                onDelete={(id) => deleteChat.defer(id, t('mobileApp.undo.chatDeleted'))}
                 onCopy={copyRow}
             />
         </Screen>

@@ -243,6 +243,8 @@ export interface ComposerQueue {
     hold(text: string): void;
     /** Drops one item. */
     remove(id: number): void;
+    /** Puts an item removed a moment ago back at its place; nothing happens when it is already there. */
+    reinsert(item: HeldMessage, index: number): void;
     /** Puts a failed item back in line. */
     retry(id: number): void;
     /** Offers a queued item to the running reply; it stays queued when the reply can't take it. */
@@ -305,6 +307,12 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
 
     const dropItem = useCallback((id: number) => change(key, (items) => remove(items, id)), [key]);
 
+    const reinsert = useCallback(
+        (item: HeldMessage, index: number) =>
+            change(key, (items) => (items.some((m) => m.id === item.id) ? items : [...items.slice(0, index), item, ...items.slice(index)])),
+        [key],
+    );
+
     const retry = useCallback((id: number) => change(key, (items) => promote(items, id, 'failed', 'queued')), [key]);
 
     const steer = useCallback(
@@ -338,7 +346,7 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
         return items;
     }, []);
 
-    return { held, hold, remove: dropItem, retry, steer, draft, setDraft, returning, busyRetry, markStopped, restore, takeHeld, queueHeld, deliver, flush };
+    return { held, hold, remove: dropItem, reinsert, retry, steer, draft, setDraft, returning, busyRetry, markStopped, restore, takeHeld, queueHeld, deliver, flush };
 }
 
 /** Keeps the chat's queue in step with the running reply's follow-up events. */

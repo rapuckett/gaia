@@ -28,6 +28,7 @@ const noop = () => {};
 const attachmentsFixture = (emptyFileError: string): Attachments => ({
     items: fixture(emptyFileError),
     add: noop,
+    restore: noop,
     addFailed: noop,
     remove: noop,
     clear: noop,

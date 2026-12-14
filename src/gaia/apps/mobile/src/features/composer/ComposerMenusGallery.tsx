@@ -152,7 +152,7 @@ function LeftChip({ state }: { state: ComposerMenuState }) {
     return null;
 }
 
-const NO_ATTACHMENTS: Attachments = { items: [], add: () => undefined, addFailed: () => undefined, remove: () => undefined, clear: () => undefined, uploading: false, hasUploaded: false, compose: (text) => text };
+const NO_ATTACHMENTS: Attachments = { items: [], add: () => undefined, addFailed: () => undefined, remove: () => undefined, restore: () => undefined, clear: () => undefined, uploading: false, hasUploaded: false, compose: (text) => text };
 
 const LOCAL = [
     model('Gemma-4-E4B-it-GGUF', { support: 'verified', state: 'loaded', size_gb: 5.1, tokens_per_second: 31.6, placement: { label: 'GPU · Vulkan', source: 'reported', device: 'gpu', backend: 'vulkan', warning: null } as ProviderModel['placement'] }),

@@ -2,15 +2,16 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { AccessibilityInfo, AppState, Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createHttpClient } from '@/api/http';
 import { GaiaClientProvider } from '@/data';
 import { createRecordingFetch, jsonResponse, type RecordedCall } from '@/test-support/fakeFetch';
 import { ThemeProvider } from '@/ui';
+import { motion } from '@/ui/tokens/generated';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import Permissions from './Permissions';
@@ -57,11 +58,24 @@ function mount({ saved = SAVED, refuse = false }: { saved?: typeof SAVED; refuse
     return { calls, queryClient, wrapper };
 }
 
+// A removal waits out its Undo hold; real time keeps running, and the test jumps the hold.
+const endHold = () => act(async () => { jest.advanceTimersByTime(motion.undoHold); });
+const writes = (calls: RecordedCall[]) => calls.filter((c) => c.method !== undefined && c.method !== 'GET');
 const deletes = (calls: RecordedCall[]) => calls.filter((c) => c.method === 'DELETE');
 // A label is wrapped in direction marks, so match around them.
 const label = (text: string) => new RegExp(`^\\W*${text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}\\W*$`);
 
 describeNative('Settings > Permissions: allowed in every chat', () => {
+    beforeEach(() => {
+        jest.useFakeTimers({ advanceTimers: true });
+        jest.spyOn(AppState, 'addEventListener').mockImplementation((() => ({ remove: () => undefined })) as never);
+        jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+        jest.useRealTimers();
+        jest.restoreAllMocks();
+    });
+
     it('lists each saved answer with its own Remove, and Remove all past one', async () => {
         const { calls, queryClient, wrapper } = mount();
         await render(<Permissions />, { wrapper });
@@ -92,6 +106,8 @@ describeNative('Settings > Permissions: allowed in every chat', () => {
         await render(<Permissions />, { wrapper });
         await screen.findByText(label('git status'));
         await fireEvent.press(screen.getByTestId('saved-grant-remove-0'));
+        expect(deletes(calls)).toEqual([]);
+        await endHold();
         await waitFor(() => expect(deletes(calls)).toHaveLength(1));
         expect(deletes(calls)[0]).toMatchObject({
             method: 'DELETE',
@@ -128,12 +144,57 @@ describeNative('Settings > Permissions: allowed in every chat', () => {
         await render(<Permissions />, { wrapper });
         await screen.findByText(label('git status'));
         await fireEvent.press(screen.getByTestId('saved-grant-remove-0'));
+        await endHold();
         await waitFor(() => expect(deletes(calls)).toHaveLength(1));
         expect(await screen.findByTestId('saved-grants-pc-only')).toHaveTextContent('Change this on the PC running GAIA.');
         expect(screen.getByText(label('git status'))).toBeTruthy();
         expect(screen.queryByTestId('saved-grant-remove-0')).toBeNull();
         expect(screen.queryByTestId('saved-grants-remove-all')).toBeNull();
         expect(screen.queryByTestId('permissions-error')).toBeNull();
+        queryClient.clear();
+    });
+
+    it('Remove fades the grant out with Removed {grant} and an Undo button, and the list drops it at once', async () => {
+        const { calls, queryClient, wrapper } = mount();
+        await render(<Permissions />, { wrapper });
+        await screen.findByText(label('git status'));
+        await fireEvent.press(screen.getByTestId('saved-grant-remove-0'));
+        expect(screen.queryByText(label('git status'))).toBeNull();
+        expect(screen.getByText(/Removed .*git status/)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+        expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalled();
+        expect(deletes(calls)).toEqual([]);
+        queryClient.clear();
+    });
+
+    it('Undo restores exactly the grant that was removed and never sends a grant of any kind', async () => {
+        const { calls, queryClient, wrapper } = mount();
+        await render(<Permissions />, { wrapper });
+        await screen.findByText(label('git status'));
+        await fireEvent.press(screen.getByTestId('saved-grant-remove-0'));
+        await fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
+        // Same label, same place, the other grant untouched.
+        expect(screen.getByTestId('saved-grant-label-0')).toHaveTextContent('git status', { exact: false });
+        expect(screen.getByText(label(LONG))).toBeTruthy();
+        await endHold();
+        await act(async () => { jest.advanceTimersByTime(30_000); });
+        // Undo is a cancel: the PC was sent no removal and no grant, so nothing wider or different can exist.
+        expect(writes(calls)).toEqual([]);
+        queryClient.clear();
+    });
+
+    it('backgrounding the app during the hold sends the removal at once', async () => {
+        const handlers: ((s: string) => void)[] = [];
+        jest.spyOn(AppState, 'addEventListener').mockImplementation(((type: string, h: (s: string) => void) => {
+            if (type === 'change') handlers.push(h);
+            return { remove: () => undefined };
+        }) as never);
+        const { calls, queryClient, wrapper } = mount();
+        await render(<Permissions />, { wrapper });
+        await screen.findByText(label('git status'));
+        await fireEvent.press(screen.getByTestId('saved-grant-remove-0'));
+        await act(async () => handlers.forEach((h) => h('inactive')));
+        await waitFor(() => expect(deletes(calls)).toHaveLength(1));
         queryClient.clear();
     });
 });

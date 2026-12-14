@@ -7,7 +7,7 @@ import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useSetExperimentalBackends } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Button, Notice, Sheet, Stack, Switch, Text } from '@/ui';
+import { Button, Notice, Sheet, Stack, Switch, Text, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 
@@ -47,7 +47,7 @@ export function ExperimentalBackendsSwitch({ enabled, disabled = false, onChange
                 onValueChange={(on) => (on ? setAsking(true) : change(false))}
                 testID="advanced-experimental"
             />
-            {save.isError ? <Notice tone="danger" message={describeHttpFailure(save.error, t).text} testID="advanced-experimental-error" /> : null}
+            {save.isError ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(save.error, t).text} testID="advanced-experimental-error" /></Presence> : null}
             <Sheet
                 open={asking}
                 onClose={() => setAsking(false)}

@@ -295,7 +295,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                             </Surface>
                         </Stack>
                     )}
-                    <QueuedMessages items={queue.held} replying={false} onRemove={queue.remove} onRetry={queue.retry} />
+                    <QueuedMessages items={queue.held} replying={false} onRemove={queue.remove} onRestore={queue.reinsert} onRetry={queue.retry} />
                     <Composer
                         value={state.text}
                         inputRef={inputRef}
