@@ -6093,6 +6093,8 @@ const messages: Messages = {
     'mobileApp.connectors.editSetup': 'Editar configuración',
     'mobileApp.connectors.keyStore.locked': 'El almacén de claves de tu PC está bloqueado, así que GAIA no puede leer algunas de tus cuentas conectadas. No se pueden usar hasta que se desbloquee.',
     'mobileApp.connectors.mcpGuide': 'Ampliar con MCP',
+    'mobileApp.connectors.empty.title': 'Aún no hay conectores',
+    'mobileApp.connectors.empty.body': 'Los conectores permiten que GAIA use tus cuentas y herramientas, como Google o GitHub, desde tu PC. Aparecen aquí cuando tu PC tenga alguno.',
     'mobileApp.connectors.personalizeFailedShort': 'No se pudo iniciar la personalización.',
     'mobileApp.connectors.disconnectConfirm': '¿Desconectar {name}? Su inicio de sesión o token guardado se elimina de tu PC.',
     'mobileApp.connectors.connectPcOnly': 'Tu PC termina este inicio de sesión y conserva la cuenta. Conéctalo en tu PC.',

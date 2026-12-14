@@ -6028,6 +6028,8 @@ const messages: Messages = {
     'mobileApp.connectors.editSetup': 'تعديل الإعداد',
     'mobileApp.connectors.keyStore.locked': "مخزن المفاتيح على الكمبيوتر مقفل، لذلك لا يستطيع GAIA قراءة بعض حساباتك المتصلة. لا يمكن استخدامها حتى يُفتح.",
     'mobileApp.connectors.mcpGuide': 'التوسيع باستخدام MCP',
+    'mobileApp.connectors.empty.title': 'لا توجد موصلات بعد',
+    'mobileApp.connectors.empty.body': 'تتيح الموصلات لـ GAIA استخدام حساباتك وأدواتك، مثل Google أو GitHub، من جهاز الكمبيوتر. تظهر هنا بمجرد أن يحتوي جهازك عليها.',
     'mobileApp.connectors.personalizeFailedShort': 'تعذّر بدء التخصيص.',
     'mobileApp.connectors.disconnectConfirm': 'فصل {name}؟ سيُحذف تسجيل الدخول أو الرمز المحفوظ من الكمبيوتر.',
     'mobileApp.connectors.connectPcOnly': 'يُكمل الكمبيوتر تسجيل الدخول هذا ويحتفظ بالحساب. اربطه من الكمبيوتر.',

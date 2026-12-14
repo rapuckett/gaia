@@ -5835,6 +5835,8 @@ const messages: Messages = {
     'mobileApp.connectors.editSetup': 'Einrichtung bearbeiten',
     'mobileApp.connectors.keyStore.locked': 'Der Schlüsselspeicher deines PCs ist gesperrt, daher kann GAIA einige deiner verbundenen Konten nicht lesen. Sie lassen sich erst nutzen, wenn er entsperrt ist.',
     'mobileApp.connectors.mcpGuide': 'Mit MCP erweitern',
+    'mobileApp.connectors.empty.title': 'Noch keine Konnektoren',
+    'mobileApp.connectors.empty.body': 'Mit Konnektoren kann GAIA Ihre Konten und Tools, etwa Google oder GitHub, von Ihrem PC aus nutzen. Sie erscheinen hier, sobald Ihr PC welche hat.',
     'mobileApp.connectors.personalizeFailedShort': 'Die Personalisierung konnte nicht gestartet werden.',
     'mobileApp.connectors.disconnectConfirm': '{name} trennen? Die gespeicherte Anmeldung oder das Token wird von deinem PC gelöscht.',
     'mobileApp.connectors.connectPcOnly': 'Dein PC schließt diese Anmeldung ab und behält das Konto. Verbinde das auf deinem PC.',

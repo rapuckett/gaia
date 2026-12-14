@@ -6033,6 +6033,8 @@ export const enMessages = {
     'mobileApp.connectors.editSetup': 'Edit setup',
     'mobileApp.connectors.keyStore.locked': "Your PC's key store is locked, so GAIA can't read some of your connected accounts. They can't be used until it's unlocked.",
     'mobileApp.connectors.mcpGuide': 'Extend with MCP',
+    'mobileApp.connectors.empty.title': 'No connectors yet',
+    'mobileApp.connectors.empty.body': 'Connectors let GAIA use your accounts and tools, like Google or GitHub, from your PC. They show up here once your PC has some.',
     'mobileApp.connectors.personalizeFailedShort': "Couldn't start personalization.",
     'mobileApp.connectors.disconnectConfirm': "Disconnect {name}? Its saved sign-in or token is deleted from your PC.",
     'mobileApp.connectors.connectPcOnly': "Your PC finishes this sign-in and keeps the account. Connect this on your PC.",
