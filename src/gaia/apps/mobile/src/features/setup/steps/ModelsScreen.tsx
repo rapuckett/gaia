@@ -15,7 +15,7 @@ import { useGpuMemory, useSaveModelChoices, useSetupPlan } from '@/data';
 import { ExperimentalBackendsSwitch } from '@/features/settings/panes/advanced/ExperimentalBackendsSwitch';
 import { AgentChoice } from '@/features/settings/panes/model/AgentChoice';
 import { describeHttpFailure, technicalDetail, useLocaleCode, useT } from '@/i18n/useT';
-import { Button, Notice, Pressable, Row, Spinner, Stack, Text } from '@/ui';
+import { Button, Notice, Pressable, Row, Spinner, Stack, Text, FirstLine } from '@/ui';
 
 import { NpuNotReady } from '../npu/NpuNotReady';
 import { SetupFooter } from '../SetupFooter';
@@ -124,8 +124,10 @@ export function ModelsScreen({ ctx, close, toAgent = false }: { ctx: SetupStepCo
                 </Row>
             </Stack>
         ) : (
-            <Row gap="sm">
-                <Spinner size="sm" />
+            <Row align="start" gap="sm">
+                <FirstLine>
+                    <Spinner size="sm" />
+                </FirstLine>
                 <Text tone="secondary">{t('setup.models.loading')}</Text>
             </Row>
         );

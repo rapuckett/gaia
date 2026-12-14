@@ -20,7 +20,7 @@ import {
 } from '@/data';
 import { useT } from '@/i18n/useT';
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
-import { Button, Card, Disclosure, Notice, PillTabs, Row, Spinner, Stack, Text } from '@/ui';
+import { Button, Card, Disclosure, Notice, PillTabs, Row, Spinner, Stack, Text, FirstLine } from '@/ui';
 import { Cloud, Cpu, Plus, Trash2 } from '@/ui/icons';
 
 import { useConfirmSheet } from '../../setup/sheets/ConfirmSheet';
@@ -160,8 +160,10 @@ export default function Model({ provider: requested }: { provider?: string }) {
                 onSwitch={switchTo}
             />
             {select.isPending ? (
-                <Row gap="sm">
-                    <Spinner />
+                <Row align="start" gap="sm">
+                    <FirstLine role="caption">
+                        <Spinner />
+                    </FirstLine>
                     <Text role="caption" tone="muted">{t('settings.ctx.applying')}</Text>
                 </Row>
             ) : null}
@@ -192,8 +194,10 @@ export default function Model({ provider: requested }: { provider?: string }) {
             </Stack>
 
             {!providers && !loadError && !pcOnly ? (
-                <Row gap="sm">
-                    <Spinner />
+                <Row align="start" gap="sm">
+                    <FirstLine role="label">
+                        <Spinner />
+                    </FirstLine>
                     <Text role="label" tone="muted">
                         {serverHung ? t('settings.model.waitingServer') : t('settings.loading')}
                     </Text>

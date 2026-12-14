@@ -10,7 +10,7 @@ import { useSpeechSettings, useUpdateSpeechSettings } from '@/data';
 import { GaiaApiError } from '@/api/errors';
 import type { SpeechSettingsUpdate } from '@/api/client.types';
 import { plainFailure, useT } from '@/i18n/useT';
-import { Card, Notice, Row, Select, Spinner, Stack, Switch, Text } from '@/ui';
+import { Card, Notice, Row, Select, Spinner, Stack, Switch, Text, FirstLine } from '@/ui';
 
 import { SettingsAnchor } from '../targets';
 
@@ -49,8 +49,10 @@ export default function ReadAloud({ embedded }: { embedded?: boolean } = {}) {
     if (!data) {
         return (
             <Stack padding={padding}>
-                <Row gap="sm">
-                    <Spinner size="sm" />
+                <Row align="start" gap="sm">
+                    <FirstLine>
+                        <Spinner size="sm" />
+                    </FirstLine>
                     <Text role="body" tone="secondary">
                         {t('settings.loading')}
                     </Text>

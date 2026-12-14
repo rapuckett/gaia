@@ -4,7 +4,7 @@
 import { Platform } from 'react-native';
 
 import { useT } from '@/i18n/useT';
-import { Button, Icon, Row, Screen, Stack, Text } from '@/ui';
+import { Button, Icon, Row, Screen, Stack, Text, FirstLine } from '@/ui';
 import { CircleAlert, House, Mic } from '@/ui/icons';
 
 type Os = 'ios' | 'android';
@@ -37,7 +37,9 @@ export function MicExplainer({ onContinue, onNotNow, busy, os = osOf() }: { onCo
                     {t('mobileApp.mic.body')}
                 </Text>
                 <Row gap="sm" align="start">
-                    <Icon icon={House} size="md" tone="muted" />
+                    <FirstLine>
+                        <Icon icon={House} size="md" tone="muted" />
+                    </FirstLine>
                     <Stack flex={1}>
                         <Text role="body" tone="muted">
                             {t('mobileApp.mic.privacy')}

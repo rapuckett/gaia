@@ -8,7 +8,7 @@ import { measuredText, modelFacts, RANK_NOTES } from '@webui/utils/modelList.cor
 
 import type { ProviderModel } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
-import { Badge, Button, Disclosure, Icon, Ltr, ProgressLine, Row, Spinner, Stack, Surface, Text } from '@/ui';
+import { Badge, Button, Disclosure, Icon, Ltr, ProgressLine, Row, Spinner, Stack, Surface, Text, FirstLine } from '@/ui';
 import { Check } from '@/ui/icons';
 
 import { NpuNotReady } from '../../../setup/npu/NpuNotReady';
@@ -51,8 +51,10 @@ export function ModelRow({ model: m, label, current, remote, busy, onUse, onDown
                         <Text role="ui" weight="semibold"><Ltr>{label}</Ltr></Text>
                     </Stack>
                     {current && !blocked ? (
-                        <Row gap="xs">
-                            <Icon icon={Check} size="sm" tone="success" />
+                        <Row align="start" gap="xs">
+                            <FirstLine role="label">
+                                <Icon icon={Check} size="sm" tone="success" />
+                            </FirstLine>
                             <Text role="label" tone="success" weight="semibold">{t.bare('settings.model.inUse')}</Text>
                         </Row>
                     ) : null}
@@ -124,8 +126,10 @@ export function ModelRow({ model: m, label, current, remote, busy, onUse, onDown
                 {progress ? (
                     <Stack gap="xs">
                         <ProgressLine value={progress.percent / 100} label={t('settings.model.downloadingAria', { name: label })} />
-                        <Row gap="xs">
-                            <Spinner size="sm" />
+                        <Row align="start" gap="xs">
+                            <FirstLine role="caption">
+                                <Spinner size="sm" />
+                            </FirstLine>
                             <Text role="caption" tone="secondary">
                                 {progress.message ? progress.message : <Ltr>{`${Math.round(progress.percent)}%`}</Ltr>}
                             </Text>

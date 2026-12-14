@@ -5,7 +5,7 @@ import { formatWindow } from '@webui/components/modelMeta';
 
 import { useContextCap, useSetContextCap } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Notice, Row, Select, Spinner, Stack, Text } from '@/ui';
+import { Notice, Row, Select, Spinner, Stack, Text, FirstLine } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { SettingsAnchor } from '../../targets';
@@ -53,8 +53,10 @@ export function ContextCap({ model }: { model: string | null }) {
                 <Text role="caption" tone="muted">{t('settings.cap.hint')}</Text>
                 {view.note ? <Text role="caption" tone="muted">{isolate(view.note)}</Text> : null}
                 {save.isPending ? (
-                    <Row gap="sm">
-                        <Spinner />
+                    <Row align="start" gap="sm">
+                        <FirstLine role="caption">
+                            <Spinner />
+                        </FirstLine>
                         <Text role="caption" tone="muted">{t('settings.ctx.applying')}</Text>
                     </Row>
                 ) : null}

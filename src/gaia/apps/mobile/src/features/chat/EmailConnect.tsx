@@ -9,7 +9,7 @@ import type { ConnectorRow } from '@/api/client.types';
 import { useConnectors } from '@/data';
 import { ProviderConnect } from '@/features/connectors/ProviderConnect';
 import { useT } from '@/i18n/useT';
-import { Icon, Row, Spinner, Stack, Surface, Text } from '@/ui';
+import { Icon, Row, Spinner, Stack, Surface, Text, FirstLine } from '@/ui';
 import { CircleAlert } from '@/ui/icons';
 
 const MAILBOXES: readonly EmailProvider[] = ['google', 'microsoft', 'microsoft_work'];
@@ -29,7 +29,9 @@ export function EmailConnect({ content }: { content: string }) {
             <View role="region" aria-label={t('mobileApp.emailConnect.region')}>
                 <Stack gap="md">
                     <Row gap="sm" align="start">
-                        <Icon icon={CircleAlert} size="sm" tone="warning" />
+                        <FirstLine role="label">
+                            <Icon icon={CircleAlert} size="sm" tone="warning" />
+                        </FirstLine>
                         <Text role="label">{t('mobileApp.emailConnect.prompt')}</Text>
                     </Row>
                     {connectors.isPending ? <Spinner size="sm" /> : null}

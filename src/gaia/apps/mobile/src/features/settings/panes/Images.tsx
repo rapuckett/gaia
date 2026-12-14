@@ -13,7 +13,7 @@ import { useDeviceRefused } from '@/api/routeAccess';
 import type { ImageSettingsUpdate } from '@/api/client.types';
 import { isDownloading, useDownloadImageModel, useImageSettings, useLocalModels, useUpdateImageSettings } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Button, Card, Notice, Row, Select, Spinner, Stack, Text } from '@/ui';
+import { Button, Card, Notice, Row, Select, Spinner, Stack, Text, FirstLine } from '@/ui';
 
 import { openSettings } from '../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
@@ -58,8 +58,10 @@ export default function Images() {
     if (!data) {
         return (
             <Stack padding="lg">
-                <Row gap="sm">
-                    <Spinner size="sm" />
+                <Row align="start" gap="sm">
+                    <FirstLine>
+                        <Spinner size="sm" />
+                    </FirstLine>
                     <Text role="body" tone="secondary">
                         {t('settings.loading')}
                     </Text>

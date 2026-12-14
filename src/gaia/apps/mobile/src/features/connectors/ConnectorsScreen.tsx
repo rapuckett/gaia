@@ -34,29 +34,7 @@ import { SettingsGroup } from '@/features/skills/SettingsGroup';
 import { failureNoticeProps } from '@/features/chat/header/failureText';
 import { describeHttpFailure, useDirection, useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
-import {
-    ActionSheet,
-    Button,
-    Disclosure,
-    EmptyState,
-    ErrorState,
-    Icon,
-    IconButton,
-    Pressable,
-    ListSkeleton,
-    Notice,
-    Row,
-    Screen,
-    Spinner,
-    Stack,
-    Surface,
-    Switch,
-    Text,
-    TextField,
-    Ltr,
-    useTheme,
-    PRESSABLE_MIN_SIZE,
-} from '@/ui';
+import { ActionSheet, Button, Disclosure, EmptyState, ErrorState, Icon, IconButton, Pressable, ListSkeleton, Notice, Row, Screen, Spinner, Stack, Surface, Switch, Text, TextField, Ltr, useTheme, PRESSABLE_MIN_SIZE, FirstLine } from '@/ui';
 import { lineHeightOf } from '@/ui/text/Text';
 import { ChevronDown, ChevronRight, CircleCheck, Ellipsis, ExternalLink, Pause, Play, Trash2 } from '@/ui/icons';
 
@@ -815,8 +793,10 @@ function CheckStatus({ connector, check, onCheck }: { connector: ConnectorRow; c
             if (prompt.state !== 'idle' && prompt.state !== 'approved') return <ApproveOnPcNotice kind="keyStore" action={CHECK_PROMPT_ACTION} onRetry={onCheck} />;
             return (
                 <View accessibilityLiveRegion="polite" testID={`connector-check-status-${connector.id}`}>
-                    <Row gap="sm">
-                        <Spinner size="sm" />
+                    <Row align="start" gap="sm">
+                        <FirstLine role="label">
+                            <Spinner size="sm" />
+                        </FirstLine>
                         <Text role="label" tone="secondary">{t('settings.connectors.checking', { name })}</Text>
                     </Row>
                 </View>

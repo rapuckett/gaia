@@ -10,7 +10,7 @@ import { ChipButton } from '@/features/schedules/ChipButton';
 import { needsLocalSetup } from '@/features/settings/panes/advanced/statusText';
 import { isPcRefusal } from '@/features/settings/PcOnlyNotice';
 import { useAnnounce } from '@/platform/useAnnounce';
-import { Icon, Notice, Row, Text, useTheme } from '@/ui';
+import { Icon, Notice, Row, Text, useTheme, FirstLine } from '@/ui';
 import { TriangleAlert } from '@/ui/icons';
 import { View } from 'react-native';
 
@@ -102,8 +102,10 @@ export function ModelServerDownNotice({
                 borderRadius: radius.md,
             }}
         >
-            <Row gap="sm">
-                <Icon icon={TriangleAlert} size="sm" tone="warning" />
+            <Row align="start" gap="sm">
+                <FirstLine role="ui">
+                    <Icon icon={TriangleAlert} size="sm" tone="warning" />
+                </FirstLine>
                 <Text role="ui" weight="semibold">{t('mobileApp.serverDown.title')}</Text>
             </Row>
             <Text role="ui">{t(inPane ? 'mobileApp.serverDown.paneBody' : 'serverDown.body')}</Text>
