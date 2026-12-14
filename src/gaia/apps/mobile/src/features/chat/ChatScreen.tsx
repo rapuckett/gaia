@@ -22,7 +22,7 @@ import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { FileScope } from '@/features/files';
 import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
-import { ErrorState, Notice, Screen, Stack } from '@/ui';
+import { ErrorState, Notice, Presence, Screen, Stack } from '@/ui';
 import { VoiceModal, voiceModeAvailable } from '@/features/voice/VoiceModal';
 
 import { useAnswerComparison } from './compare/useAnswerComparison';
@@ -227,18 +227,22 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                 <View testID="chat-footer" onLayout={() => promptRearm.current?.()}>
                     <FlagshipAgentBanner />
                     <ModelRestoreNotice />
-                    {actionError ? (
-                        <Stack paddingX="lg">
-                            <Notice
-                                tone="danger"
-                                message={actionError.text}
-                                detail={actionError.detail}
-                                action={{ label: t('chat.dismissError'), onPress: () => setActionError(null) }}
-                                testID="action-error"
-                            />
-                        </Stack>
-                    ) : null}
-                    {connectorError ? <ConnectorRetry content={connectorError.content} providers={connectProviders} accounts={connectAccounts} onRetry={() => tryAgain(connectorError.id)} /> : null}
+                    <Presence show={!!actionError} kind="height">
+                        {actionError ? (
+                            <Stack paddingX="lg">
+                                <Notice
+                                    tone="danger"
+                                    message={actionError.text}
+                                    detail={actionError.detail}
+                                    action={{ label: t('chat.dismissError'), onPress: () => setActionError(null) }}
+                                    testID="action-error"
+                                />
+                            </Stack>
+                        ) : null}
+                    </Presence>
+                    <Presence show={!!connectorError} kind="height">
+                        {connectorError ? <ConnectorRetry content={connectorError.content} providers={connectProviders} accounts={connectAccounts} onRetry={() => tryAgain(connectorError.id)} /> : null}
+                    </Presence>
                     {permission ? (
                         // Capped so the composer below always fits; a taller card scrolls its details inside itself.
                         <View
