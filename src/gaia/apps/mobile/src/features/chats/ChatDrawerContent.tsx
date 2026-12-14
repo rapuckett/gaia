@@ -126,15 +126,15 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     const router = useRouter();
     const remove = useDeleteSession();
     const mutateDelete = remove.mutateAsync;
-    // The open chat is left the moment its delete is confirmed; Undo goes back only if nothing else was opened since.
+    // The open chat is left the moment its delete is confirmed; Undo goes back only from the new chat it left for.
     const leftOpen = useRef<string | null>(null);
     const reopen = useCallback(
         (id: string) => {
             if (leftOpen.current !== id) return;
             leftOpen.current = null;
-            if (activeId == null) openChat(router, id);
+            if (activeId == null && !activeRoute) openChat(router, id);
         },
-        [activeId, router],
+        [activeId, activeRoute, router],
     );
     const deleteChat = useUndo<string>({ commit: mutateDelete, onUndo: reopen });
     const confirmDelete = (id: string) => {

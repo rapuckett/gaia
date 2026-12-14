@@ -26,7 +26,7 @@ const session = (id: string, title: string) => ({
 });
 const advance = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
 
-let openOther: (id: string | null) => void = () => undefined;
+let openOther: (id: string | null, route?: string | null) => void = () => undefined;
 let appStateHandlers: ((state: string) => void)[] = [];
 
 async function mount(deleteSessionErrors: Record<string, Error> = {}, activeId: string | null = null) {
@@ -42,9 +42,9 @@ async function mount(deleteSessionErrors: Record<string, Error> = {}, activeId: 
             </GaiaClientProvider>
         </QueryClientProvider>
     );
-    const drawer = (id: string | null) => <ChatDrawerContent activeId={id} onSelect={jest.fn()} onClose={jest.fn()} routeNames={[]} />;
+    const drawer = (id: string | null, route: string | null = null) => <ChatDrawerContent activeId={id} activeRoute={route} onSelect={jest.fn()} onClose={jest.fn()} routeNames={[]} />;
     const view = await render(drawer(activeId), { wrapper });
-    openOther = (id) => view.rerender(drawer(id));
+    openOther = (id, route) => view.rerender(drawer(id, route));
     await screen.findByText('Trip plan');
     return client;
 }
@@ -142,6 +142,17 @@ describeNative('deleting a chat from the drawer', () => {
         expect(mockReplace).toHaveBeenCalledTimes(1);
         // The person opened Taxes meanwhile: the drawer now reports it as the open chat.
         await act(async () => openOther('b'));
+        await fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
+        expect(screen.getByText('Trip plan')).toBeTruthy();
+        expect(mockReplace).toHaveBeenCalledTimes(1);
+    });
+
+    it('Undo after leaving the new chat for another screen restores the row without navigating', async () => {
+        await mount({}, 'a');
+        await deleteTripPlan();
+        expect(mockReplace).toHaveBeenCalledTimes(1);
+        // No chat is open, but the person went on to Settings.
+        await act(async () => openOther(null, 'settings'));
         await fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
         expect(screen.getByText('Trip plan')).toBeTruthy();
         expect(mockReplace).toHaveBeenCalledTimes(1);
