@@ -6846,6 +6846,9 @@ const messages: Messages = {
     'mobileApp.composer.chip.onPhoneClear': "شغّله على حاسوبك بدلًا من ذلك",
     'mobileApp.composer.runsOnPhone': "هذا الهاتف · {model}",
     'mobileApp.offline.chatUntitled': "دردشة على هذا الهاتف",
+    'mobileApp.models.switchPhoneModel.title': "أتنتقل إلى {model}؟",
+    'mobileApp.models.switchPhoneModel.body': "يحتفظ النموذج على هذا الهاتف بدردشة واحدة في كل مرة، لذا ستُمسح هذه الدردشة وتبدأ دردشة جديدة.",
+    'mobileApp.models.switchPhoneModel.confirm': "انتقل وابدأ من جديد",
 };
 
 export const ar: Locale = {

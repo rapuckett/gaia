@@ -6752,6 +6752,9 @@ const messages: Messages = {
     'mobileApp.composer.chip.onPhoneClear': "Rodar no seu PC em vez disso",
     'mobileApp.composer.runsOnPhone': "este celular · {model}",
     'mobileApp.offline.chatUntitled': "Chat neste celular",
+    'mobileApp.models.switchPhoneModel.title': "Mudar para {model}?",
+    'mobileApp.models.switchPhoneModel.body': "O modelo neste celular guarda um chat por vez, então este chat será apagado e um novo começa.",
+    'mobileApp.models.switchPhoneModel.confirm': "Mudar e recomeçar",
 };
 
 export const ptBR: Locale = {

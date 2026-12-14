@@ -6756,6 +6756,9 @@ const messages: Messages = {
     'mobileApp.composer.chip.onPhoneClear': "Stattdessen auf deinem PC ausführen",
     'mobileApp.composer.runsOnPhone': "dieses Telefon · {model}",
     'mobileApp.offline.chatUntitled': "Chat auf diesem Telefon",
+    'mobileApp.models.switchPhoneModel.title': "Zu {model} wechseln?",
+    'mobileApp.models.switchPhoneModel.body': "Das Modell auf diesem Telefon hält jeweils nur einen Chat, daher wird dieser Chat gelöscht und ein neuer beginnt.",
+    'mobileApp.models.switchPhoneModel.confirm': "Wechseln und neu beginnen",
 };
 
 export const de: Locale = {

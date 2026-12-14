@@ -39,6 +39,7 @@ function Harness({ go }: { go: () => void }) {
         <>
             <Button label="to phone" onPress={() => void cross.toPhone('small')} />
             <Button label="to pc" onPress={() => void cross.toPc(go)} />
+            <Button label="switch to large" onPress={() => void cross.switchModel('large')} />
             {cross.sheet}
         </>
     );
@@ -102,5 +103,35 @@ describeNative('crossing between your PC and this phone', () => {
         expect(go).toHaveBeenCalledTimes(1);
         expect(mockReplace).toHaveBeenCalledWith('/new');
         expect(useNextChatPlace.getState()).toMatchObject({ phone: null, chosen: true });
+    });
+
+    it('asks before switching models on the phone mid-chat: Cancel keeps the chat, Switch and start over clears it', async () => {
+        const engine = fakeOfflineEngine(READY_FOLDER, { smallDownload: downloadState('ready', {}, 'small'), download: downloadState('ready') });
+        mockNative = engine.native;
+        useOfflineStore.setState({ selected: 'small' });
+        await useOfflineStore.getState().load(undefined, 'small');
+        useOfflineStore.setState({ messages: [{ id: 'u', role: 'user', text: 'Keep me' }] });
+        await render(<Harness go={jest.fn()} />, { wrapper });
+        await fireEvent.press(screen.getByText('switch to large'));
+        expect(await screen.findByText('Switch to \u2066Qwen4 35B\u2069?')).toBeTruthy();
+        expect(screen.getByText('The model on this phone holds one chat at a time, so this chat will be cleared and a new one starts.')).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('confirm-cancel'));
+        await waitFor(() => expect(screen.queryByTestId('confirm-ok')).toBeNull());
+        expect(useOfflineStore.getState()).toMatchObject({ loaded: 'small', messages: [{ text: 'Keep me' }] });
+
+        await fireEvent.press(screen.getByText('switch to large'));
+        await fireEvent.press(await screen.findByText('Switch and start over'));
+        await waitFor(() => expect(useOfflineStore.getState().loaded).toBe('large'));
+        expect(useOfflineStore.getState().messages).toEqual([]);
+    });
+
+    it('switches models without asking when the chat is still empty', async () => {
+        const engine = fakeOfflineEngine(READY_FOLDER, { smallDownload: downloadState('ready', {}, 'small'), download: downloadState('ready') });
+        mockNative = engine.native;
+        await useOfflineStore.getState().load(undefined, 'small');
+        await render(<Harness go={jest.fn()} />, { wrapper });
+        await fireEvent.press(screen.getByText('switch to large'));
+        await waitFor(() => expect(useOfflineStore.getState().loaded).toBe('large'));
+        expect(screen.queryByTestId('confirm-ok')).toBeNull();
     });
 });

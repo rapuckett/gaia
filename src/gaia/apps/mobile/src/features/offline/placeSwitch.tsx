@@ -41,7 +41,7 @@ export function startPhoneChat(router: { push(href: typeof OFFLINE_RESUME): void
 
 /**
  * Crossing places always asks first, and the chat being left stays where it is: `toPhone` starts a new chat on this phone,
- * `toPc` makes the PC choice and opens New chat on the PC. Render `sheet` once.
+ * `toPc` makes the PC choice and opens New chat on the PC; `switchModel` changes the phone's model. Render `sheet` once.
  */
 export function usePlaceSwitch() {
     const t = useT();
@@ -76,5 +76,22 @@ export function usePlaceSwitch() {
         },
         [ask, router, t],
     );
-    return { toPhone, toPc, sheet };
+    /** Another model within this phone: the engine holds one chat, so a chat with messages asks before it is cleared. */
+    const switchModel = useCallback(
+        async (key: OfflineModelKey) => {
+            if (useOfflineStore.getState().messages.length > 0) {
+                const ok = await ask({
+                    title: t('mobileApp.models.switchPhoneModel.title', { model: isolate(OFFLINE_MODELS[key].name, 'ltr') }),
+                    body: [t('mobileApp.models.switchPhoneModel.body')],
+                    confirmLabel: t('mobileApp.models.switchPhoneModel.confirm'),
+                    cancelLabel: t('modelMenu.cancel'),
+                });
+                if (!ok) return false;
+            }
+            await useOfflineStore.getState().begin(key);
+            return true;
+        },
+        [ask, t],
+    );
+    return { toPhone, toPc, switchModel, sheet };
 }

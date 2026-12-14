@@ -6851,6 +6851,9 @@ export const enMessages = {
     'mobileApp.composer.chip.onPhoneClear': "Run on your PC instead",
     'mobileApp.composer.runsOnPhone': "this phone · {model}",
     'mobileApp.offline.chatUntitled': "Chat on this phone",
+    'mobileApp.models.switchPhoneModel.title': "Switch to {model}?",
+    'mobileApp.models.switchPhoneModel.body': "The model on this phone holds one chat at a time, so this chat will be cleared and a new one starts.",
+    'mobileApp.models.switchPhoneModel.confirm': "Switch and start over",
 } as const;
 
 export const en: Locale = {

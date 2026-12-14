@@ -6752,6 +6752,9 @@ const messages: Messages = {
     'mobileApp.composer.chip.onPhoneClear': "Ejecutar en tu PC en su lugar",
     'mobileApp.composer.runsOnPhone': "este teléfono · {model}",
     'mobileApp.offline.chatUntitled': "Chat en este teléfono",
+    'mobileApp.models.switchPhoneModel.title': "¿Cambiar a {model}?",
+    'mobileApp.models.switchPhoneModel.body': "El modelo de este teléfono guarda un chat a la vez, así que este chat se borrará y empezará uno nuevo.",
+    'mobileApp.models.switchPhoneModel.confirm': "Cambiar y empezar de nuevo",
 };
 
 export const es419: Locale = {

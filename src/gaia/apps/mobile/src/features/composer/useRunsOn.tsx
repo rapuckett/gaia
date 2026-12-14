@@ -7,7 +7,6 @@ import { isolate } from '@webui/i18n/registry';
 
 import { useActiveModel } from '@/data';
 import { OFFLINE_MODELS, type OfflineModelKey } from '@/features/offline/modelFiles';
-import { useOfflineStore } from '@/features/offline/offlineStore';
 import { useNextChatPlace, usePlaceSwitch } from '@/features/offline/placeSwitch';
 import { useT } from '@/i18n/useT';
 
@@ -53,8 +52,7 @@ export function useRunsOn({ place = { where: 'pc' }, sessionId, turnRunning }: {
                     current: place.model,
                     onChoose: (key) => {
                         close();
-                        // Within this phone: no question, the next reply uses it.
-                        if (key !== place.model) void useOfflineStore.getState().begin(key);
+                        if (key !== place.model) void cross.switchModel(key);
                     },
                     beforePc: (go) => {
                         close();
