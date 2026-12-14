@@ -123,6 +123,7 @@ describe('Composer', () => {
             add: jest.fn(),
             addFailed: jest.fn(),
             remove: jest.fn(),
+            restore: jest.fn(),
             clear: jest.fn(),
             uploading: false,
             hasUploaded: true,
@@ -142,6 +143,7 @@ describe('Composer', () => {
             add: jest.fn(),
             addFailed: jest.fn(),
             remove: jest.fn(),
+            restore: jest.fn(),
             clear: jest.fn(),
             uploading: false,
             hasUploaded: false,
@@ -156,7 +158,7 @@ describe('Composer', () => {
 
 describe('large paste offer', () => {
     const pasted = Array.from({ length: 45 }, (_, i) => `row ${i}`).join('\n');
-    const withFiles = (): Attachments => ({ items: [], add: jest.fn(), addFailed: jest.fn(), remove: jest.fn(), clear: jest.fn(), uploading: false, hasUploaded: false, compose: (t) => t });
+    const withFiles = (): Attachments => ({ items: [], add: jest.fn(), addFailed: jest.fn(), remove: jest.fn(), restore: jest.fn(), clear: jest.fn(), uploading: false, hasUploaded: false, compose: (t) => t });
 
     it('offers the paste with its line count, and Attach moves it to a text file without a blank line', async () => {
         const attachments = withFiles();

@@ -37,6 +37,8 @@ export interface Attachments {
     /** A chip for something that never reached the upload, such as a camera that is off. */
     addFailed(name: string, message: string): void;
     remove(id: string): void;
+    /** Puts a removed attachment back at its place; one still uploading when it went uploads again. */
+    restore(item: Attachment, index: number): void;
     clear(): void;
     uploading: boolean;
     /** At least one file has uploaded, so a message may go out with no words. */
@@ -142,6 +144,20 @@ export function useAttachments(): Attachments {
         });
     }, []);
 
+    const restore = useCallback(
+        (a: Attachment, index: number) => {
+            // A pasted file's object URL was revoked with its chip.
+            const back: Attachment =
+                a.blob && typeof URL.createObjectURL === 'function'
+                    ? { ...a, uri: URL.createObjectURL(a.blob) }
+                    : a;
+            const again = back.status === 'uploading' ? { ...back, progress: undefined } : back;
+            setItems((prev) => (prev.some((p) => p.id === a.id) ? prev : [...prev.slice(0, index), again, ...prev.slice(index)]));
+            if (again.status === 'uploading') void upload(again);
+        },
+        [upload],
+    );
+
     const clear = useCallback(() => {
         controllers.current.forEach((c) => c.abort());
         setItems((prev) => {
@@ -165,6 +181,7 @@ export function useAttachments(): Attachments {
         add,
         addFailed,
         remove,
+        restore,
         clear,
         uploading: items.some((a) => a.status === 'uploading'),
         hasUploaded: items.some((a) => a.status === 'uploaded'),
