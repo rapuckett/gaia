@@ -37,6 +37,7 @@ import { getT, useT } from '../i18n/useT';
 import { requestErrorText } from '../utils/requestErrors';
 import type { SessionSearchResult } from '../types/api.gen';
 import { foldText, splitMatch, type MatchParts } from '../utils/chatSearch';
+import { Presence } from './motion';
 import './Sidebar.css';
 import { markStrayDirection } from './CalendarApproval';
 
@@ -780,9 +781,15 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
                     {q && hits?.query === q && hits.truncated && (
                         <p className="sb-empty">{t('sidebar.searchCapped', { n: hits.results.length })}</p>
                     )}
-                    {searchError && <p className="sb-error" role="alert">{searchError}</p>}
-                    {deleteError && <p className="sb-error" role="alert">{deleteError}</p>}
-                    {rowError && <p className="sb-error" role="alert">{rowError}</p>}
+                    <Presence show={!!searchError} kind="height">
+                        {searchError ? <p className="sb-error" role="alert">{searchError}</p> : null}
+                    </Presence>
+                    <Presence show={!!deleteError} kind="height">
+                        {deleteError ? <p className="sb-error" role="alert">{deleteError}</p> : null}
+                    </Presence>
+                    <Presence show={!!rowError} kind="height">
+                        {rowError ? <p className="sb-error" role="alert">{rowError}</p> : null}
+                    </Presence>
                 </nav>
             )}
 

@@ -1965,8 +1965,12 @@ export function ChatView({ sessionId }: ChatViewProps) {
                         );
                     })}
 
-                    {isStreaming && liveHistoryNotice && <HistoryNotice text={liveHistoryNotice} />}
-                    {isStreaming && <RecordingProgress />}
+                    <Presence show={isStreaming && !!liveHistoryNotice} kind="height">
+                        {liveHistoryNotice ? <HistoryNotice text={liveHistoryNotice} /> : null}
+                    </Presence>
+                    <Presence show={isStreaming} kind="height">
+                        <RecordingProgress />
+                    </Presence>
                     {/* Gone the moment the finished answer is in the list, which takes its place as it stands. */}
                     {(isStreaming || !!openingShown) && (
                         <div className="streaming-bubble stream-active">

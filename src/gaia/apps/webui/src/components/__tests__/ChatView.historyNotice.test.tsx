@@ -3,7 +3,7 @@
 
 /** A turn that pushes older turns out of the model's view says so, once, inline. */
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatView } from '../ChatView';
 import { useChatStore } from '../../stores/chatStore';
@@ -85,7 +85,8 @@ describe('ChatView history notice', () => {
         await act(async () => {
             callbacks!.onDone({ type: 'done', content: 'answer', message_id: 7 } as StreamEvent);
         });
-        expect(notes()).toEqual([NOTICE]);
+        // The live line fades out as the finished turn's takes its place.
+        await waitFor(() => expect(notes()).toEqual([NOTICE]));
         const { messages } = useChatStore.getState();
         expect(messages[messages.length - 1]?.historyNotice).toBe(NOTICE);
 

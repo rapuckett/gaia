@@ -50,6 +50,7 @@ import { automationArgsPhrase } from '../utils/automationSchedule';
 import { MarkedText, markLtr } from './MarkedText';
 import { ChangePreview, fileChange } from './PermissionChangePreview';
 import { isForwardedNote, riskNoteText } from './riskNote';
+import { Presence } from './motion';
 import './PermissionPrompt.css';
 
 /** Auto's fixed reasons, shown in the user's language; the model's own is shown as written. */
@@ -482,14 +483,14 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {showArgs && <pre dir="ltr" className="perm-card-pre"><IsolatedRuns text={visibleText(argsText(detailArgs), true)} /></pre>}
                 </div>
             )}
-            {suggestAlways && !expired && (
+            <Presence show={suggestAlways && !expired} kind="height">
                 <p className="perm-card-hint">
                     <MarkedText
                         text={t.compose((say) => `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${say(everywhere ? 'prompt.alwaysHintEverywhere' : 'prompt.alwaysHint', { scope: alwaysHintScope })}`)}
                     />
                 </p>
-            )}
-            {offerEverywhere && !expired && (
+            </Presence>
+            <Presence show={offerEverywhere && !expired} kind="height">
                 <label className="perm-card-everywhere">
                     <input
                         type="checkbox"
@@ -500,7 +501,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     />
                     <span>{t('prompt.everywhere')}</span>
                 </label>
-            )}
+            </Presence>
             {expired ? (
                 <p className="perm-card-detail">{t('prompt.expired')}</p>
             ) : (
@@ -526,7 +527,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     </button>
                 </div>
             )}
-            {error && <p className="perm-card-error" role="alert">{error}</p>}
+            <Presence show={!!error} kind="height">
+                {error ? <p className="perm-card-error" role="alert">{error}</p> : null}
+            </Presence>
         </section>
     );
 }
