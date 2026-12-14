@@ -139,11 +139,11 @@ export function PermissionModeChip({ sessionId, disabled }: { sessionId: string 
                         <span className="popover-item-check" aria-hidden="true">{mode === m.mode && <Check size={13} />}</span>
                         <span className="popover-item-body">
                             <span className="popover-item-title">{t(m.label)}</span>
-                            <span className="popover-item-note">{t(m.note)}</span>
+                            <span className="popover-item-note">{t.bare(m.note)}</span>
                         </span>
                     </button>
                     {m.mode === 'workspace' && workspace && commandsAsk && !confirming && (
-                        <div className="popover-message" role="status">{t(commandsAsk)}</div>
+                        <div className="popover-message" role="status">{t.bare(commandsAsk)}</div>
                     )}
                     </Fragment>
                 ))}
@@ -154,7 +154,7 @@ export function PermissionModeChip({ sessionId, disabled }: { sessionId: string 
                     </div>
                 )}
                 {pendingNote && promptWaiting && !confirming && (
-                    <div className="popover-message" role="status">{t(pendingNote)}</div>
+                    <div className="popover-message" role="status">{t.bare(pendingNote)}</div>
                 )}
                 {error && <div className="popover-message is-error" role="alert">{error}</div>}
             </Popover>
