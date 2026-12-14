@@ -11,7 +11,11 @@ import { providerName, providerNotice } from '@webui/utils/providerText';
 
 import type { ProviderModel, RunModeId } from '@/api/client.types';
 import { useActiveModel, useChangeRunMode, useDownloadModel, useProviderModels, useProviders, useRunModes, useSelectModel, type ProviderRow } from '@/data';
+import { offlineEngineAvailable } from '@/features/offline/offlineStore';
+import type { OfflineModelKey } from '@/features/offline/modelFiles';
+import { PhoneModelGroup } from '@/features/offline/PhoneModelGroup';
 import { openSettings } from '@/features/settings/openSettings';
+import { useGaiaClient } from '@/data/GaiaClientProvider';
 import { describeHttpFailure, technicalDetail, useT, type Translate } from '@/i18n/useT';
 import { Badge, Button, Divider, Icon, IconButton, ListRow, Ltr, Notice, Pressable, ProgressLine, Row, Sheet, Spinner, Stack, StatusDot, Text, useTheme, FirstLine } from '@/ui';
 import { Check, ChevronDown, ChevronRight, Cloud, Cpu, Info, KeyRound, SlidersHorizontal } from '@/ui/icons';
@@ -127,11 +131,27 @@ export interface RunModeMenuProps {
     onPickAfterDownload: (model: string | null) => void;
     /** Picks this mode once the sheet has its data, as a tap on its row would (developer gallery). */
     initialPick?: RunModeId;
+    /** The "On this phone" group, shown only in a build with the on-device engine. */
+    phone?: PhonePlace;
+}
+
+/** Where the chat is and what crossing places does; the menu itself never moves a chat between places. */
+export interface PhonePlace {
+    /** The on-device model the chat runs on; null while it runs on the PC. */
+    current: OfflineModelKey | null;
+    /** A downloaded on-device model was chosen. */
+    onChoose: (key: OfflineModelKey) => void;
+    /** Runs before any PC model or mode is chosen; `go` makes the choice (a cross from the phone asks first). */
+    beforePc?: (go: () => void) => void;
 }
 
 /** Where GAIA runs: Local or Cloud, each mode's models, and the way to Settings › Run mode. */
-export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQueue, switchError, onSwitchError, initialExpanded, initialInfoRow, forceSwitching, pickAfterDownload, onPickAfterDownload, initialPick }: RunModeMenuProps) {
+export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQueue, switchError, onSwitchError, initialExpanded, initialInfoRow, forceSwitching, pickAfterDownload, onPickAfterDownload, initialPick, phone }: RunModeMenuProps) {
     const t = useT();
+    const pcMissing = useGaiaClient() === null;
+    const onPhone = !!phone && phone.current !== null;
+    const phoneShown = !!phone && offlineEngineAvailable();
+    const gate = (go: () => void) => (phone?.beforePc ? phone.beforePc(go) : go());
     const { colors, space } = useTheme();
     const active = useActiveModel().data;
     const providers = useProviders().data?.providers;
@@ -151,7 +171,8 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
     const [infoRow, setInfoRow] = useState<string | null>(initialInfoRow ?? null);
     const startWatch = useRef(newStartWatch());
     const [wasOpen, setWasOpen] = useState(false);
-    const current = queued?.model ?? active?.model;
+    // While the chat runs on this phone, no PC model is the one in use.
+    const current = onPhone ? null : (queued?.model ?? active?.model);
     const switchingTo = select.isPending ? select.variables : forceSwitching;
     const busy = select.isPending || change.isPending;
 
@@ -172,7 +193,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
     const localModels = (local.data?.models ?? []).filter((m) => m.available !== false);
     const chatOf = (mode: RunModeId) => modes.data?.modes.find((m) => m.id === mode)?.chat ?? null;
     // The mode new messages run in: a queued pick already counts.
-    const currentMode: RunModeId | null = queued?.mode ?? (active?.model ? (active.remote ? 'cloud' : 'local') : null);
+    const currentMode: RunModeId | null = onPhone ? null : (queued?.mode ?? (active?.model ? (active.remote ? 'cloud' : 'local') : null));
 
     const finish = () => {
         setAskCloud(null);
@@ -181,7 +202,8 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
     };
 
     /** Switch to *model* (named *name*, in *mode*): queued while a reply runs, else now. */
-    const choose = (model: string, name: string, mode: RunModeId) => {
+    const choose = (model: string, name: string, mode: RunModeId) => gate(() => chooseNow(model, name, mode));
+    const chooseNow = (model: string, name: string, mode: RunModeId) => {
         setError(null);
         if (turnRunning) {
             onQueue(sameModel(model, active?.model) ? null : { model, name, mode });
@@ -258,18 +280,20 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
             if (!provider || provider.blocked || !provider.configured) return;
             if (!consented(chat.model, provider, 'mode')) return;
         }
-        if (turnRunning) {
-            onQueue({ model: chat.model, name: chat.display_name, mode });
-            finish();
-            return;
-        }
-        change.mutate(
-            { kind: 'select', mode },
-            {
-                onSuccess: finish,
-                onError: (err) => setError(describeHttpFailure(err, t)),
-            },
-        );
+        gate(() => {
+            if (turnRunning) {
+                onQueue({ model: chat.model, name: chat.display_name, mode });
+                finish();
+                return;
+            }
+            change.mutate(
+                { kind: 'select', mode },
+                {
+                    onSuccess: finish,
+                    onError: (err) => setError(describeHttpFailure(err, t)),
+                },
+            );
+        });
     };
 
     useEffect(() => {
@@ -573,7 +597,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
     };
 
     return (
-        <Sheet open={open} onClose={finish} title={t('runMode.menuLabel')} footer={<Button variant="secondary" full label={t('modelMenu.cancel')} onPress={finish} />}>
+        <Sheet open={open} onClose={finish} title={t('runMode.menuLabel')} scrollTestID="run-mode-sheet-scroll" footer={<Button variant="secondary" full label={t('modelMenu.cancel')} onPress={finish} />}>
             <Stack gap="sm">
                 {queued ? (
                     <Text role="caption" tone="secondary" testID="model-menu-queued">
@@ -598,9 +622,21 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                     </Row>
                 ) : null}
                 {modes.isError ? <Notice tone="danger" message={describeHttpFailure(modes.error, t).text} detail={describeHttpFailure(modes.error, t).detail} testID="run-mode-load-error" /> : null}
-                <View accessibilityRole="list" accessibilityLabel={t('runMode.menuLabel')}>
-                    <Stack gap="sm">{RUN_MODES.map(modeRow)}</Stack>
-                </View>
+                {pcMissing ? (
+                    <Text role="caption" tone="secondary" testID="run-mode-no-pc">
+                        {t('mobileApp.noPc.needs')}
+                    </Text>
+                ) : (
+                    <View accessibilityRole="list" accessibilityLabel={t('runMode.menuLabel')}>
+                        <Stack gap="sm">{RUN_MODES.map(modeRow)}</Stack>
+                    </View>
+                )}
+                {phoneShown && phone ? (
+                    <>
+                        <Divider />
+                        <PhoneModelGroup current={phone.current} onChoose={phone.onChoose} />
+                    </>
+                ) : null}
                 <Divider />
                 <ListRow
                     title={t('runMode.customizeMenu')}
