@@ -43,7 +43,7 @@ const PROVIDERS = {
 };
 const listed = (id: string, display_name: string) => ({ id, display_name, downloaded: true, available: true, context_length: null, labels: [], rank: null, note: null, evidence: null });
 
-async function mount() {
+async function mount(running = false) {
     const { fetch, calls } = createRecordingFetch((call) => {
         const path = new URL(call.url).pathname;
         if (path === '/api/run-modes') return jsonResponse(MODES);
@@ -52,7 +52,7 @@ async function mount() {
         if (path === '/api/providers/local/models') return jsonResponse({ provider: 'local', models: [listed('Gemma-4-E4B-it-GGUF', 'Gemma 4 E4B')] });
         if (path === '/api/providers/fireworks/models') return jsonResponse({ provider: 'fireworks', models: [listed('fireworks.qwen3p6', 'Qwen3.6'), listed('fireworks.kimi-k2', 'Kimi K2')] });
         if (path === '/api/providers/active') return jsonResponse({ provider: 'local', model: 'Gemma-4-E4B-it-GGUF', display_name: 'Gemma 4 E4B', label: null, remote: false, is_default: true, downloaded: true });
-        if (path === '/api/chat/active') return jsonResponse({ session_ids: [], queued: [], awaiting_user: {} });
+        if (path === '/api/chat/active') return jsonResponse({ session_ids: running ? ['chat-1'] : [], queued: [], awaiting_user: {} });
         return jsonResponse({}, 404);
     });
     const client = createHttpClient({ baseUrl: 'http://192.168.1.20:4200', token: null, fetch });
@@ -74,6 +74,12 @@ async function mount() {
 }
 
 describeNative('Settings › Run mode', () => {
+    it('while a reply is being written, says modes change when it finishes and keeps the switch off', async () => {
+        await mount(true);
+        expect(await screen.findByTestId('run-mode-turn-running')).toHaveTextContent('A reply is being written. You can change modes when it finishes.');
+        await waitFor(() => expect(screen.getByTestId('run-mode-use-cloud')).toBeDisabled());
+    });
+
     it('asks for the cloud consent before Use Cloud, then switches through the run-modes route', async () => {
         const writes = await mount();
         await waitFor(() => expect(screen.getByTestId('run-mode-use-cloud')).toBeEnabled());

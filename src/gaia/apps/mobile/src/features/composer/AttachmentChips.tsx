@@ -11,6 +11,8 @@ import { useT } from "@/i18n/useT";
 import { UndoBar, useUndo } from "@/features/undo";
 import { useCompactHeight } from "@/platform/layout";
 import {
+  AnimatedRow,
+  AnimatedRows,
   Button,
   Icon,
   IconButton,
@@ -49,7 +51,7 @@ export function AttachmentChips({ attachments }: { attachments: Attachments }) {
 
 function ChipList({ attachments, onRemove }: { attachments: Attachments; onRemove: (a: Attachment) => void }) {
   const t = useT();
-  const { colors, radius } = useTheme();
+  const { colors, radius, space } = useTheme();
   const compact = useCompactHeight();
   // Expanded for the list it was opened on: removing or sending an attachment folds it again.
   const [expandedAt, setExpandedAt] = useState<string | null>(null);
@@ -65,9 +67,10 @@ function ChipList({ attachments, onRemove }: { attachments: Attachments; onRemov
   return (
     <View accessibilityRole="list" accessibilityLabel={t("composer.attached")}>
       <Stack gap="xs" testID="composer-attachments">
+        <AnimatedRows style={{ gap: space.xs }}>
         {items.map((a) => (
+          <AnimatedRow key={a.id}>
           <View
-            key={a.id}
             style={{
               borderRadius: radius.md,
               borderWidth: 1,
@@ -129,7 +132,9 @@ function ChipList({ attachments, onRemove }: { attachments: Attachments; onRemov
               />
             </Row>
           </View>
+          </AnimatedRow>
         ))}
+        </AnimatedRows>
         {hidden > 0 ? (
           <Button
             variant="secondary"

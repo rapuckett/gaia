@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Text as RNText, View } from 'react-native';
 
 import { useDirection, useT } from '@/i18n/useT';
-import { Icon, Notice, Pressable, Spinner, Surface, Text, useTheme } from '@/ui';
+import { Icon, Notice, Presence, Pressable, Spinner, Surface, Text, useTheme } from '@/ui';
 import { useSurfaceStyle } from '@/ui/layout/Surface';
 import { Mic, Square } from '@/ui/icons';
 import { fontFamily } from '@/ui/theme/fonts';
@@ -164,13 +164,18 @@ export function useDictationAnnouncements(phase: DictationState['phase']): void 
     }, [listening]);
 }
 
+/** A notice that grows in and fades out, never popping, as the dictation messages above the box come and go. */
+function shown(notice: ReactNode) {
+    return <Presence show kind="height">{notice}</Presence>;
+}
+
 /** Why dictation stopped or can't start, above the box; the box keeps its text. Can't-run-on-this-phone reasons are SpeechUnavailableNotice. */
 export function DictationNotice({ control, micFailure, onDismissMicFailure, onRetry }: { control: DictationControl; micFailure?: unknown; onDismissMicFailure?(): void; onRetry(): void }) {
     const t = useT();
     const { error, limited } = control.state;
     if (micFailure) {
         const text = startFailureText(micFailure, 'dictation');
-        return (
+        return shown(
             <Notice
                 tone="danger"
                 title={t(text.title)}
@@ -194,7 +199,7 @@ export function DictationNotice({ control, micFailure, onDismissMicFailure, onRe
         );
     }
     if (error) {
-        return (
+        return shown(
             <Notice
                 tone="danger"
                 title={t(error.hung ? 'mobileApp.voice.timeout.title' : 'voice.error.asr_failed')}
@@ -214,7 +219,7 @@ export function DictationNotice({ control, micFailure, onDismissMicFailure, onRe
         );
     }
     if (limited) {
-        return <Notice tone="info" message={t('dictation.limit')} onDismiss={control.dismissNotice} dismissLabel={t('dictation.dismiss')} role="status" testID="dictation-limit" />;
+        return shown(<Notice tone="info" message={t('dictation.limit')} onDismiss={control.dismissNotice} dismissLabel={t('dictation.dismiss')} role="status" testID="dictation-limit" />);
     }
     return null;
 }

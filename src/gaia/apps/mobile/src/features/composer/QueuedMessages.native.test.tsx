@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -36,5 +37,27 @@ describeNative('queued message cards', () => {
         expect(failed.getByText(t('queue.notSentBare'))).toBeTruthy();
         expect(failed.getByTestId('queued-retry-2')).toBeTruthy();
         expect(within(screen.getByTestId('queued-2')).getByText('Network request failed')).toBeTruthy();
+    });
+
+    it('a removed card leaves the list at once, so it exits through its animated row, and Undo brings it back', async () => {
+        function Harness() {
+            const [held, setHeld] = useState<HeldMessage[]>(items);
+            return (
+                <QueuedMessages
+                    items={held}
+                    replying
+                    onRemove={(id) => setHeld((h) => h.filter((m) => m.id !== id))}
+                    onRestore={(item, index) => setHeld((h) => [...h.slice(0, index), item, ...h.slice(index)])}
+                    onRetry={jest.fn()}
+                />
+            );
+        }
+        await render(<Harness />, { wrapper: wrap });
+        await fireEvent.press(screen.getByTestId('queued-remove-1'));
+        expect(screen.queryByTestId('queued-1')).toBeNull();
+        expect(screen.getByTestId('queued-2')).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('queued-undo-bar-undo'));
+        expect(screen.getByTestId('queued-1')).toBeTruthy();
+        expect(screen.getAllByTestId(/^queued-\d+$/).map((n) => n.props.testID)).toEqual(['queued-1', 'queued-2']);
     });
 });

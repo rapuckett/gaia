@@ -59,20 +59,37 @@ async function mount(refuse = false) {
     return { client, order };
 }
 
-describeNative('new chat internet chip', () => {
-    it('shows Internet: On before the first message and Off once pressed', async () => {
+/** Switches the internet off from the + menu, as a person does. */
+const opts = { includeHiddenElements: true };
+async function turnOff() {
+    await fireEvent.press(await screen.findByTestId('composer-attach', opts));
+    await fireEvent.press(await screen.findByTestId('composer-menu-internet', opts));
+    await fireEvent.press(screen.getByText('Cancel', opts));
+}
+
+describeNative('new chat internet', () => {
+    it('is on before the first message with no chip; the + menu holds the switch', async () => {
         await mount();
-        const chip = await screen.findByTestId('internet-chip');
-        expect(chip.props.accessibilityLabel).toBe('Internet for this chat: On');
+        await fireEvent.press(await screen.findByTestId('composer-attach', opts));
+        expect(screen.getByRole('switch', { name: /^Internet\./, checked: true, ...opts })).toBeTruthy();
+        expect(screen.queryByTestId('internet-chip', opts)).toBeNull();
+    });
+
+    it('turned off, shows a No internet chip that turns it back on in one tap', async () => {
+        await mount();
+        await turnOff();
+        expect(screen.getByRole('switch', { name: /^Internet\./, checked: false, ...opts })).toBeTruthy();
+        const chip = await screen.findByTestId('internet-chip', opts);
+        expect(chip.props.accessibilityLabel).toBe('Internet is off for this chat. Turn it on');
+        expect(screen.getAllByText('No internet', opts).length).toBeGreaterThan(0);
         await fireEvent.press(chip);
-        expect(screen.getByTestId('internet-chip').props.accessibilityLabel).toBe('Internet for this chat: Off');
-        expect(screen.getAllByText(/Internet: Off/).length).toBeGreaterThan(0);
+        await waitFor(() => expect(screen.queryByTestId('internet-chip', opts)).toBeNull());
     });
 
     it('turned off, switches the chat offline before the first message is sent', async () => {
         const { client, order } = await mount();
-        await fireEvent.press(await screen.findByTestId('internet-chip'));
-        await fireEvent.press(await screen.findByTestId('composer-send'));
+        await turnOff();
+        await fireEvent.press(await screen.findByTestId('composer-send', opts));
         await waitFor(() => expect(order).toContain('send'));
         expect(client.setInternet).toHaveBeenCalledWith('fake-1', false);
         expect(order.indexOf('internet:false')).toBeGreaterThanOrEqual(0);
@@ -81,17 +98,24 @@ describeNative('new chat internet chip', () => {
 
     it('left on, never touches the internet switch', async () => {
         const { client, order } = await mount();
-        await fireEvent.press(await screen.findByTestId('composer-send'));
+        await fireEvent.press(await screen.findByTestId('composer-send', opts));
         await waitFor(() => expect(order).toContain('send'));
         expect(client.setInternet).not.toHaveBeenCalled();
     });
 
     it('a refused switch keeps the message unsent and shows the reason', async () => {
         const { order } = await mount(true);
-        await fireEvent.press(await screen.findByTestId('internet-chip'));
-        await fireEvent.press(await screen.findByTestId('composer-send'));
+        await turnOff();
+        await fireEvent.press(await screen.findByTestId('composer-send', opts));
         expect((await screen.findAllByText(/keeps its own network rules/)).length).toBeGreaterThan(0);
         expect(order).not.toContain('send');
         expect(screen.getByDisplayValue('Plan the trip')).toBeTruthy();
+    });
+
+    it('has no Local or Cloud chip: where it runs is a row in the + menu that opens Settings', async () => {
+        await mount();
+        expect(screen.queryByTestId('run-mode-chip', opts)).toBeNull();
+        await fireEvent.press(await screen.findByTestId('composer-attach', opts));
+        expect(await screen.findByTestId('composer-menu-runs-on', opts)).toBeTruthy();
     });
 });

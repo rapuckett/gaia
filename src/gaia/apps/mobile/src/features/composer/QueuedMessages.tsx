@@ -10,7 +10,7 @@ import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
 import { View } from 'react-native';
 
 import { UndoBar, useUndo } from '@/features/undo';
-import { Button, Icon, IconButton, Row, Stack, Text, useTheme } from '@/ui';
+import { AnimatedRow, AnimatedRows, Button, Icon, IconButton, Presence, Row, Stack, Text, useTheme } from '@/ui';
 import { Image as ImageIcon, RotateCcw, X } from '@/ui/icons';
 
 import type { HeldMessage } from './composerQueue';
@@ -106,14 +106,16 @@ function QueuedList({ items, onRemove, onRetry, onSteer, replying, busyRetry = f
     const shown = items.filter((m) => m.state !== 'starting');
     if (shown.length === 0) return null;
     return (
-        <Stack gap="sm" paddingX="lg" testID="queued-messages" accessibilityRole="list">
+        <Presence show kind="height">
+        <Stack paddingX="lg" testID="queued-messages" accessibilityRole="list">
+            <AnimatedRows style={{ gap: space.sm }}>
             {shown.map((item) => {
                 // An uploaded picture is a link line in the text; it reads as a file chip, not raw markdown.
                 const { text, images } = splitUploadedImages(item.text);
                 const label = text || images.map((img) => img.name).join(', ');
                 return (
+                <AnimatedRow key={item.id}>
                 <View
-                    key={item.id}
                     testID={`queued-${item.id}`}
                     style={{
                         backgroundColor: colors.bgSecondary,
@@ -190,8 +192,11 @@ function QueuedList({ items, onRemove, onRetry, onSteer, replying, busyRetry = f
                         {item.state === 'failed' ? <FailureDetail item={item} t={t} /> : null}
                     </Stack>
                 </View>
+                </AnimatedRow>
                 );
             })}
+            </AnimatedRows>
         </Stack>
+        </Presence>
     );
 }

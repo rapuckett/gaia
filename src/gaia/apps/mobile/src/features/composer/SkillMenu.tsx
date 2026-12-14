@@ -7,7 +7,7 @@ import { firstSentence, isTypingSkillCommand, matchSkillCommands } from '@webui/
 
 import { useSkills } from '@/data/skills';
 import { ltr, plainOr, serverText, useT } from '@/i18n/useT';
-import { FirstLine, List, ListRow, Row, Spinner, Stack, Surface, Text } from '@/ui';
+import { FirstLine, List, ListRow, Presence, Row, Spinner, Stack, Surface, Text } from '@/ui';
 
 /** The menu's tallest size, and the share of the screen it may take, so it never covers the field. */
 const MAX_HEIGHT = 240;
@@ -40,6 +40,7 @@ function OpenSkillMenu({ value, onPick }: SkillMenuProps) {
         const failed = skills.isError;
         const failureDetail = failed ? serverText(skills.error) : undefined;
         return (
+            <Presence show kind="height">
             <Surface tone="card" border radius="lg" padding="md" testID="skill-menu">
                 <Row align="start" gap="sm">
                     {failed ? null : (
@@ -57,10 +58,12 @@ function OpenSkillMenu({ value, onPick }: SkillMenuProps) {
                     </Text>
                 ) : null}
             </Surface>
+            </Presence>
         );
     }
     if (matches.length === 0) return null;
     return (
+        <Presence show kind="height">
         <Surface tone="card" border radius="lg" testID="skill-menu">
             <View style={{ maxHeight }}>
                 <Stack paddingX="md" paddingY="sm">
@@ -83,5 +86,6 @@ function OpenSkillMenu({ value, onPick }: SkillMenuProps) {
                 />
             </View>
         </Surface>
+        </Presence>
     );
 }

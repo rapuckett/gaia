@@ -39,8 +39,7 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `pinned-notices`, `pinned-notices-keyboard` (DP7 PRM-01): the lighter-mode notice, the resource strip and the live-stats hint all eligible with an approval card waiting, which hides them so the card gets the room; the second shows the keyboard up, which hides them too.
  * `panel-from-meter` (CMP-37): an idle chat whose context meter shows; tap it, then Change context size: the panel opens at Context (`#tap=context-meter`, `#tap=context-change-size`).
  * `long-title`: a long chat title, to see how much room the header's actions leave it (narrow windows fold Download and the private toggle into More; `#tap=header-more` opens the menu).
- * `?queued=<model id>`: the chip shows a model switch waiting for the turn to end ("name → id").
- * `?model=none`: the PC reports no model, so the chip shows its fallback name. Otherwise it shows Gemma 4 E4B, running on the PC.
+ * `?model=none`: the PC reports no model, so the + menu's Runs on row says Not known yet. Otherwise it says your PC · Local.
  */
 export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'failed-no-retry', 'failed-no-retry-unknown', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'panel-from-meter', 'long-title'] as const;
 export type ChatGalleryState = (typeof CHAT_STATES)[number];
@@ -231,7 +230,7 @@ const sceneDelay = (ms: number) =>
         sceneTimers.add(timer);
     });
 
-export function ChatGallery({ state, queued, model }: { state: ChatGalleryState; queued?: string; model?: 'none' }) {
+export function ChatGallery({ state, model }: { state: ChatGalleryState; model?: 'none' }) {
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     const [client] = useState(() => {
         const base = createFakeClient({
@@ -298,7 +297,7 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
         base.attachToRun = () => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise<IteratorResult<StreamEvent>>(() => undefined) }) });
         return base;
     });
-    // The screen mounts only once seeded: a model chip that mounts with no turn running applies `queued` at once, and a store write while rendering would update subscribers like the drawer mid-render.
+    // The screen mounts only once seeded: a store write while rendering would update subscribers like the drawer mid-render.
     const seeded = useChatStreamStore((s) => state === 'env-offline' || s.turns.dev !== undefined);
     useEffect(() => {
         if (state === 'env-offline') return undefined;
@@ -339,7 +338,7 @@ export function ChatGallery({ state, queued, model }: { state: ChatGalleryState;
                     <ScreenBannerProvider banner={null}>
                       <KeyboardUpOverride.Provider value={state.endsWith('-keyboard') ? true : state === 'pinned-notices' || CARD_PERMISSIONS[state] ? false : null}>
                         <View style={state.endsWith('-keyboard') && Platform.OS === 'web' ? { height: KEYBOARD_VIEWPORT } : state === 'code-card-short' && Platform.OS === 'web' ? { height: SHORT_VIEWPORT } : state === 'code-card-tiny' && Platform.OS === 'web' ? { height: TINY_VIEWPORT } : state === 'code-card-ax' && Platform.OS === 'web' ? { height: AX_VIEWPORT } : { flex: 1 }}>
-                        <ChatScreen sessionId="dev" initialQueuedModel={queued ? { model: queued, name: queued.slice(queued.lastIndexOf('/') + 1), mode: /^(fireworks|amd)\.|^accounts\//.test(queued) ? 'cloud' : 'local' } : undefined} />
+                        <ChatScreen sessionId="dev" />
                         </View>
                       </KeyboardUpOverride.Provider>
                     </ScreenBannerProvider>

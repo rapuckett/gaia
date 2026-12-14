@@ -20,13 +20,16 @@ import { describeError, plainFailure, useT } from '@/i18n/useT';
 import { setAppActivity } from '@/state/appActivity';
 import { Button, IconButton, Notice, Row, ScrollFade, Stack, TextField, useTheme } from '@/ui';
 import { ArrowUp, AudioLines, Square } from '@/ui/icons';
+import { Presence, Swap } from '@/ui/motion';
 import { INPUT_MAX_FONT_SCALE } from '@/ui/theme/a11y';
 
 import { MicModal } from './MicModal';
 import { AttachButton } from './AttachButton';
 import { AttachmentChips } from './AttachmentChips';
 import { ChipFitContext } from './ChipFitContext';
+import type { ComposerOptions } from './composerOptions';
 import { CHIP_GAP, collapsedChips, type RoomId } from './chipRoom';
+import { hasOptionChips, OptionChips } from './OptionChips';
 import { pickedFromPaste } from './pickFiles';
 import { detectLargePaste, pastedTextFile, withoutPaste, type LargePaste } from './pasteOffer';
 import { SkillMenu } from './SkillMenu';
@@ -56,7 +59,9 @@ export interface ComposerProps {
     starting?: boolean;
     /** Files attached to the message: the + button, a chip each, and their links go out with the text. */
     attachments?: Attachments;
-    /** Opens the attach menu, with Paste image offered (developer gallery). */
+    /** The chat options the + menu offers (Research, Internet, where it runs); one that is on or unusual shows as a chip under the input. */
+    options?: ComposerOptions;
+    /** Opens the + menu, with Paste image offered (developer gallery). */
     attachMenu?: { open?: boolean; paste?: boolean };
     /** The text input, for a screen that focuses it after filling the box. */
     inputRef?: Ref<ComponentRef<typeof TextInput>>;
@@ -119,6 +124,7 @@ export function Composer({
     onVoice,
     attachments,
     attachMenu,
+    options,
     inputRef,
     wrap,
     prepare,
@@ -355,35 +361,47 @@ export function Composer({
     return (
         <Stack gap="sm" paddingX="gutter" paddingY="md">
             {tooLong ? (
-                <Notice
-                    tone="danger"
-                    title={t('composer.tooLong', {
-                        sent: sent.length.toLocaleString(),
-                        max: MAX_MESSAGE_CHARS.toLocaleString(),
-                    })}
-                    message={t('composer.tooLongHint')}
-                    testID="composer-too-long"
-                />
+                <Presence show kind="height">
+                    <Notice
+                        tone="danger"
+                        title={t('composer.tooLong', {
+                            sent: sent.length.toLocaleString(),
+                            max: MAX_MESSAGE_CHARS.toLocaleString(),
+                        })}
+                        message={t('composer.tooLongHint')}
+                        testID="composer-too-long"
+                    />
+                </Presence>
             ) : null}
             {refusedNames && hasContent ? (
-                <Notice tone="danger" message={t.plural('composer.removeRefused', refused.length, { names: refusedNames })} testID="composer-refused" />
+                <Presence show kind="height">
+                    <Notice tone="danger" message={t.plural('composer.removeRefused', refused.length, { names: refusedNames })} testID="composer-refused" />
+                </Presence>
             ) : null}
             {offerPaste ? (
-                <Notice tone="info" message={t('composer.pasteLines', { n: largePaste.lines })} testID="composer-paste-offer">
-                    <Row gap="sm" wrap stack>
-                        <Button variant="secondary" size="sm" label={t('composer.pasteAttach')} onPress={() => void attachPaste()} shrink={false} testID="composer-paste-attach" />
-                        <Button variant="ghost" size="sm" label={t('composer.pasteKeep')} onPress={() => setLargePaste(null)} shrink={false} testID="composer-paste-keep" />
-                    </Row>
-                </Notice>
+                <Presence show kind="height">
+                    <Notice tone="info" message={t('composer.pasteLines', { n: largePaste.lines })} testID="composer-paste-offer">
+                        <Row gap="sm" wrap stack>
+                            <Button variant="secondary" size="sm" label={t('composer.pasteAttach')} onPress={() => void attachPaste()} shrink={false} testID="composer-paste-attach" />
+                            <Button variant="ghost" size="sm" label={t('composer.pasteKeep')} onPress={() => setLargePaste(null)} shrink={false} testID="composer-paste-keep" />
+                        </Row>
+                    </Notice>
+                </Presence>
             ) : null}
-            {prepareError ? <PrepareNotice error={prepareError} /> : null}
+            {prepareError ? (
+                <Presence show kind="height">
+                    <PrepareNotice error={prepareError} />
+                </Presence>
+            ) : null}
             {pairFirst && askedToPair ? (
-                <Notice
-                    tone="info"
-                    message={t('mobileApp.noPc.send')}
-                    action={{ label: t('mobileApp.noPc.pair'), onPress: () => void openPairing() }}
-                    testID="composer-needs-pc"
-                />
+                <Presence show kind="height">
+                    <Notice
+                        tone="info"
+                        message={t('mobileApp.noPc.send')}
+                        action={{ label: t('mobileApp.noPc.pair'), onPress: () => void openPairing() }}
+                        testID="composer-needs-pc"
+                    />
+                </Presence>
             ) : null}
             {micShown && speechGate.blocked ? <SpeechUnavailableNotice message={speechGate.blocked.message} language={speechGate.blocked.language} onDismiss={speechGate.dismiss} /> : null}
             {micShown ? <DictationNotice control={dictation} micFailure={micFailure} onDismissMicFailure={() => setMicFailure(null)} onRetry={toggleDictation} /> : null}
@@ -391,6 +409,7 @@ export function Composer({
             <DictationSurface recording={dictating}>
                 <Stack gap="xs">
                     {attachments ? <AttachmentChips attachments={attachments} /> : null}
+                    <Swap keyed={dictating}>
                     {dictating ? (
                         <LiveText text={text} committed={dictation.state.committed} partial={dictation.state.partial} />
                     ) : (
@@ -413,8 +432,18 @@ export function Composer({
                             testID="composer-input"
                         />
                     )}
+                    </Swap>
+                    {hasOptionChips(options) && options ? (
+                        <Presence show kind="height">
+                            <OptionChips options={options} />
+                        </Presence>
+                    ) : null}
                     <Row gap="sm" align="center">
-                        <View style={FIXED}>{attachments ? <AttachButton onPick={attachments.add} onError={attachments.addFailed} disabled={!!disabledReason} initialOpen={attachMenu?.open} showPaste={attachMenu?.paste} /> : null}</View>
+                        <View style={FIXED}>
+                            {attachments || options ? (
+                                <AttachButton attach={{ onPick: attachments?.add, onError: attachments?.addFailed, unavailable: disabledReason }} options={options} initialOpen={attachMenu?.open} showPaste={attachMenu?.paste} />
+                            ) : null}
+                        </View>
                         {micShown ? (
                             <View style={FIXED}>
                                 <DictateButton phase={checking && dictation.state.phase === 'idle' ? 'opening' : dictation.state.phase} onPress={toggleDictation} disabled={!!disabledReason} />

@@ -14,11 +14,10 @@ import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
 import { useChatReadAloud } from '@/features/audio/useChatReadAloud';
 import { drawerDiag } from '@/features/diagnostics/drawerDiag';
 import { modelMenuKeys, useAnswerQuestion, useChatStream, useContextUsage, useSystemStatus, usePermissionMode, useMessages, useRefreshTurnChanges, useSession } from '@/data';
-import type { QueuedPick } from '@/features/composer/RunModeMenu';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { RESTORE_SETTLE_MS } from '@/features/composer/composerQueue';
-import { AgentChip, Composer, ContextMeter, ContextWarning, PermissionChip, RunModeChip, SessionFolderChip, ResearchChip, SpendMeter, useAttachments, useComposerQueue, useFollowUpEvents, useResearch } from '@/features/composer';
+import { AgentChip, Composer, ContextMeter, ContextWarning, PermissionChip, SessionFolderChip, SpendMeter, useAttachments, useComposerQueue, useFollowUpEvents, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { FileScope } from '@/features/files';
 import { describeErrorWith, describeHttpFailure, useT } from '@/i18n/useT';
@@ -49,7 +48,7 @@ export const APPROVAL_MAX_FRACTION = 0.4;
 /** About one status row: the card leaves the transcript's "Waiting for you" showing when it can. */
 const WAITING_ROW_HEIGHT = 56;
 
-export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }: { sessionId: string; onManageDocuments?: () => void; initialQueuedModel?: QueuedPick }) {
+export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string; onManageDocuments?: () => void }) {
     const t = useT();
     const { height: windowHeight } = useWindowDimensions();
     const session = useSession(sessionId);
@@ -216,6 +215,12 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
               : undefined;
     const sessionFailure = describeHttpFailure(session.error, t);
     const disabledReason = retiredAgent ? t('chat.retiredReadOnly', { agent: retiredAgent }) : undefined;
+    const runsOn = useRunsOn();
+    const composerOptions: ComposerOptions = {
+        research: { ...research.option, unavailable: disabledReason },
+        internet: { kind: 'chat', sessionId, onDetails: showEnvironment },
+        runsOn,
+    };
 
     return (
         <FileScope sessionId={sessionId}>
@@ -296,6 +301,7 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                         attachments={attachments}
                         wrap={research.wrap}
                         prepare={research.prepare}
+                        options={composerOptions}
                         leftControls={
                             <>
                                 <PermissionChip
@@ -307,7 +313,6 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                                     promptWaiting={!!permission}
                                     disabled={!!retiredAgent}
                                 />
-                                <ResearchChip sessionId={sessionId} disabled={!!retiredAgent} />
                             </>
                         }
                         answering={!!question}
@@ -321,7 +326,6 @@ export function ChatScreen({ sessionId, onManageDocuments, initialQueuedModel }:
                                 <ContextMeter usage={context.usage} onDetails={() => setPanelOpen(true)} onChangeSize={changeContextSize} />
                                 <SessionFolderChip sessionId={sessionId} live={busy} onOpen={showEnvironment} />
                                 <AgentChip />
-                                <RunModeChip sessionId={sessionId} turnRunning={busy} initialQueued={initialQueuedModel} />
                             </>
                         }
                     />

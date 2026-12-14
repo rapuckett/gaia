@@ -1013,6 +1013,8 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     // SET-MODE-01: Settings › Run mode. Local in use (`#tap=run-mode-use-cloud` shows the cloud consent); Cloud in use with
     // a customized chat model (Reset enabled); Cloud with no key; Local only on; Local's model not downloaded; the read failing.
     'mode-local': modeScene({}),
+    // A reply is being written: the notice says modes change when it finishes, and the switch buttons are off.
+    'mode-reply-running': modeScene({}, { override: { getActiveRuns: async () => ({ session_ids: ['dev'], queued: [], awaiting_user: {} }) } }),
     'mode-fast-agent': modeScene({ runModes: fastModes(), settings: { ...SETTINGS, flagship_agent: 'gaiacpp' } }),
     'mode-cloud-in-use': modeScene({ runModes: runModes(true, CHAT_MODEL, true), activeModel: { provider: 'fireworks', model: 'fireworks.kimi-k2', display_name: 'Kimi K2', label: null, remote: true, is_default: false, downloaded: true } }),
     'mode-untested': modeScene({ runModes: runModes(false, UNTESTED.id), providerModels: { ...cloud(FIREWORKS_MODELS).providerModels, local: { provider: 'local', models: [...MODE_LOCAL, UNTESTED] } } }),

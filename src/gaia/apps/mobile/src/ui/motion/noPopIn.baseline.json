@@ -1,5 +1,5 @@
 {
-    "total": 141,
+    "total": 137,
     "files": {
         "features/chat/ReplyErrors.tsx": 1,
         "features/chat/TurnTail.tsx": 1,
@@ -23,7 +23,6 @@
         "features/chat/session-panel/SessionInfoSection.tsx": 1,
         "features/chats/ChatDrawerContent.tsx": 2,
         "features/composer/AgentChip.tsx": 2,
-        "features/composer/Composer.tsx": 4,
         "features/composer/PermissionChip.tsx": 4,
         "features/composer/RunModeMenu.tsx": 5,
         "features/connectors/BrowserSignInBlock.tsx": 1,
