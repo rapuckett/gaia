@@ -5778,6 +5778,8 @@ const messages: Messages = {
     'mobileApp.plain.settings.privacy.deleteFailed': "تعذّر حذف بعض المحادثات ({n}).",
     'mobileApp.error.agentInstallFailed': 'تعذّر تثبيت وكيل GAIA.',
     'mobileApp.newChat.agent.cantDownload': 'لا يمكن تنزيل {name} هنا.',
+    'mobileApp.newChat.agentFallback': 'استخدام {available}: {chosen} غير موجود على جهاز الكمبيوتر.',
+    'mobileApp.newChat.agentFallback.change': 'تغيير',
     'mobileApp.error.featuredLibrariesFailed': 'تعذّر تحميل المكتبات المقترحة.',
     'mobileApp.error.modelListFailed': 'تعذّرت قراءة قائمة النماذج من خادم النماذج.',
     'mobileApp.error.pricesFailed': 'تعذّر تحميل الأسعار.',

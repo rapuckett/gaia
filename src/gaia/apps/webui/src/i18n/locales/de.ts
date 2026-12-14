@@ -5585,6 +5585,8 @@ const messages: Messages = {
     'mobileApp.plain.settings.privacy.deleteFailed': 'Einige Chats konnten nicht gelöscht werden ({n}).',
     'mobileApp.error.agentInstallFailed': 'Der GAIA-Agent konnte nicht installiert werden.',
     'mobileApp.newChat.agent.cantDownload': '{name} kann hier nicht heruntergeladen werden.',
+    'mobileApp.newChat.agentFallback': '{available} wird verwendet: {chosen} ist nicht auf deinem PC.',
+    'mobileApp.newChat.agentFallback.change': 'Ändern',
     'mobileApp.error.featuredLibrariesFailed': 'Die vorgeschlagenen Bibliotheken konnten nicht geladen werden.',
     'mobileApp.error.modelListFailed': 'Die Modellliste konnte nicht vom Modellserver gelesen werden.',
     'mobileApp.error.pricesFailed': 'Die Preise konnten nicht geladen werden.',

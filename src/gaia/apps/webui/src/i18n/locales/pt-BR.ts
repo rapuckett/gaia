@@ -5843,6 +5843,8 @@ const messages: Messages = {
     'mobileApp.plain.settings.privacy.deleteFailed': 'Algumas conversas não puderam ser excluídas ({n}).',
     'mobileApp.error.agentInstallFailed': 'Não foi possível instalar o agente do GAIA.',
     'mobileApp.newChat.agent.cantDownload': '{name} não pode ser baixado aqui.',
+    'mobileApp.newChat.agentFallback': 'Usando {available}: {chosen} não está no seu PC.',
+    'mobileApp.newChat.agentFallback.change': 'Alterar',
     'mobileApp.error.featuredLibrariesFailed': 'Não foi possível carregar as bibliotecas sugeridas.',
     'mobileApp.error.modelListFailed': 'Não foi possível ler a lista de modelos do servidor de modelos.',
     'mobileApp.error.pricesFailed': 'Não foi possível carregar os preços.',

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'rea
 import { Keyboard, View, type ScrollView, TextInput } from 'react-native';
 
 import type { PermissionMode } from '@/api/client.types';
-import { useCreateSession, useDocuments, useGaiaClient, useMemorySettings, useModelDisplayName, useStartScreen, useSystemStatus } from '@/data';
+import { useAgentPrograms, useCreateSession, useDocuments, useGaiaClient, useMemorySettings, useModelDisplayName, useSetFlagshipAgent, useStartScreen, useSystemStatus } from '@/data';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { HarnessNotice } from '@/features/banners/HarnessNotice';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
@@ -16,17 +16,19 @@ import { useNextChatDocs } from '@/features/documents';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { openSettings } from '@/features/settings/openSettings';
-import { useT } from '@/i18n/useT';
+import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
 import { useLastChatStore } from '@/state/lastChat';
 import { useResearchStore } from '@/state/research';
 import { readNewChatDraft, writeNewChatDraft } from '@/state/newChatDraft';
 import { useNewChatReset } from '@/state/newChatReset';
 import { useRouteNoticeStore } from '@/state/routeNotice';
-import { Disclosure, IconButton, Notice, ProgressLine, Row, Screen, Stack, Surface, Text } from '@/ui';
+import { Disclosure, IconButton, Notice, Presence, ProgressLine, Row, Screen, Stack, Surface, Text } from '@/ui';
 import { DotGrid, type DimRect, type DotGridHandle } from '@/ui/controls/DotGrid';
 import { X } from '@/ui/icons';
 
+import { AgentFallbackLine } from './AgentFallbackLine';
+import { fallbackAgent } from './agentFallback';
 import { AgentRecovery } from './AgentRecovery';
 import { DocumentBriefCard } from './DocumentBriefCard';
 import { LibraryDocuments } from './LibraryDocuments';
@@ -128,7 +130,13 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const sentHeld = useRef<{ text: string } | null>(null);
     const heldOpening = starting ? (held?.text ?? null) : null;
     // While the chosen agent can't start a send would only fail: the text stays in the box, and nothing is held or queued.
-    const agentProblem = assistant.agentProblem;
+    // The PC runs one agent program for every chat, so using the available one means saving it as the PC's agent first.
+    const chosenProblem = assistant.agentProblem;
+    const programs = useAgentPrograms().data;
+    const saveAgent = useSetFlagshipAgent();
+    const [switchFailed, setSwitchFailed] = useState<string | null>(null);
+    const fallback = switchFailed === null ? fallbackAgent(chosenProblem, programs) : null;
+    const agentProblem = fallback ? null : chosenProblem;
     const [keptForAgent, setKeptForAgent] = useState(false);
     // The card is the way out of a dead end: keep it, buttons and all, above the composer as it appears or grows.
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -136,6 +144,20 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: false }));
     }, []);
     if (keptForAgent && agentProblem === null) setKeptForAgent(false);
+    // Sends on the available agent; if the PC refuses the switch, the card says why and the message stays in the box.
+    const go = useCallback(
+        (message: string) => {
+            if (!fallback) return void submit(message, queue.hold);
+            saveAgent.mutate(fallback, {
+                onSuccess: () => void submit(message, queue.hold),
+                onError: (err) => {
+                    setSwitchFailed(describeHttpFailure(err, t).text);
+                    setText((current) => current || message);
+                },
+            });
+        },
+        [fallback, saveAgent, submit, queue.hold, setText, t],
+    );
     const send = useCallback(
         (message: string) => {
             if (agentProblem) {
@@ -152,15 +174,15 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 return false;
             }
             if (starting) setHeld({ text: message });
-            else void submit(message, queue.hold);
+            else go(message);
         },
-        [agentProblem, showCard, starting, submit, queue.hold],
+        [agentProblem, showCard, starting, go],
     );
     useEffect(() => {
         if (starting || held === null || sentHeld.current === held) return;
         sentHeld.current = held;
-        void submit(held.text, queue.hold);
-    }, [starting, held, submit, queue.hold]);
+        go(held.text);
+    }, [starting, held, go]);
 
     // Text in the box means the person started here, so the launch restore must not move them.
     const hasText = state.text !== '';
@@ -392,6 +414,16 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 )}
                 {state.error !== null && <Notice tone="danger" message={state.error} detail={state.errorDetail} />}
                 {!state.sending && !pcMissing && startingReason(status, t) === null && <TryChips cards={startScreen?.cards} leave={briefShown ? ['document-brief'] : undefined} pending={startQuery.isPending && !startSlow} onPick={fillExample} />}
+                {fallback !== null && !state.sending ? (
+                    <Presence show kind="height">
+                        <AgentFallbackLine available={fallback} chosen="gaiacpp" />
+                    </Presence>
+                ) : null}
+                {switchFailed !== null ? (
+                    <Presence show kind="height">
+                        <Notice tone="danger" message={t('newChat.agent.switchFailed', { error: switchFailed })} testID="agent-switch-failed" />
+                    </Presence>
+                ) : null}
                 {agentProblem !== null && (
                     <View onLayout={showCard} testID="agent-recovery-slot">
                         <AgentRecovery problem={agentProblem} answeredAt={assistant.answeredAt} onRetry={assistant.retry} kept={keptForAgent} />
