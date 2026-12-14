@@ -14,7 +14,7 @@ import { GaiaApiError } from '@/api/errors';
 import { useAgentPrograms, useApplyTestedBackend, useCloudProviders, useSetupPlan, useSetupPreflight, useStartSetup } from '@/data';
 import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { describeHttpFailure, useLocaleCode, useT, type Translate } from '@/i18n/useT';
-import { Button, Card, Disclosure, Ltr, Notice, Pressable, Row, Spinner, Stack, Text, FirstLine } from '@/ui';
+import { Button, Card, Disclosure, Ltr, Notice, Pressable, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 
 import { SetupFooter } from '../SetupFooter';
 import type { SetupStepContext } from '../SetupScreen';
@@ -317,17 +317,19 @@ export function PlanStep({ ctx }: { ctx: SetupStepContext }) {
                 </Stack>
             ) : null}
             {short && !cloud ? (
-                <Notice
-                    tone="danger"
-                    message={t('setup.summary.short', {
-                        need: ltrIn(locale, formatSize(short.needGb)),
-                        free: ltrIn(locale, formatSize(short.freeGb)),
-                        drive: t('setup.summary.theDrive'),
-                        freeUp: ltrIn(locale, formatSize(short.freeUpGb)),
-                    })}
-                />
+                <Presence show kind="height">
+                    <Notice
+                        tone="danger"
+                        message={t('setup.summary.short', {
+                            need: ltrIn(locale, formatSize(short.needGb)),
+                            free: ltrIn(locale, formatSize(short.freeGb)),
+                            drive: t('setup.summary.theDrive'),
+                            freeUp: ltrIn(locale, formatSize(short.freeUpGb)),
+                        })}
+                    />
+                </Presence>
             ) : null}
-            {cantRunText && !cloud ? <Notice tone="danger" message={cantRunText} /> : null}
+            {cantRunText && !cloud ? <Presence show kind="height"><Notice tone="danger" message={cantRunText} /></Presence> : null}
             {startError ? <StartError error={startError} /> : null}
 
             {cloud ? null : (

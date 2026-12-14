@@ -18,7 +18,7 @@ import {
     useStartSetupServer,
 } from '@/data';
 import { describeDetail, describeHttpFailure, useT } from '@/i18n/useT';
-import { Button, Card, Disclosure, Icon, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text, FirstLine } from '@/ui';
+import { Button, Card, Disclosure, Icon, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 import { Check, Clock, Minus, ShieldQuestion, X } from '@/ui/icons';
 
 import { SetupFooter } from '../SetupFooter';
@@ -282,7 +282,7 @@ export function CheckStep({ ctx }: { ctx: SetupStepContext }) {
             {serverFailed && serverRun ? <RunError run={serverRun} /> : null}
             {problem ? <ProblemHelp problem={problem} /> : null}
             {plan.isError && !planData ? (
-                <Notice tone="danger" message={t('setup.failedLead')} />
+                <Presence show kind="height"><Notice tone="danger" message={t('setup.failedLead')} /></Presence>
             ) : null}
             {startError ? (
                 <Stack gap="xs">
