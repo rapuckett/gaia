@@ -307,3 +307,182 @@ def test_parse_tensorfold_ask():
     got = jpe.parse_tensorfold_ask(out)
     assert got["reply"] == "Hello there" and got["error"] is None
     assert got["performance"]["output_tokens"] == 5
+
+
+# ---------------------------------------------------------------------------
+# Dry run: per-task progress, with a fake engine binary
+# ---------------------------------------------------------------------------
+
+FAKE_ENGINE = """#!{python}
+import json, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+log = os.path.join(here, "calls.jsonl")
+n = sum(1 for _ in open(log)) + 1 if os.path.exists(log) else 1
+with open(log, "a") as f:
+    f.write(json.dumps({{"argv": sys.argv[1:], "system": os.environ.get("TF_QWEN4_SYSTEM"),
+        "env": {{k: v for k, v in os.environ.items() if k.startswith("TF_QWEN4_")}}}}) + "\\n")
+fail = os.path.join(here, "fail_on_call")
+if os.path.exists(fail) and int(open(fail).read()) == n:
+    print("segfault-ish noise")
+    sys.exit(1)
+print("loaded\\n>>> x\\n<<< reply %d" % n)
+print("[rc=0 error= prompt_tokens=12 prefill_s=0.25 (48.0 tok/s) generated=5 decode=30.50 tok/s context=17]")
+"""
+
+
+@pytest.fixture
+def engine(tmp_path):
+    d = tmp_path / "engine"
+    d.mkdir()
+    binary = d / "qwen4-app-check"
+    import sys
+
+    binary.write_text(FAKE_ENGINE.format(python=sys.executable))
+    binary.chmod(0o755)
+    prompt = tmp_path / "prompt.txt"
+    prompt.write_text("You are small.")
+    return {"bin": binary, "dir": d, "prompt": prompt}
+
+
+def calls(engine):
+    log = engine["dir"] / "calls.jsonl"
+    if not log.exists():
+        return []
+    return [json.loads(line) for line in log.read_text().splitlines()]
+
+
+def dry_args(task_set, engine, out, *extra):
+    return [
+        "--dry-run",
+        "--generate-only",
+        "--engine",
+        "tensorfold",
+        "--engine-bin",
+        str(engine["bin"]),
+        "--engine-pin",
+        "abc123",
+        "--model-dir",
+        "/models/Q",
+        "--system-prompt-file",
+        str(engine["prompt"]),
+        "--task-set",
+        str(task_set["path"]),
+        "--out-dir",
+        str(out),
+        *extra,
+    ]
+
+
+def test_dry_run_saves_each_task_and_the_turns_reach_the_engine(
+    task_set, engine, tmp_path
+):
+    out = tmp_path / "out"
+    assert jpe.main(dry_args(task_set, engine, out)) == 0
+    saved = sorted(p.name for p in (out / "generated").glob("offline_*.json"))
+    assert saved == ["offline_a.json", "offline_b.json"]
+    got = calls(engine)
+    assert len(got) == 3
+    assert got[0]["argv"] == ["/models/Q", "ask", "Capital of France?", "512"]
+    assert got[1]["argv"][2] == "My word is mango."
+    assert got[2]["argv"][2] == (
+        "User: My word is mango.\nAssistant: reply 2\nUser: What was my word?"
+    )
+    assert got[0]["system"] == "You are small."
+    for name, value in jpe.DEFAULT_TENSORFOLD_ENV.items():
+        assert got[0]["env"][name] == value
+
+
+def test_dry_run_resume_skips_finished_tasks_and_keeps_the_run(
+    task_set, engine, tmp_path
+):
+    out = tmp_path / "out"
+    jpe.main(dry_args(task_set, engine, out))
+    first = json.loads((out / "generated" / "manifest.json").read_text())
+    assert jpe.main(dry_args(task_set, engine, out)) == 0
+    assert len(calls(engine)) == 3
+    assert json.loads((out / "generated" / "manifest.json").read_text()) == first
+
+
+def test_dry_run_killed_mid_run_resumes_at_the_next_task(task_set, engine, tmp_path):
+    out = tmp_path / "out"
+    (engine["dir"] / "fail_on_call").write_text("2")
+    with pytest.raises(RuntimeError, match="no reply/stats block"):
+        jpe.main(dry_args(task_set, engine, out))
+    assert (out / "generated" / "offline_a.json").is_file()
+    assert not (out / "generated" / "offline_b.json").exists()
+    (engine["dir"] / "fail_on_call").unlink()
+    assert jpe.main(dry_args(task_set, engine, out)) == 0
+    asked = [c["argv"][2] for c in calls(engine)]
+    assert asked.count("Capital of France?") == 1
+    assert asked.count("My word is mango.") == 2
+    assert (out / "generated" / "offline_b.json").is_file()
+
+
+@pytest.mark.parametrize(
+    "change, needle",
+    [
+        (lambda e: e["prompt"].write_text("Another prompt."), "system_prompt_sha256"),
+        (lambda e: None, "engine_env"),
+    ],
+)
+def test_dry_run_refuses_to_mix_runs(
+    task_set, engine, tmp_path, change, needle, capsys
+):
+    out = tmp_path / "out"
+    jpe.main(dry_args(task_set, engine, out))
+    change(engine)
+    extra = (
+        ["--engine-env", "TF_QWEN4_EXPERT_CACHE_MB=2048"]
+        if needle == "engine_env"
+        else []
+    )
+    assert jpe.main(dry_args(task_set, engine, out, *extra)) == 2
+    assert needle in capsys.readouterr().err
+    assert len(calls(engine)) == 3
+
+
+def test_dry_run_refuses_a_changed_task_set(task_set, engine, tmp_path, capsys):
+    out = tmp_path / "out"
+    jpe.main(dry_args(task_set, engine, out))
+    other = dict(TASKS, version=2)
+    path = tmp_path / "other_tasks.json"
+    path.write_text(json.dumps(other))
+    args = dry_args(task_set, engine, out)
+    args[args.index("--task-set") + 1] = str(path)
+    assert jpe.main(args) == 2
+    assert "task_set_sha256" in capsys.readouterr().err
+
+
+def test_dry_run_needs_an_out_dir_and_a_valid_engine_env(task_set, engine, tmp_path):
+    args = dry_args(task_set, engine, tmp_path / "o")
+    no_out = args[: args.index("--out-dir")]
+    with pytest.raises(SystemExit, match="--out-dir"):
+        jpe.main(no_out)
+    with pytest.raises(SystemExit, match="TF_QWEN4"):
+        jpe.main(args + ["--engine-env", "PATH=/x"])
+
+
+def test_dry_run_export_records_the_engine_mode_and_env(task_set, engine, tmp_path):
+    out = tmp_path / "out"
+    export = jpe.run_dry(
+        task_set,
+        lambda h, u, n: {
+            "reply": "r",
+            "error": None,
+            "performance": PERF,
+        },
+        model_id="Q",
+        engine_pin="abc",
+        system_prompt="p",
+        device_class="mac-dry-run-tensorfold",
+        engine_env=jpe.DEFAULT_TENSORFOLD_ENV,
+        progress_dir=out / "generated",
+        fingerprint={"k": 1},
+    )
+    settings = export["engine"]["settings"]
+    assert settings["mode"] == jpe.ASK_MODE
+    assert settings["env"]["TF_QWEN4_EXPERT_CACHE_MB"] == "1024"
+    assert (
+        export["run_id"]
+        == json.loads((out / "generated" / "manifest.json").read_text())["run_id"]
+    )
