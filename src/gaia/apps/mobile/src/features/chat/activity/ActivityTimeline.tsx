@@ -14,7 +14,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { useT } from '@/i18n/useT';
-import { Disclosure, Icon, Notice, Row, ScrollBox, Stack, Text } from '@/ui';
+import { Disclosure, Icon, Notice, Row, ScrollBox, Stack, Text, FirstLine } from '@/ui';
 import { Ban, Check, CircleAlert, FolderLock, ShieldAlert, ShieldHalf } from '@/ui/icons';
 
 import { LiveEyes, SettledGlyph } from '../eyes/Eyes';
@@ -150,7 +150,9 @@ export function ActivityTimeline({ steps, running = false, awaitingUser = false,
                 if (autoApprovalMode(row)) return null;
                 return row.kept ? (
                     <Row key={row.id} gap="sm" align="start" accessibilityRole="text" testID="kept-step">
-                        <Icon icon={Check} size="sm" tone="success" />
+                        <FirstLine role="label">
+                            <Icon icon={Check} size="sm" tone="success" />
+                        </FirstLine>
                         <Stack flex={1}>
                             <Text role="label" dir="auto" tone="secondary">
                                 {localizeLiveStatus(t, row.label)}

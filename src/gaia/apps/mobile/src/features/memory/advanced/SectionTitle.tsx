@@ -3,13 +3,15 @@
 
 import type { LucideIcon } from 'lucide-react-native';
 
-import { Icon, Row, Stack, Text } from '@/ui';
+import { Icon, Row, Stack, Text, FirstLine } from '@/ui';
 
 /** The web's section title: a small icon and a secondary-tone label, with an optional note beside it. */
 export function SectionTitle({ icon, title, note }: { icon: LucideIcon; title: string; note?: string }) {
     return (
-        <Row gap="sm" wrap accessibilityRole="header">
-            <Icon icon={icon} size="sm" tone="secondary" />
+        <Row align="start" gap="sm" wrap accessibilityRole="header">
+            <FirstLine role="label">
+                <Icon icon={icon} size="sm" tone="secondary" />
+            </FirstLine>
             <Text role="label" weight="semibold" tone="secondary">
                 {title}
             </Text>

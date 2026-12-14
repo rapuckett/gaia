@@ -10,7 +10,7 @@ import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useAllowSpendingMonth, useSetSpendingLimit, useSpending } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Button, Ltr, Notice, Row, Spinner, Stack, Text, TextField } from '@/ui';
+import { Button, Ltr, Notice, Row, Spinner, Stack, Text, TextField, FirstLine } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { errorText, isolate } from './modelText';
@@ -35,8 +35,10 @@ export function CloudSpending() {
                 action={{ label: t('settings.key.checkAgain'), onPress: () => void spending.refetch() }}
             />
         ) : (
-            <Row gap="sm">
-                <Spinner />
+            <Row align="start" gap="sm">
+                <FirstLine role="caption">
+                    <Spinner />
+                </FirstLine>
                 <Text role="caption" tone="muted">{t('settings.spend.loading')}</Text>
             </Row>
         );

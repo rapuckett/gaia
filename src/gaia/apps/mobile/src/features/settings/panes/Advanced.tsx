@@ -10,7 +10,7 @@ import { shortModelName } from '@webui/utils/modelList.core';
 
 import { useModelActions, useQueryFailure, useSystemStatus } from '@/data';
 import { technicalDetail, useT } from '@/i18n/useT';
-import { Button, Card, Disclosure, Divider, LabelValueRow, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Surface, Text } from '@/ui';
+import { Button, Card, Disclosure, Divider, LabelValueRow, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Surface, Text, FirstLine } from '@/ui';
 import { useAccessibilityText } from '@/ui/theme/a11y';
 
 import { LogsCard } from '@/features/logs';
@@ -69,8 +69,10 @@ function StatusCard() {
         <Card padding="lg" testID="advanced-status" accessibilityLabel={t('settings.advanced.status')}>
             <Stack gap="md">
                 {query.isPending && !failure.failed ? (
-                    <Row gap="sm">
-                        <Spinner />
+                    <Row align="start" gap="sm">
+                        <FirstLine role="label">
+                            <Spinner />
+                        </FirstLine>
                         <Text role="label" tone="muted">{t('settings.advanced.checking')}</Text>
                     </Row>
                 ) : !status && isPcRefusal(query.error) ? (

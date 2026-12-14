@@ -10,7 +10,7 @@ import { formatTokens } from '@webui/utils/format';
 import type { ChatCompacted, ContextFit } from '@/api/client.types';
 import { useCheckContextFit, useCompactChat, useContextChoice, useContextFit, useSetContextChoice, useSetHistoryCompaction } from '@/data';
 import { useT } from '@/i18n/useT';
-import { Button, Notice, Row, Select, Spinner, Stack, Text } from '@/ui';
+import { Button, Notice, Row, Select, Spinner, Stack, Text, FirstLine } from '@/ui';
 
 import { useSessionPanelStore } from './panelStore';
 import { AUTOMATIC, contextNotice, errorText, type NoticeTone } from '../../settings/panes/model/modelText';
@@ -171,8 +171,10 @@ export function ChatContextSize({ sessionId, live }: { sessionId: string; live: 
     if (choice.error && !view) return <Notice tone="danger" message={errorText(choice.error, t)} testID="ctx-size-error" />;
     if (!view) {
         return (
-            <Row gap="sm">
-                <Spinner />
+            <Row align="start" gap="sm">
+                <FirstLine role="caption">
+                    <Spinner />
+                </FirstLine>
                 <Text role="caption" tone="muted">{t('settings.ctx.checking')}</Text>
             </Row>
         );
@@ -290,15 +292,19 @@ export function ChatContextSize({ sessionId, live }: { sessionId: string; live: 
             ) : null}
 
             {working === 'checking' ? (
-                <Row gap="sm">
-                    <Spinner />
+                <Row align="start" gap="sm">
+                    <FirstLine role="caption">
+                        <Spinner />
+                    </FirstLine>
                     <Text role="caption" tone="muted">{t('settings.ctx.checking')}</Text>
                 </Row>
             ) : null}
             {working === 'summarizing' ? <Text role="caption" tone="muted">{t('ctx.size.summarizing')}</Text> : null}
             {save.isPending ? (
-                <Row gap="sm">
-                    <Spinner />
+                <Row align="start" gap="sm">
+                    <FirstLine role="caption">
+                        <Spinner />
+                    </FirstLine>
                     <Text role="caption" tone="muted">{t('settings.ctx.applying')}</Text>
                 </Row>
             ) : null}

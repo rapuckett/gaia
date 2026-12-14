@@ -3,7 +3,7 @@
 
 import type { ActiveModel, ProviderModel } from '@/api/client.types';
 import { useT } from '@/i18n/useT';
-import { Badge, Ltr, Notice, Row, Select, Spinner, Stack, Surface, Text } from '@/ui';
+import { Badge, Ltr, Notice, Row, Select, Spinner, Stack, Surface, Text, FirstLine } from '@/ui';
 
 import { SettingsAnchor } from '../../targets';
 import { ContextCap } from './ContextCap';
@@ -61,8 +61,10 @@ export function ModelInUse({ active, readFailed, row, localModels, waitingServer
                     ) : active || readFailed ? (
                         <Text role="label" tone="muted">{t('settings.model.noneInUse')}</Text>
                     ) : (
-                        <Row gap="sm">
-                            <Spinner />
+                        <Row align="start" gap="sm">
+                            <FirstLine role="label">
+                                <Spinner />
+                            </FirstLine>
                             <Text role="label" tone="muted">
                                 {waitingServer ? t('settings.model.waitingServer') : t('settings.loading')}
                             </Text>

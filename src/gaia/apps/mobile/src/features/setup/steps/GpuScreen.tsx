@@ -10,7 +10,7 @@ import type { GpuMemoryStatus } from '@webui/types';
 
 import { useActiveModel, useGpuMemory, useGpuMemoryPending } from '@/data';
 import { describeHttpFailure, useLocaleCode, useT } from '@/i18n/useT';
-import { Button, ChoiceList, Ltr, Notice, Row, Spinner, Stack, Surface, Text } from '@/ui';
+import { Button, ChoiceList, Ltr, Notice, Row, Spinner, Stack, Surface, Text, FirstLine } from '@/ui';
 import { Check, Copy } from '@/ui/icons';
 
 import { GpuChange } from '../../settings/panes/model/GpuChange';
@@ -83,8 +83,10 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
                 {read.error ? (
                     <Notice tone="danger" message={describeHttpFailure(read.error, t).text} detail={describeHttpFailure(read.error, t).detail} action={{ label: t('setup.tryAgain'), onPress: () => void read.refetch() }} />
                 ) : (
-                    <Row gap="sm">
-                        <Spinner size="sm" />
+                    <Row align="start" gap="sm">
+                        <FirstLine>
+                            <Spinner size="sm" />
+                        </FirstLine>
                         <Text tone="secondary">{t('gpu.guided.loading')}</Text>
                     </Row>
                 )}
@@ -136,8 +138,10 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
             {preset ? <Text tone="secondary">{t('gpu.guided.lede', { gb: gb(preset.gpu_gb) })}</Text> : null}
             {steps.error ? <Notice tone="danger" message={describeHttpFailure(steps.error, t).text} detail={describeHttpFailure(steps.error, t).detail} /> : null}
             {steps.isPending ? (
-                <Row gap="sm">
-                    <Spinner size="sm" />
+                <Row align="start" gap="sm">
+                    <FirstLine>
+                        <Spinner size="sm" />
+                    </FirstLine>
                     <Text tone="secondary">{t('gpu.guided.loading')}</Text>
                 </Row>
             ) : steps.data?.guided_value === null ? (

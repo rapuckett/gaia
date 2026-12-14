@@ -9,7 +9,7 @@ import { useSetLemonadeTarget, useSwitchToYourServer } from '@/data';
 import { ActionError, SwitchError } from '@/features/settings/panes/advanced/errors';
 import { OwnServerConfirm } from '@/features/settings/panes/advanced/OwnServerConfirm';
 import { describeDetail, useT } from '@/i18n/useT';
-import { Badge, Button, Disclosure, Ltr, Pressable, Row, Spinner, Stack, Surface, Text, TextField } from '@/ui';
+import { Badge, Button, Disclosure, Ltr, Pressable, Row, Spinner, Stack, Surface, Text, TextField, FirstLine } from '@/ui';
 
 import { SetupFooter } from '../SetupFooter';
 import type { OfferState } from './offerState';
@@ -132,8 +132,10 @@ export function CheckOffer({ state }: { state: OfferState }) {
     switch (state.kind) {
         case 'looking':
             return (
-                <Row gap="sm" align="center">
-                    <Spinner />
+                <Row gap="sm" align="start">
+                    <FirstLine role="caption">
+                        <Spinner />
+                    </FirstLine>
                     <Text role="caption" tone="secondary" accessibilityRole="summary">{t('setup.offer.looking')}</Text>
                 </Row>
             );
