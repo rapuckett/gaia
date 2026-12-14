@@ -39,7 +39,7 @@ function show(tests: SetupTest[], state: 'verifying' | 'failed' | 'cancelled' = 
     return handlers;
 }
 
-const finish = () => screen.getByRole('button', { name: 'Finish setup on Full-featured' });
+const finish = () => screen.getByRole('button', { name: 'Finish setup on Full\u2011featured' });
 
 describe('Test step, when the chat failed on gaiacpp', () => {
     beforeEach(() => {
@@ -75,7 +75,7 @@ describe('Test step, when the chat failed on gaiacpp', () => {
         });
         const { onRetry } = show([passedModel, failedOnNative]);
         await userEvent.click(finish());
-        expect(await screen.findByText(/Couldn't switch to Full-featured: it isn’t installed on this PC, so Fast and light stays your agent\./)).toBeInTheDocument();
+        expect(await screen.findByText(/Couldn't switch to Full\u2011featured: it isn’t installed on this PC, so Fast and light stays your agent\./)).toBeInTheDocument();
         expect(api.updateSettings).not.toHaveBeenCalled();
         expect(onRetry).not.toHaveBeenCalled();
     });
@@ -84,7 +84,7 @@ describe('Test step, when the chat failed on gaiacpp', () => {
         vi.mocked(api.updateSettings).mockRejectedValue(new Error('GAIA is answering in a chat'));
         const { onRetry } = show([passedModel, failedOnNative]);
         await userEvent.click(finish());
-        expect(await screen.findByText(/Couldn't switch to Full-featured: GAIA is answering in a chat/)).toBeInTheDocument();
+        expect(await screen.findByText(/Couldn't switch to Full\u2011featured: GAIA is answering in a chat/)).toBeInTheDocument();
         expect(onRetry).not.toHaveBeenCalled();
     });
 
@@ -92,7 +92,7 @@ describe('Test step, when the chat failed on gaiacpp', () => {
         show([passedModel, row('agent', 'failed', { subject: QWEN.id, kind: 'agent', error: 'got no answer' })]);
         expect(screen.getByText("GAIA's assistant didn't answer a test message.")).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Choose another model' })).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Finish setup on Full-featured' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Finish setup on Full\u2011featured' })).not.toBeInTheDocument();
     });
 
     it('says a missing gaiacpp is missing and offers to download it or use the Python agent (#8772)', async () => {
@@ -101,10 +101,10 @@ describe('Test step, when the chat failed on gaiacpp', () => {
         show([passedModel, { ...failedOnNative, agent_error: detail, agent_problem: { code: 'gaiacpp_missing', detail } }]);
         expect(await screen.findByText("Fast and light, your GAIA agent, isn't on this PC, so GAIA can't start it.")).toBeInTheDocument();
         expect(await screen.findByRole('button', { name: 'Download Fast and light again' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Use Full-featured' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Use Full\u2011featured' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Test again' })).toBeInTheDocument();
         // One way to switch, not two, and the path stays behind Details.
-        expect(screen.queryByRole('button', { name: 'Finish setup on Full-featured' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Finish setup on Full\u2011featured' })).not.toBeInTheDocument();
         expect(screen.queryByText(/Fast and light said:/)).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Choose another model' })).not.toBeInTheDocument();
     });
@@ -135,6 +135,6 @@ describe('Test step, when the chat failed on gaiacpp', () => {
 
     it('offers no switch while the tests are still running', () => {
         show([passedModel, failedOnNative], 'verifying');
-        expect(screen.queryByRole('button', { name: 'Finish setup on Full-featured' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Finish setup on Full\u2011featured' })).not.toBeInTheDocument();
     });
 });

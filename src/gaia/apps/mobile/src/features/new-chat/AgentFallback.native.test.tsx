@@ -57,7 +57,7 @@ function wrapper(data: FakeClientData) {
 }
 
 describe('fallbackAgent', () => {
-    it('names Full-featured only when the agent has a problem and Full-featured is installed', () => {
+    it('names Full\u2011featured only when the agent has a problem and Full\u2011featured is installed', () => {
         expect(fallbackAgent(MISSING, listing(true))).toBe('gaiapy');
         expect(fallbackAgent(MISSING, listing(false))).toBeNull();
         expect(fallbackAgent(MISSING, undefined)).toBeNull();
@@ -85,9 +85,9 @@ describeNative('the new chat when the chosen agent is not on the PC', () => {
         return client;
     };
 
-    it('shows the line with Use Full-featured, not the card, when Full-featured is installed', async () => {
+    it('shows the line with Use Full\u2011featured, not the card, when Full\u2011featured is installed', async () => {
         await open({ agentPrograms: listing(true) });
-        expect(await screen.findByText(/Fast and light isn't on your PC\. Use Full-featured instead\? This changes the agent for all chats/)).toBeTruthy();
+        expect(await screen.findByText(/Fast and light isn't on your PC\. Use Full\u2011featured instead\? This changes the agent for all chats/)).toBeTruthy();
         expect(screen.getByTestId('agent-fallback-use')).toBeTruthy();
         expect(screen.queryByTestId('agent-recovery')).toBeNull();
     });
@@ -102,7 +102,7 @@ describeNative('the new chat when the chosen agent is not on the PC', () => {
         expect(screen.getByDisplayValue('Plan my week')).toBeTruthy();
     });
 
-    it('the tap saves Full-featured, confirms, and then Send works', async () => {
+    it('the tap saves Full\u2011featured, confirms, and then Send works', async () => {
         const client = await open({ agentPrograms: listing(true) }, 'Plan my week');
         await fireEvent.press(await screen.findByTestId('agent-fallback-use'));
         await waitFor(() => expect(client.flagshipAgentSets).toEqual(['gaiapy']));

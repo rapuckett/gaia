@@ -49,9 +49,9 @@ const mount = (state: SessionPanelGalleryState) =>
         expect(screen.queryByText(/Session not found/)).toBeNull();
     });
 
-    it('runsOnPy says it runs on Full-featured (gaiapy), with no folder error', async () => {
+    it('runsOnPy says it runs on Full\u2011featured (gaiapy), with no folder error', async () => {
         await mount('runsOnPy');
-        expect((await screen.findAllByText(/Runs on Full-featured/)).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText(/Runs on Full\u2011featured/)).length).toBeGreaterThan(0);
         expect(screen.queryByText(/Session not found/)).toBeNull();
     });
 });
