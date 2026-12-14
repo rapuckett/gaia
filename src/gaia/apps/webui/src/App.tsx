@@ -1015,7 +1015,7 @@ function App() {
     );
 
     // A page switch cross-fades; switching between chats (or to New chat) is the same page and keeps its own transition.
-    const mainPage = showMemoryDashboard ? 'memory' : showUsageDashboard ? 'usage' : 'chat';
+    const mainPage = showMemoryDashboard ? 'memory' : showUsageDashboard ? 'usage' : showSkills ? 'skills' : 'chat';
 
     return (
         <div className="app">
