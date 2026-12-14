@@ -5,6 +5,7 @@ import { SILENCE_STEPS } from '@webui/utils/voiceSettings.core';
 
 import type { VoiceSettingsUpdate } from '@/api/client.types';
 import { useUpdateVoiceSettings, useVoiceSettings } from '@/data';
+import { FadeInBlock } from '@/features/voice/PcVoiceGroup';
 import { plainFailure, useT } from '@/i18n/useT';
 import { Card, Notice, Row, Select, Spinner, Stack, Switch, Text, FirstLine } from '@/ui';
 
@@ -29,6 +30,11 @@ export default function Voice() {
 
     return (
         <Stack gap="lg" padding="lg">
+            <FadeInBlock testID="voice-phone-own-speech">
+                <Text role="body" tone="secondary">
+                    {t('mobileApp.voice.phoneOwnSpeech')}
+                </Text>
+            </FadeInBlock>
             <Group title={t('mobileApp.voice.recognition.title')}>
                 <SpeechRecognition />
             </Group>

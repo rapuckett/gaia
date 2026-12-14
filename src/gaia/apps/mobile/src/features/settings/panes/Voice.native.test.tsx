@@ -82,7 +82,7 @@ describeNative('Settings > Voice', () => {
         expect(await screen.findByText('English (United States)')).toBeTruthy();
         expect(screen.getByText('Arabic (Saudi Arabia)')).toBeTruthy();
         expect(screen.getByTestId('voice-language-en-US-status').props.children).toBe(t('mobileApp.voice.status.onPhone'));
-        expect(screen.getByTestId('voice-language-ar-SA-status').props.children).toBe(t('mobileApp.voice.status.notDownloaded'));
+        expect(screen.getByTestId('voice-language-ar-SA-status').props.children).toBe(t('mobileApp.voice.status.notSetUp'));
         expect(await screen.findByText('Ava')).toBeTruthy();
         expect(screen.getByText(t('mobileApp.voice.quality.premium'))).toBeTruthy();
         expect(screen.queryByText(t('voice.settings.models'))).toBeNull();
