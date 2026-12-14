@@ -766,7 +766,8 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
                         <p className="sb-empty">{q ? (pending ? t('sidebar.searching') : t('sidebar.noMatch')) : t('sidebar.empty')}</p>
                     )}
                     {groups.map((g) => (
-                        <section key={g.label} className={`sb-group${g.label === 'sidebar.group.needsYou' ? ' is-needs-you' : ''}`}>
+                        <Presence key={g.label} show={g.sessions.some((s) => !held.includes(s.id))} kind="height" appear={false}>
+                        <section className={`sb-group${g.label === 'sidebar.group.needsYou' ? ' is-needs-you' : ''}`}>
                             <h2 className="sb-group-label">{t(g.label)}</h2>
                             <ul>
                                 {g.sessions.map((s) => (
@@ -800,6 +801,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
                                 ))}
                             </ul>
                         </section>
+                        </Presence>
                     ))}
                     {hiddenCount > 0 && (
                         <button

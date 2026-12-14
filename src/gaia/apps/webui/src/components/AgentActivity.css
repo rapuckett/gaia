@@ -339,8 +339,14 @@
     text-overflow: clip;
     animation: fade-cut-inline both;
     animation-timeline: scroll(self inline);
-    /* Takes only what the label leaves, so the page's site name is never the part that gets cut. */
     flex: 1 1 0;
+    min-width: 0;
+}
+/* Takes only what the label leaves, so the page's site name is never the part that gets cut. */
+.flow-tool-left > .flow-tool-failure-slot {
+    display: flex;
+    flex: 1 1 0;
+    flex-shrink: 1;
     min-width: 12ch;
 }
 
@@ -465,7 +471,6 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    animation: fadeIn var(--duration-fast) var(--ease);
     overflow: hidden;
     border-radius: var(--radius-xs);
     background: var(--bg-secondary);
@@ -545,8 +550,12 @@
 .plan-icon-pending { color: var(--text-muted); opacity: 0.6; }
 
 /* The live checklist sits under the timeline while the turn runs. */
-.agent-activity > .flow-plan {
+.agent-activity > .flow-plan-slot {
     margin-top: 2px;
+}
+/* The slot's Presence brings the checklist in and out. */
+.flow-plan-slot .flow-plan {
+    animation: none;
 }
 
 /* ── Flow: Error ─────────────────────────────────────────────── */
@@ -1105,6 +1114,13 @@
     font-style: italic;
 }
 
+/* A run's live timeline and its summary share one cell while they cross-fade. Outside an
+   enter or exit the clip is lifted, so focus rings and shadows are not cut off. */
+.flow-group-swap > .presence--height:not(.is-entering):not(.is-exiting) > .presence-inner,
+.flow-tool .presence--height:not(.is-entering):not(.is-exiting) > .presence-inner {
+    overflow: visible;
+}
+
 /* ── Accessibility: reduced motion ────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
     .flow-tool-spinner {
@@ -1114,7 +1130,6 @@
     .agent-activity.active .flow-note,
     .flow-thought-hacker,
     .flow-steps.live .flow-tool,
-    .flow-tool-detail,
     .flow-plan,
     .flow-steps.live .flow-error,
     .flow-steps.live .flow-policy-alert {
