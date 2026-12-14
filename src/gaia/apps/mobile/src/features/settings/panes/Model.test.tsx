@@ -41,6 +41,7 @@ jest.mock('@/ui', () => {
         Card: Pass,
         Disclosure: Pass,
         Divider: () => null,
+        FirstLine: Pass,
         Ltr: Pass,
         PillTabs: () => null,
         Notice: ({ message, role }: { message?: string; role?: string }) => <RNText role={role}>{message}</RNText>,

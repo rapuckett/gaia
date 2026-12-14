@@ -7,7 +7,7 @@ import type { Message } from '@/api/client.types';
 import { useLibraryDocs, useModelDisplayName } from '@/data';
 import { useT, type Translate } from '@/i18n/useT';
 import { retryModel, type Comparison } from '@/state/answerComparison';
-import { Button, Card, IconButton, Notice, Row, Spinner, Stack, Text } from '@/ui';
+import { Button, Card, IconButton, Notice, Row, Spinner, Stack, Text, FirstLine } from '@/ui';
 import { X } from '@/ui/icons';
 
 import { Markdown } from '../markdown/Markdown';
@@ -63,8 +63,10 @@ export function AnswerComparison({ original, originalModel, originalLatencyMs, c
                 <Stack gap="sm">
                     <Text role="ui" weight="semibold">{retryName}</Text>
                     {state.status === 'running' ? (
-                        <Row gap="sm">
-                            <Spinner size="sm" />
+                        <Row align="start" gap="sm">
+                            <FirstLine>
+                                <Spinner size="sm" />
+                            </FirstLine>
                             <Text role="body" tone="muted">{t('compare.loading', { model: retryName })}</Text>
                         </Row>
                     ) : null}

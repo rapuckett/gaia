@@ -27,6 +27,7 @@ jest.mock('@/ui', () => {
         Badge: host('Badge'),
         Button: host('Button'),
         Divider: () => null,
+        FirstLine: host('FirstLine'),
         Icon: host('Icon'),
         IconButton: host('IconButton'),
         ListRow: host('ListRow'),

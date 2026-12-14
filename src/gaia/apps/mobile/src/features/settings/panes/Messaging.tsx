@@ -16,7 +16,7 @@ import { PcOnlyAction } from '@/features/logs/PcOnlyAction';
 import { ConfirmSheet } from '@/features/setup/sheets/ConfirmSheet';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
-import { Badge, Button, Card, Disclosure, Divider, Ltr, Notice, Row, Spinner, Stack, StatusDot, Surface, Text, TextField } from '@/ui';
+import { Badge, Button, Card, Disclosure, Divider, Ltr, Notice, Row, Spinner, Stack, StatusDot, Surface, Text, TextField, FirstLine } from '@/ui';
 import { Check, Copy, ExternalLink, Link2, Play, Plug, RefreshCw, RotateCw, Square, Trash2, Zap, type LucideIcon } from '@/ui/icons';
 
 import { isPcRefusal } from '../PcOnlyNotice';
@@ -436,7 +436,9 @@ function StatusView({ s }: { s: DiscordStatus }) {
                         </Text>
                     ) : null}
                     <Row gap="sm" align="start">
-                        <StatusDot tone="success" label={t('settings.messaging.paired')} />
+                        <FirstLine role="ui">
+                            <StatusDot tone="success" label={t('settings.messaging.paired')} />
+                        </FirstLine>
                         <Stack gap="xs" flex={1}>
                             <Text role="ui" weight="semibold">
                                 {t('settings.messaging.answering', { owner: s.owner_name, bot: s.bot_name })}
