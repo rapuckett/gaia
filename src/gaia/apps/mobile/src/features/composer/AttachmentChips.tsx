@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Image as NativeImage, View } from "react-native";
 
 import { isolate } from "@webui/i18n/registry";
@@ -29,7 +29,7 @@ import type { Attachment, Attachments } from "./useAttachments";
 const COMPACT_ROWS = 2;
 
 /** One chip per attached file, with its upload state and a remove button. A short screen shows two, failed ones first, and folds the rest behind a button. */
-export function AttachmentChips({ attachments }: { attachments: Attachments }) {
+export function AttachmentChips({ attachments, seedRemove }: { attachments: Attachments; seedRemove?: string }) {
   const t = useT();
   const noop = useCallback(() => Promise.resolve(), []);
   const { restore } = attachments;
@@ -41,6 +41,15 @@ export function AttachmentChips({ attachments }: { attachments: Attachments }) {
     attachments.remove(a.id);
     undo.defer({ item: a, index }, t("mobileApp.undo.attachmentRemoved", { name: isolate(a.name, "ltr") }));
   };
+  // Developer gallery: removes this attachment once on mount, so the Undo bar shows without a tap.
+  const seeded = useRef(false);
+  useEffect(() => {
+    const a = attachments.items.find((i) => i.id === seedRemove);
+    if (!a || seeded.current) return;
+    seeded.current = true;
+    remove(a);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <>
       <ChipList attachments={attachments} onRemove={remove} />

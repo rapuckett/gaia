@@ -108,6 +108,10 @@ const nextFrames = (page: Page) =>
         tick(1);
     }));
 
+// A transcript row (content-visibility: auto) is measured in the frame after it mounts; until then it has a placeholder height and empty innerText.
+const measured = (page: Page) =>
+    page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => setTimeout(done))));
+
 /** Every rule break on the page, as readable lines. */
 const audit = async (page: Page): Promise<string[]> => {
     await nextFrames(page);
@@ -2343,6 +2347,7 @@ for (const locale of ['ar', 'en']) {
         await open(page, `#${ANSWER_SESSION}`, locale, withLongCode);
         const block = page.locator('.code-block');
         await expect(block).toBeVisible();
+        await measured(page);
         const scroller = page.locator('.messages-scroll');
         const [top, blockBox] = [await scroller.boundingBox(), await block.boundingBox()];
         await scroller.evaluate((el, by) => { el.scrollTop += by; }, blockBox!.y - top!.y + 120);
@@ -2355,6 +2360,29 @@ for (const locale of ['ar', 'en']) {
         await expect(page.locator('.code-copy')).toBeInViewport();
         expect(await audit(page)).toEqual([]);
         await page.screenshot({ path: info.outputPath(`sticky-code-${locale}.png`) });
+    });
+
+    test(`a chat opens on its end from its first frame (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 560 });
+        // Read after the first frame's layout: this ResizeObserver runs after the app's, just before that frame paints.
+        await page.addInitScript(() => {
+            (window as unknown as { firstFrameGap: Promise<number> }).firstFrameGap = new Promise((resolve) => {
+                const found = new MutationObserver(() => {
+                    const list = document.querySelector('.messages-scroll');
+                    const column = list?.querySelector('.messages-column');
+                    if (!list || !column?.querySelector('.code-block')) return;
+                    found.disconnect();
+                    const frame = new ResizeObserver(() => {
+                        frame.disconnect();
+                        resolve(list.scrollHeight - list.scrollTop - list.clientHeight);
+                    });
+                    frame.observe(column);
+                });
+                found.observe(document, { childList: true, subtree: true });
+            });
+        });
+        await open(page, `#${ANSWER_SESSION}`, locale, withLongCode);
+        expect(await page.evaluate(() => (window as unknown as { firstFrameGap: Promise<number> }).firstFrameGap)).toBeLessThanOrEqual(1);
     });
 
     test(`a copy the clipboard refused says so, never Copied (${locale})`, async ({ page }, info) => {
@@ -2681,6 +2709,7 @@ for (const locale of ['ar', 'en']) {
         await open(page, `#${ANSWER_SESSION}`, locale, withQuotedPath);
         const chips = page.locator('.file-path-link');
         await expect(chips).toHaveCount(1);
+        await measured(page);
         // innerText follows white-space, so collapsed spaces would show here; toHaveText would hide them.
         expect(await chips.evaluateAll((els) => els.map((el) => (el as HTMLElement).innerText))).toEqual([QUOTED_PATH]);
         expect(await audit(page)).toEqual([]);
