@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { useGpuMemory, useSelectModel, useStartScreen } from '@/data';
 import { shortModelName } from '@/features/new-chat/warmUp';
 import { describeHttpFailure, useLocaleCode, useT } from '@/i18n/useT';
-import { Button, Card, Icon, Notice, Row, Stack, Text } from '@/ui';
+import { Button, Card, Icon, Notice, Row, Stack, Text, Presence } from '@/ui';
 
 import { SetupFooter } from '../SetupFooter';
 import type { SetupStepContext } from '../SetupScreen';
@@ -86,7 +86,7 @@ export function ReadyStep({ ctx }: { ctx: SetupStepContext }) {
                     })}
                 </Stack>
             ) : null}
-            {error ? <Notice tone="danger" message={error.text} detail={error.detail} /> : null}
+            {error ? <Presence show kind="height"><Notice tone="danger" message={error.text} detail={error.detail} /></Presence> : null}
             {view.failedJobs.map((job) => (
                 <Notice key={job} tone="warning" message={t('setup.ready.extraFailed', { job: t(`setup.test.job.${job}`) })} />
             ))}
@@ -97,7 +97,7 @@ export function ReadyStep({ ctx }: { ctx: SetupStepContext }) {
             ) : null}
             {view.localMissing ? <Text role="caption" tone="secondary" testID="ready-local-missing">{t('setup.ready.localMissing')}</Text> : null}
             {view.notDownloaded.length > 0 ? (
-                <Notice tone="warning" message={t('setup.ready.extraNotFetched', { names: view.notDownloaded.join(', ') })} />
+                <Presence show kind="height"><Notice tone="warning" message={t('setup.ready.extraNotFetched', { names: view.notDownloaded.join(', ') })} /></Presence>
             ) : null}
             {cards.length > 0 ? (
                 <Stack gap="sm">

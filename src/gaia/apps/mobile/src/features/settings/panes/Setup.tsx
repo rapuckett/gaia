@@ -12,7 +12,7 @@ import { useState } from 'react';
 import { useActiveModel, useGpuMemory, useSetupPlan, useSetupPreflight, useSystemStatus } from '@/data';
 import { describeError, describeHttpFailure, useT } from '@/i18n/useT';
 import { reopenSetup } from '@/features/setup/SetupGate';
-import { Button, Icon, ListRow, Notice, Sheet, Stack, Surface, Text } from '@/ui';
+import { Button, Icon, ListRow, Notice, Sheet, Stack, Surface, Text, Presence } from '@/ui';
 import { ChevronRight } from '@/ui/icons';
 
 import { openSettings } from '../openSettings';
@@ -128,7 +128,7 @@ export default function Setup() {
                         <Button variant="secondary" size="sm" label={t('settings.setup.runAgain')} onPress={() => setAsking(true)} testID="setup-run-again" />
                     </Stack>
                 </Surface>
-                {error ? <Notice tone="danger" message={describeHttpFailure(error, t).text} detail={describeHttpFailure(error, t).detail} testID="setup-error" /> : null}
+                {error ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(error, t).text} detail={describeHttpFailure(error, t).detail} testID="setup-error" /></Presence> : null}
                 {groups.map((g) => (
                     <Stack key={g.title} gap="xs">
                         <Text role="label" weight="medium" tone="secondary" accessibilityRole="header">{g.title}</Text>

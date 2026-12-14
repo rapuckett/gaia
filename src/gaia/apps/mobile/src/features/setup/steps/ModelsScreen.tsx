@@ -15,7 +15,7 @@ import { useGpuMemory, useSaveModelChoices, useSetupPlan } from '@/data';
 import { ExperimentalBackendsSwitch } from '@/features/settings/panes/advanced/ExperimentalBackendsSwitch';
 import { AgentChoice } from '@/features/settings/panes/model/AgentChoice';
 import { describeHttpFailure, technicalDetail, useLocaleCode, useT } from '@/i18n/useT';
-import { Button, Notice, Pressable, Row, Spinner, Stack, Text, FirstLine } from '@/ui';
+import { Button, Notice, Pressable, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 
 import { NpuNotReady } from '../npu/NpuNotReady';
 import { SetupFooter } from '../SetupFooter';
@@ -210,7 +210,7 @@ export function ModelsScreen({ ctx, close, toAgent = false }: { ctx: SetupStepCo
                 onPress={() => setKeepTrying(!keepTrying)}
                 name={<Text role="ui">{t('setup.keepTrying')}</Text>}
             />
-            {noChat ? <Notice tone="danger" message={t('setup.models.noChatReason')} /> : null}
+            {noChat ? <Presence show kind="height"><Notice tone="danger" message={t('setup.models.noChatReason')} /></Presence> : null}
             {saveError ? <SaveError error={saveError} /> : null}
 
             <SetupFooter>

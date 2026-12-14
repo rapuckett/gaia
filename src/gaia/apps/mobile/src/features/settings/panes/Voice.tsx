@@ -7,7 +7,7 @@ import type { VoiceSettingsUpdate } from '@/api/client.types';
 import { useUpdateVoiceSettings, useVoiceSettings } from '@/data';
 import { FadeInBlock } from '@/features/voice/PcVoiceGroup';
 import { plainFailure, useT } from '@/i18n/useT';
-import { Card, Notice, Row, Select, Spinner, Stack, Switch, Text, FirstLine } from '@/ui';
+import { Card, Notice, Row, Select, Spinner, Stack, Switch, Text, FirstLine, Presence } from '@/ui';
 
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
@@ -84,7 +84,7 @@ export default function Voice() {
                         </Card>
                     </Group>
                     {update.error && isPcRefusal(update.error) ? <PcOnlyNotice testID="voice-pc-only" /> : null}
-                    {failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} testID="voice-save-error" /> : null}
+                    {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="voice-save-error" /></Presence> : null}
                 </>
             )}
         </Stack>

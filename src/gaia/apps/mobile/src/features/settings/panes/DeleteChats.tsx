@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { useDeleteAllChats, useSessions } from '@/data';
 import { describeDetail, describeHttpFailure, ltr, useT, type Translate } from '@/i18n/useT';
 import { useAnnounce } from '@/platform/useAnnounce';
-import { Button, Card, Notice, Sheet, Stack, Text } from '@/ui';
+import { Button, Card, Notice, Sheet, Stack, Text, Presence } from '@/ui';
 
 const DETAIL_LINES = 5;
 
@@ -60,7 +60,7 @@ export function DeleteChats() {
                     onPress={() => setAsking(sessions.length)}
                     testID="privacy-delete-all"
                 />
-                {result ? <Notice tone={result.ok ? 'success' : 'danger'} message={result.text} detail={result.detail} testID="privacy-delete-result" /> : null}
+                {result ? <Presence show kind="height"><Notice tone={result.ok ? 'success' : 'danger'} message={result.text} detail={result.detail} testID="privacy-delete-result" /></Presence> : null}
             </Stack>
             <Sheet
                 open={asking !== null}

@@ -6,7 +6,7 @@ import { useRouter } from 'expo-router';
 import { GaiaApiError } from '@/api/errors';
 import { useHarness, useIsFastAgent, useMemorySettings, useUpdateMemorySettings } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { Card, Notice, SmallButton, Stack, Switch, Text } from '@/ui';
+import { Card, Notice, SmallButton, Stack, Switch, Text, Presence } from '@/ui';
 
 import { openSettings } from '../openSettings';
 import { SettingsAnchor } from '../targets';
@@ -32,13 +32,15 @@ export default function Memory() {
                 {t('mobileApp.settings.memory.lede')}
             </Text>
             {offInFeatures ? (
-                <Notice
-                    tone="info"
-                    role="status"
-                    message={t('settings.memory.offInFeatures')}
-                    action={{ label: t('settings.memory.openFeatures'), onPress: () => openSettings('features', undefined, 'memory') }}
-                    testID="memory-off-in-features"
-                />
+                <Presence show kind="height">
+                    <Notice
+                        tone="info"
+                        role="status"
+                        message={t('settings.memory.offInFeatures')}
+                        action={{ label: t('settings.memory.openFeatures'), onPress: () => openSettings('features', undefined, 'memory') }}
+                        testID="memory-off-in-features"
+                    />
+                </Presence>
             ) : null}
             {fast ? <FastAgentNotice message="settings.memory.fastAgentNotice" from="memory" testID="memory-fast-agent" /> : null}
             <SettingsAnchor name="remember">
@@ -52,9 +54,9 @@ export default function Memory() {
                             testID="memory-remember"
                         />
                         {refused ? (
-                            <Notice tone="info" message={t('mobileApp.settings.pcOnly')} testID="memory-pc-only" />
+                            <Presence show kind="height"><Notice tone="info" message={t('mobileApp.settings.pcOnly')} testID="memory-pc-only" /></Presence>
                         ) : error ? (
-                            <Notice tone="danger" message={describeHttpFailure(error, t).text} detail={describeHttpFailure(error, t).detail} testID="memory-error" />
+                            <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(error, t).text} detail={describeHttpFailure(error, t).detail} testID="memory-error" /></Presence>
                         ) : null}
                         <Stack gap="sm">
                             <Text role="label" tone="muted">

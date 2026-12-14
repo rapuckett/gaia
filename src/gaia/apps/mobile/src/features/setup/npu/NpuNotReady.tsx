@@ -11,7 +11,7 @@ import { useFixNpuMemlock, useRecheckNpu } from '@/data';
 import { ApproveOnPcNotice } from '@/features/devices/ApproveOnPcNotice';
 import { useDevicePrompt } from '@/features/devices/devicePrompts';
 import { useLocaleCode, useT, type Translate } from '@/i18n/useT';
-import { Button, Notice, Stack, Text } from '@/ui';
+import { Button, Notice, Stack, Text, Presence } from '@/ui';
 
 type Key = Parameters<Translate>[0];
 
@@ -95,7 +95,7 @@ export function NpuNotReady({ problems, disabled = false, onReady }: {
             {problems.map((p) => <Problem key={p.code} problem={p} />)}
             <Text role="caption" tone="secondary">{t('setup.npu.meanwhile')}</Text>
             {failure ? (
-                <Notice tone={refused ? 'info' : 'danger'} message={refused ? t('setup.plan.pcOnly') : t('setup.npu.recheckFailed')} />
+                <Presence show kind="height"><Notice tone={refused ? 'info' : 'danger'} message={refused ? t('setup.plan.pcOnly') : t('setup.npu.recheckFailed')} /></Presence>
             ) : null}
             {canFix && !fixPrompt.hideAction ? (
                 <Button
@@ -109,7 +109,7 @@ export function NpuNotReady({ problems, disabled = false, onReady }: {
             ) : null}
             {canFix ? <ApproveOnPcNotice kind="admin" action="npuMemlockFix" onRetry={onFix} /> : null}
             {fixFailure ? (
-                <Notice tone={fixRefused ? 'info' : 'danger'} message={fixRefused ? t('setup.plan.pcOnly') : t(fixKey)} testID="npu-fix-error" />
+                <Presence show kind="height"><Notice tone={fixRefused ? 'info' : 'danger'} message={fixRefused ? t('setup.plan.pcOnly') : t(fixKey)} testID="npu-fix-error" /></Presence>
             ) : null}
             <Button
                 variant="secondary"
