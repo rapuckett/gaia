@@ -273,6 +273,11 @@ def test_a_plural_question_still_finds_its_page():
     assert {"open": "page.schedules"} in _items(_ask("where are my schedules"))
 
 
+def test_skills_is_a_page_not_a_settings_tab():
+    assert "settings.skills" not in app_help.PLACES
+    assert {"open": "page.skills"} in _items(_ask("where do I add a skill"))
+
+
 @pytest.mark.parametrize(
     "item",
     [

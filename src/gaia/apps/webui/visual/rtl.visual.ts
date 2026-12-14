@@ -70,6 +70,13 @@ async function open(page: Page, hash = '', locale = 'ar', before?: (page: Page) 
     await page.evaluate(() => document.fonts.ready);
 }
 
+/** Skills is a page behind the sidebar, not a Settings tab. */
+async function openSkillsPage(page: Page): Promise<void> {
+    await page.locator('.sb').getByRole('button', { name: /Skills|المهارات/ }).click();
+    await expect(page.locator('.skills-page')).toBeVisible();
+    await expect(page.locator('.loading-text, .spin')).toHaveCount(0);
+}
+
 /** Resolves once the element's box has held still for several frames: a popover re-places itself after it opens. */
 const settled = (target: Locator): Promise<void> =>
     target.evaluate((el) => new Promise<void>((resolve) => {
@@ -4907,7 +4914,7 @@ async function openModelPage(page: Page, locale: string, { models = MODEL_LIST, 
 }
 
 const scrollPane = (page: Page, to: 'top' | 'bottom') =>
-    page.locator('.settings-scroll').evaluate((el, at) => { el.scrollTop = at === 'top' ? 0 : el.scrollHeight; }, to);
+    page.locator('.settings-scroll, .skills-body').first().evaluate((el, at) => { el.scrollTop = at === 'top' ? 0 : el.scrollHeight; }, to);
 
 const groups = (page: Page) => page.locator('.settings-card .settings-disclosure');
 
@@ -5306,14 +5313,25 @@ for (const locale of ['ar', 'en']) {
 
     test(`a skills search that matches nothing says so (${locale})`, async ({ page }) => {
         await open(page, '', locale, withSettingsPanes);
-        await page.getByRole('button', { name: /Settings/ }).first().click();
-        await page.getByRole('dialog').locator('[data-section="skills"]').click();
+        await openSkillsPage(page);
         const search = page.locator('.settings-pane input[type="search"]');
         await search.fill('zzzz');
         // Not a blank pane (#7410).
         await expect(page.locator('.settings-pane [role="status"]')).toBeVisible();
         await expect(page.locator('.settings-pane .link-btn')).toBeVisible();
         await shot(page, `skills-search-none-${locale}`);
+        expect(await audit(page)).toEqual([]);
+    });
+
+    test(`the Skills page and the Settings list (${locale})`, async ({ page }) => {
+        await open(page, '', locale, withSettingsPanes, 'dark');
+        await openSkillsPage(page);
+        await expect(page.locator('.skills-header h1')).toBeVisible();
+        await shot(page, `skills-page-${locale}`);
+        expect(await audit(page)).toEqual([]);
+        await page.getByRole('button', { name: /Settings/ }).first().click();
+        await expect(page.getByRole('dialog').locator('[data-section="skills"]')).toHaveCount(0);
+        await shot(page, `settings-list-without-skills-${locale}`);
         expect(await audit(page)).toEqual([]);
     });
 
@@ -5488,7 +5506,7 @@ for (const locale of ['ar', 'en']) {
         expect(await audit(page)).toEqual([]);
     });
 
-    for (const section of ['general', 'features', 'permissions', 'skills', 'memory', 'notifications', 'privacy', 'advanced', 'developer', 'about']) {
+    for (const section of ['general', 'features', 'permissions', 'memory', 'notifications', 'privacy', 'advanced', 'developer', 'about']) {
         test(`settings ${section} pane (${locale})`, async ({ page }) => {
             await open(page, '', locale, withSettingsPanes);
             await page.getByRole('button', { name: /Settings/ }).first().click();
@@ -5860,9 +5878,7 @@ test.describe('arrivals ease in (en)', () => {
     const openSkills = async (page: Page, motion: 'no-preference' | 'reduce') => {
         await open(page, '', 'en', withSettingsPanes);
         await page.emulateMedia({ reducedMotion: motion });
-        await page.getByRole('button', { name: /Settings/ }).first().click();
-        await page.getByRole('dialog').locator('[data-section="skills"]').click();
-        await expect(page.locator('.settings-pane-title')).toBeVisible();
+        await openSkillsPage(page);
     };
 
     // The section's height sampled every few ms for 300ms after its summary is
@@ -5917,12 +5933,16 @@ test.describe('arrivals ease in (en)', () => {
     });
 
     test('a Settings tab fades in when picked', async ({ page }) => {
-        await openSkills(page, 'no-preference');
-        await page.locator('.settings-pane').evaluate((el) => el.setAttribute('data-was', 'skills'));
+        await open(page, '', 'en', withSettingsPanes);
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.getByRole('button', { name: /Settings/ }).first().click();
+        await page.getByRole('dialog').locator('[data-section="general"]').click();
+        await expect(page.locator('.settings-pane-title')).toBeVisible();
+        await page.locator('.settings-pane').evaluate((el) => el.setAttribute('data-was', 'general'));
         await page.getByRole('dialog').locator('[data-section="privacy"]').click();
         // A new pane element, so its entry animation plays again, and that animation is the fade.
         const pane = page.locator('.settings-pane');
-        await expect(pane).not.toHaveAttribute('data-was', 'skills');
+        await expect(pane).not.toHaveAttribute('data-was', 'general');
         expect(await pane.evaluate((el) => getComputedStyle(el).animationName)).toBe('fadeIn');
     });
 });
@@ -6924,7 +6944,7 @@ test('no spending chip on a model on this PC', async ({ page }) => {
     await expect(page.locator('.spend-meter')).toHaveCount(0);
 });
 
-for (const section of ['general', 'features', 'permissions', 'skills', 'memory', 'notifications', 'voice', 'privacy', 'advanced', 'developer', 'about']) {
+for (const section of ['general', 'features', 'permissions', 'memory', 'notifications', 'voice', 'privacy', 'advanced', 'developer', 'about']) {
     test(`settings ${section} pane has no leftover English`, async ({ page }) => {
         await open(page, '', 'ar', withSettingsPanes);
         await page.getByRole('button', { name: /Settings/ }).first().click();
@@ -6938,13 +6958,22 @@ for (const section of ['general', 'features', 'permissions', 'skills', 'memory',
     });
 }
 
+test('the Skills page has no leftover English', async ({ page }) => {
+    await open(page, '', 'ar', withSettingsPanes);
+    await openSkillsPage(page);
+    await page.locator('.skills-page .settings-disclosure:not([open]) > summary, .skills-page .settings-more:not([open]) > summary').evaluateAll((els) => els.forEach((el) => (el as HTMLElement).click()));
+    await page.waitForTimeout(100);
+    expect(await untranslated(page, '.skills-page')).toEqual([]);
+    expect(await barePaths(page, '.skills-page')).toEqual([]);
+});
+
 /**
  * Paths starting `~/` or `.dir/` on an Arabic screen outside an LTR isolate or `<bdi dir="ltr">`,
  * where bidi moves the leading punctuation to the far end ("gaia/skills./~").
  */
-const barePaths = (page: Page): Promise<string[]> =>
-    page.evaluate(() => {
-        const root = document.querySelector('.settings-scroll') as Element;
+const barePaths = (page: Page, within = '.settings-scroll'): Promise<string[]> =>
+    page.evaluate((selector) => {
+        const root = document.querySelector(selector) as Element;
         const bare: string[] = [];
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
         for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -6955,7 +6984,7 @@ const barePaths = (page: Page): Promise<string[]> =>
             if (path.test(stripped)) bare.push(text.trim().slice(0, 60));
         }
         return bare;
-    });
+    }, within);
 
 /** Schedules with a failed run, a chat to open and a run history; and a "when" GAIA can't read. */
 async function withSchedules(page: Page, schedules: unknown[] = SCHEDULE_ROWS): Promise<void> {
@@ -7229,8 +7258,7 @@ test.describe('clamped English in Arabic ends with its own "…"', () => {
                 json: { skills: [{ name: 'check-in', source: 'agent-bundled', description: LONG_ENGLISH, version: '1.0.0', always_on: false }], invalid: {} },
             }));
         });
-        await page.getByRole('button', { name: /Settings/ }).first().click();
-        await page.getByRole('dialog').locator('[data-section="skills"]').click();
+        await openSkillsPage(page);
         await expect(page.locator('.skill-row-more')).toBeVisible();
         await shot(page, 'clamped-skill-ar');
         expect(await clampedBlocks(page)).toContain('skill-row-desc ltr');
@@ -7952,7 +7980,7 @@ test('a keyboard user can reach and open a section, and sees where focus is'
 test('every disclosure is a comfortable target', async ({ page }) => {
     await open(page, '', 'en', withSettingsPanes);
     await page.getByRole('button', { name: /Settings/ }).first().click();
-    for (const section of ['general', 'permissions', 'skills', 'privacy', 'advanced']) {
+    for (const section of ['general', 'permissions', 'privacy', 'advanced']) {
         await page.getByRole('dialog').locator(`[data-section="${section}"]`).click();
         await expect(page.locator('.settings-pane-title')).toBeVisible();
         const small = await page.locator('.settings-disclosure > summary, .settings-more > summary').evaluateAll((els) =>
@@ -8784,8 +8812,7 @@ test.describe('labels once left in English are in Arabic', () => {
 
     test("the featured skills library's tooltip", async ({ page }) => {
         await open(page, '', 'ar', withSettingsPanes);
-        await page.getByRole('button', { name: /Settings/ }).first().click();
-        await page.getByRole('dialog').locator('[data-section="skills"]').click();
+        await openSkillsPage(page);
         const chip = page.locator('.skill-link-chip');
         await expect(chip).toHaveAttribute('title', arabicText);
         // The English description belongs in the bracketed English half only.
@@ -10881,8 +10908,7 @@ for (const locale of ['ar', 'en']) {
                 await route.fulfill({ json: route.request().url().endsWith('/preview') ? SKILL_LINK_PREVIEW : SKILL_LINK_RESULT });
             });
         });
-        await page.getByRole('button', { name: /Settings/ }).first().click();
-        await page.getByRole('dialog').locator('[data-section="skills"]').click();
+        await openSkillsPage(page);
         const field = page.locator('.skill-link-form input');
         await field.fill(SKILL_LINK);
         await field.press('Enter');

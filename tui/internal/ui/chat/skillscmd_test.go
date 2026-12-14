@@ -140,8 +140,8 @@ func TestSkillsOverTheRelaySaysWhatWorks(t *testing.T) {
 	}
 
 	for line, want := range map[string]string{
-		"/skills add acme/skills":         "Settings › Skills",
-		"/skills add acme/skills confirm": "Settings › Skills",
+		"/skills add acme/skills":         "Skills in the sidebar",
+		"/skills add acme/skills confirm": "Skills in the sidebar",
 		"/skills remove log-triage":       "Type /<skill-name>",
 		"/skills list":                    "Type /<skill-name>",
 	} {

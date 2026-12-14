@@ -44,7 +44,7 @@ export function FailedLead({ turn, content, retryable }: { turn: FailedTurn; con
 /** One "Open Settings › {tab}" button per tab the fix lives on. */
 export function OpenSettingsButtons({ turn }: { turn: FailedTurn }) {
     const t = useT();
-    const sections = turn.sections.filter((s): s is SectionId | MovedSectionId => isSectionId(s) || isMovedSection(s));
+    const sections = turn.sections.flatMap((s) => (isSectionId(s) || isMovedSection(s) ? [s] : []));
     if (sections.length === 0) return null;
     return (
         <Stack gap="sm" align="start">

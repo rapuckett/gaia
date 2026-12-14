@@ -96,10 +96,11 @@ describe('Sidebar', () => {
         expect(onNewChat).toHaveBeenCalledOnce();
     });
 
-    it('Skills opens the skills settings, beside Memory and Scheduled tasks', () => {
+    it('Skills opens its own page, beside Memory and Scheduled tasks', () => {
         render(<Sidebar onNewChat={vi.fn()} />);
         fireEvent.click(screen.getByRole('button', { name: /Skills/ }));
-        expect(useChatStore.getState().settingsSection).toBe('skills');
+        expect(useChatStore.getState().showSkills).toBe(true);
+        expect(useChatStore.getState().settingsSection).toBeNull();
     });
 
     it('opens a chat', () => {
