@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { AgentProblem, AgentPrograms, StartScreen, SystemStatus } from '@/api/client.types';
+import { GaiaApiError } from '@/api/errors';
 import { createFakeClient, type FakeClientData } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
@@ -65,30 +66,58 @@ describe('fallbackAgent', () => {
 });
 
 describeNative('the new chat when the chosen agent is not on the PC', () => {
-    const open = (data: FakeClientData, text = '') => {
-        const { client, wrap } = wrapper({ status: READY, start: { ...START, agent_problem: MISSING }, ...data });
-        return render(<NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} initialText={text} />, { wrapper: wrap }).then(() => client);
+    const open = async (data: FakeClientData, text = '', refuse = false) => {
+        const { client: fake, wrap } = wrapper({ status: READY, start: { ...START, agent_problem: MISSING }, ...data });
+        const client = refuse ? Object.assign(fake, { updateSettings: () => Promise.reject(new GaiaApiError(409, 'A chat is answering.')) }) : fake;
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(
+            <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                <QueryClientProvider client={queryClient}>
+                    <GaiaClientProvider client={client}>
+                        <UIProvider>
+                            <NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} initialText={text} />
+                        </UIProvider>
+                    </GaiaClientProvider>
+                </QueryClientProvider>
+            </SafeAreaProvider>,
+        );
+        void wrap;
+        return client;
     };
 
-    it('shows a line, not the card, when Full-featured is installed', async () => {
+    it('shows the line with Use Full-featured, not the card, when Full-featured is installed', async () => {
         await open({ agentPrograms: listing(true) });
-        expect(await screen.findByText(t('mobileApp.newChat.agentFallback', { available: t.bare('setup.agent.gaiapy'), chosen: t.bare('setup.agent.gaiacpp') }))).toBeTruthy();
-        expect(screen.getByTestId('agent-fallback-change')).toBeTruthy();
+        expect(await screen.findByText(/Fast and light isn't on your PC\. Use Full-featured instead\? This changes the agent for all chats/)).toBeTruthy();
+        expect(screen.getByTestId('agent-fallback-use')).toBeTruthy();
         expect(screen.queryByTestId('agent-recovery')).toBeNull();
     });
 
-    it('Change opens the agent sheet', async () => {
-        await open({ agentPrograms: listing(true) });
-        await fireEvent.press(await screen.findByTestId('agent-fallback-change'));
-        expect(await screen.findByTestId('agent-menu-gaiapy')).toBeTruthy();
-    });
-
-    it('Send saves the available agent for the PC, then creates the chat', async () => {
+    it('Send before the tap sends and saves nothing, keeps the text and says to choose an agent', async () => {
         const client = await open({ agentPrograms: listing(true) }, 'Plan my week');
         await screen.findByTestId('agent-fallback');
+        expect(screen.getByPlaceholderText(t.bare('mobileApp.newChat.agentFallback.placeholder'))).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('composer-send'));
+        expect(client.created).toEqual([]);
+        expect(client.flagshipAgentSets).toEqual([]);
+        expect(screen.getByDisplayValue('Plan my week')).toBeTruthy();
+    });
+
+    it('the tap saves Full-featured, confirms, and then Send works', async () => {
+        const client = await open({ agentPrograms: listing(true) }, 'Plan my week');
+        await fireEvent.press(await screen.findByTestId('agent-fallback-use'));
+        await waitFor(() => expect(client.flagshipAgentSets).toEqual(['gaiapy']));
+        expect(await screen.findByText(t('mobileApp.newChat.agentFallback.done', { available: t.bare('setup.agent.gaiapy') }))).toBeTruthy();
         await fireEvent.press(screen.getByTestId('composer-send'));
         await waitFor(() => expect(client.created.length).toBe(1));
-        expect(client.flagshipAgentSets).toEqual(['gaiapy']);
+    });
+
+    it('a refused save shows the reason with Try again and keeps the text', async () => {
+        const client = await open({ agentPrograms: listing(true) }, 'Plan my week', true);
+        await fireEvent.press(await screen.findByTestId('agent-fallback-use'));
+        expect(await screen.findByTestId('agent-fallback-error')).toBeTruthy();
+        expect(screen.getByText(t('newChat.tryAgain'))).toBeTruthy();
+        expect(screen.getByDisplayValue('Plan my week')).toBeTruthy();
+        expect(client.created).toEqual([]);
     });
 
     it('shows the card, and no line, when no agent can start', async () => {

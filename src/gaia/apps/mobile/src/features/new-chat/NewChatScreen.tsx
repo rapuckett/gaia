@@ -4,7 +4,7 @@
 import { withStarter } from '@webui/components/tryChips.core';
 import { bracketParts } from '@webui/i18n/registry';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, View, type ScrollView, TextInput } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Keyboard, View, type ScrollView, TextInput } from 'react-native';
 
 import type { PermissionMode } from '@/api/client.types';
 import { useAgentPrograms, useCreateSession, useDocuments, useGaiaClient, useMemorySettings, useModelDisplayName, useSetFlagshipAgent, useStartScreen, useSystemStatus } from '@/data';
@@ -15,6 +15,7 @@ import { AgentChip, Composer, FolderChip, PermissionChip, PrivateChip, useAttach
 import { useNextChatDocs } from '@/features/documents';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
+import { agentName } from '@/features/settings/panes/model/agentText';
 import { openSettings } from '@/features/settings/openSettings';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
@@ -41,6 +42,8 @@ import { warmUpLine, warmUpProgress } from './warmUp';
 
 // How long the starter row holds its space for the PC's tasks.
 const STARTERS_WAIT_MS = 3_000;
+// How long "All chats now use Full-featured." stays up.
+const DONE_NOTE_MS = 4_000;
 
 export interface NewChatScreenProps {
     // Opens the chat once its first message is under way.
@@ -130,13 +133,28 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const sentHeld = useRef<{ text: string } | null>(null);
     const heldOpening = starting ? (held?.text ?? null) : null;
     // While the chosen agent can't start a send would only fail: the text stays in the box, and nothing is held or queued.
-    // The PC runs one agent program for every chat, so using the available one means saving it as the PC's agent first.
+    // The PC runs one agent program for every chat, so using the available one is saved only when the person taps Use Full-featured.
     const chosenProblem = assistant.agentProblem;
     const programs = useAgentPrograms().data;
     const saveAgent = useSetFlagshipAgent();
-    const [switchFailed, setSwitchFailed] = useState<string | null>(null);
-    const fallback = switchFailed === null ? fallbackAgent(chosenProblem, programs) : null;
-    const agentProblem = fallback ? null : chosenProblem;
+    const [switched, setSwitched] = useState(false);
+    const [switchError, setSwitchError] = useState<{ text: string; detail?: string } | null>(null);
+    const [heldForSwitch, setHeldForSwitch] = useState(0);
+    const [doneNote, setDoneNote] = useState(false);
+    const useButton = useRef<ComponentRef<typeof View>>(null);
+    const fallback = fallbackAgent(chosenProblem, programs);
+    const agentProblem = fallback || switched ? null : chosenProblem;
+    const useFallback = useCallback(() => {
+        setSwitchError(null);
+        saveAgent.mutate('gaiapy', {
+            onSuccess: () => {
+                setSwitched(true);
+                setDoneNote(true);
+                assistant.retry();
+            },
+            onError: (err) => setSwitchError(describeHttpFailure(err, t)),
+        });
+    }, [saveAgent, assistant, t]);
     const [keptForAgent, setKeptForAgent] = useState(false);
     // The card is the way out of a dead end: keep it, buttons and all, above the composer as it appears or grows.
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -144,22 +162,14 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: false }));
     }, []);
     if (keptForAgent && agentProblem === null) setKeptForAgent(false);
-    // Sends on the available agent; if the PC refuses the switch, the card says why and the message stays in the box.
-    const go = useCallback(
-        (message: string) => {
-            if (!fallback) return void submit(message, queue.hold);
-            saveAgent.mutate(fallback, {
-                onSuccess: () => void submit(message, queue.hold),
-                onError: (err) => {
-                    setSwitchFailed(describeHttpFailure(err, t).text);
-                    setText((current) => current || message);
-                },
-            });
-        },
-        [fallback, saveAgent, submit, queue.hold, setText, t],
-    );
     const send = useCallback(
         (message: string) => {
+            // Held until Use Full-featured is tapped: the text stays and the line points at the button.
+            if (fallback && !switched) {
+                setHeldForSwitch((n) => n + 1);
+                showCard();
+                return false;
+            }
             if (agentProblem) {
                 setKeptForAgent(true);
                 // The keyboard shrinks the body and hides the card: close it, then bring the card back once the body has grown.
@@ -174,15 +184,26 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 return false;
             }
             if (starting) setHeld({ text: message });
-            else go(message);
+            else void submit(message, queue.hold);
         },
-        [agentProblem, showCard, starting, go],
+        [agentProblem, fallback, switched, showCard, starting, submit, queue.hold],
     );
+    // A held Send moves screen-reader focus to the button; sighted people get the button's re-fade.
+    useEffect(() => {
+        if (heldForSwitch === 0) return;
+        const node = useButton.current ? findNodeHandle(useButton.current) : null;
+        if (node) AccessibilityInfo.setAccessibilityFocus(node);
+    }, [heldForSwitch]);
+    useEffect(() => {
+        if (!doneNote) return undefined;
+        const timer = setTimeout(() => setDoneNote(false), DONE_NOTE_MS);
+        return () => clearTimeout(timer);
+    }, [doneNote]);
     useEffect(() => {
         if (starting || held === null || sentHeld.current === held) return;
         sentHeld.current = held;
-        go(held.text);
-    }, [starting, held, go]);
+        void submit(held.text, queue.hold);
+    }, [starting, held, submit, queue.hold]);
 
     // Text in the box means the person started here, so the launch restore must not move them.
     const hasText = state.text !== '';
@@ -329,7 +350,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         initialAskedToPair={initialAskedToPair}
                         wrap={research.wrap}
                         prepare={research.prepare}
-                        placeholder={research.placeholder}
+                        placeholder={fallback && !switched ? t.bare('mobileApp.newChat.agentFallback.placeholder') : research.placeholder}
                         options={pcMissing ? undefined : { research: research.option, internet: { kind: 'switch', on: internet, onChange: setInternet }, runsOn }}
                         leftControls={
                             pcMissing ? undefined : (
@@ -414,14 +435,24 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 )}
                 {state.error !== null && <Notice tone="danger" message={state.error} detail={state.errorDetail} />}
                 {!state.sending && !pcMissing && startingReason(status, t) === null && <TryChips cards={startScreen?.cards} leave={briefShown ? ['document-brief'] : undefined} pending={startQuery.isPending && !startSlow} onPick={fillExample} />}
-                {fallback !== null && !state.sending ? (
+                {fallback !== null && !switched && !state.sending ? (
                     <Presence show kind="height">
-                        <AgentFallbackLine available={fallback} chosen="gaiacpp" />
+                        <AgentFallbackLine
+                            available="gaiapy"
+                            chosen="gaiacpp"
+                            saving={saveAgent.isPending}
+                            error={switchError}
+                            onUse={useFallback}
+                            held={heldForSwitch}
+                            buttonRef={useButton}
+                        />
                     </Presence>
                 ) : null}
-                {switchFailed !== null ? (
+                {doneNote ? (
                     <Presence show kind="height">
-                        <Notice tone="danger" message={t('newChat.agent.switchFailed', { error: switchFailed })} testID="agent-switch-failed" />
+                        <View accessibilityLiveRegion="polite" testID="agent-fallback-done">
+                            <Text role="label" tone="secondary">{t.compose((say) => say('mobileApp.newChat.agentFallback.done', { available: agentName('gaiapy') }))}</Text>
+                        </View>
                     </Presence>
                 ) : null}
                 {agentProblem !== null && (
