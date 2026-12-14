@@ -3,7 +3,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 
-import { deviceLanguageCode, useLocaleCode, type Translate } from '@/i18n/useT';
+import { deviceLanguageTag, useLocaleCode, type Translate } from '@/i18n/useT';
 
 import type { SpeechOs } from './speech';
 
@@ -26,7 +26,7 @@ export function usePhoneVoices(speech: GaiaSpeech, tag: string | null) {
 export function useRecognitionLanguage(languages: readonly SpeechLanguage[] | undefined): string | null {
     const saved = useVoicePrefs((s) => s.language);
     const appLocale = useLocaleCode();
-    return pickLanguage(saved, appLocale, deviceLanguageCode(), (languages ?? []).map((l) => l.tag));
+    return pickLanguage(saved, appLocale, deviceLanguageTag(), (languages ?? []).map((l) => l.tag));
 }
 
 export interface NamedVoice extends SpeechVoice {

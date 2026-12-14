@@ -21,6 +21,7 @@ import { SpeechOverride } from './speech';
 import type { MicAccess, MicOutcome } from './useMicAccess';
 import { VoiceMode } from './VoiceMode';
 import { VoiceScreen, type VoiceScreenActions } from './VoiceScreen';
+import { STEP_TIMEOUT_MS } from './voiceSteps';
 
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -42,8 +43,11 @@ function gate() {
     return { asks, useMic };
 }
 
+/** Set while a test runs on jest's fake timers, where a real zero-delay wait would never end. */
+let fakeTimers = false;
+
 const flush = async () => {
-    for (let i = 0; i < 8; i++) await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    for (let i = 0; i < 8; i++) await act(async () => (fakeTimers ? void jest.advanceTimersByTime(0) : new Promise((resolve) => setTimeout(resolve, 0))));
 };
 
 const event = (e: Record<string, unknown>) => e as unknown as StreamEvent;
@@ -226,6 +230,70 @@ describeNative('voice mode before the microphone', () => {
         const m = await mount();
         expect(m.mic.asks).toHaveLength(1);
         expect(screen.queryByTestId('voice-unavailable')).toBeNull();
+    });
+
+    it('shows that it is getting the microphone ready, and names the check that hung instead of closing', async () => {
+        jest.useFakeTimers();
+        fakeTimers = true;
+        try {
+            const speech = new FakeSpeech();
+            speech.hang.add('recognitionAvailability');
+            const m = await mount(speech);
+            expect(screen.getByText('Getting the microphone ready…')).toBeTruthy();
+            await act(async () => jest.advanceTimersByTime(STEP_TIMEOUT_MS.recognitionAvailability));
+            expect(screen.getByText("The phone didn't answer in time")).toBeTruthy();
+            expect(screen.getByText(/recognitionAvailability didn't answer/)).toBeTruthy();
+            expect(m.onClose).not.toHaveBeenCalled();
+            expect(m.mic.asks).toHaveLength(0);
+            speech.hang.clear();
+            await act(async () => fireEvent.press(screen.getByText('Try again')));
+            await flush();
+            expect(m.mic.asks).toHaveLength(1);
+        } finally {
+            fakeTimers = false;
+            jest.useRealTimers();
+        }
+    });
+
+    it('a check that fails shows why, with Close, instead of closing on its own', async () => {
+        const speech = new FakeSpeech();
+        speech.recognitionAvailability = async () => {
+            throw new Error('gaia-speech sent an availability this version of the app can\'t read');
+        };
+        const m = await mount(speech);
+        expect(await screen.findByText("Voice mode couldn't start")).toBeTruthy();
+        expect(m.onClose).not.toHaveBeenCalled();
+        await act(async () => fireEvent.press(screen.getByText('Close')));
+        expect(m.onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('a refused microphone says why with the way to Settings, instead of closing', async () => {
+        const m = await mount();
+        await act(async () => m.mic.asks[0]?.('denied'));
+        await flush();
+        expect(await screen.findByTestId('voice-unavailable')).toBeTruthy();
+        expect(screen.getByTestId('voice-unavailable-open-settings')).toBeTruthy();
+        expect(m.onClose).not.toHaveBeenCalled();
+        expect(m.speech.listens).toHaveLength(0);
+    });
+
+    it('asks for speech recognition before the first listen', async () => {
+        const m = await mount();
+        await granted(m);
+        expect(m.speech.calls.filter((c) => c === 'requestPermissions' || c === 'listen').slice(0, 2)).toEqual(['requestPermissions', 'listen']);
+    });
+
+    it("in a build without the speech module, it says voice isn't in this build", async () => {
+        const onClose = jest.fn();
+        await render(
+            <ThemeProvider>
+                <SpeechOverride.Provider value={{ speech: null, os: 'ios' }}>
+                    <VoiceMode chatId="c1" onClose={onClose} onBackToChat={onClose} onPair={jest.fn()} />
+                </SpeechOverride.Provider>
+            </ThemeProvider>,
+        );
+        expect(screen.getByText("Voice isn't available in this build")).toBeTruthy();
+        expect(screen.queryByText('Try again')).toBeNull();
     });
 });
 

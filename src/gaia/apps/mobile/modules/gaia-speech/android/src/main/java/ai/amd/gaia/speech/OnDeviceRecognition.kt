@@ -7,6 +7,8 @@ import android.annotation.TargetApi
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognitionSupport
 import android.speech.RecognitionSupportCallback
@@ -14,6 +16,9 @@ import android.speech.SpeechRecognizer
 import android.util.Log
 
 private const val LOG_TAG = "GaiaSpeech"
+
+/** Some recognizer services never answer checkRecognitionSupport; past this the languages are unknown, as on an error. */
+private const val SUPPORT_TIMEOUT_MS = 5_000L
 
 /** What the on-device recognizer has for each language, from Android 13's checkRecognitionSupport. */
 internal class OnDeviceLanguages(val installed: List<String>, val known: List<String>) {
@@ -37,18 +42,35 @@ internal fun onDeviceLanguages(context: Context, done: (OnDeviceLanguages?) -> U
 @TargetApi(Build.VERSION_CODES.TIRAMISU)
 private fun checkSupport(context: Context, done: (OnDeviceLanguages?) -> Unit) {
   val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+  val main = Handler(Looper.getMainLooper())
+  var answered = false
+  val finish: (OnDeviceLanguages?) -> Unit = { result ->
+    if (!answered) {
+      answered = true
+      recognizer.destroy()
+      done(result)
+    }
+  }
+  val timeout = Runnable {
+    Log.w(LOG_TAG, "The on-device recognizer didn't list its languages in $SUPPORT_TIMEOUT_MS ms; listening will report a missing one.")
+    voiceStep("checkSupport", "timeout", mapOf("ms" to SUPPORT_TIMEOUT_MS))
+    finish(null)
+  }
+  main.postDelayed(timeout, SUPPORT_TIMEOUT_MS)
   val intent = recognizeIntent(java.util.Locale.getDefault().toLanguageTag(), partials = false)
   recognizer.checkRecognitionSupport(intent, context.mainExecutor, object : RecognitionSupportCallback {
     override fun onSupportResult(support: RecognitionSupport) {
-      recognizer.destroy()
+      main.removeCallbacks(timeout)
       val known = support.installedOnDeviceLanguages + support.pendingOnDeviceLanguages + support.supportedOnDeviceLanguages
-      done(OnDeviceLanguages(support.installedOnDeviceLanguages, known.distinct()))
+      voiceStep("checkSupport", "done", mapOf("installed" to support.installedOnDeviceLanguages.size))
+      finish(OnDeviceLanguages(support.installedOnDeviceLanguages, known.distinct()))
     }
 
     override fun onError(error: Int) {
-      recognizer.destroy()
+      main.removeCallbacks(timeout)
       Log.w(LOG_TAG, "The on-device recognizer couldn't list its languages (error $error); listening will report a missing one.")
-      done(null)
+      voiceStep("checkSupport", "failed", mapOf("error" to error))
+      finish(null)
     }
   })
 }
@@ -102,7 +124,9 @@ internal class OnDeviceListening(
   }
 
   private inner class Listener(private val id: Int, private val tag: String, private val partials: Boolean) : RecognitionListener {
-    override fun onReadyForSpeech(params: Bundle?) {}
+    override fun onReadyForSpeech(params: Bundle?) {
+      voiceStep("listen", "ready")
+    }
 
     override fun onBeginningOfSpeech() {}
 
@@ -120,10 +144,12 @@ internal class OnDeviceListening(
     }
 
     override fun onResults(results: Bundle?) {
+      voiceStep("listen", "ended", mapOf("event" to "final"))
       end(id, "final", mapOf("text" to text(results)))
     }
 
     override fun onError(error: Int) {
+      voiceStep("listen", "recognizer_error", mapOf("error" to errorName(error)))
       when (error) {
         // Nothing was heard: an empty result, not a failure.
         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> end(id, "final", mapOf("text" to ""))

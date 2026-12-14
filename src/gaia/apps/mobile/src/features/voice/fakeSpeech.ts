@@ -52,6 +52,10 @@ export class FakeSpeech implements GaiaSpeech {
     finalText: string | null = null;
     /** Hold speech until `finishSpeaking`; otherwise each utterance starts and ends on the next ticks. */
     holdSpeech = false;
+    /** Calls that never answer, as a native call that hangs. */
+    hang = new Set<'languages' | 'recognitionAvailability' | 'requestPermissions' | 'listen'>();
+    /** Every call, in order, by name. */
+    calls: string[] = [];
 
     listens: { tag: string; partials: boolean }[] = [];
     listening: { tag: string; partials: boolean } | null = null;
@@ -65,11 +69,24 @@ export class FakeSpeech implements GaiaSpeech {
     private nextUtterance = 1;
     private listeners = new Map<SpeechEventName, Set<Listener>>();
 
+    private hung<T>(name: 'languages' | 'recognitionAvailability' | 'requestPermissions' | 'listen'): Promise<T> | null {
+        this.calls.push(name);
+        return this.hang.has(name) ? new Promise<T>(() => undefined) : null;
+    }
+
     async languages(): Promise<SpeechLanguage[]> {
+        const hung = this.hung<SpeechLanguage[]>('languages');
+        if (hung) return hung;
         return this.languageList.map((l) => ({ ...l }));
     }
 
     async recognitionAvailability(tag: string): Promise<Availability> {
+        const hung = this.hung<Availability>('recognitionAvailability');
+        if (hung) return hung;
+        return this.availabilityOf(tag);
+    }
+
+    private availabilityOf(tag: string): Availability {
         if (!this.permission.ok) return this.permission;
         return this.recognition[tag] ?? this.languageList.find((l) => l.tag === tag)?.recognition ?? OK;
     }
@@ -81,6 +98,8 @@ export class FakeSpeech implements GaiaSpeech {
     }
 
     async requestPermissions(): Promise<Availability> {
+        const hung = this.hung<Availability>('requestPermissions');
+        if (hung) return hung;
         if (this.permissionAfterRequest) this.permission = this.permissionAfterRequest;
         this.permissionAfterRequest = null;
         return this.permission;
@@ -88,7 +107,9 @@ export class FakeSpeech implements GaiaSpeech {
 
     async listen(opts: { tag: string; partials: boolean }): Promise<void> {
         this.listens.push({ ...opts });
-        const refusal = this.listenRefusal ?? this.refusalFor(await this.recognitionAvailability(opts.tag));
+        const hung = this.hung<void>('listen');
+        if (hung) return hung;
+        const refusal = this.listenRefusal ?? this.refusalFor(this.availabilityOf(opts.tag));
         this.listenRefusal = null;
         if (refusal) throw refusal;
         this.listening = { ...opts };

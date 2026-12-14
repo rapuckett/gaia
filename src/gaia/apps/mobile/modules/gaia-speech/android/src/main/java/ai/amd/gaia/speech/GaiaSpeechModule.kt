@@ -40,6 +40,10 @@ class GaiaSpeechModule : Module() {
 
     Events("partial", "final", "listenError", "level", "speakStart", "speakEnd")
 
+    Function("logStep") { line: String ->
+      voiceStep(line)
+    }
+
     AsyncFunction("languages") { promise: Promise ->
       speaking.whenReady { engine ->
         val voiceTags = speaking.offlineVoices(engine, null).map { it.locale.toLanguageTag() }
@@ -65,15 +69,20 @@ class GaiaSpeechModule : Module() {
     }
 
     AsyncFunction("recognitionAvailability") { tag: String, promise: Promise ->
+      voiceStep("recognitionAvailability", "start", mapOf("tag" to tag))
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
         promise.resolve(TOO_OLD.availability)
         return@AsyncFunction
       }
       micRefusal { refused ->
         if (refused != null) {
+          voiceStep("recognitionAvailability", "refused", refused.event)
           promise.resolve(refused.availability)
         } else {
-          recognitionFor(tag) { _, refusal -> promise.resolve(available(refusal)) }
+          recognitionFor(tag) { _, refusal ->
+            voiceStep("recognitionAvailability", "done", refusal?.event ?: OK)
+            promise.resolve(available(refusal))
+          }
         }
       }
     }
@@ -83,25 +92,33 @@ class GaiaSpeechModule : Module() {
     }
 
     AsyncFunction("requestPermissions") { promise: Promise ->
-      askMic { refused -> promise.resolve(available(refused)) }
+      voiceStep("requestPermissions", "start")
+      askMic { refused ->
+        voiceStep("requestPermissions", "done", refused?.event ?: OK)
+        promise.resolve(available(refused))
+      }
     }
 
     AsyncFunction("listen") { options: ListenOptions, promise: Promise ->
       if (options.tag.isEmpty()) throw SpeechException("bad_request", "listen needs a language tag.")
+      voiceStep("listen", "start", mapOf("tag" to options.tag))
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
         promise.resolve(TOO_OLD.availability)
         return@AsyncFunction
       }
       askMic { refused ->
         if (refused != null) {
+          voiceStep("listen", "refused", refused.event)
           promise.resolve(refused.availability)
           return@askMic
         }
         recognitionFor(options.tag) { tag, refusal ->
           if (refusal != null) {
+            voiceStep("listen", "refused", refusal.event)
             promise.resolve(refusal.availability)
           } else {
             listener().start(tag, options.partials)
+            voiceStep("listen", "started", mapOf("tag" to tag))
             promise.resolve(OK)
           }
         }

@@ -58,10 +58,25 @@ export function hydrateVoicePrefs(): Promise<void> {
 
 void hydrateVoicePrefs();
 
-/** The recognition language in use: the saved one, else the app's language where the phone has it, else the phone's own. */
+const base = (tag: string) => tag.toLowerCase().split('-')[0];
+
+/**
+ * The recognition language in use: the saved one, else the app's language where the phone has it (in the phone's own
+ * region when the phone speaks that language), else the phone's own, else the first.
+ */
 export function pickLanguage(saved: string | null, appLocale: string, phoneLocale: string, tags: string[]): string | null {
     if (saved) return saved;
-    const base = (tag: string) => tag.toLowerCase().split('-')[0];
-    const match = (locale: string) => tags.find((tag) => tag.toLowerCase() === locale.toLowerCase()) ?? tags.find((tag) => base(tag) === base(locale));
+    const exact = (locale: string) => tags.find((tag) => tag.toLowerCase() === locale.toLowerCase());
+    const match = (locale: string) =>
+        exact(locale) ?? (base(phoneLocale) === base(locale) ? exact(phoneLocale) : undefined) ?? tags.find((tag) => base(tag) === base(locale));
     return match(appLocale) ?? match(phoneLocale) ?? tags[0] ?? null;
+}
+
+/**
+ * The language to ask about without reading every language the phone knows: the saved one, else the phone's own tag
+ * when the app speaks its language. Null when only the full list can tell.
+ */
+export function quickLanguage(saved: string | null, appLocale: string, phoneLocale: string): string | null {
+    if (saved) return saved;
+    return phoneLocale.includes('-') && base(phoneLocale) === base(appLocale) ? phoneLocale : null;
 }

@@ -89,6 +89,8 @@ export interface NativeSpeech {
     voices(tag: string | null): Promise<unknown[]>;
     speak(text: string, opts: { voiceId: string | null; tag: string; rate: number }): Promise<unknown>;
     stopSpeaking(): Promise<void>;
+    /** Absent from builds before the step log. */
+    logStep?(line: string): void;
     addListener(event: string, listener: (payload: unknown) => void): EventSubscription;
 }
 
@@ -212,6 +214,11 @@ export function createGaiaSpeech(native: NativeSpeech | null): GaiaSpeech {
 }
 
 const native = Platform.OS === 'ios' || Platform.OS === 'android' ? requireOptionalNativeModule<NativeSpeech>('GaiaSpeech') : null;
+
+/** One `GAIA_VOICE_STEP` line in the phone's log (the unified log on iOS, logcat on Android); never audio, transcripts or tokens. */
+export function logVoiceStep(line: string): void {
+    native?.logStep?.(line);
+}
 
 /** Whether this build has the native speech module. */
 export const speechAvailable: boolean = native !== null;
