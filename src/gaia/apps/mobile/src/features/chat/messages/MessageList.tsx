@@ -13,7 +13,7 @@ import { useChatActions, useMessages } from '@/data';
 import { drawerDiag, useListDiag, useScrollDiag } from '@/features/diagnostics/drawerDiag';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useChatStatus } from '@/state/chatStreamSelectors';
-import { AnimatedCell, ErrorState, List, ListSkeleton, Stack, Text } from '@/ui';
+import { ErrorState, List, ListSkeleton, Stack, Text } from '@/ui';
 
 import { useAnswerComparison } from '../compare/useAnswerComparison';
 import { AssistantBubble } from './AssistantBubble';
@@ -187,7 +187,6 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
                 data={shown}
                 keyExtractor={(m) => String(m.id)}
                 renderItem={renderItem}
-                CellRendererComponent={AnimatedCell}
                 ListHeaderComponent={header}
                 onScroll={onScroll}
                 scrollEventThrottle={64}

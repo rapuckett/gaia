@@ -1,7 +1,6 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react-native';
 import type { AgentStep } from '@webui/types';
 import type { GaiaNotification } from '@webui/types/agent';
@@ -9,18 +8,11 @@ import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import type { Message } from '@/api/client.types';
-import { createFakeClient } from '@/api/fake';
-import { GaiaClientProvider } from '@/data';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { ActivityTimeline } from './activity/ActivityTimeline';
-import { MessageListView } from './messages/MessageList';
 import { PermissionPrompt } from './permission/PermissionPrompt';
-
-jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
-jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
@@ -60,21 +52,5 @@ describeNative('the activity timeline', () => {
         const step: AgentStep = { id: 1, type: 'tool', label: 'Using tool', tool: 'run_shell_command', narration: 'Running echo', active: false, success: true, timestamp: 1 };
         await render(<ActivityTimeline steps={[step]} />, { wrapper: ThemeProvider });
         expect(animatedAbove(screen.getByTestId('step-row-0'))).not.toBeNull();
-    });
-});
-
-describeNative('deleting messages', () => {
-    it('gives every transcript row an animated cell, so a removed row fades and collapses', async () => {
-        const row: Message = { id: 2, session_id: 's', role: 'user', content: 'a question', created_at: '2026-12-02T10:00:00Z', rag_sources: null };
-        await render(
-            <QueryClientProvider client={new QueryClient()}>
-                <GaiaClientProvider client={createFakeClient({})}>
-                    <ThemeProvider>
-                        <MessageListView messages={[row]} idle />
-                    </ThemeProvider>
-                </GaiaClientProvider>
-            </QueryClientProvider>,
-        );
-        expect(animatedAbove(screen.getByText('a question'))).not.toBeNull();
     });
 });
