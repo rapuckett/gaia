@@ -4,15 +4,19 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import type { ExpoConfig } from 'expo/config';
 
-import appConfig, { readOfflineEngine } from '../app.config';
+import appConfig, { readBuildCommit, readOfflineEngine } from '../app.config';
 
 const { setDeploymentTarget, withSearchPath } = require('../plugins/withOfflineEngine');
 
 const ENTITLEMENT = 'com.apple.developer.kernel.increased-memory-limit';
 
+const COMMIT = '0123456789abcdef0123456789abcdef01234567';
+
 function configWith(flag: string | undefined): ExpoConfig {
-    const saved = { env: process.env.APP_ENV, flag: process.env.GAIA_OFFLINE_ENGINE };
+    const saved = { env: process.env.APP_ENV, flag: process.env.GAIA_OFFLINE_ENGINE, commit: process.env.GAIA_BUILD_COMMIT };
     process.env.APP_ENV = 'production';
+    // The test checkout may not be a git repo (nzxt ships a copy), so the commit is given.
+    process.env.GAIA_BUILD_COMMIT = COMMIT;
     if (flag === undefined) delete process.env.GAIA_OFFLINE_ENGINE;
     else process.env.GAIA_OFFLINE_ENGINE = flag;
     try {
@@ -22,6 +26,8 @@ function configWith(flag: string | undefined): ExpoConfig {
         else process.env.APP_ENV = saved.env;
         if (saved.flag === undefined) delete process.env.GAIA_OFFLINE_ENGINE;
         else process.env.GAIA_OFFLINE_ENGINE = saved.flag;
+        if (saved.commit === undefined) delete process.env.GAIA_BUILD_COMMIT;
+        else process.env.GAIA_BUILD_COMMIT = saved.commit;
     }
 }
 
@@ -45,7 +51,26 @@ describe('the offline engine build flag', () => {
             // Expo's template minimum (16.4) stands: nothing else in the config sets one.
             expect(plugins(config)).not.toContain('expo-build-properties');
             expect(JSON.stringify(config)).not.toMatch(/deploymentTarget/i);
+            expect(config.extra).not.toHaveProperty('offlineEval');
         }
+    });
+
+    it("records the commit only in a build with the engine, for the eval export's build.commit", () => {
+        expect(configWith('1').extra?.offlineEval).toEqual({ commit: COMMIT });
+    });
+
+    it("reads the commit from git, marks a checkout with tracked changes, and fails rather than guess", () => {
+        const git = (changed: string) => (args: string[]) => (args[0] === 'rev-parse' ? COMMIT : changed);
+        expect(readBuildCommit({}, git(''))).toBe(COMMIT);
+        expect(readBuildCommit({}, git(' M app.config.ts'))).toBe(`${COMMIT}-dirty`);
+        expect(readBuildCommit({ GAIA_BUILD_COMMIT: `${COMMIT}-dirty` }, () => 'unused')).toBe(`${COMMIT}-dirty`);
+        expect(() => readBuildCommit({ GAIA_BUILD_COMMIT: 'abc123' })).toThrow(/full 40-character commit sha/);
+        expect(() =>
+            readBuildCommit({}, () => {
+                throw new Error('not a git repository');
+            }),
+        ).toThrow(/not a git repository.*GAIA_BUILD_COMMIT/s);
+        expect(() => readBuildCommit({}, () => 'HEAD')).toThrow(/not a commit sha/);
     });
 
     it('links the engine, asks for the larger memory limit, shares its files with Finder and needs iOS 17 with GAIA_OFFLINE_ENGINE=1', () => {

@@ -6,7 +6,6 @@ import { useState } from 'react';
 import { useLocalModelStatus } from '@/data';
 import { useT } from '@/i18n/useT';
 import { FirstLine, Icon, Pressable, Row, Stack, StatusDot, Text, type StatusTone } from '@/ui';
-import { useLargeText } from '@/ui/theme/a11y';
 import { Cloud, Cpu } from '@/ui/icons';
 
 import { ModelStatusSheet } from './ModelStatusSheet';
@@ -31,13 +30,12 @@ export function ModelStatusPill({ onOpenSettings }: ModelStatusPillProps) {
     const { data } = useLocalModelStatus(open);
     const pill = pillText(data, t);
     const place = !pill.remote && pill.name ? t('mobileApp.model.onYourPc') : null;
-    const largeText = useLargeText();
     const firstRole = place ? 'caption' : 'label';
     return (
         <>
             <Stack paddingX="lg" paddingY="sm">
                 <Pressable accessibilityLabel={pill.aria} aria-haspopup="dialog" onPress={() => setOpen(true)} testID="model-status-pill">
-                    <Row gap="sm" align={largeText ? 'start' : 'center'}>
+                    <Row gap="sm" align="start">
                         <FirstLine role={firstRole}>
                             <Icon icon={pill.remote ? Cloud : Cpu} size="sm" tone="secondary" />
                         </FirstLine>
