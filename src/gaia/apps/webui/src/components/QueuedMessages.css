@@ -4,13 +4,13 @@
 .queued-messages {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    margin: 0 0 6px;
+    margin: 0 0 2px;
     padding: 0;
     list-style: none;
 }
 
 .queued-message {
+    margin-bottom: 4px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;

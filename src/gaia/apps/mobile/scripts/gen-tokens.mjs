@@ -145,7 +145,7 @@ function classify(name, value, theme) {
         shadows[theme][camel(name.replace('--shadow-', ''))] = value;
         return;
     }
-    if (COLOR_ROLE.test(name) && !/^--(radius|font|fs|duration|ease|sidebar|content|stagger|toast)/.test(name)) {
+    if (COLOR_ROLE.test(name) && !/^--(radius|font|fs|duration|ease|sidebar|content|stagger|toast|undo)/.test(name)) {
         colors[theme][camel(name)] = parseColor(name, value);
         return;
     }
@@ -180,6 +180,8 @@ function classify(name, value, theme) {
         motion.stagger = toMs(name, value);
     } else if (name === '--toast-hold') {
         motion.toastHold = toMs(name, value);
+    } else if (name === '--undo-hold') {
+        motion.undoHold = toMs(name, value);
     } else {
         fail(`unmapped custom property ${name}: upstream added a token; map or ignore it in scripts/gen-tokens.mjs.`);
     }
@@ -198,7 +200,7 @@ for (const [n] of darkDecl) {
 for (const [n] of lightDecl) {
     if (SHARED_COLOR.test(n) || IGNORED.has(n)) continue;
     if (!(COLOR_ROLE.test(n) || SHADOW.test(n))) continue;
-    if (/^--(radius|font|fs|duration|ease|sidebar|content|stagger|toast)/.test(n)) continue;
+    if (/^--(radius|font|fs|duration|ease|sidebar|content|stagger|toast|undo)/.test(n)) continue;
     if (!darkDecl.has(n) && !aliasNames.has(n)) fail(`${n} is declared in light but not in dark.`);
 }
 // Shared colors apply in both themes.
