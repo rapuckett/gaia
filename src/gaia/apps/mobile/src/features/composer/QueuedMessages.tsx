@@ -3,7 +3,7 @@
 
 import { splitUploadedImages } from '@webui/utils/messageImages';
 
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 import { GaiaApiError, GaiaError } from '@/api/errors';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
@@ -27,6 +27,8 @@ export interface QueuedMessagesProps {
     replying: boolean;
     /** The chat refused the last try as busy, so the queue waits and tries again. */
     busyRetry?: boolean;
+    /** Developer gallery: removes this message once on mount, so the Undo bar shows without a tap. */
+    seedRemove?: number;
 }
 
 function stateLine(item: HeldMessage, replying: boolean, busyRetry: boolean, t: Translate): string {
@@ -76,7 +78,7 @@ function FailureDetail({ item, t }: { item: HeldMessage; t: Translate }) {
 }
 
 /** Messages typed while GAIA answers, oldest first. */
-export function QueuedMessages({ items, onRemove, onRestore, onRetry, onSteer, replying, busyRetry = false }: QueuedMessagesProps) {
+export function QueuedMessages({ items, onRemove, onRestore, onRetry, onSteer, replying, busyRetry = false, seedRemove }: QueuedMessagesProps) {
     const t = useT();
     const noop = useCallback(() => Promise.resolve(), []);
     const restore = useCallback((r: { item: HeldMessage; index: number }) => onRestore?.(r.item, r.index), [onRestore]);
@@ -87,6 +89,14 @@ export function QueuedMessages({ items, onRemove, onRestore, onRetry, onSteer, r
         onRemove(item.id);
         if (onRestore) undo.defer({ item, index }, t('mobileApp.undo.queuedRemoved'));
     };
+    const seeded = useRef(false);
+    useEffect(() => {
+        const item = items.find((m) => m.id === seedRemove);
+        if (!item || seeded.current) return;
+        seeded.current = true;
+        remove(item);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     return (
         <>
             <QueuedList items={items} onRemove={remove} onRetry={onRetry} onSteer={onSteer} replying={replying} busyRetry={busyRetry} />

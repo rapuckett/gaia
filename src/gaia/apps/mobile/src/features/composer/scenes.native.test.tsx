@@ -51,6 +51,30 @@ describeNative('composer and retry scenes', () => {
         expect(await screen.findByText('Paste image', opts)).toBeTruthy();
     });
 
+    it.each([
+        ['options-open', 'Internet', 'composer-menu-research'],
+        ['options-open-chat', 'Change in chat details', 'composer-menu-internet-details'],
+    ])('%s opens Message options with the Runs on row', async (name, text) => {
+        mockState = name;
+        await mount(composerRoute());
+        expect((await screen.findAllByText(text, opts)).length).toBeGreaterThan(0);
+        expect(screen.getByTestId('composer-menu-runs-on', opts)).toBeTruthy();
+    });
+
+    it('attachment-undo shows the Undo bar for the removed file', async () => {
+        mockState = 'attachment-undo';
+        await mount(composerRoute());
+        expect(await screen.findByTestId('attachment-undo-bar', opts)).toBeTruthy();
+        expect(screen.queryByText('quarterly-report.pdf', opts)).toBeNull();
+    });
+
+    it('queued-undo shows the Undo bar for the removed queued message', async () => {
+        mockState = 'queued-undo';
+        await mount(composerRoute());
+        expect(await screen.findByTestId('queued-undo-bar', opts)).toBeTruthy();
+        expect(screen.queryByText('Then draft a short summary for the team', opts)).toBeNull();
+    });
+
     it('menuQueuedFailed says the queued switch failed, with the model and the reason', async () => {
         mockState = 'menuQueuedFailed';
         await mount(composerRoute());
