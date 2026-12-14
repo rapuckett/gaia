@@ -28,13 +28,16 @@ export interface LoadGate {
  * Settles a screen's first read into one of four phases, so a skeleton is never final: no PC means a disabled
  * query that stays pending, an unanswered read turns into a failure after `timeoutMs`, and Try again restarts both.
  */
-export function useLoadGate(queries: readonly LoadQuery[], timeoutMs: number = LIST_LOAD_TIMEOUT_MS): LoadGate {
+export function useLoadGate(
+    queries: readonly LoadQuery[],
+    { active = true, timeoutMs = LIST_LOAD_TIMEOUT_MS }: { active?: boolean; timeoutMs?: number } = {},
+): LoadGate {
     const noPc = useGaiaClient() === null;
     const [attempt, setAttempt] = useState(0);
     const [timedOutAttempt, setTimedOutAttempt] = useState<number | null>(null);
 
     const failure = queries.find((q) => q.error)?.error ?? null;
-    const pending = !noPc && !failure && queries.some((q) => q.isPending);
+    const pending = active && !noPc && !failure && queries.some((q) => q.isPending);
 
     useEffect(() => {
         if (!pending) return undefined;
@@ -48,6 +51,7 @@ export function useLoadGate(queries: readonly LoadQuery[], timeoutMs: number = L
         for (const q of queries) void q.refetch();
     };
 
+    if (!active) return { phase: 'ready', error: null, retry };
     if (noPc) return { phase: 'noPc', error: null, retry };
     if (failure) return { phase: 'failed', error: failure, retry };
     if (timedOut) return { phase: 'failed', error: new GaiaNetworkError('', new Error('timed out')), retry };

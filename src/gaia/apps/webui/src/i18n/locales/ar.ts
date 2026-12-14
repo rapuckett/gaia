@@ -6062,6 +6062,7 @@ const messages: Messages = {
     'mobileApp.skills.pcTitle': 'أضِف هذه من الكمبيوتر',
     'mobileApp.skills.linkHint': 'مستودع أو مجلد على {github}، أو {repo}، أو صفحة {skills}، أو ملف {zip} عبر رابط {https}. المكتبة تضيف كل مهارة فيها.',
     'mobileApp.skills.linkPlaceholder': 'الصق رابط {github} أو {skills} أو ملف {zip}',
+    'mobileApp.skills.emptyBody': 'تعلّم المهارات GAIA كيفية تنفيذ مهمة. الصق رابطًا أعلاه لإضافة مهارة.',
     'mobileApp.skills.pcBody': 'تُحفظ المهارات على الكمبيوتر الذي يشغّل GAIA، لذلك يتم تأكيد إضافتها هناك. افتح GAIA على الكمبيوتر والصق هذا الرابط، أو شاركه إلى الكمبيوتر من هنا.',
     'mobileApp.skills.pcBodyCode': 'المهارات التي تأتي مع شيفرة برمجية تعمل على الكمبيوتر بصلاحياتك. تختار تضمينها من هناك.',
     'mobileApp.skills.shareLink': 'مشاركة الرابط',

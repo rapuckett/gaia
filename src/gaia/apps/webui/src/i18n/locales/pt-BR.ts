@@ -6127,6 +6127,7 @@ const messages: Messages = {
     'mobileApp.skills.pcTitle': 'Adicione isto no seu PC',
     'mobileApp.skills.linkHint': 'Um repositório ou pasta do {github}, {repo}, uma página de {skills} ou um link {https} {zip}. Uma biblioteca adiciona todas as habilidades dela.',
     'mobileApp.skills.linkPlaceholder': 'Cole um link de {github}, {skills} ou {zip}',
+    'mobileApp.skills.emptyBody': 'As habilidades ensinam o GAIA a fazer uma tarefa. Cole um link acima para adicionar uma.',
     'mobileApp.skills.pcBody': 'As habilidades são salvas no seu PC, então a adição é confirmada lá. Abra o GAIA no seu PC e cole este link, ou compartilhe-o com o seu PC daqui.',
     'mobileApp.skills.pcBodyCode': 'As habilidades que trazem código são executadas no seu PC com as suas permissões. Você escolhe incluí-las lá.',
     'mobileApp.skills.shareLink': 'Compartilhar o link',
