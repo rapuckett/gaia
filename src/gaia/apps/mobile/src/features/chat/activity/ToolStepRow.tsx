@@ -12,7 +12,7 @@ import { ScrollView } from 'react-native';
 
 import { useT } from '@/i18n/useT';
 import { useEnsureModel } from '@/data';
-import { Disclosure, Icon, Notice, Row, ScrollBox, Stack, Surface, Text } from '@/ui';
+import { Disclosure, Icon, Notice, Presence, Row, ScrollBox, Stack, Surface, Text } from '@/ui';
 import { Ban, CircleAlert } from '@/ui/icons';
 
 import { LiveEyes } from '../eyes/Eyes';
@@ -174,14 +174,14 @@ export function ToolStepRow({ step, awaitingUser = false, now, testID, thoughtTe
                     {step.fileList && step.fileList.files.length > 0 ? <FileListView fileList={step.fileList} /> : null}
                 </Stack>
             </Disclosure>
-            {step.needsModel === 'vision' && !step.active ? (
+            <Presence show={step.needsModel === 'vision' && !step.active} kind="height">
                 <Notice
                     tone="info"
                     message={t('activity.visionNeeded')}
                     action={{ label: t('activity.getVisionModel'), onPress: () => void ensureModel('vision') }}
                     testID="vision-offer"
                 />
-            ) : null}
+            </Presence>
         </Stack>
     );
 }

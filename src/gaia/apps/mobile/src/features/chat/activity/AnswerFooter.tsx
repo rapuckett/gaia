@@ -7,7 +7,7 @@ import { shortModelName } from '@webui/utils/modelList.core';
 import { useState } from 'react';
 
 import { useT } from '@/i18n/useT';
-import { Disclosure, Ltr, Notice, Stack, Text } from '@/ui';
+import { Disclosure, Ltr, Notice, Presence, Stack, Text } from '@/ui';
 
 import { answerFooterText } from './footerText';
 
@@ -54,7 +54,9 @@ export function AnswerFooter({ latencyMs, stats, ended }: AnswerFooterProps) {
                     </Stack>
                 </Disclosure>
             ) : null}
-            {notice ? <Notice tone="warning" message={notice} testID="answer-route-notice" /> : null}
+            <Presence show={!!notice} kind="height">
+                {notice ? <Notice tone="warning" message={notice} testID="answer-route-notice" /> : null}
+            </Presence>
         </Stack>
     );
 }

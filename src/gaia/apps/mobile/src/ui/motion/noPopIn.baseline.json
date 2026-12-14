@@ -1,10 +1,8 @@
 {
-    "total": 261,
+    "total": 255,
     "files": {
         "features/chat/ReplyErrors.tsx": 1,
         "features/chat/TurnTail.tsx": 1,
-        "features/chat/activity/AnswerFooter.tsx": 1,
-        "features/chat/activity/ToolStepRow.tsx": 1,
         "features/chat/cards/AudioCard.tsx": 1,
         "features/chat/cards/ConnectAccountCard.tsx": 1,
         "features/chat/cards/ImagePreview.tsx": 1,
@@ -14,7 +12,6 @@
         "features/chat/compare/RetrySheet.tsx": 1,
         "features/chat/header/DocsBar.tsx": 1,
         "features/chat/messages/AttachmentPreview.tsx": 1,
-        "features/chat/permission/PermissionPrompt.tsx": 2,
         "features/chat/session-panel/AnswerSection.tsx": 3,
         "features/chat/session-panel/ChangesSection.tsx": 5,
         "features/chat/session-panel/ChatContextSize.tsx": 4,
@@ -35,7 +32,6 @@
         "features/connectors/ConnectorsScreen.tsx": 4,
         "features/connectors/DeviceCodeSignIn.tsx": 5,
         "features/connectors/ProviderConnect.tsx": 5,
-        "features/devices/ChangesFromThisPhone.tsx": 2,
         "features/documents/AddDocuments.tsx": 6,
         "features/documents/DocumentsScreen.tsx": 4,
         "features/files/FileBrowserScreen.tsx": 3,
