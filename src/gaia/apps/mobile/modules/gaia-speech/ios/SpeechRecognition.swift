@@ -375,7 +375,7 @@ final class SpeechListening {
         engine = try LegacyRecognition(recognizer: recognizer, partials: partials, events: events)
       }
     } catch {
-      voiceStep("listen", "engine_failed", since: started, ["error": error.localizedDescription])
+      voiceStep("listen", "engine_failed", since: started, ["domain": (error as NSError).domain, "code": (error as NSError).code])
       throw error
     }
     voiceStep("listen", "engine_started", since: started)
@@ -391,7 +391,7 @@ final class SpeechListening {
         onAudio: { [weak engine] buffer in engine?.append(buffer) },
         onLevel: { [weak self] rms in self?.send(id, "level", ["rms": Double(rms)]) })
     } catch {
-      voiceStep("listen", "mic_failed", since: started, ["error": error.localizedDescription])
+      voiceStep("listen", "mic_failed", since: started, ["domain": (error as NSError).domain, "code": (error as NSError).code])
       cancel()
       throw error
     }
