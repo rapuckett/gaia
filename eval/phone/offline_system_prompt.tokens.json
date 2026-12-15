@@ -1,6 +1,6 @@
 {
   "counts": "the system turn, <|im_start|>system\\n{prompt}<|im_end|>\\n",
-  "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
+  "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
   "tokenizers": {
     "qwen3.5-2b-q4": {
       "tokenizer_sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
@@ -10,7 +10,7 @@
     }
   },
   "tokens": {
-    "qwen3.5-2b-q4": 570,
-    "qwen4-35b-a3b": 570
+    "qwen3.5-2b-q4": 584,
+    "qwen4-35b-a3b": 584
   }
 }

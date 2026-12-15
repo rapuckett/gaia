@@ -47,12 +47,17 @@ def test_the_text_file_is_the_bytes_the_sha256_names(offline):
 
 def test_every_kept_line_is_the_pc_prompt_word_for_word(pc, offline):
     pc_lines = set(pc.split("\n"))
-    added = f"{gen.WHERE_LABEL} {gen.OFFLINE_WHERE}"
+    added = f"{gen.OFFLINE_LABEL} {gen.OFFLINE_WHERE}"
     for line in offline.split("\n"):
         if line and line != added:
             assert line in pc_lines, line
     assert added in offline.split("\n")
     assert "You are GAIA" in offline and "**WHO YOU ARE:**" in offline
+
+
+def test_the_offline_line_never_invites_a_location_claim(offline):
+    assert gen.WHERE_LABEL not in offline
+    assert "never claim a place" in offline
 
 
 def test_the_tool_memory_file_and_pc_parts_are_cut(offline):
