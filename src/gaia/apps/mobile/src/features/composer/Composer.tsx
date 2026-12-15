@@ -8,17 +8,18 @@ import { bracketParts } from '@webui/i18n/registry';
 import { MAX_MESSAGE_CHARS } from '@webui/utils/messageLimits';
 import { pickSkillCommand } from '@webui/utils/skillCommands.core';
 
-import { DictateButton, DictationNotice, DictationSurface, DictationTimer, LevelMeter, LiveText, useDictationAnnouncements } from '@/features/voice/DictationUi';
+import { DictateButton, DictationNotice, DictationSurface, DictationTimer, LevelMeter, LiveText, SendCountdown, SendingSoonLine, useDictationAnnouncements } from '@/features/voice/DictationUi';
 import { openPairing } from '@/features/voice/pairRoute';
 import { useDictation } from '@/features/voice/useDictation';
 import type { MicPermission } from '@/features/voice/micPermission';
 import { SpeechUnavailableNotice } from '@/features/voice/SpeechUnavailable';
 import { useMicAccess } from '@/features/voice/useMicAccess';
+import { useVoicePrefs } from '@/features/voice/voicePrefs';
 import { useSpeechGate } from '@/features/voice/useSpeechGate';
 import { voiceStep } from '@/features/voice/voiceSteps';
 import { describeError, plainFailure, useT } from '@/i18n/useT';
 import { setAppActivity } from '@/state/appActivity';
-import { Button, IconButton, Notice, Row, ScrollFade, Stack, TextField, useTheme } from '@/ui';
+import { Button, IconButton, Notice, Pressable, Row, ScrollFade, Stack, TextField, useTheme } from '@/ui';
 import { ArrowUp, AudioLines, Square } from '@/ui/icons';
 import { Presence, Swap } from '@/ui/motion';
 import { INPUT_MAX_FONT_SCALE } from '@/ui/theme/a11y';
@@ -75,6 +76,8 @@ export interface ComposerProps {
     rightControls?: ReactNode;
     /** How long dictation runs before it stops itself; five minutes unless the developer gallery shortens it. */
     dictationLimitMs?: number;
+    /** The developer gallery holds the pause countdown part-way (ring at `fraction`, or Reduce Motion's dimmed Send) instead of sending. */
+    dictationHold?: { fraction: number; reduced: boolean };
     /** The microphone permission the mic button asks through; the phone's own when left out (the developer gallery passes a fake). */
     micPermission?: MicPermission;
     /** Opens voice mode; its button takes Send's place while the box is empty. */
@@ -134,6 +137,7 @@ export function Composer({
     leftControls,
     rightControls,
     dictationLimitMs,
+    dictationHold,
     micPermission,
     ref,
 }: ComposerProps) {
@@ -195,6 +199,8 @@ export function Composer({
     const [micFailure, setMicFailure] = useState<unknown>(null);
     // The phone's own recognizer (a test or the gallery puts a fake in through SpeechOverride); no mic button without one.
     const speechGate = useSpeechGate('dictation');
+    const autoSend = useVoicePrefs((s) => s.autoSend);
+    const sendAfterDictation = useRef(false);
     const micShown = speechGate.speech !== null;
     // From the tap until the recognizer starts or says why not: the mic shows it's busy.
     const [checking, setChecking] = useState(false);
@@ -202,6 +208,16 @@ export function Composer({
         speech: speechGate.speech,
         onUnavailable: speechGate.report,
         limitMs: dictationLimitMs,
+        autoSend,
+        hold: !!dictationHold,
+        typedText: text,
+        running,
+        onAutoSend: (heard) => {
+            const joined = latest.current && !/\s$/.test(latest.current) ? `${latest.current} ${heard}` : `${latest.current}${heard}`;
+            latest.current = joined;
+            setText(joined);
+            sendAfterDictation.current = true;
+        },
         onText: (heard) => {
             if (!heard) return;
             // Words heard go at the end of what is in the box, unsent.
@@ -317,7 +333,11 @@ export function Composer({
     };
 
     const send = () => {
-        // Dictation never sends: Send while listening ends it and leaves the words in the box.
+        // Send during the pause countdown sends at once; otherwise Send while listening ends dictation and leaves the words in the box.
+        if (dictation.state.sending) {
+            dictation.sendNow();
+            return;
+        }
         if (dictating) {
             dictation.stop();
             return;
@@ -353,9 +373,15 @@ export function Composer({
     };
 
     // While a reply runs, an empty draft has nothing to queue, so Stop stands alone; a waiting question keeps Send.
+    // The pause countdown ran out: the words are in the box, so send them as a tap on Send would.
+    useEffect(() => {
+        if (!sendAfterDictation.current || dictating) return;
+        sendAfterDictation.current = false;
+        send();
+    });
     const showSend = !running || hasContent || !!answering;
     const showVoice = !!onVoice && !dictating && showSend && !running && !hasContent && !answering && !disabledReason && !starting;
-    const sendLabel = answering ? t('composer.sendAnswer') : running && message ? t('composer.queue') : t('composer.send');
+    const sendLabel = dictation.state.sending ? t('mobileApp.dictation.sending') : answering ? t('composer.sendAnswer') : running && message ? t('composer.queue') : t('composer.send');
     const spoken = disabledReason ?? placeholderText ?? (running ? t('composer.queueNext') : t('composer.placeholder'));
     // A placeholder can't draw the muted English half, so it shows the Arabic alone; screen readers get both.
     // A blocked box leaves it empty: the hint line below carries the reason in full.
@@ -414,7 +440,16 @@ export function Composer({
                     {attachments ? <AttachmentChips attachments={attachments} seedRemove={seedRemoveAttachment} /> : null}
                     <Swap keyed={dictating}>
                     {dictating ? (
-                        <LiveText text={text} committed={dictation.state.committed} partial={dictation.state.partial} />
+                        <Pressable
+                            onPress={() => {
+                                voiceStep('dictation.tap', 'field');
+                                dictation.stop();
+                            }}
+                            accessibilityLabel={t('composer.message')}
+                            testID="dictation-field"
+                        >
+                            <LiveText text={text} committed={dictation.state.committed} partial={dictation.state.partial} />
+                        </Pressable>
                     ) : (
                         <TextField
                             value={text}
@@ -449,7 +484,7 @@ export function Composer({
                         </View>
                         {micShown ? (
                             <View style={FIXED}>
-                                <DictateButton phase={checking && dictation.state.phase === 'idle' ? 'opening' : dictation.state.phase} onPress={toggleDictation} disabled={!!disabledReason} />
+                                <DictateButton phase={checking && dictation.state.phase === 'idle' ? 'opening' : dictation.state.phase} onPress={toggleDictation} disabled={!!disabledReason} autoSend={autoSend} />
                                 {dictation.state.phase === 'listening' ? (
                                     <>
                                         <LevelMeter level={dictation.level} />
@@ -488,20 +523,23 @@ export function Composer({
                             {showVoice ? (
                                 <IconButton variant="primary" icon={AudioLines} label={t('voice.open')} onPress={onVoice} testID="composer-voice" />
                             ) : showSend ? (
-                                <IconButton
-                                    variant="primary"
-                                    icon={ArrowUp}
-                                    label={sendLabel}
-                                    onPress={send}
-                                    busy={starting}
-                                    disabled={!canSend && !dictating}
-                                    testID="composer-send"
-                                />
+                                <SendCountdown active={dictation.state.sending} hold={dictationHold}>
+                                    <IconButton
+                                        variant="primary"
+                                        icon={ArrowUp}
+                                        label={sendLabel}
+                                        onPress={send}
+                                        busy={starting}
+                                        disabled={!canSend && !dictating}
+                                        testID="composer-send"
+                                    />
+                                </SendCountdown>
                             ) : null}
                         </View>
                     </Row>
                 </Stack>
             </DictationSurface>
+            <SendingSoonLine show={dictation.state.sending} reduced={dictationHold?.reduced} />
             {mic.element ? (
                 <MicModal onClose={mic.dismiss}>{mic.element}</MicModal>
             ) : null}

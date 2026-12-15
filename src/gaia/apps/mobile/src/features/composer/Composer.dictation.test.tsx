@@ -10,6 +10,8 @@ import { ConnectionOverride } from '@/features/pairing/routes';
 import { FakeSpeech } from '@/features/voice/fakeSpeech';
 import { SpeechOverride } from '@/features/voice/speech';
 import { hydrateVoicePrefs, useVoicePrefs } from '@/features/voice/voicePrefs';
+import { AUTO_SEND_MS } from '@/features/voice/dictation';
+import { ENDPOINT_FLOOR_MS } from '@/features/voice/voiceLoop';
 import { recentVoiceSteps, STEP_TIMEOUT_MS, VoiceStepTimeout } from '@/features/voice/voiceSteps';
 
 import { Composer } from './Composer';
@@ -36,6 +38,8 @@ jest.mock('@/features/voice/DictationUi', () => {
         DictationTimer: host('DictationTimer'),
         LevelMeter: host('LevelMeter'),
         LiveText: host('LiveText'),
+        SendCountdown: host('SendCountdown'),
+        SendingSoonLine: host('SendingSoonLine'),
         useDictationAnnouncements: () => undefined,
     };
 });
@@ -46,7 +50,7 @@ jest.mock('@/features/voice/SpeechUnavailable', () => {
 jest.mock('@/ui', () => {
     const { createElement: el } = jest.requireActual('react');
     const host = (type: string) => (props: Record<string, unknown>) => el(type, props, props.children as ReactNode);
-    return { Button: host('Button'), IconButton: host('IconButton'), Notice: host('Notice'), TextField: host('TextField'), Row: host('Row'), Stack: host('Stack'), ScrollFade: host('ScrollFade'), useTheme: () => ({ colors: {} }) };
+    return { Pressable: host('Pressable'), Button: host('Button'), IconButton: host('IconButton'), Notice: host('Notice'), TextField: host('TextField'), Row: host('Row'), Stack: host('Stack'), ScrollFade: host('ScrollFade'), useTheme: () => ({ colors: {} }) };
 });
 
 type Root = ReturnType<typeof createRoot>;
@@ -69,10 +73,10 @@ const PAIRED = { baseUrl: 'https://192.168.1.20:4443', pcId: 'pc-1', pinned: tru
 
 const roots: Root[] = [];
 
-async function mount(speech: FakeSpeech, connection: typeof PAIRED | null, client: GaiaClient | null = null) {
+async function mount(speech: FakeSpeech, connection: typeof PAIRED | null, client: GaiaClient | null = null, onSend: () => void = jest.fn()) {
     const r = createRoot();
     roots.push(r);
-    const composer = createElement(SpeechOverride.Provider, { value: { speech, os: 'ios' } }, createElement(Composer, { onSend: jest.fn() }));
+    const composer = createElement(SpeechOverride.Provider, { value: { speech, os: 'ios' } }, createElement(Composer, { onSend }));
     const props = { client } as { client: GaiaClient | null; children: ReactNode };
     const tree = createElement(GaiaClientProvider, props, createElement(ConnectionOverride.Provider, { value: connection }, composer));
     await act(async () => r.render(tree));
@@ -102,6 +106,74 @@ describe('Composer dictation', () => {
         await tapMic(r);
         expect(speech.stops).toBe(1);
         expect(input(r).props.value).toBe('Note: buy milk');
+    });
+
+    describe('sends when you stop talking', () => {
+        const press = (r: Root, id: string) => act(async () => r.container.queryAll((i) => i.props.testID === id)[0]!.props.onPress());
+        const run = async (onSend: jest.Mock, speak = 'buy milk now') => {
+            mockAsk.mockResolvedValue('granted');
+            const speech = new FakeSpeech();
+            const r = await mount(speech, PAIRED, null, onSend);
+            await act(async () => input(r).props.onChangeText('Note:'));
+            await tapMic(r);
+            await act(async () => speech.emitPartial(speak));
+            return { speech, r };
+        };
+        beforeEach(() => jest.useFakeTimers());
+        afterEach(() => {
+            jest.useRealTimers();
+            useVoicePrefs.setState({ autoSend: true });
+        });
+
+        it('counts down on a pause, labels Send "Sending…", then sends the whole message', async () => {
+            const onSend = jest.fn();
+            const { r } = await run(onSend);
+            await act(async () => jest.advanceTimersByTime(ENDPOINT_FLOOR_MS));
+            expect(find(r, 'SendCountdown')!.props.active).toBe(true);
+            expect(r.container.queryAll((i) => i.props.testID === 'composer-send')[0]!.props.label).toBe('mobileApp.dictation.sending');
+            expect(onSend).not.toHaveBeenCalled();
+            await act(async () => jest.advanceTimersByTime(AUTO_SEND_MS));
+            expect(onSend).toHaveBeenCalledWith('Note: buy milk now');
+            expect(input(r).props.value).toBe('');
+        });
+
+        it('tapping the field stops dictation and keeps the words, with no send', async () => {
+            const onSend = jest.fn();
+            const { r, speech } = await run(onSend);
+            await act(async () => jest.advanceTimersByTime(ENDPOINT_FLOOR_MS));
+            await press(r, 'dictation-field');
+            expect(speech.stops).toBe(1);
+            await act(async () => speech.emitFinal('buy milk now'));
+            await act(async () => jest.advanceTimersByTime(AUTO_SEND_MS * 2));
+            expect(onSend).not.toHaveBeenCalled();
+            expect(input(r).props.value).toBe('Note: buy milk now');
+        });
+
+        it('tapping Send during the countdown sends at once', async () => {
+            const onSend = jest.fn();
+            const { r } = await run(onSend);
+            await act(async () => jest.advanceTimersByTime(ENDPOINT_FLOOR_MS));
+            await press(r, 'composer-send');
+            expect(onSend).toHaveBeenCalledWith('Note: buy milk now');
+        });
+
+        it('with the setting off, or a single word, nothing sends', async () => {
+            useVoicePrefs.setState({ autoSend: false });
+            const off = jest.fn();
+            await run(off);
+            await act(async () => jest.advanceTimersByTime(ENDPOINT_FLOOR_MS + AUTO_SEND_MS));
+            expect(off).not.toHaveBeenCalled();
+            useVoicePrefs.setState({ autoSend: true });
+            const one = jest.fn();
+            mockAsk.mockResolvedValue('granted');
+            const speech = new FakeSpeech();
+            const r = await mount(speech, PAIRED, null, one);
+            await tapMic(r);
+            await act(async () => speech.emitPartial('um'));
+            await act(async () => jest.advanceTimersByTime(ENDPOINT_FLOOR_MS + AUTO_SEND_MS));
+            expect(one).not.toHaveBeenCalled();
+            expect(find(r, 'SendCountdown')!.props.active).toBe(false);
+        });
     });
 
     it('joins with one space only when the box does not already end in whitespace', async () => {

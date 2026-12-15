@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Text as RNText, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { useDirection, useT } from '@/i18n/useT';
 import { Icon, Notice, Presence, Pressable, Spinner, Surface, Text, useTheme } from '@/ui';
@@ -14,10 +15,13 @@ import { metrics } from '@/ui/tokens/generated';
 
 import type { DictationControl } from './useDictation';
 import type { DictationState } from './dictation';
+import { Presence as MotionPresence } from '@/ui/motion';
+
+import { RingFill } from './SendRing';
 import { startFailureText } from './voiceFailure';
 
 /** The mic in the composer's toolbar: Dictate, Stop dictation, or busy while it connects or finishes. */
-export function DictateButton({ phase, onPress, disabled }: { phase: DictationState['phase']; onPress(): void; disabled?: boolean }) {
+export function DictateButton({ phase, onPress, disabled, autoSend = false }: { phase: DictationState['phase']; onPress(): void; disabled?: boolean; autoSend?: boolean }) {
     const t = useT();
     const { colors, radius } = useTheme();
     const recording = phase === 'listening';
@@ -29,7 +33,7 @@ export function DictateButton({ phase, onPress, disabled }: { phase: DictationSt
             dimmed={!!disabled}
             accessibilityRole="button"
             accessibilityLabel={recording || phase === 'finishing' ? t('dictation.stop') : t('dictation.start')}
-            accessibilityHint={t('mobileApp.dictation.hint')}
+            accessibilityHint={t(autoSend ? 'mobileApp.dictation.hint' : 'mobileApp.dictation.hint.manual')}
             aria-busy={busy}
             minSize={44}
             round
@@ -222,4 +226,43 @@ export function DictationNotice({ control, micFailure, onDismissMicFailure, onRe
         return shown(<Notice tone="info" message={t('dictation.limit')} onDismiss={control.dismissNotice} dismissLabel={t('dictation.dismiss')} role="status" testID="dictation-limit" />);
     }
     return null;
+}
+
+/** The ring around Send that fills over the pause countdown: it fades in, then fills evenly. Under Reduce Motion Send dims instead. */
+export function SendCountdown({ active, children, hold }: { active: boolean; children: ReactNode; hold?: { fraction: number; reduced: boolean } }) {
+    const { colors } = useTheme();
+    const reduced = useReducedMotion() || !!hold?.reduced;
+    return (
+        <View style={{ opacity: active && reduced ? 0.6 : 1 }}>
+            {children}
+            {active && !reduced ? (
+                <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', top: 0, bottom: 0, start: 0, end: 0, alignItems: 'center', justifyContent: 'center' }}>
+                    <MotionPresence show kind="fade">
+                        <RingFill color={colors.actionFill} fraction={hold?.fraction} />
+                    </MotionPresence>
+                </View>
+            ) : null}
+        </View>
+    );
+}
+
+/** Reduce Motion's stand-in for the ring: a line under the box, announced once as "Sending". */
+export function SendingSoonLine({ show, reduced: forced }: { show: boolean; reduced?: boolean }) {
+    const t = useT();
+    const reduced = useReducedMotion() || !!forced;
+    const on = show && reduced;
+    const was = useRef(false);
+    useEffect(() => {
+        if (on && !was.current) AccessibilityInfo.announceForAccessibility(t('mobileApp.dictation.sending'));
+        was.current = on;
+        // `t` changes with the language only.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [on]);
+    return (
+        <MotionPresence show={on} kind="height">
+            <Text role="caption" tone="secondary" testID="dictation-sending-soon">
+                {t('mobileApp.dictation.sendingSoon')}
+            </Text>
+        </MotionPresence>
+    );
 }
