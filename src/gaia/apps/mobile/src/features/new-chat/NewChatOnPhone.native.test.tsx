@@ -9,7 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { SystemStatus } from '@webui/types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
-import { setOfflineNotifier, stopFollowingDownloads, useOfflineStore } from '@/features/offline/offlineStore';
+import { setOfflineNotifier, stopFollowingDownloads, stopIdleRelease, useOfflineStore } from '@/features/offline/offlineStore';
 import { OFFLINE_RESUME, useNextChatPlace } from '@/features/offline/placeSwitch';
 import { openSettings } from '@/features/settings/openSettings';
 import { downloadState, fakeNotifier, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
@@ -74,6 +74,7 @@ describeNative('New chat on this phone', () => {
     });
     afterEach(() => {
         stopFollowingDownloads();
+        stopIdleRelease();
         setOfflineNotifier(null);
         mockNative = null;
     });
@@ -106,6 +107,30 @@ describeNative('New chat on this phone', () => {
         await waitFor(() => expect(offline!.native.chat).toHaveBeenCalledWith(expect.any(String), 'Plan the trip', expect.anything()));
         expect(client.createSession).not.toHaveBeenCalled();
         expect(useNextChatPlace.getState()).toMatchObject({ phone: null, chosen: false });
+    });
+
+    it('loads the phone model as soon as it is picked, so the first message only waits on its answer', async () => {
+        const { offline } = await mount();
+        expect(offline!.native.load).not.toHaveBeenCalled();
+        await pickPhone();
+        await waitFor(() => expect(useOfflineStore.getState()).toMatchObject({ phase: 'ready', loaded: 'small' }));
+        await fireEvent.press(await screen.findByTestId('composer-send', opts));
+        await waitFor(() => expect(offline!.native.chat).toHaveBeenCalledWith(expect.any(String), 'Plan the trip', expect.anything()));
+        expect(offline!.native.load).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks the PC to get its model ready when New chat opens on the PC, and not again once the chat runs on the phone', async () => {
+        const { client } = await mount();
+        await waitFor(() => expect(client.warmUpRequests).toEqual([false]));
+        await pickPhone();
+        expect(await screen.findByTestId('on-phone-chip', opts)).toBeTruthy();
+        expect(client.warmUpRequests).toEqual([false]);
+    });
+
+    it('asks nothing of a PC that isn\'t paired', async () => {
+        const { client } = await mount({ paired: false });
+        expect(await screen.findByTestId('on-phone-chip', opts)).toBeTruthy();
+        expect(client.warmUpRequests).toEqual([]);
     });
 
     it('✕ on the chip goes back to the PC', async () => {
