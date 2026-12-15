@@ -14,7 +14,7 @@ import { translator } from '@/i18n/useT';
 import * as Clipboard from 'expo-clipboard';
 
 import type { DocumentResponse, Message } from '@/api/client.types';
-import { ThemeProvider } from '@/ui';
+import { ThemeProvider, useAppearance } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { AssistantBubble } from './AssistantBubble';
@@ -120,6 +120,7 @@ describeNative('AssistantBubble failed turn', () => {
     const order = (json: string, marks: string[]) => marks.map((m) => json.indexOf(m));
 
     it('reads steps, cause, the turn text, then the buttons, for an unclassified failure', async () => {
+        useAppearance.setState({ showAnswerStats: true });
         const body = 'The model stopped while answering. Two sections were written first.';
         const content = `${body} GAIA saved a problem report: GF-20261124-144003-f8bf`;
         const { toJSON } = await render(
@@ -135,6 +136,7 @@ describeNative('AssistantBubble failed turn', () => {
         );
         const json = JSON.stringify(toJSON());
         const at = order(json, ['answer-footer', 'error-banner', 'Two sections were written first', 'pc-only-report']);
+        useAppearance.setState({ showAnswerStats: false });
         expect(at.every((i) => i >= 0)).toBe(true);
         expect(at).toEqual([...at].sort((a, b) => a - b));
     });

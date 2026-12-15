@@ -9,20 +9,20 @@ import { cleanToolCallContent } from '@webui/utils/toolCallContent';
 import { SERVER_CANCELLED_TEXT, splitCutOff } from '@webui/utils/turnEnding.core';
 
 import type { Message } from '@/api/client.types';
-import { memo, useMemo } from 'react';
-import { View } from 'react-native';
+import { memo, useEffect, useMemo, useState } from 'react';
+import { AccessibilityInfo, View } from 'react-native';
 
 import { useLibraryDocs } from '@/data';
 import { useT } from '@/i18n/useT';
-import { IconButton, Pressable, Row, Stack, Text } from '@/ui';
-import { Check, Copy, Ellipsis, RotateCcw, Square, Volume2 } from '@/ui/icons';
+import { IconButton, Pressable, Row, Stack, Text, useAppearance } from '@/ui';
+import { Check, Copy, Ellipsis, Info, RotateCcw, Square, Volume2 } from '@/ui/icons';
 import { ReadAloudButton, ReadAloudErrorNotice, useReadAloud } from '@/features/audio/ReadAloud';
 import { readAloudId } from '@/features/audio/useChatReadAloud';
 import { useSpeech } from '@/features/voice/speech';
 
 import { TurnChanges } from '../changes/TurnChanges';
 import { ActivityTimeline } from '../activity/ActivityTimeline';
-import { AnswerFooter } from '../activity/AnswerFooter';
+import { AnswerFooter, answerStatsLine } from '../activity/AnswerFooter';
 import { savedActivity } from '../activity/savedActivity';
 import { AnswerCards } from '../cards/RenderCard';
 import { SavedDocumentCards } from '../documents/DocumentCards';
@@ -89,12 +89,21 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
         () => (cancelled ? activity.steps.filter((s) => s.type === 'commentary').map((s) => s.detail?.trim() ?? '').filter(Boolean).join('\n\n') : ''),
         [cancelled, activity.steps],
     );
+    const showAllStats = useAppearance((s) => s.showAnswerStats);
+    const [statsOpen, setStatsOpen] = useState(false);
+    const statsLine = streaming || cancelled ? null : answerStatsLine(latencyMs, message.stats, activity.ended, t);
+    useEffect(() => {
+        if (statsOpen && statsLine) AccessibilityInfo.announceForAccessibility(statsLine);
+    }, [statsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
     const actions = useMessageActions(
         message,
         cancelled ? stoppedNotes : text,
         context,
         undefined,
         readable && speechAvailable ? [{ label: readAloud.label, icon: readAloud.active ? Square : Volume2, onPress: readAloud.toggle }] : undefined,
+        statsLine && !showAllStats
+            ? [{ label: t(statsOpen ? 'mobileApp.reply.stats.hide' : 'mobileApp.reply.stats.show'), icon: Info, onPress: () => setStatsOpen((v) => !v) }]
+            : undefined,
     );
     // GAIA's eyes settle on a reaction to a reply that did its work; failed and stopped ones show their own notes.
     const eyesApply = !streaming && !cancelled && !activity.isError && !message.failed && spoken.trim() !== '';
@@ -141,7 +150,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
             {sessionId && !streaming && !cancelled ? <SavedDocumentCards sessionId={sessionId} files={writtenFiles} /> : null}
             {textBelowNotice ? null : answerText}
             {!streaming && !cancelled ? <IndexFailureNotices failures={indexFailuresOf(message)} /> : null}
-            {!streaming && !cancelled ? <AnswerFooter latencyMs={latencyMs} stats={message.stats} ended={activity.ended} /> : null}
+            {!streaming && !cancelled ? <AnswerFooter latencyMs={latencyMs} stats={message.stats} ended={activity.ended} showStats={showAllStats || statsOpen} /> : null}
             {sessionId && !streaming && !cancelled && message.id > 0 ? (
                 <TurnChanges sessionId={sessionId} messageId={message.id} reportError={newest} ranChangingTool={ranChangingTool(message.agentSteps)} agentProgram={message.agentProgram} />
             ) : null}
