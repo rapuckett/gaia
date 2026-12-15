@@ -160,15 +160,15 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const [switchError, setSwitchError] = useState<{ text: string; detail?: string } | null>(null);
     const [heldForSwitch, setHeldForSwitch] = useState(0);
     const [doneNote, setDoneNote] = useState<'switched' | 'downloaded' | null>(null);
-    const [downloaded, setDownloaded] = useState(false);
+    const [agentDownloaded, setAgentDownloaded] = useState(false);
     const useButton = useRef<ComponentRef<typeof View>>(null);
     const fallback = fallbackAgent(chosenProblem, programs);
-    const handled = switched || downloaded;
+    const handled = switched || agentDownloaded;
     const agentProblem = fallback || handled ? null : chosenProblem;
     const downloadable = fallback ? downloadableAgent(programs) : null;
     // The download finished: ask the start screen again, so Send works with the chosen agent. Nothing is saved.
     const agentDownload = useAgentDownload(() => {
-        setDownloaded(true);
+        setAgentDownloaded(true);
         setDoneNote('downloaded');
         assistant.retry();
     });
