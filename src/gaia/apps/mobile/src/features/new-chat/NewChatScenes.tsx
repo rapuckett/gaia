@@ -148,7 +148,8 @@ function clientFor(state: NewChatScene) {
         return createFakeClient({ ...base, start: { ...START, cards } });
     }
     if (state === 'new-chat-warmup') {
-        return createFakeClient({ ...base, status: { ...READY, warm_up: { state: 'warming', elapsed_seconds: 12, model: 'Gemma-4-E4B-it-GGUF', device: 'gpu' } } as unknown as SystemStatus });
+        const warmUp = { state: 'warming', elapsed_seconds: 12, model: 'Gemma-4-E4B-it-GGUF', device: 'gpu' } as const;
+        return createFakeClient({ ...base, warmUp, status: { ...READY, warm_up: warmUp } as unknown as SystemStatus });
     }
     if (state === 'new-chat-agent-fast') {
         const settings = {
