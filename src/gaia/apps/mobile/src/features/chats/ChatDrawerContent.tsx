@@ -16,6 +16,8 @@ import { useGateUnreachable } from '@/features/setup/gateUnreachable';
 import { DownloadChip, useChipView } from '@/features/setup/DownloadChip';
 import { NotificationsEntry } from '@/features/notifications';
 import { NeedsPcLine, useLookingAround } from '@/features/pairing/NeedsPc';
+import { PhoneChatRow } from '@/features/offline/PhoneChatRow';
+import { OFFLINE_RESUME } from '@/features/offline/placeSwitch';
 import { GaiaApiError } from '@/api/errors';
 import { describeErrorWith, describeHttpFailure, ltr, useT } from '@/i18n/useT';
 import {
@@ -217,6 +219,14 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                     <ListRow title={t('sidebar.newChat')} titleMaxScale={TITLE_MAX_FONT_SCALE} leading={<Icon icon={SquarePen} size="sm" tone="secondary" />} onPress={newChat} />
                 </View>
             ) : null}
+            <View style={{ flexShrink: 0 }}>
+                <PhoneChatRow
+                    onOpen={() => {
+                        close();
+                        router.push(OFFLINE_RESUME);
+                    }}
+                />
+            </View>
             {entries.filter((e) => !e.footer).map((e) => (
                 <NavRow key={e.key} entry={e} active={activeRoute === e.route} onOpen={open} />
             ))}

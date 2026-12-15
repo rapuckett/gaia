@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
@@ -19,7 +20,7 @@ let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
 jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => mockNative }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, replace: jest.fn() }) }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const INITIAL = useOfflineStore.getState();
@@ -27,9 +28,13 @@ const INITIAL = useOfflineStore.getState();
 function wrapper({ children }: { children: ReactNode }) {
     return (
         <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-            <ThemeProvider>
-                <SheetHost>{children}</SheetHost>
-            </ThemeProvider>
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={null}>
+                    <ThemeProvider>
+                        <SheetHost>{children}</SheetHost>
+                    </ThemeProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>
         </SafeAreaProvider>
     );
 }
@@ -216,13 +221,37 @@ describeNative('offline chat', () => {
         await waitFor(() => expect(screen.getByTestId('offline-error')).toHaveTextContent(/LoadFailed/));
     });
 
-    it('opens the chat from the developer switch only once it is on', async () => {
+    it('leaves Developer with diagnostics only: no switch and no way into the chat', async () => {
         mockNative = fakeOfflineEngine().native;
         await render(<OfflineEngineCard />, { wrapper });
-        await waitFor(() => expect(useOfflineStore.getState().hydrated).toBe(true));
+        expect(screen.getByTestId('developer-offline-run-log')).toBeTruthy();
+        expect(screen.queryByRole('switch')).toBeNull();
         expect(screen.queryByTestId('developer-offline-engine-open')).toBeNull();
-        await fireEvent.press(screen.getByTestId('developer-offline-engine-switch'));
-        await fireEvent.press(await screen.findByTestId('developer-offline-engine-open'));
-        expect(mockPush).toHaveBeenCalledWith('/offline');
+    });
+
+    it('keeps the conversation on screen when reopened to resume it, and starts a new one otherwise', async () => {
+        const engine = fakeOfflineEngine();
+        mockNative = engine.native;
+        await act(async () => useOfflineStore.getState().load());
+        const sent = useOfflineStore.getState().send('Kept on the phone');
+        engine.finish();
+        await act(async () => sent);
+        const shown = await render(<OfflineChatScreen resume onBack={() => {}} />, { wrapper });
+        expect(screen.getByText('Kept on the phone')).toBeTruthy();
+        expect(engine.native.reset).not.toHaveBeenCalled();
+        await shown.unmount();
+        await render(<OfflineChatScreen onBack={() => {}} />, { wrapper });
+        await waitFor(() => expect(engine.native.reset).toHaveBeenCalledTimes(1));
+    });
+
+    it('shows the "On this phone" chip in the composer, which opens the model sheet; a PC pick there asks first', async () => {
+        const engine = fakeOfflineEngine();
+        mockNative = engine.native;
+        await act(async () => useOfflineStore.getState().load());
+        await render(<OfflineChatScreen resume onBack={() => {}} />, { wrapper });
+        await fireEvent.press(screen.getByTestId('on-phone-chip'));
+        expect(await screen.findByTestId('phone-model-group')).toBeTruthy();
+        expect(screen.getByTestId('phone-model-row-large').props.accessibilityState).toMatchObject({ selected: true });
+        expect(screen.queryByTestId('on-phone-chip-clear')).toBeNull();
     });
 });

@@ -306,7 +306,7 @@ describeNative('voice mode on offline chat', () => {
         useConnectionStore.setState({ connection: null });
         engine = fakeOfflineEngine();
         setGalleryOfflineEngine(engine.native);
-        useOfflineStore.setState({ ...INITIAL, enabled: true, hydrated: true }, true);
+        useOfflineStore.setState({ ...INITIAL, hydrated: true }, true);
     });
     afterEach(() => {
         setGalleryOfflineEngine(null);

@@ -52,9 +52,10 @@ describeNative("the connection banner's can't-reach-your-PC notice with offline 
         mockNative = null;
     });
 
-    it('keeps its one button with the developer switch off', async () => {
-        mockNative = fakeOfflineEngine().native;
-        useOfflineStore.setState({ ...INITIAL, enabled: false, hydrated: true }, true);
+    it('keeps its one button on a phone where no on-device model fits', async () => {
+        mockNative = fakeOfflineEngine(READY_FOLDER, { physical: 4 * 1024 ** 3, available: 1_000_000_000, download: downloadState('none'), smallDownload: downloadState('none', {}, 'small') }).native;
+        useOfflineStore.setState({ ...INITIAL, hydrated: true }, true);
+        useOfflineStore.getState().followDownloads();
         await render(<ConnectionBanner />, { wrapper: Wrapper });
         expect(within(screen.getByTestId('banner-unreachable')).getAllByRole('button').map(flat)).toEqual(['Check again']);
     });
@@ -65,7 +66,7 @@ describeNative("the connection banner's can't-reach-your-PC notice with offline 
     ])('puts its own retry first, then the offline button, when the model is %s', async (_name, download, offline) => {
         // Neither model is on the phone unless a case says so.
         mockNative = fakeOfflineEngine(READY_FOLDER, { download, smallDownload: downloadState('none', {}, 'small') }).native;
-        useOfflineStore.setState({ ...INITIAL, enabled: true, hydrated: true }, true);
+        useOfflineStore.setState({ ...INITIAL, hydrated: true }, true);
         await render(<ConnectionBanner />, { wrapper: Wrapper });
         expect(within(screen.getByTestId('banner-unreachable')).getAllByRole('button').map(flat)).toEqual(['Check again', offline]);
         await fireEvent.press(screen.getByText('Check again'));

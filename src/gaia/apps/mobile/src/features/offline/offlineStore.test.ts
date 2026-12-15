@@ -9,7 +9,7 @@ import { downloadState, fakeNotifier, fakeOfflineEngine, READY_FOLDER } from '@/
 import { downloadNotice } from './downloadNotify';
 import { EXPERT_CACHE_MB, MAX_REPLY_TOKENS, MEASURED_SETTINGS, systemPrompt } from './engineConfig';
 import { DEFAULT_MODEL_KEY, OFFLINE_MODELS } from './modelFiles';
-import { hydrateOfflineStore, offlineEngineAvailable, setOfflineNotifier, STALL_MS, stopFollowingDownloads, useOfflineStore } from './offlineStore';
+import { downloadedModel, hydrateOfflineStore, offlineEngineAvailable, setOfflineNotifier, someModelFits, STALL_MS, stopFollowingDownloads, useOfflineStore } from './offlineStore';
 
 let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
 jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => mockNative }));
@@ -26,6 +26,11 @@ function setup(options: Parameters<typeof fakeOfflineEngine>[1] = {}) {
 }
 
 // The Large model's numbers are what these tests were written against; the Small one has its own tests below.
+async function waitForPhase(phase: string) {
+    for (let i = 0; i < 50 && useOfflineStore.getState().phase !== phase; i++) await Promise.resolve();
+    expect(useOfflineStore.getState().phase).toBe(phase);
+}
+
 async function loaded() {
     const engine = setup();
     useOfflineStore.setState({ selected: 'large' });
@@ -53,12 +58,39 @@ describe('offline engine store', () => {
         expect(useOfflineStore.getState().error).toMatch(/GAIA_OFFLINE_ENGINE=1/);
     });
 
-    it('keeps the developer switch across launches', async () => {
-        setup();
-        await useOfflineStore.getState().setEnabled(true);
-        useOfflineStore.setState(INITIAL, true);
+    it('keeps a phone that had the old developer switch on as it was: its model stays picked and nothing is deleted', async () => {
+        const engine = setup();
+        await AsyncStorage.setItem('gaia.mobile.offlineEngine.enabled', '1');
+        await AsyncStorage.setItem('gaia.mobile.offlineEngine.model', 'large');
         await hydrateOfflineStore();
-        expect(useOfflineStore.getState()).toMatchObject({ enabled: true, hydrated: true });
+        expect(useOfflineStore.getState()).toMatchObject({ selected: 'large', hydrated: true });
+        expect(engine.native.deleteDownload).not.toHaveBeenCalled();
+        expect(await AsyncStorage.getItem('gaia.mobile.offlineEngine.enabled')).toBe('1');
+    });
+
+    it('begins a new chat on a model: unloads the other, clears the last conversation, loads it and sends the first message', async () => {
+        const engine = await loaded();
+        const first = useOfflineStore.getState().send('Old question');
+        engine.finish();
+        await first;
+        expect(useOfflineStore.getState().messages).toHaveLength(2);
+        const begun = useOfflineStore.getState().begin('small', 'Hello from New chat');
+        await waitForPhase('replying');
+        expect(engine.native.close).toHaveBeenCalledTimes(1);
+        expect(engine.native.load).toHaveBeenLastCalledWith(expect.objectContaining({ model: SMALL.engineId }));
+        expect(useOfflineStore.getState().messages.map((m) => m.text)).toEqual(['Hello from New chat', '']);
+        engine.finish();
+        await begun;
+        expect(useOfflineStore.getState()).toMatchObject({ selected: 'small', loaded: 'small', phase: 'ready' });
+        expect(await AsyncStorage.getItem('gaia.mobile.offlineEngine.model')).toBe('small');
+    });
+
+    it('begins on the loaded model by forgetting its conversation, without loading again', async () => {
+        const engine = await loaded();
+        await useOfflineStore.getState().begin('large');
+        expect(engine.native.load).toHaveBeenCalledTimes(1);
+        expect(engine.native.close).not.toHaveBeenCalled();
+        expect(useOfflineStore.getState()).toMatchObject({ phase: 'ready', loaded: 'large', messages: [] });
     });
 
     it('loads the Large folder with the measured settings and cache', async () => {
@@ -133,11 +165,17 @@ describe('offline engine store', () => {
         expect(useOfflineStore.getState()).toMatchObject({ phase: 'closed', error: 'NoModel' });
     });
 
-    it('unloads the model when the developer switch goes off', async () => {
-        const engine = await loaded();
-        await useOfflineStore.getState().setEnabled(false);
-        expect(engine.native.close).toHaveBeenCalledTimes(1);
-        expect(useOfflineStore.getState()).toMatchObject({ enabled: false, phase: 'closed' });
+    it('knows whether any model fits this phone, and which one is downloaded', () => {
+        setup({ physical: 4 * 1024 ** 3, available: 1_000_000_000, smallDownload: downloadState('none', {}, 'small'), download: downloadState('none') });
+        useOfflineStore.getState().followDownloads();
+        expect(someModelFits(useOfflineStore.getState())).toBe(false);
+        expect(downloadedModel(useOfflineStore.getState())).toBeNull();
+        setup({ smallDownload: downloadState('ready', {}, 'small'), download: downloadState('none') });
+        stopFollowingDownloads();
+        useOfflineStore.setState({ selected: 'large' });
+        useOfflineStore.getState().followDownloads();
+        expect(someModelFits(useOfflineStore.getState())).toBe(true);
+        expect(downloadedModel(useOfflineStore.getState())).toBe('small');
     });
 
     it('forgets the conversation on a new one, keeping the model', async () => {

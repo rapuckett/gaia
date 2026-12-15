@@ -118,7 +118,7 @@ function NoTarget({ offline }: { offline: 'off' | 'ready' | 'notReady' }) {
     const seeded = useGalleryOfflineEngineSet();
     useEffect(() => {
         if (offline === 'off') return;
-        useOfflineStore.setState({ ...INITIAL_OFFLINE, enabled: true, hydrated: true }, true);
+        useOfflineStore.setState({ ...INITIAL_OFFLINE, hydrated: true }, true);
         setGalleryOfflineEngine(fake.native);
         return () => {
             setGalleryOfflineEngine(null);

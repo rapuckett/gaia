@@ -171,7 +171,7 @@ export function Composer({
         (id: RoomId, width: number) => setFullWidths((prev) => (prev[id] === width ? prev : { ...prev, [id]: width })),
         [],
     );
-    const chipFit = useMemo(() => ({ collapsed: collapsedChips(fullWidths, chipsWidth - 2 * HIT_SLOP), report }), [fullWidths, chipsWidth, report]);
+    const chipFit = useMemo(() => ({ collapsed: collapsedChips(fullWidths, chipsWidth - 2 * HIT_SLOP), report, room: chipsWidth > 0 ? chipsWidth - 2 * HIT_SLOP : undefined }), [fullWidths, chipsWidth, report]);
 
     // The web box takes pasted files of any type, as the desktop's does; a phone pastes through the attach menu.
     const addPicked = attachments?.add;
