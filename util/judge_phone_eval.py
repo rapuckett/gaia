@@ -58,7 +58,7 @@ engine environment or system prompt is refused, never mixed. --generate-only
 stops after generation, so judging can run later, off the engine's memory.
 Engines: ``tensorfold`` (the qwen4-app-check build from TensorFold, on this
 Mac) and ``llama`` (a llama.cpp server's /v1/chat/completions at --engine-url,
-for the Small model; the server runs anywhere, e.g. a container on nzxt, and
+for the Small model; the server runs anywhere, e.g. a container on another machine, and
 must run the phone's 4096-token context). For ``llama``, --model-dir is only a
 label for the model file (it is not opened), and the pin is the server's build,
 read from /props unless --engine-pin is given.
@@ -588,7 +588,7 @@ def _http_json(url: str, payload: dict | None = None, timeout: float = 60.0) -> 
         raise SystemExit(
             f"llama.cpp server not reachable at {url}: {e}. Start it with the "
             f"phone's context (--ctx-size {LLAMA_CONTEXT}) and check --engine-url "
-            "(for nzxt: the gaia-eval-small container on port 18089)."
+            "(the server must be running and reachable from this machine)."
         ) from e
 
 
@@ -872,7 +872,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--engine-bin", help="dry run: path to qwen4-app-check")
     p.add_argument(
         "--engine-url",
-        help="dry run, llama: the llama.cpp server, e.g. http://nzxt:18089",
+        help="dry run, llama: the llama.cpp server, e.g. http://<host>:8080",
     )
     p.add_argument(
         "--engine-pin",
@@ -926,7 +926,7 @@ def _dry_export(args: argparse.Namespace, task_set: dict) -> dict | None:
         if not args.engine_url:
             raise SystemExit(
                 "--engine llama needs --engine-url, the llama.cpp server's base URL "
-                "(e.g. http://nzxt:18089)."
+                "(e.g. http://<host>:8080)."
             )
     elif not args.engine_bin or not Path(args.engine_bin).is_file():
         raise SystemExit(
