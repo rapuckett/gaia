@@ -13,6 +13,9 @@ note) and writes ``scorecard.json`` that ``gaia eval agent --compare`` accepts.
     python util/judge_phone_eval.py --dry-run --engine tensorfold \\
         --engine-bin <qwen4-app-check> --model-dir <model dir> \\
         --system-prompt-file <offline system prompt>
+    python util/judge_phone_eval.py --dry-run --engine llama \\
+        --engine-url http://<host>:<port> --model-dir <model label> \\
+        --system-prompt-file <offline system prompt>
 
 Export schema ("gaia-phone-eval/1"), every field below is required unless
 marked optional, and intake refuses the file, naming what is missing:
@@ -52,9 +55,13 @@ memory-heavy (SRE schedules it) and refuses to start without an explicit
 <out-dir>/generated/<task_id>.json, so a stopped run resumes at the next task
 (rerun the same command); a saved run from another task set, engine, model,
 engine environment or system prompt is refused, never mixed. --generate-only
-stops after generation, so judging can run later, off the engine's memory. Engines: ``tensorfold`` (the qwen4-app-check build
-from TensorFold). llama.cpp has no Mac binary here (only the iOS xcframework),
-so it is not supported.
+stops after generation, so judging can run later, off the engine's memory.
+Engines: ``tensorfold`` (the qwen4-app-check build from TensorFold, on this
+Mac) and ``llama`` (a llama.cpp server's /v1/chat/completions at --engine-url,
+for the Small model; the server runs anywhere, e.g. a container on another machine, and
+must run the phone's 4096-token context). For ``llama``, --model-dir is only a
+label for the model file (it is not opened), and the pin is the server's build,
+read from /props unless --engine-pin is given.
 """
 
 from __future__ import annotations
@@ -67,6 +74,8 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -549,6 +558,126 @@ def tensorfold_runner(
     return reply
 
 
+# The Small model's phone settings (engineConfig.ts, evalRun.ts): greedy, seed 42, 4096-token window, thinking off.
+LLAMA_SEED = 42
+LLAMA_CONTEXT = 4096
+LLAMA_TEMPERATURE = 0
+LLAMA_MODE = "chat: each turn sends the whole transcript to a llama.cpp server"
+_HTTP_TIMEOUT = 1800.0
+
+
+class _LlamaHTTPError(Exception):
+    def __init__(self, status: int, body: str):
+        super().__init__(f"HTTP {status}: {body}")
+        self.status, self.body = status, body
+
+
+def _http_json(url: str, payload: dict | None = None, timeout: float = 60.0) -> dict:
+    """GET (no payload) or POST JSON; an unreachable server is a loud error."""
+    data = None if payload is None else json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url, data=data, headers={"Content-Type": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", "replace")[:500]
+        raise _LlamaHTTPError(e.code, body) from e
+    except (urllib.error.URLError, OSError) as e:
+        raise SystemExit(
+            f"llama.cpp server not reachable at {url}: {e}. Start it with the "
+            f"phone's context (--ctx-size {LLAMA_CONTEXT}) and check --engine-url "
+            "(the server must be running and reachable from this machine)."
+        ) from e
+
+
+def llama_server_props(engine_url: str) -> dict:
+    """The server's /props, checked against the phone's context window."""
+    try:
+        props = _http_json(engine_url.rstrip("/") + "/props")
+    except _LlamaHTTPError as e:
+        raise SystemExit(
+            f"{engine_url}/props answered {e}. Is --engine-url a llama.cpp server?"
+        ) from e
+    n_ctx = (props.get("default_generation_settings") or {}).get("n_ctx")
+    if n_ctx != LLAMA_CONTEXT:
+        raise SystemExit(
+            f"The llama.cpp server at {engine_url} runs a {n_ctx}-token context; the "
+            f"phone's is {LLAMA_CONTEXT}. Restart it with --ctx-size {LLAMA_CONTEXT} "
+            "and --parallel 1 (the window is shared across slots)."
+        )
+    return props
+
+
+def llama_pin(props: dict) -> str | None:
+    build = props.get("build_info")
+    return str(build) if build else None
+
+
+def llama_runner(
+    engine_url: str, system_prompt: str, timeout: float = _HTTP_TIMEOUT
+) -> Callable[[list[tuple[str, str]], str, int], dict]:
+    """A reply function over a llama.cpp server's OpenAI-compatible chat endpoint.
+
+    Matches the phone's Small settings: greedy sampling, a fixed seed, thinking off.
+    """
+    url = engine_url.rstrip("/") + "/v1/chat/completions"
+
+    def reply(history: list[tuple[str, str]], user: str, max_new: int) -> dict:
+        messages = [{"role": "system", "content": system_prompt}]
+        for u, a in history:
+            messages += [
+                {"role": "user", "content": u},
+                {"role": "assistant", "content": a},
+            ]
+        messages.append({"role": "user", "content": user})
+        payload = {
+            "messages": messages,
+            "temperature": LLAMA_TEMPERATURE,
+            "seed": LLAMA_SEED,
+            "max_tokens": max_new,
+            "stream": False,
+            "cache_prompt": False,
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
+        try:
+            out = _http_json(url, payload, timeout=timeout)
+        except _LlamaHTTPError as e:
+            name = "ContextFull" if "context" in e.body.lower() else f"http_{e.status}"
+            return {
+                "reply": "",
+                "error": name,
+                "performance": {
+                    "tokens_per_second": 0.0,
+                    "time_to_first_token": 0.0,
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                },
+            }
+        try:
+            text = out["choices"][0]["message"]["content"] or ""
+        except (KeyError, IndexError, TypeError) as e:
+            raise RuntimeError(
+                f"llama.cpp server at {url} returned no chat reply: {str(out)[:300]!r}. "
+                "Check that it serves a chat model with a chat template."
+            ) from e
+        t = out.get("timings") or {}
+        usage = out.get("usage") or {}
+        return {
+            "reply": text,
+            "error": None,
+            "performance": {
+                "tokens_per_second": float(t.get("predicted_per_second") or 0.0),
+                "time_to_first_token": float(t.get("prompt_ms") or 0.0) / 1000.0,
+                "input_tokens": int(usage.get("prompt_tokens") or 0),
+                "output_tokens": int(usage.get("completion_tokens") or 0),
+            },
+        }
+
+    return reply
+
+
 def _git_head(start: Path) -> str | None:
     for parent in [start, *start.parents]:
         if (parent / ".git").exists():
@@ -608,6 +737,10 @@ def run_dry(
     device_class: str,
     max_new_default: int = 512,
     engine_env: dict[str, str] | None = None,
+    mode: str = ASK_MODE,
+    multi_turn: str = "replayed as a transcript",
+    extra_settings: dict | None = None,
+    device_model: str = "Mac (dry run)",
     progress_dir: Path | None = None,
     fingerprint: dict | None = None,
     generate_only: bool = False,
@@ -680,8 +813,8 @@ def run_dry(
             "sha256": task_set["sha256"],
         },
         "device": {
-            "model": "Mac (dry run)",
-            "os_version": "macOS",
+            "model": device_model,
+            "os_version": "macOS" if device_model.startswith("Mac") else "n/a",
             "device_class": device_class,
         },
         "build": {
@@ -693,10 +826,11 @@ def run_dry(
             "pins": engine_pin,
             "settings": {
                 "temperature": 0,
-                "mode": ASK_MODE,
-                "multi_turn": "replayed as a transcript",
+                "mode": mode,
+                "multi_turn": multi_turn,
                 "max_new": max_new_default,
                 "env": dict(sorted((engine_env or {}).items())),
+                **(extra_settings or {}),
             },
         },
         "system_prompt": {
@@ -730,11 +864,20 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--engine", choices=["tensorfold", "llama"], help="dry run only; required"
     )
-    p.add_argument("--model-dir", help="dry run only; required: the model folder")
+    p.add_argument(
+        "--model-dir",
+        help="dry run only; required: the model folder (llama: a label for the "
+        "server's model file; the server holds the file)",
+    )
     p.add_argument("--engine-bin", help="dry run: path to qwen4-app-check")
     p.add_argument(
+        "--engine-url",
+        help="dry run, llama: the llama.cpp server, e.g. http://<host>:8080",
+    )
+    p.add_argument(
         "--engine-pin",
-        help="dry run: engine commit; default: git HEAD of the binary's checkout",
+        help="dry run: engine commit; default: git HEAD of the binary's checkout "
+        "(llama: the server's build from /props)",
     )
     p.add_argument(
         "--system-prompt-file", type=Path, help="dry run: the offline system prompt"
@@ -778,12 +921,14 @@ def _dry_export(args: argparse.Namespace, task_set: dict) -> dict | None:
         raise SystemExit(
             f"--dry-run runs a model on this Mac and needs an explicit {' and '.join(missing)}."
         )
-    if args.engine == "llama":
-        raise SystemExit(
-            "No Mac llama.cpp binary exists here: .local/vendor/llama.cpp holds only the "
-            "iOS xcframework and no llama-cli is on PATH. Only --engine tensorfold is supported."
-        )
-    if not args.engine_bin or not Path(args.engine_bin).is_file():
+    llama = args.engine == "llama"
+    if llama:
+        if not args.engine_url:
+            raise SystemExit(
+                "--engine llama needs --engine-url, the llama.cpp server's base URL "
+                "(e.g. http://<host>:8080)."
+            )
+    elif not args.engine_bin or not Path(args.engine_bin).is_file():
         raise SystemExit(
             "--engine-bin must be a built qwen4-app-check (`zig build qwen4-app-check` in "
             "the TensorFold checkout, then zig-out/bin/qwen4-app-check)."
@@ -798,17 +943,35 @@ def _dry_export(args: argparse.Namespace, task_set: dict) -> dict | None:
             "and a rerun resumes from it."
         )
     out_dir = args.out_dir
-    pin = args.engine_pin or _git_head(Path(args.engine_bin).resolve().parent)
-    if not pin:
-        raise SystemExit("Pass --engine-pin: no git checkout found above --engine-bin.")
     prompt = args.system_prompt_file.read_text(encoding="utf-8")
-    print(
-        f"DRY RUN: loading {args.model_dir} with {args.engine} ON THIS MAC. This is "
-        "memory-heavy; SRE schedules it. Stop now (Ctrl-C) if that was not the plan.",
-        file=sys.stderr,
-    )
-    env = _engine_env(args.engine_env)
-    device_class = args.device_class or "mac-dry-run-tensorfold"
+    if llama:
+        if args.engine_env:
+            raise SystemExit("--engine-env is for tensorfold; llama takes none.")
+        pin = args.engine_pin or llama_pin(llama_server_props(args.engine_url))
+        if not pin:
+            raise SystemExit(
+                f"The server at {args.engine_url} reports no build_info in /props; "
+                "pass --engine-pin (the llama.cpp build or image digest)."
+            )
+        print(
+            f"DRY RUN: {args.model_dir} on the llama.cpp server at {args.engine_url} "
+            f"(build {pin}).",
+            file=sys.stderr,
+        )
+        env: dict[str, str] = {}
+    else:
+        pin = args.engine_pin or _git_head(Path(args.engine_bin).resolve().parent)
+        if not pin:
+            raise SystemExit(
+                "Pass --engine-pin: no git checkout found above --engine-bin."
+            )
+        print(
+            f"DRY RUN: loading {args.model_dir} with {args.engine} ON THIS MAC. This is "
+            "memory-heavy; SRE schedules it. Stop now (Ctrl-C) if that was not the plan.",
+            file=sys.stderr,
+        )
+        env = _engine_env(args.engine_env)
+    device_class = args.device_class or f"dry-run-{args.engine}"
     fingerprint = {
         "task_set_sha256": task_set["sha256"],
         "engine": args.engine,
@@ -816,7 +979,7 @@ def _dry_export(args: argparse.Namespace, task_set: dict) -> dict | None:
         "model_dir": str(args.model_dir),
         "system_prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
         "engine_env": dict(sorted(env.items())),
-        "mode": ASK_MODE,
+        "mode": LLAMA_MODE if llama else ASK_MODE,
     }
 
     def announce(task_id: str, resumed: bool) -> None:
@@ -826,9 +989,27 @@ def _dry_export(args: argparse.Namespace, task_set: dict) -> dict | None:
             flush=True,
         )
 
+    if llama:
+        reply_fn = llama_runner(args.engine_url, prompt)
+        run_kw: dict = {
+            "mode": LLAMA_MODE,
+            "multi_turn": "sent as the chat transcript",
+            "extra_settings": {
+                "context": LLAMA_CONTEXT,
+                "seed": LLAMA_SEED,
+                "thinking": "off",
+            },
+            "device_model": "llama.cpp server (dry run)",
+        }
+    else:
+        reply_fn = tensorfold_runner(
+            args.engine_bin, args.model_dir, prompt, engine_env=env
+        )
+        run_kw = {}
     return run_dry(
         task_set,
-        tensorfold_runner(args.engine_bin, args.model_dir, prompt, engine_env=env),
+        reply_fn,
+        **run_kw,
         model_id=Path(args.model_dir).name,
         engine_pin=pin,
         system_prompt=prompt,
