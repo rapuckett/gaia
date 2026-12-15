@@ -134,6 +134,7 @@ private:
     static json inboxStatus(const std::string& state, const std::string& message);
     json runModelCommand(const std::string& arg);
     json warmUp();
+    void applyTurnSettings();
     // Sizes cfg's window to its model when no window was set at launch.
     void resizeUnsetWindow(AgentConfig& cfg, bool cloud) const;
     json memoryDump();

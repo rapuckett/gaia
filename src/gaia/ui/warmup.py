@@ -180,8 +180,8 @@ class PrefixWarmer:
             return
         if result.get("primed") is False:
             logger.info(
-                "Warm-up (%s) done in %ss: the model is loaded; the agent's "
-                "sidecar reads its own prompt",
+                "Warm-up (%s) done in %ss: the model is loaded and no prompt "
+                "was primed",
                 reason,
                 result.get("seconds"),
             )
@@ -335,8 +335,8 @@ def _warm_new_chat_prefix(
     not downloaded yet (loading it would start a download nobody asked for),
     no flagship registered, or a PC small enough to load on demand. Also None
     once *cancel* is set: a turn on another model started, and loading this
-    one would evict it. A flagship that runs in its daemon sidecar gets its
-    model loaded and nothing primed (:func:`_load_for_relayed_chat`).
+    one would evict it. A flagship that runs in its daemon sidecar is primed
+    there (:func:`_load_for_relayed_chat`).
     """
     from gaia.chat.sdk import LLMCallCancelled
     from gaia.llm.lemonade_client import LemonadeClient
@@ -381,7 +381,7 @@ def _warm_new_chat_prefix(
 
         # Hybrid is routed per turn; a load outside one is its cheap model.
         return _load_for_relayed_chat(
-            client, start_model(model_id), note_target, cancel
+            db, client, start_model(model_id), note_target, cancel
         )
 
     _set_phase("building")
@@ -446,18 +446,22 @@ def _warm_new_chat_prefix(
 
 
 def _load_for_relayed_chat(
+    db,
     client,
     model_id: Optional[str],
     note_target: Optional[Callable[[str, Optional[str]], None]],
     cancel: Optional[threading.Event],
 ) -> Optional[Dict[str, Any]]:
-    """Load the model a new chat runs when the flagship runs in its daemon sidecar.
+    """Load the model a new chat runs when the flagship runs in its daemon sidecar,
+    then have a gaiacpp sidecar read that chat's prompt.
 
-    The sidecar can't be built here, so its prompt is not primed: its first
-    turn reads it. The load still has to happen, or a model picked in the app
-    stays unloaded, and the last one resident, until the next message. A model
-    already loaded is left alone at whatever window it has: that is the
-    sidecar's to choose, and reloading it here would cut its turn off.
+    The load has to happen, or a model picked in the app stays unloaded, and
+    the last one resident, until the next message. A model already loaded is
+    left alone at whatever window it has: that is the sidecar's to choose, and
+    reloading it here would cut its turn off. The prompt is primed through the
+    relay a new chat's first turn takes (:func:`prime_relayed_new_chat`), so
+    that turn reads only its own words; the Python sidecar primes its own at
+    start-up.
     """
     from gaia.ui import _chat_helpers as chat
 
@@ -477,10 +481,14 @@ def _load_for_relayed_chat(
     resident = status.running and client._find_loaded_entry(status, model_id)
     if not resident:
         chat._maybe_load_expected_model(model_id, cancel_event=cancel, loads=loads)
+    primed = None
+    if cancel is None or not cancel.is_set():
+        _set_phase("priming")
+        primed = chat.prime_relayed_new_chat(db, model_id)
     return {
         "seconds": round(time.monotonic() - started, 1),
         "loaded": bool(loads),
-        "primed": False,
+        "primed": bool(primed and primed["primed"]),
     }
 
 

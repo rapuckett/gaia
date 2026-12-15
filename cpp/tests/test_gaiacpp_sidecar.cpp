@@ -726,6 +726,59 @@ TEST_F(GaiacppSidecar, PlainQueryStreamsTokensThenFinalWithUsage) {
     EXPECT_EQ(unknown->status, 404);
 }
 
+// The warm-up reads exactly the prefix a new chat's first turn sends, so that turn finds it cached.
+TEST_F(GaiacppSidecar, AWarmUpPrimesTheSystemPromptAndToolsANewChatsFirstTurnSends) {
+    mock().enableSseStreaming(true);
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    const json newChat = {{"allowed_paths", json::array({work_.string()})},
+                          {"working_directory", work_.string()},
+                          {"memory", "on"},
+                          {"internet_off", false},
+                          {"surface", "agent_ui"},
+                          {"ctx_size", 32768}};
+    json warm = queryBody("run-warm", "Hello", newChat);
+    warm["warm_up"] = true;
+    Turn w(port_, warm);
+    ASSERT_TRUE(w.waitDone()) << w.describe();
+    ASSERT_EQ(w.status(), 200) << w.describe();
+    auto warmEvents = w.events();
+    ASSERT_NO_FATAL_FAILURE(expectSingleTerminal(warmEvents, "final")) << w.describe();
+    EXPECT_EQ(warmEvents.back()["answer"], "warmed_up") << w.describe();
+    EXPECT_EQ(warmEvents.back()["warm_up"]["primed"], true) << w.describe();
+    for (const auto& e : warmEvents) EXPECT_NE(e["type"], "token") << "a warm-up shows no reply: " << e.dump();
+
+    json first = queryBody("run-first", "What is in note.txt?", newChat);
+    first["session_id"] = "chat-after-warm";
+    Turn t(port_, first);
+    ASSERT_TRUE(t.waitDone()) << t.describe();
+    ASSERT_NO_FATAL_FAILURE(expectSingleTerminal(t.events(), "final")) << t.describe();
+
+    const auto sent = modelRequests();
+    ASSERT_EQ(sent.size(), 2u);
+    EXPECT_EQ(sent[0]["max_tokens"], 1);
+    EXPECT_NE(sent[0].value("stream", false), true);
+    EXPECT_EQ(sent[0]["model"], sent[1]["model"]);
+    ASSERT_EQ(sent[0]["messages"][0]["role"], "system");
+    EXPECT_EQ(sent[0]["messages"][0], sent[1]["messages"][0]) << "the system prompt must match byte for byte";
+    EXPECT_EQ(sent[0].contains("tools"), sent[1].contains("tools"));
+    if (sent[1].contains("tools")) EXPECT_EQ(sent[0]["tools"].dump(), sent[1]["tools"].dump());
+    EXPECT_EQ(sent[0].value("chat_template_kwargs", json()), sent[1].value("chat_template_kwargs", json()));
+
+    // The warm-up's one-turn session is forgotten.
+    auto chats = send("GET", "/v1/gaia/sessions/run-warm/tools", bearer());
+    ASSERT_TRUE(chats);
+    EXPECT_EQ(chats->status, 404);
+}
+
+TEST_F(GaiacppSidecar, AWarmUpIsRefusedForAChatWithHistory) {
+    ASSERT_NO_FATAL_FAILURE(startSidecar());
+    json warm = queryBody("run-warm-chat", "Hello", {{"session_id", "chat-1"}, {"warm_up", true}});
+    auto r = send("POST", "/v1/gaia/query", bearer(), warm.dump());
+    ASSERT_TRUE(r);
+    EXPECT_EQ(r->status, 422) << r->body;
+    EXPECT_EQ(mock().requestCount(), 0);
+}
+
 // The app sets the reply limit itself, so its user is never told to pass --max-tokens.
 TEST_F(GaiacppSidecar, AReplyThatRunsOutWhileReasoningNamesSomethingAnAppUserCanDo) {
     mock().enableSseStreaming(true);
@@ -3662,6 +3715,7 @@ TEST_F(GaiacppSidecar, VersionAdvertisesTheOneShotFieldsWithoutClaimingContract2
         EXPECT_EQ(v["capabilities"]["reasoning_effort"], true) << path;
         EXPECT_EQ(v["capabilities"]["ctx_size"], true) << path;
         EXPECT_EQ(v["capabilities"]["turns_complete"], true) << path;
+        EXPECT_EQ(v["capabilities"]["warm_up"], true) << path;
     }
 }
 
