@@ -4,7 +4,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { type EventSubscription } from 'expo';
 import { useSyncExternalStore } from 'react';
-import { AppState, type NativeEventSubscription } from 'react-native';
+import { AppState, Platform, type NativeEventSubscription } from 'react-native';
 import { create } from 'zustand';
 
 import { STALL_STUCK_S } from '@webui/components/setup/format';
@@ -187,6 +187,13 @@ interface OfflineState {
      * with its figures refreshed for the card to say why. `overrides` replaces engine switches for this load (the smoke run's A/B settings).
      */
     load(overrides?: OfflineEngineSettings, key?: OfflineModelKey): Promise<void>;
+    /**
+     * Loads a downloaded model ahead of a first message, so that message doesn't wait on the load. Idempotent; never
+     * touches a conversation, and a model warmed this way unloads when the app goes to the background or iOS warns of memory.
+     */
+    warm(key: OfflineModelKey): Promise<void>;
+    /** Unloads a model that warm loaded while no conversation is in it; a chat under way, or a model loaded by hand, stays. */
+    releaseIdle(): Promise<void>;
     send(text: string): Promise<void>;
     stop(): void;
     reset(): Promise<void>;
@@ -241,8 +248,49 @@ function planOf(model: OfflineModelEntry): OfflineDownloadPlan {
     return model.plan;
 }
 
+/** One line splitting a phone turn's wait, for the device log: what Rich feels as "the response takes a while". */
+export function turnTimingLine(loadWaitSeconds: number, run: OfflineRunRecord): string {
+    const s = (n: number | null) => (n === null ? 'unknown' : `${n.toFixed(1)} s`);
+    const firstWord = run.ttftSeconds === null ? null : loadWaitSeconds + run.ttftSeconds;
+    return (
+        `GAIA phone turn (${run.model}): model load waited ${s(loadWaitSeconds)}, prompt read ${s(run.prefillSeconds)} ` +
+        `(${run.promptTokens} tokens), first word after ${s(firstWord)}, ${run.generated} tokens written in ${s(run.decodeSeconds)}`
+    );
+}
+
+// Release a warmed model when iOS may need its memory; listened to from the first warm-up on.
+let idleRelease: NativeEventSubscription[] | null = null;
+
+function armIdleRelease(): void {
+    if (idleRelease) return;
+    const release = () => void useOfflineStore.getState().releaseIdle();
+    idleRelease = [
+        AppState.addEventListener('change', (state) => {
+            if (state === 'background') release();
+        }),
+        // react-native-web has no memory warning, and returns no subscription for it.
+        ...(Platform.OS === 'web' ? [] : [AppState.addEventListener('memoryWarning', release)]),
+    ];
+}
+
+/** Stops listening for the background and memory warnings, for a test's end. */
+export function stopIdleRelease(): void {
+    idleRelease?.forEach((sub) => sub.remove());
+    idleRelease = null;
+}
+
 export const useOfflineStore = create<OfflineState>((set, get) => {
     const native = () => engine();
+    // The load or unload under way, for a first message to wait on rather than be dropped.
+    let settling: Promise<void> | null = null;
+    const track = (work: Promise<void>): Promise<void> => {
+        settling = work;
+        return work.finally(() => {
+            if (settling === work) settling = null;
+        });
+    };
+    // The model warm loaded, until another load replaces it.
+    let warmed: OfflineModelKey | null = null;
 
     /** Reads what this phone has; each figure is read apart so one that fails doesn't hide the rest. */
     const readDevice = (): void => {
@@ -313,6 +361,9 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
         notify: null,
 
         begin: async (key, first) => {
+            const sentAt = Date.now();
+            // A warm-up still loading: the message waits for it instead of being dropped.
+            if ((get().phase === 'loading' || get().phase === 'closing') && settling) await settling;
             if (get().phase === 'loading' || get().phase === 'closing' || get().phase === 'replying') return;
             if (get().loaded !== null && get().loaded !== key) await get().close();
             if (get().phase === 'ready') await get().reset();
@@ -323,7 +374,11 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
             }
             await get().load(undefined, key);
             const text = first?.trim();
-            if (text && get().phase === 'ready') await get().send(text);
+            if (!text || get().phase !== 'ready') return;
+            const loadWait = (Date.now() - sentAt) / 1000;
+            await get().send(text);
+            const run = get().lastRun;
+            if (run) console.info(turnTimingLine(loadWait, run));
         },
 
         select: (key) => {
@@ -361,12 +416,37 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
             const fit = modelFit(model, { ...device, freeBytes: null }, models[key].download);
             if (!fit.ok) return;
             set({ phase: 'loading', loaded: key, error: null, crash: null });
-            try {
-                await native().load(loadOptions(model, get().modelFolder(key), overrides));
-                set({ phase: 'ready' });
-            } catch (error) {
-                set({ phase: 'closed', loaded: null, error: reason(error) });
+            warmed = null;
+            await track(
+                (async () => {
+                    try {
+                        await native().load(loadOptions(model, get().modelFolder(key), overrides));
+                        set({ phase: 'ready' });
+                    } catch (error) {
+                        set({ phase: 'closed', loaded: null, error: reason(error) });
+                    }
+                })(),
+            );
+        },
+
+        warm: async (key) => {
+            const { phase, loaded, messages, models } = get();
+            if (messages.length > 0 || models[key].download?.phase !== 'ready') return;
+            if (phase !== 'closed' && !(phase === 'ready' && loaded !== key)) return;
+            armIdleRelease();
+            // One model in memory at a time: the other one goes before this one loads.
+            if (phase === 'ready') {
+                await get().close();
+                if (get().phase !== 'closed') return;
             }
+            await get().load(undefined, key);
+            const { error } = get();
+            if (get().phase === 'ready' && get().loaded === key) warmed = key;
+            else if (get().phase === 'closed' && error) console.warn(`Could not load ${OFFLINE_MODELS[key].name} ahead of the first message (${error}); it loads when the message is sent.`);
+        },
+
+        releaseIdle: async () => {
+            if (get().phase === 'ready' && get().messages.length === 0 && warmed !== null && warmed === get().loaded) await get().close();
         },
 
         send: async (text) => {
@@ -415,12 +495,16 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
         close: async () => {
             if (get().phase === 'closed' || get().phase === 'closing') return;
             set({ phase: 'closing' });
-            try {
-                await native().close();
-                set({ phase: 'closed', loaded: null, messages: [] });
-            } catch (error) {
-                set({ phase: 'closed', loaded: null, error: reason(error) });
-            }
+            await track(
+                (async () => {
+                    try {
+                        await native().close();
+                        set({ phase: 'closed', loaded: null, messages: [] });
+                    } catch (error) {
+                        set({ phase: 'closed', loaded: null, error: reason(error) });
+                    }
+                })(),
+            );
         },
 
         followDownloads: () => {

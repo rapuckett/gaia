@@ -19,6 +19,7 @@ import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { OnPhoneChip } from '@/features/composer/OnPhoneChip';
 import { downloadedModel, hydrateOfflineStore, offlineEngineAvailable, useOfflineStore } from '@/features/offline/offlineStore';
 import { startPhoneChat, useNextChatPlace } from '@/features/offline/placeSwitch';
+import { usePhoneWarmUp } from '@/features/offline/usePhoneWarmUp';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { agentName } from '@/features/settings/panes/model/agentText';
 import { openSettings } from '@/features/settings/openSettings';
@@ -43,6 +44,7 @@ import { setupError } from './setupFailed';
 import { showWarmUp, startingReason } from './starting';
 import { TryChips } from './TryChips';
 import { useAssistantNotice, useFirstSend } from './useNewChat';
+import { usePcWarmUp } from './usePcWarmUp';
 import { warmUpLine, warmUpProgress } from './warmUp';
 
 // How long the starter row holds its space for the PC's tasks.
@@ -108,6 +110,9 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     }, [engine]);
     const phoneModel = !engine ? null : nextPlace.chosen ? nextPlace.phone : pcMissing || pcLost ? downloaded : null;
     const onPhone = phoneModel !== null;
+    // The first message's model starts loading now, not when it is sent.
+    usePhoneWarmUp(phoneModel);
+    usePcWarmUp(!onPhone && !pcLost);
     const runsOn = useRunsOn({ place: { where: 'newChat', model: phoneModel } });
     // The chat doesn't exist yet: these are applied as it is made.
     const [isPrivate, setPrivate] = useState(false);
@@ -459,7 +464,9 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                     <DocumentBriefCard count={indexed.length} onPress={askAboutDocuments} />
                 )}
                 {warming !== null && !onPhone && showWarmUp(status) && (
-                    <ProgressLine label={warmUpLine(warming, t, modelName)} />
+                    <Presence show kind="height">
+                        <ProgressLine label={warmUpLine(warming, t, modelName)} />
+                    </Presence>
                 )}
                 {routeNotice !== null && (
                     <Notice
