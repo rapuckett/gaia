@@ -194,6 +194,14 @@ class TestRelayQueryRequestBody:
         assert body["model"] == "gemma-4-e4b"
         assert body["max_steps"] == 5
 
+    def test_warm_up_is_sent_only_when_asked(self):
+        handler = _FakeHandler()
+        proxy = _ScriptedProxy(_events({"type": "final", "answer": "warmed_up"}))
+        relay.relay_query(handler, proxy, query="q", context=[], warm_up=True)
+        relay.relay_query(handler, proxy, query="q", context=[])
+        assert proxy.query_stream_calls[0]["body"]["warm_up"] is True
+        assert "warm_up" not in proxy.query_stream_calls[1]["body"]
+
     def test_omits_model_when_falsy_and_max_steps_when_none(self):
         handler = _FakeHandler()
         proxy = _ScriptedProxy(_events({"type": "final", "answer": "ok"}))

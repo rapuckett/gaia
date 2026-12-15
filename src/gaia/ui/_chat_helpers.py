@@ -3515,8 +3515,12 @@ def _dispatch_sidecar_query(
     recording: TurnRecording | None = None,
     max_steps: int | None = None,
     turns: list | None = None,
+    warm_up: bool = False,
 ) -> None:
     """Relay one chat turn to *agent_type*'s daemon sidecar (#2109, #4161).
+
+    *warm_up* primes the turn's prompt instead of answering it
+    (:func:`prime_relayed_new_chat`).
 
     *record_followup* saves a message the user added mid-turn to the chat. A
     sidecar that takes such messages gets them while it runs; otherwise the
@@ -4044,6 +4048,7 @@ def _dispatch_sidecar_query(
             turns=relayed_turns,
             turns_complete=turns_complete,
             on_followup_taken=inbox.mark_taken if inbox is not None else None,
+            warm_up=warm_up,
         )
     finally:
         sse_handler.relay_ignores_internet = False
@@ -4725,6 +4730,69 @@ def _turn_retryable(
     if _TURN_NOT_RETRYABLE_RE.search(text):
         return False
     return None
+
+
+#: The stand-in question a warm-up sends; only the prompt before it is reused.
+WARM_UP_MESSAGE = "Hello"
+
+
+def prime_relayed_new_chat(db, model_id: str) -> Optional[dict]:
+    """Have the flagship's gaiacpp sidecar read a new chat's prompt now.
+
+    Sent through the same relay as a new chat's first turn, with the same
+    scope, folder, memory mode, window and thinking level, so the system
+    prompt and tools it primes are byte for byte the ones that turn sends.
+    Returns ``{"primed": bool}``, or None when there is nothing to prime: the
+    Python harness (it primes at its own start-up), an older gaiacpp, or an
+    NPU model.
+
+    Raises:
+        RuntimeError: the warm-up failed; the text is the agent's.
+    """
+    from gaia.daemon.sidecars import fetch
+    from gaia.llm.lemonade_client import runs_on_npu
+    from gaia.ui.sidecar import daemon_client
+    from gaia.ui.sse_handler import SSEOutputHandler
+    from gaia.ui.warmup import NEW_CHAT_AGENT, new_chat_session
+
+    if _turn_program(NEW_CHAT_AGENT) != fetch.NATIVE_FLAGSHIP:
+        return None
+    # FastFlowLM reuses a prompt only when the next request continues it.
+    if runs_on_npu(model_id):
+        return None
+    capabilities = daemon_client.acquire_handle(NEW_CHAT_AGENT).proxy().capabilities()
+    if capabilities.get("warm_up") is not True:
+        logger.info("Warm-up: this gaiacpp can't prime a new chat's prompt")
+        return None
+    handler = SSEOutputHandler(background_mode=True)
+    _dispatch_sidecar_query(
+        handler,
+        ChatRequest(session_id="", message=WARM_UP_MESSAGE, agent_type=NEW_CHAT_AGENT),
+        history_pairs=[],
+        model_id=model_id,
+        agent_type=NEW_CHAT_AGENT,
+        documents=[],
+        allowed_paths=_with_attachments(_compute_allowed_paths([]), []),
+        folders=[],
+        withheld=[],
+        working_directory=_session_working_directory([]),
+        memory=_memory_mode(new_chat_session(), db),
+        internet_off=False,
+        warm_up=True,
+    )
+    answer = None
+    while not handler.event_queue.empty():
+        event = handler.event_queue.get_nowait()
+        if not event:
+            continue
+        if event.get("type") == "agent_error":
+            raise RuntimeError(str(event.get("content") or "The GAIA agent failed."))
+        if event.get("type") == "answer":
+            answer = event
+    if answer is None or answer.get("failed"):
+        content = (answer or {}).get("content") or "the agent ended without a reply"
+        raise RuntimeError(f"The GAIA agent could not read its prompt: {content}")
+    return {"primed": answer.get("content") == "warmed_up"}
 
 
 def _turn_program(agent_type: str) -> Optional[str]:

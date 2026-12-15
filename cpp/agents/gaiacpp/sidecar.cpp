@@ -1564,7 +1564,7 @@ private:
 
     static json capabilities() { return {{"one_shot_fields", kOneShotFields}, {"vision_model", true},
                                          {"reasoning_effort", true}, {"ctx_size", true},
-                                         {"turns_complete", true}}; }
+                                         {"turns_complete", true}, {"warm_up", true}}; }
 
     // What every chat's agent is built with, so a launcher can check its flags took.
     json harnessSettings() const {
@@ -1749,6 +1749,8 @@ private:
         if (hasTurns && !body["turns"].is_array()) throw BadRequest(422, "turns must be a list of turns");
         if (hasTurns && !body["context"].empty()) throw BadRequest(422, "send turns or context, not both");
         const bool turnsComplete = flagField(body, "turns_complete");
+        // Primes the prompt a new chat's first turn sends, in a one-turn session that is then forgotten.
+        const bool warmUp = flagField(body, "warm_up");
         const std::string provider = body.value("provider", "");
         if (!provider.empty() && provider != "lemonade" && provider != "local") {
             throw BadRequest(400, "gaiacpp runs models through Lemonade only; provider '" + provider + "' isn't supported");
@@ -1756,6 +1758,9 @@ private:
         const std::string sid = body.contains("session_id") && body["session_id"].is_string()
                                     ? body["session_id"].get<std::string>() : "";
         if (!sid.empty() && !validSessionId(sid)) throw BadRequest(400, "Invalid session_id");
+        if (warmUp && (!sid.empty() || hasTurns || !body["context"].empty())) {
+            throw BadRequest(422, "warm_up primes a new chat: send it without session_id, turns or context");
+        }
         const bool hasDocuments = body.contains("documents") && !body["documents"].is_null();
         const auto documents = absolutePaths(body, "documents");
         const bool hasAllowed = body.contains("allowed_paths") && !body["allowed_paths"].is_null();
@@ -1976,7 +1981,7 @@ private:
         attachedFiles.insert(attachedFiles.end(), allowed.begin(), allowed.end());
         std::thread([this, s, run, history = std::move(history), text, model, effort, ctxSize, visionModel, visionUnavailable, maxSteps,
                      documents, hasDocuments, attachedFiles,
-                     reasoning, undoRequested, hasTurns, turnsComplete, workdir]() mutable {
+                     reasoning, undoRequested, hasTurns, turnsComplete, workdir, warmUp]() mutable {
             // One chat works at a time: the working folder is process-wide. A
             // chat waiting on its user lets go of it (see confirm()).
             std::unique_lock<std::timed_mutex> turnLock(turnsMu_, std::defer_lock);
@@ -2185,70 +2190,80 @@ private:
                         }
                     }
                 } clearFollowupHook{*run, liveAgent};
-                json r = s->agent->processQuery(text, maxSteps);
-                // A finished answer is never relabelled as stopped at the limit: the agent reports only a stop.
-                if (r.value("stop_reason", "") == "time_limit_reached") run->timedOut = true;
-                const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-                json usage = {{"steps", r.value("steps_taken", 0)}, {"tools_used", s->console->toolsUsed()},
-                              {"elapsed", elapsed}};
-                if (r.contains("usage") && r["usage"].is_object()) {
-                    // "tokens" is what the model wrote: the UI prices it at the output rate.
-                    usage["tokens"] = r["usage"].value("completion_tokens", 0);
-                    usage["input_tokens"] = r["usage"].value("prompt_tokens", 0);
-                    usage["cached_tokens"] = r["usage"].value("cached_tokens", 0);
-                }
-                if (run->timedOut) {
-                    terminal = timeLimitFinal(*run);
-                    terminal["usage"] = usage;
-                } else if (run->cancelled) {
-                    terminal = {{"type", "final"}, {"answer", ""}};
+                if (warmUp) {
+                    // A cloud model keeps no prompt here, and priming it would only cost money.
+                    if (!s->agent->resolveCloudProvider(cfg).empty()) {
+                        terminal = {{"type", "final"}, {"answer", "warm_up_skipped"}};
+                    } else {
+                        const json primed = s->agent->primePromptCache();
+                        terminal = {{"type", "final"}, {"answer", "warmed_up"}, {"warm_up", primed}};
+                    }
                 } else {
-                    terminal = {{"type", "final"}, {"answer", r.value("result", "")}, {"usage", usage},
-                                {"context_error", kNoContextMeasure}};
-                    if (r.contains("telemetry") && r["telemetry"].is_object()) {
-                        terminal["performance"] = turnRecord(r["telemetry"]);
+                    json r = s->agent->processQuery(text, maxSteps);
+                    // A finished answer is never relabelled as stopped at the limit: the agent reports only a stop.
+                    if (r.value("stop_reason", "") == "time_limit_reached") run->timedOut = true;
+                    const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+                    json usage = {{"steps", r.value("steps_taken", 0)}, {"tools_used", s->console->toolsUsed()},
+                                  {"elapsed", elapsed}};
+                    if (r.contains("usage") && r["usage"].is_object()) {
+                        // "tokens" is what the model wrote: the UI prices it at the output rate.
+                        usage["tokens"] = r["usage"].value("completion_tokens", 0);
+                        usage["input_tokens"] = r["usage"].value("prompt_tokens", 0);
+                        usage["cached_tokens"] = r["usage"].value("cached_tokens", 0);
                     }
-                    if (r.value("status", "success") == "error") {
-                        terminal["failed"] = true;
-                        terminal["failure"] = r.value("error", r.value("result", "The turn failed"));
-                        // The server may have gone mid-turn: say so, not the transport's generic advice.
-                        LemonadeClient probe(server.baseUrl);
-                        probe.setApiKey(server.apiKey);
-                        bool nothing = false;
-                        const std::string down =
-                            serverDownReason(probe, server.origin, surfaceOf(run->surface), &nothing);
-                        if (!down.empty()) {
-                            terminal["answer"] = down;
-                            terminal["failure"] = nothing ? std::string(kModelServerDown) : down;
+                    if (run->timedOut) {
+                        terminal = timeLimitFinal(*run);
+                        terminal["usage"] = usage;
+                    } else if (run->cancelled) {
+                        terminal = {{"type", "final"}, {"answer", ""}};
+                    } else {
+                        terminal = {{"type", "final"}, {"answer", r.value("result", "")}, {"usage", usage},
+                                    {"context_error", kNoContextMeasure}};
+                        if (r.contains("telemetry") && r["telemetry"].is_object()) {
+                            terminal["performance"] = turnRecord(r["telemetry"]);
                         }
-                    }
-                    if (!s->temporary && !terminal.value("failed", false)) {
-                        try {
-                            s->agent->rememberTurn(s->id, text, terminal.value("answer", ""));
-                        } catch (const std::exception& e) {
-                            // The answer stands; only the past-chat search misses this turn.
-                            std::cerr << "turn " << run->id << ": could not keep it for past-chat search: " << e.what()
-                                      << std::endl;
-                        }
-                    }
-                    if (!s->temporary && !run->unattended && !terminal.value("failed", false)) {
-                        queueForLearning(*s, text, cfg.modelId, eraseAtStart);
-                    }
-                    if (hasTurns) {
-                        // Before this turn the history was exactly what the UI sent, less what the turn
-                        // folded or dropped from its front; the rest is this turn.
-                        const auto all = s->agent->history();
-                        const size_t removed = s->agent->messagesRemovedLastTurn();
-                        json msgs = json::array();
-                        for (size_t i = std::min(before - std::min(before, removed), all.size()); i < all.size(); ++i) {
-                            Message m = all[i];
-                            // The UI records the turn as said; the summary is rebuilt from it next turn.
-                            if (msgs.empty() && m.role == MessageRole::USER) {
-                                m.content = history_summary::withoutSummary(m.content);
+                        if (r.value("status", "success") == "error") {
+                            terminal["failed"] = true;
+                            terminal["failure"] = r.value("error", r.value("result", "The turn failed"));
+                            // The server may have gone mid-turn: say so, not the transport's generic advice.
+                            LemonadeClient probe(server.baseUrl);
+                            probe.setApiKey(server.apiKey);
+                            bool nothing = false;
+                            const std::string down =
+                                serverDownReason(probe, server.origin, surfaceOf(run->surface), &nothing);
+                            if (!down.empty()) {
+                                terminal["answer"] = down;
+                                terminal["failure"] = nothing ? std::string(kModelServerDown) : down;
                             }
-                            msgs.push_back(m.toJson());
                         }
-                        terminal["model_messages"] = msgs;
+                        if (!s->temporary && !terminal.value("failed", false)) {
+                            try {
+                                s->agent->rememberTurn(s->id, text, terminal.value("answer", ""));
+                            } catch (const std::exception& e) {
+                                // The answer stands; only the past-chat search misses this turn.
+                                std::cerr << "turn " << run->id << ": could not keep it for past-chat search: " << e.what()
+                                          << std::endl;
+                            }
+                        }
+                        if (!s->temporary && !run->unattended && !terminal.value("failed", false)) {
+                            queueForLearning(*s, text, cfg.modelId, eraseAtStart);
+                        }
+                        if (hasTurns) {
+                            // Before this turn the history was exactly what the UI sent, less what the turn
+                            // folded or dropped from its front; the rest is this turn.
+                            const auto all = s->agent->history();
+                            const size_t removed = s->agent->messagesRemovedLastTurn();
+                            json msgs = json::array();
+                            for (size_t i = std::min(before - std::min(before, removed), all.size()); i < all.size(); ++i) {
+                                Message m = all[i];
+                                // The UI records the turn as said; the summary is rebuilt from it next turn.
+                                if (msgs.empty() && m.role == MessageRole::USER) {
+                                    m.content = history_summary::withoutSummary(m.content);
+                                }
+                                msgs.push_back(m.toJson());
+                            }
+                            terminal["model_messages"] = msgs;
+                        }
                     }
                 }
             } catch (const UnreadableAttachment& e) {
