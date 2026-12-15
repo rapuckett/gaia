@@ -974,8 +974,12 @@ def relay_query(
     ctx_size: Optional[int] = None,
     on_followup_taken: Optional[Callable[[str], None]] = None,
     reply_style: Optional[str] = None,
+    warm_up: bool = False,
 ) -> None:
     """Drive one ``/query`` run and relay it as UI-vocabulary SSE events.
+
+    *warm_up* asks a sidecar that lists ``capabilities.warm_up`` to read the
+    turn's prompt with a one-token reply instead of answering it.
 
     *changes_turn_id* — the undo-history turn the sidecar records this run's
     file changes under, for a sidecar the caller has established takes it
@@ -1137,6 +1141,8 @@ def relay_query(
         body["reasoning_effort"] = reasoning_effort
     if ctx_size is not None:
         body["ctx_size"] = ctx_size
+    if warm_up:
+        body["warm_up"] = True
 
     syncs_mode = full_access is not None and bool(session_id)
     enable_after_start = False

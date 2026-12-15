@@ -478,6 +478,7 @@ def test_a_sidecar_flagship_is_loaded_but_never_built(monkeypatch, caplog):
         lambda self, name: {"id": name, "downloaded": True},
     )
     monkeypatch.setattr(warmup, "_device_for", lambda client, model: "gpu")
+    monkeypatch.setattr(chat, "prime_relayed_new_chat", lambda db, model: None)
     loaded, targets = [], []
     monkeypatch.setattr(
         chat,
@@ -493,6 +494,120 @@ def test_a_sidecar_flagship_is_loaded_but_never_built(monkeypatch, caplog):
     assert targets == [(model, "gpu")]
     assert result["primed"] is False
     assert not any(r.exc_info for r in caplog.records)
+
+
+def test_a_gaiacpp_sidecar_primes_the_new_chat_after_the_load(monkeypatch):
+    """A load alone left the first relayed turn ~10K uncached prompt tokens."""
+    from gaia.agents.registry import AgentRegistry
+    from gaia.llm import lemonade_client
+    from gaia.ui import _chat_helpers as chat
+
+    registry = AgentRegistry()
+    registry.register_sidecar("gaia", "GAIA", [])
+    monkeypatch.setattr(chat, "_agent_registry", registry)
+    monkeypatch.setattr(warmup, "preload_skip_reason", lambda: None)
+    monkeypatch.setattr(
+        lemonade_client.LemonadeClient,
+        "get_model_info",
+        lambda self, name: {"id": name, "downloaded": True},
+    )
+    monkeypatch.setattr(warmup, "_device_for", lambda client, model: "gpu")
+    steps = []
+    monkeypatch.setattr(
+        chat,
+        "_maybe_load_expected_model",
+        lambda model, **kwargs: steps.append(("load", model)),
+    )
+    monkeypatch.setattr(
+        chat,
+        "prime_relayed_new_chat",
+        lambda db, model: steps.append(("prime", model)) or {"primed": True},
+    )
+    result = warmup._warm_new_chat_prefix(_EmptyDb())
+    model = warmup.new_chat_model(_EmptyDb(), registry)[0]
+    assert steps == [("load", model), ("prime", model)]
+    assert result["primed"] is True
+
+
+def test_a_failed_relayed_prime_fails_the_warm_up(monkeypatch):
+    from gaia.agents.registry import AgentRegistry
+    from gaia.llm import lemonade_client
+    from gaia.ui import _chat_helpers as chat
+
+    registry = AgentRegistry()
+    registry.register_sidecar("gaia", "GAIA", [])
+    monkeypatch.setattr(chat, "_agent_registry", registry)
+    monkeypatch.setattr(warmup, "preload_skip_reason", lambda: None)
+    monkeypatch.setattr(
+        lemonade_client.LemonadeClient,
+        "get_model_info",
+        lambda self, name: {"id": name, "downloaded": True},
+    )
+    monkeypatch.setattr(warmup, "_device_for", lambda client, model: "gpu")
+    monkeypatch.setattr(chat, "_maybe_load_expected_model", lambda model, **k: None)
+
+    def broken(db, model):
+        raise RuntimeError("The GAIA agent could not read its prompt: boom")
+
+    monkeypatch.setattr(chat, "prime_relayed_new_chat", broken)
+    with pytest.raises(RuntimeError, match="boom"):
+        warmup._warm_new_chat_prefix(_EmptyDb())
+
+
+def test_the_relayed_prime_sends_what_a_new_chats_first_turn_sends(monkeypatch):
+    """The scope, folder, memory and model a fresh chat's first turn gets."""
+    from gaia.daemon.sidecars import fetch
+    from gaia.ui import _chat_helpers as chat
+    from gaia.ui.sidecar import daemon_client
+
+    monkeypatch.setattr(fetch, "saved_flagship", lambda: fetch.NATIVE_FLAGSHIP)
+    proxy = SimpleNamespace(capabilities=lambda: {"warm_up": True})
+    monkeypatch.setattr(
+        daemon_client,
+        "acquire_handle",
+        lambda agent: SimpleNamespace(proxy=lambda: proxy),
+    )
+    sent = {}
+
+    def dispatch(handler, request, **kwargs):
+        sent.update(kwargs, message=request.message, session_id=request.session_id)
+        handler._emit({"type": "answer", "content": "warmed_up"})
+
+    monkeypatch.setattr(chat, "_dispatch_sidecar_query", dispatch)
+    db = _EmptyDb()
+    assert chat.prime_relayed_new_chat(db, "Gemma-4-E4B-it-GGUF") == {"primed": True}
+    assert sent["warm_up"] is True
+    assert sent["session_id"] == ""
+    assert sent["model_id"] == "Gemma-4-E4B-it-GGUF"
+    assert sent["agent_type"] == warmup.NEW_CHAT_AGENT
+    assert sent["allowed_paths"] == chat._with_attachments(
+        chat._compute_allowed_paths([]), []
+    )
+    assert sent["working_directory"] == chat._session_working_directory([])
+    assert sent["memory"] == chat._memory_mode(warmup.new_chat_session(), db)
+    assert sent["folders"] == [] and sent["withheld"] == []
+    assert sent["internet_off"] is False
+    assert sent["history_pairs"] == []
+
+
+def test_an_older_gaiacpp_is_only_loaded(monkeypatch):
+    from gaia.daemon.sidecars import fetch
+    from gaia.ui import _chat_helpers as chat
+    from gaia.ui.sidecar import daemon_client
+
+    monkeypatch.setattr(fetch, "saved_flagship", lambda: fetch.NATIVE_FLAGSHIP)
+    proxy = SimpleNamespace(capabilities=lambda: {"ctx_size": True})
+    monkeypatch.setattr(
+        daemon_client,
+        "acquire_handle",
+        lambda agent: SimpleNamespace(proxy=lambda: proxy),
+    )
+
+    def must_not_send(*a, **k):
+        raise AssertionError("an older gaiacpp answers a warm-up as a question")
+
+    monkeypatch.setattr(chat, "_dispatch_sidecar_query", must_not_send)
+    assert chat.prime_relayed_new_chat(_EmptyDb(), "m") is None
 
 
 def test_a_sidecar_flagship_on_hybrid_loads_the_cheap_model(monkeypatch):
@@ -524,6 +639,7 @@ def test_a_sidecar_flagship_on_hybrid_loads_the_cheap_model(monkeypatch):
         ),
     )
     monkeypatch.setattr(warmup, "_device_for", lambda client, model: "npu")
+    monkeypatch.setattr(chat, "prime_relayed_new_chat", lambda db, model: None)
     loaded = []
     monkeypatch.setattr(
         chat, "_maybe_load_expected_model", lambda model, **k: loaded.append(model)

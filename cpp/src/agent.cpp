@@ -3469,6 +3469,59 @@ bool Agent::autoNativeToolCalls(const AgentConfig& cfg) {
     return *answer;
 }
 
+json Agent::primePromptCache() {
+    InFlightGuard guard(inFlight_);
+    struct NpuTurnRelease {
+        std::unique_ptr<MachineLock>& lock;
+        ~NpuTurnRelease() { lock.reset(); }
+    } npuTurnRelease{npuTurnLock_};
+    AgentConfig cfg;
+    {
+        std::lock_guard<std::mutex> lock(configMutex_);
+        cfg = config_;
+    }
+    const auto started = std::chrono::steady_clock::now();
+    const auto seconds = [&started] {
+        return std::round(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() * 10) / 10;
+    };
+    // FastFlowLM reuses a prompt only when the next request continues it: load, prime nothing.
+    if (runsOnNpu(cfg.modelId, lemonade_.recipeOf(cfg.modelId))) {
+        lemonade_.ensureModelLoaded();
+        return {{"primed", false}, {"seconds", seconds()}};
+    }
+    // Everything below is what a turn's first model call does, so the two prefixes match byte for byte.
+    if (cfg.nativeToolCalls == NativeToolCalls::Auto) {
+        cfg.nativeToolCalls = autoNativeToolCalls(cfg) ? NativeToolCalls::Always : NativeToolCalls::Never;
+    } else {
+        resolveCloudProvider(cfg);
+    }
+    std::vector<Message> messages;
+    Message probe;
+    probe.role = MessageRole::USER;
+    probe.content = "Hello";  // only the prefix before it is reused
+    messages.push_back(probe);
+    struct TurnEndGuard {
+        Agent* self;
+        ~TurnEndGuard() { self->onTurnEnd(); }
+    } turnEndGuard{this};
+    prepareTurnMessages(messages);
+    onTurnStart();
+    frameTurnContext(messages, 0, turnContext());
+    const bool thinkFirst = knownThinking(cfg.modelId) == std::optional<bool>(false) &&
+                            knownThinkFirstReply(cfg.modelId);
+    AgentConfig callCfg = cfg;
+    callCfg.maxTokens = 1;
+    callCfg.maxTokensFromWindow = false;
+    callCfg.reasoningBudget = 0;
+    callCfg.streaming = false;  // nothing of the one token reaches the console
+    const LlmResult r = callLlm(messages, composeSystemPromptFor(cfg), callCfg, true,
+                                thinkFirst ? std::optional<bool>(true) : std::nullopt);
+    return {{"primed", true},
+            {"prompt_tokens", r.usage.promptTokens},
+            {"cached_tokens", r.usage.cachedTokens},
+            {"seconds", seconds()}};
+}
+
 json Agent::processQueryInternal(const std::vector<Message>& userMessages, int maxSteps,
                                  std::vector<AgentEvent> taken) {
     // Opened before anything can throw, so events taken are never lost, and before the

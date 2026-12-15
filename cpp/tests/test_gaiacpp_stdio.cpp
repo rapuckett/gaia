@@ -2266,7 +2266,33 @@ TEST_F(GaiacppStdio, WarmUpLoadsALocalModel) {
     EXPECT_EQ(final["type"], "final") << final.dump();
     EXPECT_EQ(final["answer"], "warmed_up");
     EXPECT_EQ(cold.loadRequestCount(), 1);
-    EXPECT_EQ(cold.requestCount(), 0) << "warming up asks the model nothing";
+    ASSERT_EQ(cold.requestCount(), 1) << "warming up reads the prompt once";
+    const json primed = json::parse(cold.receivedBodies()[0]);
+    EXPECT_EQ(primed["max_tokens"], 1);
+    finish();
+}
+
+TEST_F(GaiacppStdio, WarmUpPrimesTheSamePrefixTheFirstTurnSends) {
+    mock_.pushResponse(answer("Primed."));
+    mock_.pushResponse(answer("Hi there."));
+    start();
+    ask(std::string("\0gaia:warm_up\0", 14));
+    const json warmed = waitTerminal(1);
+    ASSERT_TRUE(warmed.is_object());
+    EXPECT_EQ(warmed["answer"], "warmed_up") << warmed.dump();
+    ask("Say hi");
+    const json final = waitTerminal(2);
+    ASSERT_TRUE(final.is_object());
+    EXPECT_EQ(final["type"], "final") << final.dump();
+    const auto bodies = mock_.receivedBodies();
+    ASSERT_EQ(bodies.size(), 2u);
+    const json warm = json::parse(bodies[0]);
+    const json first = json::parse(bodies[1]);
+    ASSERT_EQ(warm["messages"][0]["role"], "system");
+    EXPECT_EQ(warm["messages"][0], first["messages"][0]) << "the system prompt must match byte for byte";
+    EXPECT_EQ(warm.value("tools", json()).dump(), first.value("tools", json()).dump());
+    EXPECT_EQ(warm["model"], first["model"]);
+    EXPECT_EQ(first["messages"].size(), 2u) << "the warm-up adds nothing to the chat's history";
     finish();
 }
 
