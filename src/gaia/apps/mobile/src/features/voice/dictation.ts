@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { isSpeechUnavailable, type GaiaSpeech, type SpeechListenError, type SpeechUnavailable } from './speechTypes';
+import { endpointDelay, OFFLINE_VOICE_SETTINGS } from './voiceLoop';
 import { timedStep, VoiceNotInBuild, VoiceStepTimeout, voiceStep, type TimedStep } from './voiceSteps';
 
 /** `opening` is the recognizer starting: the mic button is busy. */
@@ -25,9 +26,20 @@ export interface DictationState {
     /** The five-minute cap stopped the recording. */
     limited: boolean;
     error: DictationFailure | null;
+    /** A pause was heard and the message is about to send; keeping talking or any tap cancels it. */
+    sending: boolean;
 }
 
-export const DICTATION_IDLE: DictationState = { phase: 'idle', committed: '', partial: '', startedAt: null, limited: false, error: null };
+export const DICTATION_IDLE: DictationState = { phase: 'idle', committed: '', partial: '', startedAt: null, limited: false, error: null, sending: false };
+
+/** From the pause to the send; the ring around Send fills over this long. */
+export const AUTO_SEND_MS = 1500;
+
+/** Fewer words than this are never sent on their own: a stray "um" stays in the box. */
+export const AUTO_SEND_MIN_WORDS = 2;
+
+/** Words made of letters or digits; filler marks and stray punctuation don't count. */
+export const countWords = (text: string): number => text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 
 /** How long to wait for the last words after Stop before using what was shown. */
 export const FINAL_WAIT_MS = 4000;
@@ -45,6 +57,16 @@ export interface DictationDeps {
     now?(): number;
     /** DICTATION_LIMIT_MS unless a gallery scene shortens it. */
     limitMs?: number;
+    /** Send on its own after a pause (Settings › Voice). */
+    autoSend?: boolean;
+    /** What is already in the box before dictating; it counts toward the minimum words. */
+    typedText?: string;
+    /** A reply is running: the words wait in the box. */
+    running?: boolean;
+    /** The developer gallery keeps the countdown from ever finishing. */
+    hold?: boolean;
+    /** The pause ran out: the run is over and `text` is the words heard; the caller puts them after what is typed and sends. */
+    onAutoSend?(text: string): void;
 }
 
 const joined = (parts: string[]) => parts.join(' ').replace(/\s+/g, ' ').trim();
@@ -60,6 +82,10 @@ export class Dictation {
     private finals: string[] = [];
     private waiting: ReturnType<typeof setTimeout> | null = null;
     private cap: ReturnType<typeof setTimeout> | null = null;
+    private pause: ReturnType<typeof setTimeout> | null = null;
+    private countdown: ReturnType<typeof setTimeout> | null = null;
+    /** A tap on the field or the mic cancelled the countdown: nothing auto-sends until the next start. */
+    private cancelled = false;
     private subs: { remove(): void }[] = [];
     private listeners = new Set<() => void>();
     private levelListeners = new Set<() => void>();
@@ -114,9 +140,10 @@ export class Dictation {
         const run = ++lastRun;
         this.run = run;
         this.finals = [];
+        this.cancelled = false;
         this.set({ ...DICTATION_IDLE, phase: 'opening' });
         this.subs = [
-            speech.addListener('partial', ({ text }) => this.run === run && this.set({ partial: text })),
+            speech.addListener('partial', ({ text }) => this.run === run && this.onPartial(run, text)),
             speech.addListener('final', ({ text }) => this.run === run && this.onFinal(run, text)),
             speech.addListener('listenError', (e) => this.run === run && this.onError(run, e)),
             speech.addListener('level', ({ rms }) => this.run === run && this.setLevel(rms)),
@@ -154,9 +181,58 @@ export class Dictation {
     stop(): void {
         const run = this.run;
         if (!run || this.state.phase !== 'listening') return;
+        this.cancelAutoSend();
         this.set({ phase: 'finishing' });
         this.speech().stopListening().catch((err: unknown) => this.fail(run, messageOf(err)));
         this.waiting = setTimeout(() => this.finish(run, true), FINAL_WAIT_MS);
+    }
+
+    /** Send now, while the countdown runs. */
+    sendNow(): void {
+        if (this.run && this.state.sending) this.autoSend(this.run);
+    }
+
+    /** Stops the countdown and any send until dictation starts again. */
+    cancelAutoSend(): void {
+        this.cancelled = true;
+        this.clearPause();
+        if (this.state.sending) this.set({ sending: false });
+    }
+
+    private clearPause(): void {
+        if (this.pause) clearTimeout(this.pause);
+        if (this.countdown) clearTimeout(this.countdown);
+        this.pause = null;
+        this.countdown = null;
+    }
+
+    private heard(withPartial: boolean): string {
+        return joined([...this.finals, ...(withPartial && this.state.partial ? [this.state.partial] : [])]);
+    }
+
+    private onPartial(run: number, text: string): void {
+        const talking = text !== this.state.partial;
+        this.set({ partial: text });
+        if (!this.deps.autoSend || this.cancelled || !talking) return;
+        this.clearPause();
+        if (this.state.sending) this.set({ sending: false });
+        this.pause = setTimeout(() => this.onPause(run), endpointDelay(OFFLINE_VOICE_SETTINGS.silence_ms));
+    }
+
+    private onPause(run: number): void {
+        this.pause = null;
+        if (this.run !== run || this.state.phase !== 'listening' || !this.deps.autoSend || this.cancelled || this.deps.running) return;
+        if (countWords(joined([this.deps.typedText ?? '', this.heard(true)])) < AUTO_SEND_MIN_WORDS) return;
+        this.set({ sending: true });
+        if (!this.deps.hold) this.countdown = setTimeout(() => this.autoSend(run), AUTO_SEND_MS);
+    }
+
+    private autoSend(run: number): void {
+        if (this.run !== run) return;
+        const text = this.heard(true);
+        this.teardown(run, true);
+        this.set({ ...DICTATION_IDLE, limited: this.state.limited });
+        this.deps.onAutoSend?.(text);
     }
 
     /** The box went away: ends the run without putting anything anywhere. */
@@ -172,6 +248,7 @@ export class Dictation {
         voiceStep('dictation', 'final', { heard: text !== '' });
         if (text) this.finals.push(text);
         this.set({ committed: joined(this.finals), partial: '' });
+        if (this.state.sending) return;
         this.finish(run, false);
     }
 
@@ -211,6 +288,7 @@ export class Dictation {
         if (this.run !== run) return;
         if (this.waiting) clearTimeout(this.waiting);
         if (this.cap) clearTimeout(this.cap);
+        this.clearPause();
         this.waiting = null;
         this.cap = null;
         for (const s of this.subs) s.remove();

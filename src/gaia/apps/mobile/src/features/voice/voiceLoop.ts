@@ -30,6 +30,9 @@ export const STANDBY_PAUSE_MS = 5 * 60_000;
 /** The shortest pause that ends an utterance: a phone's recognizer sends partials less often than the PC's. */
 export const ENDPOINT_FLOOR_MS = 1000;
 
+/** How long after the last partial a pause counts as the end of speech, for a `silence_ms` setting. */
+export const endpointDelay = (silenceMs: number | undefined): number => Math.max(silenceMs ?? 0, ENDPOINT_FLOOR_MS);
+
 /** Voice mode's settings where there is no PC to keep them (the offline engine): the PC's own defaults. */
 export const OFFLINE_VOICE_SETTINGS: Required<Pick<VoiceSettings, 'captions' | 'chime' | 'wake_word' | 'status_updates' | 'turn_taking' | 'silence_ms'>> = {
     captions: true,
@@ -284,7 +287,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         // Hands-free, a pause ends the utterance; push to talk ends it on release.
         if (pushToTalk()) return;
         clearEndpoint();
-        endpoint = setTimeout(endUtterance, Math.max(status?.silence_ms ?? 0, ENDPOINT_FLOOR_MS));
+        endpoint = setTimeout(endUtterance, endpointDelay(status?.silence_ms));
     }
 
     function onRecognized(raw: string): void {
