@@ -125,6 +125,17 @@ describe('offline engine store', () => {
             expect(useOfflineStore.getState()).toMatchObject({ loaded: 'large', phase: 'ready' });
         });
 
+        it('unloads another warmed model before loading the new one', async () => {
+            const engine = await readied();
+            await useOfflineStore.getState().warm('small');
+            engine.native.load.mockClear();
+            await useOfflineStore.getState().warm('large');
+            expect(engine.native.close).toHaveBeenCalledTimes(1);
+            expect(engine.native.load).toHaveBeenCalledTimes(1);
+            expect(engine.native.close.mock.invocationCallOrder[0]).toBeLessThan(engine.native.load.mock.invocationCallOrder[0]!);
+            expect(useOfflineStore.getState()).toMatchObject({ phase: 'ready', loaded: 'large' });
+        });
+
         it('sends a first message that arrives mid-load once the load ends, instead of dropping it', async () => {
             const engine = await readied();
             let finishLoad = () => undefined as void;

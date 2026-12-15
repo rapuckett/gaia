@@ -434,6 +434,11 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
             if (messages.length > 0 || models[key].download?.phase !== 'ready') return;
             if (phase !== 'closed' && !(phase === 'ready' && loaded !== key)) return;
             armIdleRelease();
+            // One model in memory at a time: the other one goes before this one loads.
+            if (phase === 'ready') {
+                await get().close();
+                if (get().phase !== 'closed') return;
+            }
             await get().load(undefined, key);
             const { error } = get();
             if (get().phase === 'ready' && get().loaded === key) warmed = key;
