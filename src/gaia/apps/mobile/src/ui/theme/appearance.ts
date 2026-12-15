@@ -14,6 +14,7 @@ export interface AppearanceState {
     palette: AppearancePaletteId;
     custom: CustomColors;
     showResources: boolean;
+    showAnswerStats: boolean;
 }
 
 export const DEFAULT_APPEARANCE: AppearanceState = {
@@ -21,6 +22,7 @@ export const DEFAULT_APPEARANCE: AppearanceState = {
     palette: 'default',
     custom: DEFAULT_CUSTOM,
     showResources: false,
+    showAnswerStats: false,
 };
 
 export function resolveScheme(preference: SchemePreference, system: Scheme): Scheme {
@@ -61,5 +63,6 @@ export function parseStored(raw: unknown): Partial<AppearanceState> {
     const c = v.custom as Partial<CustomColors> | undefined;
     if (c && isHexColor(c.accent) && isHexColor(c.base)) out.custom = { accent: c.accent, base: c.base };
     if (typeof v.showResources === 'boolean') out.showResources = v.showResources;
+    if (typeof v.showAnswerStats === 'boolean') out.showAnswerStats = v.showAnswerStats;
     return out;
 }
