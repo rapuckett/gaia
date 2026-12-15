@@ -8,3 +8,9 @@ export function fallbackAgent(problem: AgentProblem | null, programs: AgentProgr
     if (problem === null) return null;
     return programs?.programs.find((p) => p.id === 'gaiapy')?.installed === true ? 'gaiapy' : null;
 }
+
+/** The chosen gaiacpp when the PC can download it: its size (null when unknown); null when it can't. */
+export function downloadableAgent(programs: AgentPrograms | undefined): { sizeBytes: number | null } | null {
+    const program = programs?.programs.find((p) => p.id === 'gaiacpp');
+    return program?.can_download ? { sizeBytes: program.size_bytes } : null;
+}

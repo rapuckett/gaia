@@ -38,8 +38,9 @@ import { NewChatScreen } from './NewChatScreen';
  * `new-chat-agent-cant-download` (this release has none to download: the reason, no Download), `new-chat-agent-downloading`
  * (a download the PC started, followed), `new-chat-agent-pc-only` (the PC keeps both ways out to itself: Check again).
  * `new-chat-agent-fallback`: gaiacpp isn't on the PC but Full-featured is, so the chat uses it and a line above the composer says so.
+ * `new-chat-agent-fallback-download`: the same, and gaiacpp can be downloaded, so the line offers Download beside Use Full-featured.
  */
-export const NEW_CHAT_SCENES = ['new-chat-setup-failed', 'new-chat-library', 'new-chat-warmup', 'new-chat-send-error', 'new-chat-assistant', 'new-chat-doc-brief', 'create-failed', 'skill-prompt', 'new-chat-folder-own-fixed', 'new-chat-folder-own-add', 'new-chat-folder-project-fixed', 'new-chat-folder-project-add', 'new-chat-folder-picker', 'new-chat-folder-picked', 'new-chat-folder-refused', 'new-chat-folder-outside-home', 'new-chat-agent-missing', 'new-chat-agent-invalid', 'new-chat-agent-cant-download', 'new-chat-agent-downloading', 'new-chat-agent-pc-only', 'new-chat-agent-fallback', 'new-chat-agent-fast', 'new-chat-starters', 'new-chat-starters-none', 'new-chat-research-off', 'new-chat-research-on', 'new-chat-internet-off', 'new-chat-research-internet-off', 'new-chat-harness-notice', 'new-chat-harness-refused', 'new-chat-harness-read-failed'] as const;
+export const NEW_CHAT_SCENES = ['new-chat-setup-failed', 'new-chat-library', 'new-chat-warmup', 'new-chat-send-error', 'new-chat-assistant', 'new-chat-doc-brief', 'create-failed', 'skill-prompt', 'new-chat-folder-own-fixed', 'new-chat-folder-own-add', 'new-chat-folder-project-fixed', 'new-chat-folder-project-add', 'new-chat-folder-picker', 'new-chat-folder-picked', 'new-chat-folder-refused', 'new-chat-folder-outside-home', 'new-chat-agent-missing', 'new-chat-agent-invalid', 'new-chat-agent-cant-download', 'new-chat-agent-downloading', 'new-chat-agent-pc-only', 'new-chat-agent-fallback', 'new-chat-agent-fallback-download', 'new-chat-agent-fast', 'new-chat-starters', 'new-chat-starters-none', 'new-chat-research-off', 'new-chat-research-on', 'new-chat-internet-off', 'new-chat-research-internet-off', 'new-chat-harness-notice', 'new-chat-harness-refused', 'new-chat-harness-read-failed'] as const;
 export type NewChatScene = (typeof NEW_CHAT_SCENES)[number];
 
 const READY = {
@@ -94,6 +95,7 @@ const AGENT_PROBLEMS: Partial<Record<NewChatScene, StartScreen>> = {
     'new-chat-agent-downloading': { ...START, skills_error: 'gaiacpp is not installed', agent_problem: GAIACPP_MISSING },
     'new-chat-agent-pc-only': { ...START, skills_error: 'gaiacpp is not installed', agent_problem: GAIACPP_MISSING },
     'new-chat-agent-fallback': { ...START, skills_error: 'gaiacpp is not installed', agent_problem: GAIACPP_MISSING },
+    'new-chat-agent-fallback-download': { ...START, skills_error: 'gaiacpp is not installed', agent_problem: GAIACPP_MISSING },
 };
 const AGENT_LISTING: AgentPrograms = {
     current: 'gaiacpp',
@@ -107,7 +109,8 @@ const AGENT_LISTING: AgentPrograms = {
 const NO_AGENT_LISTING: AgentPrograms = { ...AGENT_LISTING, programs: AGENT_LISTING.programs.map((p) => (p.id === 'gaiapy' ? { ...p, installed: false } : p)) };
 const AGENT_DOWNLOADING = { state: 'downloading' as const, bytes_done: 3_100_000, bytes_total: 9_400_000, error: null };
 const AGENT_LISTINGS: Partial<Record<NewChatScene, AgentPrograms | Error>> = {
-    'new-chat-agent-fallback': AGENT_LISTING,
+    'new-chat-agent-fallback': { ...AGENT_LISTING, programs: AGENT_LISTING.programs.map((p) => (p.id === 'gaiacpp' ? { ...p, can_download: false, size_bytes: null } : p)) },
+    'new-chat-agent-fallback-download': AGENT_LISTING,
     'new-chat-agent-cant-download': {
         ...NO_AGENT_LISTING,
         programs: NO_AGENT_LISTING.programs.map((p) => (p.id === 'gaiacpp' ? { ...p, can_download: false, unavailable_code: 'no_release' as const, unavailable_reason: 'No gaiacpp build for this GAIA release.' } : p)),
