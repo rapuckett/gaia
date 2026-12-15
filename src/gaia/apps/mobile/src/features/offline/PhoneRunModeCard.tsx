@@ -10,6 +10,7 @@ import { Smartphone } from '@/ui/icons';
 import { EarlyBadge, ON_DEVICE_EARLY } from './early';
 import { OfflineModelCard, OfflineModelPicker } from './OfflineModelCard';
 import { hydrateOfflineStore } from './offlineStore';
+import { SmallWithdrawnNotice } from './SmallWithdrawnNotice';
 
 /** Settings › Run mode's third card, beside Local and Cloud: the models that run on this phone, with their downloads. */
 export function PhoneRunModeCard() {
@@ -32,6 +33,7 @@ export function PhoneRunModeCard() {
                     {ON_DEVICE_EARLY ? <Text role="caption" tone="muted">{t('mobileApp.models.phone.earlyLede')}</Text> : null}
                 </Stack>
                 <OfflineModelPicker />
+                <SmallWithdrawnNotice manage />
                 <OfflineModelCard manage />
             </Stack>
         </Card>

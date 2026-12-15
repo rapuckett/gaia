@@ -12,6 +12,7 @@ import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { setOfflineNotifier, stopFollowingDownloads, useOfflineStore } from './offlineStore';
 import { OFFLINE_RESUME, useNextChatPlace, usePlaceSwitch } from './placeSwitch';
+import { setSmallModelOfferedForTests } from './modelFiles';
 
 let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
 jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => mockNative }));
@@ -20,7 +21,10 @@ const mockReplace = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, replace: mockReplace }) }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
-const INITIAL = useOfflineStore.getState();
+// These cover the Small model as offered; the flag-off tests turn it back off.
+const INITIAL = { ...useOfflineStore.getState(), selected: 'small' as const };
+beforeEach(() => setSmallModelOfferedForTests(true));
+afterEach(() => setSmallModelOfferedForTests());
 const ISOLATES = /[⁦-⁩]/g;
 
 function wrapper({ children }: { children: ReactNode }) {

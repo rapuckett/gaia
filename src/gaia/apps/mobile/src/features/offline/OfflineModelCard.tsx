@@ -13,7 +13,7 @@ import { useConfirmSheet } from '../setup/sheets/ConfirmSheet';
 import { fitReason, modelFit } from './deviceFit';
 import { downloadNotice } from './downloadNotify';
 import { backgroundLine, size, spaceNeeded, statusLine } from './downloadText';
-import { isModelKey, OFFLINE_MODEL_KEYS, OFFLINE_MODELS, type OfflineModelKey } from './modelFiles';
+import { isModelKey, OFFLINE_MODELS, offeredModelKeys, type OfflineModelKey } from './modelFiles';
 import { useOfflineStore } from './offlineStore';
 
 /** What the engine needs in the model folder before it can load: the GGUF for the Small model, the checkpoint for the Large. */
@@ -37,7 +37,7 @@ function folderProblem(t: Translate, key: OfflineModelKey): string | null {
 }
 
 /**
- * The picker: Small and Large as two rows above the Model card. A model this phone can't hold stays on the list, disabled,
+ * The picker: the offered models (Small and Large, or Large alone while Small is off) as rows above the Model card. A model this phone can't hold stays on the list, disabled,
  * with the reason and real numbers under it; nothing is hidden and nothing is chosen for the person.
  */
 export function OfflineModelPicker() {
@@ -46,7 +46,7 @@ export function OfflineModelPicker() {
     const device = useOfflineStore((s) => s.device);
     const models = useOfflineStore((s) => s.models);
     const loading = useOfflineStore((s) => s.phase === 'loading');
-    const options = OFFLINE_MODEL_KEYS.map((key) => {
+    const options = offeredModelKeys().map((key) => {
         const model = OFFLINE_MODELS[key];
         const fit = modelFit(model, device, models[key].download);
         const name = isolate(model.name, 'ltr');

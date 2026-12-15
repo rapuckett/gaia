@@ -16,9 +16,10 @@ import { useConfirmSheet } from '../../setup/sheets/ConfirmSheet';
 import { SettingsHeader } from '../../settings/SettingsHeader';
 import { fitReason, modelFit } from '../deviceFit';
 import { etaText } from '../downloadText';
-import { OFFLINE_MODELS, type OfflineModelKey } from '../modelFiles';
+import { OFFLINE_MODEL_KEYS, OFFLINE_MODELS, type OfflineModelKey } from '../modelFiles';
 import { offlineTaskSet, type OfflineTaskSet } from '../offlineEvalTasks';
 import { offlineNative, useOfflineStore } from '../offlineStore';
+import { PhoneModelGroup } from '../PhoneModelGroup';
 import { ExportMissing, shareEvalExport } from './evalExport';
 import { doneCount, isComplete, LOW_BATTERY, remainingSeconds, type EvalPauseReason, type SavedEvalRun } from './evalRun';
 import { evalTiming, useOfflineEvalStore, type EvalError } from './evalRunner';
@@ -90,21 +91,35 @@ function CheckLine({ ok, text, testID }: { ok: boolean; text: string; testID: st
     );
 }
 
-/** The model this run uses, and whether it is on the phone and fits; the picker lives in Offline chat. */
-function ModelLine({ modelKey, onChangeModel, problem }: { modelKey: OfflineModelKey; onChangeModel: () => void; problem: string | null }) {
+/** The model this run uses, and whether it is on the phone and fits. Change model lists every model, offered or not, with its download. */
+function ModelLine({ modelKey, onChangeModel, problem }: { modelKey: OfflineModelKey; onChangeModel: (key: OfflineModelKey) => void; problem: string | null }) {
     const t = useT();
+    const [picking, setPicking] = useState(false);
     return (
         <Stack gap="xs">
             <Text role="ui" weight="medium" testID="offline-eval-model">{t('mobileApp.dev.offlineEval.model', { model: modelLabel(t, modelKey) })}</Text>
             {problem ? <Text role="caption" tone="warning" testID="offline-eval-model-problem">{problem}</Text> : null}
-            <Row>
-                <Button label={t('mobileApp.dev.offlineEval.changeModel')} variant="secondary" size="sm" onPress={onChangeModel} testID="offline-eval-change-model" />
-            </Row>
+            {picking ? (
+                <Presence show kind="height">
+                    <PhoneModelGroup
+                        keys={OFFLINE_MODEL_KEYS}
+                        current={modelKey}
+                        onChoose={(key) => {
+                            setPicking(false);
+                            onChangeModel(key);
+                        }}
+                    />
+                </Presence>
+            ) : (
+                <Row>
+                    <Button label={t('mobileApp.dev.offlineEval.changeModel')} variant="secondary" size="sm" onPress={() => setPicking(true)} testID="offline-eval-change-model" />
+                </Row>
+            )}
         </Stack>
     );
 }
 
-function Before({ tasks, modelKey, saved, onChangeModel }: { tasks: OfflineTaskSet; modelKey: OfflineModelKey; saved: SavedEvalRun | null; onChangeModel: () => void }) {
+function Before({ tasks, modelKey, saved, onChangeModel }: { tasks: OfflineTaskSet; modelKey: OfflineModelKey; saved: SavedEvalRun | null; onChangeModel: (key: OfflineModelKey) => void }) {
     const t = useT();
     const { ask, sheet } = useConfirmSheet();
     const chatOpen = useOfflineStore((s) => s.phase !== 'closed');
@@ -303,12 +318,15 @@ function useAnnouncePauses(t: Translate) {
 }
 
 /** Settings › Developer › Offline eval: runs the fixed task set on this phone, unattended, and shares the result for the Mac judge. */
-export function OfflineEvalScreen({ onBack, onChangeModel }: { onBack: () => void; onChangeModel: () => void }) {
+export function OfflineEvalScreen({ onBack }: { onBack: () => void }) {
     const t = useT();
-    const modelKey = useOfflineStore((s) => s.selected);
+    const selected = useOfflineStore((s) => s.selected);
     const phase = useOfflineEvalStore((s) => s.phase);
     const saved = useOfflineEvalStore((s) => s.saved);
     const savedFor = useOfflineEvalStore((s) => s.model);
+    // The eval picks its own model, so it can run one the picker doesn't offer (the Small model while it's off).
+    const [chosen, setChosen] = useState<OfflineModelKey | null>(null);
+    const modelKey = chosen ?? (phase !== 'idle' && savedFor ? savedFor : selected);
     const error = useOfflineEvalStore((s) => s.error);
     const tasks = useMemo<OfflineTaskSet | string>(() => {
         try {
@@ -340,7 +358,7 @@ export function OfflineEvalScreen({ onBack, onChangeModel }: { onBack: () => voi
                 ) : run && isComplete(run, tasks) ? (
                     <Done tasks={tasks} run={run} modelKey={modelKey} />
                 ) : (
-                    <Before tasks={tasks} modelKey={modelKey} saved={run} onChangeModel={onChangeModel} />
+                    <Before tasks={tasks} modelKey={modelKey} saved={run} onChangeModel={setChosen} />
                 )}
             </Stack>
         </Screen>

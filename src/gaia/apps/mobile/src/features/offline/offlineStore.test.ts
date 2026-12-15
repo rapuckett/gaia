@@ -8,13 +8,16 @@ import { downloadState, fakeNotifier, fakeOfflineEngine, READY_FOLDER } from '@/
 
 import { downloadNotice } from './downloadNotify';
 import { EXPERT_CACHE_MB, MAX_REPLY_TOKENS, MEASURED_SETTINGS, systemPrompt } from './engineConfig';
-import { DEFAULT_MODEL_KEY, OFFLINE_MODELS } from './modelFiles';
-import { downloadedModel, hydrateOfflineStore, offlineEngineAvailable, setOfflineNotifier, someModelFits, STALL_MS, stopFollowingDownloads, useOfflineStore } from './offlineStore';
+import { defaultModelKey, OFFLINE_MODELS, setSmallModelOfferedForTests } from './modelFiles';
+import { downloadedModel, hydrateOfflineStore, offlineEngineAvailable, setOfflineNotifier, someModelFits, STALL_MS, stopFollowingDownloads, useOfflineStore, withdrawnSmallDownload } from './offlineStore';
 
 let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
 jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => mockNative }));
 
-const INITIAL = useOfflineStore.getState();
+// These cover the Small model as offered; the flag-off tests turn it back off.
+const INITIAL = { ...useOfflineStore.getState(), selected: 'small' as const };
+beforeEach(() => setSmallModelOfferedForTests(true));
+afterEach(() => setSmallModelOfferedForTests());
 const LARGE = OFFLINE_MODELS.large;
 const SMALL = OFFLINE_MODELS.small;
 const MODEL_PLAN = LARGE.plan!;
@@ -299,7 +302,7 @@ describe('offline engine store', () => {
     describe('the Small and Large models', () => {
         it('starts on Small, and keeps the person\'s pick across launches', async () => {
             setup();
-            expect(DEFAULT_MODEL_KEY).toBe('small');
+            expect(defaultModelKey()).toBe('small');
             expect(useOfflineStore.getState().selected).toBe('small');
             await hydrateOfflineStore();
             expect(useOfflineStore.getState().selected).toBe('small');
@@ -417,5 +420,51 @@ describe('offline engine store', () => {
             expect(engine.native.load).not.toHaveBeenCalled();
             expect(useOfflineStore.getState().device.availableBytes).toBe(1_700_000_000);
         });
+    });
+});
+
+describe('the offline store with the Small model turned off (SMALL_MODEL_OFFERED)', () => {
+    beforeEach(() => {
+        setSmallModelOfferedForTests(false);
+        useOfflineStore.setState({ ...INITIAL, selected: defaultModelKey() }, true);
+        setOfflineNotifier(fakeNotifier());
+        void AsyncStorage.clear();
+    });
+    afterEach(() => {
+        stopFollowingDownloads();
+        setOfflineNotifier(null);
+        mockNative = null;
+    });
+
+    it('moves a saved Small pick to Large on launch, and says why', async () => {
+        setup();
+        expect(defaultModelKey()).toBe('large');
+        await AsyncStorage.setItem('gaia.mobile.offlineEngine.model', 'small');
+        const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        await hydrateOfflineStore();
+        expect(useOfflineStore.getState().selected).toBe('large');
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('"small" is not one this build offers'));
+        error.mockRestore();
+    });
+
+    it('never picks, starts or falls back to Small, and keeps its download aside, unused', async () => {
+        const engine = setup({ smallDownload: downloadState('ready', {}, 'small'), download: downloadState('none') });
+        useOfflineStore.getState().followDownloads();
+        useOfflineStore.getState().select('small');
+        expect(useOfflineStore.getState().selected).toBe('large');
+        expect(downloadedModel(useOfflineStore.getState())).toBeNull();
+        expect(withdrawnSmallDownload(useOfflineStore.getState())?.phase).toBe('ready');
+
+        await useOfflineStore.getState().begin('small');
+        expect(engine.native.load).not.toHaveBeenCalled();
+        expect(useOfflineStore.getState().error).toMatch(/Qwen3\.5 2B isn't offered in this build \(SMALL_MODEL_OFFERED/);
+        expect(engine.native.deleteDownload).not.toHaveBeenCalled();
+    });
+
+    it('says nothing about Small to a phone that never downloaded it', () => {
+        setup({ smallDownload: downloadState('none', {}, 'small'), download: downloadState('ready') });
+        useOfflineStore.getState().followDownloads();
+        expect(withdrawnSmallDownload(useOfflineStore.getState())).toBeNull();
+        expect(downloadedModel(useOfflineStore.getState())).toBe('large');
     });
 });

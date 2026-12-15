@@ -16,6 +16,7 @@ import { downloadState, fakeNotifier, fakeOfflineEngine, READY_FOLDER } from '@/
 import { UIProvider } from '@/ui';
 
 import { NewChatScreen } from './NewChatScreen';
+import { setSmallModelOfferedForTests } from '@/features/offline/modelFiles';
 
 let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
 jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => mockNative }));
@@ -31,7 +32,10 @@ jest.mock('expo-router', () => ({
 }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
-const INITIAL = useOfflineStore.getState();
+// These cover the Small model as offered; the flag-off tests turn it back off.
+const INITIAL = { ...useOfflineStore.getState(), selected: 'small' as const };
+beforeEach(() => setSmallModelOfferedForTests(true));
+afterEach(() => setSmallModelOfferedForTests());
 const opts = { includeHiddenElements: true };
 
 const READY = {
