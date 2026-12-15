@@ -283,18 +283,11 @@ def test_dry_run_refuses_without_engine_and_model_dir(task_set):
         jpe.main(["--dry-run", "--task-set", str(task_set["path"])])
 
 
-def test_dry_run_llama_is_refused_with_the_reason(task_set):
-    with pytest.raises(SystemExit, match="No Mac llama.cpp binary"):
+def test_dry_run_llama_needs_an_engine_url(task_set):
+    with pytest.raises(SystemExit, match="--engine-url"):
         jpe.main(
-            [
-                "--dry-run",
-                "--engine",
-                "llama",
-                "--model-dir",
-                "x",
-                "--task-set",
-                str(task_set["path"]),
-            ]
+            ["--dry-run", "--engine", "llama", "--model-dir", "x"]
+            + ["--task-set", str(task_set["path"])]
         )
 
 
@@ -486,3 +479,115 @@ def test_dry_run_export_records_the_engine_mode_and_env(task_set, engine, tmp_pa
         export["run_id"]
         == json.loads((out / "generated" / "manifest.json").read_text())["run_id"]
     )
+
+
+class _FakeResp:
+    def __init__(self, body):
+        self._b = json.dumps(body).encode()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self):
+        return self._b
+
+
+def _llama_server(monkeypatch, n_ctx=4096, reply="Paris"):
+    seen = []
+
+    def urlopen(req, timeout=None):
+        if req.data is None:
+            seen.append(("GET", req.full_url, None))
+            return _FakeResp(
+                {
+                    "build_info": "b9999-abcdef0",
+                    "default_generation_settings": {"n_ctx": n_ctx},
+                }
+            )
+        body = json.loads(req.data)
+        seen.append(("POST", req.full_url, body))
+        return _FakeResp(
+            {
+                "choices": [{"message": {"content": reply}}],
+                "usage": {"prompt_tokens": 12, "completion_tokens": 3},
+                "timings": {"prompt_ms": 250.0, "predicted_per_second": 18.5},
+            }
+        )
+
+    monkeypatch.setattr(jpe.urllib.request, "urlopen", urlopen)
+    return seen
+
+
+def test_llama_runner_request_shape(monkeypatch):
+    seen = _llama_server(monkeypatch)
+    out = jpe.llama_runner("http://h:1/", "SYS")([("hi", "hello")], "next", 512)
+    method, url, body = seen[0]
+    assert url == "http://h:1/v1/chat/completions"
+    assert body["messages"] == [
+        {"role": "system", "content": "SYS"},
+        {"role": "user", "content": "hi"},
+        {"role": "assistant", "content": "hello"},
+        {"role": "user", "content": "next"},
+    ]
+    assert (body["temperature"], body["seed"], body["max_tokens"]) == (0, 42, 512)
+    assert body["chat_template_kwargs"] == {"enable_thinking": False}
+    assert body["stream"] is False
+    assert out["reply"] == "Paris" and out["error"] is None
+    assert out["performance"] == {
+        "tokens_per_second": 18.5,
+        "time_to_first_token": 0.25,
+        "input_tokens": 12,
+        "output_tokens": 3,
+    }
+
+
+def test_llama_dry_run_pins_the_server_build_and_records_settings(
+    task_set, engine, tmp_path, monkeypatch
+):
+    seen = _llama_server(monkeypatch)
+    out = tmp_path / "out"
+    args = [
+        "--dry-run",
+        "--generate-only",
+        "--engine",
+        "llama",
+        "--engine-url",
+        "http://h:1",
+        "--model-dir",
+        "Qwen3.5-2B-UD-Q4_K_XL",
+        "--system-prompt-file",
+        str(engine["prompt"]),
+        "--task-set",
+        str(task_set["path"]),
+        "--out-dir",
+        str(out),
+    ]
+    assert jpe.main(args) == 0
+    posts = [b for m, _, b in seen if m == "POST"]
+    assert [p["messages"][-1]["content"] for p in posts] == [
+        "Capital of France?",
+        "My word is mango.",
+        "What was my word?",
+    ]
+    assert posts[0]["messages"][0]["content"] == "You are small."
+    manifest = json.loads((out / "generated" / "manifest.json").read_text())
+    assert manifest["fingerprint"]["engine_pin"] == "b9999-abcdef0"
+    assert manifest["fingerprint"]["engine"] == "llama"
+
+
+def test_llama_server_with_the_wrong_context_is_refused(monkeypatch):
+    _llama_server(monkeypatch, n_ctx=8192)
+    with pytest.raises(SystemExit, match="--ctx-size 4096"):
+        jpe.llama_server_props("http://h:1")
+
+
+def test_llama_unreachable_server_fails_loudly(monkeypatch):
+    def boom(req, timeout=None):
+        raise jpe.urllib.error.URLError("refused")
+
+    monkeypatch.setattr(jpe.urllib.request, "urlopen", boom)
+    with pytest.raises(SystemExit, match="not reachable"):
+        jpe.llama_server_props("http://h:1")
