@@ -42,9 +42,7 @@ async function smoke(native: OfflineEngineNative, prompt: string, settings: Reco
     const fail = (step: string, detail: string | null) => log('fail', `${step}: ${detail ?? 'no error given'}`);
 
     log('start', `settings=${JSON.stringify(settings)}`);
-    await store().setEnabled(true);
     store().select('large');
-    log('switch', 'on');
 
     store().followDownloads();
     if (store().models.large.download?.phase !== 'ready') {

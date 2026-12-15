@@ -44,7 +44,6 @@ describe('offline smoke run', () => {
         await runOfflineSmokeIfAsked();
         expect(engine.native.smokeLog).not.toHaveBeenCalled();
         expect(engine.native.load).not.toHaveBeenCalled();
-        expect(useOfflineStore.getState().enabled).toBe(false);
     });
 
     it('imports the copied folder, checks it, loads with the launch settings, chats and finds the run log', async () => {
@@ -66,14 +65,13 @@ describe('offline smoke run', () => {
         engine.finish();
         await run;
 
-        expect(steps(engine)).toEqual(['start', 'switch', 'import', 'check', 'check', 'check', 'status', 'load', 'first-piece', 'chat', 'reply', 'share', 'done']);
+        expect(steps(engine)).toEqual(['start', 'import', 'check', 'check', 'check', 'status', 'load', 'first-piece', 'chat', 'reply', 'share', 'done']);
         expect(engine.native.smokeLog).toHaveBeenCalledWith('check', `${TAG} 3/${MODEL_PLAN.files.length + MODEL_PLAN.copies.length}`);
         expect(engine.native.smokeLog).toHaveBeenCalledWith('reply', `${TAG} ${JSON.stringify('Hello there, from the phone.')}`);
         expect(engine.native.smokeLog).toHaveBeenCalledWith('share', `${TAG} ${RUN_LOG}`);
         // Every line names the model, as the engine's own lines do.
         for (const [, detail] of engine.native.smokeLog.mock.calls) expect(detail).toMatch(/^model=qwen4-35b-a3b/);
         expect(engine.native.close).toHaveBeenCalled();
-        expect(useOfflineStore.getState().enabled).toBe(true);
     });
 
     it('pauses instead of downloading when a copied file fails its check, and never loads', async () => {
