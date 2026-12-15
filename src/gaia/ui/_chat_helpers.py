@@ -4760,17 +4760,14 @@ def prime_relayed_new_chat(db, model_id: str) -> Optional[dict]:
     # FastFlowLM reuses a prompt only when the next request continues it.
     if runs_on_npu(model_id):
         return None
-    if daemon_client.acquire_handle(NEW_CHAT_AGENT).proxy().capabilities().get(
-        "warm_up"
-    ) is not True:
+    capabilities = daemon_client.acquire_handle(NEW_CHAT_AGENT).proxy().capabilities()
+    if capabilities.get("warm_up") is not True:
         logger.info("Warm-up: this gaiacpp can't prime a new chat's prompt")
         return None
     handler = SSEOutputHandler(background_mode=True)
     _dispatch_sidecar_query(
         handler,
-        ChatRequest(
-            session_id="", message=WARM_UP_MESSAGE, agent_type=NEW_CHAT_AGENT
-        ),
+        ChatRequest(session_id="", message=WARM_UP_MESSAGE, agent_type=NEW_CHAT_AGENT),
         history_pairs=[],
         model_id=model_id,
         agent_type=NEW_CHAT_AGENT,
