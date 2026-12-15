@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'rea
 import { AccessibilityInfo, findNodeHandle, Keyboard, View, type ScrollView, TextInput } from 'react-native';
 
 import type { PermissionMode } from '@/api/client.types';
-import { useAgentPrograms, useCreateSession, useDocuments, useGaiaClient, useMemorySettings, useModelDisplayName, useSetFlagshipAgent, useStartScreen, useSystemStatus } from '@/data';
+import { useAgentDownload, useAgentPrograms, useCreateSession, useDocuments, useGaiaClient, useMemorySettings, useModelDisplayName, useSetFlagshipAgent, useStartScreen, useSystemStatus } from '@/data';
 import { useStatusHealth } from '@/data/queries';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { HarnessNotice } from '@/features/banners/HarnessNotice';
@@ -19,6 +19,7 @@ import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { OnPhoneChip } from '@/features/composer/OnPhoneChip';
 import { downloadedModel, hydrateOfflineStore, offlineEngineAvailable, useOfflineStore } from '@/features/offline/offlineStore';
 import { startPhoneChat, useNextChatPlace } from '@/features/offline/placeSwitch';
+import { usePhoneWarmUp } from '@/features/offline/usePhoneWarmUp';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
 import { agentName } from '@/features/settings/panes/model/agentText';
 import { openSettings } from '@/features/settings/openSettings';
@@ -34,7 +35,7 @@ import { DotGrid, type DimRect, type DotGridHandle } from '@/ui/controls/DotGrid
 import { X } from '@/ui/icons';
 
 import { AgentFallbackLine } from './AgentFallbackLine';
-import { fallbackAgent } from './agentFallback';
+import { downloadableAgent, fallbackAgent } from './agentFallback';
 import { AgentRecovery } from './AgentRecovery';
 import { DocumentBriefCard } from './DocumentBriefCard';
 import { LibraryDocuments } from './LibraryDocuments';
@@ -43,6 +44,7 @@ import { setupError } from './setupFailed';
 import { showWarmUp, startingReason } from './starting';
 import { TryChips } from './TryChips';
 import { useAssistantNotice, useFirstSend } from './useNewChat';
+import { usePcWarmUp } from './usePcWarmUp';
 import { warmUpLine, warmUpProgress } from './warmUp';
 
 // How long the starter row holds its space for the PC's tasks.
@@ -108,6 +110,9 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     }, [engine]);
     const phoneModel = !engine ? null : nextPlace.chosen ? nextPlace.phone : pcMissing || pcLost ? downloaded : null;
     const onPhone = phoneModel !== null;
+    // The first message's model starts loading now, not when it is sent.
+    usePhoneWarmUp(phoneModel);
+    usePcWarmUp(!onPhone && !pcLost);
     const runsOn = useRunsOn({ place: { where: 'newChat', model: phoneModel } });
     // The chat doesn't exist yet: these are applied as it is made.
     const [isPrivate, setPrivate] = useState(false);
@@ -159,16 +164,32 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const [switched, setSwitched] = useState(false);
     const [switchError, setSwitchError] = useState<{ text: string; detail?: string } | null>(null);
     const [heldForSwitch, setHeldForSwitch] = useState(0);
-    const [doneNote, setDoneNote] = useState(false);
+    const [doneNote, setDoneNote] = useState<'switched' | 'downloaded' | null>(null);
+    const [agentDownloaded, setAgentDownloaded] = useState(false);
     const useButton = useRef<ComponentRef<typeof View>>(null);
     const fallback = fallbackAgent(chosenProblem, programs);
-    const agentProblem = fallback || switched ? null : chosenProblem;
+    const handled = switched || agentDownloaded;
+    const agentProblem = fallback || handled ? null : chosenProblem;
+    const downloadable = fallback ? downloadableAgent(programs) : null;
+    // The download finished: ask the start screen again, so Send works with the chosen agent. Nothing is saved.
+    const agentDownload = useAgentDownload(() => {
+        setAgentDownloaded(true);
+        setDoneNote('downloaded');
+        assistant.retry();
+    });
+    const { follow: followDownload } = agentDownload;
+    const followed = useRef(false);
+    useEffect(() => {
+        if (!programs || !downloadable || followed.current) return;
+        followed.current = true;
+        followDownload(programs.download);
+    }, [programs, downloadable, followDownload]);
     const useFallback = useCallback(() => {
         setSwitchError(null);
         saveAgent.mutate('gaiapy', {
             onSuccess: () => {
                 setSwitched(true);
-                setDoneNote(true);
+                setDoneNote('switched');
                 assistant.retry();
             },
             onError: (err) => setSwitchError(describeHttpFailure(err, t)),
@@ -184,7 +205,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     const send = useCallback(
         (message: string) => {
             // Held until Use Full-featured is tapped: the text stays and the line points at the button.
-            if (fallback && !switched && !phoneModel) {
+            if (fallback && !handled && !phoneModel) {
                 setHeldForSwitch((n) => n + 1);
                 showCard();
                 return false;
@@ -213,7 +234,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
             if (starting) setHeld({ text: message });
             else void submit(message, queue.hold);
         },
-        [agentProblem, fallback, switched, showCard, starting, submit, queue.hold, phoneModel, router, setText],
+        [agentProblem, fallback, handled, showCard, starting, submit, queue.hold, phoneModel, router, setText],
     );
     // A held Send moves screen-reader focus to the button; sighted people get the button's re-fade.
     useEffect(() => {
@@ -223,7 +244,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     }, [heldForSwitch]);
     useEffect(() => {
         if (!doneNote) return undefined;
-        const timer = setTimeout(() => setDoneNote(false), DONE_NOTE_MS);
+        const timer = setTimeout(() => setDoneNote(null), DONE_NOTE_MS);
         return () => clearTimeout(timer);
     }, [doneNote]);
     useEffect(() => {
@@ -386,7 +407,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         initialAskedToPair={initialAskedToPair}
                         wrap={research.wrap}
                         prepare={research.prepare}
-                        placeholder={fallback && !switched && !onPhone ? t.bare('mobileApp.newChat.agentFallback.placeholder') : research.placeholder}
+                        placeholder={fallback && !handled && !onPhone ? t.bare('mobileApp.newChat.agentFallback.placeholder') : research.placeholder}
                         options={onPhone ? { runsOn: runsOn.option } : pcMissing ? undefined : { research: research.option, internet: { kind: 'switch', on: internet, onChange: setInternet }, runsOn: runsOn.option }}
                         leftControls={
                             onPhone ? (
@@ -459,7 +480,9 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                     <DocumentBriefCard count={indexed.length} onPress={askAboutDocuments} />
                 )}
                 {warming !== null && !onPhone && showWarmUp(status) && (
-                    <ProgressLine label={warmUpLine(warming, t, modelName)} />
+                    <Presence show kind="height">
+                        <ProgressLine label={warmUpLine(warming, t, modelName)} />
+                    </Presence>
                 )}
                 {routeNotice !== null && (
                     <Notice
@@ -479,7 +502,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 )}
                 {state.error !== null && <Notice tone="danger" message={state.error} detail={state.errorDetail} />}
                 {!state.sending && !pcMissing && startingReason(status, t) === null && <TryChips cards={startScreen?.cards} leave={briefShown ? ['document-brief'] : undefined} pending={startQuery.isPending && !startSlow} onPick={fillExample} />}
-                {fallback !== null && !switched && !state.sending && !onPhone ? (
+                {fallback !== null && !handled && !state.sending && !onPhone ? (
                     <Presence show kind="height">
                         <AgentFallbackLine
                             available="gaiapy"
@@ -488,14 +511,19 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                             error={switchError}
                             onUse={useFallback}
                             held={heldForSwitch}
+                            download={downloadable ? { sizeBytes: downloadable.sizeBytes, job: agentDownload.job, onStart: () => void agentDownload.start(), interrupted: agentDownload.interrupted, failure: agentDownload.failure } : undefined}
                             buttonRef={useButton}
                         />
                     </Presence>
                 ) : null}
-                {doneNote ? (
+                {doneNote !== null ? (
                     <Presence show kind="height">
                         <View accessibilityLiveRegion="polite" testID="agent-fallback-done">
-                            <Text role="label" tone="secondary">{t.compose((say) => say('mobileApp.newChat.agentFallback.done', { available: agentName('gaiapy') }))}</Text>
+                            <Text role="label" tone="secondary">
+                                {doneNote === 'downloaded'
+                                    ? t.compose((say) => say('mobileApp.newChat.agentFallback.ready', { name: agentName('gaiacpp') }))
+                                    : t.compose((say) => say('mobileApp.newChat.agentFallback.done', { available: agentName('gaiapy') }))}
+                            </Text>
                         </View>
                     </Presence>
                 ) : null}

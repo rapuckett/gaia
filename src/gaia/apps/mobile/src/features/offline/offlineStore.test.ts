@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState } from 'react-native';
 
 import { translator } from '@/i18n/useT';
 import { downloadState, fakeNotifier, fakeOfflineEngine, READY_FOLDER } from '@/test-support/fakeOfflineEngine';
@@ -9,7 +10,7 @@ import { downloadState, fakeNotifier, fakeOfflineEngine, READY_FOLDER } from '@/
 import { downloadNotice } from './downloadNotify';
 import { EXPERT_CACHE_MB, MAX_REPLY_TOKENS, MEASURED_SETTINGS, systemPrompt } from './engineConfig';
 import { defaultModelKey, OFFLINE_MODELS, setSmallModelOfferedForTests } from './modelFiles';
-import { downloadedModel, hydrateOfflineStore, offlineEngineAvailable, setOfflineNotifier, someModelFits, STALL_MS, stopFollowingDownloads, useOfflineStore, withdrawnSmallDownload } from './offlineStore';
+import { downloadedModel, hydrateOfflineStore, offlineEngineAvailable, setOfflineNotifier, someModelFits, STALL_MS, stopFollowingDownloads, stopIdleRelease, turnTimingLine, useOfflineStore, withdrawnSmallDownload } from './offlineStore';
 
 let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
 jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => mockNative }));
@@ -49,6 +50,7 @@ describe('offline engine store', () => {
     });
     afterEach(() => {
         stopFollowingDownloads();
+        stopIdleRelease();
         setOfflineNotifier(null);
         mockNative = null;
     });
@@ -94,6 +96,116 @@ describe('offline engine store', () => {
         expect(engine.native.load).toHaveBeenCalledTimes(1);
         expect(engine.native.close).not.toHaveBeenCalled();
         expect(useOfflineStore.getState()).toMatchObject({ phase: 'ready', loaded: 'large', messages: [] });
+    });
+
+    describe('warming a model before the first message', () => {
+        async function readied() {
+            const engine = setup();
+            useOfflineStore.getState().followDownloads();
+            return engine;
+        }
+
+        it('loads a downloaded model once, however often it is asked', async () => {
+            const engine = await readied();
+            await useOfflineStore.getState().warm('small');
+            await useOfflineStore.getState().warm('small');
+            expect(engine.native.load).toHaveBeenCalledTimes(1);
+            expect(engine.native.load).toHaveBeenCalledWith(expect.objectContaining({ model: SMALL.engineId }));
+            expect(useOfflineStore.getState()).toMatchObject({ phase: 'ready', loaded: 'small', selected: defaultModelKey() });
+        });
+
+        it('leaves a conversation in memory alone, and loads nothing that is not downloaded', async () => {
+            const engine = setup({ smallDownload: downloadState('none', {}, 'small') });
+            useOfflineStore.getState().followDownloads();
+            await useOfflineStore.getState().warm('small');
+            expect(engine.native.load).not.toHaveBeenCalled();
+            await useOfflineStore.getState().load(undefined, 'large');
+            const sent = useOfflineStore.getState().send('Hello');
+            engine.finish();
+            await sent;
+            await useOfflineStore.getState().warm('small');
+            expect(engine.native.close).not.toHaveBeenCalled();
+            expect(useOfflineStore.getState()).toMatchObject({ loaded: 'large', phase: 'ready' });
+        });
+
+        it('unloads another warmed model before loading the new one', async () => {
+            const engine = await readied();
+            await useOfflineStore.getState().warm('small');
+            engine.native.load.mockClear();
+            await useOfflineStore.getState().warm('large');
+            expect(engine.native.close).toHaveBeenCalledTimes(1);
+            expect(engine.native.load).toHaveBeenCalledTimes(1);
+            expect(engine.native.close.mock.invocationCallOrder[0]).toBeLessThan(engine.native.load.mock.invocationCallOrder[0]!);
+            expect(useOfflineStore.getState()).toMatchObject({ phase: 'ready', loaded: 'large' });
+        });
+
+        it('sends a first message that arrives mid-load once the load ends, instead of dropping it', async () => {
+            const engine = await readied();
+            let finishLoad = () => undefined as void;
+            engine.native.load.mockImplementationOnce(
+                () => new Promise((resolve) => (finishLoad = () => resolve({ model: 'qwen4-35b-a3b' as const, loadSeconds: 2, before: {} as never, after: {} as never }))),
+            );
+            const warming = useOfflineStore.getState().warm('small');
+            expect(useOfflineStore.getState().phase).toBe('loading');
+            const begun = useOfflineStore.getState().begin('small', 'Hello');
+            finishLoad();
+            await warming;
+            await waitForPhase('replying');
+            expect(engine.native.chat).toHaveBeenCalledWith(expect.any(String), 'Hello', expect.anything());
+            expect(engine.native.load).toHaveBeenCalledTimes(1);
+            engine.finish();
+            await begun;
+        });
+
+        it('unloads a warmed model when the app goes to the background, but never a chat under way', async () => {
+            const handlers: Record<string, (state?: string) => void> = {};
+            const original = AppState.addEventListener;
+            AppState.addEventListener = ((event: string, handler: (state?: string) => void) => {
+                handlers[event] = handler;
+                return { remove: () => undefined };
+            }) as typeof AppState.addEventListener;
+            try {
+                const engine = await readied();
+                await useOfflineStore.getState().warm('small');
+                handlers.change!('background');
+                await waitForPhase('closed');
+                expect(engine.native.close).toHaveBeenCalledTimes(1);
+                // react-native-web has no memory warning to listen for.
+                if (handlers.memoryWarning) {
+                    await useOfflineStore.getState().warm('small');
+                    handlers.memoryWarning();
+                    await waitForPhase('closed');
+                    expect(engine.native.close).toHaveBeenCalledTimes(2);
+                }
+                await useOfflineStore.getState().warm('small');
+                const closes = engine.native.close.mock.calls.length;
+                const sent = useOfflineStore.getState().send('Hello');
+                engine.finish();
+                await sent;
+                handlers.memoryWarning?.();
+                handlers.change!('background');
+                await Promise.resolve();
+                expect(engine.native.close).toHaveBeenCalledTimes(closes);
+                expect(useOfflineStore.getState().phase).toBe('ready');
+            } finally {
+                AppState.addEventListener = original;
+            }
+        });
+    });
+
+    it('keeps a model loaded by hand through the background', async () => {
+        const engine = await loaded();
+        await useOfflineStore.getState().warm('large');
+        await useOfflineStore.getState().releaseIdle();
+        expect(engine.native.close).not.toHaveBeenCalled();
+        expect(useOfflineStore.getState().phase).toBe('ready');
+    });
+
+    it('splits a phone turn\'s wait into the load, the prompt read, the first word and the writing', () => {
+        const run = { model: 'qwen3.5-2b-q4', ttftSeconds: 1.5, prefillSeconds: 1.2, promptTokens: 900, generated: 40, decodeSeconds: 3 } as never;
+        expect(turnTimingLine(4, run)).toBe(
+            'GAIA phone turn (qwen3.5-2b-q4): model load waited 4.0 s, prompt read 1.2 s (900 tokens), first word after 5.5 s, 40 tokens written in 3.0 s',
+        );
     });
 
     it('loads the Large folder with the measured settings and cache', async () => {
