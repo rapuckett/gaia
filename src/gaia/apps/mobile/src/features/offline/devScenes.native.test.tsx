@@ -12,6 +12,7 @@ import { OFFLINE_SCENES } from './devScenes';
 import { offlineEngineAvailable } from './offlineStore';
 
 jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => null }));
+jest.mock('@/features/nav/ScreenHeader', () => ({ ScreenHeader: () => null }));
 let mockState: string | undefined;
 jest.mock('expo-router', () => ({
     Redirect: () => null,
@@ -67,6 +68,14 @@ const SAYS: Record<string, RegExp> = {
     'share-log-empty': /^No run log yet: it starts with the first offline reply\.$/,
     'unreachable-no-model': /^Set up offline chat$/,
     'unreachable-ready': /^Chat on this phone$/,
+    'sheet-ready-downloading': /^Downloading 26% · Wi-Fi only$/,
+    'sheet-download-refused': /^Needs 8 GB of memory; this phone has 4 GB\.$/,
+    'sheet-none-fit': /^This phone doesn't have the memory for an on-device model\.$/,
+    'confirm-to-phone': /^Start a chat on this phone\?$/,
+    'confirm-to-pc': /^Continue on your PC\?$/,
+    'new-chat-phone': /^Runs on this phone, with no PC\. Plain chat only: no tools, files or memory\.$/,
+    'drawer-phone-chat': /^Pack list for a two-day hike$/,
+    'settings-run-mode': /^Runs here with no PC\. Plain chat: no tools, files or memory\.$/,
 };
 
 describeNative('/dev/offline', () => {

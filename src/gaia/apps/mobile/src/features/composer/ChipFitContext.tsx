@@ -11,10 +11,17 @@ import type { RoomId } from './chipRoom';
 interface ChipFit {
     collapsed: readonly RoomId[];
     report(id: RoomId, width: number): void;
+    /** The row's width for chips; undefined until measured. */
+    room?: number;
 }
 
 /** What the composer's chip row tells its chips: who shows an icon alone, and where to report full widths. */
 export const ChipFitContext = createContext<ChipFit>({ collapsed: [], report: () => undefined });
+
+/** The width the chip row has, for a chip that must fit whole rather than scroll. */
+export function useChipRoom(): number | undefined {
+    return useContext(ChipFitContext).room;
+}
 
 export function useChipCollapsed(id: RoomId): boolean {
     return useContext(ChipFitContext).collapsed.includes(id);

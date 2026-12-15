@@ -27,7 +27,6 @@ import { expoNotifier, type NotifyAnswer, type OfflineNotifier } from './downloa
 import { loadOptions, MAX_REPLY_TOKENS, TEMPERATURE } from './engineConfig';
 import { DEFAULT_MODEL_KEY, isModelKey, modelKeyForFolder, OFFLINE_MODEL_KEYS, OFFLINE_MODELS, type OfflineModelEntry, type OfflineModelKey } from './modelFiles';
 
-const ENABLED_KEY = 'gaia.mobile.offlineEngine.enabled';
 const MODEL_KEY = 'gaia.mobile.offlineEngine.model';
 
 // The dev gallery's stand-in for the native module; null everywhere else.
@@ -154,8 +153,6 @@ export interface OfflineMessage {
 export type OfflinePhase = 'closed' | 'loading' | 'ready' | 'replying' | 'closing';
 
 interface OfflineState {
-    /** The hidden developer switch: off, the offline chat can't be opened. */
-    enabled: boolean;
     hydrated: boolean;
     phase: OfflinePhase;
     error: string | null;
@@ -172,7 +169,11 @@ interface OfflineState {
     device: DeviceFacts;
     /** Whether a finished or failed download can notify; null until read, and while the phone has never been asked. */
     notify: NotifyAnswer | null;
-    setEnabled(on: boolean): Promise<void>;
+    /**
+     * Starts a new chat on this phone with this model: unloads another, clears the last conversation, loads it, then sends
+     * `first` once it is ready. Nothing from a PC chat is ever passed in.
+     */
+    begin(key: OfflineModelKey, first?: string): Promise<void>;
     /** Moves the picker; never moves while a model is loading or loaded, and never loads or downloads anything. */
     select(key: OfflineModelKey): void;
     modelFolder(key?: OfflineModelKey): string;
@@ -299,7 +300,6 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
     };
 
     return {
-        enabled: false,
         hydrated: false,
         phase: 'closed',
         error: null,
@@ -312,14 +312,18 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
         device: { physicalBytes: null, availableBytes: null, freeBytes: null },
         notify: null,
 
-        setEnabled: async (on) => {
-            set({ enabled: on });
-            if (!on) await get().close();
-            try {
-                await AsyncStorage.setItem(ENABLED_KEY, on ? '1' : '0');
-            } catch (error) {
-                set({ error: reason(error) });
+        begin: async (key, first) => {
+            if (get().phase === 'loading' || get().phase === 'closing' || get().phase === 'replying') return;
+            if (get().loaded !== null && get().loaded !== key) await get().close();
+            if (get().phase === 'ready') await get().reset();
+            else set({ messages: [] });
+            if (get().selected !== key) {
+                set({ selected: key });
+                AsyncStorage.setItem(MODEL_KEY, key).catch((error: unknown) => set({ error: reason(error) }));
             }
+            await get().load(undefined, key);
+            const text = first?.trim();
+            if (text && get().phase === 'ready') await get().send(text);
         },
 
         select: (key) => {
@@ -542,16 +546,27 @@ export function followOfflineDownloads(): void {
     if (offlineEngineAvailable()) useOfflineStore.getState().followDownloads();
 }
 
-/** Reads the saved switch and model; a build without the engine never touches storage for them. */
+/** Reads the saved model; a build without the engine never touches storage for it. */
 export function hydrateOfflineStore(): Promise<void> {
     if (!offlineEngineAvailable() || useOfflineStore.getState().hydrated) return Promise.resolve();
-    return Promise.all([AsyncStorage.getItem(ENABLED_KEY), AsyncStorage.getItem(MODEL_KEY)])
-        .then(([enabled, model]) => {
+    return AsyncStorage.getItem(MODEL_KEY)
+        .then((model) => {
             if (model !== null && !isModelKey(model)) console.error(`The saved offline model "${model}" is not one this build offers; the picker starts on ${DEFAULT_MODEL_KEY}.`);
-            useOfflineStore.setState({ enabled: enabled === '1', selected: isModelKey(model) ? model : DEFAULT_MODEL_KEY, hydrated: true });
+            useOfflineStore.setState({ selected: isModelKey(model) ? model : DEFAULT_MODEL_KEY, hydrated: true });
         })
         .catch((err: unknown) => {
-            console.error(`Could not read the offline engine switch; it stays off: ${err instanceof Error ? err.message : String(err)}`);
+            console.error(`Could not read the saved offline model; the picker starts on ${DEFAULT_MODEL_KEY}: ${err instanceof Error ? err.message : String(err)}`);
             useOfflineStore.setState({ hydrated: true });
         });
+}
+
+/** True when this phone can run at least one on-device model; a figure not read yet never rules one out. */
+export function someModelFits(state: Pick<OfflineState, 'device' | 'models'>): boolean {
+    return OFFLINE_MODEL_KEYS.some((key) => modelFit(OFFLINE_MODELS[key], state.device, state.models[key].download).ok);
+}
+
+/** A model on this phone, ready to load: the selected one first. */
+export function downloadedModel(state: Pick<OfflineState, 'selected' | 'models'>): OfflineModelKey | null {
+    if (state.models[state.selected].download?.phase === 'ready') return state.selected;
+    return OFFLINE_MODEL_KEYS.find((key) => state.models[key].download?.phase === 'ready') ?? null;
 }

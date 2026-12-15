@@ -8,7 +8,7 @@ import { KeyedScene } from '@/features/dev/KeyedScene';
 import { OFFLINE_SCENES, OfflineSceneView } from '@/features/offline/devScenes';
 import { Screen, Stack, Text, UIProvider } from '@/ui';
 
-/** The offline screens on the fake engine, with the developer switch on; `?state=<name>` (see OFFLINE_SCENES). */
+/** The offline screens on the fake engine; `?state=<name>` (see OFFLINE_SCENES). */
 export default function OfflineGalleryRoute() {
     const { state = 'empty-no-model' } = useLocalSearchParams<{ state?: string }>();
     if (!devGalleryEnabled()) return <Redirect href="/" />;

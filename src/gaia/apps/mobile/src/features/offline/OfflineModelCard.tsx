@@ -82,7 +82,12 @@ export function OfflineModelPicker() {
  * the phone keeps 2 GB free after it. It keeps going when this screen or the app is left, and a stall or failure offers
  * Retry. Every part that comes and goes fades.
  */
-export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: opens the Cancel confirmation on mount. */ initialAsk?: 'cancel' } = {}) {
+export function OfflineModelCard({ initialAsk, manage = false }: {
+    /** Gallery scenes only: opens the Cancel confirmation on mount. */
+    initialAsk?: 'cancel';
+    /** Settings: download, pause, cancel and delete only; a chat is started from the model sheet. */
+    manage?: boolean;
+} = {}) {
     const t = useT();
     const key = useOfflineStore((s) => s.selected);
     const model = OFFLINE_MODELS[key];
@@ -247,7 +252,7 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
                             ) : null}
                             {problem ? <Text role="caption" tone="warning" testID="offline-folder-problem">{problem}</Text> : null}
                             <Row gap="sm" wrap>
-                                <Button
+                                {manage ? null : <Button
                                     label={t('mobileApp.offline.load')}
                                     accessibilityLabel={memoryRefusal ? `${t('mobileApp.offline.load')}. ${memoryRefusal}` : undefined}
                                     variant="primary"
@@ -255,7 +260,7 @@ export function OfflineModelCard({ initialAsk }: { /** Gallery scenes only: open
                                     busy={engine === 'loading'}
                                     disabled={!!problem || !!memoryRefusal}
                                     testID="offline-load"
-                                />
+                                />}
                                 <Button label={t('mobileApp.offline.model.delete')} variant="ghost" disabled={engine === 'loading'} onPress={() => void confirmDelete()} testID="offline-model-delete" />
                             </Row>
                         </Stack>

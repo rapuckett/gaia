@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { sameListedModel } from '@webui/components/modelMeta';
 import { isolate } from '@webui/i18n/registry';
@@ -10,6 +10,8 @@ import { providerName, providerNotice } from '@webui/utils/providerText';
 
 import type { ProviderModel, RunMode as Mode, RunModeId } from '@/api/client.types';
 import { useActiveModel, useActiveRuns, useChangeRunMode, useIsFastAgent, useProviderLists, useProviders, useRunModes, type ProviderRow, type RunModeChange } from '@/data';
+import { offlineEngineAvailable } from '@/features/offline/offlineStore';
+import { PhoneRunModeCard } from '@/features/offline/PhoneRunModeCard';
 import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { describeHttpFailure, serverText, useT } from '@/i18n/useT';
 import { Badge, Card, Icon, Notice, Row, Select, SmallButton, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
@@ -28,8 +30,13 @@ function usable(m: ProviderModel, remote: boolean): boolean {
     return m.available !== false && (remote || m.downloaded);
 }
 
-/** Settings › Run mode: both modes, each one's chat model, what stays on the PC, and Reset to defaults. */
+/** Settings › Run mode: the PC's two modes, then, in a build with the engine, the models on this phone, which need no PC. */
 export default function RunMode() {
+    return <PcRunModes after={offlineEngineAvailable() ? <PhoneRunModeCard /> : null} />;
+}
+
+/** Both PC modes, each one's chat model, what stays on the PC, and Reset to defaults. */
+function PcRunModes({ after }: { /** The card that follows the PC's, shown whatever state the PC is in. */ after: ReactNode }) {
     const t = useT();
     const modes = useRunModes();
     const providers = useProviders();
@@ -67,12 +74,13 @@ export default function RunMode() {
                 ) : (
                     <Notice tone="danger" message={line.text} detail={line.detail} action={{ label: t('runMode.settings.retry'), onPress: () => void modes.refetch() }} testID="run-mode-load-error" />
                 )}
+                {after}
             </Stack>
         );
     }
     if (!modes.data) {
         return (
-            <Stack padding="lg">
+            <Stack padding="lg" gap="lg">
                 <Row align="start" gap="sm">
                     <FirstLine>
                         <Spinner size="sm" />
@@ -81,6 +89,7 @@ export default function RunMode() {
                         {t('settings.loading')}
                     </Text>
                 </Row>
+                {after}
             </Stack>
         );
     }
@@ -274,6 +283,7 @@ export default function RunMode() {
                 </Text>
             ) : null}
             {modes.data.modes.map(card)}
+            {after}
         </Stack>
     );
 }
