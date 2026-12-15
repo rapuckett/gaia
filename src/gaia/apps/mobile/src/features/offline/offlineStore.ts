@@ -362,7 +362,7 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
 
         begin: async (key, first) => {
             if (!isOffered(key)) {
-                set({ error: `${OFFLINE_MODELS[key].name} isn't offered in this build (SMALL_MODEL_OFFERED in modelFiles.ts); choose another model.` });
+                set({ error: `${OFFLINE_MODELS[key].name} isn't available in this version of GAIA yet. Choose another model.` });
                 return;
             }
             const sentAt = Date.now();

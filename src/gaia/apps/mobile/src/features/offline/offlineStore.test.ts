@@ -569,7 +569,7 @@ describe('the offline store with the Small model turned off (SMALL_MODEL_OFFERED
 
         await useOfflineStore.getState().begin('small');
         expect(engine.native.load).not.toHaveBeenCalled();
-        expect(useOfflineStore.getState().error).toMatch(/Qwen3\.5 2B isn't offered in this build \(SMALL_MODEL_OFFERED/);
+        expect(useOfflineStore.getState().error).toMatch(/^Qwen3\.5 2B isn't available in this version of GAIA yet\. Choose another model\.$/);
         expect(engine.native.deleteDownload).not.toHaveBeenCalled();
     });
 
