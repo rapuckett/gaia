@@ -2755,7 +2755,7 @@ TEST_F(GaiacppStdio, EveryNameOnTheWireIsInTheContract) {
     size_t unknown = 0;
     for (const auto& l : logBuf_.lines()) unknown += l.find("unknown tool decision") != std::string::npos ? 1 : 0;
     EXPECT_EQ(unknown, 1u) << "every decision in the fixture is accepted";
-    EXPECT_EQ(mock_.requestCount(), 0);
+    EXPECT_EQ(mock_.requestCount(), 1) << "only the warm-up asks the model, to read the prompt";
 }
 
 // ---- the built program ----
