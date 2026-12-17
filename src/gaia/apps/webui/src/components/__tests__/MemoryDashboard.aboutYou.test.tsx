@@ -171,7 +171,7 @@ describe('What GAIA knows about you', () => {
 
         fireEvent.click(within(itemRow('Lives in Calgary')).getByRole('button', { name: /Forget/ }));
 
-        const forgotten = (await screen.findByText(/Forgotten: a sensitive memory/)).closest('[role="status"]')!;
+        const forgotten = (await screen.findByText(/Forgotten: a sensitive memory/)).closest('.mem-about-forgotten')!;
         expect(forgotten).not.toHaveTextContent('Lives in Calgary');
         expect(screen.queryByRole('button', { name: /Undo/ })).not.toBeInTheDocument();
     });
@@ -189,7 +189,7 @@ describe('What GAIA knows about you', () => {
 
         fireEvent.click(within(itemRow('My dog is called Biscuit')).getByRole('button', { name: /Forget/ }));
 
-        const forgotten = (await screen.findByText(/Forgotten:/)).closest('[role="status"]')!;
+        const forgotten = (await screen.findByText(/Forgotten:/)).closest('.mem-about-forgotten')!;
         expect(forgotten).toHaveTextContent('My dog is called Biscuit');
         expect(forgotten).toHaveTextContent('2 in all');
 
@@ -216,7 +216,7 @@ describe('What GAIA knows about you', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /^Forget: .*sensitive memory/i }));
 
-        const forgotten = (await screen.findByText(/Forgotten: a sensitive memory/)).closest('[role="status"]')!;
+        const forgotten = (await screen.findByText(/Forgotten: a sensitive memory/)).closest('.mem-about-forgotten')!;
         expect(forgotten).toHaveTextContent('saved in 3 entries');
         expect(forgotten).not.toHaveTextContent('fluoxetine');
         expect(screen.queryByRole('button', { name: /Undo/ })).not.toBeInTheDocument();

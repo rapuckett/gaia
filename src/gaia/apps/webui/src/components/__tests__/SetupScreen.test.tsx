@@ -1810,7 +1810,7 @@ describe('SetupScreen: cloud', () => {
         providers([{ id: 'fireworks', name: 'Fireworks AI', remote: true, privacy_notice: '', key_source: 'stored', key_hint: '1234' }]);
         await open();
         await toKey();
-        await waitFor(() => expect(screen.getByLabelText('Fireworks AI API key')).toHaveAttribute('placeholder', 'Leave blank to use your saved key'));
+        await waitFor(() => expect(screen.getByLabelText('Fireworks AI API key')).toHaveAttribute('placeholder', 'Paste your API key (leave blank to use one you saved before)'));
     });
 
     it('lists the models as a choice with the default picked, connects the one picked, and waits for Continue', async () => {

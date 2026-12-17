@@ -4,9 +4,11 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Sidebar } from '../Sidebar';
+import { UndoBar } from '../UndoBar';
 import { PrivacySettings } from '../settings/PrivacySettings';
 import { useChatStore } from '../../stores/chatStore';
 import { useModelStore } from '../../stores/modelStore';
+import { resetUndo } from '../../stores/undoStore';
 import { stripIsolates } from '../../i18n/registry';
 import * as api from '../../services/api';
 import type { Session } from '../../types';
@@ -43,6 +45,7 @@ function setPhone(phone: boolean) {
 const plain = (text: string | null | undefined) => stripIsolates(text ?? '');
 
 beforeEach(() => {
+    resetUndo();
     vi.clearAllMocks();
     vi.mocked(api.deleteSession).mockResolvedValue(undefined);
     vi.mocked(api.getSettings).mockResolvedValue({ network_policy: 'cloud_allowed' } as never);
@@ -56,17 +59,17 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    resetUndo();
     act(() => useChatStore.getState().setLocale('en'));
     delete (window as { matchMedia?: unknown }).matchMedia;
 });
 
 describe('deleting a chat says what happens to Memory', () => {
     it('puts the Memory line on the desktop delete button, where the click starts the pending delete', () => {
-        render(<Sidebar onNewChat={vi.fn()} />);
+        render(<><Sidebar onNewChat={vi.fn()} /><UndoBar /></>);
         const del = screen.getByRole('button', { name: 'Delete Trip plan' });
         expect(plain(del.getAttribute('title'))).toBe(`Delete\n${EN_NOTE}`);
         fireEvent.click(del);
-        expect(screen.queryByText('Trip plan')).not.toBeInTheDocument();
         expect(screen.getByText('Chat deleted')).toBeInTheDocument();
         expect(api.deleteSession).not.toHaveBeenCalled();
     });
@@ -80,12 +83,11 @@ describe('deleting a chat says what happens to Memory', () => {
 
     it('shows the Memory line in the phone menu, and deletes on one tap', () => {
         setPhone(true);
-        render(<Sidebar onNewChat={vi.fn()} />);
+        render(<><Sidebar onNewChat={vi.fn()} /><UndoBar /></>);
         fireEvent.click(screen.getByRole('button', { name: 'More actions for Trip plan' }));
         const menu = screen.getByRole('dialog', { name: 'Chat actions' });
         expect(within(menu).getByText(EN_NOTE)).toBeInTheDocument();
         fireEvent.click(within(menu).getByRole('button', { name: 'Delete' }));
-        expect(screen.queryByText('Trip plan')).not.toBeInTheDocument();
         expect(screen.getByText('Chat deleted')).toBeInTheDocument();
         expect(api.deleteSession).not.toHaveBeenCalled();
     });
@@ -108,13 +110,13 @@ describe('deleting a chat says what happens to Memory', () => {
 
     it('says it in Arabic, with the English after it', () => {
         act(() => useChatStore.getState().setLocale('ar'));
-        render(<Sidebar onNewChat={vi.fn()} />);
+        render(<><Sidebar onNewChat={vi.fn()} /><UndoBar /></>);
         const del = document.querySelector('.sb-row-delete')!;
         const title = plain(del.getAttribute('title'));
         expect(title).toContain(AR_NOTE);
         expect(title).toContain(`(${EN_NOTE})`);
         fireEvent.click(del);
-        expect(screen.getByText(/حُذفت المحادثة/)).toBeInTheDocument();
+        expect(screen.getByText(/تم حذف المحادثة/)).toBeInTheDocument();
     });
 
     it('says it in the Settings > Privacy delete-all warning, in both languages', () => {

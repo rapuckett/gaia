@@ -182,7 +182,7 @@ describe('AgentChoice', () => {
 
     it.each([
         ['no_release', "this GAIA release doesn't include it", 'لا يتضمّنه'],
-        ['custom_build', 'this custom build of GAIA has none to download. Use Full-featured.', 'الإصدار المخصّص'],
+        ['custom_build', 'this custom build of GAIA has none to download. Use Full\u2011featured.', 'الإصدار المخصّص'],
         ['unreachable', 'Check your internet connection, or try again later', 'تحقّق من اتصالك بالإنترنت'],
         ['unverifiable', "can't be verified, so GAIA won't install it", 'تعذّر التحقّق من نسخة'],
     ] as const)('says a reason the server names by code (%s) in the language in use', async (code, en, ar) => {
