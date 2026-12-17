@@ -137,7 +137,7 @@ describe('Composer dictation', () => {
             expect(r.container.queryAll((i) => i.props.testID === 'composer-send')[0]!.props.label).toBe('mobileApp.dictation.sending');
             expect(onSend).not.toHaveBeenCalled();
             await act(async () => jest.advanceTimersByTime(AUTO_SEND_MS));
-            expect(onSend).toHaveBeenCalledWith('Note: buy milk now');
+            expect(onSend).toHaveBeenCalledWith('Note: buy milk now', { dictated: true });
             expect(input(r).props.value).toBe('');
         });
 
@@ -168,7 +168,7 @@ describe('Composer dictation', () => {
             const { r } = await run(onSend);
             await act(async () => jest.advanceTimersByTime(ENDPOINT_FLOOR_MS));
             await press(r, 'composer-send');
-            expect(onSend).toHaveBeenCalledWith('Note: buy milk now');
+            expect(onSend).toHaveBeenCalledWith('Note: buy milk now', { dictated: true });
         });
 
         it('with the setting off, or a single word, nothing sends', async () => {
