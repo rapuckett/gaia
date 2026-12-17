@@ -743,7 +743,10 @@ def test_a_key_store_wait_or_lock_answers_with_its_code_and_the_same_message(
             "/api/providers/amd/connect", json={"base_url": "https://gw2.example/v1"}
         )
     assert resp.status_code == status, resp.text
-    assert resp.json()["detail"] == {"code": code, "message": str(error)}
+    detail = resp.json()["detail"]
+    # The Agent UI's own tag rides along on a wait the screen asks again for.
+    detail.pop("status", None)
+    assert detail == {"code": code, "message": str(error)}
 
 
 def test_other_409s_keep_a_plain_detail(client, lemonade, keys, monkeypatch):
@@ -2035,6 +2038,7 @@ def test_connect_tags_the_os_prompt_409_so_only_it_is_retried(client, lemonade, 
     resp = client.post("/api/providers/fireworks/connect", json={})
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"] == {
+        "code": "key_store_waiting",
         "status": "os_prompt_waiting",
         "message": "macOS is asking GAIA for keychain access.",
     }

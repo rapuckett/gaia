@@ -957,6 +957,8 @@ def test_truststore_server_context_does_not_report_listening(tmp_path, monkeypat
         return context
 
     _assert_unfinishable_tls_is_not_listening(tmp_path, monkeypatch, truststore_context)
+
+
 def _damaged_table(tmp_path):
     folder = storage.ensure_private_folder(tmp_path / "devices")
     table = folder / "paired.db"

@@ -1398,13 +1398,13 @@ class TestGrantsEndpoints:
         assert body["connector_id"] == "google"
         assert "openid" in body["scopes"]
 
-    def test_put_grant_without_connection_returns_401(self, ui_api_client):
+    def test_put_grant_without_connection_returns_409(self, ui_api_client):
         resp = ui_api_client.put(
             "/api/connectors/google/grants/builtin:chat",
             json={"scopes": ["openid"]},
             headers=UI_HEADER,
         )
-        assert resp.status_code == 401
+        assert resp.status_code == 409, resp.text
         assert resp.json()["detail"]["error"] == "not_connected"
 
     def test_put_grant_exceeding_connection_scopes_returns_403(

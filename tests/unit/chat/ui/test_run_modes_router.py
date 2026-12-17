@@ -504,6 +504,8 @@ def test_local_only_refuses_cloud_on_every_run_mode_path(
     assert "Local only" in resp.json()["detail"]
     assert db.get_setting("custom_model") == QWEN
     assert not config_mod.GAIA_CONFIG_FILE.exists()
+
+
 # ── The AMD LLM Gateway, its own mode beside Cloud ─────────────────────────
 
 GATEWAY = "amd.gpt-oss"

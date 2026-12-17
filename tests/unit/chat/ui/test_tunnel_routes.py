@@ -22,7 +22,7 @@ def client():
     app = FastAPI()
     app.include_router(tunnel_router.router)
     app.state.tunnel = TunnelManager(port=4200)
-    return TestClient(app)
+    return TestClient(app, client=("127.0.0.1", 50000))
 
 
 def test_status_of_a_stopped_tunnel_is_served(client):

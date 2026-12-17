@@ -96,7 +96,7 @@ def test_the_status_route_reports_a_document_waiting_for_the_server(
     from gaia.ui.server import create_app
 
     monkeypatch.setattr("gaia.ui.server._index_document", _three_chunks)
-    client = TestClient(create_app(db_path=":memory:"))
+    client = TestClient(create_app(db_path=":memory:"), client=("127.0.0.1", 50000))
     doc = mock_home / "notes.txt"
     doc.write_text("hello", encoding="utf-8")
     added = client.post("/api/documents/upload-path", json={"filepath": str(doc)})

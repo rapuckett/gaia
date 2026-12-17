@@ -246,12 +246,18 @@ def test_connector_saves_never_wait_on_the_event_loop(home, monkeypatch, saved_o
     grants._save_grants_locked({"mine": {"installed:gaia": []}})
     saved_on.clear()
 
+    from starlette.requests import Request
+
+    on_pc = Request(
+        {"type": "http", "headers": [], "client": ("127.0.0.1", 1), "app": None}
+    )
+
     async def change_everything():
         await router.put_activation(
-            "mine", "installed:gaia", router.ActivationRequest(scopes=[])
+            on_pc, "mine", "installed:gaia", router.ActivationRequest(scopes=[])
         )
-        await router.delete_activation("mine", "installed:gaia")
-        await router.delete_grant("mine", "installed:gaia")
+        await router.delete_activation(on_pc, "mine", "installed:gaia")
+        await router.delete_grant(on_pc, "mine", "installed:gaia")
         await mcp_server.McpServerHandler().set_enabled("mine", False)
 
     asyncio.run(change_everything())

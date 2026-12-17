@@ -415,7 +415,7 @@ class TestSetupConnect:
         assert routes == ["install", "cloud/auth"]
         assert users_server.posts("install")[0]["backend"] == "cloud"
         assert _yeses() == ["amd"]
-        assert "pasted" in keyring.values()
+        assert any("pasted" in kept for kept in keyring.values())
 
     def test_yes_for_one_provider_does_not_cover_another(
         self, client, users_server, keyring
@@ -662,7 +662,7 @@ class TestChatStart:
         from gaia.llm.gateway import GatewayManager, remember_token
 
         _yes("amd")
-        remember_token("kept")
+        remember_token("kept", "https://gateway.example/v1")
         users_server.providers = [_provider("amd", key=False, models=0)]
         assert GatewayManager().ensure_authenticated() is True
         assert [b["provider"] for b in users_server.posts("cloud/auth")] == ["amd"]
