@@ -11,10 +11,11 @@ import { SpeechOverride } from '@/features/voice/speech';
 import { useVoicePrefs } from '@/features/voice/voicePrefs';
 
 import { useReadAloudStore } from './readAloudStore';
-import { markTurn, useTalkBack } from './talkBack';
+import { markTurn, stopTalkBack, useTalkBack } from './talkBack';
 import { useChatReadAloud } from './useChatReadAloud';
 
-jest.mock('@/data', () => ({ useSpeechSettings: () => ({ data: { auto: false, speed: 100 } }) }));
+let mockAuto = false;
+jest.mock('@/data', () => ({ useSpeechSettings: () => ({ data: { auto: mockAuto, speed: 100 } }) }));
 jest.mock('./ReadAloud', () => ({ useReadAloudVoice: () => ({ language: 'en-US', voiceId: null, appLocale: 'en', rate: 1 }) }));
 
 const reply = { id: 7, session_id: 's', role: 'assistant', content: 'It is Thursday.' } as unknown as Message;
@@ -23,7 +24,8 @@ const idle = { status: 'idle', error: null, stopState: undefined, failed: false,
 const running = { ...(idle as object), status: 'streaming' } as never;
 
 let speech: FakeSpeech;
-const wrapper = ({ children }: { children: ReactNode }) => <SpeechOverride.Provider value={{ speech, os: 'ios' }}>{children}</SpeechOverride.Provider>;
+let os: 'ios' | 'android' = 'ios';
+const wrapper = ({ children }: { children: ReactNode }) => <SpeechOverride.Provider value={{ speech, os }}>{children}</SpeechOverride.Provider>;
 
 /** A turn that runs and ends, with the reply saved. */
 async function runTurn() {
@@ -33,12 +35,15 @@ async function runTurn() {
 }
 
 beforeEach(() => {
+    mockAuto = false;
+    os = 'ios';
     speech = new FakeSpeech();
     speech.holdSpeech = true;
     speech.languageList = [{ tag: 'en-US', name: 'English', recognition: { ok: true }, speech: { ok: true } }];
     useVoicePrefs.setState({ talkBack: true });
 });
 afterEach(() => {
+    jest.restoreAllMocks();
     useReadAloudStore.getState().stop();
     useTalkBack.setState({ dictated: {}, readingId: null });
 });
@@ -49,6 +54,63 @@ describe('talk back on a finished reply', () => {
         await runTurn();
         expect(useReadAloudStore.getState().messageId).toBe('s:7');
         expect(useTalkBack.getState().readingId).toBe('s:7');
+    });
+
+    it.each(['call', 'silent', 'otherAudio'] as const)('stays silent when the phone reports %s, and leaves the button', async (blocker) => {
+        speech.blocker = blocker;
+        markTurn('s', true);
+        await runTurn();
+        expect(speech.calls).toContain('talkBackBlocker');
+        expect(speech.spoken).toEqual([]);
+        expect(useReadAloudStore.getState()).toMatchObject({ messageId: null, error: null });
+        expect(useTalkBack.getState().readingId).toBeNull();
+    });
+
+    it('stays silent when the phone state can\'t be read', async () => {
+        jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        speech.talkBackBlocker = async () => {
+            throw new Error('gone');
+        };
+        markTurn('s', true);
+        await runTurn();
+        expect(speech.spoken).toEqual([]);
+        expect(useTalkBack.getState().readingId).toBeNull();
+    });
+
+    it('reads ambient on iOS, so the ring switch silences it', async () => {
+        markTurn('s', true);
+        await runTurn();
+        expect(speech.spoken.length).toBeGreaterThan(0);
+        for (const piece of speech.spoken) expect(piece.ambient).toBe(true);
+    });
+
+    it('reads on Android without ambient', async () => {
+        os = 'android';
+        markTurn('s', true);
+        await runTurn();
+        expect(speech.spoken.length).toBeGreaterThan(0);
+        for (const piece of speech.spoken) expect(piece.ambient).toBe(false);
+    });
+
+    it('"Read each reply aloud" plays on silent, unchecked', async () => {
+        mockAuto = true;
+        speech.blocker = 'otherAudio';
+        markTurn('s', false);
+        await runTurn();
+        expect(speech.calls).not.toContain('talkBackBlocker');
+        expect(speech.spoken.length).toBeGreaterThan(0);
+        for (const piece of speech.spoken) expect(piece.ambient).toBe(false);
+    });
+
+    it('typing while the phone is checked cancels it', async () => {
+        let answer: (b: null) => void = () => undefined;
+        speech.talkBackBlocker = () => new Promise((resolve) => (answer = resolve));
+        markTurn('s', true);
+        await runTurn();
+        stopTalkBack();
+        await act(async () => answer(null));
+        expect(speech.spoken).toEqual([]);
+        expect(useReadAloudStore.getState().messageId).toBeNull();
     });
 
     it('stays silent for a typed message', async () => {

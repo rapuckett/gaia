@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import AVFoundation
+import CallKit
 import ExpoModulesCore
 import os
 import Speech
@@ -115,16 +116,29 @@ enum SpeechPermissions {
   }
 }
 
+/// What would make reading a reply aloud unasked intrude: a call, or another app's audio. The ring switch is left to the
+/// ambient category, which obeys it.
+enum TalkBackBlocker {
+  private static let calls = CXCallObserver()
+
+  static func current() -> String? {
+    if calls.calls.contains(where: { !$0.hasEnded }) { return "call" }
+    if AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint { return "otherAudio" }
+    return nil
+  }
+}
+
 /// One audio session for listening and speaking: play-and-record while listening (so speech can play over it), spoken
-/// audio while only speaking, and handed back when both are done.
+/// audio while only speaking (solo ambient, which the ring switch silences, when asked), and handed back when both are done.
 final class SpeechAudioSession {
   static let shared = SpeechAudioSession()
 
-  private enum Mode { case idle, playback, record }
+  private enum Mode { case idle, playback, ambient, record }
 
   private let lock = NSLock()
   private var listening = false
   private var speaking = false
+  private var ambient = false
   private var mode = Mode.idle
 
   func beginListening() throws {
@@ -135,8 +149,8 @@ final class SpeechAudioSession {
     settle(listening: false, speaking: nil)
   }
 
-  func beginSpeaking() throws {
-    try update(listening: nil, speaking: true)
+  func beginSpeaking(ambient: Bool) throws {
+    try update(listening: nil, speaking: true, ambient: ambient)
   }
 
   func endSpeaking() {
@@ -152,12 +166,13 @@ final class SpeechAudioSession {
     }
   }
 
-  private func update(listening: Bool?, speaking: Bool?) throws {
+  private func update(listening: Bool?, speaking: Bool?, ambient: Bool? = nil) throws {
     lock.lock()
     defer { lock.unlock() }
-    let before = (self.listening, self.speaking)
+    let before = (self.listening, self.speaking, self.ambient)
     if let listening { self.listening = listening }
     if let speaking { self.speaking = speaking }
+    if let ambient { self.ambient = ambient }
     let session = AVAudioSession.sharedInstance()
     do {
       if self.listening {
@@ -167,16 +182,21 @@ final class SpeechAudioSession {
         mode = .record
       } else if self.speaking {
         // Speech that started while listening stays on play-and-record: switching mid-sentence would cut it.
-        guard mode == .idle else { return }
-        try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        let wanted: Mode = self.ambient ? .ambient : .playback
+        guard mode != .record, mode != wanted else { return }
+        if wanted == .ambient {
+          try session.setCategory(.soloAmbient, mode: .default, options: [])
+        } else {
+          try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        }
         try session.setActive(true)
-        mode = .playback
+        mode = wanted
       } else if mode != .idle {
         mode = .idle
         try session.setActive(false, options: .notifyOthersOnDeactivation)
       }
     } catch {
-      (self.listening, self.speaking) = before
+      (self.listening, self.speaking, self.ambient) = before
       throw speechError(
         "audio_busy",
         "The phone's audio is in use by a call or another app (\(error.localizedDescription)). End it and try again.")

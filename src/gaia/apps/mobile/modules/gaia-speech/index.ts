@@ -38,6 +38,12 @@ export interface SpeechVoice {
 
 export type SpeechListenError = SpeechUnavailable | { reason: 'failed'; detail: string };
 
+/**
+ * Why reading a reply aloud unasked would intrude: a call, Android's silent or vibrate mode, or other audio playing. iOS
+ * never reports `silent`: an ambient `speak` obeys the ring switch itself.
+ */
+export type TalkBackBlocker = 'call' | 'silent' | 'otherAudio';
+
 export interface GaiaSpeech {
     /** What this phone can do on the device, per language. */
     languages(): Promise<SpeechLanguage[]>;
@@ -54,8 +60,13 @@ export interface GaiaSpeech {
     cancelListening(): Promise<void>;
     /** Offline voices only. */
     voices(tag?: string): Promise<SpeechVoice[]>;
-    /** Resolves when queued; rejects with `no_offline_voice` when the voice, or every voice for `tag`, needs the network. `rate` multiplies the normal rate (1). */
-    speak(text: string, opts: { voiceId?: string; tag: string; rate?: number }): Promise<void>;
+    /**
+     * Resolves when queued; rejects with `no_offline_voice` when the voice, or every voice for `tag`, needs the network. `rate` multiplies
+     * the normal rate (1). `ambient` (iOS): play it in the ambient category, which the ring switch silences; otherwise it plays on silent.
+     */
+    speak(text: string, opts: { voiceId?: string; tag: string; rate?: number; ambient?: boolean }): Promise<void>;
+    /** What would make an unasked reading intrude right now, or null. */
+    talkBackBlocker(): Promise<TalkBackBlocker | null>;
     stopSpeaking(): Promise<void>;
     addListener(e: 'partial', cb: (p: { text: string }) => void): { remove(): void };
     /** After `stopListening`, or when the recognizer ends on its own; '' when no speech was heard. */
@@ -87,14 +98,17 @@ export interface NativeSpeech {
     stopListening(): Promise<void>;
     cancelListening(): Promise<void>;
     voices(tag: string | null): Promise<unknown[]>;
-    speak(text: string, opts: { voiceId: string | null; tag: string; rate: number }): Promise<unknown>;
+    speak(text: string, opts: { voiceId: string | null; tag: string; rate: number; ambient: boolean }): Promise<unknown>;
     stopSpeaking(): Promise<void>;
+    /** Absent from builds before talk-back checked the phone's state. */
+    talkBackBlocker?(): Promise<unknown>;
     /** Absent from builds before the step log. */
     logStep?(line: string): void;
     addListener(event: string, listener: (payload: unknown) => void): EventSubscription;
 }
 
 const PERMISSIONS = ['microphone', 'speech'] as const;
+const BLOCKERS = ['call', 'silent', 'otherAudio'] as const;
 const QUALITIES = ['default', 'enhanced', 'premium'] as const;
 
 function unreadable(what: string, raw: unknown): Error {
@@ -143,6 +157,12 @@ export function parseListenError(raw: unknown): SpeechListenError {
         if (unavailable) return unavailable;
     }
     throw unreadable('a listen error', raw);
+}
+
+export function parseTalkBackBlocker(raw: unknown): TalkBackBlocker | null {
+    if (raw === null) return null;
+    if (BLOCKERS.includes(raw as never)) return raw as TalkBackBlocker;
+    throw unreadable('a talk-back blocker', raw);
 }
 
 function parseVoice(raw: unknown): SpeechVoice {
@@ -194,6 +214,8 @@ export function createGaiaSpeech(native: NativeSpeech | null): GaiaSpeech {
             voices: async () => fail(),
             speak: async () => fail(),
             stopSpeaking: async () => fail(),
+            // Nothing to intrude on where nothing can speak.
+            talkBackBlocker: async () => null,
             addListener: () => fail(),
         };
     }
@@ -206,8 +228,13 @@ export function createGaiaSpeech(native: NativeSpeech | null): GaiaSpeech {
         stopListening: () => native.stopListening(),
         cancelListening: () => native.cancelListening(),
         voices: async (tag) => (await native.voices(tag ?? null)).map(parseVoice),
-        speak: async (text, opts) => okOrReject(await native.speak(text, { voiceId: opts.voiceId ?? null, tag: opts.tag, rate: opts.rate ?? 1 })),
+        speak: async (text, opts) =>
+            okOrReject(await native.speak(text, { voiceId: opts.voiceId ?? null, tag: opts.tag, rate: opts.rate ?? 1, ambient: opts.ambient === true })),
         stopSpeaking: () => native.stopSpeaking(),
+        talkBackBlocker: async () => {
+            if (!native.talkBackBlocker) throw new Error("This build of the GAIA app can't tell whether the phone is in a call or on silent. Install the latest version.");
+            return parseTalkBackBlocker(await native.talkBackBlocker());
+        },
         addListener: (event: SpeechEventName, cb: (payload: never) => void) =>
             native.addListener(event, (payload) => (cb as (p: unknown) => void)(parseEvent(event, payload))),
     };
