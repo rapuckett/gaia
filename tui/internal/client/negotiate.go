@@ -165,7 +165,8 @@ type peerContract struct {
 	supportsSurface bool
 	// supportsWorkingDirectory is true only when the peer is the gaia agent at >= 2.24.
 	supportsWorkingDirectory bool
-	// supportsReplyStyle is true only when the peer is the gaia agent at >= 2.34.
+	// supportsReplyStyle is true only when the peer is the gaia agent at >= 2.34,
+	// or lists capabilities.reply_style (gaiacpp).
 	supportsReplyStyle bool
 	// supportsWorkspace is true only when the peer is the gaia agent at >= 2.35.
 	supportsWorkspace bool
@@ -272,6 +273,11 @@ func (s *SSEClient) probeContract(ctx context.Context, inst *daemon.Instance) pe
 		APIVersion   string `json:"apiVersion"`
 		Version      string `json:"version"`
 		AgentVersion string `json:"agentVersion"`
+		// What the peer takes beyond its contract: gaiacpp reports 2.27 but
+		// lists reply_style here.
+		Capabilities struct {
+			ReplyStyle bool `json:"reply_style"`
+		} `json:"capabilities"`
 	}
 	if err := json.Unmarshal(body, &payload); err != nil || payload.APIVersion == "" {
 		s.opts.Logf("sse: '%s' /version returned no readable apiVersion", s.agentID)
@@ -289,7 +295,8 @@ func (s *SSEClient) probeContract(ctx context.Context, inst *daemon.Instance) pe
 	supportsWorkingDirectory := s.agentID == surfaceAgentID &&
 		contractAtLeast(payload.APIVersion, workingDirectoryContractMajor, workingDirectoryContractMinor)
 	supportsReplyStyle := s.agentID == surfaceAgentID &&
-		contractAtLeast(payload.APIVersion, replyStyleContractMajor, replyStyleContractMinor)
+		(contractAtLeast(payload.APIVersion, replyStyleContractMajor, replyStyleContractMinor) ||
+			payload.Capabilities.ReplyStyle)
 	s.opts.Logf("sse: '%s' speaks contract %s (mid-run questions: %t, session: %t, mid-run follow-ups: %t, tool decisions: %t, surface: %t, start folder: %t, reply style: %t)",
 		s.agentID, payload.APIVersion, supports, supportsSession, supportsFollowUp, supportsDecision,
 		supportsSurface, supportsWorkingDirectory, supportsReplyStyle)

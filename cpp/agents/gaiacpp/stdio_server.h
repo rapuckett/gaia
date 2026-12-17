@@ -5,8 +5,8 @@
 // `gaiacpp --stdio` can be that child. Contract:
 // tests/fixtures/stdio/gaia_stdio_wire.json.
 //
-// stdin, one line each: a plain query, {"gaia_query": "..."}, or
-// {"gaia_control": verb, ...}. Controls are read on their own thread so an
+// stdin, one line each: a plain query, {"gaia_query": "..."} (with an optional
+// "reply_style": "text" | "voice"), or {"gaia_control": verb, ...}. Controls are read on their own thread so an
 // approval answer or a cancel lands while a turn is running.
 //
 // stdout, JSON Lines of canonical events, with exactly one terminal event
@@ -111,6 +111,7 @@ private:
         enum Kind { Query, Clear, Stop, Reject, Events } kind;
         std::string text;
         bool cancelled = false;
+        bool voice = false;  // reply_style "voice" beside gaia_query: a spoken turn
     };
 
     /// Write one event line (thread-safe). The library's events come through here too.
@@ -125,8 +126,8 @@ private:
     /// Forget the history and this session's "always" grants.
     void clearConversation();
     /// Exactly one terminal event per query, whatever fails. `events`: a turn on
-    /// the waiting events instead, or one status when none wait.
-    void runQuery(const std::string& query, bool events = false);
+    /// the waiting events instead, or one status when none wait. `voice`: a spoken turn.
+    void runQuery(const std::string& query, bool events = false, bool voice = false);
     /// post_event: hand the agent the event and write one status, queued or refused.
     void postEvent(const json& message);
     /// Tell the host that events wait with no turn to take them; after the terminal event while a query runs.

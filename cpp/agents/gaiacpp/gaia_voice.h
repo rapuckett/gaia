@@ -23,4 +23,10 @@ std::string gaiaVoicePrompt(bool skillTools);
 /// The same, from a given SKILL.md text, for tests.
 std::string gaiaVoicePromptFrom(const std::string& file, bool skillTools);
 
+/// What a voice turn adds to its turn context: a short <spoken> lead to read aloud and a status
+/// line before each tool call. VOICE_TURN_NOTE in src/gaia/voice/prompt.py, with its
+/// set_voice_setting sentence adapted, since gaiacpp has no such tool
+/// (tests/unit/test_cpp_voice_turn_note_mirror.py).
+const std::string& voiceTurnNote();
+
 } // namespace gaia

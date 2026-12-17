@@ -1752,6 +1752,7 @@ std::string GaiaAgent::turnContext() const {
         context += "\nMCP servers the user set up that have no tools this session (the user was shown this): " +
                    mcpNotice_;
     }
+    if (voiceTurn_) context += "\n" + voiceTurnNote();
     return context;
 }
 
