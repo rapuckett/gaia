@@ -3,7 +3,11 @@
 
 import { create } from 'zustand';
 
-import { useReadAloudStore } from './readAloudStore';
+import type { SpeechOs } from '@/features/voice/speech';
+import type { GaiaSpeech } from '@/features/voice/speechTypes';
+import { voiceStep } from '@/features/voice/voiceSteps';
+
+import { useReadAloudStore, type ReadAloudVoice } from './readAloudStore';
 
 interface TalkBackState {
     /** Chats whose in-flight message had dictated words: its reply is read when it ends. */
@@ -47,10 +51,31 @@ export function stopTalkBack(): void {
     if (useReadAloudStore.getState().messageId === reading) useReadAloudStore.getState().stop();
 }
 
+/** Whether talk-back may speak now: not in a call, on silent (Android) or over other audio. A failed check keeps it quiet. */
+async function mayTalkBack(speech: GaiaSpeech): Promise<boolean> {
+    try {
+        const blocker = await speech.talkBackBlocker();
+        voiceStep('talkBack', blocker ? 'skipped' : 'clear', blocker ? { blocker } : {});
+        return blocker === null;
+    } catch (err) {
+        voiceStep('talkBack', 'failed', { error: err instanceof Error ? err.name : typeof err });
+        console.warn("[talk back] couldn't read the phone's call and sound state", err);
+        return false;
+    }
+}
+
 /**
- * The phone is on silent or in a call, so talk-back stays quiet. No native API here reads the iOS ring switch,
- * Android's sound mode or the call state yet; until one does, this is false and replies are read.
+ * Reads a reply aloud unasked, unless that would intrude; a skip is silent and leaves the reply's Read aloud button. On iOS the
+ * reading is ambient, so the ring switch silences it.
  */
-export function phoneIsQuiet(): boolean {
-    return false;
+export async function talkBackReply(speech: GaiaSpeech, os: SpeechOs, messageId: string, text: string, voice: ReadAloudVoice): Promise<void> {
+    // Claimed first, so typing, dictating, leaving or the background while the phone is checked cancel it.
+    useTalkBack.setState({ readingId: messageId });
+    const clear = await mayTalkBack(speech);
+    if (useTalkBack.getState().readingId !== messageId) return;
+    if (!clear || useReadAloudStore.getState().messageId !== null) {
+        useTalkBack.setState({ readingId: null });
+        return;
+    }
+    await useReadAloudStore.getState().read(speech, messageId, text, { ...voice, ambient: os === 'ios' });
 }

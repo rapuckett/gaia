@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useReadAloudStore } from './readAloudStore';
-import { markTurn, phoneIsQuiet, startedTalkBack, stopTalkBack, takeDictated, useTalkBack } from './talkBack';
+import { markTurn, startedTalkBack, stopTalkBack, takeDictated, useTalkBack } from './talkBack';
 
 afterEach(() => {
     useTalkBack.setState({ dictated: {}, readingId: null });
@@ -37,11 +37,5 @@ describe('stopTalkBack', () => {
         useReadAloudStore.setState({ messageId: 'a:2', status: 'playing' });
         stopTalkBack();
         expect(useReadAloudStore.getState().messageId).toBe('a:2');
-    });
-});
-
-describe('phoneIsQuiet', () => {
-    it('is false until a native API reads the ring switch and the call state', () => {
-        expect(phoneIsQuiet()).toBe(false);
     });
 });

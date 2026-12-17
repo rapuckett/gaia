@@ -14,7 +14,7 @@ import { useVoicePrefs } from '@/features/voice/voicePrefs';
 
 import { useReadAloudVoice } from './ReadAloud';
 import { useReadAloudStore } from './readAloudStore';
-import { phoneIsQuiet, startedTalkBack, stopTalkBack, takeDictated } from './talkBack';
+import { startedTalkBack, stopTalkBack, takeDictated, talkBackReply } from './talkBack';
 
 /** The key the bubble's button and the store share for a saved reply. */
 export function readAloudId(message: Message): string {
@@ -26,7 +26,7 @@ export function readAloudId(message: Message): string {
  * finishes here is read on the phone's own voice; leaving the chat stops one of its replies being read.
  */
 export function useChatReadAloud(sessionId: string, stream: Pick<ChatStream, 'status' | 'error' | 'stopState' | 'failed' | 'failure'>, saved: Message[]): void {
-    const { speech } = useSpeech();
+    const { speech, os } = useSpeech();
     const voice = useReadAloudVoice();
     const auto = useSpeechSettings().data?.auto === true;
     const talkBack = useVoicePrefs((s) => s.talkBack);
@@ -42,16 +42,22 @@ export function useChatReadAloud(sessionId: string, stream: Pick<ChatStream, 'st
         wasBusy.current = busy;
         if (!ended) return;
         const dictated = takeDictated(sessionId);
-        const viaTalkBack = dictated && talkBack && !phoneIsQuiet();
+        const viaTalkBack = dictated && talkBack;
         if ((!auto && !viaTalkBack) || !speech || stream.error) return;
         // The turn ends in the same render the transcript gains its reply; a failed re-read leaves the sent question last.
         const reply = saved.filter((m) => m.role !== 'system').at(-1);
         if (!reply || reply.role !== 'assistant' || reply.id <= 0) return;
         if (!readsAloudWhenDone({ ...reply, stopState: reply.stopState ?? stream.stopState, failed: reply.failed || stream.failed, failure: reply.failure ?? stream.failure })) return;
         const id = readAloudId(reply);
-        void useReadAloudStore.getState().read(speech, id, cleanToolCallContent(reply.content, false), voiceRef.current);
+        const text = cleanToolCallContent(reply.content, false);
+        if (!auto) {
+            void talkBackReply(speech, os, id, text, voiceRef.current);
+            return;
+        }
+        // "Read each reply aloud" was asked for, so it plays even on silent.
+        void useReadAloudStore.getState().read(speech, id, text, voiceRef.current);
         if (viaTalkBack) startedTalkBack(id);
-    }, [busy, auto, talkBack, sessionId, speech, saved, stream.error, stream.stopState, stream.failed, stream.failure]);
+    }, [busy, auto, talkBack, sessionId, speech, os, saved, stream.error, stream.stopState, stream.failed, stream.failure]);
 
     useEffect(() => {
         const sub = AppState.addEventListener('change', (state) => {

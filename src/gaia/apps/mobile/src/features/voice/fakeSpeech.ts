@@ -10,6 +10,7 @@ import type {
     SpeechListenError,
     SpeechUnavailable,
     SpeechVoice,
+    TalkBackBlocker,
 } from '../../../modules/gaia-speech';
 
 type Listener = (payload: never) => void;
@@ -52,6 +53,8 @@ export class FakeSpeech implements GaiaSpeech {
     finalText: string | null = null;
     /** Hold speech until `finishSpeaking`; otherwise each utterance starts and ends on the next ticks. */
     holdSpeech = false;
+    /** What `talkBackBlocker` answers. */
+    blocker: TalkBackBlocker | null = null;
     /** Calls that never answer, as a native call that hangs. */
     hang = new Set<'languages' | 'recognitionAvailability' | 'requestPermissions' | 'listen'>();
     /** Every call, in order, by name. */
@@ -61,7 +64,7 @@ export class FakeSpeech implements GaiaSpeech {
     listening: { tag: string; partials: boolean } | null = null;
     stops = 0;
     cancels = 0;
-    spoken: { text: string; voiceId?: string; tag: string; rate?: number; utteranceId: string }[] = [];
+    spoken: { text: string; voiceId?: string; tag: string; rate?: number; ambient?: boolean; utteranceId: string }[] = [];
     stopSpeakingCalls = 0;
 
     private lastPartial = '';
@@ -136,7 +139,7 @@ export class FakeSpeech implements GaiaSpeech {
         return this.voiceList.filter((v) => tag === undefined || matches(v.language, tag)).map((v) => ({ ...v }));
     }
 
-    async speak(text: string, opts: { voiceId?: string; tag: string; rate?: number }): Promise<void> {
+    async speak(text: string, opts: { voiceId?: string; tag: string; rate?: number; ambient?: boolean }): Promise<void> {
         if (opts.voiceId !== undefined) {
             if (!this.voiceList.some((v) => v.id === opts.voiceId)) throw new Error(`No voice ${opts.voiceId} on this phone.`);
         } else {
@@ -151,6 +154,11 @@ export class FakeSpeech implements GaiaSpeech {
             this.emit('speakStart', { utteranceId });
             if (!this.holdSpeech) void Promise.resolve().then(() => this.endUtterance(utteranceId));
         });
+    }
+
+    async talkBackBlocker(): Promise<TalkBackBlocker | null> {
+        this.calls.push('talkBackBlocker');
+        return this.blocker;
     }
 
     async stopSpeaking(): Promise<void> {
