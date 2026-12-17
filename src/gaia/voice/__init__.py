@@ -7,6 +7,14 @@ path; this package listens, transcribes, speaks and interrupts.
 """
 
 from gaia.voice.errors import VoiceError
-from gaia.voice.session import VoiceOptions, VoiceSession
 
 __all__ = ["VoiceError", "VoiceOptions", "VoiceSession"]
+
+
+def __getattr__(name: str):
+    # Lazy: the session needs numpy, and chat search imports this package at startup.
+    if name in ("VoiceOptions", "VoiceSession"):
+        from gaia.voice import session
+
+        return getattr(session, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
