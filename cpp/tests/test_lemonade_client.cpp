@@ -1431,6 +1431,29 @@ TEST(LemonadeClientLoadParity, UsesCompactArgsWhenFullModelServerIsDisabled) {
     EXPECT_EQ(srv.loadBodies[0].value("llamacpp_args", ""), LEMONADE_COMPACT_LLAMACPP_ARGS);
 }
 
+TEST(LemonadeClientLoadParity, TheDaemonsFullModelServerChoiceBeatsAnUnsetConfig) {
+    // Automatic mode leaves config.json silent; the daemon resolves it and says so in the env.
+    TempGaiaConfig cfg(json::object());
+    LoadParityMockServer srv;
+    srv.models = {
+        {"data", json::array({{{"id", "Qwen3.5-2B-GGUF"}, {"recipe", "llamacpp"}}})},
+    };
+#ifdef _WIN32
+    _putenv_s("GAIA_FULL_MODEL_SERVER", "0");
+#else
+    setenv("GAIA_FULL_MODEL_SERVER", "0", 1);
+#endif
+    LemonadeClient c(LemonadeClientConfig{srv.baseUrl()});
+    c.loadModel("Qwen3.5-2B-GGUF", 32768);
+#ifdef _WIN32
+    _putenv_s("GAIA_FULL_MODEL_SERVER", "");
+#else
+    unsetenv("GAIA_FULL_MODEL_SERVER");
+#endif
+    ASSERT_EQ(srv.loadBodies.size(), 1u);
+    EXPECT_EQ(srv.loadBodies[0].value("llamacpp_args", ""), LEMONADE_COMPACT_LLAMACPP_ARGS);
+}
+
 TEST(LemonadeClientLoadParity, FailsLoudlyWhenCatalogUnreadableWithExplicitBackend) {
     TempGaiaConfig cfg({{"llamacpp_backend", "vulkan"}});
     LoadParityMockServer srv;

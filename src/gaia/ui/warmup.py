@@ -485,11 +485,15 @@ def _load_for_relayed_chat(
     if cancel is None or not cancel.is_set():
         _set_phase("priming")
         primed = chat.prime_relayed_new_chat(db, model_id)
-    return {
+    result = {
         "seconds": round(time.monotonic() - started, 1),
         "loaded": bool(loads),
         "primed": bool(primed and primed["primed"]),
     }
+    for key in ("prompt_tokens", "cached_tokens"):
+        if primed and key in primed:
+            result[key] = primed[key]
+    return result
 
 
 _warmer: Optional[PrefixWarmer] = None

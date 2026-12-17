@@ -757,6 +757,12 @@ def _dispatch_one(
         usage = event.get("usage")
         if isinstance(usage, dict):
             out.update({k: usage[k] for k in _ANSWER_USAGE_KEYS if k in usage})
+        warm = event.get("warm_up")
+        if isinstance(warm, dict):
+            # A warm-up's one-token read: what the prompt cost and what was cached.
+            out["warm_up"] = {
+                k: warm[k] for k in ("prompt_tokens", "cached_tokens") if k in warm
+            }
         context = event.get("context")
         if isinstance(context, dict):
             # Contract >= 2.21: the composer's meter, as an in-process turn streams it.
