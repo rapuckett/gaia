@@ -3,6 +3,7 @@
 
 import { useConnectionStore } from '@/state/connection';
 
+import { GaiaApiError } from './errors';
 import { ROUTE_ACCESS, type RouteAccessClass } from './routeAccess.gen';
 
 /** What the device listener refuses a paired phone; ui/security.py decides it. */
@@ -55,4 +56,18 @@ export function usePinned(): boolean {
 /** True when this phone is paired and the device listener refuses the request. */
 export function useDeviceRefused(method: string, path: string): boolean {
     return usePinned() && isDeviceRefused(method, path);
+}
+
+/**
+ * True when an answer means "this PC predates the route": a 404, or the device listener's 403 `pc_only`,
+ * on a route the phone may call. A 403 `pc_only` on a route that is PC-only is a real refusal.
+ */
+export function isRouteMissingOnOldPc(method: string, path: string, status: number, code?: string | null): boolean {
+    if (status === 404) return true;
+    return status === 403 && code === 'pc_only' && routeAccess(method, path) !== null && !isDeviceRefused(method, path);
+}
+
+/** `isRouteMissingOnOldPc` for a thrown error. */
+export function isRouteMissingError(err: unknown, method: string, path: string): boolean {
+    return err instanceof GaiaApiError && isRouteMissingOnOldPc(method, path, err.status, err.code);
 }
