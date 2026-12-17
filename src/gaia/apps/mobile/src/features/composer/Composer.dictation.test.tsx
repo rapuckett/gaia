@@ -50,7 +50,7 @@ jest.mock('@/features/voice/SpeechUnavailable', () => {
 jest.mock('@/ui', () => {
     const { createElement: el } = jest.requireActual('react');
     const host = (type: string) => (props: Record<string, unknown>) => el(type, props, props.children as ReactNode);
-    return { Pressable: host('Pressable'), Button: host('Button'), IconButton: host('IconButton'), Notice: host('Notice'), TextField: host('TextField'), Row: host('Row'), Stack: host('Stack'), ScrollFade: host('ScrollFade'), useTheme: () => ({ colors: {} }) };
+    return { Pressable: host('Pressable'), Button: host('Button'), IconButton: host('IconButton'), Notice: host('Notice'), TextField: host('TextField'), Row: host('Row'), Stack: host('Stack'), ScrollFade: host('ScrollFade'), useTheme: () => ({ colors: {}, radius: {} }) };
 });
 
 type Root = ReturnType<typeof createRoot>;
