@@ -229,6 +229,19 @@ def test_gaiacpp_is_told_the_model_server_choice_the_ui_loads_with(
     assert kwargs["env"][mgr.FULL_MODEL_SERVER_ENV] == "0"
 
 
+def test_a_mode_change_restarts_gaiacpp_with_the_new_model_server_choice(
+    client, stopped, fake_gaiacpp
+):
+    """The env is fixed when gaiacpp starts, so a stale one must never survive a change."""
+    GaiaConfig.save_keys({"harness_mode": "full"})
+    m = mgr.AgentSidecarManager(builtin_specs()["gaia"])
+    assert m.build_spawn_command(port=45123)[1]["env"][mgr.FULL_MODEL_SERVER_ENV] == "1"
+    assert _mode(client, "light").status_code == 200
+    assert stopped["stopped"] == ["gaia"]
+    # The restart re-reads the saved mode: light turns the full model server off.
+    assert m.build_spawn_command(port=45123)[1]["env"][mgr.FULL_MODEL_SERVER_ENV] == "0"
+
+
 def test_gaiacpp_starts_as_before_when_every_part_is_on(fake_gaiacpp):
     m = mgr.AgentSidecarManager(builtin_specs()["gaia"])
     argv, _ = m.build_spawn_command(port=45123)
