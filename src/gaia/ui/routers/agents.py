@@ -3,9 +3,10 @@
 
 """Agent registry endpoint for GAIA Agent UI: lists the launchable agents."""
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..models import AgentInfo, AgentListResponse
+from ..security import open_to_devices
 
 router = APIRouter(tags=["agents"])
 
@@ -122,7 +123,11 @@ def _installed_sidecar_agents(registry) -> list[AgentInfo]:
     return agents
 
 
-@router.get("/api/agents", response_model=AgentListResponse)
+@router.get(
+    "/api/agents",
+    response_model=AgentListResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def list_agents(request: Request):
     """List all agents the UI can launch (excludes hidden system agents).
 

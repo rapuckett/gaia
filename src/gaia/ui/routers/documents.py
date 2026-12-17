@@ -47,7 +47,7 @@ from ..models import (
     SkippedReason,
     WireModel,
 )
-from ..security import allowed_device, is_local_pc
+from ..security import allowed_device, is_local_pc, open_to_devices
 from ..session_environment import path_error_reason
 from ..utils import (
     ALLOWED_EXTENSIONS,
@@ -237,7 +237,11 @@ def _sanitize_stem(stem: str, max_length: int = 80) -> str:
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
 
-@router.get("/api/documents", response_model=DocumentListResponse)
+@router.get(
+    "/api/documents",
+    response_model=DocumentListResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def list_documents(http_request: Request, db: ChatDatabase = Depends(get_db)):
     """List all documents in the library."""
     docs = db.list_documents()
@@ -257,7 +261,7 @@ async def list_documents(http_request: Request, db: ChatDatabase = Depends(get_d
 @router.post(
     "/api/documents/upload-path",
     response_model=DocumentResponse,
-    dependencies=[Depends(refuse_documents_when_off)],
+    dependencies=[Depends(refuse_documents_when_off), Depends(open_to_devices)],
 )
 async def upload_by_path(
     http_request: Request,
@@ -463,7 +467,7 @@ async def upload_by_path(
 @router.post(
     "/api/documents/upload",
     response_model=DocumentResponse,
-    dependencies=[Depends(refuse_documents_when_off)],
+    dependencies=[Depends(refuse_documents_when_off), Depends(open_to_devices)],
 )
 async def upload_document_blob(
     http_request: Request,
@@ -674,6 +678,7 @@ async def upload_document_blob(
     "/api/documents/{doc_id}/status",
     response_model=DocumentStatusResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def get_document_status(
     doc_id: str,
@@ -721,6 +726,7 @@ def _chat_may_open(db: ChatDatabase, session_id: str, doc_id: str, doc, roots) -
             "description": "The document's file, in its own media type.",
         }
     },
+    dependencies=[Depends(open_to_devices)],
 )
 async def get_document_file(
     doc_id: str,
@@ -785,6 +791,7 @@ async def get_document_file(
     "/api/documents/{doc_id}/cancel",
     response_model=DocumentCancelResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def cancel_indexing(
     doc_id: str,
@@ -807,7 +814,7 @@ async def cancel_indexing(
 @router.post(
     "/api/documents/{doc_id}/reindex",
     response_model=DocumentResponse,
-    dependencies=[Depends(refuse_documents_when_off)],
+    dependencies=[Depends(refuse_documents_when_off), Depends(open_to_devices)],
 )
 async def reindex_document(
     doc_id: str,
@@ -881,6 +888,7 @@ async def reindex_document(
     "/api/documents/{doc_id}",
     response_model=DocumentDeleteResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def delete_document(doc_id: str, db: ChatDatabase = Depends(get_db)):
     """Remove a document from the library.
@@ -1001,7 +1009,7 @@ def _record_failed_document(
 @router.post(
     "/api/documents/index-folder",
     response_model=IndexFolderResponse,
-    dependencies=[Depends(refuse_documents_when_off)],
+    dependencies=[Depends(refuse_documents_when_off), Depends(open_to_devices)],
 )
 async def index_folder(
     http_request: Request,

@@ -39,6 +39,7 @@ from gaia.logger import get_logger
 from ..database import ChatDatabase
 from ..dependencies import get_db
 from ..models import WireModel
+from ..security import open_to_devices
 
 logger = get_logger(__name__)
 
@@ -176,7 +177,11 @@ class PreflightReport(BaseModel):
     warnings: List[str] = Field(default_factory=list)
 
 
-@router.get("/api/onboarding/preflight", response_model=PreflightReport)
+@router.get(
+    "/api/onboarding/preflight",
+    response_model=PreflightReport,
+    dependencies=[Depends(open_to_devices)],
+)
 async def onboarding_preflight() -> PreflightReport:
     """Scan hardware and report whether this machine can run the first-run model.
 
@@ -267,6 +272,7 @@ class StartScreenResponse(WireModel):
     "/api/onboarding/start",
     response_model=StartScreenResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def new_chat_start(db: ChatDatabase = Depends(get_db)) -> Dict[str, Any]:
     """A new chat's task cards and working folder, from what is set up here.

@@ -45,6 +45,7 @@ from ..security import (
     audit_approval,
     hide_pc_folders,
     is_local_pc,
+    open_to_devices,
     require_pc_or_allowed_device,
     require_pc_or_device,
     require_ui_header,
@@ -456,7 +457,7 @@ def _run_error(e: SetupError) -> HTTPException:
 # Starts a subprocess that can load models, so a cross-site GET must not reach it.
 @router.get(
     "/api/setup/check",
-    dependencies=[Depends(require_ui_header)],
+    dependencies=[Depends(require_ui_header), Depends(open_to_devices)],
     response_model=SetupCheckResponse,
     response_model_exclude_unset=True,
 )
@@ -481,7 +482,7 @@ def setup_check(skip_chat_model: bool = False, load: bool = False) -> Dict[str, 
 # Probes the Lemonade GAIA uses, so a cross-site GET must not reach it.
 @router.get(
     "/api/setup/plan",
-    dependencies=[Depends(require_ui_header)],
+    dependencies=[Depends(require_ui_header), Depends(open_to_devices)],
     response_model=SetupPlanResponse,
     response_model_exclude_unset=True,
 )
@@ -757,7 +758,7 @@ _MODEL_JOBS = ("chat", "vision", "embedding", "speech", "voice", "image_creation
 
 @router.get(
     "/api/setup/needs/{job}",
-    dependencies=[Depends(require_ui_header)],
+    dependencies=[Depends(require_ui_header), Depends(open_to_devices)],
     response_model=SetupModelNeedResponse,
     response_model_exclude_unset=True,
 )
@@ -967,6 +968,7 @@ def start_run(body: SetupRunRequest, chat_model_for) -> Dict[str, Any]:
     "/api/setup/status",
     response_model=SetupRunStatus,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def setup_status() -> Dict[str, Any]:
     """The running (or last) setup's steps and progress; ``state: idle`` if none."""

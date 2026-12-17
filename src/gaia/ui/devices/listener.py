@@ -8,6 +8,7 @@ peer that is neither on the home network (the default route's subnet) nor
 carried by an away route the PC turned on, and :class:`DeviceGate` checks
 that again on every request, serves the API only, caps request bodies, and lets nothing through without a live device
 token except the pairing route, which it serves to the home network only.
+An allowed device reaches only the routes opened to devices (:mod:`.routes`).
 Revoking a device ends the requests it still has open.
 """
 
@@ -53,6 +54,7 @@ from . import (
     RouteKind,
 )
 from .home import NoHomeNetwork, home_network
+from .routes import WEBSOCKET_METHOD, DeviceRouteTable
 
 logger = get_logger(__name__)
 
@@ -161,6 +163,7 @@ class DeviceGate:
     def __init__(self, app: ASGIApp, access, *, allow_loopback: bool) -> None:
         self.app = app
         self._access = access
+        self._routes = DeviceRouteTable(app)
         # Only a loopback-bound listener, which no other machine can reach.
         self._allow_loopback = allow_loopback
 
@@ -228,6 +231,19 @@ class DeviceGate:
                 403,
                 "This device is waiting for someone to allow it on the PC.",
                 code="device_pending",
+            )
+            return
+        method = (
+            WEBSOCKET_METHOD if scope["type"] == "websocket" else scope.get("method")
+        )
+        if not self._routes.allows(method, path):
+            await _refuse(
+                send,
+                scope,
+                403,
+                "Do this on the PC running GAIA. It isn't allowed from a "
+                "paired device.",
+                code="pc_only",
             )
             return
         scope[DEVICE_SCOPE_KEY] = DevicePrincipal(device.id, device.allowed)

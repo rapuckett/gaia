@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from .. import resource_monitor
-from ..security import require_ui_header
+from ..security import open_to_devices, require_ui_header
 
 router = APIRouter(tags=["system"])
 
@@ -139,7 +139,7 @@ class ResourceUsage(BaseModel):
 @router.get(
     "/api/system/resources",
     response_model=ResourceUsage,
-    dependencies=[Depends(require_ui_header)],
+    dependencies=[Depends(require_ui_header), Depends(open_to_devices)],
 )
 def get_resources() -> ResourceUsage:
     """Latest usage plus about a minute of history, sampled once a second."""

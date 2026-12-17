@@ -45,6 +45,8 @@ from gaia.voice.lemonade import (
     resolve_target,
 )
 
+from ..security import open_to_devices
+
 logger = get_logger(__name__)
 
 router = APIRouter(tags=["voice"])
@@ -127,13 +129,21 @@ def _settings(config: GaiaConfig) -> VoiceSettings:
     )
 
 
-@router.get("/api/voice/settings", response_model=VoiceSettings)
+@router.get(
+    "/api/voice/settings",
+    response_model=VoiceSettings,
+    dependencies=[Depends(open_to_devices)],
+)
 def get_voice_settings() -> VoiceSettings:
     """The listening and voice-mode settings, shared with the TUI."""
     return _settings(_config())
 
 
-@router.put("/api/voice/settings", response_model=VoiceSettings)
+@router.put(
+    "/api/voice/settings",
+    response_model=VoiceSettings,
+    dependencies=[Depends(open_to_devices)],
+)
 def update_voice_settings(body: VoiceSettingsUpdate, request: Request) -> VoiceSettings:
     """Save any of the voice settings; the others keep their value.
 
@@ -190,7 +200,11 @@ def _catalog() -> list:
     return service.catalog()
 
 
-@router.get("/api/voice/status", response_model=VoiceStatus)
+@router.get(
+    "/api/voice/status",
+    response_model=VoiceStatus,
+    dependencies=[Depends(open_to_devices)],
+)
 async def voice_status(lang: str = "en") -> VoiceStatus:
     """Whether voice can start now, and which models it still needs."""
     config = _config()
@@ -311,7 +325,7 @@ def socket_refusal(websocket: WebSocket) -> Optional[str]:
     return None
 
 
-@router.websocket("/api/voice/session")
+@router.websocket("/api/voice/session", dependencies=[Depends(open_to_devices)])
 async def voice_session(websocket: WebSocket) -> None:
     from gaia.audio.lemonade_tts import DEFAULT_VOICE, LemonadeTTSClient
     from gaia.voice.protocol import run_voice_socket

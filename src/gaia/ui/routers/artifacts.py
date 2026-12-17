@@ -21,7 +21,7 @@ from ..database import ChatDatabase
 from ..dependencies import get_db, get_document_locks
 from ..devices.changes import name_label, record_device_change
 from ..run_manager import run_manager
-from ..security import require_pc_or_allowed_device
+from ..security import open_to_devices, require_pc_or_allowed_device
 
 logger = get_logger(__name__)
 
@@ -101,7 +101,11 @@ async def _run(call, *args, failure: str = "Could not complete this request") ->
         ) from e
 
 
-@router.get("/api/sessions/{session_id}/artifacts", response_model=ArtifactList)
+@router.get(
+    "/api/sessions/{session_id}/artifacts",
+    response_model=ArtifactList,
+    dependencies=[Depends(open_to_devices)],
+)
 async def list_artifacts(session_id: str, db: ChatDatabase = Depends(get_db)):
     """The documents this chat wrote that the pane can show."""
     _require_session(db, session_id)
@@ -115,7 +119,9 @@ async def list_artifacts(session_id: str, db: ChatDatabase = Depends(get_db)):
 
 
 @router.get(
-    "/api/sessions/{session_id}/artifacts/content", response_model=ArtifactContent
+    "/api/sessions/{session_id}/artifacts/content",
+    response_model=ArtifactContent,
+    dependencies=[Depends(open_to_devices)],
 )
 async def read_artifact(session_id: str, path: str, db: ChatDatabase = Depends(get_db)):
     """One of the chat's documents in full."""
@@ -186,7 +192,10 @@ async def save_artifact(
     return saved
 
 
-@router.get("/api/sessions/{session_id}/artifacts/events")
+@router.get(
+    "/api/sessions/{session_id}/artifacts/events",
+    dependencies=[Depends(open_to_devices)],
+)
 async def watch_artifact(
     session_id: str, path: str, request: Request, db: ChatDatabase = Depends(get_db)
 ):
