@@ -2879,3 +2879,52 @@ class TestDeleteForgetsOnlyFactsAboutTheUser:
         data = client.get("/api/memory/knowledge?about_user=true").json()
 
         assert [i["content"] for i in data["items"]] == ["User lives in Calgary"]
+
+
+# ===========================================================================
+# One maintenance job at a time
+# ===========================================================================
+
+MAINTENANCE_ROUTES = (
+    "/api/memory/consolidate",
+    "/api/memory/rebuild-embeddings",
+    "/api/memory/reconcile",
+    "/api/memory/rebuild-fts",
+)
+
+
+class TestMaintenanceLock:
+
+    @pytest.mark.parametrize("path", MAINTENANCE_ROUTES)
+    def test_second_job_gets_409_while_one_runs(self, client, path):
+        assert memory_router_mod._maintenance_lock.acquire(blocking=False)
+        try:
+            resp = client.post(path)
+        finally:
+            memory_router_mod._maintenance_lock.release()
+        assert resp.status_code == 409
+        assert "already running" in resp.json()["detail"]
+
+    def test_repeat_of_the_same_job_gets_409(self, client, test_store):
+        seen = {}
+
+        def slow_rebuild():
+            seen["repeat"] = client.post("/api/memory/rebuild-fts")
+
+        test_store.rebuild_fts = slow_rebuild
+        resp = client.post("/api/memory/rebuild-fts")
+        assert resp.status_code == 200
+        assert seen["repeat"].status_code == 409
+
+    def test_lock_is_released_after_success(self, client):
+        assert client.post("/api/memory/rebuild-fts").status_code == 200
+        assert client.post("/api/memory/rebuild-fts").status_code == 200
+
+    def test_lock_is_released_after_an_error(self, client, test_store):
+        def boom():
+            raise RuntimeError("fts broke")
+
+        test_store.rebuild_fts = boom
+        assert client.post("/api/memory/rebuild-fts").status_code == 500
+        assert client.post("/api/memory/reconcile").status_code != 409
+        assert not memory_router_mod._maintenance_lock.locked()
