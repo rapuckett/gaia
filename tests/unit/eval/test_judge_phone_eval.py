@@ -591,3 +591,202 @@ def test_llama_unreachable_server_fails_loudly(monkeypatch):
     monkeypatch.setattr(jpe.urllib.request, "urlopen", boom)
     with pytest.raises(SystemExit, match="not reachable"):
         jpe.llama_server_props("http://h:1")
+
+
+# ---------------------------------------------------------------------------
+# tensorfold-server: one running TensorFold server, the model loaded once
+# ---------------------------------------------------------------------------
+
+
+def _tensorfold_server(monkeypatch, window=4096, reply="Paris", error=None):
+    seen = []
+
+    def urlopen(req, timeout=None):
+        if req.data is None:
+            seen.append(("GET", req.full_url, None))
+            return _FakeResp(
+                {
+                    "object": "list",
+                    "data": [
+                        {"id": "qwen4-35b-a3b", "object": "model"}
+                        | ({"max_model_len": window} if window else {})
+                    ],
+                }
+            )
+        body = json.loads(req.data)
+        seen.append(("POST", req.full_url, body))
+        if error:
+            raise jpe.urllib.error.HTTPError(
+                req.full_url, error[0], "err", {}, _ErrBody(error[1])
+            )
+        return _FakeResp(
+            {
+                "choices": [{"message": {"content": reply}}],
+                "usage": {"prompt_tokens": 40, "completion_tokens": 7},
+                "tensorfold": {"tokens_per_second": 9.5, "prefill_seconds": 1.25},
+            }
+        )
+
+    monkeypatch.setattr(jpe.urllib.request, "urlopen", urlopen)
+    return seen
+
+
+class _ErrBody:
+    def __init__(self, text):
+        self._b = text.encode()
+
+    def read(self, *a):
+        return self._b
+
+    def close(self):
+        pass
+
+
+def server_args(task_set, engine, out, *extra):
+    return [
+        "--dry-run",
+        "--generate-only",
+        "--engine",
+        "tensorfold-server",
+        "--engine-url",
+        "http://127.0.0.1:8090",
+        "--engine-pin",
+        "abc123",
+        "--model-dir",
+        "/models/Q",
+        "--system-prompt-file",
+        str(engine["prompt"]),
+        "--task-set",
+        str(task_set["path"]),
+        "--out-dir",
+        str(out),
+        *extra,
+    ]
+
+
+def test_tensorfold_server_request_shape(monkeypatch):
+    seen = _tensorfold_server(monkeypatch)
+    run = jpe.tensorfold_server_runner("http://h:1/", "qwen4-35b-a3b", "SYS")
+    out = run([("My word is mango.", "Noted.")], "What was my word?", 512)
+    method, url, body = seen[0]
+    assert (method, url) == ("POST", "http://h:1/v1/chat/completions")
+    assert body["model"] == "qwen4-35b-a3b"
+    assert body["messages"] == [
+        {"role": "system", "content": "SYS"},
+        {"role": "user", "content": "My word is mango."},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "What was my word?"},
+    ]
+    assert (body["temperature"], body["max_tokens"]) == (0, 512)
+    assert body["stream"] is False
+    assert body["chat_template_kwargs"] == {"enable_thinking": False}
+    assert out["reply"] == "Paris" and out["error"] is None
+    assert out["performance"] == {
+        "tokens_per_second": 9.5,
+        "time_to_first_token": 1.25,
+        "input_tokens": 40,
+        "output_tokens": 7,
+    }
+
+
+def test_tensorfold_server_context_refusal_is_the_phones_context_full(monkeypatch):
+    _tensorfold_server(
+        monkeypatch,
+        error=(400, '{"error": {"code": "context_length_exceeded"}}'),
+    )
+    out = jpe.tensorfold_server_runner("http://h:1", "m", "SYS")([], "hi", 512)
+    assert out["error"] == "ContextFull" and out["reply"] == ""
+
+
+def test_tensorfold_server_dry_run_loads_nothing_and_sends_a_conversation(
+    task_set, engine, tmp_path, monkeypatch
+):
+    seen = _tensorfold_server(monkeypatch)
+    out = tmp_path / "out"
+    assert jpe.main(server_args(task_set, engine, out)) == 0
+    assert calls(engine) == []
+    assert seen[0] == ("GET", "http://127.0.0.1:8090/v1/models", None)
+    posts = [b for m, _, b in seen if m == "POST"]
+    assert [len(p["messages"]) for p in posts] == [2, 2, 4]
+    assert posts[2]["messages"][1:] == [
+        {"role": "user", "content": "My word is mango."},
+        {"role": "assistant", "content": "Paris"},
+        {"role": "user", "content": "What was my word?"},
+    ]
+    assert posts[0]["messages"][0] == {"role": "system", "content": "You are small."}
+    fp = json.loads((out / "generated" / "manifest.json").read_text())["fingerprint"]
+    assert fp["engine"] == "tensorfold-server"
+    assert fp["mode"] == jpe.TENSORFOLD_SERVER_MODE
+    assert fp["engine_env"] == dict(sorted(jpe.DEFAULT_TENSORFOLD_ENV.items()))
+
+
+def test_tensorfold_server_judging_rerun_needs_no_server(
+    task_set, engine, tmp_path, monkeypatch
+):
+    _tensorfold_server(monkeypatch)
+    out = tmp_path / "out"
+    assert jpe.main(server_args(task_set, engine, out)) == 0
+
+    def down(req, timeout=None):
+        raise AssertionError("no request once every task is saved")
+
+    monkeypatch.setattr(jpe.urllib.request, "urlopen", down)
+    args = server_args(task_set, engine, out)
+    args.remove("--generate-only")
+    export = jpe._dry_export(jpe._parser().parse_args(args), task_set)
+    settings = export["engine"]["settings"]
+    assert settings["mode"] == jpe.TENSORFOLD_SERVER_MODE
+    assert settings["multi_turn"] == "sent as chat messages"
+    assert settings["context"] == 4096
+    assert export["device"]["device_class"] == "dry-run-tensorfold-server"
+
+
+@pytest.mark.parametrize(
+    "first, second",
+    [("ask", "server"), ("server", "ask")],
+)
+def test_ask_and_server_runs_never_share_saved_tasks(
+    task_set, engine, tmp_path, monkeypatch, capsys, first, second
+):
+    _tensorfold_server(monkeypatch)
+    out = tmp_path / "out"
+    make = {"ask": dry_args, "server": server_args}
+    assert jpe.main(make[first](task_set, engine, out)) == 0
+    before = len(calls(engine))
+    assert jpe.main(make[second](task_set, engine, out)) == 2
+    err = capsys.readouterr().err
+    assert "engine" in err and "mode" in err and "never reused" in err
+    assert len(calls(engine)) == before
+
+
+def test_tensorfold_server_with_the_wrong_context_is_refused(monkeypatch):
+    _tensorfold_server(monkeypatch, window=32768)
+    with pytest.raises(SystemExit, match="--context 4096"):
+        jpe.tensorfold_server_model("http://h:1")
+    _tensorfold_server(monkeypatch, window=None)
+    with pytest.raises(SystemExit, match="--context 4096"):
+        jpe.tensorfold_server_model("http://h:1")
+
+
+def test_tensorfold_server_unreachable_fails_loudly(
+    task_set, engine, tmp_path, monkeypatch
+):
+    def boom(req, timeout=None):
+        raise jpe.urllib.error.URLError("refused")
+
+    monkeypatch.setattr(jpe.urllib.request, "urlopen", boom)
+    with pytest.raises(
+        SystemExit, match="TensorFold server not reachable.*--context 4096"
+    ):
+        jpe.main(server_args(task_set, engine, tmp_path / "out"))
+    assert not (tmp_path / "out" / "generated" / "offline_a.json").exists()
+
+
+def test_tensorfold_server_needs_a_url_and_a_pin(task_set, engine, tmp_path):
+    args = server_args(task_set, engine, tmp_path / "o")
+    i = args.index("--engine-url")
+    with pytest.raises(SystemExit, match="needs --engine-url"):
+        jpe.main(args[:i] + args[i + 2 :])
+    i = args.index("--engine-pin")
+    with pytest.raises(SystemExit, match="--engine-pin"):
+        jpe.main(args[:i] + args[i + 2 :])
