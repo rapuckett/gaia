@@ -100,6 +100,19 @@ describeNative('dictation gallery scenes', () => {
         expect(screen.queryByTestId('dictation-sending-soon')).toBeNull();
     });
 
+    it('sending shows the ring even where the device has animations off', async () => {
+        jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+        await mount('sending');
+        expect(await screen.findByTestId('dictation-send-ring', { includeHiddenElements: true }, { timeout: 4000 })).toBeTruthy();
+        expect(screen.queryByTestId('dictation-sending-soon')).toBeNull();
+    });
+
+    it('sending-reduced shows the line even where the device animates', async () => {
+        jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+        await mount('sending-reduced');
+        expect(await screen.findByTestId('dictation-sending-soon', {}, { timeout: 4000 })).toBeTruthy();
+    });
+
     it('sending-reduced shows the line instead of a ring', async () => {
         jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
         await mount('sending-reduced');

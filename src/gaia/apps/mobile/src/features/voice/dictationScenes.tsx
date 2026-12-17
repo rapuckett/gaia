@@ -125,10 +125,18 @@ export function DictationSceneView({ scene }: { scene: DictationScene }) {
     const pressed = useRef(false);
     // Press the mic once, as a tap would, so the scene shows its recording state without one; a dev double mount mustn't press twice.
     useEffect(() => {
-        if (scene === 'idle' || scene === 'reading' || pressed.current) return;
-        pressed.current = true;
-        composer.current?.toggleDictation();
-    }, [scene]);
+        if (scene === 'idle' || scene === 'reading') return;
+        let gone = false;
+        // Waits for the phone's recognizer to answer, so a cold start (Android) can't tap before it is ready.
+        void Promise.all([speech.languages(), speech.recognitionAvailability('en-US')]).then(() => {
+            if (gone || pressed.current) return;
+            pressed.current = true;
+            composer.current?.toggleDictation();
+        });
+        return () => {
+            gone = true;
+        };
+    }, [scene, speech]);
     return (
         <UIProvider>
             <SpeechOverride.Provider value={{ speech, os: sceneOs() }}>

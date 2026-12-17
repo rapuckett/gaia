@@ -84,7 +84,8 @@ describeNative('Settings > Voice', () => {
 
     it('Hands-free holds both switches, and Read replies aloud when I speak is on by default and turns off on the phone', async () => {
         const { calls, queryClient } = await mount('voice-settings');
-        expect(await screen.findByText(t('mobileApp.voice.handsFree'))).toBeTruthy();
+        // The turn-taking choice is also named Hands-free, so the group title is the second.
+        expect((await screen.findAllByText(t('mobileApp.voice.handsFree'))).length).toBeGreaterThan(1);
         expect(screen.getByTestId('voice-auto-send')).toBeTruthy();
         expect(screen.getByText(t('mobileApp.voice.talkBack.help'))).toBeTruthy();
         expect(useVoicePrefs.getState().talkBack).toBe(true);

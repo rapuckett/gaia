@@ -34,6 +34,7 @@ async function runTurn() {
 
 beforeEach(() => {
     speech = new FakeSpeech();
+    speech.holdSpeech = true;
     speech.languageList = [{ tag: 'en-US', name: 'English', recognition: { ok: true }, speech: { ok: true } }];
     useVoicePrefs.setState({ talkBack: true });
 });
