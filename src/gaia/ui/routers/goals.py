@@ -25,7 +25,7 @@ from gaia.agents.base.goal_store import (
 from gaia.ui.models import WireModel
 
 from ..devices.changes import record_device_change
-from ..security import audit_approval, require_pc_or_allowed_device
+from ..security import audit_approval, open_to_devices, require_pc_or_allowed_device
 
 logger = logging.getLogger(__name__)
 
@@ -267,6 +267,7 @@ class GoalStatsResponse(WireModel):
     "/api/goals/stats",
     response_model=GoalStatsResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def get_goal_stats():
     """Aggregate counts by status for dashboard header cards."""
@@ -277,6 +278,7 @@ def get_goal_stats():
     "/api/goals/health",
     response_model=GoalStoreHealthResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def get_goal_store_health():
     """Why the goal store can't be read, and whether it is damaged; null when it reads."""
@@ -351,6 +353,7 @@ def start_new_goal_list():
     "/api/goals/pending-approval",
     response_model=GoalListResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def get_pending_approval():
     """Goals waiting for user approval (agent-inferred, not yet reviewed).
@@ -362,7 +365,10 @@ def get_pending_approval():
 
 
 @router.get(
-    "/api/goals", response_model=GoalListResponse, response_model_exclude_unset=True
+    "/api/goals",
+    response_model=GoalListResponse,
+    response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def list_goals(
     status: Optional[str] = None,
@@ -401,6 +407,7 @@ def create_goal(body: GoalCreate):
     "/api/goals/{goal_id}",
     response_model=GoalResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def get_goal(goal_id: str):
     """Get a single goal with its tasks."""

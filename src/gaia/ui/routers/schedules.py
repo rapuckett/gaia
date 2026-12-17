@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from ..devices.changes import name_label, record_device_change
 from ..models import WireModel
 from ..scheduler import DuplicateScheduleName, Scheduler
-from ..security import audit_approval, require_pc_or_allowed_device
+from ..security import audit_approval, open_to_devices, require_pc_or_allowed_device
 
 logger = logging.getLogger(__name__)
 
@@ -176,7 +176,11 @@ def get_scheduler(request: Request) -> Scheduler:
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
 
-@router.post("/api/schedules/parse", response_model=ParseScheduleResponse)
+@router.post(
+    "/api/schedules/parse",
+    response_model=ParseScheduleResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def parse_schedule(request: ParseScheduleRequest):
     """Parse a natural language schedule description into structured config."""
     from ..scheduler import (
@@ -242,7 +246,11 @@ async def create_schedule(
         raise HTTPException(status_code=500, detail="Failed to create schedule")
 
 
-@router.get("/api/schedules", response_model=ScheduleListResponse)
+@router.get(
+    "/api/schedules",
+    response_model=ScheduleListResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def list_schedules(
     scheduler: Scheduler = Depends(get_scheduler),
 ):
@@ -253,7 +261,9 @@ async def list_schedules(
 
 # Before the bare GET: names arrive with "/" decoded, so it would match first.
 @router.get(
-    "/api/schedules/{name:path}/results", response_model=ScheduleResultsResponse
+    "/api/schedules/{name:path}/results",
+    response_model=ScheduleResultsResponse,
+    dependencies=[Depends(open_to_devices)],
 )
 async def get_schedule_results(
     name: str,
@@ -270,7 +280,11 @@ async def get_schedule_results(
     return ScheduleResultsResponse(results=results, total=len(results))
 
 
-@router.get("/api/schedules/{name:path}", response_model=ScheduleResponse)
+@router.get(
+    "/api/schedules/{name:path}",
+    response_model=ScheduleResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def get_schedule(
     name: str,
     scheduler: Scheduler = Depends(get_scheduler),

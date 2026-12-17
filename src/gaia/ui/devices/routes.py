@@ -1,23 +1,112 @@
 # Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 
-"""Away routes: ways a paired device reaches the listener off the home network.
+"""Which routes a paired device may call, and the away routes it may call them over.
 
-Each route only carries the device's TLS to the listener; :class:`DeviceGate`
-still checks the token, and the request is still ``device:<id>``, never the PC.
-A route turns on only from the PC's own controls: nothing here reads an
-environment variable or a ``.env`` file, because turning one on exposes the
-PC beyond the home network. Every route starts off.
+A route is closed to devices until it opens itself: with
+:func:`gaia.ui.security.open_to_devices`, or a guard that lets a device in.
+Each feature that a phone needs opens its own routes, next to the route and
+reviewed in the change that adds them, so a new route never reaches the home
+network by default.
+
+An away route only carries the device's TLS to the listener off the home
+network; :class:`DeviceGate` still checks the token and each route's own
+opening, and the request is still ``device:<id>``, never the PC. A route
+turns on only from the PC's own controls, never from an environment variable
+or a ``.env`` file, because turning one on exposes the PC beyond the home
+network. Every route starts off.
 """
 
 from __future__ import annotations
 
 import abc
-from typing import Dict, List, Optional
+import re
+from typing import Dict, Iterable, Iterator, List, Optional, Tuple, Union
 
+from fastapi.routing import APIRoute, APIWebSocketRoute
+from starlette.routing import Mount, compile_path
 from starlette.types import Scope
 
 from . import AwayRouteKind
+
+#: The method a websocket route is keyed by, here and in the route-access export.
+WEBSOCKET_METHOD = "WS"
+
+
+def iter_api_routes(
+    routes: Iterable,
+) -> Iterator[Union[APIRoute, APIWebSocketRoute, Mount]]:
+    """Every ``APIRoute``, websocket route and mount, through lazy includes."""
+    for route in routes:
+        lazy = False
+        for name in ("effective_candidates", "effective_low_priority_routes"):
+            method = getattr(route, name, None)
+            if callable(method):
+                yield from iter_api_routes(method())
+                lazy = True
+        if lazy:
+            continue
+        original = getattr(route, "original_route", route)
+        if isinstance(original, (APIRoute, APIWebSocketRoute, Mount)):
+            yield original
+        elif hasattr(route, "routes"):
+            yield from iter_api_routes(route.routes)
+
+
+class DeviceRouteTable:
+    """Decides whether a device request reaches only routes opened to devices.
+
+    A request is let through only when a route opened to devices matches it
+    and every other route that matches is opened too or refuses devices with
+    its own guard. Whichever one the router picks, a closed route that would
+    serve a device is never reached, so an opened template can't open a
+    sibling that shares its shape (``/api/sessions/search``). A mount matches
+    every method, and opens with :func:`gaia.ui.security.open_mount_to_devices`.
+    """
+
+    def __init__(self, app) -> None:
+        self._app = app
+        self._table: List[Tuple[Optional[str], "re.Pattern[str]", bool, bool]] = []
+        self._built = False
+
+    def _build(self) -> None:
+        from gaia.ui.security import (
+            DEVICE_REFUSING_GUARDS,
+            mount_opens_to_devices,
+            opens_to_devices,
+        )
+
+        for route in iter_api_routes(self._app.routes):
+            if not route.path.startswith(("/api/", "/v1/")):
+                continue
+            if isinstance(route, Mount):
+                opened = mount_opens_to_devices(route.app)
+                self._table.append((None, route.path_regex, opened, False))
+                continue
+            regex = compile_path(route.path)[0]
+            calls = {d.call for d in route.dependant.dependencies}
+            opened = opens_to_devices(calls)
+            refusing = any(guard in calls for guard in DEVICE_REFUSING_GUARDS)
+            methods = (
+                (WEBSOCKET_METHOD,)
+                if isinstance(route, APIWebSocketRoute)
+                else route.methods
+            )
+            for method in methods:
+                self._table.append((method, regex, opened, refusing))
+        self._built = True
+
+    def allows(self, method: str, path: str) -> bool:
+        if not self._built:
+            self._build()
+        matched = [
+            (opened, refusing)
+            for m, regex, opened, refusing in self._table
+            if m in (None, method) and regex.match(path)
+        ]
+        return any(opened for opened, _ in matched) and all(
+            opened or refusing for opened, refusing in matched
+        )
 
 
 class AwayRoute(abc.ABC):

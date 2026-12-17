@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { isDeviceRefused, routeAccess } from './routeAccess';
+import { GaiaApiError } from './errors';
+import { isDeviceRefused, isRouteMissingError, isRouteMissingOnOldPc, routeAccess } from './routeAccess';
 
 describe('isDeviceRefused', () => {
     it('matches plain paths and the method in any case', () => {
@@ -49,5 +50,27 @@ describe('isDeviceRefused', () => {
     it('knows nothing of a path with no route', () => {
         expect(routeAccess('GET', '/api/nowhere')).toBeNull();
         expect(isDeviceRefused('GET', '/api/nowhere')).toBe(false);
+    });
+});
+
+describe('isRouteMissingOnOldPc', () => {
+    it('reads a 404 as an old PC', () => {
+        expect(isRouteMissingOnOldPc('GET', '/api/speech/settings', 404)).toBe(true);
+    });
+
+    it('reads a 403 pc_only on a route the phone may call as an old PC', () => {
+        expect(isRouteMissingOnOldPc('GET', '/api/speech/settings', 403, 'pc_only')).toBe(true);
+        expect(isRouteMissingError(new GaiaApiError(403, 'no', undefined, undefined, null, null, 'pc_only'), 'GET', '/api/speech/settings')).toBe(true);
+    });
+
+    it('keeps a 403 pc_only on a PC-only route as a refusal', () => {
+        expect(isRouteMissingOnOldPc('GET', '/api/providers', 403, 'pc_only')).toBe(false);
+        expect(isRouteMissingError(new GaiaApiError(403, 'no', undefined, undefined, null, null, 'pc_only'), 'GET', '/api/providers')).toBe(false);
+    });
+
+    it('ignores other 403s and other errors', () => {
+        expect(isRouteMissingOnOldPc('GET', '/api/speech/settings', 403, 'device_pending')).toBe(false);
+        expect(isRouteMissingOnOldPc('GET', '/api/speech/settings', 403)).toBe(false);
+        expect(isRouteMissingError(new Error('x'), 'GET', '/api/speech/settings')).toBe(false);
     });
 });

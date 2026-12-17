@@ -17,7 +17,7 @@ from gaia.config import GaiaConfig
 from gaia.ui import security
 from gaia.ui.devices.access import DeviceAccess
 from gaia.ui.devices.listener import DeviceGate
-from gaia.ui.devices.routes import AwayRoute
+from gaia.ui.devices.routes import AwayRoute, DeviceRouteTable
 from gaia.ui.security import ListenerScopeMiddleware
 from gaia.ui.server import create_app
 
@@ -109,8 +109,13 @@ PROBE = "/api/sessions"
         ("away peer is still the device", TAILNET_PEER, "allowed", True, "GET", PROBE, 204, {"route": "relay"}),
     ],
 )  # fmt: skip
-def test_device_routes(setup, case, peer, who, tailnet_on, method, path, status, body):
+def test_device_routes(
+    setup, monkeypatch, case, peer, who, tailnet_on, method, path, status, body
+):
     app, access, tailnet, allowed, pending = setup
+    if path == PROBE:
+        # The probe app has no routes to list; test_route_access covers the table.
+        monkeypatch.setattr(DeviceRouteTable, "allows", lambda self, m, p: True)
     tailnet._on = tailnet_on
     token = {"allowed": allowed, "pending": pending}[who]["token"] if who else None
     seen = {}

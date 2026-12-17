@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..dependencies import get_tunnel
 from ..models import WireModel
-from ..security import is_local_pc, require_local_pc
+from ..security import is_local_pc, open_to_devices, require_local_pc
 from ..tunnel import TunnelManager
 
 logger = logging.getLogger(__name__)
@@ -90,6 +90,7 @@ async def stop_tunnel(tunnel: TunnelManager = Depends(get_tunnel)):
     "/api/tunnel/status",
     response_model=TunnelStatus,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def tunnel_status(request: Request, tunnel: TunnelManager = Depends(get_tunnel)):
     """Get current tunnel status; the token is shown to the PC only."""

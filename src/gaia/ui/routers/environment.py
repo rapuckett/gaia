@@ -22,7 +22,7 @@ from ..database import ChatDatabase
 from ..dependencies import get_db
 from ..devices.changes import record_folder_added, record_folder_removed
 from ..models import WireModel
-from ..security import allowed_device, audit_approval, detail_for
+from ..security import allowed_device, audit_approval, detail_for, open_to_devices
 from .files import DevicePickCode, device_pick_refusal
 
 logger = get_logger(__name__)
@@ -147,6 +147,7 @@ def _session(db: ChatDatabase, session_id: str) -> dict:
     "/api/sessions/{session_id}/environment",
     response_model=SessionEnvironment,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def get_environment(session_id: str, db: ChatDatabase = Depends(get_db)):
     """The folders this chat may touch and whether it may use the internet."""
@@ -158,6 +159,7 @@ async def get_environment(session_id: str, db: ChatDatabase = Depends(get_db)):
     "/api/sessions/{session_id}/environment/folders",
     response_model=SessionEnvironment,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def add_folder(
     session_id: str,
@@ -200,6 +202,7 @@ def _note_folder_added(http_request: Request, session_id: str, path: str) -> Non
     "/api/environment/folders/check",
     response_model=FolderCheckResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def check_folder(body: FolderRequest, http_request: Request) -> dict:
     """Why a chat can't be given a folder, or None: the add step's own rule.
@@ -222,6 +225,7 @@ async def check_folder(body: FolderRequest, http_request: Request) -> dict:
     "/api/sessions/{session_id}/environment/folders/remove",
     response_model=SessionEnvironment,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def remove_folder(
     session_id: str,
@@ -246,6 +250,7 @@ async def remove_folder(
     "/api/sessions/{session_id}/environment/internet",
     response_model=SessionEnvironment,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def set_internet(
     session_id: str, body: InternetRequest, db: ChatDatabase = Depends(get_db)
@@ -265,6 +270,7 @@ async def set_internet(
     "/api/sessions/{session_id}/outputs",
     response_model=SessionOutputs,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def get_outputs(session_id: str, db: ChatDatabase = Depends(get_db)):
     """Everything the chat produced, newest first, each tied to its turn."""
@@ -279,6 +285,7 @@ async def get_outputs(session_id: str, db: ChatDatabase = Depends(get_db)):
     "/api/sessions/{session_id}/capabilities",
     response_model=AgentCapabilities,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def get_capabilities(session_id: str, db: ChatDatabase = Depends(get_db)):
     """The tools this chat's agent has: name, description and category each.

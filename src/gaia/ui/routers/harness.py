@@ -23,7 +23,7 @@ from gaia.logger import get_logger
 from ..database import ChatDatabase
 from ..dependencies import get_db
 from ..devices.changes import record_device_change
-from ..security import require_pc_or_allowed_device, require_ui_header
+from ..security import open_to_devices, require_pc_or_allowed_device, require_ui_header
 from ..utils import refuse_while_busy
 
 logger = get_logger(__name__)
@@ -318,7 +318,7 @@ def _notice_due(setup: hm.HarnessSetup) -> bool:
     return _record_launch(setup) and not GaiaConfig.load().features_notice_seen
 
 
-@router.get("/api/harness")
+@router.get("/api/harness", dependencies=[Depends(open_to_devices)])
 def get_features() -> Dict[str, Any]:
     try:
         setup = hm.current()
@@ -403,7 +403,10 @@ def update_features(
     }
 
 
-@router.post("/api/harness/notice", dependencies=[Depends(require_ui_header)])
+@router.post(
+    "/api/harness/notice",
+    dependencies=[Depends(require_ui_header), Depends(open_to_devices)],
+)
 def notice_seen() -> Dict[str, Any]:
     """The user read the one-time notice and kept what GAIA chose."""
     try:
