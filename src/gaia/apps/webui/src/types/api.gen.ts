@@ -203,12 +203,8 @@ export interface ApiSchemas {
   LogReadResponse: LogReadResponse;
   LogSourceInfo: LogSourceInfo;
   LogSourcesResponse: LogSourcesResponse;
-  MCPServerInfo: MCPServerInfo;
-  MCPServerList: MCPServerList;
   MCPServerStatus: MCPServerStatus;
-  MCPServerTools: MCPServerTools;
   MCPStatusResponse: MCPStatusResponse;
-  MCPToolInfo: MCPToolInfo;
   MarkdownExportResponse: MarkdownExportResponse;
   McpOutputResponse: McpOutputResponse;
   MemoryActivityDay: MemoryActivityDay;
@@ -506,7 +502,7 @@ export interface ActiveRunsResponse {
  * A skill loaded in the chat, and how it came to be.
  */
 export interface ActiveSkill {
-  how: "model" | "auto" | "always";
+  how: "model" | "auto" | "always" | "user";
   name: string;
   [k: string]: unknown | undefined;
 }
@@ -514,6 +510,7 @@ export interface ActiveSkill {
  * An OpenAI-compatible provider to add: its name, API address and key.
  */
 export interface AddProviderRequest {
+  allow_server_change?: boolean;
   api_key: string;
   auth_header_name?: string | null;
   auth_header_prefix?: string | null;
@@ -1086,6 +1083,7 @@ export interface ConfirmToolResponse {
  * Register a cloud provider in Lemonade; ``api_key`` blank keeps the current key.
  */
 export interface ConnectRequest {
+  allow_server_change?: boolean;
   api_key?: string | null;
   auth_header_name?: string | null;
   auth_header_prefix?: string | null;
@@ -1754,7 +1752,7 @@ export interface DocumentStatusResponse {
  */
 export interface IndexProgressResponse {
   done: number;
-  phase: "reading" | "embedding";
+  phase: "starting" | "reading" | "embedding";
   total: number | null;
   [k: string]: unknown | undefined;
 }
@@ -2596,37 +2594,11 @@ export interface LogSourceInfo {
 export interface LogSourcesResponse {
   sources: LogSourceInfo[];
 }
-export interface MCPServerInfo {
-  args: string[];
-  command: string;
-  enabled: boolean;
-  env: {
-    [k: string]: string | undefined;
-  };
-  name: string;
-}
-export interface MCPServerList {
-  servers: MCPServerInfo[];
-  [k: string]: unknown | undefined;
-}
 export interface MCPServerStatus {
   connected: boolean;
   error?: string | null;
   name: string;
   tool_count: number;
-}
-/**
- * The tools an MCP server offers.
- */
-export interface MCPServerTools {
-  name: string;
-  tools: MCPToolInfo[];
-  [k: string]: unknown | undefined;
-}
-export interface MCPToolInfo {
-  description: string;
-  name: string;
-  [k: string]: unknown | undefined;
 }
 /**
  * Result of ``GET /api/mcp/status``.
