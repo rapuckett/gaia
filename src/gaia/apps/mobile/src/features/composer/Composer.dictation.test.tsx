@@ -149,6 +149,16 @@ describe('Composer dictation', () => {
             expect(input(r).props.value).toBe('Note: buy milk now');
         });
 
+        it('tapping the field opens the keyboard once dictation has ended', async () => {
+            const onSend = jest.fn();
+            const { r, speech } = await run(onSend);
+            await press(r, 'dictation-field');
+            await act(async () => speech.emitFinal('buy milk now'));
+            const focus = jest.fn();
+            await act(async () => input(r).props.inputRef({ focus }));
+            expect(focus).toHaveBeenCalledTimes(1);
+        });
+
         it('tapping Send during the countdown sends at once', async () => {
             const onSend = jest.fn();
             const { r } = await run(onSend);

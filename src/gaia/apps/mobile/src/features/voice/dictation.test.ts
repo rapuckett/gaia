@@ -148,6 +148,41 @@ describe('Dictation auto-send', () => {
         expect(speech.cancels).toBe(1);
     });
 
+    it('a final before the pause timer still counts down, then sends', async () => {
+        const { speech, d, sent, heard } = await ready();
+        speech.emitPartial('note for the team');
+        speech.emitFinal('note for the team');
+        expect(d.getState()).toMatchObject({ phase: 'listening', sending: true });
+        jest.advanceTimersByTime(AUTO_SEND_MS - 1);
+        expect(sent).toEqual([]);
+        jest.advanceTimersByTime(1);
+        expect(sent).toEqual(['note for the team']);
+        expect(heard).toEqual([]);
+        expect(d.getState()).toMatchObject({ phase: 'idle', sending: false });
+        expect(speech.cancels).toBe(0);
+    });
+
+    it('cancelling the countdown after a final leaves the words in the box at once', async () => {
+        const { speech, d, sent, heard } = await ready();
+        speech.emitFinal('note for the team');
+        d.stop();
+        expect(heard).toEqual(['note for the team']);
+        expect(speech.stops).toBe(0);
+        expect(d.getState()).toMatchObject({ phase: 'idle', sending: false });
+        jest.advanceTimersByTime(AUTO_SEND_MS * 2 + FINAL_WAIT_MS);
+        expect(sent).toEqual([]);
+        expect(heard).toEqual(['note for the team']);
+    });
+
+    it('a final under the word minimum stays in the box and never sends', async () => {
+        const { speech, d, sent, heard } = await ready();
+        speech.emitFinal('um');
+        expect(heard).toEqual(['um']);
+        expect(d.getState().sending).toBe(false);
+        jest.advanceTimersByTime(AUTO_SEND_MS * 2);
+        expect(sent).toEqual([]);
+    });
+
     it('keeps talking: the countdown stops and starts again at the next pause', async () => {
         const { speech, d, sent } = await ready();
         speech.emitPartial('note for the');

@@ -86,6 +86,8 @@ export class Dictation {
     private countdown: ReturnType<typeof setTimeout> | null = null;
     /** A tap on the field or the mic cancelled the countdown: nothing auto-sends until the next start. */
     private cancelled = false;
+    /** The recognizer already ended itself (its final arrived), so there is nothing to stop or cancel. */
+    private ended = false;
     private subs: { remove(): void }[] = [];
     private listeners = new Set<() => void>();
     private levelListeners = new Set<() => void>();
@@ -141,6 +143,7 @@ export class Dictation {
         this.run = run;
         this.finals = [];
         this.cancelled = false;
+        this.ended = false;
         this.set({ ...DICTATION_IDLE, phase: 'opening' });
         this.subs = [
             speech.addListener('partial', ({ text }) => this.run === run && this.onPartial(run, text)),
@@ -182,6 +185,7 @@ export class Dictation {
         const run = this.run;
         if (!run || this.state.phase !== 'listening') return;
         this.cancelAutoSend();
+        if (this.run !== run) return;
         this.set({ phase: 'finishing' });
         this.speech().stopListening().catch((err: unknown) => this.fail(run, messageOf(err)));
         this.waiting = setTimeout(() => this.finish(run, true), FINAL_WAIT_MS);
@@ -197,6 +201,7 @@ export class Dictation {
         this.cancelled = true;
         this.clearPause();
         if (this.state.sending) this.set({ sending: false });
+        if (this.ended && this.run) this.finish(this.run, false);
     }
 
     private clearPause(): void {
@@ -230,14 +235,14 @@ export class Dictation {
     private autoSend(run: number): void {
         if (this.run !== run) return;
         const text = this.heard(true);
-        this.teardown(run, true);
+        this.teardown(run, !this.ended);
         this.set({ ...DICTATION_IDLE, limited: this.state.limited });
         this.deps.onAutoSend?.(text);
     }
 
     /** The box went away: ends the run without putting anything anywhere. */
     dispose(): void {
-        if (this.run) this.teardown(this.run, true);
+        if (this.run) this.teardown(this.run, !this.ended);
         this.listeners.clear();
         this.levelListeners.clear();
     }
@@ -248,7 +253,15 @@ export class Dictation {
         voiceStep('dictation', 'final', { heard: text !== '' });
         if (text) this.finals.push(text);
         this.set({ committed: joined(this.finals), partial: '' });
+        this.ended = true;
         if (this.state.sending) return;
+        const { autoSend, running, typedText, hold } = this.deps;
+        if (autoSend && !this.cancelled && !running && countWords(joined([typedText ?? '', this.heard(false)])) >= AUTO_SEND_MIN_WORDS) {
+            this.clearPause();
+            this.set({ sending: true });
+            if (!hold) this.countdown = setTimeout(() => this.autoSend(run), AUTO_SEND_MS);
+            return;
+        }
         this.finish(run, false);
     }
 

@@ -158,9 +158,14 @@ export function Composer({
         latest.current = text;
     });
     const field = useRef<ComponentRef<typeof TextInput> | null>(null);
+    const focusOnMount = useRef(false);
     const fieldRef = useCallback(
         (node: ComponentRef<typeof TextInput> | null) => {
             field.current = node;
+            if (node && focusOnMount.current) {
+                focusOnMount.current = false;
+                node.focus();
+            }
             assignRef(inputRef, node);
         },
         [inputRef],
@@ -443,6 +448,7 @@ export function Composer({
                         <Pressable
                             onPress={() => {
                                 voiceStep('dictation.tap', 'field');
+                                focusOnMount.current = true;
                                 dictation.stop();
                             }}
                             accessibilityLabel={t('composer.message')}
