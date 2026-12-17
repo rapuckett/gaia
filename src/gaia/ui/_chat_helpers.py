@@ -4792,7 +4792,13 @@ def prime_relayed_new_chat(db, model_id: str) -> Optional[dict]:
     if answer is None or answer.get("failed"):
         content = (answer or {}).get("content") or "the agent ended without a reply"
         raise RuntimeError(f"The GAIA agent could not read its prompt: {content}")
-    return {"primed": answer.get("content") == "warmed_up"}
+    primed = {"primed": answer.get("content") == "warmed_up"}
+    counts = answer.get("warm_up")
+    if isinstance(counts, dict):
+        primed.update(
+            {k: counts[k] for k in ("prompt_tokens", "cached_tokens") if k in counts}
+        )
+    return primed
 
 
 def _turn_program(agent_type: str) -> Optional[str]:

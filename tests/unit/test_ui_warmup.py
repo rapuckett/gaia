@@ -590,6 +590,65 @@ def test_the_relayed_prime_sends_what_a_new_chats_first_turn_sends(monkeypatch):
     assert sent["history_pairs"] == []
 
 
+def test_the_primed_prompt_and_cached_token_counts_reach_the_status(monkeypatch):
+    from gaia.agents.registry import AgentRegistry
+    from gaia.llm import lemonade_client
+    from gaia.ui import _chat_helpers as chat
+
+    registry = AgentRegistry()
+    registry.register_sidecar("gaia", "GAIA", [])
+    monkeypatch.setattr(chat, "_agent_registry", registry)
+    monkeypatch.setattr(warmup, "preload_skip_reason", lambda: None)
+    monkeypatch.setattr(
+        lemonade_client.LemonadeClient,
+        "get_model_info",
+        lambda self, name: {"id": name, "downloaded": True},
+    )
+    monkeypatch.setattr(warmup, "_device_for", lambda client, model: "gpu")
+    monkeypatch.setattr(chat, "_maybe_load_expected_model", lambda model, **k: None)
+    monkeypatch.setattr(
+        chat,
+        "prime_relayed_new_chat",
+        lambda db, model: {"primed": True, "prompt_tokens": 9800, "cached_tokens": 0},
+    )
+    warmer = warmup.PrefixWarmer(lambda: warmup._warm_new_chat_prefix(_EmptyDb()))
+    warmer.request("test")
+    assert warmer.wait(5)
+    snap = warmer.snapshot()
+    assert snap["state"] == warmup.READY
+    assert (snap["prompt_tokens"], snap["cached_tokens"]) == (9800, 0)
+
+
+def test_the_relayed_prime_returns_the_agents_token_counts(monkeypatch):
+    from gaia.daemon.sidecars import fetch
+    from gaia.ui import _chat_helpers as chat
+    from gaia.ui.sidecar import daemon_client
+
+    monkeypatch.setattr(fetch, "saved_flagship", lambda: fetch.NATIVE_FLAGSHIP)
+    proxy = SimpleNamespace(capabilities=lambda: {"warm_up": True})
+    monkeypatch.setattr(
+        daemon_client,
+        "acquire_handle",
+        lambda agent: SimpleNamespace(proxy=lambda: proxy),
+    )
+
+    def dispatch(handler, request, **kwargs):
+        handler._emit(
+            {
+                "type": "answer",
+                "content": "warmed_up",
+                "warm_up": {"prompt_tokens": 100, "cached_tokens": 40},
+            }
+        )
+
+    monkeypatch.setattr(chat, "_dispatch_sidecar_query", dispatch)
+    assert chat.prime_relayed_new_chat(_EmptyDb(), "m") == {
+        "primed": True,
+        "prompt_tokens": 100,
+        "cached_tokens": 40,
+    }
+
+
 def test_an_older_gaiacpp_is_only_loaded(monkeypatch):
     from gaia.daemon.sidecars import fetch
     from gaia.ui import _chat_helpers as chat
