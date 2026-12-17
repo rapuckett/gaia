@@ -698,13 +698,55 @@ def llama_runner(
 TENSORFOLD_CONTEXT = 4096
 TENSORFOLD_SERVER_MODE = (
     "server: one TensorFold server, model loaded once; each turn sends the whole "
-    "conversation as chat messages"
+    "conversation, rendered as the phone's chat template, to /v1/completions"
 )
+# The template qwen4_app_lib renders (the server finds none in this checkpoint), and
+# what it renders with enable_thinking false and no tools; see qwen4_chat_prompt.
+QWEN4_TEMPLATE = "tokenizer-compat/chat_template.jinja"
+QWEN4_TEMPLATE_SHA256 = (
+    "33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0"
+)
+QWEN4_STOP = ["<|im_end|>", "<|endoftext|>"]
 _TENSORFOLD_UNREACHABLE = (
     "Start it first with the Large env, --context "
     f"{TENSORFOLD_CONTEXT} --parallel 1 --prompt-cache-gib 0 (the command is in "
     ".local/drivers/offline-run-eval-dry-large.sh), and check --engine-url."
 )
+
+
+def check_qwen4_template(model_dir: str) -> str:
+    """The checkpoint's chat template sha256, refused unless it is the one rendered here."""
+    path = Path(model_dir) / QWEN4_TEMPLATE
+    if not path.is_file():
+        raise SystemExit(
+            f"{path} is missing: --engine tensorfold-server renders the phone's chat "
+            "template itself and needs --model-dir to be the served checkpoint folder."
+        )
+    sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    if sha != QWEN4_TEMPLATE_SHA256:
+        raise SystemExit(
+            f"{path} has sha256 {sha}, not the {QWEN4_TEMPLATE_SHA256} that "
+            "qwen4_chat_prompt reproduces. Update qwen4_chat_prompt and its test "
+            "fixture to the new template before a server-mode run."
+        )
+    return sha
+
+
+def qwen4_chat_prompt(system: str, history: list[tuple[str, str]], user: str) -> str:
+    """The prompt qwen4_app_lib renders for a chat turn: thinking off, no tools.
+
+    The template always opens with its own effort line, then the system message,
+    the turns (an assistant reply trimmed, behind an empty think block), and the
+    generation prompt with the think block already closed.
+    """
+    out = "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n"
+    if system:
+        out += f"<|im_start|>system\n{system}<|im_end|>\n"
+    for u, a in history:
+        out += f"<|im_start|>user\n{u}<|im_end|>\n"
+        out += f"<|im_start|>assistant\n<think></think>{a.strip()}<|im_end|>\n"
+    out += f"<|im_start|>user\n{user}<|im_end|>\n"
+    return out + "<|im_start|>assistant\n<think></think>"
 
 
 def tensorfold_server_model(engine_url: str) -> str:
@@ -741,28 +783,23 @@ def tensorfold_server_runner(
     system_prompt: str,
     timeout: float = _HTTP_TIMEOUT,
 ) -> Callable[[list[tuple[str, str]], str, int], dict]:
-    """A reply function over a running TensorFold server's chat endpoint.
+    """A reply function over a running TensorFold server's completions endpoint.
 
-    Matches the phone's Large chat: greedy, thinking off, the system prompt as
-    the first message, and earlier turns as real messages.
+    The checkpoint has no template the server reads, so each turn is rendered
+    here as the phone's engine renders it and sent as a raw prompt. Temperature 0
+    is greedy on the server whatever its sampling defaults. Any HTTP error but a
+    context refusal stops the run, so no task is saved with it.
     """
-    url = engine_url.rstrip("/") + "/v1/chat/completions"
+    url = engine_url.rstrip("/") + "/v1/completions"
 
     def reply(history: list[tuple[str, str]], user: str, max_new: int) -> dict:
-        messages = [{"role": "system", "content": system_prompt}]
-        for u, a in history:
-            messages += [
-                {"role": "user", "content": u},
-                {"role": "assistant", "content": a},
-            ]
-        messages.append({"role": "user", "content": user})
         payload = {
             "model": model,
-            "messages": messages,
+            "prompt": qwen4_chat_prompt(system_prompt, history, user),
             "temperature": 0,
             "max_tokens": max_new,
+            "stop": QWEN4_STOP,
             "stream": False,
-            "chat_template_kwargs": {"enable_thinking": False},
         }
         try:
             out = _http_json(
@@ -773,27 +810,28 @@ def tensorfold_server_runner(
                 remedy=_TENSORFOLD_UNREACHABLE,
             )
         except _LlamaHTTPError as e:
-            # The phone's engine names a turn that cannot fit its window ContextFull.
-            name = (
-                "ContextFull"
-                if "context_length_exceeded" in e.body
-                else f"http_{e.status}"
-            )
-            return {
-                "reply": "",
-                "error": name,
-                "performance": {
-                    "tokens_per_second": 0.0,
-                    "time_to_first_token": 0.0,
-                    "input_tokens": 0,
-                    "output_tokens": 0,
-                },
-            }
+            if e.status == 400 and "context_length_exceeded" in e.body:
+                # The phone's engine refuses the same turn as ContextFull.
+                return {
+                    "reply": "",
+                    "error": "ContextFull",
+                    "performance": {
+                        "tokens_per_second": 0.0,
+                        "time_to_first_token": 0.0,
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                    },
+                }
+            raise SystemExit(
+                f"The TensorFold server at {url} refused a turn: {e}. The run stopped "
+                "and this task was not saved; fix the server or request and rerun "
+                "to resume."
+            ) from e
         try:
-            text = out["choices"][0]["message"]["content"] or ""
+            text = out["choices"][0]["text"]
         except (KeyError, IndexError, TypeError) as e:
             raise RuntimeError(
-                f"TensorFold server at {url} returned no chat reply: {str(out)[:300]!r}."
+                f"TensorFold server at {url} returned no completion: {str(out)[:300]!r}."
             ) from e
         t = out.get("tensorfold") or {}
         usage = out.get("usage") or {}
@@ -1130,6 +1168,7 @@ def _dry_export(args: argparse.Namespace, task_set: dict) -> dict | None:
                 "its git checkout)."
             )
         env = _engine_env(args.engine_env)
+        template_sha = check_qwen4_template(args.model_dir)
     else:
         pin = args.engine_pin or _git_head(Path(args.engine_bin).resolve().parent)
         if not pin:
@@ -1152,6 +1191,8 @@ def _dry_export(args: argparse.Namespace, task_set: dict) -> dict | None:
         "engine_env": dict(sorted(env.items())),
         "mode": LLAMA_MODE if llama else TENSORFOLD_SERVER_MODE if served else ASK_MODE,
     }
+    if served:
+        fingerprint["chat_template_sha256"] = template_sha
 
     def announce(task_id: str, resumed: bool) -> None:
         print(
@@ -1186,10 +1227,12 @@ def _dry_export(args: argparse.Namespace, task_set: dict) -> dict | None:
             reply_fn = tensorfold_server_runner(args.engine_url, model, prompt)
         run_kw = {
             "mode": TENSORFOLD_SERVER_MODE,
-            "multi_turn": "sent as chat messages",
+            "multi_turn": "rendered as the phone's chat template, the whole conversation",
             "extra_settings": {
                 "context": TENSORFOLD_CONTEXT,
                 "thinking": "off",
+                "chat_template_sha256": template_sha,
+                "stop": QWEN4_STOP,
                 "env_source": "declared; set on the server process when it started",
             },
         }
