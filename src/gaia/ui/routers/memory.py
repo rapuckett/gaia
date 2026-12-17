@@ -9,6 +9,7 @@ import os
 import sqlite3
 import threading
 import uuid
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
 
@@ -1076,6 +1077,26 @@ def upcoming_items(
 # ---------------------------------------------------------------------------
 
 
+# One maintenance job at a time: they share the store and can call the model.
+_maintenance_lock = threading.Lock()
+
+
+@contextmanager
+def _one_maintenance_job(name: str):
+    if not _maintenance_lock.acquire(blocking=False):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Another memory maintenance job is already running, so {name} "
+                "was not started. Wait for it to finish, then try again."
+            ),
+        )
+    try:
+        yield
+    finally:
+        _maintenance_lock.release()
+
+
 @router.post(
     "/api/memory/consolidate",
     response_model=MemoryConsolidateResponse,
@@ -1092,18 +1113,19 @@ def trigger_consolidation(
 
     Requires an active ChatAgent session (start a chat first).
     """
-    if _consolidate_fn is None:
-        raise HTTPException(
-            503,
-            "Consolidation requires an active agent session. "
-            "Send a chat message first to initialize the agent.",
-        )
-    try:
-        result = _consolidate_fn(max_sessions=max_sessions)
-        return result
-    except Exception as exc:
-        logger.error("[memory router] consolidation failed: %s", exc)
-        raise HTTPException(500, f"Consolidation failed: {type(exc).__name__}")
+    with _one_maintenance_job("consolidation"):
+        if _consolidate_fn is None:
+            raise HTTPException(
+                503,
+                "Consolidation requires an active agent session. "
+                "Send a chat message first to initialize the agent.",
+            )
+        try:
+            result = _consolidate_fn(max_sessions=max_sessions)
+            return result
+        except Exception as exc:
+            logger.error("[memory router] consolidation failed: %s", exc)
+            raise HTTPException(500, f"Consolidation failed: {type(exc).__name__}")
 
 
 @router.post(
@@ -1117,21 +1139,22 @@ def rebuild_embeddings() -> Dict:
 
     Returns ``{backfilled: int, total_without: int}``.
     """
-    try:
-        from gaia.agents.registry import machine_embedding_model
+    with _one_maintenance_job("embedding rebuild"):
+        try:
+            from gaia.agents.registry import machine_embedding_model
 
-        store = _get_store()
-        # Re-embed with the embedder every chat on this PC uses, which the
-        # agent stamps on its next start anyway; the stamp may be a profile old.
-        embedder_model = machine_embedding_model()
-        store.reconcile_embedder(embedder_model)
-        result = store.backfill_embeddings(_make_embed_fn(embedder_model))
-        return result
-    except Exception as exc:
-        logger.error("[memory router] rebuild-embeddings failed: %s", exc)
-        raise HTTPException(
-            500, f"Embedding rebuild failed: {type(exc).__name__}: {exc}"
-        )
+            store = _get_store()
+            # Re-embed with the embedder every chat on this PC uses, which the
+            # agent stamps on its next start anyway; the stamp may be a profile old.
+            embedder_model = machine_embedding_model()
+            store.reconcile_embedder(embedder_model)
+            result = store.backfill_embeddings(_make_embed_fn(embedder_model))
+            return result
+        except Exception as exc:
+            logger.error("[memory router] rebuild-embeddings failed: %s", exc)
+            raise HTTPException(
+                500, f"Embedding rebuild failed: {type(exc).__name__}: {exc}"
+            )
 
 
 @router.post(
@@ -1150,60 +1173,63 @@ def trigger_reconciliation(max_pairs: int = Query(20, ge=1, le=100)) -> Dict:
 
     Returns ``{pairs_checked, reinforced, contradicted, weakened, neutral}``.
     """
-    # If an active agent session is available, prefer it (uses its cached index)
-    if _reconcile_fn is not None:
+    with _one_maintenance_job("reconciliation"):
+        # If an active agent session is available, prefer it (uses its cached index)
+        if _reconcile_fn is not None:
+            try:
+                return _reconcile_fn(max_pairs=max_pairs)
+            except Exception as exc:
+                logger.error("[memory router] agent reconcile failed: %s", exc)
+                raise HTTPException(
+                    500,
+                    f"Agent reconciliation failed: {type(exc).__name__}: {exc}. "
+                    "Check the GAIA server log for the traceback.",
+                ) from exc
+
         try:
-            return _reconcile_fn(max_pairs=max_pairs)
-        except Exception as exc:
-            logger.error("[memory router] agent reconcile failed: %s", exc)
-            raise HTTPException(
-                500,
-                f"Agent reconciliation failed: {type(exc).__name__}: {exc}. "
-                "Check the GAIA server log for the traceback.",
-            ) from exc
-
-    try:
-        from gaia.agents.base.memory import (
-            RECONCILIATION_SYSTEM_PROMPT,
-            reconcile_memories,
-            reconciliation_max_tokens,
-        )
-        from gaia.llm import create_client
-        from gaia.llm.lemonade_client import (
-            no_thinking_kwargs,
-            resolve_local_chat_model,
-        )
-
-        store = _get_store()
-        llm: Dict[str, Any] = {}
-
-        def classify(prompt: str) -> str:
-            # Created on first use: a run with no new pairs needs no LLM.
-            if not llm:
-                llm["model"] = resolve_local_chat_model()
-                llm["client"] = create_client()
-            model = llm["model"]
-            raw = llm["client"].chat(
-                [
-                    {"role": "system", "content": RECONCILIATION_SYSTEM_PROMPT},
-                    {"role": "user", "content": prompt},
-                ],
-                model=model,
-                temperature=0.1,
-                max_tokens=reconciliation_max_tokens(model),
-                **no_thinking_kwargs(model),
+            from gaia.agents.base.memory import (
+                RECONCILIATION_SYSTEM_PROMPT,
+                reconcile_memories,
+                reconciliation_max_tokens,
             )
-            if hasattr(raw, "__iter__") and not isinstance(raw, str):
-                raw = "".join(raw)
-            return raw
+            from gaia.llm import create_client
+            from gaia.llm.lemonade_client import (
+                no_thinking_kwargs,
+                resolve_local_chat_model,
+            )
 
-        return reconcile_memories(store, classify, max_pairs=max_pairs)
+            store = _get_store()
+            llm: Dict[str, Any] = {}
 
-    except HTTPException:
-        raise
-    except Exception as exc:
-        logger.error("[memory router] reconciliation failed: %s", exc)
-        raise HTTPException(500, f"Reconciliation failed: {type(exc).__name__}: {exc}")
+            def classify(prompt: str) -> str:
+                # Created on first use: a run with no new pairs needs no LLM.
+                if not llm:
+                    llm["model"] = resolve_local_chat_model()
+                    llm["client"] = create_client()
+                model = llm["model"]
+                raw = llm["client"].chat(
+                    [
+                        {"role": "system", "content": RECONCILIATION_SYSTEM_PROMPT},
+                        {"role": "user", "content": prompt},
+                    ],
+                    model=model,
+                    temperature=0.1,
+                    max_tokens=reconciliation_max_tokens(model),
+                    **no_thinking_kwargs(model),
+                )
+                if hasattr(raw, "__iter__") and not isinstance(raw, str):
+                    raw = "".join(raw)
+                return raw
+
+            return reconcile_memories(store, classify, max_pairs=max_pairs)
+
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.error("[memory router] reconciliation failed: %s", exc)
+            raise HTTPException(
+                500, f"Reconciliation failed: {type(exc).__name__}: {exc}"
+            )
 
 
 @router.get(
@@ -1239,12 +1265,13 @@ def rebuild_fts() -> Dict:
 
     Call if search results seem wrong or incomplete.
     """
-    try:
-        _get_store().rebuild_fts()
-        return {"status": "rebuilt"}
-    except Exception as exc:
-        logger.error("[memory router] rebuild_fts failed: %s", exc)
-        raise HTTPException(500, f"FTS rebuild failed: {type(exc).__name__}")
+    with _one_maintenance_job("FTS rebuild"):
+        try:
+            _get_store().rebuild_fts()
+            return {"status": "rebuilt"}
+        except Exception as exc:
+            logger.error("[memory router] rebuild_fts failed: %s", exc)
+            raise HTTPException(500, f"FTS rebuild failed: {type(exc).__name__}")
 
 
 @router.post(

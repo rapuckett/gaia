@@ -192,6 +192,9 @@ PC_OR_DEVICE = {
 
 NOT_ON_LISTENER = {
     "GET /api/providers",
+    "POST /api/sessions/{session_id}/changes/git/commit",
+    "POST /api/sessions/{session_id}/changes/git/pr",
+    "POST /api/system/unload-model",
 }
 
 PAIR = {"POST /api/devices/pair"}
@@ -386,8 +389,6 @@ REMOTE = {
     "POST /api/schedules/parse",
     "POST /api/sessions",
     "POST /api/sessions/{session_id}/activate",
-    "POST /api/sessions/{session_id}/changes/git/commit",
-    "POST /api/sessions/{session_id}/changes/git/pr",
     "POST /api/sessions/{session_id}/changes/undo",
     "POST /api/sessions/{session_id}/changes/{turn_id}/undo",
     "POST /api/sessions/{session_id}/documents",
@@ -398,7 +399,6 @@ REMOTE = {
     "POST /api/speech",
     "POST /api/system/download-progress/dismiss",
     "POST /api/system/load-model",
-    "POST /api/system/unload-model",
     "POST /api/system/warm-up",
     "PUT /api/chat/permissions/{session_id}",
     "PUT /api/memory/embedder",
