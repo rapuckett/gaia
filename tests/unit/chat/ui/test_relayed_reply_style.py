@@ -19,8 +19,12 @@ from gaia.ui.sse_handler import SSEOutputHandler
 class _Proxy:
     agent_id = "gaia"
 
-    def __init__(self):
+    def __init__(self, capabilities=None):
         self.bodies: list = []
+        self._capabilities = capabilities or {}
+
+    def capabilities(self):
+        return self._capabilities
 
     def init(self):
         return 200, {}
@@ -36,8 +40,8 @@ class _Proxy:
         pass
 
 
-def _dispatch(monkeypatch, version, reply_style):
-    proxy = _Proxy()
+def _dispatch(monkeypatch, version, reply_style, capabilities=None):
+    proxy = _Proxy(capabilities)
     handle = SimpleNamespace(api_version=version, proxy=lambda: proxy)
     monkeypatch.setattr(daemon_client, "acquire_handle", lambda _id: handle)
     monkeypatch.setattr(helpers, "_replay_cloud_key_for_relay", lambda *_a: True)
@@ -88,6 +92,23 @@ def test_a_voice_turn_stops_before_an_old_flagship(monkeypatch):
     assert bodies == []
     [error] = [e for e in events if e["type"] == "agent_error"]
     assert "newer GAIA agent" in error["content"]
+
+
+def test_a_voice_turn_reaches_gaiacpp_by_its_capability(monkeypatch):
+    # gaiacpp reports contract 2.27 but lists reply_style in /version's capabilities.
+    bodies, events = _dispatch(
+        monkeypatch, "2.27", "voice", capabilities={"reply_style": True}
+    )
+    [body] = bodies
+    assert body["reply_style"] == "voice"
+    assert not [e for e in events if e["type"] == "agent_error"]
+
+
+def test_a_typed_turn_to_gaiacpp_sends_no_reply_style(monkeypatch):
+    bodies, _ = _dispatch(
+        monkeypatch, "2.27", "text", capabilities={"reply_style": True}
+    )
+    assert "reply_style" not in bodies[0]
 
 
 def test_chat_request_refuses_unknown_style():

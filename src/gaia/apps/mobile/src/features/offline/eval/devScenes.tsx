@@ -145,7 +145,7 @@ export function OfflineEvalSceneView({ scene }: { scene: OfflineEvalScene }) {
         let live = true;
         const tasks = offlineTaskSet();
         const run = scene.done > 0 ? sceneRun(model, scene.done, scene.failed) : null;
-        useOfflineStore.setState({ ...INITIAL_OFFLINE, enabled: true, hydrated: true, selected: model, phase: scene.chatOpen ? 'ready' : 'closed', loaded: scene.chatOpen ? model : null }, true);
+        useOfflineStore.setState({ ...INITIAL_OFFLINE, hydrated: true, selected: model, phase: scene.chatOpen ? 'ready' : 'closed', loaded: scene.chatOpen ? model : null }, true);
         setGalleryOfflineEngine(fake.engine.native);
         const running = scene.phase !== 'idle';
         const task = run ? tasks.tasks[scene.done] : tasks.tasks[0];

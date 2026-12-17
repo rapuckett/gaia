@@ -215,11 +215,11 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
               : undefined;
     const sessionFailure = describeHttpFailure(session.error, t);
     const disabledReason = retiredAgent ? t('chat.retiredReadOnly', { agent: retiredAgent }) : undefined;
-    const runsOn = useRunsOn();
+    const runsOn = useRunsOn({ sessionId, turnRunning: busy });
     const composerOptions: ComposerOptions = {
         research: { ...research.option, unavailable: disabledReason },
         internet: { kind: 'chat', sessionId, onDetails: showEnvironment },
-        runsOn,
+        runsOn: runsOn.option,
     };
 
     return (
@@ -355,6 +355,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
             <SessionPanel sessionId={sessionId} open={panelOpen} onClose={() => setPanelOpen(false)} />
             <DocumentViewHost sessionId={sessionId} />
             <VoiceModal chatId={sessionId} open={voiceOpen} onClose={() => setVoiceOpen(false)} composer={composerInput} />
+            {runsOn.sheet}
         </Screen>
         </FileScope>
     );

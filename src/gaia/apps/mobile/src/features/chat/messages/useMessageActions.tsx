@@ -56,13 +56,14 @@ export interface MessageActions {
     notice: ReactNode;
 }
 
-// Try again is the turn tail's button. `extra` goes before Copy (a reply's Read aloud).
+// Try again is the turn tail's button. `extra` goes before Copy (a reply's Read aloud), `afterCopy` after it.
 export function useMessageActions(
     message: Message,
     copyText: string,
     context: MessageContext = ALONE,
     startOpen?: StartOpen,
     extra: SheetAction[] = NO_ACTIONS,
+    afterCopy: SheetAction[] = NO_ACTIONS,
 ): MessageActions {
     const t = useT();
     const client = useGaiaClient();
@@ -154,6 +155,7 @@ export function useMessageActions(
         ...extra,
         ...(canRetry ? [{ label: t('retry.button'), icon: Shuffle, onPress: () => setRetryOpen(true) }] : []),
         ...(copyText ? [{ label: t('msg.copy'), icon: Copy, onPress: copy }] : []),
+        ...afterCopy,
         ...(canChange ? [{ label: t('msg.delete'), icon: Trash2, destructive: true, onPress: () => setConfirmDelete(true) }] : []),
     ];
 

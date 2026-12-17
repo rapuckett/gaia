@@ -128,7 +128,7 @@ export default function General() {
     const t = useT();
     const { scheme } = useTheme();
     const locale = useLocaleCode();
-    const { scheme: preference, palette, custom, showResources, setScheme, setPalette, setCustom, setShowResources } = useAppearance();
+    const { scheme: preference, palette, custom, showResources, showAnswerStats, setScheme, setPalette, setCustom, setShowResources, setShowAnswerStats } = useAppearance();
     const [colorsOpen, setColorsOpen] = useState(false);
 
     return (
@@ -184,6 +184,8 @@ export default function General() {
                     ) : null}
                 </Stack>
             </Disclosure>
+
+            <Switch label={t('mobileApp.settings.showStats')} description={t('mobileApp.settings.showStats.help')} value={showAnswerStats} onValueChange={setShowAnswerStats} />
         </Stack>
     );
 }

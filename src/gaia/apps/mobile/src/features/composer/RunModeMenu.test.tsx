@@ -14,11 +14,16 @@ import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 import { GaiaApiError } from '@/api/errors';
 import { translator as appTranslator } from '@/i18n/useT';
 
-import { RunModeMenu, switchAfterFailed, type QueuedPick } from './RunModeMenu';
+import { RunModeMenu, switchAfterFailed, type PhonePlace, type QueuedPick } from './RunModeMenu';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 jest.mock('@/features/settings/openSettings', () => ({ openSettings: jest.fn() }));
+let mockEngine = false;
+jest.mock('@/features/offline/offlineStore', () => ({ offlineEngineAvailable: () => mockEngine }));
+jest.mock('@/features/offline/PhoneModelGroup', () => ({
+    PhoneModelGroup: (props: Record<string, unknown>) => jest.requireActual('react').createElement('PhoneModelGroup', { ...props, testID: 'phone-group' }),
+}));
 jest.mock('@/ui/icons', () => ({ Check: 'Check', ChevronDown: 'ChevronDown', ChevronRight: 'ChevronRight', Cloud: 'Cloud', Cpu: 'Cpu', Download: 'Download', Info: 'Info', KeyRound: 'KeyRound', SlidersHorizontal: 'SlidersHorizontal' }));
 jest.mock('@/ui', () => {
     const { createElement: mockElement } = jest.requireActual('react');
@@ -83,7 +88,7 @@ const flush = async () => {
     for (let i = 0; i < 6; i++) await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 };
 
-async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () => undefined, spendLine = null, localModels = [model('Gemma-4-E4B-it-GGUF', 'Gemma 4 E4B')], expanded = ['cloud'] }: { turnRunning?: boolean; onQueue?: (pick: QueuedPick | null) => void; spendLine?: string | null; localModels?: ProviderModel[]; expanded?: ('local' | 'cloud')[] } = {}) {
+async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () => undefined, spendLine = null, localModels = [model('Gemma-4-E4B-it-GGUF', 'Gemma 4 E4B')], expanded = ['cloud'], phone, noPc = false }: { turnRunning?: boolean; onQueue?: (pick: QueuedPick | null) => void; spendLine?: string | null; localModels?: ProviderModel[]; expanded?: ('local' | 'cloud')[]; phone?: PhonePlace; noPc?: boolean } = {}) {
     const client = createFakeClient({
         providers: { providers: [local, fireworks(localOnly)], lemonade_error: null },
         activeModel: active,
@@ -99,8 +104,8 @@ async function openMenu(localOnly: boolean, { turnRunning = false, onQueue = () 
     await act(async () => {
         r.render(
             <QueryClientProvider client={queryClient}>
-                <GaiaClientProvider client={client}>
-                    <RunModeMenu spendLine={spendLine} open onClose={() => undefined} turnRunning={turnRunning} queued={null} onQueue={onQueue} switchError={null} onSwitchError={() => undefined} pickAfterDownload={null} onPickAfterDownload={() => undefined} initialExpanded={expanded} />
+                <GaiaClientProvider client={noPc ? null : client}>
+                    <RunModeMenu spendLine={spendLine} open onClose={() => undefined} turnRunning={turnRunning} queued={null} onQueue={onQueue} switchError={null} onSwitchError={() => undefined} pickAfterDownload={null} onPickAfterDownload={() => undefined} initialExpanded={expanded} phone={phone} />
                 </GaiaClientProvider>
             </QueryClientProvider>,
         );
@@ -197,6 +202,64 @@ describe('run mode menu cloud consent', () => {
         await flush();
         expect(client.runModeCalls).toEqual([]);
         expect(client.selected).toEqual([]);
+        await done();
+    });
+});
+
+describe('run mode menu on this phone', () => {
+    afterEach(() => {
+        mockEngine = false;
+    });
+
+    it('has no "On this phone" group in a build without the engine', async () => {
+        const { r, done } = await openMenu(false, { phone: { current: null, onChoose: jest.fn() } });
+        expect(byId(r, 'phone-group')).toBeUndefined();
+        await done();
+    });
+
+    it('adds the group after Cloud in a build with the engine, handing it the chat\'s place', async () => {
+        mockEngine = true;
+        const onChoose = jest.fn();
+        const { r, done } = await openMenu(false, { phone: { current: null, onChoose } });
+        expect(byId(r, 'phone-group').props).toMatchObject({ current: null, onChoose });
+        await done();
+    });
+
+    it('in a chat on this phone, marks no PC model and asks before any PC pick, which runs only after the answer', async () => {
+        mockEngine = true;
+        let go: (() => void) | null = null;
+        const beforePc = jest.fn((next: () => void) => {
+            go = next;
+        });
+        const { client, r, done } = await openMenu(false, { expanded: ['local', 'cloud'], phone: { current: 'small', onChoose: jest.fn(), beforePc } });
+        expect(byId(r, 'run-mode-row-local').props.selected).toBe(false);
+        await act(async () => byId(r, 'model-row-Gemma-4-E4B-it-GGUF').props.onPress());
+        await flush();
+        expect(beforePc).toHaveBeenCalledTimes(1);
+        expect(client.selected).toEqual([]);
+        await act(async () => go!());
+        await flush();
+        expect(client.selected).toEqual(['Gemma-4-E4B-it-GGUF']);
+        await done();
+    });
+
+    it('asks the same before a mode is picked from this phone', async () => {
+        mockEngine = true;
+        const beforePc = jest.fn();
+        const { client, r, done } = await openMenu(false, { phone: { current: 'small', onChoose: jest.fn(), beforePc } });
+        await act(async () => byId(r, 'run-mode-row-local').props.onPress());
+        await flush();
+        expect(beforePc).toHaveBeenCalledTimes(1);
+        expect(client.runModeCalls).toEqual([]);
+        await done();
+    });
+
+    it('with no PC paired, says the PC models need one and still offers the phone', async () => {
+        mockEngine = true;
+        const { r, done } = await openMenu(false, { noPc: true, phone: { current: null, onChoose: jest.fn() } });
+        expect(byId(r, 'run-mode-no-pc').props.children).toBe(en('mobileApp.noPc.needs'));
+        expect(byId(r, 'run-mode-row-local')).toBeUndefined();
+        expect(byId(r, 'phone-group')).toBeDefined();
         await done();
     });
 });

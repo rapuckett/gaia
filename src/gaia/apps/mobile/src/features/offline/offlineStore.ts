@@ -4,7 +4,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { type EventSubscription } from 'expo';
 import { useSyncExternalStore } from 'react';
-import { AppState, type NativeEventSubscription } from 'react-native';
+import { AppState, Platform, type NativeEventSubscription } from 'react-native';
 import { create } from 'zustand';
 
 import { STALL_STUCK_S } from '@webui/components/setup/format';
@@ -27,7 +27,6 @@ import { expoNotifier, type NotifyAnswer, type OfflineNotifier } from './downloa
 import { loadOptions, MAX_REPLY_TOKENS, TEMPERATURE } from './engineConfig';
 import { DEFAULT_MODEL_KEY, isModelKey, modelKeyForFolder, OFFLINE_MODEL_KEYS, OFFLINE_MODELS, type OfflineModelEntry, type OfflineModelKey } from './modelFiles';
 
-const ENABLED_KEY = 'gaia.mobile.offlineEngine.enabled';
 const MODEL_KEY = 'gaia.mobile.offlineEngine.model';
 
 // The dev gallery's stand-in for the native module; null everywhere else.
@@ -154,8 +153,6 @@ export interface OfflineMessage {
 export type OfflinePhase = 'closed' | 'loading' | 'ready' | 'replying' | 'closing';
 
 interface OfflineState {
-    /** The hidden developer switch: off, the offline chat can't be opened. */
-    enabled: boolean;
     hydrated: boolean;
     phase: OfflinePhase;
     error: string | null;
@@ -172,7 +169,11 @@ interface OfflineState {
     device: DeviceFacts;
     /** Whether a finished or failed download can notify; null until read, and while the phone has never been asked. */
     notify: NotifyAnswer | null;
-    setEnabled(on: boolean): Promise<void>;
+    /**
+     * Starts a new chat on this phone with this model: unloads another, clears the last conversation, loads it, then sends
+     * `first` once it is ready. Nothing from a PC chat is ever passed in.
+     */
+    begin(key: OfflineModelKey, first?: string): Promise<void>;
     /** Moves the picker; never moves while a model is loading or loaded, and never loads or downloads anything. */
     select(key: OfflineModelKey): void;
     modelFolder(key?: OfflineModelKey): string;
@@ -186,6 +187,13 @@ interface OfflineState {
      * with its figures refreshed for the card to say why. `overrides` replaces engine switches for this load (the smoke run's A/B settings).
      */
     load(overrides?: OfflineEngineSettings, key?: OfflineModelKey): Promise<void>;
+    /**
+     * Loads a downloaded model ahead of a first message, so that message doesn't wait on the load. Idempotent; never
+     * touches a conversation, and a model warmed this way unloads when the app goes to the background or iOS warns of memory.
+     */
+    warm(key: OfflineModelKey): Promise<void>;
+    /** Unloads a model that warm loaded while no conversation is in it; a chat under way, or a model loaded by hand, stays. */
+    releaseIdle(): Promise<void>;
     send(text: string): Promise<void>;
     stop(): void;
     reset(): Promise<void>;
@@ -240,8 +248,49 @@ function planOf(model: OfflineModelEntry): OfflineDownloadPlan {
     return model.plan;
 }
 
+/** One line splitting a phone turn's wait, for the device log: what Rich feels as "the response takes a while". */
+export function turnTimingLine(loadWaitSeconds: number, run: OfflineRunRecord): string {
+    const s = (n: number | null) => (n === null ? 'unknown' : `${n.toFixed(1)} s`);
+    const firstWord = run.ttftSeconds === null ? null : loadWaitSeconds + run.ttftSeconds;
+    return (
+        `GAIA phone turn (${run.model}): model load waited ${s(loadWaitSeconds)}, prompt read ${s(run.prefillSeconds)} ` +
+        `(${run.promptTokens} tokens), first word after ${s(firstWord)}, ${run.generated} tokens written in ${s(run.decodeSeconds)}`
+    );
+}
+
+// Release a warmed model when iOS may need its memory; listened to from the first warm-up on.
+let idleRelease: NativeEventSubscription[] | null = null;
+
+function armIdleRelease(): void {
+    if (idleRelease) return;
+    const release = () => void useOfflineStore.getState().releaseIdle();
+    idleRelease = [
+        AppState.addEventListener('change', (state) => {
+            if (state === 'background') release();
+        }),
+        // react-native-web has no memory warning, and returns no subscription for it.
+        ...(Platform.OS === 'web' ? [] : [AppState.addEventListener('memoryWarning', release)]),
+    ];
+}
+
+/** Stops listening for the background and memory warnings, for a test's end. */
+export function stopIdleRelease(): void {
+    idleRelease?.forEach((sub) => sub.remove());
+    idleRelease = null;
+}
+
 export const useOfflineStore = create<OfflineState>((set, get) => {
     const native = () => engine();
+    // The load or unload under way, for a first message to wait on rather than be dropped.
+    let settling: Promise<void> | null = null;
+    const track = (work: Promise<void>): Promise<void> => {
+        settling = work;
+        return work.finally(() => {
+            if (settling === work) settling = null;
+        });
+    };
+    // The model warm loaded, until another load replaces it.
+    let warmed: OfflineModelKey | null = null;
 
     /** Reads what this phone has; each figure is read apart so one that fails doesn't hide the rest. */
     const readDevice = (): void => {
@@ -299,7 +348,6 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
     };
 
     return {
-        enabled: false,
         hydrated: false,
         phase: 'closed',
         error: null,
@@ -312,14 +360,25 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
         device: { physicalBytes: null, availableBytes: null, freeBytes: null },
         notify: null,
 
-        setEnabled: async (on) => {
-            set({ enabled: on });
-            if (!on) await get().close();
-            try {
-                await AsyncStorage.setItem(ENABLED_KEY, on ? '1' : '0');
-            } catch (error) {
-                set({ error: reason(error) });
+        begin: async (key, first) => {
+            const sentAt = Date.now();
+            // A warm-up still loading: the message waits for it instead of being dropped.
+            if ((get().phase === 'loading' || get().phase === 'closing') && settling) await settling;
+            if (get().phase === 'loading' || get().phase === 'closing' || get().phase === 'replying') return;
+            if (get().loaded !== null && get().loaded !== key) await get().close();
+            if (get().phase === 'ready') await get().reset();
+            else set({ messages: [] });
+            if (get().selected !== key) {
+                set({ selected: key });
+                AsyncStorage.setItem(MODEL_KEY, key).catch((error: unknown) => set({ error: reason(error) }));
             }
+            await get().load(undefined, key);
+            const text = first?.trim();
+            if (!text || get().phase !== 'ready') return;
+            const loadWait = (Date.now() - sentAt) / 1000;
+            await get().send(text);
+            const run = get().lastRun;
+            if (run) console.info(turnTimingLine(loadWait, run));
         },
 
         select: (key) => {
@@ -357,12 +416,37 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
             const fit = modelFit(model, { ...device, freeBytes: null }, models[key].download);
             if (!fit.ok) return;
             set({ phase: 'loading', loaded: key, error: null, crash: null });
-            try {
-                await native().load(loadOptions(model, get().modelFolder(key), overrides));
-                set({ phase: 'ready' });
-            } catch (error) {
-                set({ phase: 'closed', loaded: null, error: reason(error) });
+            warmed = null;
+            await track(
+                (async () => {
+                    try {
+                        await native().load(loadOptions(model, get().modelFolder(key), overrides));
+                        set({ phase: 'ready' });
+                    } catch (error) {
+                        set({ phase: 'closed', loaded: null, error: reason(error) });
+                    }
+                })(),
+            );
+        },
+
+        warm: async (key) => {
+            const { phase, loaded, messages, models } = get();
+            if (messages.length > 0 || models[key].download?.phase !== 'ready') return;
+            if (phase !== 'closed' && !(phase === 'ready' && loaded !== key)) return;
+            armIdleRelease();
+            // One model in memory at a time: the other one goes before this one loads.
+            if (phase === 'ready') {
+                await get().close();
+                if (get().phase !== 'closed') return;
             }
+            await get().load(undefined, key);
+            const { error } = get();
+            if (get().phase === 'ready' && get().loaded === key) warmed = key;
+            else if (get().phase === 'closed' && error) console.warn(`Could not load ${OFFLINE_MODELS[key].name} ahead of the first message (${error}); it loads when the message is sent.`);
+        },
+
+        releaseIdle: async () => {
+            if (get().phase === 'ready' && get().messages.length === 0 && warmed !== null && warmed === get().loaded) await get().close();
         },
 
         send: async (text) => {
@@ -411,12 +495,16 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
         close: async () => {
             if (get().phase === 'closed' || get().phase === 'closing') return;
             set({ phase: 'closing' });
-            try {
-                await native().close();
-                set({ phase: 'closed', loaded: null, messages: [] });
-            } catch (error) {
-                set({ phase: 'closed', loaded: null, error: reason(error) });
-            }
+            await track(
+                (async () => {
+                    try {
+                        await native().close();
+                        set({ phase: 'closed', loaded: null, messages: [] });
+                    } catch (error) {
+                        set({ phase: 'closed', loaded: null, error: reason(error) });
+                    }
+                })(),
+            );
         },
 
         followDownloads: () => {
@@ -542,16 +630,27 @@ export function followOfflineDownloads(): void {
     if (offlineEngineAvailable()) useOfflineStore.getState().followDownloads();
 }
 
-/** Reads the saved switch and model; a build without the engine never touches storage for them. */
+/** Reads the saved model; a build without the engine never touches storage for it. */
 export function hydrateOfflineStore(): Promise<void> {
     if (!offlineEngineAvailable() || useOfflineStore.getState().hydrated) return Promise.resolve();
-    return Promise.all([AsyncStorage.getItem(ENABLED_KEY), AsyncStorage.getItem(MODEL_KEY)])
-        .then(([enabled, model]) => {
+    return AsyncStorage.getItem(MODEL_KEY)
+        .then((model) => {
             if (model !== null && !isModelKey(model)) console.error(`The saved offline model "${model}" is not one this build offers; the picker starts on ${DEFAULT_MODEL_KEY}.`);
-            useOfflineStore.setState({ enabled: enabled === '1', selected: isModelKey(model) ? model : DEFAULT_MODEL_KEY, hydrated: true });
+            useOfflineStore.setState({ selected: isModelKey(model) ? model : DEFAULT_MODEL_KEY, hydrated: true });
         })
         .catch((err: unknown) => {
-            console.error(`Could not read the offline engine switch; it stays off: ${err instanceof Error ? err.message : String(err)}`);
+            console.error(`Could not read the saved offline model; the picker starts on ${DEFAULT_MODEL_KEY}: ${err instanceof Error ? err.message : String(err)}`);
             useOfflineStore.setState({ hydrated: true });
         });
+}
+
+/** True when this phone can run at least one on-device model; a figure not read yet never rules one out. */
+export function someModelFits(state: Pick<OfflineState, 'device' | 'models'>): boolean {
+    return OFFLINE_MODEL_KEYS.some((key) => modelFit(OFFLINE_MODELS[key], state.device, state.models[key].download).ok);
+}
+
+/** A model on this phone, ready to load: the selected one first. */
+export function downloadedModel(state: Pick<OfflineState, 'selected' | 'models'>): OfflineModelKey | null {
+    if (state.models[state.selected].download?.phase === 'ready') return state.selected;
+    return OFFLINE_MODEL_KEYS.find((key) => state.models[key].download?.phase === 'ready') ?? null;
 }

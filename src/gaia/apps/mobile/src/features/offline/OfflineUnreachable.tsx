@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 import { useT } from '@/i18n/useT';
 import { Button, Row, Stack, Text } from '@/ui';
 
-import { hydrateOfflineStore, offlineEngineAvailable, useOfflineStore } from './offlineStore';
+import { hydrateOfflineStore, offlineEngineAvailable, someModelFits, useOfflineStore } from './offlineStore';
 
 export interface Retry {
     label: string;
@@ -15,15 +15,15 @@ export interface Retry {
 }
 
 /**
- * True while the "Can't reach your PC" notices offer offline chat: the developer switch is on in a build with the engine.
+ * True while the "Can't reach your PC" notices offer offline chat: a build with the engine, on a phone that can hold a model.
  * Then a notice passes its retry to OfflineUnreachableLine instead of its `action`, so retrying stays the first button.
  */
 export function useOfflineUnreachable(): boolean {
-    const enabled = useOfflineStore((s) => s.enabled);
+    const fits = useOfflineStore(someModelFits);
     useEffect(() => {
         void hydrateOfflineStore();
     }, []);
-    return offlineEngineAvailable() && enabled;
+    return offlineEngineAvailable() && fits;
 }
 
 /** The notice's extra line, then its buttons: retry first, then offline chat, both secondary. */

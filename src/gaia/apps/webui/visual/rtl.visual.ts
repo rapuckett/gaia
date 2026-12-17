@@ -108,9 +108,19 @@ const nextFrames = (page: Page) =>
         tick(1);
     }));
 
-// A transcript row (content-visibility: auto) is measured in the frame after it mounts; until then it has a placeholder height and empty innerText.
+// Transcript rows (content-visibility: auto) are laid out a frame or more after they mount; waits for those in view, plus a frame.
 const measured = (page: Page) =>
-    page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => setTimeout(done))));
+    page.evaluate(() => new Promise<void>((done) => {
+        const skipped = () => [...document.querySelectorAll('.messages-column > [data-message-id]')].some((row) => {
+            const list = row.closest('.messages-scroll')!.getBoundingClientRect();
+            const box = row.getBoundingClientRect();
+            const inner = row.firstElementChild;
+            return box.bottom > list.top && box.top < list.bottom
+                && !!inner && inner.checkVisibility() && !inner.checkVisibility({ contentVisibilityAuto: true });
+        });
+        const tick = () => { if (skipped()) requestAnimationFrame(tick); else setTimeout(done); };
+        requestAnimationFrame(tick);
+    }));
 
 /** Every rule break on the page, as readable lines. */
 const audit = async (page: Page): Promise<string[]> => {
@@ -2350,7 +2360,12 @@ for (const locale of ['ar', 'en']) {
         await measured(page);
         const scroller = page.locator('.messages-scroll');
         const [top, blockBox] = [await scroller.boundingBox(), await block.boundingBox()];
-        await scroller.evaluate((el, by) => { el.scrollTop += by; }, blockBox!.y - top!.y + 120);
+        // Scroll as a reader does: a scrollTop write isn't the reader's, so the follow to the end may take it back.
+        await scroller.hover();
+        const by = blockBox!.y - top!.y + 120;
+        const to = await scroller.evaluate((el, d) => el.scrollTop + d, by);
+        await page.mouse.wheel(0, by);
+        await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeCloseTo(to, 0);
         const header = await page.locator('.code-header').boundingBox();
         const after = await block.boundingBox();
         expect(after!.y).toBeLessThan(top!.y);
@@ -2364,17 +2379,23 @@ for (const locale of ['ar', 'en']) {
 
     test(`a chat opens on its end from its first frame (${locale})`, async ({ page }) => {
         await page.setViewportSize({ width: 1400, height: 560 });
-        // Read after the first frame's layout: this ResizeObserver runs after the app's, just before that frame paints.
+        // Read where the code row is first laid out, in a deeper ResizeObserver round: after every column observer, before paint.
         await page.addInitScript(() => {
             (window as unknown as { firstFrameGap: Promise<number> }).firstFrameGap = new Promise((resolve) => {
                 const found = new MutationObserver(() => {
                     const list = document.querySelector('.messages-scroll');
                     const column = list?.querySelector('.messages-column');
-                    if (!list || !column?.querySelector('.code-block')) return;
+                    const code = column?.querySelector('.code-block');
+                    if (!list || !column || !code) return;
                     found.disconnect();
                     const frame = new ResizeObserver(() => {
+                        if (!code.checkVisibility({ contentVisibilityAuto: true })) return;
                         frame.disconnect();
-                        resolve(list.scrollHeight - list.scrollTop - list.clientHeight);
+                        const painted = new ResizeObserver(() => {
+                            painted.disconnect();
+                            resolve(list.scrollHeight - list.scrollTop - list.clientHeight);
+                        });
+                        painted.observe(code);
                     });
                     frame.observe(column);
                 });
@@ -5944,16 +5965,17 @@ test.describe('arrivals ease in (en)', () => {
 
     test('a section grows open over several frames instead of jumping', async ({ page }) => {
         await openSkills(page, 'no-preference');
-        // Judged from the first frame that moves, by the clock: on a loaded machine the ease starts late and drops frames.
-        const frames = await page.locator('.settings-pane details:not([open])').first().evaluate((el) =>
-            new Promise<{ at: number; height: number }[]>((done) => {
+        // On the animation clock from the click: under load Chromium holds the ease for the compositor, then backdates it.
+        const { clicked, frames } = await page.locator('.settings-pane details:not([open])').first().evaluate((el) =>
+            new Promise<{ clicked: number; frames: { at: number; height: number }[] }>((done) => {
                 const seen: { at: number; height: number }[] = [];
+                const clicked = Number(document.timeline.currentTime);
                 (el.querySelector('summary') as HTMLElement).click();
                 const tick = () => {
-                    seen.push({ at: performance.now(), height: el.getBoundingClientRect().height });
+                    seen.push({ at: Number(document.timeline.currentTime), height: el.getBoundingClientRect().height });
                     const moved = seen.findIndex((f) => f.height > seen[0].height + 1);
                     if (seen.length < 120 && (moved < 0 || seen.length - moved < 30)) requestAnimationFrame(tick);
-                    else done(seen);
+                    else done({ clicked, frames: seen });
                 };
                 requestAnimationFrame(tick);
             }));
@@ -5961,8 +5983,8 @@ test.describe('arrivals ease in (en)', () => {
         const first = frames.findIndex((f) => f.height > frames[0].height + 1);
         const opened = frames.findIndex((f) => f.height >= full - 1);
         const between = first < 1 ? 0 : opened - first;
-        const span = first < 1 ? 0 : Math.round(frames[opened].at - frames[first - 1].at);
-        const report = `heights: ${frames.map((f) => Math.round(f.height)).join(' ')}; from the last closed frame to open: ${span}ms`;
+        const span = first < 1 ? 0 : Math.round(frames[opened].at - clicked);
+        const report = `heights: ${frames.map((f) => Math.round(f.height)).join(' ')}; from the click to open: ${span}ms`;
         expect(between, report).toBeGreaterThanOrEqual(1);
         expect(span, report).toBeGreaterThanOrEqual(100);
     });
