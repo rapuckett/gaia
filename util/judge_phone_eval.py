@@ -13,6 +13,9 @@ note) and writes ``scorecard.json`` that ``gaia eval agent --compare`` accepts.
     python util/judge_phone_eval.py --dry-run --engine tensorfold \\
         --engine-bin <qwen4-app-check> --model-dir <model dir> \\
         --system-prompt-file <offline system prompt>
+    python util/judge_phone_eval.py --dry-run --engine tensorfold-server \\
+        --engine-url http://127.0.0.1:<port> --engine-bin <tensorfold-native> \\
+        --model-dir <model dir> --system-prompt-file <offline system prompt>
     python util/judge_phone_eval.py --dry-run --engine llama \\
         --engine-url http://<host>:<port> --model-dir <model label> \\
         --system-prompt-file <offline system prompt>
@@ -57,7 +60,10 @@ memory-heavy (SRE schedules it) and refuses to start without an explicit
 engine environment or system prompt is refused, never mixed. --generate-only
 stops after generation, so judging can run later, off the engine's memory.
 Engines: ``tensorfold`` (the qwen4-app-check build from TensorFold, on this
-Mac) and ``llama`` (a llama.cpp server's /v1/chat/completions at --engine-url,
+Mac, one process per turn), ``tensorfold-server`` (a TensorFold server already
+running on this Mac with the model loaded once, at --engine-url; it must run the
+phone's 4096-token context, and --engine-env records the env it was started
+with) and ``llama`` (a llama.cpp server's /v1/chat/completions at --engine-url,
 for the Small model; the server runs anywhere, e.g. a container on another machine, and
 must run the phone's 4096-token context). For ``llama``, --model-dir is only a
 label for the model file (it is not opened), and the pin is the server's build,
@@ -572,7 +578,20 @@ class _LlamaHTTPError(Exception):
         self.status, self.body = status, body
 
 
-def _http_json(url: str, payload: dict | None = None, timeout: float = 60.0) -> dict:
+_LLAMA_UNREACHABLE = (
+    f"Start it with the phone's context (--ctx-size {LLAMA_CONTEXT}) and check "
+    "--engine-url (the server must be running and reachable from this machine)."
+)
+
+
+def _http_json(
+    url: str,
+    payload: dict | None = None,
+    timeout: float = 60.0,
+    *,
+    server: str = "llama.cpp server",
+    remedy: str = _LLAMA_UNREACHABLE,
+) -> dict:
     """GET (no payload) or POST JSON; an unreachable server is a loud error."""
     data = None if payload is None else json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
@@ -585,11 +604,7 @@ def _http_json(url: str, payload: dict | None = None, timeout: float = 60.0) -> 
         body = e.read().decode("utf-8", "replace")[:500]
         raise _LlamaHTTPError(e.code, body) from e
     except (urllib.error.URLError, OSError) as e:
-        raise SystemExit(
-            f"llama.cpp server not reachable at {url}: {e}. Start it with the "
-            f"phone's context (--ctx-size {LLAMA_CONTEXT}) and check --engine-url "
-            "(the server must be running and reachable from this machine)."
-        ) from e
+        raise SystemExit(f"{server} not reachable at {url}: {e}. {remedy}") from e
 
 
 def llama_server_props(engine_url: str) -> dict:
@@ -678,6 +693,124 @@ def llama_runner(
     return reply
 
 
+# The Large phone chat (engineConfig.ts): 4096 tokens, greedy, thinking off, and
+# the system prompt as the first message (how qwen4_app_lib renders TF_QWEN4_SYSTEM).
+TENSORFOLD_CONTEXT = 4096
+TENSORFOLD_SERVER_MODE = (
+    "server: one TensorFold server, model loaded once; each turn sends the whole "
+    "conversation as chat messages"
+)
+_TENSORFOLD_UNREACHABLE = (
+    "Start it first with the Large env, --context "
+    f"{TENSORFOLD_CONTEXT} --parallel 1 --prompt-cache-gib 0 (the command is in "
+    ".local/drivers/offline-run-eval-dry-large.sh), and check --engine-url."
+)
+
+
+def tensorfold_server_model(engine_url: str) -> str:
+    """The served model id from /v1/models, checked against the phone's window."""
+    url = engine_url.rstrip("/") + "/v1/models"
+    try:
+        listing = _http_json(
+            url, server="TensorFold server", remedy=_TENSORFOLD_UNREACHABLE
+        )
+    except _LlamaHTTPError as e:
+        raise SystemExit(
+            f"{url} answered {e}. Is --engine-url a TensorFold server started "
+            "without an API key on loopback?"
+        ) from e
+    models = listing.get("data") if isinstance(listing, dict) else None
+    if not models:
+        raise SystemExit(
+            f"{url} lists no model: {str(listing)[:300]!r}. Is --engine-url a "
+            "TensorFold server?"
+        )
+    window = models[0].get("max_model_len")
+    if window != TENSORFOLD_CONTEXT:
+        raise SystemExit(
+            f"The TensorFold server at {engine_url} runs a {window}-token context; the "
+            f"phone's is {TENSORFOLD_CONTEXT}. Restart it with --context "
+            f"{TENSORFOLD_CONTEXT}."
+        )
+    return str(models[0]["id"])
+
+
+def tensorfold_server_runner(
+    engine_url: str,
+    model: str,
+    system_prompt: str,
+    timeout: float = _HTTP_TIMEOUT,
+) -> Callable[[list[tuple[str, str]], str, int], dict]:
+    """A reply function over a running TensorFold server's chat endpoint.
+
+    Matches the phone's Large chat: greedy, thinking off, the system prompt as
+    the first message, and earlier turns as real messages.
+    """
+    url = engine_url.rstrip("/") + "/v1/chat/completions"
+
+    def reply(history: list[tuple[str, str]], user: str, max_new: int) -> dict:
+        messages = [{"role": "system", "content": system_prompt}]
+        for u, a in history:
+            messages += [
+                {"role": "user", "content": u},
+                {"role": "assistant", "content": a},
+            ]
+        messages.append({"role": "user", "content": user})
+        payload = {
+            "model": model,
+            "messages": messages,
+            "temperature": 0,
+            "max_tokens": max_new,
+            "stream": False,
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
+        try:
+            out = _http_json(
+                url,
+                payload,
+                timeout=timeout,
+                server="TensorFold server",
+                remedy=_TENSORFOLD_UNREACHABLE,
+            )
+        except _LlamaHTTPError as e:
+            # The phone's engine names a turn that cannot fit its window ContextFull.
+            name = (
+                "ContextFull"
+                if "context_length_exceeded" in e.body
+                else f"http_{e.status}"
+            )
+            return {
+                "reply": "",
+                "error": name,
+                "performance": {
+                    "tokens_per_second": 0.0,
+                    "time_to_first_token": 0.0,
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                },
+            }
+        try:
+            text = out["choices"][0]["message"]["content"] or ""
+        except (KeyError, IndexError, TypeError) as e:
+            raise RuntimeError(
+                f"TensorFold server at {url} returned no chat reply: {str(out)[:300]!r}."
+            ) from e
+        t = out.get("tensorfold") or {}
+        usage = out.get("usage") or {}
+        return {
+            "reply": text,
+            "error": None,
+            "performance": {
+                "tokens_per_second": float(t.get("tokens_per_second") or 0.0),
+                "time_to_first_token": float(t.get("prefill_seconds") or 0.0),
+                "input_tokens": int(usage.get("prompt_tokens") or 0),
+                "output_tokens": int(usage.get("completion_tokens") or 0),
+            },
+        }
+
+    return reply
+
+
 def _git_head(start: Path) -> str | None:
     for parent in [start, *start.parents]:
         if (parent / ".git").exists():
@@ -711,10 +844,16 @@ def _open_progress(progress_dir: Path, fingerprint: dict) -> dict:
             if fingerprint.get(k) != saved["fingerprint"].get(k)
         ]
         if differs:
+            mode = (
+                f" It was generated in {saved['fingerprint'].get('mode')!r} mode; tasks "
+                "from one engine mode are never reused in another."
+                if "mode" in differs
+                else ""
+            )
             raise IntakeError(
-                f"{progress_dir} holds a dry run with a different {', '.join(differs)}. "
-                "Mixing runs would corrupt the scorecard: use another --out-dir, or "
-                "delete that folder to start over."
+                f"{progress_dir} holds a dry run with a different {', '.join(differs)}."
+                f"{mode} Mixing runs would corrupt the scorecard: use another "
+                "--out-dir, or delete that folder to start over."
             )
         return saved
     now = datetime.now(timezone.utc)
@@ -862,17 +1001,24 @@ def _parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="run a model on THIS Mac (see below)"
     )
     p.add_argument(
-        "--engine", choices=["tensorfold", "llama"], help="dry run only; required"
+        "--engine",
+        choices=["tensorfold", "tensorfold-server", "llama"],
+        help="dry run only; required",
     )
     p.add_argument(
         "--model-dir",
         help="dry run only; required: the model folder (llama: a label for the "
         "server's model file; the server holds the file)",
     )
-    p.add_argument("--engine-bin", help="dry run: path to qwen4-app-check")
+    p.add_argument(
+        "--engine-bin",
+        help="dry run: path to qwen4-app-check (tensorfold-server: the server binary, "
+        "read only for its checkout's commit)",
+    )
     p.add_argument(
         "--engine-url",
-        help="dry run, llama: the llama.cpp server, e.g. http://<host>:8080",
+        help="dry run, llama or tensorfold-server: the running server, "
+        "e.g. http://127.0.0.1:8080",
     )
     p.add_argument(
         "--engine-pin",
@@ -888,7 +1034,8 @@ def _parser() -> argparse.ArgumentParser:
         default=[],
         metavar="NAME=VALUE",
         help="dry run: a TF_QWEN4_*/TF_WO_* setting; adds to or replaces the Large "
-        "defaults (ROUTED, RESIDENT_Q8, RESIDENT_Q8_FILE, EXPERT_CACHE_MB=1024)",
+        "defaults (ROUTED, RESIDENT_Q8, RESIDENT_Q8_FILE, EXPERT_CACHE_MB=1024). "
+        "tensorfold-server: the env the server was started with, recorded only",
     )
     p.add_argument(
         "--generate-only",
@@ -911,6 +1058,10 @@ def _engine_env(pairs: list[str]) -> dict[str, str]:
     return env
 
 
+def _no_engine_needed(history: list[tuple[str, str]], user: str, max_new: int) -> dict:
+    raise RuntimeError("every task is saved; no engine turn should run")
+
+
 def _dry_export(args: argparse.Namespace, task_set: dict) -> dict | None:
     missing = [
         f
@@ -922,11 +1073,18 @@ def _dry_export(args: argparse.Namespace, task_set: dict) -> dict | None:
             f"--dry-run runs a model on this Mac and needs an explicit {' and '.join(missing)}."
         )
     llama = args.engine == "llama"
+    served = args.engine == "tensorfold-server"
     if llama:
         if not args.engine_url:
             raise SystemExit(
                 "--engine llama needs --engine-url, the llama.cpp server's base URL "
                 "(e.g. http://<host>:8080)."
+            )
+    elif served:
+        if not args.engine_url:
+            raise SystemExit(
+                "--engine tensorfold-server needs --engine-url, the running TensorFold "
+                "server's base URL (e.g. http://127.0.0.1:8090)."
             )
     elif not args.engine_bin or not Path(args.engine_bin).is_file():
         raise SystemExit(
@@ -959,6 +1117,19 @@ def _dry_export(args: argparse.Namespace, task_set: dict) -> dict | None:
             file=sys.stderr,
         )
         env: dict[str, str] = {}
+    elif served:
+        pin = args.engine_pin or (
+            _git_head(Path(args.engine_bin).resolve().parent)
+            if args.engine_bin
+            else None
+        )
+        if not pin:
+            raise SystemExit(
+                "--engine tensorfold-server needs --engine-pin (the TensorFold commit "
+                "the server was built from) or --engine-bin (the server binary, inside "
+                "its git checkout)."
+            )
+        env = _engine_env(args.engine_env)
     else:
         pin = args.engine_pin or _git_head(Path(args.engine_bin).resolve().parent)
         if not pin:
@@ -979,7 +1150,7 @@ def _dry_export(args: argparse.Namespace, task_set: dict) -> dict | None:
         "model_dir": str(args.model_dir),
         "system_prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
         "engine_env": dict(sorted(env.items())),
-        "mode": LLAMA_MODE if llama else ASK_MODE,
+        "mode": LLAMA_MODE if llama else TENSORFOLD_SERVER_MODE if served else ASK_MODE,
     }
 
     def announce(task_id: str, resumed: bool) -> None:
@@ -1000,6 +1171,27 @@ def _dry_export(args: argparse.Namespace, task_set: dict) -> dict | None:
                 "thinking": "off",
             },
             "device_model": "llama.cpp server (dry run)",
+        }
+    elif served:
+        progress = out_dir / "generated"
+        if all((progress / f"{t['id']}.json").is_file() for t in task_set["tasks"]):
+            reply_fn = _no_engine_needed
+        else:
+            model = tensorfold_server_model(args.engine_url)
+            print(
+                f"DRY RUN: {args.model_dir} on the TensorFold server at "
+                f"{args.engine_url} (serving {model!r}, commit {pin}).",
+                file=sys.stderr,
+            )
+            reply_fn = tensorfold_server_runner(args.engine_url, model, prompt)
+        run_kw = {
+            "mode": TENSORFOLD_SERVER_MODE,
+            "multi_turn": "sent as chat messages",
+            "extra_settings": {
+                "context": TENSORFOLD_CONTEXT,
+                "thinking": "off",
+                "env_source": "declared; set on the server process when it started",
+            },
         }
     else:
         reply_fn = tensorfold_runner(
