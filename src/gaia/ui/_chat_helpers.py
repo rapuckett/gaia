@@ -3694,7 +3694,11 @@ def _dispatch_sidecar_query(
 
     relayed_reply_style = None
     if getattr(request, "reply_style", "text") == "voice":
-        if not reply_style_supported(profile, handle.api_version):
+        # gaiacpp reports an older contract but lists reply_style among its capabilities.
+        if (
+            not reply_style_supported(profile, handle.api_version)
+            and handle.proxy().capabilities().get("reply_style") is not True
+        ):
             logger.warning(
                 "%s agent at contract %s can't take reply_style (needs %s)",
                 agent_type,
