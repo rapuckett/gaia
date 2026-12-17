@@ -228,20 +228,18 @@ export function DictationNotice({ control, micFailure, onDismissMicFailure, onRe
     return null;
 }
 
-/** The ring around Send that fills over the pause countdown: it fades in, then fills evenly. Under Reduce Motion Send dims instead. */
+/** A ring tracing Send's shape just outside it, filling over the pause countdown; it fades in and out. Under Reduce Motion Send dims instead. */
 export function SendCountdown({ active, children, hold }: { active: boolean; children: ReactNode; hold?: { fraction: number; reduced: boolean } }) {
-    const { colors } = useTheme();
+    const { colors, radius } = useTheme();
     const reduced = useReducedMotion() || !!hold?.reduced;
     return (
         <View style={{ opacity: active && reduced ? 0.6 : 1 }}>
             {children}
-            {active && !reduced ? (
-                <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', top: 0, bottom: 0, start: 0, end: 0, alignItems: 'center', justifyContent: 'center' }}>
-                    <MotionPresence show kind="fade">
-                        <RingFill color={colors.actionFill} fraction={hold?.fraction} />
-                    </MotionPresence>
-                </View>
-            ) : null}
+            <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', top: 0, bottom: 0, start: 0, end: 0, alignItems: 'center', justifyContent: 'center' }}>
+                <MotionPresence show={active && !reduced} kind="fade">
+                    <RingFill color={colors.actionFill} track={colors.border} buttonRadius={radius.md} fraction={hold?.fraction} />
+                </MotionPresence>
+            </View>
         </View>
     );
 }
