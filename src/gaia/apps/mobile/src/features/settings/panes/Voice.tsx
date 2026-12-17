@@ -13,12 +13,14 @@ import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
 import ReadAloud from './ReadAloud';
 import { PhoneVoices } from './voice/PhoneVoices';
-import { SpeechRecognition } from './voice/SpeechRecognition';
+import { useSpeech } from '@/features/voice/speech';
+import { AutoSend, SpeechRecognition, TalkBack } from './voice/SpeechRecognition';
 import { TurnTaking } from './voice/TurnTaking';
 
 /** Settings › Voice: this phone's own speech recognition and voices, how replies are read aloud, and how voice mode takes turns. */
 export default function Voice() {
     const t = useT();
+    const { speech } = useSpeech();
     const settings = useVoiceSettings();
     const update = useUpdateVoiceSettings();
     const saving = update.isPending;
@@ -38,6 +40,12 @@ export default function Voice() {
             <Group title={t('mobileApp.voice.recognition.title')}>
                 <SpeechRecognition />
             </Group>
+            {speech ? (
+                <Group title={t('mobileApp.voice.handsFree')}>
+                    <AutoSend />
+                    <TalkBack />
+                </Group>
+            ) : null}
             <SettingsAnchor name="voice">
                 <Group title={t('mobileApp.voice.voices.title')}>
                     <PhoneVoices />
