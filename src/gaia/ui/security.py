@@ -403,6 +403,53 @@ def refuse_on_device_listener(request: Request) -> None:
         )
 
 
+def open_to_devices() -> None:
+    """Opens a route to allowed paired devices; it checks nothing itself.
+
+    The device listener refuses a route unless it carries this or a guard in
+    :data:`DEVICE_OPENING_GUARDS`, so a route nobody opened stays on the PC.
+    """
+
+
+#: Guards that let a paired device in. With :func:`open_to_devices`, the only
+#: dependencies that open a route on the device listener.
+DEVICE_OPENING_GUARDS = (
+    require_pc_or_device,
+    require_pc_or_allowed_device,
+    require_allowed_device,
+    require_device,
+)
+
+#: Guards that refuse a paired device; one of them wins over any opening.
+DEVICE_REFUSING_GUARDS = (require_local_pc, refuse_on_device_listener)
+
+#: The attribute :func:`open_mount_to_devices` sets on a mounted app.
+_MOUNT_OPEN_ATTR = "gaia_open_to_devices"
+
+
+def opens_to_devices(calls) -> bool:
+    """Whether a route with dependency callables *calls* lets a paired device in."""
+    if any(guard in calls for guard in DEVICE_REFUSING_GUARDS):
+        return False
+    return open_to_devices in calls or any(
+        guard in calls for guard in DEVICE_OPENING_GUARDS
+    )
+
+
+def open_mount_to_devices(app):
+    """*app*, marked so the device listener serves the mount it is mounted at.
+
+    A mount has no dependencies, so it opens here, where it is mounted.
+    """
+    setattr(app, _MOUNT_OPEN_ATTR, True)
+    return app
+
+
+def mount_opens_to_devices(app) -> bool:
+    """Whether a mounted *app* was opened with :func:`open_mount_to_devices`."""
+    return getattr(app, _MOUNT_OPEN_ATTR, False) is True
+
+
 def hide_pc_folders(text: str) -> str:
     """*text* with GAIA's folder and the user's home folder named, not spelled out.
 

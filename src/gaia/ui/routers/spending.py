@@ -19,6 +19,7 @@ from ..security import (
     allowed_device,
     audit_approval,
     from_local_pc,
+    open_to_devices,
     require_pc_or_allowed_device,
 )
 
@@ -138,7 +139,10 @@ def _report(db: ChatDatabase, request: Request) -> Dict[str, Any]:
 
 
 @router.get(
-    "/api/spending", response_model=SpendingReport, response_model_exclude_unset=True
+    "/api/spending",
+    response_model=SpendingReport,
+    response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def get_spending(
     request: Request, db: ChatDatabase = Depends(get_db)
@@ -151,6 +155,7 @@ def get_spending(
     "/api/spending/chat/{session_id}",
     response_model=ChatSpendReport,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def get_chat_spending(
     session_id: str,
@@ -179,6 +184,7 @@ class LimitRequest(BaseModel):
     "/api/spending/limit",
     response_model=SpendingReport,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def set_spending_limit(
     body: LimitRequest, request: Request, db: ChatDatabase = Depends(get_db)
@@ -235,6 +241,7 @@ def allow_spending_this_month(
     "/api/spending/prices/{provider}",
     response_model=PriceListResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def cloud_prices(provider: str) -> Dict[str, Any]:
     """List prices per million tokens for a provider's models, before connecting."""

@@ -25,7 +25,12 @@ from gaia.skills.listing import SKILL_SOURCES
 
 from ..devices.changes import record_device_change
 from ..models import WireModel
-from ..security import audit_approval, is_local_pc, require_pc_or_allowed_device
+from ..security import (
+    audit_approval,
+    is_local_pc,
+    open_to_devices,
+    require_pc_or_allowed_device,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +65,7 @@ class SkillsListResponse(WireModel):
     "/api/skills",
     response_model=SkillsListResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def list_skills() -> Dict[str, Any]:
     """Installed skills, and any folder that failed to parse."""
@@ -191,6 +197,7 @@ class SkillLinkAddResponse(WireModel):
     "/api/skills/featured",
     response_model=SkillFeaturedResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def featured_skill_libraries() -> Dict[str, Any]:
     """Libraries the Skills panel offers as one-click adds."""
@@ -203,6 +210,7 @@ def featured_skill_libraries() -> Dict[str, Any]:
     "/api/skills/link/preview",
     response_model=SkillLinkPreviewResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def preview_skill_link(body: SkillLinkRequest) -> Dict[str, Any]:
     """List and audit the skills behind a pasted link. Writes nothing."""
@@ -419,6 +427,7 @@ class SkillPreferencesReset(WireModel):
     "/api/skills/preferences",
     response_model=SkillPreferencesList,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def list_skill_preferences() -> Dict[str, Any]:
     """Every skill with saved preferences."""
@@ -434,6 +443,7 @@ def list_skill_preferences() -> Dict[str, Any]:
     "/api/skills/{name}/preferences",
     response_model=SkillPreferences,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def get_skill_preferences(name: str) -> Dict[str, Any]:
     """One skill's saved preferences (``{}`` when none)."""
@@ -449,6 +459,7 @@ def get_skill_preferences(name: str) -> Dict[str, Any]:
     "/api/skills/{name}/preferences",
     response_model=SkillPreferences,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def update_skill_preferences(name: str, changes: Dict[str, Any]) -> Dict[str, Any]:
     """Merge *changes* into a skill's preferences; a ``null`` value removes a key."""
@@ -466,6 +477,7 @@ def update_skill_preferences(name: str, changes: Dict[str, Any]) -> Dict[str, An
     "/api/skills/{name}/preferences",
     response_model=SkillPreferencesReset,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def reset_skill_preferences(name: str) -> Dict[str, Any]:
     """Forget every saved preference of a skill."""

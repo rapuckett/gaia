@@ -77,6 +77,7 @@ from ..security import (
     audit_approval,
     detail_for,
     is_local_pc,
+    open_to_devices,
     refuse_on_device_listener,
     require_pc_or_allowed_device,
     require_ui_header,
@@ -1880,7 +1881,7 @@ class ProviderSummaryList(BaseModel):
 @router.get(
     "/api/providers/list",
     response_model=ProviderSummaryList,
-    dependencies=[Depends(require_ui_header)],
+    dependencies=[Depends(require_ui_header), Depends(open_to_devices)],
 )
 def list_provider_summaries(request: Request) -> Dict[str, Any]:
     """Every provider and whether it is set up; reads only, so a paired device may.
@@ -2244,7 +2245,7 @@ def _refuse_replacement(
 # Can restore and persist the last model, so a cross-site GET must not reach it.
 @router.get(
     "/api/providers/active",
-    dependencies=[Depends(require_ui_header)],
+    dependencies=[Depends(require_ui_header), Depends(open_to_devices)],
     response_model=ActiveModelResponse,
     response_model_exclude_unset=True,
 )
@@ -2648,6 +2649,7 @@ def _connect_device_gateway(
     "/api/providers/{provider}/connect",
     response_model=ProviderConnectResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def connect_provider(
     provider: str, body: ConnectRequest, request: Request
@@ -3391,6 +3393,7 @@ def _read_stored_keys() -> None:
     "/api/providers/{provider}/models",
     response_model=ProviderModelsResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def provider_models(
     provider: str, db: ChatDatabase = Depends(get_db)
@@ -3660,6 +3663,7 @@ class SelectModelRequest(BaseModel):
     "/api/providers/select",
     response_model=ProviderActiveView,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def select_model(
     body: SelectModelRequest, db: ChatDatabase = Depends(get_db)
@@ -3897,6 +3901,7 @@ def _context_view(model_id: str) -> Dict[str, Any]:
     "/api/providers/local/context",
     response_model=LocalContextView,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def get_context(model: str) -> Dict[str, Any]:
     """The context sizes *model* may use on this PC, and the one in force."""
@@ -4025,7 +4030,7 @@ def _context_cap_view(model_id: Optional[str]) -> Dict[str, Any]:
     }
 
 
-@router.get("/api/providers/context-cap")
+@router.get("/api/providers/context-cap", dependencies=[Depends(open_to_devices)])
 def get_context_cap(model: Optional[str] = None) -> Dict[str, Any]:
     """The largest window GAIA gives any model on its own; None is no cap."""
     from gaia.config import GaiaConfigError
@@ -4084,7 +4089,7 @@ def _thinking_view(model_id: str) -> Dict[str, Any]:
     }
 
 
-@router.get("/api/providers/local/thinking")
+@router.get("/api/providers/local/thinking", dependencies=[Depends(open_to_devices)])
 def get_thinking(model: str) -> Dict[str, Any]:
     """The thinking levels *model* may be set to, and the one in force."""
     return _thinking_view(model.strip())
@@ -4244,6 +4249,7 @@ def _catalog_recipes(model_id: str) -> List[Optional[str]]:
     "/api/providers/local/custom/check",
     response_model=CustomModelReport,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def check_custom_model(body: CustomModelRequest) -> Dict[str, Any]:
     """Check a pasted link without saving or downloading anything."""
@@ -4254,6 +4260,7 @@ def check_custom_model(body: CustomModelRequest) -> Dict[str, Any]:
     "/api/providers/local/custom",
     response_model=CustomModelAdded,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def add_custom_model(body: CustomModelRequest) -> Dict[str, Any]:
     """Check a pasted link and, when it passes, add the model to the list."""
@@ -4296,6 +4303,7 @@ def _delete_from_lemonade(entry: Dict[str, Any]) -> None:
     "/api/providers/local/custom/{model_id}",
     response_model=CustomModelRemoved,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def remove_custom_model(
     model_id: str, db: ChatDatabase = Depends(get_db)
@@ -4453,7 +4461,7 @@ _LOADING_STATUSES = frozenset({"loading", "starting", "initializing", "warming"}
 
 @router.get(
     "/api/providers/local/status",
-    dependencies=[Depends(require_ui_header)],
+    dependencies=[Depends(require_ui_header), Depends(open_to_devices)],
     response_model=LocalStatusResponse,
     response_model_exclude_unset=True,
 )
@@ -4603,6 +4611,7 @@ class RestartRequest(BaseModel):
     status_code=202,
     response_model=LocalRestartResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def restart_local(
     body: Optional[RestartRequest] = None, db: ChatDatabase = Depends(get_db)

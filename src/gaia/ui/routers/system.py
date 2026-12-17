@@ -57,6 +57,7 @@ from ..models import (
     WorkInProgress,
 )
 from ..run_manager import run_manager
+from ..security import open_to_devices
 
 # "autonomous" is intentionally absent: its observation cycle is unimplemented
 # (#2005) and accepting it would silently behave as "goal_driven".
@@ -696,7 +697,11 @@ def _restart_gaia_lemonade() -> None:
     _own_server_restart.start()
 
 
-@router.get("/api/system/status", response_model=SystemStatus)
+@router.get(
+    "/api/system/status",
+    response_model=SystemStatus,
+    dependencies=[Depends(open_to_devices)],
+)
 async def system_status(request: Request, db: ChatDatabase = Depends(get_db)):
     """Check system readiness (Lemonade, models, disk space)."""
     from gaia.config import GaiaConfigError
@@ -1172,7 +1177,11 @@ async def system_status(request: Request, db: ChatDatabase = Depends(get_db)):
     return status
 
 
-@router.post("/api/system/warm-up", response_model=WarmUpStatus)
+@router.post(
+    "/api/system/warm-up",
+    response_model=WarmUpStatus,
+    dependencies=[Depends(open_to_devices)],
+)
 async def request_warm_up(fresh: bool = False):
     """Prime the prompt a new chat's first turn sends; returns the warm-up state.
 
@@ -1188,7 +1197,11 @@ async def request_warm_up(fresh: bool = False):
     return WarmUpStatus(**warmup.warm_up_status())
 
 
-@router.get("/api/system/warm-up", response_model=WarmUpStatus)
+@router.get(
+    "/api/system/warm-up",
+    response_model=WarmUpStatus,
+    dependencies=[Depends(open_to_devices)],
+)
 async def get_warm_up():
     """The warm-up state alone, cheap enough to poll while one runs."""
     return WarmUpStatus(**warmup.warm_up_status())
@@ -1623,7 +1636,11 @@ def _history_compaction_fields() -> Dict[str, bool]:
     }
 
 
-@router.get("/api/settings", response_model=SettingsResponse)
+@router.get(
+    "/api/settings",
+    response_model=SettingsResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def get_settings(db: ChatDatabase = Depends(get_db)):
     """Get current user settings with model status."""
     from .providers import custom_model_override
@@ -1739,7 +1756,11 @@ def _pick_local_under_local_only(db: ChatDatabase) -> Optional[Dict[str, Any]]:
     }
 
 
-@router.put("/api/settings", response_model=SettingsResponse)
+@router.put(
+    "/api/settings",
+    response_model=SettingsResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def update_settings(
     request: SettingsUpdateRequest,
     http_request: Request,
@@ -1994,7 +2015,11 @@ class AgentUiHealthResponse(WireModel):
     service: Literal["gaia-agent-ui"]
 
 
-@router.get("/api/health", response_model=AgentUiHealthResponse)
+@router.get(
+    "/api/health",
+    response_model=AgentUiHealthResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def health():
     """Liveness probe. Needs no token, so it returns nothing about the user."""
     return {"status": "ok", "service": "gaia-agent-ui"}
@@ -2059,7 +2084,11 @@ def _config_http_error(exc: Exception) -> HTTPException:
     return HTTPException(status_code=500, detail=str(exc))
 
 
-@router.get("/api/system/model-server", response_model=ModelServerInfo)
+@router.get(
+    "/api/system/model-server",
+    response_model=ModelServerInfo,
+    dependencies=[Depends(open_to_devices)],
+)
 async def model_server(db: ChatDatabase = Depends(get_db)):
     """Which Lemonade GAIA uses, where, and what backend each loaded model runs on."""
     from gaia.config import GaiaConfigError
@@ -2226,6 +2255,7 @@ class LoadModelResponse(WireModel):
     status_code=202,
     response_model=LoadModelResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def load_model_endpoint(body: LoadModelRequest):
     """Trigger loading a model on Lemonade server (non-blocking).
@@ -2308,7 +2338,11 @@ def window_visibility(body: WindowVisibility) -> WindowVisibility:
     return body
 
 
-@router.get("/api/system/work-in-progress", response_model=WorkInProgress)
+@router.get(
+    "/api/system/work-in-progress",
+    response_model=WorkInProgress,
+    dependencies=[Depends(open_to_devices)],
+)
 async def work_in_progress(request: Request, db: ChatDatabase = Depends(get_db)):
     """Answers still being written, documents still being indexed, and setup still downloading.
 
@@ -2348,7 +2382,11 @@ class UnloadModelRequest(BaseModel):
     model_name: str = Field(min_length=1)
 
 
-@router.post("/api/system/unload-model", response_model=UnloadModelResponse)
+@router.post(
+    "/api/system/unload-model",
+    response_model=UnloadModelResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def unload_model_endpoint(body: UnloadModelRequest, request: Request):
     """Unload one model from the model server to free its memory.
 
@@ -2411,7 +2449,9 @@ class DismissDownloadRequest(BaseModel):
     model_name: str
 
 
-@router.post("/api/system/download-progress/dismiss")
+@router.post(
+    "/api/system/download-progress/dismiss", dependencies=[Depends(open_to_devices)]
+)
 async def dismiss_download_failure(body: DismissDownloadRequest):
     """Forget a failed download so its warning stays gone after a reload."""
     model_name = body.model_name.strip()
