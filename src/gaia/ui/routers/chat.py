@@ -50,6 +50,7 @@ from ..security import (
     detail_for,
     flagship_only,
     is_local_pc,
+    open_to_devices,
     require_local_pc,
     require_pc_or_allowed_device,
 )
@@ -109,6 +110,7 @@ def _sse_response(description: str) -> dict:
     responses=_sse_response(
         "The reply: JSON, or server-sent events when `stream` is true."
     ),
+    dependencies=[Depends(open_to_devices)],
 )
 async def send_message(
     request: ChatRequest,
@@ -417,6 +419,7 @@ class ConfirmToolResponse(WireModel):
     "/api/chat/confirm-tool",
     response_model=ConfirmToolResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def confirm_tool(request: ToolConfirmRequest, http_request: Request):
     """Answer the tool confirmation the agent is blocked on.
@@ -765,6 +768,7 @@ def _require_session(db: ChatDatabase, session_id: str) -> None:
     "/api/chat/permissions",
     response_model=PermissionsListResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def list_permissions():
     """Every chat not in ask, or with "always allow" grants, for Settings.
@@ -890,6 +894,7 @@ async def set_default_permission_mode(request: Request, body: PermissionModeRequ
     "/api/chat/permissions/{session_id}",
     response_model=SessionPermissionsResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def get_permissions(session_id: str, db: ChatDatabase = Depends(get_db)):
     """This chat's permission mode and its "always allow" grants."""
@@ -901,6 +906,7 @@ async def get_permissions(session_id: str, db: ChatDatabase = Depends(get_db)):
     "/api/chat/permissions/{session_id}",
     response_model=SessionPermissionsResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def set_permission_mode(
     session_id: str,
@@ -1043,6 +1049,7 @@ async def _sync_relayed_mode(session_id: str, mode: str) -> None:
     "/api/chat/permissions/{session_id}/grants",
     response_model=SessionPermissionsResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def revoke_grants(
     session_id: str, key: Optional[str] = None, db: ChatDatabase = Depends(get_db)
@@ -1115,6 +1122,7 @@ class UserInputResponse(WireModel):
     "/api/chat/user-input",
     response_model=UserInputResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def user_input(request: UserInputRequest):
     """Answer a mid-run ``needs_input`` question from the agent (#2595).
@@ -1198,6 +1206,7 @@ class CancelStreamResponse(WireModel):
     "/api/chat/cancel",
     response_model=CancelStreamResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def cancel_stream(request: CancelStreamRequest):
     """Cancel an active streaming chat session by setting its SSE handler cancelled flag.
@@ -1236,6 +1245,7 @@ class ActiveRunsResponse(WireModel):
     "/api/chat/active",
     response_model=ActiveRunsResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def list_active_runs():
     """Return the chats with a turn in flight, and what each is waiting on.
@@ -1267,6 +1277,7 @@ async def list_active_runs():
 @router.get(
     "/api/chat/attach",
     responses=_sse_response("The running turn's events so far, then the rest live."),
+    dependencies=[Depends(open_to_devices)],
 )
 async def attach_stream(session_id: str, http_request: Request):
     """Re-attach to an in-flight background run and stream its events (SSE).
@@ -1316,6 +1327,7 @@ class FollowUpOutcome(WireModel):
     "/api/chat/followup",
     response_model=FollowUpDelivered,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def send_followup(request: FollowUpRequest):
     """Hand a message to the session's running turn, picked up at its next step.
@@ -1358,6 +1370,7 @@ async def send_followup(request: FollowUpRequest):
     "/api/chat/followup/{session_id}",
     response_model=FollowUpOutcome,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def followup_outcome(session_id: str, db: ChatDatabase = Depends(get_db)):
     """What the chat's last finished turn did with the messages added to it.
@@ -1470,6 +1483,7 @@ class ContextUnavailable(WireModel):
         Union[ContextMeasured, ContextUnavailable], Field(discriminator="available")
     ],
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def get_context_usage(session_id: str, db: ChatDatabase = Depends(get_db)):
     """How full the model's context is for this chat's next message, by kind."""
@@ -1514,7 +1528,9 @@ async def get_context_usage(session_id: str, db: ChatDatabase = Depends(get_db))
     return {"available": True, **(await asyncio.to_thread(_measure))}
 
 
-@router.get("/api/chat/context-fit/{session_id}")
+@router.get(
+    "/api/chat/context-fit/{session_id}", dependencies=[Depends(open_to_devices)]
+)
 async def get_context_fit(
     session_id: str,
     http_request: Request,
@@ -1536,7 +1552,7 @@ class CompactRequest(BaseModel):
     ctx_size: int
 
 
-@router.post("/api/chat/compact/{session_id}")
+@router.post("/api/chat/compact/{session_id}", dependencies=[Depends(open_to_devices)])
 async def compact_chat_history(
     session_id: str,
     request: CompactRequest,
@@ -1578,7 +1594,9 @@ async def compact_chat_history(
             turn_queue.release()
 
 
-@router.get("/api/chat/performance/{session_id}")
+@router.get(
+    "/api/chat/performance/{session_id}", dependencies=[Depends(open_to_devices)]
+)
 async def get_chat_performance(session_id: str, db: ChatDatabase = Depends(get_db)):
     """Where each turn's time went, the chat's totals, and the model's state now."""
     session = db.get_session(session_id)
@@ -1647,6 +1665,7 @@ class RetryWithResponse(WireModel):
     "/api/chat/retry-with",
     response_model=RetryWithResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def retry_with(
     request: RetryWithRequest,
@@ -1775,6 +1794,7 @@ class KeptRetry(WireModel):
         Union[KeptOriginal, KeptRetry], Field(discriminator="kept")
     ],
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def choose_retry(request: RetryChoiceRequest, db: ChatDatabase = Depends(get_db)):
     """Keep the original or the retried answer; the chat continues from it."""

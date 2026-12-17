@@ -43,6 +43,7 @@ from ..security import (
     allowed_device,
     audit_approval,
     is_local_pc,
+    open_to_devices,
     require_local_pc,
     require_pc_or_allowed_device,
 )
@@ -562,7 +563,7 @@ def _memory_agent() -> str:
     return _GAIAPY
 
 
-@router.get("/api/memory/store")
+@router.get("/api/memory/store", dependencies=[Depends(open_to_devices)])
 def memory_store_info() -> Dict:
     """The selected agent, and whether it runs goals (both do).
 
@@ -580,6 +581,7 @@ def memory_store_info() -> Dict:
     "/api/memory/stats",
     response_model=MemoryStatsResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def memory_stats() -> Dict:
     """Aggregate stats for dashboard header cards.
@@ -607,6 +609,7 @@ def memory_stats() -> Dict:
     "/api/memory/activity",
     response_model=List[MemoryActivityDay],
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def memory_activity(days: int = Query(30, ge=1, le=365)) -> List[Dict]:
     """Daily activity timeline for the activity chart."""
@@ -622,6 +625,7 @@ def memory_activity(days: int = Query(30, ge=1, le=365)) -> List[Dict]:
     "/api/memory/knowledge",
     response_model=MemoryKnowledgePage,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def list_knowledge(
     category: Optional[List[str]] = Query(None),
@@ -761,6 +765,7 @@ def _embed_row(store, knowledge_id: str) -> Dict[str, Any]:
     "/api/memory/knowledge",
     response_model=MemoryKnowledgeWriteResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def create_knowledge(body: KnowledgeCreate) -> Dict:
     """Create a knowledge entry from the dashboard and embed it."""
@@ -791,6 +796,7 @@ def create_knowledge(body: KnowledgeCreate) -> Dict:
     "/api/memory/knowledge/{knowledge_id}",
     response_model=MemoryKnowledgeWriteResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def edit_knowledge(knowledge_id: str, body: KnowledgeUpdate) -> Dict:
     """Edit a knowledge entry from the dashboard; re-embed changed content."""
@@ -816,6 +822,7 @@ def edit_knowledge(knowledge_id: str, body: KnowledgeUpdate) -> Dict:
     "/api/memory/knowledge/{knowledge_id}",
     response_model=MemoryKnowledgeWriteResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def delete_knowledge(knowledge_id: str) -> Dict:
     """Delete an entry; one about the user is also recorded as forgotten.
@@ -847,6 +854,7 @@ def delete_knowledge(knowledge_id: str) -> Dict:
     "/api/memory/knowledge/{knowledge_id}",
     response_model=MemoryKnowledgeItem,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def get_knowledge_item(knowledge_id: str) -> Dict:
     """Fetch one knowledge entry by ID, including superseded rows.
@@ -963,13 +971,14 @@ def admin_seed(body: AdminSeedRequest) -> Dict:
     "/api/memory/entities",
     response_model=List[MemoryEntity],
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def list_entities(limit: int = Query(100, ge=1, le=500)) -> List[Dict]:
     """List all unique entities with their knowledge counts."""
     return _get_store().get_entities(limit=limit)
 
 
-@router.get("/api/memory/entities/{entity}")
+@router.get("/api/memory/entities/{entity}", dependencies=[Depends(open_to_devices)])
 def get_entity(entity: str, limit: int = Query(20, ge=1, le=200)) -> List[Dict]:
     """Get all knowledge linked to a specific entity."""
     return _get_store().get_by_entity(entity, limit=limit)
@@ -984,6 +993,7 @@ def get_entity(entity: str, limit: int = Query(20, ge=1, le=200)) -> List[Dict]:
     "/api/memory/tools",
     response_model=List[MemoryToolSummary],
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def tool_summary() -> List[Dict]:
     """Per-tool performance stats."""
@@ -999,6 +1009,7 @@ def tool_summary() -> List[Dict]:
     "/api/memory/conversations",
     response_model=List[MemorySession],
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def list_sessions(limit: int = Query(20, ge=1, le=100)) -> List[Dict]:
     """List conversation sessions with timestamps and turn counts."""
@@ -1009,6 +1020,7 @@ def list_sessions(limit: int = Query(20, ge=1, le=100)) -> List[Dict]:
     "/api/memory/conversations/search",
     response_model=List[MemoryConversationTurn],
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def search_conversations(
     query: str = Query(..., min_length=1, max_length=500),
@@ -1022,6 +1034,7 @@ def search_conversations(
     "/api/memory/conversations/{session_id}",
     response_model=List[MemoryConversationTurn],
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def get_session(
     session_id: str,
@@ -1040,6 +1053,7 @@ def get_session(
     "/api/memory/upcoming",
     response_model=List[MemoryKnowledgeItem],
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def upcoming_items(
     days: int = Query(7, ge=1, le=90),
@@ -1066,6 +1080,7 @@ def upcoming_items(
     "/api/memory/consolidate",
     response_model=MemoryConsolidateResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def trigger_consolidation(
     max_sessions: int = Query(5, ge=1, le=50),
@@ -1095,6 +1110,7 @@ def trigger_consolidation(
     "/api/memory/rebuild-embeddings",
     response_model=MemoryRebuildEmbeddingsResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def rebuild_embeddings() -> Dict:
     """Trigger embedding backfill for items missing embeddings.
@@ -1122,6 +1138,7 @@ def rebuild_embeddings() -> Dict:
     "/api/memory/reconcile",
     response_model=MemoryReconcileResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def trigger_reconciliation(max_pairs: int = Query(20, ge=1, le=100)) -> Dict:
     """Manually trigger background memory reconciliation.
@@ -1193,6 +1210,7 @@ def trigger_reconciliation(max_pairs: int = Query(20, ge=1, le=100)) -> Dict:
     "/api/memory/embedding-coverage",
     response_model=MemoryEmbeddingCoverage,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def embedding_coverage() -> Dict:
     """Return embedding status for all knowledge items.
@@ -1214,6 +1232,7 @@ def embedding_coverage() -> Dict:
     "/api/memory/rebuild-fts",
     response_model=MemoryRebuildFtsResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def rebuild_fts() -> Dict:
     """Rebuild all FTS5 indexes from source tables.
@@ -2307,7 +2326,7 @@ def _embedder_view() -> Dict[str, Any]:
     }
 
 
-@router.get("/api/memory/embedder")
+@router.get("/api/memory/embedder", dependencies=[Depends(open_to_devices)])
 def get_embedder() -> Dict[str, Any]:
     """Where every chat embeds documents and memory, and where it could instead."""
     from gaia.config import GaiaConfigError
@@ -2318,7 +2337,10 @@ def get_embedder() -> Dict[str, Any]:
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.put("/api/memory/embedder", dependencies=[Depends(_require_ui_header)])
+@router.put(
+    "/api/memory/embedder",
+    dependencies=[Depends(_require_ui_header), Depends(open_to_devices)],
+)
 def set_embedder(body: EmbedderBody) -> Dict[str, Any]:
     """Run the embedder on *device* for every chat; None is the default (GPU).
 
@@ -2373,6 +2395,7 @@ def set_embedder(body: EmbedderBody) -> Dict[str, Any]:
     "/api/memory/settings",
     response_model=MemorySettingsResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 def get_memory_settings(db: ChatDatabase = Depends(get_db)) -> Dict:
     """Return memory-related feature settings.
@@ -2388,7 +2411,7 @@ def get_memory_settings(db: ChatDatabase = Depends(get_db)) -> Dict:
 
 @router.put(
     "/api/memory/settings",
-    dependencies=[Depends(_require_ui_header)],
+    dependencies=[Depends(_require_ui_header), Depends(open_to_devices)],
     response_model=MemorySettingsUpdateResponse,
     response_model_exclude_unset=True,
 )

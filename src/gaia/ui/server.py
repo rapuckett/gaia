@@ -119,6 +119,7 @@ from .security import (
     UIRequestGuardMiddleware,
     cors_origins,
     is_local_pc,
+    open_mount_to_devices,
     require_local_pc,
 )
 from .tunnel import TunnelManager, redact_tunnel_token_in_access_log
@@ -981,7 +982,7 @@ def create_app(
     _uploads_dir.mkdir(parents=True, exist_ok=True)
     app.mount(
         "/api/files/uploads",
-        UploadStaticFiles(directory=str(_uploads_dir)),
+        open_mount_to_devices(UploadStaticFiles(directory=str(_uploads_dir))),
         name="uploaded-files",
     )
 

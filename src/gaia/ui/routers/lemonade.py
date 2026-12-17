@@ -33,6 +33,7 @@ from ..models import WireModel
 from ..security import (
     audit_approval,
     is_local_pc,
+    open_to_devices,
     principal,
     require_pc_or_allowed_device,
     require_ui_header,
@@ -109,7 +110,7 @@ def _target() -> Dict[str, Any]:
 
 @router.get(
     "/api/lemonade/target",
-    dependencies=[Depends(require_ui_header)],
+    dependencies=[Depends(require_ui_header), Depends(open_to_devices)],
     response_model=LemonadeTarget,
     response_model_exclude_unset=True,
 )
@@ -121,7 +122,7 @@ def get_target() -> Dict[str, Any]:
 # Probes local ports, so a cross-site GET must not reach it.
 @router.get(
     "/api/lemonade/detect",
-    dependencies=[Depends(require_ui_header)],
+    dependencies=[Depends(require_ui_header), Depends(open_to_devices)],
     response_model=LemonadeDetection,
     response_model_exclude_unset=True,
 )

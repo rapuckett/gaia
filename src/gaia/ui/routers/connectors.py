@@ -135,6 +135,7 @@ from ..security import (
     allowed_device,
     audit_approval,
     is_local_pc,
+    open_to_devices,
     principal,
     require_local_pc,
     require_pc_or_allowed_device,
@@ -1052,9 +1053,17 @@ def _field_summary(f: ConfigField) -> Dict[str, Any]:
 # ─────────────────────────────────────────────────────────────────
 
 
-@router.get("", response_model=ConnectorListResponse, response_model_exclude_unset=True)
 @router.get(
-    "/", response_model=ConnectorListResponse, response_model_exclude_unset=True
+    "",
+    response_model=ConnectorListResponse,
+    response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
+)
+@router.get(
+    "/",
+    response_model=ConnectorListResponse,
+    response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 # Sync: runs on a worker thread, so a blocked key-store read can't stall the server.
 def list_connectors() -> Dict[str, Any]:
@@ -1109,7 +1118,7 @@ def list_connectors() -> Dict[str, Any]:
     return {"connectors": summaries}
 
 
-@router.get("/events")
+@router.get("/events", dependencies=[Depends(open_to_devices)])
 async def connector_events() -> StreamingResponse:
     """Long-lived SSE stream of connector lifecycle events.
 
@@ -1187,7 +1196,10 @@ def debug_state() -> Dict[str, Any]:
 
 
 @router.get(
-    "/agent-mcps", response_model=AgentMcpsResponse, response_model_exclude_unset=True
+    "/agent-mcps",
+    response_model=AgentMcpsResponse,
+    response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def list_agent_mcps(request: Request) -> Dict[str, Any]:
     """Return MCP servers declared by custom-Python agents (#1020).
@@ -1312,6 +1324,7 @@ async def set_eval_mailbox(body: EvalMailboxRequest) -> Dict[str, Any]:
     "/{connector_id}/grants",
     response_model=ConnectorGrantsResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def get_grants(connector_id: str) -> Dict[str, Any]:
     return {"grants": list_agent_grants(connector_id)}
@@ -1321,6 +1334,7 @@ async def get_grants(connector_id: str) -> Dict[str, Any]:
     "/{connector_id}/activations",
     response_model=ConnectorActivationsResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def get_activations(connector_id: str) -> Dict[str, Any]:
     if _custom_spec(connector_id) is not None:
@@ -1332,6 +1346,7 @@ async def get_activations(connector_id: str) -> Dict[str, Any]:
     "/{connector_id}",
     response_model=ConnectorSummary,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 # Sync: runs on a worker thread, so a blocked key-store read can't stall the server.
 def get_connector(request: Request, connector_id: str) -> Dict[str, Any]:
@@ -1586,7 +1601,7 @@ async def disconnect_account(
 
 @router.patch(
     "/{connector_id}/accounts/{account_id}",
-    dependencies=[Depends(_require_ui_header)],
+    dependencies=[Depends(_require_ui_header), Depends(open_to_devices)],
 )
 async def update_account(
     connector_id: str, account_id: str, body: AccountUpdateRequest
@@ -1686,7 +1701,7 @@ async def enable_connector(request: Request, connector_id: str) -> Dict[str, Any
 
 @router.post(
     "/{connector_id}/disable",
-    dependencies=[Depends(_require_ui_header)],
+    dependencies=[Depends(_require_ui_header), Depends(open_to_devices)],
     response_model=ConnectorSummary,
     response_model_exclude_unset=True,
 )
@@ -2018,7 +2033,7 @@ async def put_grant(
 @router.delete(
     "/{connector_id}/grants/{agent_id:path}",
     status_code=204,
-    dependencies=[Depends(_require_ui_header)],
+    dependencies=[Depends(_require_ui_header), Depends(open_to_devices)],
 )
 async def delete_grant(request: Request, connector_id: str, agent_id: str) -> Response:
     _checked_agent_id(agent_id)
@@ -2222,15 +2237,15 @@ async def forward_connection(
     return summary
 
 
-@forwarded_router.get("")
-@forwarded_router.get("/")
+@forwarded_router.get("", dependencies=[Depends(open_to_devices)])
+@forwarded_router.get("/", dependencies=[Depends(open_to_devices)])
 # Sync: runs on a worker thread, so a blocked key-store read can't stall the server.
 def list_forwarded_connections() -> Dict[str, Any]:
     """List persisted connections — metadata only, secrets omitted (AC4)."""
     return {"connections": connections.list_connections()}
 
 
-@forwarded_router.get("/{provider}")
+@forwarded_router.get("/{provider}", dependencies=[Depends(open_to_devices)])
 # Sync: runs on a worker thread, so a blocked key-store read can't stall the server.
 def get_forwarded_connection(
     provider: str, account: Optional[str] = None
