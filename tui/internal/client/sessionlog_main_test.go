@@ -11,6 +11,7 @@ import (
 	"github.com/amd/gaia/tui/internal/control"
 	"github.com/amd/gaia/tui/internal/daemon"
 	"github.com/amd/gaia/tui/internal/lemonade"
+	"github.com/amd/gaia/tui/internal/testguard"
 )
 
 // TestMain points the session log and the GAIA and daemon homes at a temp dir,
@@ -30,7 +31,7 @@ func TestMain(m *testing.M) {
 	os.Setenv("GAIA_HARNESS_RAM_GB", "64")
 	// The agent programs these tests name are fakes that print no --help.
 	StubGaiacppFlagsForTest()
-	code := m.Run()
+	code := testguard.Run(m)
 	control.CloseLog()
 	os.RemoveAll(dir)
 	os.Exit(code)

@@ -14,6 +14,7 @@ import (
 	"github.com/amd/gaia/tui/internal/lemonade"
 	"github.com/amd/gaia/tui/internal/setupapi"
 	"github.com/amd/gaia/tui/internal/setupapi/setupapitest"
+	"github.com/amd/gaia/tui/internal/testguard"
 	"github.com/amd/gaia/tui/internal/ui/modelsetup"
 	"github.com/amd/gaia/tui/internal/ui/status"
 )
@@ -307,7 +308,7 @@ func TestMain(m *testing.M) {
 	detectRunningLemonade = func(context.Context) (lemonade.ProbeResult, bool) {
 		return lemonade.ProbeResult{}, false
 	}
-	code := m.Run()
+	code := testguard.Run(m)
 	os.RemoveAll(cfgDir)
 	os.Exit(code)
 }

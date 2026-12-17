@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/amd/gaia/tui/internal/testguard"
 )
 
 const sample = `INFO loading catalog
@@ -131,7 +133,7 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
-	os.Exit(m.Run())
+	os.Exit(testguard.Run(m))
 }
 
 func fakeCLI(t *testing.T) (argsFile string) {

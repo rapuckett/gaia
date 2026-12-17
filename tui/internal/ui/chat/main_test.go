@@ -26,6 +26,7 @@ import (
 	"github.com/amd/gaia/tui/internal/lemonade"
 	"github.com/amd/gaia/tui/internal/setupapi"
 	"github.com/amd/gaia/tui/internal/setupapi/setupapitest"
+	"github.com/amd/gaia/tui/internal/testguard"
 	"github.com/amd/gaia/tui/internal/ui/preflight"
 )
 
@@ -87,7 +88,7 @@ func TestMain(m *testing.M) {
 	gaiaconnectors.Binary = noRealGaia
 	gaiainit.Binary = noRealGaia
 	gaiaautomation.Binary = noRealGaia
-	code := m.Run()
+	code := testguard.Run(m)
 	control.CloseLog()
 	os.RemoveAll(home)
 	os.Exit(code)

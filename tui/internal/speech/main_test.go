@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/amd/gaia/tui/internal/lemonade"
+	"github.com/amd/gaia/tui/internal/testguard"
 )
 
 // TestMain keeps these tests off the developer's own GAIA home and Lemonade.
@@ -27,7 +28,7 @@ func TestMain(m *testing.M) {
 	os.Setenv("GAIA_CONFIG_FILE", "")
 	os.Setenv("GAIA_CONFIG_DIR", "")
 	lemonade.StubEnsureEmbeddedForTest(func(context.Context) error { return errors.New("test: no daemon") })
-	code := m.Run()
+	code := testguard.Run(m)
 	os.RemoveAll(home)
 	os.Exit(code)
 }
