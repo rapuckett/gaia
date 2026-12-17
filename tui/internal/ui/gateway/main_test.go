@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/amd/gaia/tui/internal/testguard"
 )
 
 func TestMain(m *testing.M) {
@@ -22,7 +24,7 @@ func TestMain(m *testing.M) {
 	for _, name := range []string{"GAIA_CONFIG_DIR", "GAIA_CONFIG_FILE", "GAIA_GATEWAY_FILE"} {
 		os.Unsetenv(name)
 	}
-	code := m.Run()
+	code := testguard.Run(m)
 	_ = os.RemoveAll(home)
 	os.Exit(code)
 }

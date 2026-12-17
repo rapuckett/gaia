@@ -16,6 +16,7 @@ import (
 
 	"github.com/amd/gaia/tui/internal/setupapi"
 	f "github.com/amd/gaia/tui/internal/setupapi/setupapitest"
+	"github.com/amd/gaia/tui/internal/testguard"
 )
 
 const (
@@ -359,7 +360,7 @@ var errDropped = errors.New("connection refused")
 func TestMain(m *testing.M) {
 	// Frames are delivered by the tests, with a fake clock.
 	tickAfter = func(time.Duration, func(time.Time) tea.Msg) tea.Cmd { return nil }
-	os.Exit(m.Run())
+	os.Exit(testguard.Run(m))
 }
 
 func keyMsg(k string) tea.KeyMsg {

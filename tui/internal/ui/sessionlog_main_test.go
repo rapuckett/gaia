@@ -12,6 +12,7 @@ import (
 	"github.com/amd/gaia/tui/internal/catalog"
 	"github.com/amd/gaia/tui/internal/client"
 	"github.com/amd/gaia/tui/internal/control"
+	"github.com/amd/gaia/tui/internal/testguard"
 	"github.com/amd/gaia/tui/internal/ui/preflight"
 )
 
@@ -36,7 +37,7 @@ func TestMain(m *testing.M) {
 		}
 		return errors.New("test: no Lemonade")
 	})
-	code := m.Run()
+	code := testguard.Run(m)
 	control.CloseLog()
 	os.RemoveAll(dir)
 	os.Exit(code)
