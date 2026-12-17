@@ -69,6 +69,12 @@ async def _settle():
         await asyncio.sleep(0.01)
 
 
+async def _wait_for(predicate, timeout=10.0):
+    deadline = asyncio.get_running_loop().time() + timeout
+    while not predicate() and asyncio.get_running_loop().time() < deadline:
+        await asyncio.sleep(0.02)
+
+
 async def test_runs_missed_while_the_pc_was_off_show_in_the_history(db):
     now = datetime.now(timezone.utc)
     latest = (now - timedelta(hours=2)).replace(second=0, microsecond=0)
@@ -141,6 +147,8 @@ async def test_a_pc_that_sleeps_through_a_run_reports_it_on_waking(db, monkeypat
     clock = {"now": datetime(2026, 10, 18, 8, 0, tzinfo=timezone.utc)}
     monkeypatch.setattr(scheduler_module, "_utcnow", lambda: clock["now"])
     monkeypatch.setattr(scheduler_module, "WAKE_CHECK_SECONDS", 0.02)
+    # The fixture's floor is 60 days before the real today, which passes this fake date.
+    db.set_setting(MISSED_SINCE, "2026-09-01T00:00:00+00:00")
     config = parse_schedule_input("daily at 9am")
     config.timezone = "UTC"
     _row(
@@ -158,7 +166,7 @@ async def test_a_pc_that_sleeps_through_a_run_reports_it_on_waking(db, monkeypat
         assert sched.get_task_results("brief") == []
         # The PC sleeps at 08:00 and wakes at 11:30.
         clock["now"] = datetime(2026, 10, 18, 11, 30, tzinfo=timezone.utc)
-        await asyncio.sleep(0.2)
+        await _wait_for(lambda: sched.get_task_results("brief"))
         results = sched.get_task_results("brief")
         task = sched.get_task("brief")
     finally:
