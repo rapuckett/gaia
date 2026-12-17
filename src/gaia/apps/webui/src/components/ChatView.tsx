@@ -403,12 +403,25 @@ export function ChatView({ sessionId }: ChatViewProps) {
     const firstShown = Math.max(0, rows.length - shownCount);
     const shownRows = firstShown ? rows.slice(firstShown) : rows;
 
-    // content-visibility measures new rows a frame late, so a scroll to the end lands short;
-    // that frame's ResizeObserver puts a follower back on the end before it paints.
+    // content-visibility lays new rows out a frame or more late, so a scroll to the end lands short;
+    // the ResizeObserver of the frame that lays the last row out puts a follower back on the end.
     const pinRef = useRef(0);
     const pinUntilMeasured = useCallback(() => {
         const pin = ++pinRef.current;
-        requestAnimationFrame(() => setTimeout(() => { if (pinRef.current === pin) pinRef.current = 0; }));
+        const lastRowSkipped = () => {
+            let row = messagesColumnRef.current?.lastElementChild;
+            while (row && !row.hasAttribute('data-message-id')) row = row.previousElementSibling;
+            const inner = row?.firstElementChild;
+            if (!inner || typeof inner.checkVisibility !== 'function') return false;
+            return inner.checkVisibility() && !inner.checkVisibility({ contentVisibilityAuto: true });
+        };
+        const release = () => requestAnimationFrame(() => {
+            if (pinRef.current !== pin) return;
+            // Still skipped before this frame's layout: keep the pin through the frame that lays it out.
+            if (isNearBottomRef.current && lastRowSkipped()) { release(); return; }
+            setTimeout(() => { if (pinRef.current === pin) pinRef.current = 0; });
+        });
+        release();
     }, []);
     useEffect(() => {
         const el = messagesScrollRef.current;

@@ -1564,7 +1564,8 @@ private:
 
     static json capabilities() { return {{"one_shot_fields", kOneShotFields}, {"vision_model", true},
                                          {"reasoning_effort", true}, {"ctx_size", true},
-                                         {"turns_complete", true}, {"warm_up", true}}; }
+                                         {"turns_complete", true}, {"warm_up", true},
+                                         {"reply_style", true}}; }
 
     // What every chat's agent is built with, so a launcher can check its flags took.
     json harnessSettings() const {
@@ -1808,6 +1809,11 @@ private:
         if (!visionModel.empty() && !visionUnavailable.empty()) {
             throw BadRequest(422, "send vision_model or vision_unavailable, not both");
         }
+        // A voice turn asks for a <spoken> lead; absent or null is a typed turn.
+        const std::string replyStyle = body.contains("reply_style") && !body["reply_style"].is_null()
+                                           ? textField("reply_style", "text or voice")
+                                           : "text";
+        if (replyStyle != "text" && replyStyle != "voice") throw BadRequest(422, "reply_style must be text or voice");
         // How hard the model thinks this turn; "" = as launched.
         const std::string effort = textField("reasoning_effort", "a word such as low or high");
         if (!validReasoningEffort(effort)) {
@@ -1973,6 +1979,7 @@ private:
                       << " internet_off=" << s->internetOff->load()
                       << " model=" << dumps(model.empty() ? std::string("(chat default)") : model)
                       << " max_steps=" << (maxSteps > 0 ? std::to_string(maxSteps) : std::string("default"))
+                      << " reply_style=" << replyStyle
                       << std::endl;
         }
 
@@ -1981,7 +1988,7 @@ private:
         attachedFiles.insert(attachedFiles.end(), allowed.begin(), allowed.end());
         std::thread([this, s, run, history = std::move(history), text, model, effort, ctxSize, visionModel, visionUnavailable, maxSteps,
                      documents, hasDocuments, attachedFiles,
-                     reasoning, undoRequested, hasTurns, turnsComplete, workdir, warmUp]() mutable {
+                     reasoning, undoRequested, hasTurns, turnsComplete, workdir, warmUp, replyStyle]() mutable {
             // One chat works at a time: the working folder is process-wide. A
             // chat waiting on its user lets go of it (see confirm()).
             std::unique_lock<std::timed_mutex> turnLock(turnsMu_, std::defer_lock);
@@ -2135,6 +2142,7 @@ private:
                 }
                 s->agent->setRemovedDocuments({gone.begin(), gone.end()});
                 s->agent->setVisionReader(visionModel, visionUnavailable);
+                s->agent->setVoiceTurn(replyStyle == "voice");
                 s->agent->rebuildSystemPrompt();  // memory or indexed documents may have changed
                 if (DocumentIndex* docs = s->agent->documents()) dropRemovedPassages(history, docs->files());
                 dropDetachedReads(history, gone);

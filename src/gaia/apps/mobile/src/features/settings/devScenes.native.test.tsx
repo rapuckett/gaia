@@ -189,6 +189,7 @@ describeNative('/dev/settings', () => {
         ['voice', 'Pause before GAIA answers'],
         ['voice', 'Speech recognition'],
         ['voice-phone-languages', 'Not set up on this phone'],
+        ['voice-auto-send', 'Send when I stop talking'],
         ['voice-phone-not-downloaded', Platform.OS === 'android' ? 'Add it in your phone\'s language settings so it works on this phone.' : 'Add it in Settings › General › Keyboard › Dictation Languages.'],
         ['voice-phone-no-voice', /^This phone has no voice for/],
         ['model-local-only-blocked', /Blocked by Local only/],

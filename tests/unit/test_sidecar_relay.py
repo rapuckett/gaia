@@ -202,6 +202,19 @@ class TestRelayQueryRequestBody:
         assert proxy.query_stream_calls[0]["body"]["warm_up"] is True
         assert "warm_up" not in proxy.query_stream_calls[1]["body"]
 
+    def test_a_warm_ups_token_counts_ride_on_the_answer(self):
+        handler = _FakeHandler()
+        final = {
+            "type": "final",
+            "answer": "warmed_up",
+            "warm_up": {"primed": True, "prompt_tokens": 90, "cached_tokens": 3},
+        }
+        relay.relay_query(
+            handler, _ScriptedProxy(_events(final)), query="q", context=[], warm_up=True
+        )
+        answers = [e for e in handler.events if e.get("type") == "answer"]
+        assert answers[-1]["warm_up"] == {"prompt_tokens": 90, "cached_tokens": 3}
+
     def test_omits_model_when_falsy_and_max_steps_when_none(self):
         handler = _FakeHandler()
         proxy = _ScriptedProxy(_events({"type": "final", "answer": "ok"}))

@@ -9,7 +9,7 @@ import type { GaiaSpeech, SpeechLanguage } from '@/features/voice/speechTypes';
 import { usePhoneLanguages, useRecognitionLanguage } from '@/features/voice/usePhoneSpeech';
 import { useVoicePrefs } from '@/features/voice/voicePrefs';
 import { plainFailure, useT } from '@/i18n/useT';
-import { Card, ChoiceList, Notice, Row, Spinner, Stack, Text, FirstLine } from '@/ui';
+import { Card, ChoiceList, Notice, Row, Spinner, Stack, Switch, Text, FirstLine } from '@/ui';
 
 /** Settings › Voice › Speech recognition: the languages this phone recognizes on its own, and which one to use. Nothing here reaches the PC. */
 export function SpeechRecognition() {
@@ -21,7 +21,27 @@ export function SpeechRecognition() {
                 {t('mobileApp.voice.recognition.lede')}
             </Text>
             {speech ? <Languages speech={speech} /> : <Notice tone="info" role="status" message={t('mobileApp.voice.noModule')} testID="voice-no-module" />}
+            {speech ? <AutoSend /> : null}
         </Stack>
+    );
+}
+
+/** Dictation sends after a short pause, or leaves the words for the person to review and send. */
+export function AutoSend() {
+    const t = useT();
+    const autoSend = useVoicePrefs((s) => s.autoSend);
+    const setAutoSend = useVoicePrefs((s) => s.setAutoSend);
+    return (
+        <Card>
+            <Switch
+                label={t('mobileApp.dictation.autoSend')}
+                description={t('mobileApp.dictation.autoSend.help')}
+                descriptionBelow
+                value={autoSend}
+                onValueChange={setAutoSend}
+                testID="voice-auto-send"
+            />
+        </Card>
     );
 }
 
