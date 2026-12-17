@@ -51,7 +51,7 @@ final class SpeechSpeaking: NSObject, AVSpeechSynthesizerDelegate, @unchecked Se
   }
 
   /// Queues `text`.
-  func speak(_ text: String, voiceId: String?, tag: String, rate: Double) throws -> SpeechRefusal? {
+  func speak(_ text: String, voiceId: String?, tag: String, rate: Double, ambient: Bool) throws -> SpeechRefusal? {
     let voice: AVSpeechSynthesisVoice
     if let voiceId {
       guard let found = AVSpeechSynthesisVoice(identifier: voiceId) else {
@@ -62,7 +62,7 @@ final class SpeechSpeaking: NSObject, AVSpeechSynthesizerDelegate, @unchecked Se
       guard let found = SpeechVoices.best(tag) else { return .noOfflineVoice(tag) }
       voice = found
     }
-    try SpeechAudioSession.shared.beginSpeaking()
+    try SpeechAudioSession.shared.beginSpeaking(ambient: ambient)
     let utterance = AVSpeechUtterance(string: text)
     utterance.voice = voice
     let scaled = AVSpeechUtteranceDefaultSpeechRate * Float(rate)
