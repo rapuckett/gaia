@@ -5,6 +5,7 @@ package ai.amd.gaia.speech
 
 import android.Manifest
 import android.content.Context
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -152,6 +153,12 @@ class GaiaSpeechModule : Module() {
       speaking.stop()
     }
 
+    AsyncFunction("talkBackBlocker") {
+      val blocker = talkBackBlocker()
+      voiceStep("talkBackBlocker", "done", mapOf("blocker" to (blocker ?: "none")))
+      blocker
+    }
+
     // The mic stops in the background; what was heard so far becomes the final result.
     OnActivityEntersBackground {
       main.post { listening?.stop() }
@@ -160,6 +167,19 @@ class GaiaSpeechModule : Module() {
     OnDestroy {
       main.post { listening?.cancel() }
       speaking.shutdown()
+    }
+  }
+
+  /** What would make an unasked reading intrude: a call, silent or vibrate, or other audio. Reads AudioManager only, so no permission. */
+  private fun talkBackBlocker(): String? {
+    val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    return when {
+      audio.mode == AudioManager.MODE_IN_CALL ||
+        audio.mode == AudioManager.MODE_IN_COMMUNICATION ||
+        audio.mode == AudioManager.MODE_RINGTONE -> "call"
+      audio.ringerMode != AudioManager.RINGER_MODE_NORMAL -> "silent"
+      audio.isMusicActive -> "otherAudio"
+      else -> null
     }
   }
 
@@ -234,4 +254,7 @@ class SpeakOptions : Record {
   @Field val tag: String = ""
 
   @Field val rate: Double = 1.0
+
+  /** iOS only: Android's silent mode is checked by talkBackBlocker instead. */
+  @Field val ambient: Boolean = false
 }

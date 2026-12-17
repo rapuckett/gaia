@@ -196,10 +196,20 @@ describe('createGaiaSpeech', () => {
         const speech = createGaiaSpeech(nativeWith({ speak }));
         await speech.speak('Hi', { voiceId: 'com.apple.voice.premium.en-US.Zoe', tag: 'en-US' });
         await speech.speak('Hi', { tag: 'en-US', rate: 1.25 });
+        await speech.speak('Hi', { tag: 'en-US', ambient: true });
         expect(speak.mock.calls).toEqual([
-            ['Hi', { voiceId: 'com.apple.voice.premium.en-US.Zoe', tag: 'en-US', rate: 1 }],
-            ['Hi', { voiceId: null, tag: 'en-US', rate: 1.25 }],
+            ['Hi', { voiceId: 'com.apple.voice.premium.en-US.Zoe', tag: 'en-US', rate: 1, ambient: false }],
+            ['Hi', { voiceId: null, tag: 'en-US', rate: 1.25, ambient: false }],
+            ['Hi', { voiceId: null, tag: 'en-US', rate: 1, ambient: true }],
         ]);
+    });
+
+    it('checks the talk-back blocker the native module names', async () => {
+        for (const blocker of ['call', 'silent', 'otherAudio', null]) {
+            await expect(createGaiaSpeech(nativeWith({ talkBackBlocker: async () => blocker })).talkBackBlocker()).resolves.toBe(blocker);
+        }
+        await expect(createGaiaSpeech(nativeWith({ talkBackBlocker: async () => 'loud' })).talkBackBlocker()).rejects.toThrow('Update the GAIA app');
+        await expect(createGaiaSpeech(nativeWith({})).talkBackBlocker()).rejects.toThrow('Install the latest version');
     });
 
     it('rejects speak with no_offline_voice', async () => {
