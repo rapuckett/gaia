@@ -20,6 +20,7 @@ import {
     GaiaStreamError,
     GaiaStreamTimeoutError,
     parseErrorBody,
+    parseErrorCode,
     parseErrorDetail,
     type StreamEndpoint,
 } from './errors';
@@ -358,7 +359,7 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             const retryAfter = Number(res.headers?.get('retry-after'));
             throw res.status === 401
                 ? new GaiaAuthError(detail)
-                : new GaiaApiError(res.status, detail, undefined, undefined, parseErrorBody(errorText), Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null);
+                : new GaiaApiError(res.status, detail, undefined, undefined, parseErrorBody(errorText), Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null, parseErrorCode(errorText));
         }
         return res;
     }
