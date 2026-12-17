@@ -22,6 +22,7 @@ import (
 
 	"github.com/amd/gaia/tui/internal/daemon"
 	"github.com/amd/gaia/tui/internal/lemonade"
+	"github.com/amd/gaia/tui/internal/testguard"
 )
 
 // keyStoreCalls records what the panel asked the daemon to keep, forget and
@@ -72,7 +73,7 @@ func TestMain(m *testing.M) {
 		return errors.New("test: no daemon")
 	})
 	lemonade.StubDaemonForTest(stubGatewayDaemon)
-	code := m.Run()
+	code := testguard.Run(m)
 	os.RemoveAll(home)
 	os.Exit(code)
 }

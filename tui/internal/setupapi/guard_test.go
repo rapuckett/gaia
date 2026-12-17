@@ -3,5 +3,11 @@
 
 package setupapi
 
-// Refuses dials to the real GAIA daemon and Lemonade; see internal/testguard.
-import _ "github.com/amd/gaia/tui/internal/testguard"
+import (
+	"testing"
+
+	"github.com/amd/gaia/tui/internal/testguard"
+)
+
+// TestMain runs the package on a temp home; see internal/testguard.
+func TestMain(m *testing.M) { testguard.Main(m) }

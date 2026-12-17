@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/amd/gaia/tui/internal/testguard"
 )
 
 // The test binary stands in for `gaia`: run with GAIAPROGRAM_STUB set, it
@@ -25,7 +27,7 @@ func TestMain(m *testing.M) {
 		fmt.Sscan(os.Getenv("GAIAPROGRAM_EXIT"), &code)
 		os.Exit(code)
 	}
-	os.Exit(m.Run())
+	os.Exit(testguard.Run(m))
 }
 
 func stub(t *testing.T, stdout string, exit int) (args func() string) {
