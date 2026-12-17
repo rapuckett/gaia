@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 // Package testguard stops TUI tests from reaching the developer's real GAIA
-// daemon or real Lemonade. Every package with tests blank-imports it from a
-// guard_test.go; TestEveryTestPackageImportsGuard keeps new packages honest.
-// It also gives the test process and every child it spawns a temp home, so a
-// real gaia CLI run by a test never opens the developer's ~/.gaia.
+// daemon or real Lemonade. Every test package's TestMain runs through Main or
+// Run; TestEveryTestPackageRunsThroughTheGuard keeps new packages honest.
+// It also gives the test process and every child it spawns a temp home with no
+// GAIA path or address overrides, so a real gaia CLI run by a test never opens
+// the developer's ~/.gaia, and fails the run if a test wrote there anyway.
 // It imports nothing from this module so in-package tests can use it freely.
 // It guards TCP loopback only: the TUI reaches the daemon and Lemonade over TCP, never a unix socket.
 package testguard
@@ -35,31 +36,56 @@ const lemonadeDefaultPort = 13305
 var realPorts = map[int]string{lemonadeDefaultPort: "Lemonade"}
 
 func init() {
-	// Read before any TestMain repoints GAIA_HOME at a temp dir.
-	if home, err := os.UserHomeDir(); err == nil {
-		gaia := filepath.Join(home, ".gaia")
-		if env := strings.TrimSpace(os.Getenv("GAIA_HOME")); env != "" {
-			gaia = os.ExpandEnv(env)
-		}
+	// A test binary run by another test inherits a temp home: its real one is the parent's.
+	gaiaDirs := realGaiaDirs()
+	for _, gaia := range gaiaDirs {
 		addPort(filepath.Join(gaia, "host", "instance.json"), "GAIA daemon")
 		addPort(filepath.Join(gaia, "lemonade", "state.json"), "GAIA's embedded Lemonade")
-		if gaia != filepath.Join(home, ".gaia") {
-			addPort(filepath.Join(home, ".gaia", "host", "instance.json"), "GAIA daemon")
-			addPort(filepath.Join(home, ".gaia", "lemonade", "state.json"), "GAIA's embedded Lemonade")
-		}
 	}
 	install()
 	if os.Getenv(OptInEnv) != "1" {
-		isolateHome()
+		isolateHome(gaiaDirs)
 	}
+}
+
+// realGaiaEnv carries the real GAIA folders to test binaries a test starts.
+const realGaiaEnv = "GAIA_TESTGUARD_REAL_GAIA"
+
+// realGaiaDirs are the GAIA folders this run must never touch: ~/.gaia and any
+// GAIA_HOME this process started with. Read before anything repoints them.
+func realGaiaDirs() []string {
+	if inherited := os.Getenv(realGaiaEnv); inherited != "" {
+		return filepath.SplitList(inherited)
+	}
+	var dirs []string
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".gaia"))
+	}
+	if env := strings.TrimSpace(os.Getenv("GAIA_HOME")); env != "" {
+		if dir := filepath.Clean(os.ExpandEnv(env)); len(dirs) == 0 || dir != dirs[0] {
+			dirs = append(dirs, dir)
+		}
+	}
+	return dirs
+}
+
+// redirectEnv names every variable that moves a GAIA path or address off HOME.
+// The guard unsets each, so paths follow the temp HOME and addresses fall back
+// to their defaults, which Refusal stops. A test that needs one sets its own.
+var redirectEnv = []string{
+	"GAIA_HOME", "GAIA_CONFIG_DIR", "GAIA_CONFIG_FILE", "GAIA_POLICY_FILE",
+	"GAIA_DAEMON_HOME", "GAIA_TUI_HOME", "GAIA_GATEWAY_FILE", "GAIA_HISTORY_FILE",
+	"LEMONADE_BASE_URL", "LEMONADE_API_KEY", "GAIA_LEMONADE_EMBEDDED", "GAIA_BASE_URL", "GAIA_API_KEY",
+	"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
 }
 
 // realHome is the home this process started with, before isolateHome replaced it.
 var realHome string
 
-// isolateHome points HOME and GAIA_HOME at a temp dir: a test that starts the
-// chat model runs the installed gaia CLI, which would write the real ~/.gaia.
-func isolateHome() {
+// isolateHome points HOME at a temp dir and clears every GAIA path and address
+// override: a test that starts the chat model runs the installed gaia CLI, which
+// would write the real ~/.gaia.
+func isolateHome(gaiaDirs []string) {
 	var err error
 	realHome, err = os.UserHomeDir()
 	if err != nil {
@@ -93,15 +119,19 @@ func isolateHome() {
 	if err != nil {
 		panic("testguard: cannot make a temp home for the tests: " + err.Error())
 	}
-	gaiaHome := os.Getenv("GAIA_HOME")
 	os.Setenv("HOME", tmp)
 	if runtime.GOOS == "windows" {
 		os.Setenv("USERPROFILE", tmp)
 	}
-	// Unset GAIA_HOME follows HOME, which tests that set their own HOME rely on.
-	if gaiaHome != "" && filepath.Clean(os.ExpandEnv(gaiaHome)) == filepath.Join(realHome, ".gaia") {
-		os.Setenv("GAIA_HOME", filepath.Join(tmp, ".gaia"))
+	// A child test binary keeps what its parent test set: the parent already cleared the developer's own.
+	if os.Getenv(realGaiaEnv) == "" {
+		for _, name := range redirectEnv {
+			os.Unsetenv(name)
+		}
 	}
+	os.Setenv(realGaiaEnv, strings.Join(gaiaDirs, string(filepath.ListSeparator)))
+	realGaia = gaiaDirs
+	before = snapshot(gaiaDirs)
 }
 
 // HomesDir is the one parent of every test process's temp home.

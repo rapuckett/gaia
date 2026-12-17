@@ -14,8 +14,9 @@ import { fitReason, modelFit } from './deviceFit';
 import { downloadNotice } from './downloadNotify';
 import { size, statusLine } from './downloadText';
 import { EarlyBadge, ON_DEVICE_EARLY } from './early';
-import { OFFLINE_MODEL_KEYS, OFFLINE_MODELS, type OfflineModelKey } from './modelFiles';
+import { OFFLINE_MODELS, offeredModelKeys, type OfflineModelKey } from './modelFiles';
 import { useOfflineStore } from './offlineStore';
+import { SmallWithdrawnNotice } from './SmallWithdrawnNotice';
 
 const ICON_BOX = 16;
 
@@ -26,13 +27,15 @@ export interface PhoneModelGroupProps {
     onChoose: (key: OfflineModelKey) => void;
     /** Tests only: the "Early" tag's flag. */
     early?: boolean;
+    /** The models listed; the offered ones unless told (the eval runner lists every model). */
+    keys?: readonly OfflineModelKey[];
 }
 
 /**
  * The picker's "On this phone" group: each on-device model as a row. Downloaded is one tap; downloading shows its progress and
  * Pause; one that fits but isn't here offers Download; one this phone can't hold stays listed, disabled, with the reason in numbers.
  */
-export function PhoneModelGroup({ current, onChoose, early }: PhoneModelGroupProps) {
+export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelKeys() }: PhoneModelGroupProps) {
     const t = useT();
     const { colors, space } = useTheme();
     const device = useOfflineStore((s) => s.device);
@@ -48,8 +51,8 @@ export function PhoneModelGroup({ current, onChoose, early }: PhoneModelGroupPro
         store().followDownloads();
     }, [store]);
 
-    const fits = OFFLINE_MODEL_KEYS.map((key) => modelFit(OFFLINE_MODELS[key], device, models[key].download));
-    const noneFit = fits.every((fit) => !fit.ok) && OFFLINE_MODEL_KEYS.every((key) => models[key].download?.phase !== 'ready');
+    const fits = keys.map((key) => modelFit(OFFLINE_MODELS[key], device, models[key].download));
+    const noneFit = fits.every((fit) => !fit.ok) && keys.every((key) => models[key].download?.phase !== 'ready');
 
     const row = (key: OfflineModelKey, index: number) => {
         const model = OFFLINE_MODELS[key];
@@ -168,7 +171,8 @@ export function PhoneModelGroup({ current, onChoose, early }: PhoneModelGroupPro
                     )}
                 </>
             )}
-            {OFFLINE_MODEL_KEYS.map(row)}
+            {keys.map(row)}
+            {keys.includes('small') ? null : <SmallWithdrawnNotice />}
             {pressed && storeError ? (
                 <Presence show kind="height">
                     <Notice tone="danger" message={t('mobileApp.offline.failed', { reason: isolate(storeError, 'ltr') })} testID="phone-model-error" />

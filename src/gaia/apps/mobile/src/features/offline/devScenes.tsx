@@ -12,7 +12,7 @@ import { downloadState, fakeNotifier, fakeOfflineEngine, READY_FOLDER } from '@/
 
 import type { OfflineDownloadState } from '../../../optional-modules/gaia-offline-engine';
 import type { NotifyAnswer } from './downloadNotify';
-import { OFFLINE_MODELS, type OfflineModelKey } from './modelFiles';
+import { OFFLINE_MODELS, setSmallModelOfferedForTests, type OfflineModelKey } from './modelFiles';
 import { OfflineChatScreen } from './OfflineChatScreen';
 import { OfflineEngineCard } from './OfflineEngineCard';
 import { setGalleryOfflineEngine, setOfflineNotifier, STALL_MS, useGalleryOfflineEngineSet, useOfflineStore } from './offlineStore';
@@ -51,6 +51,8 @@ export interface OfflineScene {
     notify?: NotifyAnswer | null;
     /** The download has received nothing for over a minute. */
     stalled?: boolean;
+    /** The Small model as this build ships it (SMALL_MODEL_OFFERED); the other scenes show it offered, as once it passes. */
+    smallOff?: boolean;
     /** A conversation already on the phone, as the drawer shows it. */
     messages?: boolean;
 }
@@ -114,6 +116,10 @@ export const OFFLINE_SCENES: Record<string, OfflineScene> = {
     'new-chat-phone': { view: 'newChat', selected: 'small', download: small('ready') },
     'drawer-phone-chat': { view: 'drawer', selected: 'small', download: small('ready'), messages: true },
     'settings-run-mode': { view: 'settings', selected: 'small', download: small('ready'), other: downloadState('downloading', { receivedBytes: PART, filesDone: 2 }) },
+    // Small turned off with its download still on the phone: the reason, and Delete where the download is managed.
+    'settings-small-withdrawn': { view: 'settings', selected: 'large', download: downloadState('none'), other: small('ready'), smallOff: true },
+    'sheet-small-withdrawn': { view: 'sheet', selected: 'large', download: downloadState('ready'), other: small('ready'), smallOff: true },
+    'screen-small-withdrawn': { view: 'screen', selected: 'large', download: downloadState('none'), other: small('ready'), smallOff: true },
 };
 
 const PLACE_VIEWS: readonly string[] = ['sheet', 'confirmPhone', 'confirmPc', 'newChat', 'drawer', 'settings'];
@@ -191,9 +197,11 @@ export function OfflineSceneView({ scene }: { scene: OfflineScene }) {
             true,
         );
         setOfflineNotifier(fakeNotifier(scene.notify === undefined ? { state: 'granted' } : scene.notify));
+        setSmallModelOfferedForTests(!scene.smallOff);
         setGalleryOfflineEngine(fake.native);
         return () => {
             setGalleryOfflineEngine(null);
+            setSmallModelOfferedForTests();
             setOfflineNotifier(null);
             useOfflineStore.setState(INITIAL, true);
         };

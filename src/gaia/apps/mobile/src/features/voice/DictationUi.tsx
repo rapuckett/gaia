@@ -231,7 +231,9 @@ export function DictationNotice({ control, micFailure, onDismissMicFailure, onRe
 /** A ring tracing Send's shape just outside it, filling over the pause countdown; it fades in and out. Under Reduce Motion Send dims instead. */
 export function SendCountdown({ active, children, hold }: { active: boolean; children: ReactNode; hold?: { fraction: number; reduced: boolean } }) {
     const { colors, radius } = useTheme();
-    const reduced = useReducedMotion() || !!hold?.reduced;
+    const system = useReducedMotion();
+    // A held scene shows exactly the version it names, whatever the device's animation setting.
+    const reduced = hold ? hold.reduced : system;
     return (
         <View style={{ opacity: active && reduced ? 0.6 : 1 }}>
             {children}
@@ -247,7 +249,8 @@ export function SendCountdown({ active, children, hold }: { active: boolean; chi
 /** Reduce Motion's stand-in for the ring: a line under the box, announced once as "Sending". */
 export function SendingSoonLine({ show, reduced: forced }: { show: boolean; reduced?: boolean }) {
     const t = useT();
-    const reduced = useReducedMotion() || !!forced;
+    const system = useReducedMotion();
+    const reduced = forced ?? system;
     const on = show && reduced;
     const was = useRef(false);
     useEffect(() => {

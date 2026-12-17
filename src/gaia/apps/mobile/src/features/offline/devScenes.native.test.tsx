@@ -76,6 +76,9 @@ const SAYS: Record<string, RegExp> = {
     'new-chat-phone': /^Runs on this phone, with no PC\. Plain chat only: no tools, files or memory\.$/,
     'drawer-phone-chat': /^Pack list for a two-day hike$/,
     'settings-run-mode': /^Runs here with no PC\. Plain chat: no tools, files or memory\.$/,
+    'settings-small-withdrawn': /^Qwen3\.5 2B is off for now: it didn't pass GAIA's quality checks on phones\. Its download \(1\.3 GB\) stays on this phone, unused, until you delete it\.$/,
+    'sheet-small-withdrawn': /^To free the space, open Settings › Run mode and delete it there\.$/,
+    'screen-small-withdrawn': /^Qwen3\.5 2B is off for now: .* until you delete it\.$/,
 };
 
 describeNative('/dev/offline', () => {

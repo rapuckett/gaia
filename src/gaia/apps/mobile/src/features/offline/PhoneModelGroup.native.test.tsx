@@ -11,12 +11,16 @@ import { ThemeProvider } from '@/ui';
 
 import { PhoneModelGroup } from './PhoneModelGroup';
 import { setOfflineNotifier, stopFollowingDownloads, useOfflineStore } from './offlineStore';
+import { OFFLINE_MODEL_KEYS, setSmallModelOfferedForTests } from './modelFiles';
 
 let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
 jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => mockNative }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
-const INITIAL = useOfflineStore.getState();
+// These cover the Small model as offered; the flag-off tests turn it back off.
+const INITIAL = { ...useOfflineStore.getState(), selected: 'small' as const };
+beforeEach(() => setSmallModelOfferedForTests(true));
+afterEach(() => setSmallModelOfferedForTests());
 const ISOLATES = /[⁦-⁩]/g;
 const GIB = 1024 ** 3;
 
@@ -111,5 +115,36 @@ describeNative('the model sheet\'s "On this phone" group', () => {
     it('marks the model the chat runs on', async () => {
         await show({ smallDownload: downloadState('ready', {}, 'small') }, { current: 'small' });
         expect(screen.getByTestId('phone-model-row-small').props.accessibilityState).toMatchObject({ selected: true });
+    });
+});
+
+describeNative('the "On this phone" group with the Small model turned off (SMALL_MODEL_OFFERED)', () => {
+    beforeEach(() => {
+        setSmallModelOfferedForTests(false);
+        useOfflineStore.setState({ ...INITIAL, selected: 'large' }, true);
+        setOfflineNotifier(fakeNotifier());
+    });
+    afterEach(() => {
+        stopFollowingDownloads();
+        setOfflineNotifier(null);
+        mockNative = null;
+    });
+
+    it('lists Large alone, and tells a phone with Small why it is gone and where to delete it', async () => {
+        await show({ smallDownload: downloadState('ready', {}, 'small'), download: downloadState('ready') });
+        expect(screen.queryByTestId('phone-model-row-small')).toBeNull();
+        expect(screen.getByTestId('phone-model-row-large')).toBeTruthy();
+        expect(textOf('offline-small-withdrawn')).toContain("Qwen3.5 2B is off for now: it didn't pass GAIA's quality checks on phones.");
+        expect(textOf('offline-small-withdrawn')).toContain('open Settings › Run mode and delete it there.');
+    });
+
+    it('lists every model, Small included, where the eval runner asks for all of them', async () => {
+        const engine = fakeOfflineEngine(READY_FOLDER, { smallDownload: downloadState('ready', {}, 'small'), download: downloadState('none') });
+        mockNative = engine.native;
+        const onChoose = jest.fn();
+        await render(<PhoneModelGroup current="large" onChoose={onChoose} keys={OFFLINE_MODEL_KEYS} />, { wrapper });
+        await fireEvent.press(screen.getByTestId('phone-model-row-small'));
+        expect(onChoose).toHaveBeenCalledWith('small');
+        expect(screen.queryByTestId('offline-small-withdrawn')).toBeNull();
     });
 });

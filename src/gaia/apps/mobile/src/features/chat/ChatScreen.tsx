@@ -11,6 +11,7 @@ import { TextInput, useWindowDimensions, View } from 'react-native';
 import { needsOutcome, nextToSend } from '@webui/utils/messageQueue';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
 
+import { markTurn } from '@/features/audio/talkBack';
 import { useChatReadAloud } from '@/features/audio/useChatReadAloud';
 import { drawerDiag } from '@/features/diagnostics/drawerDiag';
 import { modelMenuKeys, useAnswerQuestion, useChatStream, useContextUsage, useSystemStatus, usePermissionMode, useMessages, useRefreshTurnChanges, useSession } from '@/data';
@@ -165,7 +166,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
         return true;
     };
 
-    const send = (message: string): boolean | void => {
+    const send = (message: string, info?: { dictated: boolean }): boolean | void => {
         setActionError(null);
         if (retiredAgent) {
             setActionError({ text: t('chat.retiredSend', { agent: retiredAgent }) });
@@ -173,7 +174,10 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
         }
         if (question) return answerQuestion(message, question);
         if (hold) queue.hold(message);
-        else stream.send(message);
+        else {
+            markTurn(sessionId, info?.dictated === true);
+            stream.send(message);
+        }
     };
     const sendRef = useRef(send);
     useEffect(() => {

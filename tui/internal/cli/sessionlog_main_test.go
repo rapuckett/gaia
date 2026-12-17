@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/amd/gaia/tui/internal/control"
+	"github.com/amd/gaia/tui/internal/testguard"
 )
 
 // TestMain points the session log at a temp dir: transport diagnostics are
@@ -19,7 +20,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv(control.EnvHome, dir)
-	code := m.Run()
+	code := testguard.Run(m)
 	control.CloseLog()
 	os.RemoveAll(dir)
 	os.Exit(code)

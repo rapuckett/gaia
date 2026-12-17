@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/amd/gaia/tui/internal/testguard"
 )
 
 // TestMain keeps every test in the package off the user's real GAIA home and
@@ -38,7 +40,7 @@ func TestMain(m *testing.M) {
 	callDaemon = func(context.Context, string, string, []byte, bool, string, string) ([]byte, error) {
 		return nil, errors.New("test: a test reached the daemon")
 	}
-	code := m.Run()
+	code := testguard.Run(m)
 	os.RemoveAll(home)
 	os.Exit(code)
 }
