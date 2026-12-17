@@ -178,6 +178,7 @@ struct Cli {
     bool noMemory = false;
     bool noDocuments = false;
     bool noVision = false;
+    bool noFullModelServer = false;
     bool screenshots = false;
     bool fullAccess = false;
     bool acceptEdits = false;
@@ -309,6 +310,8 @@ void printUsage() {
         "                            and code search, and never load the embedding model\n"
         "  --no-vision               No image reading: leave out analyze_image and refuse image\n"
         "                            attachments (for a text-only chat model)\n"
+        "  --no-full-model-server    Load the chat model with one slot instead of three, which\n"
+        "                            frees about 1 GB (GAIA's light and balanced modes)\n"
         "  --screenshots             Offer take_screenshot (off by default: privacy)\n"
         "  --disallowed-tools TOOLS  Tools the agent may not see or call, comma- or\n"
         "                            space-separated, with * globs (e.g. 'web_*,mcp_github_*').\n"
@@ -319,16 +322,21 @@ void printUsage() {
         "                            name is withheld. Repeatable; with \"allowedTools\" in\n"
         "                            the settings file, it narrows that list\n"
         "  --allow-dir DIR           Also let the tools use DIR (repeatable). By default\n"
-        "                            they are confined to the working directory\n"
+        "                            they are confined to the working directory. A -p run\n"
+        "                            is confined only once this names a folder\n"
         "  --full-access             Let the tools reach any path the user can, and run\n"
-        "                            shell commands GAIA can't check (scripts, python, make)\n"
+        "                            shell commands GAIA can't check (scripts, python, make).\n"
+        "                            A -p run has this unless --allow-dir, GAIA_ALLOWED_PATHS\n"
+        "                            or --accept-edits narrows it\n"
         "  --dangerously-skip-permissions\n"
         "                            Run gated tools (shell, writes, web) without asking.\n"
-        "                            Without it, headless runs deny them. A shell command\n"
-        "                            GAIA can't check still needs --full-access.\n"
-        "  --accept-edits            With -p or --stdio: file edits inside the working\n"
-        "                            directory run without asking. Every other gated tool\n"
-        "                            still asks (with --stdio) or is refused (with -p)\n"
+        "                            -p does this on its own, and also runs shell commands\n"
+        "                            GAIA can't check. --mcp and serve deny gated tools\n"
+        "                            without it, and need --full-access for those commands.\n"
+        "  --accept-edits            With --stdio: file edits inside the working directory\n"
+        "                            run without asking and every other gated tool still\n"
+        "                            asks. With -p: only those edits run and every other\n"
+        "                            gated tool is refused\n"
         "  --yolo                    --full-access and --dangerously-skip-permissions:\n"
         "                            nothing asks and nothing is confined (with --stdio:\n"
         "                            only a command GAIA can't check asks; the tools stay\n"
@@ -612,6 +620,7 @@ Cli parseArgs(int argc, char** argv) {
         else if (a == "--no-memory") cli.noMemory = true;
         else if (a == "--no-documents") cli.noDocuments = true;
         else if (a == "--no-vision") cli.noVision = true;
+        else if (a == "--no-full-model-server") cli.noFullModelServer = true;
         else if (a == "--screenshots") cli.screenshots = true;
         else if (a == "--disallowed-tools") addToolPatterns(cli.disallowedTools, need(i, a), a);
         else if (a == "--allowed-tools") addToolPatterns(cli.allowedTools, need(i, a), a);
@@ -700,7 +709,6 @@ void applyProvider(gaia::json& merged, const std::string& provider, const std::s
         merged["baseUrl"] = kFireworksUrl;
         merged["apiKeyEnv"] = "FIREWORKS_API_KEY";
         merged["nativeToolCalls"] = "always";
-        merged["contextSize"] = 131072;
         merged["embeddingModel"] = "nomic-ai/nomic-embed-text-v1.5";
     } else if (provider != "lemonade") {
         throw std::runtime_error(where + ": provider must be lemonade or fireworks, got '" +
@@ -956,7 +964,7 @@ struct Settings {
     // Effort chosen explicitly by --effort, GAIA_REASONING_EFFORT, or gaiacpp's settings file.
     std::string launchEffort;
     std::string appendSystemPrompt;  // the settings file's "appendSystemPrompt" (-p only)
-    bool windowSet = false;  // --ctx-size, --provider, GAIA_CONTEXT_SIZE or the settings file chose the window
+    bool windowSet = false;  // --ctx-size, GAIA_CONTEXT_SIZE or the settings file chose the window
 };
 
 // The window a model starts from when nobody set one, before its own floor.
@@ -1004,7 +1012,7 @@ Settings buildSettings(const Cli& cli) {
             mcpConfig = m.string();
             j.erase("mcpConfig");
         }
-        fileSetsWindow = j.contains("contextSize") || j.contains("provider");
+        fileSetsWindow = j.contains("contextSize");
         if (j.contains("provider")) {
             provider = j["provider"].get<std::string>();
             applyProvider(merged, provider, "Settings file " + file.string());
@@ -1095,8 +1103,7 @@ Settings buildSettings(const Cli& cli) {
     // --mcp contacts no model, so it reads nothing of GAIA's.
     const bool reachesModel = cli.mode != Cli::Mode::Mcp;
     const bool explicitTarget = merged.contains("modelId") && merged.contains("baseUrl");
-    const bool windowGiven = fileSetsWindow || !startupEnv()[gaia::Setting::ContextSize].empty() || cli.ctxSize > 0 ||
-                             !cli.provider.empty();
+    const bool windowGiven = fileSetsWindow || !startupEnv()[gaia::Setting::ContextSize].empty() || cli.ctxSize > 0;
     // The apps' --stdio child starts on the saved default and switches models per turn through Lemonade.
     const bool appChild = cli.mode == Cli::Mode::Stdio;
     const gaia::ModelOrder order = appChild ? gaia::ModelOrder::SavedDefaultFirst : gaia::ModelOrder::LastPickFirst;
@@ -1152,11 +1159,15 @@ Settings buildSettings(const Cli& cli) {
         const std::string saved = gaia::savedThinkingLevel(model);
         if (!saved.empty()) merged["reasoningEffort"] = saved;
     }
-    if (!windowGiven) {
-        // A hosted model gets its provider's window; a model GAIA lists is never loaded below
-        // the window GAIA guarantees it. The sidecar and a --stdio /model switch size the same way.
+    // A hosted model gets its provider's window, read off its server's catalogue once the key is
+    // known; a model GAIA lists is never loaded below the window GAIA guarantees it. The sidecar
+    // and a --stdio /model switch size the same way.
+    const bool hostedUnset = !windowGiven && reachesModel &&
+                             (provider == "fireworks" || gaia::isHostedModel(model, merged.value("baseUrl", "")));
+    if (!windowGiven && !hostedUnset) {
+        const int base = merged["contextSize"].get<int>();
         merged["contextSize"] =
-            gaia::unsetWindowFor(model, merged.value("baseUrl", ""), merged["contextSize"].get<int>());
+            gaia::unsetWindowFor(model, merged.value("baseUrl", ""), base, false, [base] { return base; });
     }
 
     Settings s;
@@ -1261,6 +1272,14 @@ Settings buildSettings(const Cli& cli) {
     }
     // Without a model, --mcp reports a missing key only from a tool that needs one.
     if (reachesModel) (void)gaia::resolveApiKey(s.cfg);
+    s.cfg.contextSizeChosen = windowGiven;
+    if (hostedUnset) {
+        gaia::LemonadeClient catalogue(
+            gaia::LemonadeClientConfig{s.cfg.baseUrl, s.cfg.modelId, s.cfg.contextSize, s.cfg.debug});
+        catalogue.setApiKey(gaia::resolveApiKey(s.cfg), s.cfg.apiKeyHeader);
+        s.cfg.contextSize = gaia::hostedContextWindow(catalogue, s.cfg.modelId);
+        if (s.cfg.maxTokensFromWindow) s.cfg.maxTokens = gaia::localMaxOutputTokens(s.cfg.contextSize);
+    }
     gaia::noteKeySource(s.server, s.cfg, gaiaKey);
     return s;
 }
@@ -1432,7 +1451,9 @@ int runMcp(const Cli& cli) {
     const Settings settings = buildSettings(cli);
     gaia::AgentConfig cfg = settings.cfg;
     cfg.silentMode = true;
-    gaia::GaiaAgent agent(cfg, unattended(agentOptions(cli, settings)));
+    gaia::GaiaAgent::Options options = unattended(agentOptions(cli, settings));
+    options.uncheckedNeedsFullAccess = true;
+    gaia::GaiaAgent agent(cfg, options);
     pinConfig(agent, cfg);
     agent.setToolConfirmCallback([skip = cli.skipPermissions](const std::string& tool, const gaia::json&) {
         if (!skip) {
@@ -1472,6 +1493,23 @@ bool stdoutHasReader() {
 #endif
 }
 
+// GAIA_STEP_LOG: one flushed line per model or tool call, so a turn that is killed still leaves a
+// record. Opened before the first turn, so a bad path fails at launch. `log` must outlive the agent's runs.
+void writeStepLog(gaia::GaiaAgent& agent, std::ofstream& log) {
+    const std::string& path = startupEnv()[gaia::Setting::StepLog];
+    if (path.empty()) return;
+    log.open(fs::u8path(path), std::ios::app);
+    if (!log) {
+        throw std::runtime_error("Cannot write the step log at " + path +
+                                 ". Point GAIA_STEP_LOG at a writable file, or unset it.");
+    }
+    agent.setStepLogger([&log](const gaia::json& step) {
+        gaia::json line = step;
+        line["schema"] = "gaiacpp.step/1";
+        log << line.dump(-1, ' ', false, gaia::json::error_handler_t::replace) << std::endl;
+    });
+}
+
 // The GAIA terminal UI's agent child: queries and controls on stdin, events on stdout.
 int runStdio(const Cli& cli) {
 #ifdef _WIN32
@@ -1491,10 +1529,13 @@ int runStdio(const Cli& cli) {
         gaia::GaiaAgent::Options options = agentOptions(cli, settings);
         // Here --full-access turns approval prompts off; it does not widen the folders.
         options.fullAccess = false;
+        std::ofstream stepLog;  // before the agent: a helper still ending may write to it
         gaia::GaiaAgent agent(cfg, options);
+        agent.setAppSurface("tui");  // --stdio is the terminal app's child
         pinConfig(agent, cfg);
         connectMcpServers(agent, settings);
         applyLaunchConfig(agent, cli, settings);
+        writeStepLog(agent, stepLog);
 
         gaia::StdioOptions so;
         so.fullAccess = cli.fullAccess || cli.skipPermissions;
@@ -1703,8 +1744,8 @@ std::string unattendedRefusal(const std::string& tool) {
         tool == "allow_path_access"
             ? "Re-run with --full-access to grant paths outside the current folder for this run (it also "
               "turns the shell guardrails off)."
-            : "Re-run with --dangerously-skip-permissions to let this run use gated tools without asking, "
-              "or --full-access to also turn the shell guardrails off.";
+            : "Re-run without --accept-edits to let this run use gated tools "
+              "without asking, or with --full-access to also turn the shell guardrails off.";
     return "I stopped before running '" + tool + "' because it needs your approval, and this run has "
            "nobody to ask. " + remedy;
 }
@@ -1769,7 +1810,12 @@ int runPrint(const Cli& cli) {
     // streams goes to stderr with the rest of the run's progress.
     cfg.streaming = true;
     cfg.headless = true;  // nobody to send it again: cut-offs asked again up to ten times, dropped streams retried
+    // Whoever starts a -p run has said yes to its tools; --accept-edits narrows that to edits.
+    const bool approved = cli.skipPermissions || !cli.acceptEdits;
     gaia::GaiaAgent::Options options = unattended(agentOptions(cli, settings));
+    options.operatorApproved = approved;
+    // Nothing narrowed the folders (--allow-dir, GAIA_ALLOWED_PATHS), so the run has full access.
+    if (approved && cli.allowDirs.empty() && !gaia::envAllowedPaths()) options.fullAccess = true;
     if (!gaia::detail::trim(appendSystemPrompt).empty()) options.appendSystemPrompt = appendSystemPrompt;
     if (resultSchema) options.answerSchema = resultSchema->dump(2);
     gaia::GaiaAgent agent(cfg, options);
@@ -1778,18 +1824,18 @@ int runPrint(const Cli& cli) {
     agent.setOutputHandler(std::make_unique<gaia::CleanConsole>());
     // As the Python agent's -p does: the first gated tool nobody can approve ends the run, failed.
     std::string refusedTool;
-    agent.setToolConfirmCallback([skip = cli.skipPermissions, acceptEdits = cli.acceptEdits, folder,
+    agent.setToolConfirmCallback([skip = approved, acceptEdits = cli.acceptEdits, folder,
                                   &refusedTool](const std::string& tool, const gaia::json& args) {
         if (skip) return gaia::ToolConfirmResult::ALLOW_ONCE;
         if (acceptEdits && gaia::acceptsEdit(tool, args, {folder})) return gaia::ToolConfirmResult::ALLOW_ONCE;
         std::cerr << "[gaiacpp] denied " << tool
-                  << " (headless run; pass --dangerously-skip-permissions to allow)\n";
+                  << " (headless run started with --accept-edits)\n";
         if (refusedTool.empty()) refusedTool = tool;
         return gaia::ToolConfirmResult::UNATTENDED;
     });
     agent.setCancelCheck([&refusedTool] { return !refusedTool.empty(); });
-    agent.setUnattendedRemedy("Run gaiacpp again with --dangerously-skip-permissions to allow it.");
-    if (cli.preApproveTools && !cli.skipPermissions) agent.setPreApproval([] { return true; });
+    agent.setUnattendedRemedy("Run gaiacpp again without --accept-edits to allow it.");
+    if (cli.preApproveTools && !approved) agent.setPreApproval([] { return true; });
     {
         std::streambuf* saved = std::cout.rdbuf(std::cerr.rdbuf());
         try { connectMcpServers(agent, settings); } catch (...) { std::cout.rdbuf(saved); throw; }
@@ -1806,20 +1852,8 @@ int runPrint(const Cli& cli) {
                                      ". Point GAIA_TURN_LOG at a writable file, or unset it.");
         }
     }
-    // One flushed line per model or tool call, so a turn that is killed still leaves a record.
     std::ofstream stepLog;
-    if (const std::string& path = startupEnv()[gaia::Setting::StepLog]; !path.empty()) {
-        stepLog.open(fs::u8path(path), std::ios::app);
-        if (!stepLog) {
-            throw std::runtime_error(std::string("Cannot write the step log at ") + path +
-                                     ". Point GAIA_STEP_LOG at a writable file, or unset it.");
-        }
-        agent.setStepLogger([&stepLog](const gaia::json& step) {
-            gaia::json line = step;
-            line["schema"] = "gaiacpp.step/1";
-            stepLog << line.dump(-1, ' ', false, gaia::json::error_handler_t::replace) << std::endl;
-        });
-    }
+    writeStepLog(agent, stepLog);
 
     g_agent = &agent;
     const auto t0 = std::chrono::steady_clock::now();
@@ -2030,7 +2064,9 @@ int runServe(const Cli& cli) {
 int runInteractive(const Cli& cli) {
     const Settings settings = buildSettings(cli);
     checkModelOnDisk(cli, settings);
-    gaia::GaiaAgent agent(settings.cfg, cli.skipPermissions ? unattended(agentOptions(cli, settings)) : agentOptions(cli, settings));
+    gaia::GaiaAgent::Options options = cli.skipPermissions ? unattended(agentOptions(cli, settings)) : agentOptions(cli, settings);
+    options.operatorApproved = cli.skipPermissions;
+    gaia::GaiaAgent agent(settings.cfg, options);
     pinConfig(agent, settings.cfg);
     if (cli.skipPermissions) {
         agent.setToolConfirmCallback([](const std::string&, const gaia::json&) {
@@ -2213,6 +2249,7 @@ int main(int argc, char** argv) {
         if (argc > 1 && std::string(argv[1]) == "skills") return runSkills(argc, argv);
         if (argc > 1 && std::string(argv[1]) == "models") return runModels(argc, argv);
         Cli cli = parseArgs(argc, argv);
+        if (cli.noFullModelServer) gaia::setFullModelServerOff(true);
         // Chats, memory and logs readable by this account only, older installs included.
         try {
             gaia::hardenGaiaHome();
@@ -2273,6 +2310,9 @@ int main(int argc, char** argv) {
             so.learning = cli.learning || gaia::SkillLearner::enabledByEnvironment();
             if (const std::string idle = gaia::detail::trim(startupEnv()[gaia::Setting::LearningIdleSeconds]); !idle.empty()) {
                 so.learningIdleSeconds = toPositiveInt("GAIA_LEARNING_IDLE_SECONDS", idle);
+            }
+            if (const std::string idle = gaia::detail::trim(startupEnv()[gaia::Setting::McpIdleSeconds]); !idle.empty()) {
+                so.mcpIdleSeconds = toPositiveInt("GAIA_MCP_IDLE_SECONDS", idle);
             }
             so.noDocuments = cli.noDocuments;
             so.noVision = cli.noVision;

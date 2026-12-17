@@ -667,6 +667,10 @@ export const LIST_LOAD_TIMEOUT_MS = 20_000;
 export const RESOURCE_RETRY_MS = 5_000;
 /** How often a chat's tools and skills are re-read while its reply runs, so they show once its agent starts. */
 export const CAPABILITIES_POLL_MS = 2_000;
+/** How often the running chats are re-read while there are any, so an approval or an answer is noticed soon. */
+export const RUNNING_CHATS_POLL_MS = 5_000;
+/** How often the goals are re-read while their screen is open (30 s). */
+export const GOALS_POLL_MS = 30_000;
 /** How often to re-read the PC's status while it is still starting or warming up. */
 export const STATUS_POLL_MS = 5_000;
 /** How long the status request may take before it counts as slow; above the PC's own sequential probes. */

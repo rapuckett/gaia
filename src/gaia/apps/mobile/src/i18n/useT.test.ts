@@ -1,11 +1,31 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { getLocales } from 'expo-localization';
+
 import { LOCALES, ref } from '@webui/i18n/registry';
 
 import { GaiaApiError, GaiaAuthError, GaiaNetworkError, GaiaTurnError } from '@/api/errors';
 
-import { describeDetail, describeError, describeErrorWith, describeHttpFailure, plainFailure, plainFailureText, plainOr, serverText, technicalDetail, translator } from './useT';
+import { describeDetail, describeError, describeErrorWith, describeHttpFailure, deviceLocaleCode, plainFailure, plainFailureText, plainOr, serverText, technicalDetail, translator } from './useT';
+
+jest.mock('expo-localization', () => ({ getLocales: jest.fn(() => [{ languageTag: 'en-US', languageCode: 'en' }]) }));
+
+describe('deviceLocaleCode', () => {
+    it.each([
+        ['pt-PT', 'pt-BR'],
+        ['pt-BR', 'pt-BR'],
+        ['es-ES', 'es-419'],
+        ['es-MX', 'es-419'],
+        ['de-AT', 'de'],
+        ['ar-EG', 'ar'],
+        ['en-GB', 'en'],
+        ['fr-FR', 'en'],
+    ])('a phone set to %s opens in %s', (languageTag, expected) => {
+        jest.mocked(getLocales).mockReturnValueOnce([{ languageTag, languageCode: languageTag.split('-')[0] }] as unknown as ReturnType<typeof getLocales>);
+        expect(deviceLocaleCode()).toBe(expected);
+    });
+});
 
 describe('nested error messages', () => {
     const error = new GaiaNetworkError('http://127.0.0.1:4210/api/setup/check', new Error('fetch failed'));

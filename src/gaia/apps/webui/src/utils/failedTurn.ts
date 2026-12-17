@@ -40,11 +40,13 @@ const CONTEXT_RE = /context (?:window|size|length|limit)|exceeds the available c
 
 // Every tab by the English label it shows; Voice is shown as "Read aloud".
 const SECTION_LABELS: Record<string, SettingsSection> = {
-    general: 'general', setup: 'setup', 'agent & model': 'model', model: 'model', permissions: 'permissions',
+    general: 'general', setup: 'setup', agent: 'agent', 'model provider': 'model', permissions: 'permissions',
+    // Replies saved before Agent and Model provider replaced these tabs.
+    'agent & model': 'model', 'run mode': 'model', model: 'model',
     connectors: 'connectors', messaging: 'messaging', automations: 'automations', memory: 'memory',
     privacy: 'privacy', notifications: 'notifications', 'read aloud': 'voice', advanced: 'advanced', developer: 'developer', about: 'about',
 };
-const SECTION_RE = /Settings\s*(?:>|›|→)\s*(General|Setup|Agent & model|Model|Permissions|Connectors|Messaging|Automations|Memory|Privacy|Notifications|Read aloud|Advanced|Developer|About)\b/g;
+const SECTION_RE = /Settings\s*(?:>|›|→)\s*(General|Setup|Agent & model|Agent|Model provider|Run mode|Model|Permissions|Connectors|Messaging|Automations|Memory|Privacy|Notifications|Read aloud|Advanced|Developer|About)\b/g;
 
 function kindOf(text: string): FailedTurnKind {
     if (MODEL_SERVER_RE.test(text)) return 'modelServer';
@@ -74,7 +76,7 @@ export function describeFailedTurn(content: string): FailedTurn {
 }
 
 /** The backend's outage sentences (`relay.py`, `surface_hints.py`), each with its key; a test pins the English. */
-const SERVER_SENTENCES: ReadonlyArray<readonly [string, MessageKey]> = [
+export const SERVER_SENTENCES: ReadonlyArray<readonly [string, MessageKey]> = [
     ["The model server isn't answering, so GAIA can't reply yet. It normally starts again on its own, so send your message again in a moment. If it keeps happening, open Settings > Setup and press Run setup again.", 'server.engineStartFailed'], // english: matched against the backend's text
     ["The model server isn't answering, so GAIA couldn't reply.", 'server.serverDown'], // english: matched against the backend's text
     ["Send your message again and GAIA will start its model server. If it keeps happening, close GAIA and open it again.", 'server.serverDownHint'], // english: matched against the backend's text

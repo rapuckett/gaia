@@ -29,11 +29,16 @@ type View =
     | { at: 'localNetwork'; confirm: Confirm }
     /** No home address answered, and the phone's local network setting stopped it. */
     | { at: 'localNetworkDenied'; invite: PairingInvite; replaces: boolean }
-    | { at: 'waiting'; pcName: string }
+    | { at: 'waiting'; pcName: string; missed: boolean }
     | { at: 'refused'; rateLimited: boolean }
     | { at: 'unreachable' };
 
 const POLL_MS = 2000;
+
+/** A missed check isn't an answer: a redeemed code goes on waiting for Allow until it expires. */
+function stillWaits(result: PairingStatus | RedeemResult): result is Extract<PairingStatus, { state: 'unreachable' }> & { pcName: string } {
+    return result.state === 'unreachable' && result.pcName !== undefined && (result.expiresAt === undefined || Date.now() < result.expiresAt * 1000);
+}
 
 export interface PairingFlowProps {
     initialStep?: PairingStep;
@@ -85,23 +90,29 @@ export function PairingFlow({ initialStep = 'welcome', initialText, onPaired, on
             if (!alive.current) return;
             switch (result.state) {
                 case 'pending':
-                    setView({ at: 'waiting', pcName: result.pcName });
+                    setError(null);
+                    setView({ at: 'waiting', pcName: result.pcName, missed: false });
                     break;
                 case 'paired':
                     setConnection(result.pc.connection);
+                    // A drawer keeps this screen mounted, for the next PC to pair.
+                    setView(initialStep);
                     onPaired?.();
                     break;
                 case 'refused':
                     setView({ at: 'refused', rateLimited: result.rateLimited === true });
                     break;
                 case 'unreachable':
-                    setView({ at: 'unreachable' });
+                    if (stillWaits(result)) {
+                        setError(null);
+                        setView({ at: 'waiting', pcName: result.pcName, missed: true });
+                    } else setView({ at: 'unreachable' });
                     break;
                 case 'none':
                     break;
             }
         },
-        [onPaired, setConnection],
+        [initialStep, onPaired, setConnection],
     );
 
     // The PC no longer knows this phone, and the notice saying so is on screen: only now is it forgotten here.
@@ -126,23 +137,25 @@ export function PairingFlow({ initialStep = 'welcome', initialText, onPaired, on
     // The camera exists on a phone build only; the web build pastes.
     const canScan = onScan !== undefined || Platform.OS !== 'web';
     const waiting = typeof view === 'object' && view.at === 'waiting';
-    // Checks until the PC answers: allowed, refused or gone. Only a network failure is tried again.
+    const checking = waiting && error === null;
+    // Checks until the PC answers or the code expires. Only a network failure is tried again; any other waits for Try again.
     useEffect(() => {
-        if (!waiting) return;
+        if (!checking) return;
         return pollSettled(
             () => getPairingService().status(),
             POLL_MS,
             (result) => {
                 // Nothing waits for Allow any more (canceled elsewhere, or its key is gone), so this code is spent.
                 settle(result.state === 'none' ? { state: 'refused' } : result);
-                return result.state === 'pending';
+                return result.state === 'pending' || stillWaits(result);
             },
             (e) => {
+                if (isNetworkFailure(e)) return true;
                 if (alive.current) setError(describeHttpFailure(e, t));
-                return isNetworkFailure(e);
+                return false;
             },
         );
-    }, [waiting, settle, t]);
+    }, [checking, settle, t]);
 
     // A code only names a PC; the person confirms it before this phone sends the invitation.
     const submit = async (code: string = text) => {
@@ -249,6 +262,7 @@ export function PairingFlow({ initialStep = 'welcome', initialText, onPaired, on
 
     const cancel = () => {
         void getPairingService().cancel();
+        setError(null);
         setView('how');
     };
 
@@ -328,9 +342,18 @@ export function PairingFlow({ initialStep = 'welcome', initialText, onPaired, on
             </Page>
         );
     }
+    if (typeof view === 'object' && view.at === 'waiting' && error) {
+        return (
+            <Page icon={CircleAlert} title={t('mobileApp.pairing.refused.title')} body={error.text}>
+                <Button variant="primary" label={t('mobileApp.pairing.refused.retry')} onPress={() => setError(null)} full />
+                <Button variant="secondary" label={t('mobileApp.pairing.waiting.cancel')} onPress={cancel} full />
+            </Page>
+        );
+    }
     if (typeof view === 'object' && view.at === 'waiting') {
         return (
             <Page icon={Clock} title={t('mobileApp.pairing.waiting.title')} body={t('mobileApp.pairing.waiting.body', { pc: view.pcName })} busy>
+                {view.missed ? <Notice tone="warning" message={t('mobileApp.pairing.unreachable.body')} testID="pairing-missed" /> : null}
                 <Button variant="secondary" label={t('mobileApp.pairing.waiting.cancel')} onPress={cancel} full />
             </Page>
         );
@@ -565,7 +588,7 @@ function Page({
                 ) : undefined
             }
         >
-            <Stack flex={1} gap="lg" padding="xl" justify="center" width="100%" testID="pairing-page">
+            <Stack flex={1} gap="lg" padding="xl" justify="center" width="100%" maxWidth={560} self="center" testID="pairing-page">
                 {notice}
                 {icon ? (
                     <Stack align="center">

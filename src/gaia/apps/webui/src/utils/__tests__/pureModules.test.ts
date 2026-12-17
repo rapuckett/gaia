@@ -20,6 +20,7 @@ const PURE_MODULES = [
     'utils/citations',
     'utils/chatAlerts.core',
     'utils/codeSpanPath',
+    'utils/sizeUnits.core',
     'utils/format',
     'utils/liveStatus',
     'utils/longContent',

@@ -190,16 +190,20 @@ export function createPinnedPairingService(onAllowed?: (pcId: string) => void): 
     async function checkStatus(): Promise<PairingStatus> {
         const { pending } = await load();
         if (!pending) return { state: 'none' };
+        // Canceled, or replaced by a new code, while this check was out.
+        const superseded = () => saved?.pending !== pending;
         let answer;
         try {
             answer = await check(pending);
         } catch (err) {
+            if (superseded()) return { state: 'none' };
             if (err instanceof GaiaPinMismatchError || err instanceof GaiaApiError) throw err;
             const code = String((err as { code?: unknown }).code);
-            if (NO_ANSWER.has(code)) return { state: 'unreachable' };
+            if (NO_ANSWER.has(code)) return { state: 'unreachable', pcName: pending.name, expiresAt: pending.expiresAt };
             if (code !== 'not_paired') throw err;
             return stagedKeyGone(pending);
         }
+        if (superseded()) return { state: 'none' };
         if (answer === 'pending') return { state: 'pending', pcName: pending.name, expiresAt: pending.expiresAt };
         if (answer === 'unknown') return dropPending(pending);
         try {
@@ -373,14 +377,16 @@ export function createPinnedPairingService(onAllowed?: (pcId: string) => void): 
             const state = await load();
             const { pending } = state;
             if (!pending) return;
+            // Before the PC is told, which can take a while: a check still out must not bring this request back.
+            await save({ ...state, pending: null });
             try {
                 await unpairOnPc(pending, stagedId(pending.id));
             } catch (err) {
                 // The PC drops a device nobody allowed after 10 minutes anyway.
                 console.warn(`Couldn't tell ${pending.name} to forget this phone; it drops it in 10 minutes.`, err);
             }
-            await GaiaTransport.drop(stagedId(pending.id));
-            await save({ ...state, pending: null });
+            // A new code for the same PC, redeemed meanwhile, keeps its key under the same id.
+            if (saved?.pending?.id !== pending.id) await GaiaTransport.drop(stagedId(pending.id));
         },
 
         async list() {

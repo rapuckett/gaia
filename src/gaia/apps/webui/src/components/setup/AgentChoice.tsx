@@ -222,6 +222,7 @@ export function AgentChoice({ inSettings = false, disabled = false, pending = nu
                                     </span>
                                     {o.id === recommended && <span className="setup-choice-tag">{t('setup.offer.recommended')}</span>}
                                     {unavailable && <span className="setup-choice-tag agent-choice-off">{t('setup.agent.notInstalled')}</span>}
+                                    {p?.from_checkout && <span className="setup-choice-tag agent-choice-off is-quiet">{t('setup.agent.fromCheckout')}</span>}
                                     {old && !updateShown && <span className="setup-choice-tag agent-choice-off">{t('setup.agent.outOfDate')}</span>}
                                     {p && !installed(p) && !unavailable && !inSettings && (
                                         <span className="setup-choice-tag agent-choice-off is-quiet">{t('settings.model.notDownloaded')}</span>

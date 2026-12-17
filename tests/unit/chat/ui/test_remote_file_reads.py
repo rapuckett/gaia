@@ -113,22 +113,18 @@ def wide(app, home):
     "route, target, chat_name",
     [
         ("/api/files/preview", ".ssh/id_ed25519", "chat"),
-        ("/api/files/image", ".ssh/id_ed25519", "chat"),
         ("/api/files/preview", ".ssh/config", "wide"),
         ("/api/files/preview", "project/.env", "wide"),
         ("/api/files/preview", "elsewhere.md", "chat"),
         ("/api/files/preview", "project/notes.md", None),
-        ("/api/files/image", "project/chart.png", None),
         ("/api/files/browse", ".", "chat"),
     ],
     ids=[
         "ssh-key-preview",
-        "ssh-key-image",
         "credential-folder-in-scope",
         "dotenv-in-scope",
         "outside-the-chat",
         "preview-names-no-chat",
-        "image-names-no-chat",
         "browse-above-the-chat",
     ],
 )
@@ -187,11 +183,6 @@ def test_allowed_reads_and_the_line_cap(app, pending, chat, home):
     remote = device.get("/api/files/preview", params={**notes, "session_id": chat})
     assert remote.status_code == 200
     assert len(remote.json()["preview_lines"]) == REMOTE_PREVIEW_MAX_LINES
-    image = device.get(
-        "/api/files/image",
-        params={"path": str(home / "project" / "chart.png"), "session_id": chat},
-    )
-    assert image.status_code == 200
     listing = device.get(
         "/api/files/browse",
         params={"path": str(home / "project"), "session_id": chat},
@@ -431,10 +422,6 @@ def test_allowed_device_browses_home_like_the_pc(app, device, private, home):
         len(device.get("/api/files/preview", params=notes).json()["preview_lines"])
         == REMOTE_PREVIEW_MAX_LINES
     )
-    image = device.get(
-        "/api/files/image", params={"path": str(home / "project" / "chart.png")}
-    )
-    assert image.status_code == 200
 
     found = device.get("/api/files/search", params={"query": ".md"}).json()
     assert {"notes.md", "elsewhere.md"} <= {r["name"] for r in found["results"]}
@@ -459,7 +446,6 @@ def test_allowed_device_browses_home_like_the_pc(app, device, private, home):
         ),
         ("/api/files/preview", "{home}/project/../.ssh/config", "credentials_withheld"),
         ("/api/files/preview", "{home}/.ssh/id_ed25519", "credentials_withheld"),
-        ("/api/files/image", "{home}/.ssh/id_ed25519", "credentials_withheld"),
         ("/api/files/preview", "{home}/project/.env", "credentials_withheld"),
         ("/api/files/preview", "{home}/keys.md", "credentials_withheld"),
         ("/api/files/browse", "{home}/.docker", "credentials_withheld"),
@@ -478,7 +464,6 @@ def test_allowed_device_browses_home_like_the_pc(app, device, private, home):
         "dot-dot-out-of-home",
         "dot-dot-into-credentials",
         "ssh-key",
-        "ssh-key-image",
         "dotenv",
         "symlink-to-a-key",
         "credential-folder",

@@ -1067,7 +1067,7 @@ for (const locale of ['en', 'ar']) {
             await shot(page, `${hash ? 'chat' : 'new-chat'}-agent-menu-${width}-${locale}`);
             if (width > 480) expect(await audit(page)).toEqual([]);
             await menu.getByRole('button', { name: locale === 'ar' ? 'إعدادات الوكيل…' : 'Agent settings…' }).click();
-            await expect(page.locator('.settings-pane-title')).toHaveText(locale === 'ar' ? /الوكيل والنموذج/ : /^Agent & model$/);
+            await expect(page.locator('.settings-pane-title')).toHaveText(locale === 'ar' ? /^\u2067?الوكيل/ : /^Agent$/);
         });
     }
 }
@@ -2060,6 +2060,97 @@ for (const locale of ['ar', 'en']) {
         }
         expect(await audit(page)).toEqual([]);
         await answer.screenshot({ path: info.outputPath(`answer-actions-${locale}.png`) });
+    });
+}
+
+for (const locale of ['ar', 'en']) {
+    test(`Delete stands apart from Copy by a rule, in both action rows (${locale})`, async ({ page }, info) => {
+        await open(page, `#${ANSWER_SESSION}`, locale);
+        // Copy and Delete keep their 28 px boxes; between their centres sit the
+        // 2 px flex gap and Delete's 18 px inline-start margin, ruled midway.
+        const checkApart = async (message: Locator) => {
+            const copy = message.locator('.msg-copy');
+            const del = message.locator('.msg-delete');
+            await expect(copy).toHaveCount(1);
+            await expect(del).toHaveCount(1);
+            const [copyBox, deleteBox] = [await copy.boundingBox(), await del.boundingBox()];
+            expect(copyBox).not.toBeNull();
+            expect(deleteBox).not.toBeNull();
+            expect(Math.abs(copyBox!.width - 28)).toBeLessThan(1);
+            expect(Math.abs(deleteBox!.width - 28)).toBeLessThan(1);
+            const centres = Math.abs(deleteBox!.x + deleteBox!.width / 2 - (copyBox!.x + copyBox!.width / 2));
+            expect(centres).toBeGreaterThanOrEqual(47);
+            expect(centres).toBeLessThanOrEqual(49);
+            const edgeGap = locale === 'ar'
+                ? copyBox!.x - (deleteBox!.x + deleteBox!.width)
+                : deleteBox!.x - (copyBox!.x + copyBox!.width);
+            expect(edgeGap).toBeGreaterThanOrEqual(19);
+            expect(edgeGap).toBeLessThanOrEqual(21);
+            if (locale === 'ar') expect(deleteBox!.x).toBeLessThan(copyBox!.x);
+            else expect(deleteBox!.x).toBeGreaterThan(copyBox!.x);
+            const rule = await del.evaluate((el) => {
+                const style = getComputedStyle(el, '::before');
+                return {
+                    content: style.content,
+                    width: style.width,
+                    backgroundColor: style.backgroundColor,
+                    pointerEvents: style.pointerEvents,
+                };
+            });
+            expect(rule.content).not.toBe('none');
+            expect(rule.width).toBe('1px');
+            expect(rule.backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+            expect(rule.pointerEvents).toBe('none');
+            const [rowBox, msgBox] = [await message.locator('.msg-actions').boundingBox(), await message.boundingBox()];
+            expect(rowBox).not.toBeNull();
+            expect(msgBox).not.toBeNull();
+            expect(rowBox!.height).toBeLessThanOrEqual(29);
+            // The latest answer's row carries a -6 px inline-start margin by
+            // design, to align its first icon with the text; allow that, no more.
+            const startSlack = 7;
+            const endSlack = 1;
+            if (locale === 'ar') {
+                expect(rowBox!.x).toBeGreaterThanOrEqual(msgBox!.x - endSlack);
+                expect(rowBox!.x + rowBox!.width).toBeLessThanOrEqual(msgBox!.x + msgBox!.width + startSlack);
+            } else {
+                expect(rowBox!.x).toBeGreaterThanOrEqual(msgBox!.x - startSlack);
+                expect(rowBox!.x + rowBox!.width).toBeLessThanOrEqual(msgBox!.x + msgBox!.width + endSlack);
+            }
+        };
+        const clipAroundActions = async (message: Locator, name: string) => {
+            const rowBox = await message.locator('.msg-actions').boundingBox();
+            expect(rowBox).not.toBeNull();
+            await page.screenshot({
+                path: info.outputPath(name),
+                clip: {
+                    x: Math.max(0, rowBox!.x - 16),
+                    y: Math.max(0, rowBox!.y - 56),
+                    width: rowBox!.width + 32,
+                    height: rowBox!.height + 72,
+                },
+            });
+        };
+
+        const sent = page.locator('.msg-user').first();
+        await sent.hover();
+        await expect(sent.locator('.msg-delete')).toBeVisible();
+        await checkApart(sent);
+        await clipAroundActions(sent, `delete-apart-sent-${locale}.png`);
+
+        const answer = page.locator('.msg-assistant').last();
+        await checkApart(answer);
+        await answer.locator('.msg-actions').scrollIntoViewIfNeeded();
+        await clipAroundActions(answer, `delete-apart-answer-${locale}.png`);
+        expect(await audit(page)).toEqual([]);
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await sent.locator('.msg-actions').scrollIntoViewIfNeeded();
+        await sent.hover();
+        await checkApart(sent);
+        await checkApart(answer);
+        // The closed sidebar drawer waits off screen at this width; judge the rows.
+        const narrowProblems = (await audit(page)).filter((p) => p.includes('msg-actions') || p.includes('msg-delete') || p.includes('msg-copy') || p.includes('scrolls sideways'));
+        expect(narrowProblems).toEqual([]);
     });
 }
 
@@ -3084,6 +3175,8 @@ async function expectClearOfPanel(page: Page): Promise<void> {
             const left = Math.max(x, rowBox.x);
             width = Math.max(0, Math.min(x + width, rowBox.x + rowBox.width) - left);
             x = left;
+            // Scrolled wholly out of the row, so not drawn at all.
+            if (width === 0) continue;
         }
         expect(x + width <= panel.x || x >= panel.x + panel.width).toBe(true);
     }
@@ -3107,6 +3200,56 @@ test('resource usage strip', async ({ page }) => {
     await page.screenshot({ path: 'visual/test-results/resource-strip-ar.png' });
 });
 
+for (const lang of ['en', 'de', 'es-419', 'ar'] as const) {
+    test(`a network reading changing length moves no tile (${lang})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, lang, withResourceStrip);
+        const strip = page.locator('section.resource-strip');
+        await expect(strip.locator('li[data-kind]')).toHaveCount(10);
+        const detail = strip.locator('.kind-network .resource-detail');
+        const reading = (await detail.textContent())!;
+        const boxes = () => strip.locator('li[data-kind]').evaluateAll((items) =>
+            items.map((li) => { const r = li.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; }));
+        const show = (text: string) => detail.evaluate((el, s) => { el.textContent = s; }, text);
+        await show(reading.replace(/\d+(\.\d+)?/g, '0'));
+        const narrow = await boxes();
+        // The widest a rate gets: formatRate gives "99.9" below 100 and "160" above.
+        await show(reading.replace(/\d+(\.\d+)?/g, '99.9').replace(/[KG]bps/, 'Mbps'));
+        expect(await boxes()).toEqual(narrow);
+    });
+}
+
+/** Each stat label the strip cuts short or its close button covers, as "label: why". */
+const hiddenStatLabels = (page: Page): Promise<string[]> =>
+    page.locator('.resource-strip li[data-kind]').evaluateAll((items) =>
+        items.flatMap((li) => {
+            const label = li.querySelector('.resource-label');
+            if (!label) return [];
+            const text = label.querySelector('bdi')?.textContent ?? '';
+            const problems: string[] = [];
+            if (label.scrollWidth > label.clientWidth + 0.5) problems.push(`${text}: cut short`);
+            const x = li.querySelector('.resource-tile-x')?.getBoundingClientRect();
+            // The text a person sees: not the full name kept for screen readers.
+            const seen = [...label.childNodes].filter((n) => !(n instanceof Element && n.classList.contains('resource-sr-only')));
+            const hit = x && seen.some((node) => {
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                return [...range.getClientRects()].some(
+                    (r) => r.width > 0 && r.left < x.right && r.right > x.left && r.top < x.bottom && r.bottom > x.top,
+                );
+            });
+            if (hit) problems.push(`${text}: under its close button`);
+            return problems;
+        }),
+    );
+
+/** A reply mid-stream: a finished search card, the first words, and the model's speed so far. */
+const MID_REPLY = [
+    { type: 'tool_start', tool: 'search_documents', detail: '', narration: 'Searching your documents' },
+    { type: 'tool_result', success: true, summary: 'Found 3 matches in meeting-minutes-2026-08-28.md' },
+    { type: 'chunk', content: 'The action items from the Aug 28 meeting are' },
+    { type: 'speed', tokens: 90, ms: 3000 },
+];
+
 test.describe('on a touch screen', () => {
     // A touch device reports hover: none, where each stat's close button always shows.
     test.use({ hasTouch: true, isMobile: true });
@@ -3114,27 +3257,29 @@ test.describe('on a touch screen', () => {
         test(`no stat's close button covers its label (${lang})`, async ({ page }) => {
             await open(page, `#${ANSWER_SESSION}`, lang, withResourceStrip);
             expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
-            const tiles = page.locator('.resource-strip li[data-kind]');
-            await expect(tiles).toHaveCount(10);
-            const covered = await tiles.evaluateAll((items) =>
-                items.flatMap((li) => {
-                    const x = li.querySelector('.resource-tile-x')?.getBoundingClientRect();
-                    const label = li.querySelector('.resource-label');
-                    if (!x || !label) return [];
-                    // The text a person sees: not the full name kept for screen readers.
-                    const seen = [...label.childNodes].filter((n) => !(n instanceof Element && n.classList.contains('resource-sr-only')));
-                    const hit = seen.some((node) => {
-                        const range = document.createRange();
-                        range.selectNodeContents(node);
-                        return [...range.getClientRects()].some(
-                            (r) => r.width > 0 && r.left < x.right && r.right > x.left && r.top < x.bottom && r.bottom > x.top,
-                        );
-                    });
-                    return hit ? [label.textContent ?? ''] : [];
-                }),
-            );
-            expect(covered).toEqual([]);
+            await expect(page.locator('.resource-strip li[data-kind]')).toHaveCount(10);
+            expect(await hiddenStatLabels(page)).toEqual([]);
             await page.screenshot({ path: `visual/test-results/resource-strip-touch-${lang}.png` });
+        });
+
+        test(`a reply mid-stream keeps every stat label whole (${lang})`, async ({ page }) => {
+            await page.addInitScript(streamThenWait, MID_REPLY);
+            await open(page, `#${ANSWER_SESSION}`, lang, withResourceStrip);
+            const box = page.getByRole('textbox').first();
+            await box.fill('List the action items');
+            await box.press('Enter');
+            const live = page.locator('.streaming-bubble');
+            await expect(live).toContainText('The action items from the Aug 28 meeting are');
+            await expect(live.locator('.flow-tool')).toHaveCount(1);
+            await expect(page.locator('.composer-send.is-stop')).toBeVisible();
+            const strip = page.locator('section.resource-strip');
+            await expect(strip.locator('.kind-speed')).toHaveClass(/is-live/);
+            await expect(strip.locator('.kind-first')).toBeVisible();
+            expect(await hiddenStatLabels(page)).toEqual([]);
+            const [stripBox, bubbleBox] = [(await strip.boundingBox())!, (await live.boundingBox())!];
+            expect(stripBox.y + stripBox.height <= bubbleBox.y || bubbleBox.y + bubbleBox.height <= stripBox.y).toBe(true);
+            expect(await audit(page)).toEqual([]);
+            await page.screenshot({ path: `visual/test-results/resource-strip-touch-mid-reply-${lang}.png` });
         });
     }
 });
@@ -3186,6 +3331,25 @@ test('resource usage chooser and tip in Arabic', async ({ page }) => {
     await expect(chooser.getByRole('checkbox', { name: 'الحرارة' })).toBeChecked();
     expect(await audit(page)).toEqual([]);
     await page.screenshot({ path: 'visual/test-results/resource-strip-ar-chooser.png' });
+});
+
+test('resource usage strip memory and GPU tips in Arabic show binary GB', async ({ page }) => {
+    await withPanelOpen(page);
+    await open(page, `#${ANSWER_SESSION}`, 'ar', withResourceStrip);
+    const strip = page.getByRole('region', { name: 'استخدام الموارد على هذا الجهاز' });
+    await strip.locator('.kind-memory').hover();
+    const memoryTip = strip.locator('.kind-memory .resource-tip');
+    await expect(memoryTip).toBeVisible();
+    await expect(memoryTip).toContainText('45.0/63.6 GB');
+    await page.screenshot({ path: 'visual/test-results/resource-strip-ar-memory-tip.png' });
+    await shot(page, 'resource-strip-ar-memory-tip');
+    await strip.locator('.kind-gpu').hover();
+    const gpuTip = strip.locator('.kind-gpu .resource-tip');
+    await expect(gpuTip).toBeVisible();
+    await expect(gpuTip).toContainText('30.0 GB');
+    await page.screenshot({ path: 'visual/test-results/resource-strip-ar-gpu-tip.png' });
+    await shot(page, 'resource-strip-ar-gpu-tip');
+    expect(await audit(page)).toEqual([]);
 });
 
 /** An answer still being written, with the model's live speed every 400 ms: 30 tok/s. */
@@ -4614,6 +4778,25 @@ test.describe('English', () => {
         await page.screenshot({ path: 'visual/test-results/resource-strip-en.png' });
     });
 
+    test('resource usage strip memory and GPU tips show binary GB', async ({ page }) => {
+        await withPanelOpen(page);
+        await open(page, `#${ANSWER_SESSION}`, 'en', withResourceStrip);
+        const strip = page.getByRole('region', { name: 'Resource usage on this PC' });
+        await strip.locator('.kind-memory').hover();
+        const memoryTip = strip.locator('.kind-memory .resource-tip');
+        await expect(memoryTip).toBeVisible();
+        await expect(memoryTip).toContainText('45.0/63.6 GB in use');
+        await page.screenshot({ path: 'visual/test-results/resource-strip-en-memory-tip.png' });
+        await shot(page, 'resource-strip-en-memory-tip');
+        await strip.locator('.kind-gpu').hover();
+        const gpuTip = strip.locator('.kind-gpu .resource-tip');
+        await expect(gpuTip).toBeVisible();
+        await expect(gpuTip).toContainText('30.0 GB in use');
+        await page.screenshot({ path: 'visual/test-results/resource-strip-en-gpu-tip.png' });
+        await shot(page, 'resource-strip-en-gpu-tip');
+        expect(await audit(page)).toEqual([]);
+    });
+
     test('closing the resource usage strip says how to bring it back', async ({ page }) => {
         await withPanelOpen(page);
         await open(page, `#${ANSWER_SESSION}`, 'en', withResourceStrip);
@@ -4964,9 +5147,11 @@ interface ModelPageOptions {
     fireworks?: Record<string, unknown>;
     localOnly?: boolean;
     agent?: AgentProgramsAnswers;
+    /** Settings › Agent (the agent, the model in use, its context and thinking) or Model provider. */
+    section?: 'agent' | 'model';
 }
 
-async function openModelPage(page: Page, locale: string, { models = MODEL_LIST, status, theme = 'light', fireworks, localOnly = false, agent }: ModelPageOptions = {}): Promise<void> {
+async function openModelPage(page: Page, locale: string, { models = MODEL_LIST, status, theme = 'light', fireworks, localOnly = false, agent, section = 'model' }: ModelPageOptions = {}): Promise<void> {
     await open(page, '', locale, async (p) => {
         await withModelPage(p, models, SETUP_PLAN, status, fireworks, localOnly);
         if (agent) await withAgentPrograms(p, agent);
@@ -4974,8 +5159,8 @@ async function openModelPage(page: Page, locale: string, { models = MODEL_LIST, 
     const sidebar = page.getByRole('button', { name: /Open sidebar/ });
     if (await sidebar.isVisible()) await sidebar.click();
     await page.getByRole('button', { name: /Settings/ }).first().click();
-    await page.getByRole('dialog').locator('[data-section="model"]').click();
-    await expect(page.locator('.model-in-use-name')).toBeVisible();
+    await page.getByRole('dialog').locator(`[data-section="${section}"]`).click();
+    await expect(page.locator(section === 'agent' ? '.model-in-use-name' : '.run-mode-card').first()).toBeVisible();
 }
 
 const scrollPane = (page: Page, to: 'top' | 'bottom') =>
@@ -5001,7 +5186,7 @@ for (const locale of ['ar', 'en']) {
     test.describe(`settings model page (${locale})`, () => {
         // A terminal session put the GAIA agent on gaiacpp while gaiapy is saved: the card says which answers.
         test('the agent choice while the other program answers', async ({ page }) => {
-            await openModelPage(page, locale, { agent: { running: 'gaiacpp' } });
+            await openModelPage(page, locale, { agent: { running: 'gaiacpp' }, section: 'agent' });
             const agent = page.locator('.agent-choice');
             const note = agent.locator('.agent-choice-why[role="status"]');
             await expect(note).toBeVisible();
@@ -5019,7 +5204,7 @@ for (const locale of ['ar', 'en']) {
             for (const expanded of [false, true]) {
                 const state = `${noGaiacpp ? 'unavailable-' : ''}${expanded ? 'expanded' : 'collapsed'}`;
                 test(`the agent choice (${state})`, async ({ page }) => {
-                    await openModelPage(page, locale, noGaiacpp ? { agent: { gaiacpp: 'unavailable' } } : {});
+                    await openModelPage(page, locale, { ...(noGaiacpp ? { agent: { gaiacpp: 'unavailable' as const } } : {}), section: 'agent' });
                     const agent = page.locator('.agent-choice');
                     await expect(agent.locator('[role="radio"]')).toHaveCount(2);
                     await expect(agent.locator('.agent-choice-off')).toHaveCount(noGaiacpp ? 1 : 0);
@@ -5054,8 +5239,7 @@ for (const locale of ['ar', 'en']) {
                         expect(await name.evaluate((el) => getComputedStyle(el).direction)).toBe('ltr');
                     }
                     await expectSnugTags(agent);
-                    // The section is named for both: the nav and the pane's title.
-                    await expect(page.locator('.settings-pane-title')).toHaveText(locale === 'ar' ? /الوكيل والنموذج/ : /^Agent & model$/);
+                    await expect(page.locator('.settings-pane-title')).toHaveText(locale === 'ar' ? /^\u2067?الوكيل/ : /^Agent$/);
                     await shot(page, `model-${locale}-agent-${state}`);
                     expect(await audit(page)).toEqual([]);
                 });
@@ -5063,7 +5247,7 @@ for (const locale of ['ar', 'en']) {
         }
 
         test('gaiacpp not on this PC: a Download button on its row, and Download shows a bar', async ({ page }) => {
-            await openModelPage(page, locale, { agent: { gaiacpp: 'downloadable', poll: AGENT_DOWNLOADING } });
+            await openModelPage(page, locale, { agent: { gaiacpp: 'downloadable', poll: AGENT_DOWNLOADING }, section: 'agent' });
             const agent = page.locator('.agent-choice');
             const button = agent.locator('.agent-choice-download');
             await expect(button).toBeVisible();
@@ -5091,7 +5275,7 @@ for (const locale of ['ar', 'en']) {
         });
 
         test('a gaiacpp from another GAIA release is marked out of date, with Update on its row', async ({ page }) => {
-            await openModelPage(page, locale, { agent: { gaiacpp: 'outdated', poll: AGENT_DOWNLOADING } });
+            await openModelPage(page, locale, { agent: { gaiacpp: 'outdated', poll: AGENT_DOWNLOADING }, section: 'agent' });
             const agent = page.locator('.agent-choice');
             const row = agentRow(agent, 'gaiacpp');
             // Still pickable: an older copy is flagged, not blocked.
@@ -5127,7 +5311,7 @@ for (const locale of ['ar', 'en']) {
         });
 
         test('a failed gaiacpp download says so in the card, with Retry', async ({ page }) => {
-            await openModelPage(page, locale, { agent: { gaiacpp: 'downloadable', download: AGENT_DOWNLOADING, poll: AGENT_DOWNLOAD_FAILED } });
+            await openModelPage(page, locale, { agent: { gaiacpp: 'downloadable', download: AGENT_DOWNLOADING, poll: AGENT_DOWNLOAD_FAILED }, section: 'agent' });
             const failed = page.locator('.agent-choice .dl-fail');
             await expect(failed).toBeVisible();
             await expect(failed.getByRole('button')).toBeVisible();
@@ -5136,14 +5320,13 @@ for (const locale of ['ar', 'en']) {
             expect(await audit(page)).toEqual([]);
         });
 
-        test('the model in use and its controls sit above the list', async ({ page }) => {
-            await openModelPage(page, locale);
+        test('Settings › Agent shows the model in use with its context and thinking controls in view', async ({ page }) => {
+            await openModelPage(page, locale, { section: 'agent' });
             await expect(page.locator('#ctx-size')).toBeVisible();
             await expect(page.locator('#thinking-level')).toBeVisible();
             const pane = await page.locator('.settings-scroll').boundingBox();
             const context = await page.locator('#ctx-size').boundingBox();
             expect(context!.y + context!.height).toBeLessThan(pane!.y + pane!.height);
-            await expect(page.locator('.settings-disclosure', { hasText: /Available to download/ }).locator('.model-row').first()).toBeHidden();
             await shot(page, `model-${locale}-top`);
             expect(await audit(page)).toEqual([]);
         });
@@ -5218,12 +5401,11 @@ for (const locale of ['ar', 'en']) {
             expect(await audit(page)).toEqual([]);
         });
 
-        test('cloud tab keeps the local model in use on screen', async ({ page }) => {
+        test('the cloud tab lists its models under the run modes, Local still in use', async ({ page }) => {
             await openModelPage(page, locale);
-            await expect(page.locator('.model-in-use .is-device')).toHaveText('GPU');
             await page.getByRole('radio', { name: /Fireworks AI/ }).click();
             await expect(page.locator('.settings-card .model-row').first()).toBeVisible();
-            await expect(page.locator('.model-in-use .is-device')).toHaveText('GPU');
+            await expect(page.locator('.run-mode-card').first()).toHaveClass(/is-active/);
             await shot(page, `model-${locale}-cloud`);
             expect(await audit(page)).toEqual([]);
         });
@@ -6075,7 +6257,7 @@ for (const locale of ['en', 'ar']) {
         await open(page, '', locale, (p) => withModelPage(p, MODEL_LIST, null, undefined, { models_discovered: false, key_source: null, key_hint: null }));
         await modeChip(page).click();
         const menu = page.getByRole('dialog');
-        await expect(menu.getByRole('option').nth(1)).toContainText('Fireworks AI');
+        await expect(menu.getByRole('option').nth(1)).toContainText(locale === 'ar' ? 'غير متصل' : 'Not connected');
         await menu.getByRole('option').nth(1).click();
         await expect(menu.locator('.run-mode-models').getByRole('option')).toHaveCount(1);
         await shot(page, `run-mode-menu-no-key-${locale}`);
@@ -6096,7 +6278,56 @@ for (const locale of ['en', 'ar']) {
     });
 }
 
-/** Settings › Run mode, opened from the run-mode menu's Customize (the way in at every width). */
+/** The AMD LLM Gateway reachable beside a Fireworks key: the menu's three choices. */
+async function withGatewayReachable(page: Page): Promise<void> {
+    await withModelPage(page, MODEL_LIST, null);
+    await page.route('**/api/providers', (route) => route.fulfill({
+        json: {
+            providers: [
+                { id: 'local', name: 'Local', remote: false, privacy_notice: 'Runs on this PC. Nothing leaves your machine.' },
+                { id: 'amd', name: 'AMD LLM Gateway', remote: true, models_discovered: true, key_source: 'stored', key_hint: 'c3d4', network: { reachable: true }, privacy_notice: 'Chat history is sent to the AMD LLM Gateway.' },
+                { id: 'fireworks', name: 'Fireworks AI', remote: true, models_discovered: true, key_source: 'stored', key_hint: 'a1b2', env_var: 'FIREWORKS_API_KEY', privacy_notice: 'Chat history is sent to Fireworks AI.' },
+            ],
+        },
+    }));
+    await page.route('**/api/providers/amd/models', (route) => route.fulfill({
+        json: { provider: 'amd', models: [{ id: 'amd.DeepSeek-V4.1-Flash', context_length: 131072, downloaded: true, labels: [], rank: 1, note: null, evidence: null, price: null }] },
+    }));
+    const view = runModes('local') as { active: string; modes: Array<Record<string, unknown>> };
+    const gateway = {
+        id: 'gateway', active: false, capabilities: (view.modes[1] as { capabilities: unknown }).capabilities,
+        chat: { model: 'amd.DeepSeek-V4.1-Flash', display_name: 'DeepSeek-V4.1-Flash', provider: 'amd', provider_name: 'AMD LLM Gateway', default_model: 'amd.DeepSeek-V4.1-Flash', default_display_name: 'DeepSeek-V4.1-Flash', customized: false },
+    };
+    await page.route('**/api/run-modes', (route) => route.fulfill({ json: { ...view, modes: [view.modes[0], gateway, view.modes[1]] } }));
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`the run-mode menu offers Local, the AMD LLM Gateway and Cloud, each with its own models (${locale})`, async ({ page }) => {
+        await open(page, '', locale, withGatewayReachable);
+        await modeChip(page).click();
+        const menu = page.getByRole('dialog');
+        await expect(menu.getByRole('option')).toHaveCount(3);
+        if (locale === 'en') {
+            await expect(menu.getByRole('option').nth(0)).toContainText('On this PC');
+            await expect(menu.getByRole('option').nth(1)).toContainText('AMD LLM Gateway');
+            await expect(menu.getByRole('option').nth(1)).toContainText("AMD's network");
+            await expect(menu.getByRole('option').nth(2)).toContainText('Third-party providers');
+        }
+        await shot(page, `run-mode-menu-gateway-${locale}`);
+        expect(await audit(page)).toEqual([]);
+        // The gateway's model sits under its own choice, and Cloud lists none of its models.
+        const modelRows = (name: RegExp) => menu.locator('[role="option"]:not([data-row^="mode:"])', { hasText: name });
+        await menu.locator('.run-mode-expand').nth(1).click();
+        await expect(modelRows(/DeepSeek-V4\.1-Flash/)).toHaveCount(1);
+        await menu.locator('.run-mode-expand').nth(2).click();
+        await expect(modelRows(/glm-5p3-flash/).first()).toBeVisible();
+        await expect(modelRows(/DeepSeek-V4\.1-Flash/)).toHaveCount(1);
+        await shot(page, `run-mode-menu-gateway-open-${locale}`);
+        expect((await audit(page)).filter((p) => !p.startsWith('popover opens scrolled'))).toEqual([]);
+    });
+}
+
+/** Settings › Model provider's run-mode cards, opened from the run-mode menu's Customize (the way in at every width). */
 async function openRunModes(page: Page, locale: string, before: (page: Page) => Promise<void>, theme: 'light' | 'dark' = 'light'): Promise<void> {
     await open(page, '', locale, before, theme);
     await modeChip(page).click();
@@ -6672,11 +6903,12 @@ for (const locale of ['ar', 'en']) {
         expect(await audit(page)).toEqual([]);
     });
 
-    test(`settings automations: remove confirmation (${locale})`, async ({ page }) => {
+    test(`settings automations: remove offers Undo (${locale})`, async ({ page }) => {
         await open(page, '', locale, (p) => withAutomations(p, AUTOMATIONS));
         await openAutomations(page);
         await page.locator('.automation-card').first().locator('.btn-danger').click();
-        await expect(page.getByRole('alertdialog')).toBeVisible();
+        await expect(page.getByRole('alertdialog')).toHaveCount(0);
+        await expect(page.locator('.schedule-removed-notice')).toBeVisible();
         await shot(page, `automations-${locale}-remove`);
         expect(await audit(page)).toEqual([]);
     });
@@ -6894,7 +7126,7 @@ for (const locale of ['ar', 'en']) {
         if (await sidebar.isVisible()) await sidebar.click();
         await page.getByRole('button', { name: /Settings/ }).first().click();
         await page.getByRole('dialog').locator('[data-section="model"]').click();
-        await expect(page.locator('.model-in-use-name')).toBeVisible();
+        await expect(page.locator('.run-mode-card').first()).toBeVisible();
         await expect(page.getByText(/downloaded yet/)).toHaveCount(0);
         await shot(page, `model-${locale}-cloud-from-lemonade-list`);
         expect(await audit(page)).toEqual([]);
@@ -7497,9 +7729,10 @@ for (const locale of ['ar', 'en']) {
         });
         await page.getByRole('button', { name: /Settings/ }).first().click();
         await page.getByRole('dialog').locator('[data-section="model"]').click();
-        await expect(page.locator('.settings-notice')).toHaveCount(1);
+        const notice = page.locator('.settings-notice:not(.run-mode-card .settings-notice)');
+        await expect(notice).toHaveCount(1);
         await expect(page.getByText('HTTPConnectionPool')).toBeHidden();
-        await expect(page.locator('.settings-notice .btn-secondary')).toBeVisible();
+        await expect(notice.locator('.btn-secondary')).toBeVisible();
         await shot(page, `model-${locale}-server-down`);
         expect(await audit(page)).toEqual([]);
     });
@@ -7507,13 +7740,15 @@ for (const locale of ['ar', 'en']) {
 
 const SERVER_DOWN_REPLY = 'The model call failed at step 1, so this request is unfinished. The local model server at 127.0.0.1:13305 '
     + "isn't answering, so the message never reached Fireworks AI.\n\nNothing had run yet.\n\nStart the model server, then send the message again.";
+const SERVER_DOWN_TOOLS_REPLY = 'The model call failed at step 1, so this request is unfinished. The local model server at 127.0.0.1:13305 '
+    + "isn't answering, so the message never reached Fireworks AI.\n\nDone before it stopped: 3 tool calls (read_file 2x, run_shell_command 1x); what they changed is kept.\n\nStart the model server, then send the message again.";
 
 /** The send fails on a stopped model server, and the server's saved copy of the chat then holds that reply. */
-async function withServerDown(page: Page): Promise<void> {
+async function withServerDown(page: Page, reply: string = SERVER_DOWN_REPLY): Promise<void> {
     let sent = false;
     await page.route('**/api/chat/send', (route) => {
         sent = true;
-        const done = { type: 'done', message_id: 42, content: SERVER_DOWN_REPLY, failed: true, failure: 'model_server_down' };
+        const done = { type: 'done', message_id: 42, content: reply, failed: true, failure: 'model_server_down' };
         return route.fulfill({ status: 200, contentType: 'text/event-stream', body: `data: ${JSON.stringify(done)}\n\n` });
     });
     await page.route(new RegExp(`/api/sessions/${ANSWER_SESSION}/messages(\\?|$)`), (route) => (sent
@@ -7521,7 +7756,7 @@ async function withServerDown(page: Page): Promise<void> {
             json: {
                 messages: [
                     { id: 41, session_id: ANSWER_SESSION, role: 'user', content: 'Summarize the minutes', created_at: NOW.toISOString(), rag_sources: null },
-                    { id: 42, session_id: ANSWER_SESSION, role: 'assistant', content: SERVER_DOWN_REPLY, created_at: NOW.toISOString(), rag_sources: null },
+                    { id: 42, session_id: ANSWER_SESSION, role: 'assistant', content: reply, created_at: NOW.toISOString(), rag_sources: null, failed: true, failure: 'model_server_down' },
                 ],
                 total: 2,
             },
@@ -7547,7 +7782,59 @@ for (const locale of ['ar', 'en']) {
         await expect(notice).toHaveCount(1);
         await expect(notice.getByRole('button', { name: locale === 'ar' ? /تشغيل خادم النماذج/ : /Start the model server/ })).toBeVisible();
         await expect(notice).not.toContainText('gaia ');
+        const reply = page.locator('.msg-assistant').last();
+        const replyRaw = await reply.innerText();
+        const replyText = stripIsolates(replyRaw);
+        if (locale === 'en') {
+            expect(replyText).toContain(SERVER_DOWN_REPLY);
+        } else {
+            expect(replyText).toContain('فشل استدعاء النموذج عند الخطوة 1، لذلك هذا الطلب غير مكتمل.');
+            expect(replyText).toContain('خادم النماذج المحلي على 127.0.0.1:13305 لا يستجيب، لذلك لم تصل الرسالة إلى Fireworks AI');
+            expect(replyText).toContain('لم يعمل شيء بعد.');
+            expect(replyText).toContain('شغّل خادم النماذج، ثم أرسل رسالتك مرة أخرى.');
+            // The address rides in its own left-to-right isolate, in reading order.
+            expect(replyRaw).toContain('\u2068127.0.0.1:13305\u2069');
+            const addressBox = await reply.evaluate((el) => {
+                const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                    const at = node.textContent?.indexOf('127.0.0.1:13305') ?? -1;
+                    if (at < 0) continue;
+                    const range = document.createRange();
+                    range.setStart(node, at);
+                    range.setEnd(node, at + '127.0.0.1:13305'.length);
+                    const rect = range.getBoundingClientRect();
+                    return { left: rect.left, right: rect.right, width: rect.width };
+                }
+                return null;
+            });
+            expect(addressBox).not.toBeNull();
+            expect(addressBox!.width).toBeGreaterThan(0);
+            expect(addressBox!.right).toBeGreaterThan(addressBox!.left);
+        }
         await shot(page, `server-down-${locale}`);
+        expect(await audit(page)).toEqual([]);
+    });
+}
+
+for (const locale of ['ar', 'en']) {
+    test(`a turn the stopped model server ended after tools ran, in the UI language (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) => withServerDown(p, SERVER_DOWN_TOOLS_REPLY));
+        const box = page.getByRole('textbox').first();
+        await box.fill('Summarize the minutes');
+        await box.press('Enter');
+        const notice = page.locator('.server-down-notice');
+        await expect(notice).toHaveCount(1);
+        const reply = page.locator('.msg-assistant').last();
+        const replyRaw = await reply.innerText();
+        const replyText = stripIsolates(replyRaw);
+        if (locale === 'en') {
+            expect(replyText).toContain(SERVER_DOWN_TOOLS_REPLY);
+        } else {
+            expect(replyText).toContain('أُنجز قبل التوقف: 3 من استدعاءات الأدوات (read_file 2x, run_shell_command 1x)؛ وما غيّرته بقي محفوظًا.');
+            expect(replyRaw).toContain('\u2068read_file 2x, run_shell_command 1x\u2069');
+            expect(replyRaw).toContain('\u2068127.0.0.1:13305\u2069');
+        }
+        await shot(page, `server-down-tools-${locale}`);
         expect(await audit(page)).toEqual([]);
     });
 }
@@ -8886,7 +9173,7 @@ test.describe('labels once left in English are in Arabic', () => {
         expect(aria.split('Engineering workflows').length - 1).toBeLessThanOrEqual(1);
     });
 
-    test("the AMD gateway's offline tooltip", async ({ page }) => {
+    test("the AMD gateway is left out of Settings off the network", async ({ page }) => {
         await open(page, '', 'ar', async (p) => {
             await withModelPage(p, MODEL_LIST, SETUP_PLAN);
             await p.route(/\/api\/providers(\?|$)/, (route) => route.fulfill({ json: { providers: [
@@ -8896,7 +9183,8 @@ test.describe('labels once left in English are in Arabic', () => {
         });
         await page.getByRole('button', { name: /Settings/ }).first().click();
         await page.getByRole('dialog').locator('[data-section="model"]').click();
-        await expect(page.getByRole('radio', { name: /AMD/ })).toHaveAttribute('title', arabicText);
+        await expect(page.getByRole('radio').first()).toBeVisible();
+        await expect(page.getByRole('radio', { name: /AMD/ })).toHaveCount(0);
     });
 
     test("a memory's context and source in the Advanced table", async ({ page }) => {
@@ -9076,6 +9364,24 @@ for (const locale of ['ar', 'en']) {
         await expect(timer).toContainText(locale === 'ar' ? /متبقٍّ/ : /left/);
         await expect(timer.locator('bdi[dir="ltr"]').first()).toHaveText(/^[45]:\d\d$/);
         await shot(page, `permission-python-${locale}`);
+    });
+}
+
+for (const [locale, left] of [['en', /^10:00 left$|^9:5\d left$/], ['de', /^noch (10:00|9:5\d)$/], ['ar', /^يتبقى (10:00|9:5\d)( \(.*\))?$/]] as const) {
+    test(`a permission prompt's countdown says it is time left, not a clock time (${locale})`, async ({ page }) => {
+        await page.addInitScript(streamThenWait, [{ ...PYTHON_PROMPT[0], timeout_seconds: 600 }]);
+        await open(page, `#${ANSWER_SESSION}`, locale);
+        await page.locator('textarea').first().fill('count the characters in my notes');
+        await page.keyboard.press('Enter');
+        const timer = page.locator('.perm-card-timer');
+        await expect(timer).toBeVisible();
+        expect((await timer.textContent())!.replace(/[\u2066-\u2069]/g, '')).toMatch(left);
+        // On one line, inside the card's head.
+        const [box, head] = [(await timer.boundingBox())!, (await page.locator('.perm-card-head').boundingBox())!];
+        expect(box.height).toBeLessThan(24);
+        expect(box.x >= head.x && box.x + box.width <= head.x + head.width + 0.5).toBe(true);
+        expect(await audit(page)).toEqual([]);
+        await page.locator('.perm-card').screenshot({ path: `visual/test-results/permission-countdown-${locale}.png` });
     });
 }
 
@@ -9987,6 +10293,30 @@ for (const locale of ['en', 'ar']) {
         await expect(page.locator('.context-meter:not(.spend-meter)')).toHaveCount(0);
         await shot(page, `context-meter-under-half-${locale}`);
         expect(await audit(page)).toEqual([]);
+    });
+}
+
+// Lemonade counted the request: the meter shows the server's load, thinking and formatting listed.
+for (const locale of ['en', 'ar'] as const) {
+    test(`the context meter shows the load Lemonade counted (${locale})`, async ({ page }) => {
+        const counted = {
+            ...MEASURED_CONTEXT, window: 1048576, history: 520000, thinking: 120000, other: 41000,
+            used: 700000, estimated_used: 659000, at_risk: [], at_risk_tokens: 0,
+            measured: { source: 'lemonade', model: 'Qwen4-35B-A3B-Loom', prompt_tokens: 698000, completion_tokens: 2000, window: 1048576 },
+        };
+        await open(page, `#${ANSWER_SESSION}`, locale, (p) =>
+            p.route(`**/api/chat/context/${ANSWER_SESSION}`, (route) => route.fulfill({ json: counted })));
+        await page.locator('button.context-meter').click();
+        const panel = page.locator('.context-meter-panel');
+        await expect(panel.locator('.swatch.part-thinking')).toBeVisible();
+        await expect(panel.locator('.swatch.part-other')).toBeVisible();
+        await expect(page.locator('.context-meter-note:not(.is-setup)')).toContainText(
+            locale === 'ar' ? 'المجموع عدّه Lemonade' : 'Total counted by Lemonade',
+        );
+        expect(await audit(page)).toEqual([]);
+        expect(await forcedLeftToRight(page)).toEqual([]);
+        if (locale === 'ar') expect(await untranslated(page, '.context-meter-panel')).toEqual([]);
+        await shot(page, `context-meter-lemonade-${locale}`);
     });
 }
 
@@ -12889,5 +13219,27 @@ for (const locale of ['ar', 'en']) {
         }).length);
         expect(wrapped, 'some disclosure text wraps').toBeGreaterThan(0);
         for (const m of all) expect(m.gap, 'chevron center vs first line center').toBeLessThanOrEqual(2);
+    });
+}
+
+for (const locale of ['en', 'ar'] as const) {
+    test(`deleting a chat hides its row and offers Undo, which puts the row back (${locale})`, async ({ page }) => {
+        await open(page, '', locale);
+        const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
+        await expect(row).toBeVisible();
+        await row.hover();
+        await row.locator('.sb-row-delete').click();
+
+        await expect(row).toHaveCount(0);
+        const toast = page.locator('.sb-delete-toast');
+        await expect(toast).toContainText(translateBare(locale, 'sidebar.chatDeleted'));
+        await expect(toast.getByRole('button')).toContainText(translateBare(locale, 'docs.undo'));
+        await shot(page, `chat-delete-undo-${locale}`);
+        expect(await audit(page)).toEqual([]);
+        if (locale === 'ar') expect(await untranslated(page, '.sb-delete-toast')).toEqual([]);
+
+        await toast.getByRole('button').click();
+        await expect(page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' })).toBeVisible();
+        await expect(page.locator('.sb-delete-toast')).toHaveCount(0);
     });
 }

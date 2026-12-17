@@ -7,6 +7,7 @@ import { MessageBubble } from '../MessageBubble';
 import { useChatStore } from '../../stores/chatStore';
 import { describeFailedTurn, retryWontHelp } from '../../utils/failedTurn';
 import type { AgentStep, Message } from '../../types';
+import { stripIsolates } from '../../i18n/registry';
 
 vi.mock('../../services/api');
 
@@ -49,9 +50,9 @@ describe('a turn that failed on a model the server does not have', () => {
         expect(outside.textContent).not.toMatch(/gaia lemonade|re-run your/);
     });
 
-    it('offers Settings > Agent & model as a button', () => {
+    it('offers Settings > Model provider as a button', () => {
         renderFailed(RAW);
-        fireEvent.click(screen.getByRole('button', { name: 'Open Settings › Agent & model' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Open Settings › Model provider' }));
         expect(useChatStore.getState().settingsSection).toBe('model');
     });
 
@@ -60,7 +61,7 @@ describe('a turn that failed on a model the server does not have', () => {
         expect(screen.getByText("This model isn't available")).toBeInTheDocument();
         expect(container.querySelector('details.msg-failed-details')).toBeNull();
         expect(container.textContent).toContain('Check the name for a typo');
-        expect(screen.getByRole('button', { name: 'Open Settings › Agent & model' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Open Settings › Model provider' })).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Open Settings › Advanced' }));
         expect(useChatStore.getState().settingsSection).toBe('advanced');
     });
@@ -152,6 +153,43 @@ describe('a turn that failed because the model server is down', () => {
         // Arabic glosses a label with its English in brackets, so the sentence is only ever that gloss.
         expect(container.textContent).toContain(`(${english})`);
         expect(container.textContent?.split("isn't answering").length).toBe(2);
+    });
+
+    it('words a model-server-down reply in the UI language, address and note kept', () => {
+        const reply = 'The model call failed at step 1, so this request is unfinished. '
+            + "The local model server at 127.0.0.1:13305 isn't answering, so the message never reached Fireworks AI."
+            + '\n\nNothing had run yet.\n\nStart the model server, then send the message again.'
+            + '\n\nA problem report for this was saved on this PC as GF-123; nothing was sent anywhere.';
+        useChatStore.setState({ locale: 'ar' });
+        const { container } = render(
+            <MessageBubble message={{ ...baseMessage, content: reply, failed: true, failure: 'model_server_down' }} />,
+        );
+        const text = stripIsolates(container.textContent ?? '');
+        expect(text).toContain('فشل استدعاء النموذج عند الخطوة 1، لذلك هذا الطلب غير مكتمل.');
+        expect(text).toContain('خادم النماذج المحلي على 127.0.0.1:13305 لا يستجيب');
+        expect(container.textContent).toContain('\u2068127.0.0.1:13305\u2069');
+        expect(text).toContain('لم يعمل شيء بعد.');
+        expect(text).toContain('A problem report for this was saved on this PC as GF-123; nothing was sent anywhere.');
+    });
+
+    it('keeps the backend reply word for word in English', () => {
+        const reply = "The local model server at 127.0.0.1:13305 isn't answering. "
+            + 'Start the model server, then send the message again.';
+        const { container } = render(
+            <MessageBubble message={{ ...baseMessage, content: reply, failed: true, failure: 'model_server_down' }} />,
+        );
+        expect(container.textContent).toContain(reply);
+    });
+
+    it('leaves the same reply as sent when no cause names the server down', () => {
+        const reply = "The local model server at 127.0.0.1:13305 isn't answering. "
+            + 'Start the model server, then send the message again.';
+        useChatStore.setState({ locale: 'ar' });
+        const { container } = render(
+            <MessageBubble message={{ ...baseMessage, content: reply, failed: true }} />,
+        );
+        expect(container.textContent).not.toContain('خادم النماذج المحلي على');
+        expect(container.textContent).toContain(reply);
     });
 });
 

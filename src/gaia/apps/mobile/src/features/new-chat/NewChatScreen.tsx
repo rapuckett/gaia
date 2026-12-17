@@ -250,7 +250,8 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
     useEffect(() => {
         if (starting || held === null || sentHeld.current === held) return;
         sentHeld.current = held;
-        void submit(held.text, queue.hold);
+        // Forgotten once sent, so a later restart of GAIA doesn't show it waiting again.
+        void submit(held.text, queue.hold).then(() => setHeld((now) => (now === held ? null : now)));
     }, [starting, held, submit, queue.hold]);
 
     // Text in the box means the person started here, so the launch restore must not move them.

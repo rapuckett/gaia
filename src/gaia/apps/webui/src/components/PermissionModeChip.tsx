@@ -5,6 +5,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, FolderLock, ShieldAlert, ShieldCheck, ShieldHalf } from 'lucide-react';
 import { Popover } from './Popover';
 import * as api from '../services/api';
+import { useActiveAgentStore } from '../stores/activeAgentStore';
 import { useChatStore } from '../stores/chatStore';
 import { useNotificationStore, selectSessionPermissionPrompt } from '../stores/notificationStore';
 import type { CommandsAskReason, PermissionMode } from '../types';
@@ -13,6 +14,9 @@ import { useT } from '../i18n/useT';
 import { requestErrorParam, requestErrorText } from '../utils/requestErrors';
 import { commandsAskNote, permissionChipView } from '../utils/permissionChip.core';
 import { announcePermissionMode, usePermissionModeEvents } from '../utils/permissionModeEvents';
+
+/** The menu scrolls in a short window, and the confirmation is added below its last item. */
+const showConfirm = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
 
 export const MODES: Array<{ mode: PermissionMode; label: MessageKey; note: MessageKey }> = [
     { mode: 'ask', label: 'perm.ask', note: 'perm.askNote' },
@@ -26,6 +30,12 @@ export function pendingNoteKey(mode: PermissionMode | null): MessageKey | null {
     if (mode === 'full_access') return 'perm.fullPendingNote';
     if (mode === 'auto') return 'perm.autoPendingNote';
     return null;
+}
+
+/** The modes to offer. Fast and light has no Workspace mode, so it is listed only for a chat already on it. */
+export function useOfferedModes(current: PermissionMode | null) {
+    const fastAgent = useActiveAgentStore((s) => s.current) === 'gaiacpp';
+    return fastAgent && current !== 'workspace' ? MODES.filter((m) => m.mode !== 'workspace') : MODES;
 }
 
 /**
@@ -45,6 +55,7 @@ export function PermissionModeChip({ sessionId, disabled }: { sessionId: string 
     const [commandsAsk, setCommandsAsk] = useState<MessageKey | null>(null);
     const anchor = useRef<HTMLButtonElement>(null);
     const promptWaiting = useNotificationStore((s) => sessionId !== null && selectSessionPermissionPrompt(sessionId)(s) !== null);
+    const offered = useOfferedModes(mode);
 
     // With no chat yet the chip shows the held choice.
     useEffect(() => {
@@ -128,7 +139,7 @@ export function PermissionModeChip({ sessionId, disabled }: { sessionId: string 
                 <ChevronDown size={12} aria-hidden="true" />
             </button>
             <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label={t('env.permission')} className="permission-menu">
-                {MODES.map((m) => (
+                {offered.map((m) => (
                     <Fragment key={m.mode}>
                     <button
                         type="button"
@@ -148,7 +159,7 @@ export function PermissionModeChip({ sessionId, disabled }: { sessionId: string 
                     </Fragment>
                 ))}
                 {confirming && (
-                    <div className="popover-message" role="alert">
+                    <div className="popover-message" role="alert" ref={showConfirm}>
                         {t('env.fullAccessWarn')}{' '}
                         <button type="button" className="link-btn" onClick={() => apply('full_access')}>{t('env.turnOn')}</button>
                     </div>

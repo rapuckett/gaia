@@ -1,6 +1,6 @@
 ---
 title: "Phone App"
-description: "Use GAIA from your iPhone on your home network: pair it with your PC and chat, review permissions and check on tasks"
+description: "Use GAIA from your iPhone or Android phone on your home network: pair it with your PC and chat, review permissions and check on tasks"
 icon: "mobile"
 ---
 
@@ -10,8 +10,8 @@ permission requests and check on scheduled tasks. It works only while the phone 
 are on the same home network.
 
 <Info>
-  Phone access is still in development, and the app is built from source for now (iPhone
-  first). See [Build the app](#build-the-app).
+  Phone access is still in development, and the app is built from source for now, for iPhone
+  and Android. See [Build the app](#build-the-app).
 </Info>
 
 ## Pair a phone
@@ -41,11 +41,17 @@ are on the same home network.
 The phone talks to your PC over an encrypted connection tied to your PC's own certificate,
 so only the PC you paired with can answer it.
 
+A phone can be paired with more than one PC. It shows one PC's chats at a time, and drops them from
+the phone when you switch to another PC or forget that one.
+
 ## What the phone does
 
-- Read and continue your chats, start new ones, and attach photos.
-- Approve or deny permission requests, and see notifications.
-- Check on scheduled tasks and the files and documents a chat cites.
+- Read and continue your chats, start new ones, attach photos, and stop a reply. A first message
+  sent while GAIA is still starting waits, then goes out on its own.
+- Approve or deny permission requests, answer GAIA's questions, and see notifications.
+- See which chats are running, waiting for you or done, including ones you started on the PC. While
+  the app is open, a banner tells you when one needs your approval, asks a question or finishes.
+- Check on scheduled tasks and goals, and the files and documents a chat cites.
 - Browse and search the folders in your home folder on the PC, as the PC's folder picker
   does, and preview files there. Keys, passwords, keychains and browser profiles stay
   hidden.
@@ -54,6 +60,12 @@ so only the PC you paired with can answer it.
 - Connect a Google account. You sign in to Google in the phone's own browser, and the PC
   finishes the sign-in and keeps the account. GAIA on the phone keeps no Google token.
 - Use the same languages as the desktop app, including right-to-left layout.
+
+Answers show formulas as their TeX source, and HTML as the text it was written as. Images and
+audio GAIA made show a note instead: open the chat in GAIA on your PC to see or play them.
+
+If a chat you have open can't be refreshed, its messages stay on screen under a note that says so,
+with **Try again**.
 
 ## What stays on the PC
 
@@ -81,10 +93,17 @@ The same section lists failed pairing attempts, so you can see if someone tried.
 - **GAIA picked the wrong network.** GAIA answers phones only on the network the PC uses to
   reach the internet, not on Docker, WSL or VPN networks. A VPN that carries all the PC's
   traffic becomes that network while it's on: turn it off, then show a new code.
+- **The phone stopped finding the PC after the router or network changed.** The phone remembers the
+  PC's home-network address, and the router may have given the PC a new one. Show a new code on the
+  PC and pair again. To keep it from happening, reserve the PC's address in your router's settings.
+- **The phone says "Pair again".** The PC's certificate no longer matches the one the phone paired
+  with, usually because pairing was reset on the PC. Tap **Pair again**, then scan a new code.
 - **"Port in use."** Another app holds the port. Close it, then turn the setting off and on.
 - **"Waiting for your home network…"** GAIA started before the PC joined your network, for
   example right after a restart. It checks again every few seconds and lets paired devices
   connect once the PC is on your home Wi-Fi or Ethernet. Turn the setting off to stop waiting.
+- **The phone says it's waiting, then loses the PC.** It keeps checking until the code expires, so
+  reconnect to the same Wi-Fi and choose **Allow** on the PC. **Cancel** stops it.
 - **The code doesn't work.** It may have expired or already been used. Show a new code.
 
 ## Build the app
@@ -110,6 +129,15 @@ cd src/gaia/apps/mobile
 bundle exec fastlane ios check      # unsigned simulator build, no credentials
 bundle exec fastlane ios device     # signed build for your registered iPhone
 bundle exec fastlane ios sideload   # install that build over the cable
+```
+
+On Android, connect the phone with USB debugging on (or start an emulator), then build and install
+the app with Expo; it needs the Android SDK and no account:
+
+```bash
+cd src/gaia/apps/mobile
+npm ci
+APP_ENV=production npx expo run:android --variant release
 ```
 
 ## See also

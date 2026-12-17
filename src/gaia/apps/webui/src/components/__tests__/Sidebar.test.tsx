@@ -135,31 +135,13 @@ describe('Sidebar', () => {
         expect(useChatStore.getState().showMemoryDashboard).toBe(false);
     });
 
-    it('deletes only after a confirming click', async () => {
+    it('deletes on one click once the Undo hold ends', async () => {
         render(<Sidebar onNewChat={vi.fn()} />);
         fireEvent.click(screen.getByRole('button', { name: 'Delete Tax questions' }));
-        expect(mockedApi.deleteSession).not.toHaveBeenCalled();
-
-        fireEvent.click(screen.getByRole('button', { name: 'Confirm delete Tax questions' }));
         expect(mockedApi.deleteSession).not.toHaveBeenCalled();
         act(() => flushUndo());
         await waitFor(() => expect(mockedApi.deleteSession).toHaveBeenCalledExactlyOnceWith('c'));
         await waitFor(() => expect(screen.queryByText('Tax questions')).not.toBeInTheDocument());
-    });
-
-    it('keeps the delete confirmation while the pointer rests on it', () => {
-        // Reverting under the pointer swaps the wide label for Pin, so the confirming click pins.
-        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
-        render(<Sidebar onNewChat={vi.fn()} />);
-        const button = screen.getByRole('button', { name: 'Delete Tax questions' });
-        fireEvent.pointerEnter(button);
-        fireEvent.click(button);
-        act(() => { vi.advanceTimersByTime(10_000); });
-        expect(screen.getByRole('button', { name: 'Confirm delete Tax questions' })).toBeInTheDocument();
-
-        fireEvent.pointerLeave(button);
-        act(() => { vi.advanceTimersByTime(3_000); });
-        expect(screen.getByRole('button', { name: 'Delete Tax questions' })).toBeInTheDocument();
     });
 
     it('shows a chat still holding messages to send, and flags one that failed', () => {
@@ -177,29 +159,14 @@ describe('Sidebar', () => {
         expect(screen.getByText(/بانتظار الإرسال \(1\)/)).toBeInTheDocument();
     });
 
-    it("says a delete takes the chat's unsent messages with it, and does", async () => {
+    it("keeps the chat's unsent messages while the delete waits, and removes them when it commits", async () => {
         useChatStore.getState().updateQueue('c', (q) => messageQueue.enqueue(messageQueue.enqueue(q, 'one', 'queued'), 'two', 'failed'));
         render(<Sidebar onNewChat={vi.fn()} />);
         fireEvent.click(screen.getByRole('button', { name: 'Delete Tax questions' }));
-        expect(screen.getByText('Delete 2 unsent?')).toBeInTheDocument();
-
-        fireEvent.click(screen.getByRole('button', { name: 'Confirm delete Tax questions and its 2 unsent messages' }));
+        expect(useChatStore.getState().messageQueues.c.map((m) => m.text)).toEqual(['one', 'two']);
         act(() => flushUndo());
         await waitFor(() => expect(mockedApi.deleteSession).toHaveBeenCalledExactlyOnceWith('c'));
         await waitFor(() => expect(useChatStore.getState().messageQueues.c).toBeUndefined());
-    });
-
-    it('reads the unsent-message delete confirmation in Arabic', () => {
-        useChatStore.setState({ locale: 'ar' });
-        useChatStore.getState().updateQueue('c', (q) => messageQueue.enqueue(messageQueue.enqueue(q, 'one', 'queued'), 'two', 'queued'));
-        render(<Sidebar onNewChat={vi.fn()} />);
-        const plain = (s: string | null) => (s ?? '').replace(/[\u2066-\u2069]/g, '');
-        const button = (name: string) => screen.getAllByRole('button').find((b) => plain(b.getAttribute('aria-label')).startsWith(name))!;
-        fireEvent.click(button('حذف Tax questions'));
-        const confirm = button('تأكيد حذف Tax questions');
-        expect(plain(confirm.getAttribute('aria-label'))).toContain('تأكيد حذف Tax questions ورسائلها غير المُرسلة (2)');
-        expect(plain(confirm.getAttribute('title'))).toContain('انقر مرة أخرى لحذف هذه المحادثة ورسائلها غير المُرسلة (2)');
-        expect(plain(confirm.textContent)).toContain('حذف الرسائل غير المُرسلة (2)؟');
     });
 
     it('keeps the unsent messages when the delete fails', async () => {
@@ -208,7 +175,6 @@ describe('Sidebar', () => {
         useChatStore.getState().updateQueue('c', (q) => messageQueue.enqueue(q, 'keep me', 'queued'));
         render(<Sidebar onNewChat={vi.fn()} />);
         fireEvent.click(screen.getByRole('button', { name: 'Delete Tax questions' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Confirm delete Tax questions and its 1 unsent message' }));
         act(() => flushUndo());
         expect(await screen.findByRole('alert')).toHaveTextContent('Database is locked');
         expect(useChatStore.getState().messageQueues.c.map((m) => m.text)).toEqual(['keep me']);
@@ -219,7 +185,6 @@ describe('Sidebar', () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         render(<Sidebar onNewChat={vi.fn()} />);
         fireEvent.click(screen.getByRole('button', { name: 'Delete Tax questions' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Confirm delete Tax questions' }));
         act(() => flushUndo());
         expect(await screen.findByRole('alert')).toHaveTextContent('Database is locked');
         expect(screen.getByText('Tax questions')).toBeInTheDocument();

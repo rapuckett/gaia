@@ -9,6 +9,7 @@ import {
     FULL_SCREEN_ROUTES,
     fullScreenOptions,
     liveRunsFromTurns,
+    liveRunsOf,
     openChat,
     openNewChat,
     PERMANENT_DRAWER_MIN_WIDTH,
@@ -30,11 +31,11 @@ describe('drawer navigation', () => {
         expect(activeChatId('/')).toBeNull();
     });
 
-    it('marks chats live when their turn is not idle, and awaiting when blocked on a prompt', () => {
-        const blocked: ChatTurn = { ...beginTurn(), pendingQuestion: { type: 'needs_input', request_id: 'q' } };
-        const live = liveRunsFromTurns({ a: beginTurn(), b: IDLE_TURN, c: blocked });
+    it('marks running chats live, awaiting when blocked on a prompt, and queued only while still running', () => {
+        const live = liveRunsOf({ a: 'running', c: 'question' }, ['a', 'ended']);
         expect(live.running).toEqual(['a', 'c']);
         expect(Object.keys(live.awaiting)).toEqual(['c']);
+        expect(live.queued).toEqual(['a']);
     });
 
     it("adds the PC's runs: another device's turn, the GPU line and prompts", () => {

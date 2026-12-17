@@ -5,11 +5,13 @@
 #include "gaia/json_utils.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -163,6 +165,17 @@ bool isCpuTokenEmbdModel(const std::string& modelName) {
     return normalizeModelId(modelName) == "qwen4-35b-a3b-gguf";
 }
 
+// Mirrors saved_llamacpp_backend() in src/gaia/llm/lemonade_client.py:
+// returns the backend saved for a model in Lemonade's recipe_options, or "".
+std::string savedLlamacppBackend(const json* catalogEntry) {
+    if (!catalogEntry || !catalogEntry->is_object()) return {};
+    const auto opts = catalogEntry->find("recipe_options");
+    if (opts == catalogEntry->end() || !opts->is_object()) return {};
+    const auto raw = opts->find("llamacpp_backend");
+    if (raw == opts->end() || !raw->is_string()) return {};
+    return detail::lowerAscii(detail::trim(raw->get<std::string>()));
+}
+
 // Mirrors _GAIA_SAVED_CHAT_ARGS + users_llamacpp_args() in src/gaia/llm/lemonade_client.py:
 // returns the user's saved custom args, or "" when none are saved or they are GAIA's own flags.
 std::string usersLlamacppArgs(const json* catalogEntry) {
@@ -228,7 +241,11 @@ std::string preferredLlamacppBackend(const json& cfg) {
     return word;
 }
 
+std::atomic<bool> g_fullModelServerOff{false};
+
+// harness_modes.json: only the full mode runs the full model server.
 bool fullModelServerOn(const json& cfg) {
+    if (g_fullModelServerOff) return false;
     // The daemon resolves the automatic mode (installed RAM, chat model) that config.json leaves unset.
     const std::string forced = detail::trim(paths::envValue("GAIA_FULL_MODEL_SERVER"));
     if (forced == "1") return true;
@@ -239,7 +256,8 @@ bool fullModelServerOn(const json& cfg) {
         }
     }
     if (const auto mode = cfg.find("harness_mode"); mode != cfg.end() && mode->is_string()) {
-        if (detail::lowerAscii(detail::trim(mode->get<std::string>())) == "compact") return false;
+        const std::string word = detail::lowerAscii(detail::trim(mode->get<std::string>()));
+        if (word == "light" || word == "balanced") return false;
     }
     return true;
 }
@@ -356,6 +374,8 @@ const json* findCatalogEntry(const json& catalog, const std::string& modelName) 
 }
 
 } // namespace
+
+void setFullModelServerOff(bool off) { g_fullModelServerOff = off; }
 
 // ---------------------------------------------------------------------------
 // URL normalization
@@ -517,6 +537,75 @@ int loadedContextSize(const json& entry) {
     return 0;
 }
 
+int catalogContextWindow(const json& entry) {
+    if (!entry.is_object()) return 0;
+    const auto field = [&](const char* key) {
+        const auto it = entry.find(key);
+        if (it == entry.end() || !it->is_number_integer()) return 0;
+        const long long v = it->get<long long>();
+        return v > 0 && v <= (std::numeric_limits<int>::max)() ? static_cast<int>(v) : 0;
+    };
+    const auto text = [&](const char* key) {
+        const auto it = entry.find(key);
+        return it != entry.end() && it->is_string() ? it->get<std::string>() : std::string();
+    };
+    const bool cloud = text("recipe") == "cloud" || !text("cloud_provider").empty();
+    return field(cloud ? "max_context_window" : "context_length");
+}
+
+int savedContextCap() {
+    const json cfg = readGaiaConfig();
+    const auto it = cfg.find("max_context_tokens");
+    if (it == cfg.end() || it->is_null()) return 0;
+    constexpr long long kMin = 8192, kMax = 16777216;
+    const long long v = it->is_number_integer() ? it->get<long long>() : -1;
+    if (v == 0) return 0;
+    if (v < kMin || v > kMax) {
+        throw std::runtime_error("max_context_tokens in " + gaiaConfigPath().u8string() +
+                                 " must be 0 (no cap) or a whole number of tokens from 8,192 to 16,777,216, "
+                                 "but it is " + it->dump() +
+                                 ". Run `gaia config set max_context_tokens 0` to use each model's full window.");
+    }
+    return static_cast<int>(v);
+}
+
+int hostedWindowFor(int listed, int cap) {
+    const int window = listed > 0 ? listed : kHostedDefaultWindow;
+    return cap > 0 ? (std::min)(window, cap) : window;
+}
+
+std::optional<json> catalogEntry(LemonadeClient& client, const std::string& modelId, const std::string& logTag) {
+    // One model's entry first: the server builds the whole catalog one request at a time,
+    // which many agents starting together would queue on.
+    try {
+        const json model = client.getModelDetails(modelId);
+        if (model.is_object() && model.value("id", "") == modelId) return model;
+    } catch (const std::exception& e) {
+        // No such route on this server, or an id it cannot take in a path: the catalog answers instead.
+        if (client.debug()) {
+            std::cerr << logTag << " no model details at " << client.displayUrl() << ": " << e.what() << "\n";
+        }
+    }
+    try {
+        const json catalog = client.listModels(true);
+        if (!catalog.is_object() || !catalog.contains("data") || !catalog["data"].is_array()) return std::nullopt;
+        for (const auto& model : catalog["data"]) {
+            if (model.is_object() && model.value("id", "") == modelId) return model;
+        }
+        return json();
+    } catch (const std::exception& e) {
+        if (client.debug()) {
+            std::cerr << logTag << " no model catalog at " << client.displayUrl() << ": " << e.what() << "\n";
+        }
+    }
+    return std::nullopt;
+}
+
+int hostedContextWindow(LemonadeClient& client, const std::string& modelId) {
+    const std::optional<json> entry = catalogEntry(client, modelId);
+    return hostedWindowFor(entry ? catalogContextWindow(*entry) : 0, savedContextCap());
+}
+
 LemonadeHealth LemonadeClient::healthCheck() {
     LemonadeHealth h;
     try {
@@ -613,6 +702,12 @@ ModelCapacity LemonadeClient::modelCapacity(const std::string& modelId) {
         }
         cap.slots = slotsInFlags(launch);
         if (cap.slots <= 0) cap.slots = slotsInFlags(args);
+        cap.contextSize = loadedContextSize(*entry);
+        for (const auto* flags : {&launch, &args}) {
+            for (const auto& flag : *flags) {
+                if (flag == "--kv-unified" || flag == "-kvu") cap.sharedWindow = true;
+            }
+        }
         // llama.cpp serves one request at a time unless told otherwise.
         if (cap.slots <= 0 && cap.recipe == "llamacpp") cap.slots = 1;
         if (cap.slots <= 0) cap.unknown = "the server reports no slot count for " + modelId;
@@ -922,6 +1017,7 @@ json LemonadeClient::loadModel(const std::string& modelName, int ctxSize, int ti
 
     std::string recipe;
     std::string savedUserArgs;
+    std::string savedBackend;
     std::string llamacppArgs;
     bool gaiaChatArgs = false;
 
@@ -964,6 +1060,7 @@ json LemonadeClient::loadModel(const std::string& modelName, int ctxSize, int ti
                 recipe = entry->value("recipe", "");
                 if (recipe == "llamacpp") {
                     savedUserArgs = usersLlamacppArgs(entry);
+                    savedBackend = savedLlamacppBackend(entry);
                     if (savedUserArgs.empty() && ctxSize > 0) {
                         llamacppArgs = fullModelServerOn(gaiaCfg)
                                            ? LEMONADE_CHAT_LLAMACPP_ARGS
@@ -981,12 +1078,13 @@ json LemonadeClient::loadModel(const std::string& modelName, int ctxSize, int ti
     // Place token-embedding tables on Vulkan GPU only when Vulkan + GPU are active
     // and the model is not in CPU_TOKEN_EMBD_MODELS (matches Python _token_tables_go_on_gpu).
     // Vulkan0 must name the one GPU there is, on a server GAIA runs here, or llama-server won't start.
+    const std::string configuredBackend = !chosenBackend.empty() ? chosenBackend : savedBackend;
     if (gaiaChatArgs && savedUserArgs.empty() &&
-        (chosenBackend.empty() || chosenBackend == "vulkan") && !isCpuTokenEmbdModel(modelName) &&
+        (configuredBackend.empty() || configuredBackend == "vulkan") && !isCpuTokenEmbdModel(modelName) &&
         !usersServer_ && !isUsersServerUrl(baseUrl_, gaiaCfg) && isLocalServerUrl(baseUrl_)) {
         try {
             const json info = getSystemInfo();
-            std::string effectiveBackend = chosenBackend;
+            std::string effectiveBackend = configuredBackend;
             if (effectiveBackend.empty()) {
                 if (const json* recipes = findObject(info, "recipes")) {
                     if (const json* lc = findObject(*recipes, "llamacpp")) {

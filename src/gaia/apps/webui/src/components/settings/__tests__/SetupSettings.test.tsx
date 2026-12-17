@@ -124,8 +124,8 @@ describe('SetupSettings', () => {
     it('sends each row to the setting it names, not the top of a tab', async () => {
         render(<SetupSettings />);
         fireEvent.click(await screen.findByRole('button', { name: /Context window/ }));
-        expect(useChatStore.getState().settingsSection).toBe('model');
-        expect(useChatStore.getState().settingsJump).toEqual({ section: 'model', target: '#ctx-size', from: 'setup' });
+        expect(useChatStore.getState().settingsSection).toBe('agent');
+        expect(useChatStore.getState().settingsJump).toEqual({ section: 'agent', target: '#ctx-size', from: 'setup' });
         fireEvent.click(await screen.findByRole('button', { name: /GPU memory/ }));
         expect(useChatStore.getState().settingsJump?.target).toBe('#settings-gpu-title');
         expect(useChatStore.getState().settingsProvider).toBe('local');
@@ -136,7 +136,7 @@ describe('SetupSettings', () => {
         mockedApi.getSetupPlan.mockResolvedValue({ ...plan, capacity_gb: 103.1, system: { physical_memory: '128.0 GB' } } as unknown as SetupPlan);
         mockedApi.getOnboardingPreflight.mockResolvedValue({ gpu_name: 'Radeon', npu_detected: false, ram_gb: 68.3 } as never);
         render(<SetupSettings />);
-        expect(await screen.findByText(/103\.1 GB of 137\.4 GB for models/)).toBeTruthy();
+        expect(await screen.findByText(/96\.0 GB of 128\.0 GB for models/)).toBeTruthy();
         expect(screen.queryByText(/68\.3/)).toBeNull();
     });
 
@@ -153,7 +153,7 @@ describe('SetupSettings', () => {
 
     it('reports what was detected without sending it to the Model server setting', async () => {
         render(<SetupSettings />);
-        const detected = await screen.findByText('Radeon · 64.0 GB');
+        const detected = await screen.findByText('Radeon · 59.6 GB');
         expect(detected.closest('button')).toBeNull();
         expect(screen.getAllByRole('button', { name: /Model server/ })).toHaveLength(1);
     });

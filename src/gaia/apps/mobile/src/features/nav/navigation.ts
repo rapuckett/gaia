@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import type { ActiveRuns } from '@/api/client.types';
+import type { ChatPhases } from '@webui/utils/chatAlerts.core';
+
 import type { LiveRuns } from '@/features/chats/chatList';
 import type { ChatTurn } from '@/state/chatStreams';
 
@@ -100,4 +102,10 @@ export function liveRunsFromKey(key: string, active?: ActiveRuns): LiveRuns {
     }
     for (const id of active?.session_ids ?? []) if (!running.includes(id)) running.push(id);
     return { running, queued: active?.queued ?? [], awaiting, prompting: [] };
+}
+
+/** The running chats as the drawer's dots read them; one blocked on a prompt is also awaiting. */
+export function liveRunsOf(phases: ChatPhases, queued: readonly string[]): LiveRuns {
+    const awaiting = Object.fromEntries(Object.entries(phases).filter(([, phase]) => phase !== 'running'));
+    return { running: Object.keys(phases), queued: queued.filter((id) => id in phases), awaiting, prompting: [] };
 }

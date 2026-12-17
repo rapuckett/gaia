@@ -38,7 +38,6 @@ async function advance(ms: number) {
 
 function deleteChat(title: string) {
     fireEvent.click(screen.getByRole('button', { name: `Delete ${title}` }));
-    fireEvent.click(screen.getByRole('button', { name: `Confirm delete ${title}` }));
 }
 
 function show() {

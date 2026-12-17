@@ -19,6 +19,7 @@ export const AGENT_OPTIONS: AgentOption[] = [
 
 export const AGENT_WHY: Record<NonNullable<AgentProgram['unavailable_code']>, MessageKey> = {
     no_release: 'setup.agent.why.noRelease',
+    custom_build: 'setup.agent.why.customBuild',
     unreachable: 'setup.agent.why.unreachable',
     unverifiable: 'setup.agent.why.unverifiable',
 };
