@@ -28,6 +28,8 @@ export interface ReadAloudVoice {
     voiceId: string | null;
     /** 1 is normal. */
     rate: number;
+    /** iOS: the ring switch silences it. Only talk-back asks for this; a reading the person asked for plays on silent. */
+    ambient?: boolean;
 }
 
 interface ReadAloudState {
@@ -100,7 +102,7 @@ export const useReadAloudStore = create<ReadAloudState>((set, get) => ({
             }
             for (const piece of pieces) {
                 if (run !== mine) return;
-                await speech.speak(piece, { tag, voiceId: voice.voiceId ?? undefined, rate: voice.rate });
+                await speech.speak(piece, { tag, voiceId: voice.voiceId ?? undefined, rate: voice.rate, ambient: voice.ambient === true });
             }
         } catch (err) {
             if (run !== mine) return;

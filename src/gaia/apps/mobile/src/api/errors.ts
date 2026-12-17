@@ -25,6 +25,8 @@ export class GaiaApiError extends GaiaError {
     readonly body: Record<string, unknown> | null;
     /** A 429's `Retry-After`, in seconds. */
     readonly retryAfterSeconds: number | null;
+    /** The device listener's machine-readable refusal, such as `pc_only`; null when the answer had none. */
+    readonly code: string | null;
 
     constructor(
         status: number,
@@ -33,8 +35,10 @@ export class GaiaApiError extends GaiaError {
         params?: Params,
         body: Record<string, unknown> | null = null,
         retryAfterSeconds: number | null = null,
+        code: string | null = null,
     ) {
         super(messageKey, params ?? { status, detail });
+        this.code = code;
         this.status = status;
         this.detail = detail;
         this.body = body;
@@ -155,6 +159,16 @@ export function parseErrorDetail(errorText: string): string {
     } catch {
         // Not JSON (proxy HTML, empty body): the raw text is the useful part.
         return errorText;
+    }
+}
+
+/** The top-level `code` of an error answer, else null. */
+export function parseErrorCode(errorText: string): string | null {
+    try {
+        const code: unknown = JSON.parse(errorText).code;
+        return typeof code === 'string' ? code : null;
+    } catch {
+        return null;
     }
 }
 
