@@ -187,6 +187,7 @@ describe('Composer dictation', () => {
     });
 
     it('joins with one space only when the box does not already end in whitespace', async () => {
+        useVoicePrefs.setState({ autoSend: false });
         mockAsk.mockResolvedValue('granted');
         const speech = new FakeSpeech();
         const r = await mount(speech, PAIRED);
@@ -194,6 +195,7 @@ describe('Composer dictation', () => {
         await tapMic(r);
         await act(async () => speech.emitFinal('buy milk'));
         expect(input(r).props.value).toBe('Note: buy milk');
+        useVoicePrefs.setState({ autoSend: true });
     });
 
     it('listens in the language chosen in Settings › Voice', async () => {
