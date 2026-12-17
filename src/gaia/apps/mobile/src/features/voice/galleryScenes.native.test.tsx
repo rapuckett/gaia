@@ -3,6 +3,7 @@
 
 import { render, screen, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
+import * as Reanimated from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { translator } from '@/i18n/useT';
@@ -89,5 +90,28 @@ describeNative('dictation gallery scenes', () => {
         await mount('no-pc');
         expect(await screen.findByTestId('dictation-timer', {}, { timeout: 3000 })).toBeTruthy();
         expect(screen.queryByTestId('composer-needs-pc')).toBeNull();
+    });
+
+    it('sending holds the ring part-way around Send, labeled Sending…', async () => {
+        jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+        await mount('sending');
+        expect(await screen.findByTestId('dictation-send-ring', { includeHiddenElements: true }, { timeout: 4000 })).toBeTruthy();
+        expect(screen.getByTestId('composer-send').props.accessibilityLabel).toBe('Sending…');
+        expect(screen.queryByTestId('dictation-sending-soon')).toBeNull();
+    });
+
+    it('sending-reduced shows the line instead of a ring', async () => {
+        jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+        await mount('sending-reduced');
+        expect(await screen.findByTestId('dictation-sending-soon', {}, { timeout: 4000 })).toBeTruthy();
+        expect(screen.queryByTestId('dictation-send-ring', { includeHiddenElements: true })).toBeNull();
+    });
+
+    it('near-empty hears a stray word and never starts a countdown', async () => {
+        await mount('near-empty');
+        await waitFor(() => expect(screen.getByTestId('dictation-partial').props.children).toBe('um'), { timeout: 3000 });
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        expect(screen.queryByTestId('dictation-send-ring', { includeHiddenElements: true })).toBeNull();
+        expect(screen.queryByTestId('dictation-sending-soon')).toBeNull();
     });
 });
