@@ -57,7 +57,7 @@ from ..models import (
     WorkInProgress,
 )
 from ..run_manager import run_manager
-from ..security import open_to_devices
+from ..security import open_to_devices, refuse_on_device_listener
 
 # "autonomous" is intentionally absent: its observation cycle is unimplemented
 # (#2005) and accepting it would silently behave as "goal_driven".
@@ -2385,7 +2385,7 @@ class UnloadModelRequest(BaseModel):
 @router.post(
     "/api/system/unload-model",
     response_model=UnloadModelResponse,
-    dependencies=[Depends(open_to_devices)],
+    dependencies=[Depends(refuse_on_device_listener)],
 )
 async def unload_model_endpoint(body: UnloadModelRequest, request: Request):
     """Unload one model from the model server to free its memory.
