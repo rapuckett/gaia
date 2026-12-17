@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ReadAloudButton, type ReadAloudControl } from '@/features/audio/ReadAloud';
 import { useReadAloudStore } from '@/features/audio/readAloudStore';
@@ -9,7 +9,8 @@ import { startedTalkBack, stopTalkBack } from '@/features/audio/talkBack';
 import { useT } from '@/i18n/useT';
 import { Composer, type ComposerControl } from '@/features/composer/Composer';
 import { ConnectionOverride } from '@/features/pairing/routes';
-import { Screen, Stack, Text, UIProvider } from '@/ui';
+import { IconButton, Row, Screen, Stack, Text, UIProvider } from '@/ui';
+import { Copy, Ellipsis, RotateCcw } from '@/ui/icons';
 
 import { FakeSpeech } from './fakeSpeech';
 import type { MicPermission } from './micPermission';
@@ -31,9 +32,19 @@ const HELD: Partial<Record<DictationScene, { fraction: number; reduced: boolean 
 /** Auto-send is on for the scenes about it and off for the rest, so a recognizer script never sends and clears the box mid-shot; the saved choice comes back on unmount. */
 function useSceneAutoSend(on: boolean): void {
     useEffect(() => {
-        const saved = useVoicePrefs.getState();
-        useVoicePrefs.setState({ autoSend: on, hydrated: false });
-        return () => useVoicePrefs.setState(saved, true);
+        let saved = useVoicePrefs.getState();
+        const hold = () => useVoicePrefs.setState({ autoSend: on, hydrated: false });
+        hold();
+        // The saved copy can finish loading after the scene opens (an Android cold start); it mustn't turn auto-send back on.
+        const unsubscribe = useVoicePrefs.subscribe((state) => {
+            if (!state.hydrated) return;
+            saved = state;
+            hold();
+        });
+        return () => {
+            unsubscribe();
+            useVoicePrefs.setState(saved, true);
+        };
     }, [on]);
 }
 
@@ -89,6 +100,7 @@ class ScriptedSpeech extends FakeSpeech {
 }
 
 const READING_ID = 'scene:1';
+const noop = () => undefined;
 
 /** A reply being read after a dictated message: the speaker button shows Stop reading, and the composer shows its chip. */
 function useReadingScene(on: boolean): void {
@@ -107,10 +119,16 @@ function ReadingReply() {
     const t = useT();
     const active = useReadAloudStore((s) => s.messageId === READING_ID);
     const control: ReadAloudControl = { active, loading: false, label: active ? t('readAloud.stop') : t('readAloud.read'), toggle: stopTalkBack };
+    // The reply's own footer row, as AssistantBubble draws it, so Stop reading sits among its neighbors.
     return (
-        <Stack gap="sm">
-            <Text>The demo is moved to Thursday. Maya can bring the cake.</Text>
-            <ReadAloudButton control={control} testID="scene-read-aloud" />
+        <Stack paddingX="lg" paddingY="xs" testID="scene-reply">
+            <Text role="prose">The demo is moved to Thursday. Maya can bring the cake.</Text>
+            <Row testID="scene-reply-footer">
+                <ReadAloudButton control={control} testID="scene-read-aloud" />
+                <IconButton icon={Copy} label={t('msg.copy')} size="sm" onPress={noop} />
+                <IconButton icon={RotateCcw} label={t('msg.tryAgain')} size="sm" onPress={noop} />
+                <IconButton icon={Ellipsis} label={t('msg.actions')} size="sm" onPress={noop} />
+            </Row>
         </Stack>
     );
 }
@@ -121,22 +139,28 @@ export function DictationSceneView({ scene }: { scene: DictationScene }) {
     useEffect(() => () => speech.dispose(), [speech]);
     useReadingScene(scene === 'reading');
     const [text, setText] = useState(scene === 'idle' || scene === 'near-empty' || scene === 'reading' ? '' : scene in HELD ? '' : 'Note for the team:');
-    const composer = useRef<ComposerControl>(null);
+    const composer = useRef<ComposerControl | null>(null);
+    // UIProvider holds the composer back until the fonts load, which on a cold start is after the recognizer answers.
+    const [mounted, setMounted] = useState(false);
+    const composerRef = useCallback((control: ComposerControl | null) => {
+        composer.current = control;
+        if (control) setMounted(true);
+    }, []);
     const pressed = useRef(false);
     // Press the mic once, as a tap would, so the scene shows its recording state without one; a dev double mount mustn't press twice.
     useEffect(() => {
-        if (scene === 'idle' || scene === 'reading') return;
+        if (scene === 'idle' || scene === 'reading' || !mounted) return;
         let gone = false;
         // Waits for the phone's recognizer to answer, so a cold start (Android) can't tap before it is ready.
         void Promise.all([speech.languages(), speech.recognitionAvailability('en-US')]).then(() => {
-            if (gone || pressed.current) return;
+            if (gone || pressed.current || !composer.current) return;
             pressed.current = true;
-            composer.current?.toggleDictation();
+            composer.current.toggleDictation();
         });
         return () => {
             gone = true;
         };
-    }, [scene, speech]);
+    }, [scene, speech, mounted]);
     return (
         <UIProvider>
             <SpeechOverride.Provider value={{ speech, os: sceneOs() }}>
@@ -154,7 +178,7 @@ export function DictationSceneView({ scene }: { scene: DictationScene }) {
                                 micPermission={permission}
                                 dictationLimitMs={scene === 'limit' ? 700 : undefined}
                                 dictationHold={HELD[scene]}
-                                ref={composer}
+                                ref={composerRef}
                             />
                         </Stack>
                     </Screen>

@@ -9,7 +9,7 @@ import type { GaiaSpeech, SpeechLanguage } from '@/features/voice/speechTypes';
 import { usePhoneLanguages, useRecognitionLanguage } from '@/features/voice/usePhoneSpeech';
 import { useVoicePrefs } from '@/features/voice/voicePrefs';
 import { plainFailure, useT } from '@/i18n/useT';
-import { Card, ChoiceList, Notice, Row, Spinner, Stack, Switch, Text, FirstLine } from '@/ui';
+import { Card, ChoiceList, Notice, Row, Spinner, Stack, Switch, Text, FirstLine, type ChoiceOption } from '@/ui';
 
 /** Settings › Voice › Speech recognition: the languages this phone recognizes on its own, and which one to use. Nothing here reaches the PC. */
 export function SpeechRecognition() {
@@ -100,7 +100,7 @@ function Languages({ speech }: { speech: GaiaSpeech }) {
                 <ChoiceList
                     accessibilityLabel={t('mobileApp.voice.language')}
                     value={chosen ?? undefined}
-                    options={languages.data.map((l) => ({ value: l.tag, label: l.name, accessory: <Status language={l} /> }))}
+                    options={languages.data.map((l) => ({ value: l.tag, label: l.name, note: statusNote(t, l) }))}
                     onChange={setLanguage}
                     testID="voice-language"
                 />
@@ -114,14 +114,9 @@ function Languages({ speech }: { speech: GaiaSpeech }) {
     );
 }
 
-/** On this phone, or Not set up on this phone: in words, not color alone. */
-function Status({ language }: { language: SpeechLanguage }) {
-    const t = useT();
+/** On this phone, or Not set up on this phone: in words, not color alone, on its own line so a long name wraps whole. */
+function statusNote(t: ReturnType<typeof useT>, language: SpeechLanguage): ChoiceOption['note'] {
     const { recognition } = language;
-    if (!recognition.ok && recognition.reason !== 'language_not_on_device') return null;
-    return (
-        <Text role="label" tone={recognition.ok ? 'success' : 'warning'} testID={`voice-language-${language.tag}-status`}>
-            {t(recognition.ok ? 'mobileApp.voice.status.onPhone' : 'mobileApp.voice.status.notSetUp')}
-        </Text>
-    );
+    if (!recognition.ok && recognition.reason !== 'language_not_on_device') return undefined;
+    return recognition.ok ? { text: t('mobileApp.voice.status.onPhone'), tone: 'success' } : { text: t('mobileApp.voice.status.notSetUp'), tone: 'warning' };
 }
