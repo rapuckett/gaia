@@ -1192,6 +1192,10 @@ def _native_manager(monkeypatch, tmp_path):
     monkeypatch.setenv("GAIA_HOME", str(tmp_path))
     for var in ("LEMONADE_API_KEY", "LEMONADE_BASE_URL", "GAIA_LEMONADE_EMBEDDED"):
         monkeypatch.delenv(var, raising=False)
+    # A saved mode, so the model-server env doesn't follow this PC's RAM.
+    from gaia.config import GaiaConfig
+
+    GaiaConfig.save_key("harness_mode", "full")
     return mgr.AgentSidecarManager(
         builtin_specs()["gaia"], cache_dir=tmp_path, log_dir=tmp_path / "logs"
     )
@@ -1219,6 +1223,7 @@ def test_gaiacpp_gets_the_key_of_the_users_own_lemonade_with_its_address(
         "LEMONADE_BASE_URL": "http://10.0.0.5:13305/api/v1",
         "LEMONADE_API_KEY": "users-key",
         "GAIA_LEMONADE_EMBEDDED": "",
+        "GAIA_FULL_MODEL_SERVER": "1",
     }
     assert not m.uses_ignored_lemonade
 
@@ -1237,9 +1242,10 @@ def test_gaiacpp_is_restarted_once_gaia_uses_another_server(monkeypatch, tmp_pat
 
 def test_gaiacpp_gets_no_key_without_a_saved_one(monkeypatch, tmp_path):
     m = _native_manager(monkeypatch, tmp_path)
-    assert m.build_spawn_command(port=45678)[1] == {}
+    only_model_server = {"env": {"GAIA_FULL_MODEL_SERVER": "1"}}
+    assert m.build_spawn_command(port=45678)[1] == only_model_server
     _use_users_server(monkeypatch, key="")
-    assert m.build_spawn_command(port=45678)[1] == {}
+    assert m.build_spawn_command(port=45678)[1] == only_model_server
     assert not m.uses_ignored_lemonade
 
 
@@ -1247,7 +1253,9 @@ def test_the_users_own_lemonade_key_in_the_environment_wins(monkeypatch, tmp_pat
     m = _native_manager(monkeypatch, tmp_path)
     _use_users_server(monkeypatch)
     monkeypatch.setenv("LEMONADE_API_KEY", "from-the-shell")
-    assert m.build_spawn_command(port=45678)[1] == {}
+    assert m.build_spawn_command(port=45678)[1] == {
+        "env": {"GAIA_FULL_MODEL_SERVER": "1"}
+    }
     # GAIA's own export is not the user's key: the saved one still goes.
     monkeypatch.setenv("GAIA_LEMONADE_EMBEDDED", "1")
     assert (

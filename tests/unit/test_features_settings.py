@@ -210,6 +210,38 @@ def test_gaiacpp_starts_with_the_light_flags(fake_gaiacpp):
     assert argv[5:] == list(hm.gaiacpp_flags(hm.resolve("light", {})))
 
 
+def test_gaiacpp_is_told_the_model_server_choice_the_ui_loads_with(
+    fake_gaiacpp, monkeypatch
+):
+    """Automatic mode on a small PC is compact; gaiacpp can't resolve it itself."""
+    from gaia.llm import lemonade_client
+
+    m = mgr.AgentSidecarManager(builtin_specs()["gaia"])
+    for ram_gb in (8, 64):
+        monkeypatch.setattr(hm, "installed_ram_gb", lambda ram_gb=ram_gb: ram_gb)
+        _, kwargs = m.build_spawn_command(port=45123)
+        want = "1" if lemonade_client.full_model_server_on() else "0"
+        assert kwargs["env"][mgr.FULL_MODEL_SERVER_ENV] == want
+        args = lemonade_client.chat_llamacpp_args()
+        assert (want == "1") == (args == lemonade_client.CHAT_LLAMACPP_ARGS)
+    GaiaConfig.save_keys({"harness_parts": {"full_model_server": False}})
+    _, kwargs = m.build_spawn_command(port=45123)
+    assert kwargs["env"][mgr.FULL_MODEL_SERVER_ENV] == "0"
+
+
+def test_a_mode_change_restarts_gaiacpp_with_the_new_model_server_choice(
+    client, stopped, fake_gaiacpp
+):
+    """The env is fixed when gaiacpp starts, so a stale one must never survive a change."""
+    GaiaConfig.save_keys({"harness_mode": "full"})
+    m = mgr.AgentSidecarManager(builtin_specs()["gaia"])
+    assert m.build_spawn_command(port=45123)[1]["env"][mgr.FULL_MODEL_SERVER_ENV] == "1"
+    assert _mode(client, "light").status_code == 200
+    assert stopped["stopped"] == ["gaia"]
+    # The restart re-reads the saved mode: light turns the full model server off.
+    assert m.build_spawn_command(port=45123)[1]["env"][mgr.FULL_MODEL_SERVER_ENV] == "0"
+
+
 def test_gaiacpp_starts_as_before_when_every_part_is_on(fake_gaiacpp):
     m = mgr.AgentSidecarManager(builtin_specs()["gaia"])
     argv, _ = m.build_spawn_command(port=45123)

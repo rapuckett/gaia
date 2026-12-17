@@ -75,6 +75,8 @@ from gaia.utils.win_acl import AclMessages, lock_down_to_current_user
 logger = get_logger(__name__)
 
 _HOST = "127.0.0.1"
+#: Tells gaiacpp which llama.cpp args to load a chat model with (see harness_modes).
+FULL_MODEL_SERVER_ENV = "GAIA_FULL_MODEL_SERVER"
 _VALID_MODES = ("user", "dev")
 # Keep only the most recent N per-port sidecar logs; ephemeral ports mean a new
 # file per restart, which would otherwise accumulate without bound.
@@ -434,7 +436,10 @@ class AgentSidecarManager:
                 ", ".join(left_on),
             )
         env = self._external_lemonade_key_env()
-        return argv, ({"env": env} if env else {})
+        # gaiacpp can't resolve the automatic mode (RAM, chat model); without this
+        # it loads the model with different llama.cpp args than the UI's warm-up.
+        env[FULL_MODEL_SERVER_ENV] = "1" if setup.on("full_model_server") else "0"
+        return argv, {"env": env}
 
     def _external_lemonade_key_env(self) -> dict:
         """The saved key of the user's own Lemonade, for gaiacpp to send it.

@@ -181,11 +181,12 @@ def _flagship_manager():
 
 def test_the_daemon_starts_gaiacpp_when_it_is_chosen(fake_gaiacpp, monkeypatch):
     _choose("gaiacpp")
+    GaiaConfig.save_key("harness_mode", "full")
     monkeypatch.setattr(fetch, "native_flagship_version", lambda binary: "0.1.0")
     m = _flagship_manager()
     argv, kwargs = m.build_spawn_command(port=45123)
     assert argv == [str(fake_gaiacpp), "--host", m.host, "--port", "45123"]
-    assert kwargs == {}
+    assert kwargs == {"env": {"GAIA_FULL_MODEL_SERVER": "1"}}
     assert m.installed_binary_version == "0.1.0"
     # Its token goes by file, as for any installed binary, not the dev-source way.
     assert m.resolved_mode == "user"
