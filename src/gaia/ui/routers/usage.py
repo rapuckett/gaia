@@ -14,7 +14,7 @@ from .. import usage
 from ..database import ChatDatabase
 from ..dependencies import get_db
 from ..devices.changes import record_device_change
-from ..security import require_pc_or_allowed_device
+from ..security import open_to_devices, require_pc_or_allowed_device
 
 router = APIRouter(tags=["usage"])
 
@@ -96,7 +96,9 @@ class UsageReport(BaseModel):
     price_source: str
 
 
-@router.get("/api/usage", response_model=UsageReport)
+@router.get(
+    "/api/usage", response_model=UsageReport, dependencies=[Depends(open_to_devices)]
+)
 def get_usage(
     days: int = Query(30, description="How many days back, ending today: 7, 30 or 90."),
     db: ChatDatabase = Depends(get_db),

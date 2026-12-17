@@ -16,7 +16,7 @@ Mutating operations now route through:
 import logging
 from typing import Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from gaia.credential_shapes import REDACTED, redact_credentials
@@ -24,7 +24,7 @@ from gaia.mcp.client.config import MCPConfig
 from gaia.mcp.client.redaction import secrets_from_launch
 
 from ..models import WireModel
-from ..security import is_local_pc
+from ..security import is_local_pc, open_to_devices
 
 logger = logging.getLogger(__name__)
 
@@ -117,7 +117,10 @@ def args_for_caller(
 
 
 @router.get(
-    "/api/mcp/servers", response_model=MCPServerList, response_model_exclude_unset=True
+    "/api/mcp/servers",
+    response_model=MCPServerList,
+    response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def list_mcp_servers(request: Request):
     """List all configured MCP servers and their enabled/disabled state."""
@@ -141,6 +144,7 @@ async def list_mcp_servers(request: Request):
     "/api/mcp/servers/{name}/tools",
     response_model=MCPServerTools,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 # Sync: runs on a worker thread; connecting reads the key store and starts a process.
 def list_mcp_server_tools(name: str):
@@ -188,6 +192,7 @@ def list_mcp_server_tools(name: str):
     "/api/mcp/status",
     response_model=MCPStatusResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def get_mcp_runtime_status():
     """Return runtime MCP server connection status from the most recent chat session.

@@ -22,7 +22,12 @@ from ..database import ChatDatabase
 from ..dependencies import get_db
 from ..devices.changes import record_device_change
 from ..models import DownloadProgress
-from ..security import audit_approval, is_local_pc, require_pc_or_allowed_device
+from ..security import (
+    audit_approval,
+    is_local_pc,
+    open_to_devices,
+    require_pc_or_allowed_device,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -118,7 +123,11 @@ def _settings(
     )
 
 
-@router.get("/api/images/settings", response_model=ImageSettings)
+@router.get(
+    "/api/images/settings",
+    response_model=ImageSettings,
+    dependencies=[Depends(open_to_devices)],
+)
 def get_image_settings(db: ChatDatabase = Depends(get_db)) -> ImageSettings:
     """The saved image model, size and steps, and the models this Lemonade offers."""
     return _settings(_load_config(), _choices(), db)

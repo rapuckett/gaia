@@ -35,6 +35,8 @@ from gaia.ui.security import (
 )
 from gaia.ui.utils import refuse_while_busy
 
+from ..security import open_to_devices
+
 logger = get_logger(__name__)
 router = APIRouter()
 
@@ -271,7 +273,7 @@ def _listing() -> Dict[str, Any]:
     }
 
 
-@router.get("/api/agent-programs")
+@router.get("/api/agent-programs", dependencies=[Depends(open_to_devices)])
 async def list_agent_programs(http_request: Request):
     """Both agent programs, with install state, size and any running download."""
     return _for_caller(http_request, await run_in_threadpool(_listing))
@@ -362,7 +364,9 @@ async def start_agent_program_download(program_id: str, http_request: Request):
     return _for_caller(http_request, job)
 
 
-@router.get("/api/agent-programs/{program_id}/download")
+@router.get(
+    "/api/agent-programs/{program_id}/download", dependencies=[Depends(open_to_devices)]
+)
 async def agent_program_download_status(program_id: str, http_request: Request):
     """Bytes downloaded so far, the total when known, and how it ended."""
     _require_gaiacpp(program_id)

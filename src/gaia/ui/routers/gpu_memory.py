@@ -41,6 +41,7 @@ from ..models import WireModel
 from ..security import (
     audit_approval,
     is_local_pc,
+    open_to_devices,
     require_pc_or_allowed_device,
     require_ui_header,
 )
@@ -172,7 +173,7 @@ def _from_device(
 # Reads this PC's memory through Lemonade, so a cross-site GET must not reach it.
 @router.get(
     "/api/gpu-memory",
-    dependencies=[Depends(require_ui_header)],
+    dependencies=[Depends(require_ui_header), Depends(open_to_devices)],
     response_model=GpuMemoryStatusResponse,
     response_model_exclude_unset=True,
 )
@@ -221,7 +222,7 @@ def revert_gpu_memory(body: GpuMemoryRevertRequest, request: Request) -> Dict[st
 
 @router.post(
     "/api/gpu-memory/pending",
-    dependencies=[Depends(require_ui_header)],
+    dependencies=[Depends(require_ui_header), Depends(open_to_devices)],
     response_model=GpuMemoryStatusResponse,
     response_model_exclude_unset=True,
 )
@@ -232,7 +233,7 @@ def record_gpu_memory_pending(body: GpuMemoryPendingRequest) -> Dict[str, Any]:
 
 @router.delete(
     "/api/gpu-memory/pending",
-    dependencies=[Depends(require_ui_header)],
+    dependencies=[Depends(require_ui_header), Depends(open_to_devices)],
     response_model=GpuMemoryStatusResponse,
     response_model_exclude_unset=True,
 )
