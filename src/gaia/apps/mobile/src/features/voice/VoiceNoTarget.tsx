@@ -3,7 +3,7 @@
 
 import { useEffect } from 'react';
 
-import { hydrateOfflineStore, offlineEngineAvailable, someModelFits, useOfflineStore } from '@/features/offline/offlineStore';
+import { downloadedModel, hydrateOfflineStore, offlineEngineAvailable, someModelFits, useOfflineStore } from '@/features/offline/offlineStore';
 import { useT } from '@/i18n/useT';
 import { Button, Icon, Row, Screen, Stack, Surface, Text } from '@/ui';
 import { Monitor } from '@/ui/icons';
@@ -18,7 +18,7 @@ export function useOfflineChoice(): OfflineChoice {
         void hydrateOfflineStore();
     }, []);
     const on = offlineEngineAvailable() && fits;
-    const ready = useOfflineStore((s) => s.models.small.download?.phase === 'ready' || s.models.large.download?.phase === 'ready');
+    const ready = useOfflineStore((s) => downloadedModel(s) !== null);
     useEffect(() => {
         if (on) useOfflineStore.getState().followDownloads();
     }, [on]);

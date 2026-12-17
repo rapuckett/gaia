@@ -79,9 +79,10 @@ MODELS = ("qwen4-35b-a3b", "qwen3.5-2b-q4")
 
 #: Paragraphs cut whole, by their opening label: the PC's machine and the PC's tools.
 CUT_PARAGRAPHS = ("**ENVIRONMENT:**", "**LOCKED FILES:**")
-#: The PC's "where this session is processed" paragraph: its label is kept, its body
-#: replaced with OFFLINE_WHERE.
+#: The PC's "where this session is processed" paragraph, replaced whole with
+#: OFFLINE_LABEL and OFFLINE_WHERE: a small model read "WHERE" as its own location.
 WHERE_LABEL = "**WHERE THIS SESSION IS PROCESSED:**"
+OFFLINE_LABEL = "**THIS CHAT:**"
 #: Present only on a PC that withholds speech output; cut when it is there.
 OPTIONAL_CUT_PARAGRAPHS = ("**NO SPEECH OUTPUT ON THIS PC:**",)
 #: Bullets cut by their opening text: memory, tool calls and tool output.
@@ -96,7 +97,8 @@ CUT_LINES = (
 OFFLINE_WHERE = (
     "On the user's phone, offline. No internet, no tools, no files, and no memory "
     "beyond this chat: you can only talk. Asked for anything else, say so plainly "
-    "and offer what you can do in the chat."
+    "and offer what you can do in the chat. You don't know where the user or the "
+    "phone is, so never claim a place."
 )
 
 
@@ -154,7 +156,7 @@ def offline_prompt(pc_prompt: Optional[str] = None) -> str:
             None,
         )
         if label == WHERE_LABEL:
-            kept.append(f"{WHERE_LABEL} {OFFLINE_WHERE}")
+            kept.append(f"{OFFLINE_LABEL} {OFFLINE_WHERE}")
             found.add(label)
             continue
         if label:

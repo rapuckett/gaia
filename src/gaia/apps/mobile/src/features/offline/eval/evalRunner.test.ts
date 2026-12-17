@@ -9,6 +9,7 @@ import { fakeOfflineEngine, runRecord } from '@/test-support/fakeOfflineEngine';
 
 import type { OfflineRunRecord, OfflineSuspectedCrash, OfflineTelemetry } from '../../../../optional-modules/gaia-offline-engine';
 import { systemPrompt } from '../engineConfig';
+import { smallModelOffered } from '../modelFiles';
 import { offlineTaskSet } from '../offlineEvalTasks';
 import { useOfflineStore } from '../offlineStore';
 import { EVAL_SMALL_SEED, type SavedEvalRun } from './evalRun';
@@ -112,6 +113,8 @@ describe('the offline eval runner', () => {
 
     it('ends the open chat, then runs every task in a fresh conversation at temperature 0 with the shipped prompt and Small’s seed', async () => {
         const h = harness();
+        // The developer path: the eval runs the Small model while the picker doesn't offer it.
+        expect(smallModelOffered()).toBe(false);
         useOfflineStore.setState({ phase: 'ready', loaded: 'small', messages: [{ id: 'u', role: 'user', text: 'my own chat' }] });
         await state().start('small');
 

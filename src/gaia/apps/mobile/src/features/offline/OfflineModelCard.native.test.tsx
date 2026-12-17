@@ -12,9 +12,10 @@ import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import type { OfflineDownloadState } from '../../../optional-modules/gaia-offline-engine';
 import { SPACE_MARGIN_BYTES } from './engineConfig';
-import { OFFLINE_MODELS } from './modelFiles';
+import { OFFLINE_MODELS, setSmallModelOfferedForTests } from './modelFiles';
 import { OfflineModelCard, OfflineModelPicker } from './OfflineModelCard';
 import { setOfflineNotifier, STALL_MS, stopFollowingDownloads, useOfflineStore } from './offlineStore';
+import { SmallWithdrawnNotice } from './SmallWithdrawnNotice';
 
 const LARGE = OFFLINE_MODELS.large;
 const MODEL_PLAN = LARGE.plan!;
@@ -33,7 +34,10 @@ let mockNative: ReturnType<typeof fakeOfflineEngine>['native'] | null = null;
 jest.mock('../../../optional-modules/gaia-offline-engine', () => ({ offlineEngine: () => mockNative }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
-const INITIAL = useOfflineStore.getState();
+// These cover the Small model as offered; the flag-off tests turn it back off.
+const INITIAL = { ...useOfflineStore.getState(), selected: 'small' as const };
+beforeEach(() => setSmallModelOfferedForTests(true));
+afterEach(() => setSmallModelOfferedForTests());
 const ISOLATES = /[\u2066-\u2069]/g;
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -515,5 +519,53 @@ describeNative('a download that outlives the screen', () => {
         await act(async () => engine.setDownload(downloadState('ready')));
         expect(engine.posted().map((n) => n.title)).toEqual(['Offline model downloaded']);
         expect(textOf('offline-download-status')).toBe('Large is ready (46.9 GB).');
+    });
+});
+
+describeNative('with the Small model turned off (SMALL_MODEL_OFFERED)', () => {
+    beforeEach(() => {
+        setSmallModelOfferedForTests(false);
+        useOfflineStore.setState({ ...INITIAL, selected: 'large' }, true);
+    });
+    afterEach(() => {
+        stopFollowingDownloads();
+        mockNative = null;
+    });
+
+    it('offers Large alone, and says nothing about Small to a phone that never had it', async () => {
+        await showPicker({ download: downloadState('none'), smallDownload: downloadState('none', {}, 'small') });
+        expect(screen.queryByTestId('offline-picker-option-small')).toBeNull();
+        expect(screen.getByRole('radio', { name: /^Large\./, checked: true })).toBeTruthy();
+        expect(screen.queryByTestId('offline-small-withdrawn')).toBeNull();
+    });
+
+    it('tells a phone that has Small why it is off, keeps the download unused, and deletes it only once asked', async () => {
+        const engine = fakeOfflineEngine(READY_FOLDER, { download: downloadState('none'), smallDownload: downloadState('ready', {}, 'small') });
+        mockNative = engine.native;
+        await render(
+            <>
+                <OfflineModelPicker />
+                <SmallWithdrawnNotice manage />
+                <OfflineModelCard manage />
+            </>,
+            { wrapper },
+        );
+        expect(textOf('offline-small-withdrawn')).toContain("Qwen3.5 2B is off for now: it didn't pass GAIA's quality checks on phones. Its download (1.3 GB) stays on this phone, unused, until you delete it.");
+        expect(screen.queryByTestId('offline-picker-option-small')).toBeNull();
+        await fireEvent.press(screen.getByText('Delete'));
+        expect(await screen.findByText('Delete the offline model?')).toBeTruthy();
+        expect(engine.native.deleteDownload).not.toHaveBeenCalled();
+        await fireEvent.press(screen.getByTestId('confirm-ok'));
+        await waitFor(() => expect(engine.native.deleteDownload).toHaveBeenCalledWith('Qwen3.5-2B-UD-Q4_K_XL'));
+    });
+
+    it('says where to delete it, with no button, where the notice can’t manage the download', async () => {
+        const engine = fakeOfflineEngine(READY_FOLDER, { smallDownload: downloadState('paused', { receivedBytes: 500_000_000 }, 'small') });
+        mockNative = engine.native;
+        await render(<SmallWithdrawnNotice />, { wrapper });
+        await act(async () => useOfflineStore.getState().followDownloads());
+        expect(textOf('offline-small-withdrawn')).toMatch(/Its download \(\d.* MB\) stays on this phone/);
+        expect(textOf('offline-small-withdrawn')).toContain('To free the space, open Settings › Run mode and delete it there.');
+        expect(screen.queryByText('Delete')).toBeNull();
     });
 });

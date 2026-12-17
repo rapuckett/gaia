@@ -182,7 +182,7 @@ export function OfflineEvalSceneView({ scene }: { scene: OfflineEvalScene }) {
             <SheetScope>
                 {ready && engineSet ? (
                     <>
-                        <OfflineEvalScreen onBack={() => undefined} onChangeModel={() => undefined} />
+                        <OfflineEvalScreen onBack={() => undefined} />
                         <Script scene={scene} />
                     </>
                 ) : null}
