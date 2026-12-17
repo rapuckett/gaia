@@ -58,7 +58,7 @@ const mount = async (scene: string, override: Partial<GaiaClient> = {}, speech: 
 };
 
 afterEach(() => {
-    useVoicePrefs.setState({ language: null, voiceId: null, autoSend: true });
+    useVoicePrefs.setState({ language: null, voiceId: null, autoSend: true, talkBack: true });
 });
 
 describeNative('Settings > Voice', () => {
@@ -78,6 +78,18 @@ describeNative('Settings > Voice', () => {
         expect(useVoicePrefs.getState().autoSend).toBe(true);
         await fireEvent.press(row);
         expect(useVoicePrefs.getState().autoSend).toBe(false);
+        expect(calls.filter((c) => c.name === 'updateVoiceSettings')).toEqual([]);
+        queryClient.clear();
+    });
+
+    it('Hands-free holds both switches, and Read replies aloud when I speak is on by default and turns off on the phone', async () => {
+        const { calls, queryClient } = await mount('voice-settings');
+        expect(await screen.findByText(t('mobileApp.voice.handsFree'))).toBeTruthy();
+        expect(screen.getByTestId('voice-auto-send')).toBeTruthy();
+        expect(screen.getByText(t('mobileApp.voice.talkBack.help'))).toBeTruthy();
+        expect(useVoicePrefs.getState().talkBack).toBe(true);
+        await fireEvent.press(screen.getByTestId('voice-talk-back'));
+        expect(useVoicePrefs.getState().talkBack).toBe(false);
         expect(calls.filter((c) => c.name === 'updateVoiceSettings')).toEqual([]);
         queryClient.clear();
     });

@@ -21,7 +21,6 @@ export function SpeechRecognition() {
                 {t('mobileApp.voice.recognition.lede')}
             </Text>
             {speech ? <Languages speech={speech} /> : <Notice tone="info" role="status" message={t('mobileApp.voice.noModule')} testID="voice-no-module" />}
-            {speech ? <AutoSend /> : null}
         </Stack>
     );
 }
@@ -40,6 +39,25 @@ export function AutoSend() {
                 value={autoSend}
                 onValueChange={setAutoSend}
                 testID="voice-auto-send"
+            />
+        </Card>
+    );
+}
+
+/** A dictated message's reply is read aloud; a typed one stays silent. */
+export function TalkBack() {
+    const t = useT();
+    const talkBack = useVoicePrefs((s) => s.talkBack);
+    const setTalkBack = useVoicePrefs((s) => s.setTalkBack);
+    return (
+        <Card>
+            <Switch
+                label={t('mobileApp.voice.talkBack')}
+                description={t('mobileApp.voice.talkBack.help')}
+                descriptionBelow
+                value={talkBack}
+                onValueChange={setTalkBack}
+                testID="voice-talk-back"
             />
         </Card>
     );

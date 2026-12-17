@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -105,6 +105,15 @@ describeNative('dictation gallery scenes', () => {
         await mount('sending-reduced');
         expect(await screen.findByTestId('dictation-sending-soon', {}, { timeout: 4000 })).toBeTruthy();
         expect(screen.queryByTestId('dictation-send-ring', { includeHiddenElements: true })).toBeNull();
+    });
+
+    it('reading shows Stop reading on the reply and the chip in the composer, and the chip stops it', async () => {
+        await mount('reading');
+        const chip = await screen.findByTestId('talk-back-chip');
+        expect(screen.getByTestId('scene-read-aloud').props.accessibilityLabel).toBe(translator('en')('readAloud.stop'));
+        await fireEvent.press(chip);
+        await waitFor(() => expect(screen.queryByTestId('talk-back-chip')).toBeNull());
+        expect(screen.getByTestId('scene-read-aloud').props.accessibilityLabel).toBe(translator('en')('readAloud.read'));
     });
 
     it('near-empty hears a stray word and never starts a countdown', async () => {

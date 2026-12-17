@@ -8,6 +8,8 @@ import { bracketParts } from '@webui/i18n/registry';
 import { MAX_MESSAGE_CHARS } from '@webui/utils/messageLimits';
 import { pickSkillCommand } from '@webui/utils/skillCommands.core';
 
+import { stopTalkBack } from '@/features/audio/talkBack';
+import { TalkBackChip } from '@/features/audio/TalkBackChip';
 import { DictateButton, DictationNotice, DictationSurface, DictationTimer, LevelMeter, LiveText, SendCountdown, SendingSoonLine, useDictationAnnouncements } from '@/features/voice/DictationUi';
 import { openPairing } from '@/features/voice/pairRoute';
 import { useDictation } from '@/features/voice/useDictation';
@@ -42,7 +44,8 @@ export interface ComposerProps {
     value?: string;
     onChange?(value: string): void;
     /** Returns false to keep the text in the box, as when an answer matches none of a question's choices. */
-    onSend(text: string): boolean | void;
+    /** `info.dictated`: the message had dictated words, so its reply is read aloud. */
+    onSend(text: string, info?: { dictated: boolean }): boolean | void;
     onStop?(): void;
     /** A reply is running: Send queues the next message and Stop appears. */
     running?: boolean;
@@ -206,6 +209,7 @@ export function Composer({
     const speechGate = useSpeechGate('dictation');
     const autoSend = useVoicePrefs((s) => s.autoSend);
     const sendAfterDictation = useRef(false);
+    const dictatedDraft = useRef(false);
     const micShown = speechGate.speech !== null;
     // From the tap until the recognizer starts or says why not: the mic shows it's busy.
     const [checking, setChecking] = useState(false);
@@ -220,6 +224,7 @@ export function Composer({
         onAutoSend: (heard) => {
             const joined = latest.current && !/\s$/.test(latest.current) ? `${latest.current} ${heard}` : `${latest.current}${heard}`;
             latest.current = joined;
+            dictatedDraft.current = true;
             setText(joined);
             sendAfterDictation.current = true;
         },
@@ -228,6 +233,7 @@ export function Composer({
             // Words heard go at the end of what is in the box, unsent.
             const joined = latest.current && !/\s$/.test(latest.current) ? `${latest.current} ${heard}` : `${latest.current}${heard}`;
             latest.current = joined;
+            dictatedDraft.current = true;
             setText(joined);
         },
     });
@@ -249,6 +255,7 @@ export function Composer({
             return;
         }
         voiceStep('dictation.tap', 'start', { phase: dictation.state.phase });
+        stopTalkBack();
         setMicFailure(null);
         dictation.dismissNotice();
         speechGate.dismiss();
@@ -289,6 +296,8 @@ export function Composer({
     function typed(next: string) {
         const pasted = attachments && !disabledReason ? detectLargePaste(latest.current, next) : null;
         latest.current = next;
+        stopTalkBack();
+        if (!next.trim()) dictatedDraft.current = false;
         setLargePaste(pasted);
         setText(next);
     }
@@ -329,7 +338,8 @@ export function Composer({
     // Clears without blurring, so the keyboard stays up for the next message.
     const deliver = (message: string) => {
         const out = wrap && !answering ? wrap(message) : message;
-        if (onSend(attachments ? attachments.compose(out) : out) !== false) {
+        if (onSend(attachments ? attachments.compose(out) : out, { dictated: dictatedDraft.current }) !== false) {
+            dictatedDraft.current = false;
             setLargePaste(null);
             setText('');
             attachments?.clear();
@@ -510,7 +520,10 @@ export function Composer({
                                 onContentSizeChange={setChipsContent}
                             >
                                 <ChipFitContext.Provider value={chipFit}>
-                                    <View style={LEFT}>{leftControls}</View>
+                                    <View style={LEFT}>
+                                        <TalkBackChip />
+                                        {leftControls}
+                                    </View>
                                     <View style={GROUP}>{rightControls}</View>
                                 </ChipFitContext.Provider>
                             </ScrollFade>

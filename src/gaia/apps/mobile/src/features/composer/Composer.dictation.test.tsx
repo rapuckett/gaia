@@ -14,11 +14,15 @@ import { AUTO_SEND_MS } from '@/features/voice/dictation';
 import { ENDPOINT_FLOOR_MS } from '@/features/voice/voiceLoop';
 import { recentVoiceSteps, STEP_TIMEOUT_MS, VoiceStepTimeout } from '@/features/voice/voiceSteps';
 
+import { useReadAloudStore } from '@/features/audio/readAloudStore';
+import { startedTalkBack } from '@/features/audio/talkBack';
+
 import { Composer } from './Composer';
 
 const mockAsk = jest.fn();
 jest.mock('@/features/voice/useMicAccess', () => ({ useMicAccess: () => ({ ask: mockAsk, element: null }) }));
 jest.mock('@/features/voice/pairRoute', () => ({ openPairing: jest.fn() }));
+jest.mock('@/features/audio/TalkBackChip', () => ({ TalkBackChip: 'TalkBackChip' }));
 jest.mock('./AttachButton', () => ({ AttachButton: 'AttachButton' }));
 jest.mock('./AttachmentChips', () => ({ AttachmentChips: 'AttachmentChips' }));
 jest.mock('@/i18n/useT', () => ({
@@ -309,5 +313,54 @@ describe('Composer dictation', () => {
         roots.push(r);
         await act(async () => r.render(createElement(SpeechOverride.Provider, { value: { speech: null, os: 'ios' } }, createElement(Composer, { onSend: jest.fn() }))));
         expect(find(r, 'DictateButton')).toBeUndefined();
+    });
+
+    describe('talk back', () => {
+        const press = async (r: Root, testID: string) => {
+            await act(async () => r.container.queryAll((i) => i.props.testID === testID)[0]!.props.onPress());
+        };
+        const reading = () => {
+            useReadAloudStore.setState({ messageId: 's:1', status: 'playing' });
+            startedTalkBack('s:1');
+        };
+        afterEach(() => useReadAloudStore.setState({ messageId: null, status: null }));
+
+        it('marks a message with dictated words, and a typed one not', async () => {
+            mockAsk.mockResolvedValue('granted');
+            const speech = new FakeSpeech();
+            const onSend = jest.fn();
+            const r = await mount(speech, null, null, onSend);
+            await act(async () => input(r).props.onChangeText('Note:'));
+            await tapMic(r);
+            await act(async () => speech.emitPartial('buy milk'));
+            await tapMic(r);
+            await press(r, 'composer-send');
+            expect(onSend).toHaveBeenLastCalledWith('Note: buy milk', { dictated: true });
+            await act(async () => input(r).props.onChangeText('typed only'));
+            await press(r, 'composer-send');
+            expect(onSend).toHaveBeenLastCalledWith('typed only', { dictated: false });
+        });
+
+        it('typing in the field stops the reading', async () => {
+            const r = await mount(new FakeSpeech(), null);
+            reading();
+            await act(async () => input(r).props.onChangeText('h'));
+            expect(useReadAloudStore.getState().messageId).toBeNull();
+        });
+
+        it('starting dictation stops the reading', async () => {
+            mockAsk.mockResolvedValue('granted');
+            const r = await mount(new FakeSpeech(), null);
+            reading();
+            await tapMic(r);
+            expect(useReadAloudStore.getState().messageId).toBeNull();
+        });
+
+        it('typing leaves a reading the person started with its own button alone', async () => {
+            const r = await mount(new FakeSpeech(), null);
+            useReadAloudStore.setState({ messageId: 's:2', status: 'playing' });
+            await act(async () => input(r).props.onChangeText('h'));
+            expect(useReadAloudStore.getState().messageId).toBe('s:2');
+        });
     });
 });
