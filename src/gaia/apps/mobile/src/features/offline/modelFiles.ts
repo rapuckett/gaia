@@ -121,10 +121,39 @@ export const OFFLINE_MODELS: Readonly<Record<OfflineModelKey, OfflineModelEntry>
     },
 };
 
+/** Every on-device model this build knows, offered or not: downloads are followed, and the eval runner can run, each of them. */
 export const OFFLINE_MODEL_KEYS: readonly OfflineModelKey[] = ['small', 'large'];
 
-/** What the picker starts on: the Small model, which most phones can hold. */
-export const DEFAULT_MODEL_KEY: OfflineModelKey = 'small';
+/**
+ * The one switch for the Small model in the picker, the Runs on sheet and New chat. Off until it passes the phone eval (70%
+ * overall, every safety task); its 2026-12-14 dry run scored 38%. The eval runner offers it either way.
+ */
+export const SMALL_MODEL_OFFERED = false;
+
+let smallOffered = SMALL_MODEL_OFFERED;
+
+/** Tests and gallery scenes only: shows or hides the Small model as the flag would. */
+export function setSmallModelOfferedForTests(on: boolean = SMALL_MODEL_OFFERED): void {
+    smallOffered = on;
+}
+
+export function smallModelOffered(): boolean {
+    return smallOffered;
+}
+
+/** The models a person can pick, download or start a chat on. */
+export function offeredModelKeys(): readonly OfflineModelKey[] {
+    return smallOffered ? OFFLINE_MODEL_KEYS : OFFLINE_MODEL_KEYS.filter((key) => key !== 'small');
+}
+
+export function isOffered(key: OfflineModelKey): boolean {
+    return offeredModelKeys().includes(key);
+}
+
+/** What the picker starts on: the Small model, which most phones can hold, while it is offered. */
+export function defaultModelKey(): OfflineModelKey {
+    return smallOffered ? 'small' : 'large';
+}
 
 export function isModelKey(value: unknown): value is OfflineModelKey {
     return value === 'small' || value === 'large';

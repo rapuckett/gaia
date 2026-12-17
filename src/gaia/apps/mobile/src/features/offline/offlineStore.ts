@@ -25,7 +25,7 @@ import { OfflineEta } from './downloadText';
 import { type DeviceFacts, modelFit } from './deviceFit';
 import { expoNotifier, type NotifyAnswer, type OfflineNotifier } from './downloadNotify';
 import { loadOptions, MAX_REPLY_TOKENS, TEMPERATURE } from './engineConfig';
-import { DEFAULT_MODEL_KEY, isModelKey, modelKeyForFolder, OFFLINE_MODEL_KEYS, OFFLINE_MODELS, type OfflineModelEntry, type OfflineModelKey } from './modelFiles';
+import { defaultModelKey, isModelKey, isOffered, modelKeyForFolder, OFFLINE_MODEL_KEYS, OFFLINE_MODELS, offeredModelKeys, type OfflineModelEntry, type OfflineModelKey } from './modelFiles';
 
 const MODEL_KEY = 'gaia.mobile.offlineEngine.model';
 
@@ -354,13 +354,17 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
         messages: [],
         lastRun: null,
         crash: null,
-        selected: DEFAULT_MODEL_KEY,
+        selected: defaultModelKey(),
         loaded: null,
         models: { small: emptyModel(), large: emptyModel() },
         device: { physicalBytes: null, availableBytes: null, freeBytes: null },
         notify: null,
 
         begin: async (key, first) => {
+            if (!isOffered(key)) {
+                set({ error: `${OFFLINE_MODELS[key].name} isn't available in this version of GAIA yet. Choose another model.` });
+                return;
+            }
             const sentAt = Date.now();
             // A warm-up still loading: the message waits for it instead of being dropped.
             if ((get().phase === 'loading' || get().phase === 'closing') && settling) await settling;
@@ -382,7 +386,7 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
         },
 
         select: (key) => {
-            if (get().phase !== 'closed' || get().selected === key) return;
+            if (get().phase !== 'closed' || get().selected === key || !isOffered(key)) return;
             set({ selected: key, error: null });
             AsyncStorage.setItem(MODEL_KEY, key).catch((error: unknown) => set({ error: reason(error) }));
         },
@@ -431,7 +435,7 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
 
         warm: async (key) => {
             const { phase, loaded, messages, models } = get();
-            if (messages.length > 0 || models[key].download?.phase !== 'ready') return;
+            if (!isOffered(key) || messages.length > 0 || models[key].download?.phase !== 'ready') return;
             if (phase !== 'closed' && !(phase === 'ready' && loaded !== key)) return;
             armIdleRelease();
             // One model in memory at a time: the other one goes before this one loads.
@@ -635,22 +639,29 @@ export function hydrateOfflineStore(): Promise<void> {
     if (!offlineEngineAvailable() || useOfflineStore.getState().hydrated) return Promise.resolve();
     return AsyncStorage.getItem(MODEL_KEY)
         .then((model) => {
-            if (model !== null && !isModelKey(model)) console.error(`The saved offline model "${model}" is not one this build offers; the picker starts on ${DEFAULT_MODEL_KEY}.`);
-            useOfflineStore.setState({ selected: isModelKey(model) ? model : DEFAULT_MODEL_KEY, hydrated: true });
+            const fallback = defaultModelKey();
+            if (model !== null && !(isModelKey(model) && isOffered(model))) console.error(`The saved offline model "${model}" is not one this build offers; the picker starts on ${fallback}.`);
+            useOfflineStore.setState({ selected: isModelKey(model) && isOffered(model) ? model : fallback, hydrated: true });
         })
         .catch((err: unknown) => {
-            console.error(`Could not read the saved offline model; the picker starts on ${DEFAULT_MODEL_KEY}: ${err instanceof Error ? err.message : String(err)}`);
+            console.error(`Could not read the saved offline model; the picker starts on ${defaultModelKey()}: ${err instanceof Error ? err.message : String(err)}`);
             useOfflineStore.setState({ hydrated: true });
         });
 }
 
-/** True when this phone can run at least one on-device model; a figure not read yet never rules one out. */
+/** True when this phone can run at least one offered on-device model; a figure not read yet never rules one out. */
 export function someModelFits(state: Pick<OfflineState, 'device' | 'models'>): boolean {
-    return OFFLINE_MODEL_KEYS.some((key) => modelFit(OFFLINE_MODELS[key], state.device, state.models[key].download).ok);
+    return offeredModelKeys().some((key) => modelFit(OFFLINE_MODELS[key], state.device, state.models[key].download).ok);
 }
 
-/** A model on this phone, ready to load: the selected one first. */
+/** An offered model on this phone, ready to load: the selected one first. */
 export function downloadedModel(state: Pick<OfflineState, 'selected' | 'models'>): OfflineModelKey | null {
-    if (state.models[state.selected].download?.phase === 'ready') return state.selected;
-    return OFFLINE_MODEL_KEYS.find((key) => state.models[key].download?.phase === 'ready') ?? null;
+    if (isOffered(state.selected) && state.models[state.selected].download?.phase === 'ready') return state.selected;
+    return offeredModelKeys().find((key) => state.models[key].download?.phase === 'ready') ?? null;
+}
+
+/** The Small model's download, finished or not, while the build doesn't offer it: kept, unused, until the person deletes it. */
+export function withdrawnSmallDownload(state: Pick<OfflineState, 'models'>): OfflineDownloadState | null {
+    const download = state.models.small.download;
+    return !isOffered('small') && download && download.phase !== 'none' ? download : null;
 }

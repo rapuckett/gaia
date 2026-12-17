@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 import { useT } from '@/i18n/useT';
 import { Button, Row, Stack, Text } from '@/ui';
 
-import { hydrateOfflineStore, offlineEngineAvailable, someModelFits, useOfflineStore } from './offlineStore';
+import { downloadedModel, hydrateOfflineStore, offlineEngineAvailable, someModelFits, useOfflineStore } from './offlineStore';
 
 export interface Retry {
     label: string;
@@ -31,7 +31,7 @@ export function OfflineUnreachableLine({ retry }: { retry?: Retry }) {
     const t = useT();
     const router = useRouter();
     // Any model on the phone will do: the screen it opens says which.
-    const ready = useOfflineStore((s) => s.models.small.download?.phase === 'ready' || s.models.large.download?.phase === 'ready');
+    const ready = useOfflineStore((s) => downloadedModel(s) !== null);
     useEffect(() => {
         useOfflineStore.getState().followDownloads();
     }, []);

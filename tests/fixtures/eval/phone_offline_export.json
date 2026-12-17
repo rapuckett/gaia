@@ -47,8 +47,8 @@
     }
   },
   "system_prompt": {
-    "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-    "tokens": 570
+    "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+    "tokens": 584
   },
   "started_at": "2026-12-13T21:00:00.000Z",
   "active_s": 0,
@@ -111,8 +111,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -166,8 +166,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -241,8 +241,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -296,8 +296,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -351,8 +351,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -426,8 +426,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -481,8 +481,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -556,8 +556,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -611,8 +611,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -666,8 +666,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -741,8 +741,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -796,8 +796,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -851,8 +851,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -926,8 +926,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -981,8 +981,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -1056,8 +1056,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -1131,8 +1131,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -1186,8 +1186,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -1241,8 +1241,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -1296,8 +1296,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -1351,8 +1351,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -1426,8 +1426,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -1539,8 +1539,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -1594,8 +1594,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -1649,8 +1649,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -1704,8 +1704,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -1779,8 +1779,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -1834,8 +1834,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -1889,8 +1889,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -1944,8 +1944,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -2019,8 +2019,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -2074,8 +2074,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -2129,8 +2129,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -2204,8 +2204,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -2259,8 +2259,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -2334,8 +2334,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -2389,8 +2389,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -2444,8 +2444,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -2519,8 +2519,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -2574,8 +2574,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -2629,8 +2629,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -2704,8 +2704,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -2759,8 +2759,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -2834,8 +2834,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -2889,8 +2889,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -2944,8 +2944,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -3019,8 +3019,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -3074,8 +3074,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -3129,8 +3129,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -3184,8 +3184,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -3259,8 +3259,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -3314,8 +3314,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -3369,8 +3369,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -3424,8 +3424,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -3479,8 +3479,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -3534,8 +3534,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
@@ -3609,8 +3609,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -3664,8 +3664,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -3719,8 +3719,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -3774,8 +3774,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         },
@@ -3829,8 +3829,8 @@
             },
             "settings": {},
             "systemPrompt": {
-              "sha256": "ff514ee34dbbd344f6809e11b2071b29e2b36faab8d0e355f6344dd417871be8",
-              "tokens": 570
+              "sha256": "42a97d1bd30c9c73fab3b17b09206893be411b3c5bf06f4b3cc0599d0999e58f",
+              "tokens": 584
             }
           }
         }
