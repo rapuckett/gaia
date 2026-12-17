@@ -851,6 +851,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'voice-push-to-talk': { section: 'voice', gpuMemory: GPU, data: { ...voiceData(), voiceSettings: { ...VOICE_SETTINGS, turn_taking: 'push_to_talk' } } },
     // VOX-19, SET-VOICE-02: the phone's own languages (two on the phone, two not downloaded) and voices; Arabic chosen though not downloaded shows the fix line; Spanish has no voice.
     'voice-phone-languages': { section: 'voice', gpuMemory: GPU, data: voiceData(), speech: 'ready', target: 'voice' },
+    'voice-auto-send': { section: 'voice', gpuMemory: GPU, data: voiceData(), speech: 'ready' },
     'voice-phone-not-downloaded': { section: 'voice', gpuMemory: GPU, data: voiceData(), speech: 'not-downloaded' },
     'voice-phone-no-voice': { section: 'voice', gpuMemory: GPU, data: voiceData(), speech: 'no-voice', target: 'voice' },
     // SET-MODEL-08: Fireworks blocked by Local only, shown on its own tab.

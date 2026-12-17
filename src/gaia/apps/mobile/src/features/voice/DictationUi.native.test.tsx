@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 import { fireEvent, render } from '@testing-library/react-native';
-import { Platform, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet, Text } from 'react-native';
+import * as Reanimated from 'react-native-reanimated';
 
 import { ThemeProvider } from '@/ui';
 
 import { DICTATION_IDLE } from './dictation';
-import { DictateButton, DictationNotice, LiveText } from './DictationUi';
+import { DictateButton, DictationNotice, LiveText, SendCountdown, SendingSoonLine } from './DictationUi';
 import type { DictationControl } from './useDictation';
 import { VoiceNotInBuild, VoiceStepTimeout } from './voiceSteps';
 
@@ -15,6 +16,7 @@ const control = (patch: Partial<DictationControl['state']> = {}): DictationContr
     state: { ...DICTATION_IDLE, ...patch },
     start: async () => undefined,
     stop: () => undefined,
+    sendNow: () => undefined,
     dismissNotice: () => undefined,
     level: { get: () => 0, subscribe: () => () => undefined },
 });
@@ -79,5 +81,57 @@ describeNative('dictation UI', () => {
             </ThemeProvider>,
         );
         expect(getByText("The phone didn't answer in time")).toBeTruthy();
+    });
+
+    it('the countdown draws a ring around Send, with no line under the box', async () => {
+        jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+        const { getByTestId, queryByTestId } = await render(
+            <ThemeProvider>
+                <SendCountdown active>
+                    <Text testID="send">Send</Text>
+                </SendCountdown>
+                <SendingSoonLine show />
+            </ThemeProvider>,
+        );
+        expect(getByTestId('dictation-send-ring', { includeHiddenElements: true })).toBeTruthy();
+        expect(queryByTestId('dictation-sending-soon')).toBeNull();
+    });
+
+    it('no ring while idle', async () => {
+        jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+        const { queryByTestId } = await render(
+            <ThemeProvider>
+                <SendCountdown active={false}>
+                    <Text>Send</Text>
+                </SendCountdown>
+            </ThemeProvider>,
+        );
+        expect(queryByTestId('dictation-send-ring', { includeHiddenElements: true })).toBeNull();
+    });
+
+    it('under Reduce Motion Send dims, a line says it is coming, and the screen reader hears Sending once', async () => {
+        jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+        const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+        const { getByTestId, queryByTestId, getByText, rerender } = await render(
+            <ThemeProvider>
+                <SendCountdown active>
+                    <Text testID="send">Send</Text>
+                </SendCountdown>
+                <SendingSoonLine show />
+            </ThemeProvider>,
+        );
+        expect(queryByTestId('dictation-send-ring', { includeHiddenElements: true })).toBeNull();
+        expect(getByText('Sending in a moment')).toBeTruthy();
+        expect(StyleSheet.flatten(getByTestId('send').parent!.props.style).opacity).toBe(0.6);
+        await rerender(
+            <ThemeProvider>
+                <SendCountdown active>
+                    <Text testID="send">Send</Text>
+                </SendCountdown>
+                <SendingSoonLine show />
+            </ThemeProvider>,
+        );
+        expect(announce).toHaveBeenCalledTimes(1);
+        expect(announce).toHaveBeenCalledWith('Sending…');
     });
 });

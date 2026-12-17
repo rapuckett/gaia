@@ -58,7 +58,7 @@ const mount = async (scene: string, override: Partial<GaiaClient> = {}, speech: 
 };
 
 afterEach(() => {
-    useVoicePrefs.setState({ language: null, voiceId: null });
+    useVoicePrefs.setState({ language: null, voiceId: null, autoSend: true });
 });
 
 describeNative('Settings > Voice', () => {
@@ -68,6 +68,18 @@ describeNative('Settings > Voice', () => {
         await waitFor(async () => expect((await client.getVoiceSettings()).wake_word).toBe(false));
         await fireEvent.press(await screen.findByText(t.bare('voice.settings.pushToTalk')));
         await waitFor(async () => expect((await client.getVoiceSettings()).turn_taking).toBe('push_to_talk'));
+    });
+
+    it('Send when I stop talking is on by default, kept on the phone, and turns off', async () => {
+        const { calls, queryClient } = await mount('voice-settings');
+        const row = await screen.findByTestId('voice-auto-send');
+        expect(screen.getByText(t('mobileApp.dictation.autoSend'))).toBeTruthy();
+        expect(screen.getByText(t('mobileApp.dictation.autoSend.help'))).toBeTruthy();
+        expect(useVoicePrefs.getState().autoSend).toBe(true);
+        await fireEvent.press(row);
+        expect(useVoicePrefs.getState().autoSend).toBe(false);
+        expect(calls.filter((c) => c.name === 'updateVoiceSettings')).toEqual([]);
+        queryClient.clear();
     });
 
     it('a 403 on a setting is the PC-only notice', async () => {

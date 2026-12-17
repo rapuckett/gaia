@@ -11,11 +11,27 @@ import { FakeSpeech } from './fakeSpeech';
 import type { MicPermission } from './micPermission';
 import { recognizerStopped, sceneOs } from './sceneText';
 import { SpeechOverride } from './speech';
+import { useVoicePrefs } from './voicePrefs';
 
 /** `no-pc`: dictation on a phone that isn't paired, which works the same. */
-export type DictationScene = 'idle' | 'listening' | 'no-pc' | 'error' | 'limit';
+export type DictationScene = 'idle' | 'listening' | 'no-pc' | 'error' | 'limit' | 'sending' | 'sending-reduced' | 'near-empty';
 
-export const DICTATION_SCENES: readonly DictationScene[] = ['idle', 'listening', 'no-pc', 'error', 'limit'];
+export const DICTATION_SCENES: readonly DictationScene[] = ['idle', 'listening', 'no-pc', 'error', 'limit', 'sending', 'sending-reduced', 'near-empty'];
+
+/** Scenes that show the pause countdown held part-way: the ring at 60%, or Reduce Motion's dimmed Send and line. */
+const HELD: Partial<Record<DictationScene, { fraction: number; reduced: boolean }>> = {
+    sending: { fraction: 0.6, reduced: false },
+    'sending-reduced': { fraction: 0.6, reduced: true },
+};
+
+/** Auto-send is on for the scenes about it and off for the rest, so a recognizer script never sends and clears the box mid-shot; the saved choice comes back on unmount. */
+function useSceneAutoSend(on: boolean): void {
+    useEffect(() => {
+        const saved = useVoicePrefs.getState();
+        useVoicePrefs.setState({ autoSend: on, hydrated: false });
+        return () => useVoicePrefs.setState(saved, true);
+    }, [on]);
+}
 
 const PAIRED = { baseUrl: 'https://192.168.1.20:4443', pcId: 'pc-gallery', pinned: true as const };
 const permission: MicPermission = { get: async () => 'granted', request: async () => 'granted', openSettings: async () => undefined };
@@ -54,6 +70,15 @@ class ScriptedSpeech extends FakeSpeech {
             this.after(300, () => this.emitListenError({ reason: 'failed', detail: recognizerStopped(sceneOs()) }));
             return;
         }
+        if (this.scene === 'near-empty') {
+            this.after(150, () => this.emitPartial('um'));
+            return;
+        }
+        if (this.scene === 'sending' || this.scene === 'sending-reduced') {
+            this.after(150, () => this.emitPartial('The demo moved to Thursday.'));
+            this.after(300, () => this.emitPartial('The demo moved to Thursday. Who can bring the cake?'));
+            return;
+        }
         this.after(150, () => this.emitPartial('The demo moved to Thursday.'));
         this.after(400, () => this.emitPartial('The demo moved to Thursday. Who can bring the'));
     }
@@ -61,8 +86,9 @@ class ScriptedSpeech extends FakeSpeech {
 
 export function DictationSceneView({ scene }: { scene: DictationScene }) {
     const speech = useMemo(() => new ScriptedSpeech(scene), [scene]);
+    useSceneAutoSend(scene === 'sending' || scene === 'sending-reduced' || scene === 'near-empty');
     useEffect(() => () => speech.dispose(), [speech]);
-    const [text, setText] = useState(scene === 'idle' ? '' : 'Note for the team:');
+    const [text, setText] = useState(scene === 'idle' || scene === 'near-empty' ? '' : scene in HELD ? '' : 'Note for the team:');
     const composer = useRef<ComposerControl>(null);
     const pressed = useRef(false);
     // Press the mic once, as a tap would, so the scene shows its recording state without one; a dev double mount mustn't press twice.
@@ -86,6 +112,7 @@ export function DictationSceneView({ scene }: { scene: DictationScene }) {
                                 onSend={() => undefined}
                                 micPermission={permission}
                                 dictationLimitMs={scene === 'limit' ? 700 : undefined}
+                                dictationHold={HELD[scene]}
                                 ref={composer}
                             />
                         </Stack>
