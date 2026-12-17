@@ -7,7 +7,8 @@ import { isolate } from '@webui/i18n/registry';
 import { speedChoices } from '@webui/utils/readAloudSettings.core';
 
 import { useSpeechSettings, useUpdateSpeechSettings } from '@/data';
-import { GaiaApiError } from '@/api/errors';
+import { ENDPOINTS } from '@/api/constants';
+import { isRouteMissingError } from '@/api/routeAccess';
 import type { SpeechSettingsUpdate } from '@/api/client.types';
 import { plainFailure, useT } from '@/i18n/useT';
 import { Card, Notice, Row, Select, Spinner, Stack, Switch, Text, FirstLine } from '@/ui';
@@ -38,7 +39,7 @@ export default function ReadAloud({ embedded }: { embedded?: boolean } = {}) {
 
     if (settings.error) {
         // The PC's GAIA predates the speech routes.
-        const unsupported = settings.error instanceof GaiaApiError && settings.error.status === 404;
+        const unsupported = isRouteMissingError(settings.error, 'GET', ENDPOINTS.speechSettings);
         const failure = unsupported ? null : plainFailure(t, 'readAloud.settings.loadFailed', {}, settings.error, 'reason');
         return (
             <Stack gap="lg" padding={padding}>
