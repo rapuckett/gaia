@@ -27,7 +27,7 @@ const wrapper = ({ children }: { children: ReactNode }) => <SpeechOverride.Provi
 
 /** A turn that runs and ends, with the reply saved. */
 async function runTurn() {
-    const hook = renderHook((p: { stream: never; saved: Message[] }) => useChatReadAloud('s', p.stream, p.saved), { wrapper, initialProps: { stream: running, saved: [question] } });
+    const hook = await renderHook((p: { stream: never; saved: Message[] }) => useChatReadAloud('s', p.stream, p.saved), { wrapper, initialProps: { stream: running, saved: [question] } });
     await act(async () => hook.rerender({ stream: idle, saved: [question, reply] }));
     return hook;
 }
@@ -79,7 +79,7 @@ describe('talk back on a finished reply', () => {
     it('stops when the chat is left', async () => {
         markTurn('s', true);
         const hook = await runTurn();
-        hook.unmount();
+        await hook.unmount();
         expect(useReadAloudStore.getState().messageId).toBeNull();
     });
 });
