@@ -47,7 +47,7 @@ export async function connectProviderWaitingForOs(
             return await connectProvider(provider, body, signal);
         } catch (err) {
             const waiting = err instanceof ApiError
-                && (err.reason === 'os_prompt_waiting' || isKeyStoreWait(err.httpStatus, err.body, !err.reason));
+                && (err.reason === 'os_prompt_waiting' || isKeyStoreWait(err.httpStatus, err.body, false));
             if (!(err instanceof ApiError) || !waiting || stopped()) throw err;
             onWaiting(err.detail);
             await new Promise((resolve) => setTimeout(resolve, CONNECT_RETRY_MS));

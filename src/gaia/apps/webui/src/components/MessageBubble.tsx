@@ -610,7 +610,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                             <p className="msg-failed-lead">{t(failedTurnBodyKey(failedTurn.kind, message.retryable ?? !retryWontHelp(message.content)))}</p>
                             <details className="msg-failed-details">
                                 <summary>{t('failedTurn.details')}</summary>
-                                <RenderedContent content={failedTurnDetails(cleanedContent)} />
+                                <RenderedContent content={failedTurnDetails(serverDownContent)} />
                             </details>
                         </>
                     ) : !(stopState && cleanedContent.trim() === SERVER_CANCELLED_TEXT) && (
