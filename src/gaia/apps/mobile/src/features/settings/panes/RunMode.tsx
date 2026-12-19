@@ -186,7 +186,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                         </Row>
                     </Row>
                     <Text role="body" tone="secondary">
-                        {cloud ? t('runMode.settings.cloudLede', { provider }) : t('runMode.localNote')}
+                        {t(`runMode.${mode.id}Note`)}
                     </Text>
                     {blocked ? (
                         <Presence show kind="height"><Notice tone="warning" role="status" message={t('settings.privacy.localOnlyBlocked')} action={{ label: t('runMode.settings.openPrivacy'), onPress: () => openSettings('privacy') }} testID="run-mode-blocked" /></Presence>
