@@ -153,7 +153,7 @@ describe('KeyScreen', () => {
             await screen.findByText('Kimi · Default', { exact: false });
             expect(box().props.accessibilityState?.checked ?? box().props['aria-checked']).toBe(true);
             await fireEvent.press(box());
-            expect(screen.getByTestId('key-local-search-note')).toHaveTextContent(/Off: nothing runs on your PC/);
+            expect(screen.getByTestId('key-local-search-note')).toHaveTextContent(/Off: memory and document search stay off/);
             await fireEvent.press(screen.getByLabelText('Test and connect'));
             await waitFor(() => expect(ctx.startedRun).toHaveBeenCalled());
             expect(client.setupChoices).toEqual([{ kind: 'skip', modelId: EMBED, flag: true }]);

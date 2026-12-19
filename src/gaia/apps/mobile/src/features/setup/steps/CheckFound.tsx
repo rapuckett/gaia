@@ -79,10 +79,12 @@ export function CheckFound({ plan, hardware, onChangeMemory }: {
                     {onChangeMemory ? <Button variant="ghost" size="sm" label={t('setup.found.changeMemory')} onPress={onChangeMemory} /> : null}
                 </Fact>
                 <Fact label={t('setup.found.space')}>{f.freeGb != null ? <Ltr>{formatSize(f.freeGb)}</Ltr> : unknown}</Fact>
-                <Fact label={t('setup.found.software')}>
-                    {f.software.length ? <Ltr>{f.software.join(' · ')}</Ltr> : unknown}
-                    {build}
-                </Fact>
+                {f.gaia ? (
+                    <Fact label={t('setup.found.software')}>
+                        <Ltr>{`GAIA ${f.gaia}`}</Ltr>
+                        {build}
+                    </Fact>
+                ) : null}
 
                 {warnings.length > 0 ? (
                     <Disclosure
