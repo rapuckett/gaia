@@ -341,6 +341,8 @@ export interface AddProviderRequest {
     api_key: string;
     auth_header_name?: string;
     auth_header_prefix?: string;
+    /** The person said yes, on this phone, to adding the provider to the PC's own Lemonade Server. */
+    allow_server_change?: boolean;
 }
 
 /** POST /api/providers's answer: the new provider's id and name, connected. */
@@ -1058,8 +1060,10 @@ export interface GaiaClient {
     /**
      * Registers the provider; `apiKey` is a key typed on this phone, sent only in the body. Without one the PC keeps the key it holds. The PC answers 403 to a typed key it won't take from a phone.
      * `gateway` (AMD only) moves the gateway, and goes only with `apiKey`: the PC never sends its saved key to an address a phone chose.
+     * On a PC that uses the person's own Lemonade Server, a provider it lacks is a 409 `users_server_ask`; send
+     * `allowServerChange` only after the person says yes to adding it there.
      */
-    connectProvider(provider: string, options?: RequestOptions & { apiKey?: string; gateway?: GatewayFields }): Promise<ProviderConnected>;
+    connectProvider(provider: string, options?: RequestOptions & { apiKey?: string; gateway?: GatewayFields; allowServerChange?: boolean }): Promise<ProviderConnected>;
     /** Adds and connects a provider; the key goes only in the body. The PC keeps it only once its key lists models. */
     addProvider(body: AddProviderRequest, options?: RequestOptions): Promise<ProviderAdded>;
     /** Removes a provider the user added: its registration, key and saved entry. */

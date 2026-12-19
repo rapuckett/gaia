@@ -1668,7 +1668,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         connectProvider(provider, options) {
             // A blank body keeps the key the PC already holds; the gateway's address and header only ever travel with a new key.
-            const body = options?.apiKey ? { api_key: options.apiKey, ...options.gateway } : {};
+            const body = {
+                ...(options?.apiKey ? { api_key: options.apiKey, ...options.gateway } : {}),
+                ...(options?.allowServerChange ? { allow_server_change: true } : {}),
+            };
             return postJson<ProviderConnected>(providerConnectPath(provider), body, options?.signal);
         },
 

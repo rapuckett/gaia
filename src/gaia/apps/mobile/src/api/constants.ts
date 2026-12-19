@@ -3,7 +3,7 @@
 
 import { parseMediaSrc } from '@webui/utils/renderCards.core';
 
-import type { AutomationAction } from './client.types';
+import type { AutomationAction, RunModeId } from './client.types';
 
 // Not importable from webui (they live in services/api.ts and ChatView.tsx, with
 // their logger and stores); api/constants.test.ts fails if any of these drifts.
@@ -245,7 +245,7 @@ export function logReadPath(source: string, params: { file?: string | null; afte
 }
 
 /** `PUT` sets the mode's chat model; `reset` puts it back on its default. */
-export function runModePath(mode: 'local' | 'cloud', reset = false): string {
+export function runModePath(mode: RunModeId, reset = false): string {
     return (reset ? ENDPOINTS.runModeReset : ENDPOINTS.runMode).replace('{mode}', encodeURIComponent(mode));
 }
 

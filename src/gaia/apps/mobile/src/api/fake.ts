@@ -358,6 +358,8 @@ export interface FakeClientData {
     serverChangeError?: Error;
     /** Thrown by addProvider. */
     providerAddError?: Error;
+    /** Providers the PC's own Lemonade Server lacks: connect and add answer 409 `users_server_ask` until sent with the person's yes. */
+    usersServerLacks?: string[];
     /** Thrown by removeProvider. */
     providerRemoveError?: Error;
     /** Thrown by chooseSetupModelsFolder. */
@@ -589,6 +591,8 @@ export interface FakeGaiaClient extends GaiaClient {
     readonly setupChoices: { kind: 'chat' | 'vision' | 'skip'; modelId: string | null; flag?: boolean }[];
     /** The providers connectProvider was asked for, in order. */
     readonly connects: string[];
+    /** The connects and adds sent with the person's yes to change their own Lemonade Server, by provider id. */
+    readonly serverChangesAllowed: string[];
     /** Each browser sign-in started from the phone, with the loopback port it named. */
     readonly browserSignIns: { connectorId: string; redirectPort: number; scopes: string[]; target?: ConnectorSignInTarget }[];
     /** Each code sign-in started for another account or an existing one. */
@@ -790,6 +794,16 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const targetSets: LemonadeTargetRequest[] = [];
     const setupChoices: FakeGaiaClient['setupChoices'] = [];
     const connects: string[] = [];
+    const serverChangesAllowed: string[] = [];
+    const usersServerAsk = (provider: string, allowed: boolean) => {
+        if (!data.usersServerLacks?.includes(provider)) return;
+        if (allowed) {
+            serverChangesAllowed.push(provider);
+            return;
+        }
+        const message = `Your Lemonade Server at http://localhost:13305 doesn't have ${provider} yet. Add it there?`;
+        throw new GaiaApiError(409, message, undefined, undefined, { status: 'users_server_ask', message });
+    };
     const browserSignIns: FakeGaiaClient['browserSignIns'] = [];
     const accountCalls: FakeGaiaClient['accountCalls'] = [];
     const deviceSignInTargets: FakeGaiaClient['deviceSignInTargets'] = [];
@@ -950,6 +964,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         targetSets,
         setupChoices,
         connects,
+        serverChangesAllowed,
         browserSignIns,
         accountCalls,
         deviceSignInTargets,
@@ -2407,15 +2422,17 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             return data.lemonadeDetect;
         },
         async connectProvider(provider, options) {
+            usersServerAsk(provider, !!options?.allowServerChange);
             connects.push(provider);
             if (options?.apiKey) keyedConnects.push(provider);
             if (options?.apiKey && options.gateway) gatewayConnects.push({ provider, gateway: { ...options.gateway } });
             return { remembered: true };
         },
-        async addProvider({ name, base_url }) {
+        async addProvider({ name, base_url, allow_server_change }) {
+            const id = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            usersServerAsk(id, !!allow_server_change);
             providerAdds.push({ name, base_url });
             if (data.providerAddError) throw data.providerAddError;
-            const id = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
             if (data.providers) {
                 const host = new URL(base_url).host;
                 const added: ProviderSummary = { id, name, remote: true, custom: true, host, privacy_notice: `Chat history is sent to ${name} (${host}).`, configured: true, blocked: false };

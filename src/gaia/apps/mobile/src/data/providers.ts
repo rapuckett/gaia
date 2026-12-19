@@ -148,6 +148,14 @@ function useRefreshProviders() {
 }
 
 /**
+ * The PC asking before it adds a provider to the person's own Lemonade Server (409 `users_server_ask`). The phone
+ * resends with `allowServerChange` only after the person says yes on screen; nothing answers for them.
+ */
+export function isUsersServerAsk(err: unknown): err is GaiaApiError {
+    return err instanceof GaiaApiError && err.status === 409 && err.body?.status === 'users_server_ask';
+}
+
+/**
  * Reconnects a provider with the key the PC already holds; no key leaves the phone. While the PC's OS
  * holds the key read for permission (409 `key_store_waiting`) it asks again, telling `onWaiting`, until `stopped()`.
  */
@@ -157,15 +165,16 @@ export function useReconnectProvider() {
     return useMutation<
         ProviderConnected,
         Error,
-        { provider: string; onWaiting: (detail: string) => void; stopped: () => boolean }
+        { provider: string; onWaiting: (detail: string) => void; stopped: () => boolean; allowServerChange?: boolean }
     >({
-        mutationFn: async ({ provider, onWaiting, stopped }) => {
+        mutationFn: async ({ provider, onWaiting, stopped, allowServerChange }) => {
             const api = requireClient(client);
             for (;;) {
                 try {
-                    return await api.connectProvider(provider);
+                    return await (allowServerChange ? api.connectProvider(provider, { allowServerChange }) : api.connectProvider(provider));
                 } catch (err) {
-                    if (!(err instanceof GaiaApiError) || !isKeyStoreWait(err.status, err.body) || stopped()) throw err;
+                    // The PC's question carries no `code`, so a legacy reading would wait on it forever.
+                    if (!(err instanceof GaiaApiError) || isUsersServerAsk(err) || !isKeyStoreWait(err.status, err.body) || stopped()) throw err;
                     onWaiting(err.detail);
                     await new Promise((resolve) => setTimeout(resolve, CONNECT_RETRY_MS));
                 }
@@ -214,7 +223,7 @@ export function useSendProviderKey() {
     const send = async (
         provider: string,
         apiKey: string,
-        { onWaiting, stopped, gateway }: { onWaiting: (detail: string) => void; stopped: () => boolean; gateway?: GatewayFields },
+        { onWaiting, stopped, gateway, allowServerChange }: { onWaiting: (detail: string) => void; stopped: () => boolean; gateway?: GatewayFields; allowServerChange?: boolean },
     ): Promise<ProviderConnected> => {
         const api = requireClient(client);
         const moves = !!gateway && Object.keys(gateway).length > 0;
@@ -222,10 +231,11 @@ export function useSendProviderKey() {
         try {
             for (;;) {
                 try {
-                    const r = await api.connectProvider(provider, moves ? { apiKey, gateway } : { apiKey });
+                    const yes = allowServerChange ? { allowServerChange } : {};
+                    const r = await api.connectProvider(provider, moves ? { apiKey, gateway, ...yes } : { apiKey, ...yes });
                     return r.remember_error ? { ...r, remember_error: withoutSecret(r.remember_error, apiKey) } : r;
                 } catch (err) {
-                    if (!(err instanceof GaiaApiError) || !isKeyStoreWait(err.status, err.body, !moves) || stopped()) throw err;
+                    if (!(err instanceof GaiaApiError) || isUsersServerAsk(err) || !isKeyStoreWait(err.status, err.body, !moves) || stopped()) throw err;
                     onWaiting(withoutSecret(err.detail, apiKey));
                     await new Promise((resolve) => setTimeout(resolve, CONNECT_RETRY_MS));
                 }

@@ -40,8 +40,8 @@ function heldAnywhere(r: { toJSON: () => unknown }, queryClient: QueryClient): s
     ]);
 }
 
-function setup(provider: ProviderRow) {
-    const client = createFakeClient({ providers: { providers: [provider], lemonade_error: null } });
+function setup(provider: ProviderRow, usersServerLacks?: string[]) {
+    const client = createFakeClient({ providers: { providers: [provider], lemonade_error: null }, usersServerLacks });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrap = ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={queryClient}>
@@ -246,6 +246,25 @@ describeNative('Provider key', () => {
         expect(JSON.stringify(r.container.toJSON())).not.toContain(DUMMY_KEY);
         queryClient.clear();
     });
+    it('on a PC using its own Lemonade Server, nothing is added there until the person says yes on the phone', async () => {
+        const saved: ProviderRow = { id: 'fireworks', name: 'Fireworks AI', remote: true, privacy_notice: '', configured: false, blocked: false, key_source: 'stored', key_hint: '4f2a' };
+        const { client, wrap } = setup(saved, ['fireworks']);
+        await render(<ProviderKey provider={saved} connected={false} />, { wrapper: wrap });
+
+        await fireEvent.press(screen.getByText('Reconnect'));
+        expect(await screen.findByText(/Add .*Fireworks AI.* to your Lemonade Server\?/)).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('confirm-cancel'));
+        await waitFor(() => expect(screen.queryByText(/Add .*Fireworks AI.* to your Lemonade Server\?/)).toBeNull());
+        expect(client.connects).toEqual([]);
+        expect(client.serverChangesAllowed).toEqual([]);
+
+        await fireEvent.press(screen.getByText('Reconnect'));
+        await fireEvent.press(await screen.findByTestId('confirm-ok'));
+        await screen.findByText('Connected. The key is kept for next time.');
+        expect(client.serverChangesAllowed).toEqual(['fireworks']);
+        expect(client.connects).toEqual(['fireworks']);
+    });
+
     it('shows a saved key as 20 bullets and the PC\'s last four, labeled as the saved key', async () => {
         const { queryClient, wrap } = setup(stored);
         await render(<ProviderKey provider={stored} connected />, { wrapper: wrap });

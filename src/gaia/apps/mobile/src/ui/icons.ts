@@ -13,6 +13,7 @@ export {
   Ban,
   Bell,
   Bot,
+  Building2,
   Brain,
   Calculator,
   CalendarClock,

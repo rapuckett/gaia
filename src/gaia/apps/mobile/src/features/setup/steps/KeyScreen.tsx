@@ -8,13 +8,14 @@ import type { CloudPriceList } from '@webui/types';
 import { useEffect, useRef, useState } from 'react';
 
 import { GaiaApiError } from '@/api/errors';
-import { useActiveModel, useCloudPrices, useCloudProviders, useConnectCloud, useLemonadeTarget, useSendProviderKey } from '@/data';
+import { isUsersServerAsk, useActiveModel, useCloudPrices, useCloudProviders, useConnectCloud, useLemonadeTarget, useSendProviderKey } from '@/data';
 import { describeHttpFailure, technicalDetail, useLocaleCode, useT, type Translate } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
 import { Button, Card, ChoiceList, Ltr, Notice, Spinner, Stack, Row, Text, TextField, type ChoiceOption, FirstLine, Presence } from '@/ui';
 
 import { shortModelName } from '../../new-chat/warmUp';
 import { useKeyAccepted } from '../keyAccepted';
+import { useConfirmSheet } from '../sheets/ConfirmSheet';
 import { SetupFooter } from '../SetupFooter';
 import { formatPrice } from './cloudPrice';
 import { localSearchModels, localSearchSize } from './localSearch';
@@ -125,6 +126,7 @@ export const KeyScreen: PlanScreen = ({ ctx, close }) => {
     const providers = useCloudProviders();
     const usersServer = useLemonadeTarget().data?.source === 'config';
     const connect = useConnectCloud();
+    const { ask, sheet } = useConfirmSheet();
     const sendKey = useSendProviderKey();
     const [key, setKey] = useState('');
     const [keyError, setKeyError] = useState<unknown>(null);
@@ -170,29 +172,60 @@ export const KeyScreen: PlanScreen = ({ ctx, close }) => {
         };
     }, []);
 
-    const go = () => {
-        const typed = usersServer ? '' : key.trim();
-        setKey('');
-        setKeyError(null);
-        connect.reset();
+    /** The PC's own Lemonade Server lacks the provider: nothing is added there until the person says yes here. */
+    const askToAddToServer = () =>
+        ask({
+            title: t('settings.key.serverAskTitle', { name: choiceName }),
+            body: [t('setup.key.serverAskShort', { name: choiceName })],
+            confirmLabel: t('setup.key.serverAskConfirm'),
+            cancelLabel: t('modelMenu.cancel'),
+        });
+
+    const attempt = (typed: string, allowServerChange: boolean) => {
+        const yes = allowServerChange ? { allowServerChange } : {};
         const run = (keySent: boolean) =>
             connect.mutate(
                 {
                     provider: choice, wanted: shownPick, wantedName: shownPick ? shortModelName(shownPick) : undefined, keySent,
                     skips: localModels.filter((e) => e.skipped === localSearch).map((e) => ({ id: e.id, skipped: !localSearch })),
+                    ...yes,
                 },
                 {
                     onSuccess: () => {
                         useKeyAccepted.getState().set(true);
                         ctx.startedRun();
                     },
+                    onError: (err) => {
+                        if (allowServerChange || !isUsersServerAsk(err)) return;
+                        void askToAddToServer().then((ok) => {
+                            if (!ok || !mounted.current) return;
+                            connect.reset();
+                            attempt(typed, true);
+                        });
+                    },
                 },
             );
         if (!typed) return run(false);
-        sendKey.send(choice, typed, { onWaiting: () => undefined, stopped: () => !mounted.current }).then(
+        sendKey.send(choice, typed, { onWaiting: () => undefined, stopped: () => !mounted.current, ...yes }).then(
             () => mounted.current && run(true),
-            (err: unknown) => mounted.current && setKeyError(err),
+            (err: unknown) => {
+                if (!mounted.current) return;
+                if (!allowServerChange && isUsersServerAsk(err)) {
+                    // The key waits only in this closure while the question is up.
+                    void askToAddToServer().then((ok) => ok && mounted.current && attempt(typed, true));
+                    return;
+                }
+                setKeyError(err);
+            },
         );
+    };
+
+    const go = () => {
+        const typed = usersServer ? '' : key.trim();
+        setKey('');
+        setKeyError(null);
+        connect.reset();
+        attempt(typed, false);
     };
 
     return (
@@ -261,7 +294,7 @@ export const KeyScreen: PlanScreen = ({ ctx, close }) => {
                 </Text>
             ) : null}
             {busy ? <Text role="caption" tone="secondary">{t('setup.key.testing')}</Text> : null}
-            {keyError ? <ConnectError error={keyError} t={t} /> : connect.error ? <ConnectError error={connect.error} t={t} /> : null}
+            {keyError ? <ConnectError error={keyError} t={t} /> : connect.error && !isUsersServerAsk(connect.error) ? <ConnectError error={connect.error} t={t} /> : null}
             <SetupFooter>
                 <Button variant="secondary" label={t('setup.back')} disabled={busy} onPress={close} />
                 <Button
@@ -272,6 +305,7 @@ export const KeyScreen: PlanScreen = ({ ctx, close }) => {
                     onPress={go}
                 />
             </SetupFooter>
+            {sheet}
         </Stack>
     );
 };

@@ -6,10 +6,11 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
-import { useAddProvider } from '@/data';
+import { isUsersServerAsk, useAddProvider } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Disclosure, Notice, Select, Stack, Text, TextField, Presence } from '@/ui';
 
+import { useConfirmSheet } from '../../../setup/sheets/ConfirmSheet';
 import { isPcRefusal, PcOnlyNotice } from '../../PcOnlyNotice';
 import { isolate } from './modelText';
 
@@ -51,6 +52,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
     const [refusedNow, setRefusedNow] = useState(false);
     const routeRefused = useDeviceRefused('POST', ENDPOINTS.providers);
     const adder = useAddProvider();
+    const { ask, sheet } = useConfirmSheet();
     const busy = adder.isPending;
 
     const mounted = useRef(true);
@@ -78,17 +80,19 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
         setFailure(describeHttpFailure(err, t));
     };
 
-    const submit = () => {
+    const submit = (allowServerChange = false) => {
         if (!ready || busy) return;
         setFailure(null);
         const header = headerName.trim();
+        const shownName = preset ? preset.name : name.trim();
         adder
             .add({
-                name: preset ? preset.name : name.trim(),
+                name: shownName,
                 base_url: preset ? preset.baseUrl : baseUrl.trim(),
                 api_key: key.trim(),
                 // A custom header sends its prefix as typed, so an empty one means the bare key.
                 ...(preset ? {} : header ? { auth_header_name: header, auth_header_prefix: headerPrefix } : headerPrefix ? { auth_header_prefix: headerPrefix } : {}),
+                ...(allowServerChange ? { allow_server_change: true } : {}),
             })
             .then(
                 (r) => {
@@ -96,7 +100,19 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                     setKey('');
                     onAdded(r.id, r.name);
                 },
-                report,
+                (err: unknown) => {
+                    // The PC's own Lemonade Server lacks it: nothing is added there until the person says yes here.
+                    if (!allowServerChange && isUsersServerAsk(err) && mounted.current) {
+                        void ask({
+                            title: t('settings.key.serverAskTitle', { name: isolate(shownName) }),
+                            body: [t('setup.key.serverAskShort', { name: isolate(shownName) })],
+                            confirmLabel: t('settings.key.serverAskConfirm'),
+                            cancelLabel: t('modelMenu.cancel'),
+                        }).then((yes) => yes && mounted.current && submit(true));
+                        return;
+                    }
+                    report(err);
+                },
             );
     };
 
@@ -167,7 +183,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                         secret
                         disabled={busy}
                         returnKeyType="done"
-                        onSubmitEditing={submit}
+                        onSubmitEditing={() => submit()}
                         testID="add-provider-key"
                     />
                     {!preset ? (
@@ -201,12 +217,13 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                         label={t('settings.providers.connect')}
                         busy={busy}
                         disabled={busy || !ready}
-                        onPress={submit}
+                        onPress={() => submit()}
                         testID="add-provider-connect"
                     />
                     {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="add-provider-error" /></Presence> : null}
                 </>
             )}
+            {sheet}
         </Stack>
     );
 }
