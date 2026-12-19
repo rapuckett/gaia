@@ -1521,10 +1521,6 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
             return getJson<FilePreviewResponse>(filePath('filesPreview', path, sessionId), options?.signal);
         },
 
-        getImageBytes(path, sessionId, options) {
-            return readBytes(filePath('filesImage', path, sessionId), options?.signal);
-        },
-
         getDocumentBytes(docId, sessionId, options) {
             return readBytes(documentFilePath(docId, sessionId), options?.signal);
         },

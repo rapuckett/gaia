@@ -20,7 +20,7 @@ describe('openPcFile', () => {
     afterAll(() => useConnectionStore.getState().clearConnection());
 
     it.each([
-        ['a PC image URL', 'http://pc.local:4200/api/files/image?path=C%3A%5Cout%5Ca.png&session_id=s1', 'C:\\out\\a.png'],
+        ['a PC preview URL', 'http://pc.local:4200/api/files/preview?path=C%3A%5Cout%5Ca.png&session_id=s1', 'C:\\out\\a.png'],
         ['a relative preview URL', '/api/files/preview?path=%2Fhome%2Fme%2Fa.txt', '/home/me/a.txt'],
         ['a file:// URL', 'file:///C:/out/a%20b.txt', 'C:/out/a b.txt'],
         ['a Windows path', 'C:\\out\\a.txt', 'C:\\out\\a.txt'],
@@ -42,13 +42,13 @@ describe('openPcFile', () => {
     });
 
     it('an external link goes to the browser and opens no preview', () => {
-        expect(openPcFile('https://example.com/api/files/image?path=a', 's1')).toBe('browser');
-        expect(open).toHaveBeenCalledWith('https://example.com/api/files/image?path=a');
+        expect(openPcFile('https://example.com/api/files/preview?path=a', 's1')).toBe('browser');
+        expect(open).toHaveBeenCalledWith('https://example.com/api/files/preview?path=a');
         expect(usePreviewStore.getState().target).toBeNull();
     });
 
     it('with no chat in scope a PC link opens nothing, and never the browser', () => {
-        expect(openPcFile('http://pc.local:4200/api/files/image?path=a', null)).toBe('ignored');
+        expect(openPcFile('http://pc.local:4200/api/files/preview?path=a', null)).toBe('ignored');
         expect(openPcFile('C:\\out\\a.txt', null)).toBe('ignored');
         expect(open).not.toHaveBeenCalled();
         expect(usePreviewStore.getState().target).toBeNull();

@@ -383,7 +383,7 @@ export interface FakeClientData {
     fileSearch?: FileSearchResponse;
     /** What getFilePreview answers, by path; a path not listed is a 404. */
     filePreviews?: Record<string, FilePreviewResponse>;
-    /** What getImageBytes and getDocumentBytes answer, by path or document id; one not listed is a 404. */
+    /** What getDocumentBytes answers, by document id; one not listed is a 404. */
     fileBytes?: Record<string, Uint8Array>;
     /** What getCapabilities answers, by chat; a chat not listed has no agent running (409). */
     capabilities?: Record<string, AgentCapabilities>;
@@ -2164,11 +2164,6 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             const preview = data.filePreviews?.[path];
             if (!preview) throw new GaiaApiError(404, 'File not found');
             return preview;
-        },
-        async getImageBytes(path) {
-            const bytes = data.fileBytes?.[path];
-            if (!bytes) throw new GaiaApiError(404, 'Image file not found');
-            return bytes;
         },
         async getDocumentBytes(docId) {
             const bytes = data.fileBytes?.[docId];

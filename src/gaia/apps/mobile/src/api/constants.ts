@@ -225,7 +225,6 @@ export const ENDPOINTS = {
     documentUploadPath: '/api/documents/upload-path',
     documents: '/api/documents',
     filesBrowse: '/api/files/browse',
-    filesImage: '/api/files/image',
     filesPreview: '/api/files/preview',
     filesSearch: '/api/files/search',
     filesStatus: '/api/files/status',
@@ -567,8 +566,8 @@ export function documentFileUrl(baseUrl: string, docId: string, sessionId: strin
     return `${baseUrl.replace(/\/+$/, '')}${documentFilePath(docId, sessionId)}${page ? `#page=${page}` : ''}`;
 }
 
-/** A PC file's preview or image, named by its path on the PC; the chat's id is what lets a phone read it. */
-export function filePath(endpoint: 'filesImage' | 'filesPreview', path: string, sessionId: string, lines?: number): string {
+/** A PC file's preview, named by its path on the PC; the chat's id is what lets a phone read it. */
+export function filePath(endpoint: 'filesPreview', path: string, sessionId: string, lines?: number): string {
     const query = `path=${encodeURIComponent(path)}&session_id=${encodeURIComponent(sessionId)}`;
     return `${ENDPOINTS[endpoint]}?${query}${lines ? `&lines=${lines}` : ''}`;
 }

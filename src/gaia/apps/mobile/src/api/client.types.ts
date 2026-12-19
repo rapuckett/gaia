@@ -992,8 +992,6 @@ export interface GaiaClient {
     getFilePreview(path: string, sessionId: string, options?: RequestOptions): Promise<FilePreviewResponse>;
     /** Whether each path still exists on the PC and when it last changed; unchecked outside the PC user's home folder. */
     getFileStatus(paths: string[], options?: RequestOptions): Promise<FileStatusList>;
-    /** An image on the PC, as bytes; the chat's id is what lets a phone read it. */
-    getImageBytes(path: string, sessionId: string, options?: RequestOptions): Promise<Uint8Array>;
     /** A library document's file, as bytes; the chat's id is what lets a phone read it. */
     getDocumentBytes(docId: string, sessionId: string, options?: RequestOptions): Promise<Uint8Array>;
     getSystemStatus(options?: RequestOptions): Promise<SystemStatus>;
