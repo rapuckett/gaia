@@ -32,13 +32,7 @@ from ..database import ChatDatabase
 from ..dependencies import get_db, get_document_locks
 from ..devices.changes import folder_label, record_device_change
 from ..models import WireModel
-from ..security import (
-    audit_approval,
-    detail_for,
-    is_local_pc,
-    open_to_devices,
-    refuse_on_device_listener,
-)
+from ..security import audit_approval, detail_for, is_local_pc, open_to_devices
 
 logger = get_logger(__name__)
 
@@ -504,12 +498,11 @@ async def _git_action(http_request: Request, session_id: str, fn, *args):
             raise HTTPException(status_code=400, detail=str(e)) from e
 
 
-# Commits, runs repo hooks, pushes and opens PRs with the PC's GitHub login.
 @router.post(
     "/api/sessions/{session_id}/changes/git/commit",
     response_model=GitCommitResult,
     response_model_exclude_unset=True,
-    dependencies=[Depends(refuse_on_device_listener)],
+    dependencies=[Depends(open_to_devices)],
 )
 async def git_commit(
     session_id: str,
@@ -538,7 +531,7 @@ async def git_commit(
     "/api/sessions/{session_id}/changes/git/pr",
     response_model=GitPullRequestResult,
     response_model_exclude_unset=True,
-    dependencies=[Depends(refuse_on_device_listener)],
+    dependencies=[Depends(open_to_devices)],
 )
 async def git_pull_request(
     session_id: str,
