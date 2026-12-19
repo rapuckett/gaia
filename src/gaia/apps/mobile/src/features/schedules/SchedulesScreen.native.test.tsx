@@ -150,15 +150,15 @@ describeNative('SCH-15 schedules made in chat', () => {
         expect(screen.getByTestId(`schedule-card-${DAILY.name}`)).toBeTruthy();
     });
 
-    it('SCH-15: Pause posts to that automation, and Delete asks first, then calls DELETE', async () => {
+    it('SCH-15: Pause posts to that automation, and Delete holds for Undo, then calls DELETE', async () => {
         const { calls } = await mountScreen(() => {}, [STRETCH]);
         await fireEvent.press(await screen.findByTestId(`chat-schedule-toggle-${STRETCH.id}`));
         await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === `${BASE}/api/automations/${STRETCH.id}/pause`)).toBe(true));
         await fireEvent.press(screen.getByTestId(`chat-schedule-delete-${STRETCH.id}`));
-        expect(await screen.findByText(/Remove .*Stretch break.*\?/)).toBeTruthy();
+        expect(await screen.findByText(/Deleted .*Stretch break/)).toBeTruthy();
+        expect(screen.queryByTestId(`chat-schedule-${STRETCH.id}`)).toBeNull();
         expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
-        await fireEvent.press(screen.getByTestId('confirm-ok'));
-        await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url === `${BASE}/api/automations/${STRETCH.id}`)).toBe(true));
+        await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url === `${BASE}/api/automations/${STRETCH.id}`)).toBe(true), { timeout: 15_000 });
     });
 });
 
@@ -194,9 +194,8 @@ describeNative('SCH-15 a change survives a list read that predates it', () => {
 
     it('SCH-15: a deleted chat reminder stays gone when the next list still has it', async () => {
         const { calls, queryClient } = await mountScreen(() => {}, [STRETCH]);
-        await fireEvent.press(await screen.findByTestId(`chat-schedule-delete-${STRETCH.id}`));
         const before = reads(calls, '/api/automations');
-        await fireEvent.press(await screen.findByTestId('confirm-ok'));
+        await fireEvent.press(await screen.findByTestId(`chat-schedule-delete-${STRETCH.id}`));
         await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true), WAIT);
         await waitFor(() => expect(reads(calls, '/api/automations')).toBeGreaterThan(before), WAIT);
         await act(() => queryClient.refetchQueries({ queryKey: ['automations'] }));
@@ -221,14 +220,14 @@ describeNative('SCH-15 a change survives a list read that predates it', () => {
     });
 });
 
-describeNative('SCH-15 the delete confirmation', () => {
-    it('SCH-15: stays open when the list is read again', async () => {
-        const { queryClient } = await mountScreen(() => {}, [STRETCH]);
+describeNative('SCH-15 a chat reminder held for Undo', () => {
+    it('SCH-15: stays hidden when the list is read again, and Undo brings it back with nothing sent', async () => {
+        const { calls, queryClient } = await mountScreen(() => {}, [STRETCH]);
         await fireEvent.press(await screen.findByTestId(`chat-schedule-delete-${STRETCH.id}`));
-        expect(await screen.findByText(/Remove .*Stretch break.*\?/)).toBeTruthy();
         await act(() => queryClient.refetchQueries({ queryKey: ['automations'] }));
-        await act(() => queryClient.refetchQueries({ queryKey: ['schedules'] }));
-        expect(screen.getByText(/Remove .*Stretch break.*\?/)).toBeTruthy();
-        expect(screen.getByTestId('confirm-ok')).toBeTruthy();
+        expect(screen.queryByTestId(`chat-schedule-${STRETCH.id}`)).toBeNull();
+        await fireEvent.press(screen.getByText('Undo'));
+        expect(await screen.findByTestId(`chat-schedule-${STRETCH.id}`)).toBeTruthy();
+        expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
     });
 });

@@ -248,7 +248,7 @@ describeNative('/dev/settings', () => {
     it.each([
         ['automations-list', /Inbox digest/],
         ['automations-list', 'Paused'],
-        ['automations-remove', /Remove .*Inbox digest.*\?/],
+        ['automations-remove', /Deleted .*Inbox digest/],
         ['automations-no-delivery', 'Open Messaging'],
         ['automations-delivery-unknown', /couldn.t check whether Discord is connected/],
         ['automations-empty', /No automations yet/],
