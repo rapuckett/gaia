@@ -184,3 +184,10 @@ button.context-meter:hover {
 .context-meter-details:hover {
     text-decoration: underline;
 }
+
+/* The meter fades in and out once it crosses half the window, inside the row's reserved height. */
+.context-meter-presence {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+}

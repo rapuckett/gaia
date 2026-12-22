@@ -159,6 +159,8 @@
     align-items: center;
     gap: 2px 4px;
     padding-inline: 8px;
+    /* One chip high even while a meter comes or goes, so the box never jumps. */
+    min-height: 28px;
     container: composer-status / inline-size;
 }
 

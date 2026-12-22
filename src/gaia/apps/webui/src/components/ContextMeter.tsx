@@ -51,7 +51,7 @@ export function ContextMeter({ usage, sessionId, busy = false, onUsage, onDetail
     if (!usage) return null;
     const pct = contextPct(usage);
     const warn = usage.at_risk.length > 0;
-    if (!meterVisible(pct, warn, open || !!panel)) return null;
+    const visible = meterVisible(pct, warn, open || !!panel);
     const free = Math.max(0, usage.window - usage.used - usage.reply_reserve);
     // The meter fills against GAIA's admitted window, which can be far below a cloud model's own.
     const modelWindow = usage.model_window != null && usage.model_window > usage.window ? usage.model_window : null;
@@ -63,99 +63,101 @@ export function ContextMeter({ usage, sessionId, busy = false, onUsage, onDetail
         ? t('ctx.meter.mostlySetup', { setup: formatTokens(setup), chat: formatTokens(usage.history + usage.query + usage.documents) })
         : null;
     return (
-        <div className="composer-chip-wrap context-meter-wrap">
-            <button
-                ref={anchor}
-                type="button"
-                className={`context-meter${warn ? ' is-warning' : ''}`}
-                onClick={() => setOpen((v) => !v)}
-                aria-expanded={open}
-                aria-label={t.compose((say) => {
-                    const fill = say('ctx.meter.aria', { pct, used: formatTokens(usage.used), window: formatWindow(usage.window) });
-                    return cap ? `${fill} (${say('ctx.meter.capNote', cap)})` : fill;
-                })}
-                title={[cap ? t('ctx.meter.titleCapped', cap) : t('ctx.meter.title'), setupNote].filter(Boolean).join('\n')}
-            >
-                <span className="context-meter-word">{t('ctx.meter.word')}</span>
-                <span className="context-meter-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
-                <span className="context-meter-label"><bdi dir="ltr">{pct}%</bdi></span>
-            </button>
-            <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label={t('ctx.meter.window')} align="end">
-                <div className="context-meter-panel">
-                    <div className="context-meter-head">
-                        <strong><bdi dir="ltr">{formatTokens(usage.used)}</bdi></strong> {t.bare('ctx.of')} <bdi dir="ltr">{formatWindow(usage.window)}</bdi> {t.bare('ctx.tokensWord')}
-                        {cap && (
-                            <span className="context-meter-cap" title={t('ctx.windowTitle')}>
-                                {' · '}{t.bare('ctx.gaiaUses')} <bdi dir="ltr">{cap.gaia}</bdi>
-                                {' '}{t.bare('ctx.ofModel')} <bdi dir="ltr">{cap.model}</bdi>
-                            </span>
-                        )}
-                    </div>
-                    {setupNote && <p className="context-meter-note is-setup">{setupNote}</p>}
-                    <div className="context-meter-stack" aria-hidden="true">
-                        {PARTS.map(({ key }) => (
-                            <span key={key} className={`part-${key}`} style={{ width: `${((usage[key] ?? 0) / usage.window) * 100}%` }} />
-                        ))}
-                    </div>
-                    <dl className="context-meter-rows">
-                        {PARTS.filter(({ key }) => !SHOWN_WHEN_USED.has(key) || (usage[key] ?? 0) > 0).map(({ key, label }) => (
-                            <div key={key} className="context-meter-row">
-                                <dt><span className={`swatch part-${key}`} aria-hidden="true" />{t(label)}</dt>
-                                <dd><bdi dir="ltr">{formatTokens(usage[key] ?? 0)}</bdi></dd>
+        <Presence show={visible} as="span" appear={false} className="context-meter-presence">
+            <div className="composer-chip-wrap context-meter-wrap">
+                <button
+                    ref={anchor}
+                    type="button"
+                    className={`context-meter${warn ? ' is-warning' : ''}`}
+                    onClick={() => setOpen((v) => !v)}
+                    aria-expanded={open}
+                    aria-label={t.compose((say) => {
+                        const fill = say('ctx.meter.aria', { pct, used: formatTokens(usage.used), window: formatWindow(usage.window) });
+                        return cap ? `${fill} (${say('ctx.meter.capNote', cap)})` : fill;
+                    })}
+                    title={[cap ? t('ctx.meter.titleCapped', cap) : t('ctx.meter.title'), setupNote].filter(Boolean).join('\n')}
+                >
+                    <span className="context-meter-word">{t('ctx.meter.word')}</span>
+                    <span className="context-meter-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
+                    <span className="context-meter-label"><bdi dir="ltr">{pct}%</bdi></span>
+                </button>
+                <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label={t('ctx.meter.window')} align="end">
+                    <div className="context-meter-panel">
+                        <div className="context-meter-head">
+                            <strong><bdi dir="ltr">{formatTokens(usage.used)}</bdi></strong> {t.bare('ctx.of')} <bdi dir="ltr">{formatWindow(usage.window)}</bdi> {t.bare('ctx.tokensWord')}
+                            {cap && (
+                                <span className="context-meter-cap" title={t('ctx.windowTitle')}>
+                                    {' · '}{t.bare('ctx.gaiaUses')} <bdi dir="ltr">{cap.gaia}</bdi>
+                                    {' '}{t.bare('ctx.ofModel')} <bdi dir="ltr">{cap.model}</bdi>
+                                </span>
+                            )}
+                        </div>
+                        {setupNote && <p className="context-meter-note is-setup">{setupNote}</p>}
+                        <div className="context-meter-stack" aria-hidden="true">
+                            {PARTS.map(({ key }) => (
+                                <span key={key} className={`part-${key}`} style={{ width: `${((usage[key] ?? 0) / usage.window) * 100}%` }} />
+                            ))}
+                        </div>
+                        <dl className="context-meter-rows">
+                            {PARTS.filter(({ key }) => !SHOWN_WHEN_USED.has(key) || (usage[key] ?? 0) > 0).map(({ key, label }) => (
+                                <div key={key} className="context-meter-row">
+                                    <dt><span className={`swatch part-${key}`} aria-hidden="true" />{t(label)}</dt>
+                                    <dd><bdi dir="ltr">{formatTokens(usage[key] ?? 0)}</bdi></dd>
+                                </div>
+                            ))}
+                            <div className="context-meter-row is-quiet">
+                                <dt>{t('ctx.meter.reserve')}</dt>
+                                <dd><bdi dir="ltr">{formatTokens(usage.reply_reserve)}</bdi></dd>
                             </div>
-                        ))}
-                        <div className="context-meter-row is-quiet">
-                            <dt>{t('ctx.meter.reserve')}</dt>
-                            <dd><bdi dir="ltr">{formatTokens(usage.reply_reserve)}</bdi></dd>
-                        </div>
-                        <div className="context-meter-row is-quiet">
-                            <dt>{t('ctx.freeRow')}</dt>
-                            <dd><bdi dir="ltr">{formatTokens(free)}</bdi></dd>
-                        </div>
-                    </dl>
-                    <p className="context-meter-note">
-                        {t.compose((say) => [
-                            say(pluralKey('ctx.meter.inView', usage.turns_in_view), { n: usage.turns_in_view }),
-                            usage.turns_summarized ? say(pluralKey('ctx.meter.summarized', usage.turns_summarized), { n: usage.turns_summarized }) : '',
-                            usage.turns_hidden > 0 ? say(pluralKey('ctx.meter.hidden', usage.turns_hidden), { n: usage.turns_hidden }) : '',
-                            '. ',
-                            say(usage.measured ? 'ctx.meter.measured' : usage.tokenizer?.exact ? 'ctx.meter.exact' : 'ctx.meter.estimates'),
-                            ' ',
-                            say('ctx.meter.saved'),
-                        ].join(''))}
-                    </p>
-                    {sessionId && (
-                        <div className="context-meter-links">
-                            <button
-                                type="button"
-                                className="context-meter-details"
-                                onClick={() => {
-                                    setOpen(false);
-                                    if (onDetails) onDetails();
-                                    else setDetails(true);
-                                }}
-                            >
-                                {t('ctx.meter.details')}
-                            </button>
-                            {/* The size control sits at the top of the session panel's context section. */}
-                            {onDetails && (
+                            <div className="context-meter-row is-quiet">
+                                <dt>{t('ctx.freeRow')}</dt>
+                                <dd><bdi dir="ltr">{formatTokens(free)}</bdi></dd>
+                            </div>
+                        </dl>
+                        <p className="context-meter-note">
+                            {t.compose((say) => [
+                                say(pluralKey('ctx.meter.inView', usage.turns_in_view), { n: usage.turns_in_view }),
+                                usage.turns_summarized ? say(pluralKey('ctx.meter.summarized', usage.turns_summarized), { n: usage.turns_summarized }) : '',
+                                usage.turns_hidden > 0 ? say(pluralKey('ctx.meter.hidden', usage.turns_hidden), { n: usage.turns_hidden }) : '',
+                                '. ',
+                                say(usage.measured ? 'ctx.meter.measured' : usage.tokenizer?.exact ? 'ctx.meter.exact' : 'ctx.meter.estimates'),
+                                ' ',
+                                say('ctx.meter.saved'),
+                            ].join(''))}
+                        </p>
+                        {sessionId && (
+                            <div className="context-meter-links">
                                 <button
                                     type="button"
                                     className="context-meter-details"
                                     onClick={() => {
                                         setOpen(false);
-                                        onDetails();
+                                        if (onDetails) onDetails();
+                                        else setDetails(true);
                                     }}
                                 >
-                                    {t('ctx.meter.changeSize')}
+                                    {t('ctx.meter.details')}
                                 </button>
-                            )}
-                        </div>
-                    )}
-                </div>
-            </Popover>
-            {panel}
-        </div>
+                                {/* The size control sits at the top of the session panel's context section. */}
+                                {onDetails && (
+                                    <button
+                                        type="button"
+                                        className="context-meter-details"
+                                        onClick={() => {
+                                            setOpen(false);
+                                            onDetails();
+                                        }}
+                                    >
+                                        {t('ctx.meter.changeSize')}
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </Popover>
+                {panel}
+            </div>
+        </Presence>
     );
 }
 
