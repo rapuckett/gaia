@@ -295,6 +295,8 @@ json StdioServer::statusEvent() {
                   // No sandbox here, so workspace is never offered (applyControl says so if sent anyway);
                   // commands_ask stays null because there are no sandboxed commands to explain.
                   {"permission_modes", json::array({"ask", "accept_edits", "full_access"})},
+                  // The reply_style values a gaia_query may carry; "voice" is what the TUI's voice mode needs.
+                  {"reply_styles", json::array({"text", "voice"})},
                   {"commands_ask", nullptr}};
     // Its own short-lived client: a server that doesn't answer must not hold up the first line.
     try {
@@ -463,6 +465,7 @@ void StdioServer::pumpStdin() {
         const size_t first = line.find_first_not_of(" \t\r");
         if (first == std::string::npos) continue;
         line = line.substr(first, line.find_last_not_of(" \t\r") - first + 1);
+        bool voice = false;
         if (line.front() == '{') {
             const json msg = parseBoundedJsonOrDiscarded(line);
             if (msg.is_discarded()) {
@@ -490,10 +493,20 @@ void StdioServer::pumpStdin() {
             }
             if (msg.is_object() && msg.contains(kQueryKey) && msg[kQueryKey].is_string()) {
                 line = msg[kQueryKey].get<std::string>();
+                const json style = msg.contains("reply_style") ? msg["reply_style"] : json();
+                if (!style.is_null() && style != "text" && style != "voice") {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    queue_.push_back({Item::Reject, "reply_style must be \"text\" or \"voice\", so the message was "
+                                                    "not sent to the model. Send it again with one of those, or "
+                                                    "without reply_style."});
+                    queueCv_.notify_all();
+                    continue;
+                }
+                voice = style == "voice";
             }
         }
         std::lock_guard<std::mutex> lock(mutex_);
-        queue_.push_back({Item::Query, line});
+        queue_.push_back({Item::Query, line, false, voice});
         queueCv_.notify_all();
     }
     // Queries already read still run while stdout has a reader (a one-line
@@ -689,6 +702,25 @@ void StdioServer::resizeUnsetWindow(AgentConfig& cfg, bool cloud) const {
     if (cfg.maxTokensFromWindow) cfg.maxTokens = localMaxOutputTokens(cfg.contextSize);
 }
 
+// One turn's level never carries into the next: with none at launch, the level saved for this
+// model in Settings. The apps' Summarize long chats switch takes effect on the next message.
+void StdioServer::applyTurnSettings() {
+    AgentConfig cfg = agent_.config();
+    bool changed = false;
+    if (options_.launchEffort.empty()) {
+        const std::string saved = savedThinkingLevel(cfg.modelId);
+        if (cfg.reasoningEffort != saved) {
+            cfg.reasoningEffort = saved;
+            changed = true;
+        }
+    }
+    if (cfg.historyCompaction != historyCompactionEnabled()) {
+        cfg.historyCompaction = !cfg.historyCompaction;
+        changed = true;
+    }
+    if (changed) agent_.setConfig(cfg);
+}
+
 json StdioServer::warmUp() {
     const AgentConfig cfg = agent_.config();
     const std::string provider = !cloudProviderOf(cfg.modelId).empty() ? cloudProviderOf(cfg.modelId)
@@ -696,7 +728,9 @@ json StdioServer::warmUp() {
     if (!provider.empty()) return {{"type", "final"}, {"answer", "warm_up_skipped"}};
     try {
         write({{"type", "status"}, {"message", "Getting " + cfg.modelId + " ready"}});
-        agent_.lemonade().ensureModelLoaded();
+        applyTurnSettings();  // the first turn's settings, or its prompt differs from the one primed
+        const TurnMarker busy;
+        agent_.primePromptCache();
     } catch (const std::exception& e) {
         return {{"type", "error"},
                 {"detail", std::string("Could not get the model ready ahead of time. Chat still works, but the "
@@ -747,7 +781,9 @@ void StdioServer::clearConversation() {
     grants_->clearAll();
 }
 
-void StdioServer::runQuery(const std::string& query, bool events) {
+void StdioServer::runQuery(const std::string& query, bool events, bool voice) {
+    // Every query says, so a voice turn never carries into the next.
+    agent_.setVoiceTurn(voice && !events);
     json terminal;
     std::optional<json> turn;  // an agent turn's result: the library writes its terminal event
     try {
@@ -773,21 +809,7 @@ void StdioServer::runQuery(const std::string& query, bool events) {
                 terminal = runModelCommand(at == std::string::npos ? "" : trimmed.substr(at));
             } else {
                 declinedPaths_.clear();
-                // One turn's level never carries into the next: with none at launch, the level
-                // saved for this model in Settings.
-                if (options_.launchEffort.empty()) {
-                    AgentConfig cfg = agent_.config();
-                    const std::string saved = savedThinkingLevel(cfg.modelId);
-                    if (cfg.reasoningEffort != saved) {
-                        cfg.reasoningEffort = saved;
-                        agent_.setConfig(cfg);
-                    }
-                }
-                // The apps' Summarize long chats switch takes effect on the next message.
-                if (AgentConfig cfg = agent_.config(); cfg.historyCompaction != historyCompactionEnabled()) {
-                    cfg.historyCompaction = !cfg.historyCompaction;
-                    agent_.setConfig(cfg);
-                }
+                applyTurnSettings();
                 const TurnMarker busy;  // another gaiacpp holds off its idle review while this turn has the model
                 turn = agent_.processQuery(query);
             }
@@ -881,7 +903,7 @@ int StdioServer::run() {
                 write({{"type", "error"}, {"detail", item.text}});
                 continue;
             }
-            runQuery(item.text, item.kind == Item::Events);
+            runQuery(item.text, item.kind == Item::Events, item.voice);
         }
     } catch (const std::exception& e) {
         failure = e.what();

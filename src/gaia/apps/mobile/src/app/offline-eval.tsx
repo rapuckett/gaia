@@ -11,9 +11,6 @@ export default function OfflineEval() {
     const router = useRouter();
     if (!offlineEngineAvailable()) return <Redirect href="/" />;
     return (
-        <OfflineEvalScreen
-            onBack={() => (router.canGoBack() ? router.back() : router.replace('/settings/developer'))}
-            onChangeModel={() => router.push('/offline')}
-        />
+        <OfflineEvalScreen onBack={() => (router.canGoBack() ? router.back() : router.replace('/settings/developer'))} />
     );
 }

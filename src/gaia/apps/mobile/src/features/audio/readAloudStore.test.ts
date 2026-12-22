@@ -23,7 +23,8 @@ describe('reading a reply aloud on the phone', () => {
         await reading;
         await ticks();
         expect(speech.spoken.length).toBeGreaterThan(0);
-        for (const piece of speech.spoken) expect(piece).toMatchObject({ tag: 'en-US', voiceId: 'fake.en-US.ava', rate: 1.25 });
+        // Read by hand: playback, which plays on silent.
+        for (const piece of speech.spoken) expect(piece).toMatchObject({ tag: 'en-US', voiceId: 'fake.en-US.ava', rate: 1.25, ambient: false });
         expect(speech.spoken.map((p) => p.text).join(' ')).toMatch(/First part\.[\s\S]*Second part\./);
         expect(useReadAloudStore.getState().status).toBe('playing');
         speech.finishSpeaking(true);

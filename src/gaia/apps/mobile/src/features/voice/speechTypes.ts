@@ -11,5 +11,6 @@ export type {
     SpeechListenError,
     SpeechUnavailable,
     SpeechVoice,
+    TalkBackBlocker,
 } from '../../../modules/gaia-speech';
 export { isSpeechUnavailable } from '../../../modules/gaia-speech';

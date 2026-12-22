@@ -4,10 +4,11 @@
 import { useMemo, type ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { EnterView } from './EnterView';
 import { enteringFrom, exitingFrom, movingFrom } from './layoutAnimations';
 import { useMotion } from './useMotion';
 
-/** The `entering`, `exiting` and `layout` props for one list row, to spread onto an `Animated.View` (or a FlatList cell). */
+/** The `entering`, `exiting` and `layout` props for one list row; `entering` is undefined on Android, so prefer `AnimatedRow`, which fades in there too. */
 export function useRowMotion() {
     const { enter, exit, move } = useMotion();
     return useMemo(
@@ -24,11 +25,11 @@ export function useListLayout() {
 
 /** A row that fades in when added, fades out when removed and slides when the rows around it change. */
 export function AnimatedRow({ style, children }: { style?: StyleProp<ViewStyle>; children?: ReactNode }) {
-    const motion = useRowMotion();
+    const layout = useListLayout();
     return (
-        <Animated.View {...motion} style={style}>
+        <EnterView layout={layout} style={style}>
             {children}
-        </Animated.View>
+        </EnterView>
     );
 }
 
@@ -44,10 +45,10 @@ export function AnimatedRows({ style, children }: { style?: StyleProp<ViewStyle>
 
 /** A FlatList `CellRendererComponent` that gives each cell the row enter and exit animations. */
 export function AnimatedCell({ style, children, ...rest }: { style?: StyleProp<ViewStyle>; children?: ReactNode } & Record<string, unknown>) {
-    const motion = useRowMotion();
+    const layout = useListLayout();
     return (
-        <Animated.View {...rest} {...motion} style={style}>
+        <EnterView {...rest} layout={layout} style={style}>
             {children}
-        </Animated.View>
+        </EnterView>
     );
 }

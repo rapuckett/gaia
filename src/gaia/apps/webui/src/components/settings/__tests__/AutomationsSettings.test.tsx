@@ -142,7 +142,7 @@ describe('AutomationsSettings', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
         const sheet = screen.getByRole('alertdialog');
         expect(sheet.textContent).toMatch(/ask GAIA in chat/);
-        expect(sheet.textContent).not.toMatch(/switch to Full-featured/);
+        expect(sheet.textContent).not.toMatch(/switch to Full\u2011featured/);
     });
 
     it('shows the backend reason when a change fails', async () => {

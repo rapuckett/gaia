@@ -146,13 +146,13 @@ describe('AgentInfoSection', () => {
         expect(screen.queryByText('Beta')).not.toBeInTheDocument();
     });
 
-    it('names the Full-featured agent too, without a Beta label', async () => {
+    it('names the Full\u2011featured agent too, without a Beta label', async () => {
         mocked.getCapabilities.mockResolvedValue({ session_id: SID, agent_type: 'gaia', tools: TOOLS, program: 'gaiapy' });
         expand();
         render(<AgentInfoSection sessionId={SID} busy={false} />);
 
         const line = await screen.findByText(/Runs on/);
-        expect(line).toHaveTextContent(/^Runs on Full-featured \(gaiapy\)$/);
+        expect(line).toHaveTextContent(/^Runs on Full\u2011featured \(gaiapy\)$/);
         expect(screen.queryByText('Beta')).not.toBeInTheDocument();
     });
 

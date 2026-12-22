@@ -14,7 +14,7 @@ import io
 import logging
 from typing import Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -27,6 +27,8 @@ from gaia.config import (
     check_read_aloud_voice,
     speech_output_unproven_reason,
 )
+
+from ..security import open_to_devices
 
 logger = logging.getLogger(__name__)
 
@@ -90,13 +92,21 @@ def _load_config() -> GaiaConfig:
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.get("/api/speech/settings", response_model=SpeechSettings)
+@router.get(
+    "/api/speech/settings",
+    response_model=SpeechSettings,
+    dependencies=[Depends(open_to_devices)],
+)
 def get_speech_settings() -> SpeechSettings:
     """The read-aloud voice, speed and auto-read choice, with every voice offered."""
     return _settings(_load_config())
 
 
-@router.put("/api/speech/settings", response_model=SpeechSettings)
+@router.put(
+    "/api/speech/settings",
+    response_model=SpeechSettings,
+    dependencies=[Depends(open_to_devices)],
+)
 def update_speech_settings(body: SpeechSettingsUpdate) -> SpeechSettings:
     """Save any of voice, speed and auto-read; the others keep their value."""
     values: Dict[str, object] = {}
@@ -151,7 +161,11 @@ def _speech_model() -> SpeechModel:
     )
 
 
-@router.get("/api/speech/model", response_model=SpeechModel)
+@router.get(
+    "/api/speech/model",
+    response_model=SpeechModel,
+    dependencies=[Depends(open_to_devices)],
+)
 async def get_speech_model() -> SpeechModel:
     from gaia.audio.lemonade_tts import LemonadeTTSError, SpeechUnavailableError
 
@@ -180,6 +194,7 @@ def _speak(text: str, voice: str, speed: int) -> bytes:
     "/api/speech",
     response_class=Response,
     responses={200: {"content": {"audio/wav": {}}, "description": "The spoken text."}},
+    dependencies=[Depends(open_to_devices)],
 )
 async def speak(body: SpeakRequest) -> Response:
     """Speak *text* as a 16-bit mono WAV, in the saved voice unless one is named."""

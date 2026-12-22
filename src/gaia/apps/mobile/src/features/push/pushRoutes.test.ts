@@ -23,6 +23,8 @@ describe('push route allow-list', () => {
         expect(notificationRoute({ route: '/chat/s1' })).toBe('/chat/s1');
         expect(notificationRoute({ route: '/logs' })).toBe('/');
         expect(notificationRoute(undefined)).toBe('/');
+        // The offline model download's own notification opens the offline chat.
+        expect(notificationRoute({ route: '/offline' })).toBe('/offline');
         expect(pushLinkRoute('ai.amd.gaia.mobile://push?route=%2Fchat%2Fs1')).toBe('/chat/s1');
         expect(pushLinkRoute('ai.amd.gaia.mobile://push?route=%2Fsettings')).toBe('/');
         expect(pushLinkRoute('ai.amd.gaia.mobile://push?route=%E0%A4%A')).toBe('/');

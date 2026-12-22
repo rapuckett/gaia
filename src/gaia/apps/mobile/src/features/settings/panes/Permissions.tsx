@@ -26,6 +26,9 @@ import { SettingsAnchor } from '../targets';
 export const SeedConfirmFullAccess = createContext(false);
 
 /** The mode new chats start in, each with what it means for them. Never Workspace: it covers one chat's own folders, as on the PC. */
+/** The held item for Remove all; no saved grant's key looks like this. */
+const ALL_SAVED = '\u0000all-saved';
+
 const DEFAULT_MODES: { mode: DefaultPermissionMode; label: MessageKey; hint: MessageKey }[] = [
     { mode: 'ask', label: 'env.ask', hint: 'settings.permissions.off' },
     { mode: 'auto', label: 'env.auto', hint: 'settings.permissions.autoOn' },
@@ -43,7 +46,7 @@ function grantKindKey(key: string) {
 }
 
 /** "Allowed in every chat": each saved answer with its Remove, and Remove all past one, as on the PC. */
-function SavedGrants({ saved, refused, onRemove, onRemoveOne, undoBar }: { undoBar: ReactNode; saved: SavedGrant[]; refused: boolean; onRemove(key?: string): void; onRemoveOne(grant: SavedGrant): void }) {
+function SavedGrants({ saved, refused, onRemove, onRemoveOne, undoBar }: { undoBar: ReactNode; saved: SavedGrant[]; refused: boolean; onRemove(): void; onRemoveOne(grant: SavedGrant): void }) {
     const t = useT();
     const { space } = useTheme();
     return (
@@ -131,28 +134,28 @@ export default function Permissions() {
     const rows = all.data?.sessions ?? [];
     const saved = all.data?.saved ?? [];
     // The PC takes a removal only from itself or a device it allowed; refused, the list stays and says so.
-    const removeSavedGrant = (key?: string) => {
-        setError(null);
-        setRevokedAll(false);
-        removeSaved.mutateAsync({ key }).then(undefined, (err: unknown) => (isPcRefusal(err) ? setSavedPcOnly(true) : fail(err)));
-    };
-    // One saved grant is removed only when its hold ends; Undo just cancels, so what comes back is exactly what was there.
+    // A removal is sent only when its hold ends; Undo just cancels, so what comes back is exactly what was there.
     const mutateSaved = removeSaved.mutateAsync;
     const dropSaved = useCallback(
         (key: string) =>
-            mutateSaved({ key }).then(undefined, (err: unknown) => {
+            mutateSaved({ key: key === ALL_SAVED ? undefined : key }).then(undefined, (err: unknown) => {
                 if (!isPcRefusal(err)) throw err;
                 setSavedPcOnly(true);
             }),
         [mutateSaved],
     );
     const savedRemoval = useUndo<string>({ commit: dropSaved });
+    const visibleSaved = savedRemoval.hidden.includes(ALL_SAVED) ? [] : saved.filter((g) => !savedRemoval.hidden.includes(g.key));
+    const removeSavedGrant = () => {
+        setError(null);
+        setRevokedAll(false);
+        savedRemoval.defer(ALL_SAVED, t.plural('mobileApp.undo.grantsRemoved', visibleSaved.length, { n: String(visibleSaved.length) }));
+    };
     const removeOne = (g: SavedGrant) => {
         setError(null);
         setRevokedAll(false);
         savedRemoval.defer(g.key, t('mobileApp.undo.grantRemoved', { grant: isolate(visibleStrict(g.label), 'ltr') }));
     };
-    const visibleSaved = saved.filter((g) => !savedRemoval.hidden.includes(g.key));
 
     return (
         <SettingsAnchor name="pane">

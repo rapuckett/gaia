@@ -32,7 +32,7 @@ from ..database import ChatDatabase
 from ..dependencies import get_db, get_document_locks
 from ..devices.changes import folder_label, record_device_change
 from ..models import WireModel
-from ..security import audit_approval, detail_for, is_local_pc
+from ..security import audit_approval, detail_for, is_local_pc, open_to_devices
 
 logger = get_logger(__name__)
 
@@ -327,6 +327,7 @@ def _refuse_if_macos_blocks(turns: list) -> None:
     "/api/sessions/{session_id}/changes",
     response_model=TurnChangesList,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def list_changes(session_id: str, db: ChatDatabase = Depends(get_db)):
     """Every turn in the session that changed files, oldest first."""
@@ -342,6 +343,7 @@ async def list_changes(session_id: str, db: ChatDatabase = Depends(get_db)):
     "/api/sessions/{session_id}/changes/{turn_id}/diff",
     response_model=TurnDiff,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def diff_changes(
     session_id: str, turn_id: str, db: ChatDatabase = Depends(get_db)
@@ -359,6 +361,7 @@ async def diff_changes(
     "/api/sessions/{session_id}/changes/{turn_id}/undo",
     response_model=UndoResult,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def undo_changes(
     session_id: str,
@@ -400,6 +403,7 @@ async def undo_changes(
     "/api/sessions/{session_id}/changes/total",
     response_model=SessionChanges,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def session_changes(session_id: str, db: ChatDatabase = Depends(get_db)):
     """Every file the chat changed, before its first turn against after its last."""
@@ -414,6 +418,7 @@ async def session_changes(session_id: str, db: ChatDatabase = Depends(get_db)):
     "/api/sessions/{session_id}/changes/undo",
     response_model=UndoAllResult,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def undo_session_changes(
     session_id: str,
@@ -467,6 +472,7 @@ class PullRequestRequest(BaseModel):
     "/api/sessions/{session_id}/changes/git",
     response_model=SessionGit,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def git_state(session_id: str, db: ChatDatabase = Depends(get_db)):
     """The git repositories holding the chat's changes, with drafted messages."""
@@ -496,6 +502,7 @@ async def _git_action(http_request: Request, session_id: str, fn, *args):
     "/api/sessions/{session_id}/changes/git/commit",
     response_model=GitCommitResult,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def git_commit(
     session_id: str,
@@ -524,6 +531,7 @@ async def git_commit(
     "/api/sessions/{session_id}/changes/git/pr",
     response_model=GitPullRequestResult,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def git_pull_request(
     session_id: str,
@@ -568,6 +576,7 @@ def _settings_payload(request: Request) -> dict:
     "/api/settings/undo",
     response_model=UndoSettingsResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def get_undo_settings(http_request: Request):
     """How long and how much undo history is kept, and how much is used."""
@@ -583,6 +592,7 @@ async def get_undo_settings(http_request: Request):
     "/api/settings/undo",
     response_model=UndoSettingsResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def put_undo_settings(body: UndoSettings, http_request: Request):
     """Change the limits and trim history to fit them now.

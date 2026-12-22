@@ -18,6 +18,7 @@ import (
 	"github.com/amd/gaia/tui/internal/gaiadiscord"
 	"github.com/amd/gaia/tui/internal/gaiainit"
 	"github.com/amd/gaia/tui/internal/gaiaslack"
+	"github.com/amd/gaia/tui/internal/testguard"
 	"github.com/amd/gaia/tui/internal/ui"
 	"github.com/amd/gaia/tui/internal/ui/preflight"
 )
@@ -71,7 +72,7 @@ func TestMain(m *testing.M) {
 	gaiaslack.Binary = noRealGaia
 	gaiainit.Binary = noRealGaia
 	gaiaautomation.Binary = noRealGaia
-	code := m.Run()
+	code := testguard.Run(m)
 	restore()
 	restoreDaemon()
 	_ = os.RemoveAll(daemonHome)

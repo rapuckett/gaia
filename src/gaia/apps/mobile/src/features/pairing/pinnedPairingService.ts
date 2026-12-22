@@ -6,7 +6,8 @@ import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 
 import { ENDPOINTS, UI_HEADERS } from '@/api/constants';
-import { GaiaApiError, GaiaPinMismatchError, parseErrorDetail } from '@/api/errors';
+import { GaiaApiError, GaiaPinMismatchError, parseErrorCode, parseErrorDetail } from '@/api/errors';
+import { isRouteMissingOnOldPc } from '@/api/routeAccess';
 import { normalizeBaseUrl } from '@/api/http';
 import { isDeviceUnknown } from '@/platform/deviceGate';
 import { onDeviceGone, pinnedFetch, transportError } from '@/platform/pinnedFetch';
@@ -296,7 +297,7 @@ export function createPinnedPairingService(onAllowed?: (pcId: string) => void): 
             const text = await res.text();
             const known = (await load()).pcs.find((p) => p.id === pcId)?.origins ?? [];
             // A PC without away routes: it answers at the home addresses this phone already has.
-            if (res.status === 404) return known;
+            if (isRouteMissingOnOldPc('GET', ROUTES_ROUTE, res.status, parseErrorCode(text))) return known;
             if (!res.ok) throw new GaiaApiError(res.status, parseErrorDetail(text));
             const reported = (JSON.parse(text) as { origins?: unknown }).origins;
             if (!Array.isArray(reported)) throw new Error(`The PC's routes answer had no list of origins: ${text.slice(0, 200)}`);

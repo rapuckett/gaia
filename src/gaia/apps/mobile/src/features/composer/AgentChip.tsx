@@ -54,7 +54,7 @@ function refusal(err: unknown, t: Translate): { text: string; detail?: string } 
 }
 
 /** The Fast and light chip's menu: switch the agent, name the chats that block it, or open the agent's settings. */
-function AgentMenu({ open, onClose, current }: { open: boolean; onClose: () => void; current: FlagshipAgent }) {
+export function AgentMenu({ open, onClose, current }: { open: boolean; onClose: () => void; current: FlagshipAgent }) {
     const t = useT();
     const queryClient = useQueryClient();
     const save = useSetFlagshipAgent();

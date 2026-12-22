@@ -108,6 +108,20 @@ const nextFrames = (page: Page) =>
         tick(1);
     }));
 
+// Transcript rows (content-visibility: auto) are laid out a frame or more after they mount; waits for those in view, plus a frame.
+const measured = (page: Page) =>
+    page.evaluate(() => new Promise<void>((done) => {
+        const skipped = () => [...document.querySelectorAll('.messages-column > [data-message-id]')].some((row) => {
+            const list = row.closest('.messages-scroll')!.getBoundingClientRect();
+            const box = row.getBoundingClientRect();
+            const inner = row.firstElementChild;
+            return box.bottom > list.top && box.top < list.bottom
+                && !!inner && inner.checkVisibility() && !inner.checkVisibility({ contentVisibilityAuto: true });
+        });
+        const tick = () => { if (skipped()) requestAnimationFrame(tick); else setTimeout(done); };
+        requestAnimationFrame(tick);
+    }));
+
 /** Every rule break on the page, as readable lines. */
 const audit = async (page: Page): Promise<string[]> => {
     await nextFrames(page);
@@ -2343,9 +2357,15 @@ for (const locale of ['ar', 'en']) {
         await open(page, `#${ANSWER_SESSION}`, locale, withLongCode);
         const block = page.locator('.code-block');
         await expect(block).toBeVisible();
+        await measured(page);
         const scroller = page.locator('.messages-scroll');
         const [top, blockBox] = [await scroller.boundingBox(), await block.boundingBox()];
-        await scroller.evaluate((el, by) => { el.scrollTop += by; }, blockBox!.y - top!.y + 120);
+        // Scroll as a reader does: a scrollTop write isn't the reader's, so the follow to the end may take it back.
+        await scroller.hover();
+        const by = blockBox!.y - top!.y + 120;
+        const to = await scroller.evaluate((el, d) => el.scrollTop + d, by);
+        await page.mouse.wheel(0, by);
+        await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeCloseTo(to, 0);
         const header = await page.locator('.code-header').boundingBox();
         const after = await block.boundingBox();
         expect(after!.y).toBeLessThan(top!.y);
@@ -2355,6 +2375,35 @@ for (const locale of ['ar', 'en']) {
         await expect(page.locator('.code-copy')).toBeInViewport();
         expect(await audit(page)).toEqual([]);
         await page.screenshot({ path: info.outputPath(`sticky-code-${locale}.png`) });
+    });
+
+    test(`a chat opens on its end from its first frame (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 560 });
+        // Read where the code row is first laid out, in a deeper ResizeObserver round: after every column observer, before paint.
+        await page.addInitScript(() => {
+            (window as unknown as { firstFrameGap: Promise<number> }).firstFrameGap = new Promise((resolve) => {
+                const found = new MutationObserver(() => {
+                    const list = document.querySelector('.messages-scroll');
+                    const column = list?.querySelector('.messages-column');
+                    const code = column?.querySelector('.code-block');
+                    if (!list || !column || !code) return;
+                    found.disconnect();
+                    const frame = new ResizeObserver(() => {
+                        if (!code.checkVisibility({ contentVisibilityAuto: true })) return;
+                        frame.disconnect();
+                        const painted = new ResizeObserver(() => {
+                            painted.disconnect();
+                            resolve(list.scrollHeight - list.scrollTop - list.clientHeight);
+                        });
+                        painted.observe(code);
+                    });
+                    frame.observe(column);
+                });
+                found.observe(document, { childList: true, subtree: true });
+            });
+        });
+        await open(page, `#${ANSWER_SESSION}`, locale, withLongCode);
+        expect(await page.evaluate(() => (window as unknown as { firstFrameGap: Promise<number> }).firstFrameGap)).toBeLessThanOrEqual(1);
     });
 
     test(`a copy the clipboard refused says so, never Copied (${locale})`, async ({ page }, info) => {
@@ -2681,6 +2730,7 @@ for (const locale of ['ar', 'en']) {
         await open(page, `#${ANSWER_SESSION}`, locale, withQuotedPath);
         const chips = page.locator('.file-path-link');
         await expect(chips).toHaveCount(1);
+        await measured(page);
         // innerText follows white-space, so collapsed spaces would show here; toHaveText would hide them.
         expect(await chips.evaluateAll((els) => els.map((el) => (el as HTMLElement).innerText))).toEqual([QUOTED_PATH]);
         expect(await audit(page)).toEqual([]);
@@ -3860,7 +3910,7 @@ for (const [locale, theme] of [['ar', 'light'], ['ar', 'dark'], ['en', 'light'],
         expect(await audit(page)).toEqual([]);
     });
 
-    test(`image creation settings on Fast and light match Full-featured (${locale}, ${theme})`, async ({ page }) => {
+    test(`image creation settings on Fast and light match Full\u2011featured (${locale}, ${theme})`, async ({ page }) => {
         await open(page, '', locale, (p) => withAgentPrograms(p, { current: 'gaiacpp' }), theme);
         await page.getByRole('button', { name: /Settings/ }).first().click();
         await page.getByRole('dialog').locator('[data-section="images"]').click();
@@ -3879,7 +3929,7 @@ for (const [locale, theme] of [['ar', 'light'], ['ar', 'dark'], ['en', 'light'],
         await expect(notice).toBeVisible();
         await expect(notice).toContainText(locale === 'ar'
             ? 'يبحث «سريع وخفيف» في الذاكرة بالكلمات لا بالمتجهات. بدّل إلى «كامل الميزات» لاختيار نموذج التضمين وملخصات المحادثة.'
-            : 'Fast and light searches memory by words rather than vectors. Switch to Full-featured to choose the embedding model and chat summaries.');
+            : 'Fast and light searches memory by words rather than vectors. Switch to Full\u2011featured to choose the embedding model and chat summaries.');
         await expect(page.locator('#chat-summary-title')).toHaveCount(0);
         await expect(page.locator('#embedder-device')).toHaveCount(0);
         await shot(page, `memory-settings-fast-agent-${locale}-${theme}`);
@@ -5722,7 +5772,7 @@ for (const locale of ['ar', 'en']) {
             if (locale === 'ar') expect(await untranslated(page)).toEqual([]);
         });
 
-        test('Document search with Memory off on Full-featured: turning it off frees the search model, size kept whole', async ({ page }) => {
+        test('Document search with Memory off on Full\u2011featured: turning it off frees the search model, size kept whole', async ({ page }) => {
             await openFeatures(page, locale, harness('balanced', { memory: false }, { harness: 'gaiapy' }));
             const row = page.locator('.features-part[data-part="document_search"]');
             await expect(row.locator('bdi[dir="ltr"]')).toHaveText('0.8 GB');
@@ -5915,16 +5965,17 @@ test.describe('arrivals ease in (en)', () => {
 
     test('a section grows open over several frames instead of jumping', async ({ page }) => {
         await openSkills(page, 'no-preference');
-        // Judged from the first frame that moves, by the clock: on a loaded machine the ease starts late and drops frames.
-        const frames = await page.locator('.settings-pane details:not([open])').first().evaluate((el) =>
-            new Promise<{ at: number; height: number }[]>((done) => {
+        // On the animation clock from the click: under load Chromium holds the ease for the compositor, then backdates it.
+        const { clicked, frames } = await page.locator('.settings-pane details:not([open])').first().evaluate((el) =>
+            new Promise<{ clicked: number; frames: { at: number; height: number }[] }>((done) => {
                 const seen: { at: number; height: number }[] = [];
+                const clicked = Number(document.timeline.currentTime);
                 (el.querySelector('summary') as HTMLElement).click();
                 const tick = () => {
-                    seen.push({ at: performance.now(), height: el.getBoundingClientRect().height });
+                    seen.push({ at: Number(document.timeline.currentTime), height: el.getBoundingClientRect().height });
                     const moved = seen.findIndex((f) => f.height > seen[0].height + 1);
                     if (seen.length < 120 && (moved < 0 || seen.length - moved < 30)) requestAnimationFrame(tick);
-                    else done(seen);
+                    else done({ clicked, frames: seen });
                 };
                 requestAnimationFrame(tick);
             }));
@@ -5932,8 +5983,8 @@ test.describe('arrivals ease in (en)', () => {
         const first = frames.findIndex((f) => f.height > frames[0].height + 1);
         const opened = frames.findIndex((f) => f.height >= full - 1);
         const between = first < 1 ? 0 : opened - first;
-        const span = first < 1 ? 0 : Math.round(frames[opened].at - frames[first - 1].at);
-        const report = `heights: ${frames.map((f) => Math.round(f.height)).join(' ')}; from the last closed frame to open: ${span}ms`;
+        const span = first < 1 ? 0 : Math.round(frames[opened].at - clicked);
+        const report = `heights: ${frames.map((f) => Math.round(f.height)).join(' ')}; from the click to open: ${span}ms`;
         expect(between, report).toBeGreaterThanOrEqual(1);
         expect(span, report).toBeGreaterThanOrEqual(100);
     });
@@ -7537,7 +7588,7 @@ const withNativeAgentFailure = (python: boolean) => async (page: Page): Promise<
 
 for (const locale of ['ar', 'en']) {
     for (const python of [true, false]) {
-        test(`a turn that failed on gaiacpp says so and offers Full-featured, switching only when asked (${python ? 'switch' : 'no gaiapy'}, ${locale})`, async ({ page }) => {
+        test(`a turn that failed on gaiacpp says so and offers Full\u2011featured, switching only when asked (${python ? 'switch' : 'no gaiapy'}, ${locale})`, async ({ page }) => {
             const saves: unknown[] = [];
             await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
                 await withNativeAgentFailure(python)(p);
@@ -8121,7 +8172,7 @@ for (const locale of ['ar', 'en']) {
 }
 
 for (const locale of ['ar', 'en']) {
-    test(`a chat that failed on gaiacpp names the agent and offers Full-featured, not another model (${locale})`, async ({ page }) => {
+    test(`a chat that failed on gaiacpp names the agent and offers Full\u2011featured, not another model (${locale})`, async ({ page }) => {
         const s = scene('test-failed-agent-gaiacpp');
         await open(page, '', locale, (p) => withSetup(p, s.answers));
         await s.reach(page);
@@ -8137,7 +8188,7 @@ for (const locale of ['ar', 'en']) {
         // Two ways on, Full-featured the main one; the model picker is not one of them.
         await expect(page.locator('.setup-footer-row button')).toHaveCount(2);
         await expect(page.locator('.setup-footer-row .btn-primary')).toHaveCount(1);
-        await expect(page.locator('.setup-footer-row .btn-primary')).toContainText('Full-featured');
+        await expect(page.locator('.setup-footer-row .btn-primary')).toContainText('Full\u2011featured');
         if (locale === 'ar') expect(await leftoverEnglish(page)).toEqual([]);
     });
 }

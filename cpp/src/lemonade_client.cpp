@@ -229,6 +229,10 @@ std::string preferredLlamacppBackend(const json& cfg) {
 }
 
 bool fullModelServerOn(const json& cfg) {
+    // The daemon resolves the automatic mode (installed RAM, chat model) that config.json leaves unset.
+    const std::string forced = detail::trim(paths::envValue("GAIA_FULL_MODEL_SERVER"));
+    if (forced == "1") return true;
+    if (forced == "0") return false;
     if (const auto parts = cfg.find("harness_parts"); parts != cfg.end() && parts->is_object()) {
         if (const auto fms = parts->find("full_model_server"); fms != parts->end() && fms->is_boolean()) {
             return fms->get<bool>();

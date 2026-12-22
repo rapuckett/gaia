@@ -13,6 +13,10 @@ export interface VoicePrefs {
     language: string | null;
     /** The on-device voice replies are read in; null until chosen. */
     voiceId: string | null;
+    /** Dictation sends the message after a pause; off leaves the words for review. */
+    autoSend: boolean;
+    /** A dictated message's reply is read aloud. */
+    talkBack: boolean;
 }
 
 interface VoicePrefsState extends VoicePrefs {
@@ -20,15 +24,19 @@ interface VoicePrefsState extends VoicePrefs {
     hydrated: boolean;
     setLanguage(tag: string): void;
     setVoice(id: string): void;
+    setAutoSend(on: boolean): void;
+    setTalkBack(on: boolean): void;
 }
 
 export function parseVoicePrefs(raw: string | null): VoicePrefs {
-    if (!raw) return { language: null, voiceId: null };
+    if (!raw) return { language: null, voiceId: null, autoSend: true, talkBack: true };
     const parsed: unknown = JSON.parse(raw);
     const record = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
     return {
         language: typeof record.language === 'string' && record.language ? record.language : null,
         voiceId: typeof record.voiceId === 'string' && record.voiceId ? record.voiceId : null,
+        autoSend: record.autoSend !== false,
+        talkBack: record.talkBack !== false,
     };
 }
 
@@ -36,17 +44,21 @@ export function parseVoicePrefs(raw: string | null): VoicePrefs {
 export const useVoicePrefs = create<VoicePrefsState>((set) => ({
     language: null,
     voiceId: null,
+    autoSend: true,
+    talkBack: true,
     hydrated: false,
     // A new language's voices differ, so the old voice choice goes with it.
     setLanguage: (language) => set((s) => (s.language === language ? s : { language, voiceId: null })),
     setVoice: (voiceId) => set({ voiceId }),
+    setAutoSend: (autoSend) => set({ autoSend }),
+    setTalkBack: (talkBack) => set({ talkBack }),
 }));
 
 useVoicePrefs.subscribe((state, prev) => {
-    if (!state.hydrated || (state.language === prev.language && state.voiceId === prev.voiceId)) return;
+    if (!state.hydrated || (state.language === prev.language && state.voiceId === prev.voiceId && state.autoSend === prev.autoSend && state.talkBack === prev.talkBack)) return;
     saveSetting('voice settings', () => {
-        const { language, voiceId } = useVoicePrefs.getState();
-        return AsyncStorage.setItem(KEY, JSON.stringify({ language, voiceId }));
+        const { language, voiceId, autoSend, talkBack } = useVoicePrefs.getState();
+        return AsyncStorage.setItem(KEY, JSON.stringify({ language, voiceId, autoSend, talkBack }));
     });
 });
 

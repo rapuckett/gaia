@@ -6,7 +6,7 @@ export { ContextMeter, ContextWarning } from './ContextMeter';
 export { SpendMeter } from './SpendMeter';
 export { FolderChip, SessionFolderChip } from './FolderChip';
 export { useNextChatFolder } from './nextChatFolder';
-export { AgentChip } from './AgentChip';
+export { AgentChip, AgentMenu } from './AgentChip';
 export { RunModeChip } from './RunModeChip';
 export { PermissionChip } from './PermissionChip';
 export { PrivateChip } from './PrivateChip';

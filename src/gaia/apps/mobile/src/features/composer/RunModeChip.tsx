@@ -15,10 +15,9 @@ import { CircleHelp, Cloud, Cpu, Download, TriangleAlert } from '@/ui/icons';
 import { useChipCollapsed } from './ChipFitContext';
 import { ControlChip } from './ControlChip';
 import { useSpendLine } from './SpendMeter';
-import { RunModeMenu, type QueuedPick, type SwitchNotice } from './RunModeMenu';
+import { RunModeMenu, type PhonePlace, type QueuedPick, type RunModeMenuProps, type SwitchNotice } from './RunModeMenu';
 
-/** Where the next message runs, Local or Cloud; tap to switch mode or pick a mode's model. */
-export function RunModeChip({ sessionId, turnRunning = false, initialOpen = false, initialExpanded, initialInfoRow, forceSwitching, initialSwitchError, initialQueued, initialPick }: {
+export interface RunModeSheetOptions {
     /** The chat, so the sheet can show its cloud cost when the composer row has no room for it. */
     sessionId?: string;
     turnRunning?: boolean;
@@ -30,16 +29,25 @@ export function RunModeChip({ sessionId, turnRunning = false, initialOpen = fals
     initialQueued?: QueuedPick;
     /** Developer gallery: picks this mode once the menu has loaded. */
     initialPick?: RunModeId;
-}) {
+    /** The "On this phone" group and what crossing places does. */
+    phone?: PhonePlace;
+    /** Whether the sheet is open, when the caller holds it. */
+    control?: { open: boolean; setOpen: (open: boolean) => void };
+}
+
+/** The model sheet and the state it keeps between opens: a pick queued behind a reply, a switch that failed, a pick waiting on its download. */
+export function useRunModeSheet({ sessionId, turnRunning = false, initialOpen = false, initialExpanded, initialInfoRow, forceSwitching, initialSwitchError, initialQueued, initialPick, phone, control }: RunModeSheetOptions = {}) {
     const t = useT();
-    const [open, setOpen] = useState(initialOpen);
+    const [ownOpen, setOwnOpen] = useState(initialOpen);
+    const open = control?.open ?? ownOpen;
+    const setOpen = control?.setOpen ?? setOwnOpen;
+    // Mounted from the first open on, so a closed sheet reads nothing from the PC and still animates out.
+    const [used, setUsed] = useState(open);
+    if (open && !used) setUsed(true);
     // A mode or model picked while a reply runs is used from the next message.
     const [queued, setQueued] = useState<QueuedPick | null>(initialQueued ?? null);
     const [switchError, setSwitchError] = useState<SwitchNotice | null>(initialSwitchError ? { message: initialSwitchError } : null);
     const [pickAfterDownload, setPickAfterDownload] = useState<string | null>(null);
-    const active = useActiveModel({ poll: true }).data;
-    const spendLine = useSpendLine(sessionId, turnRunning);
-    const spendMoved = useChipCollapsed('spend');
     const { mutate } = useSelectModel();
     const queryClient = useQueryClient();
     // As the desktop's menu does, read the PC's current mode and model each time the sheet opens.
@@ -60,6 +68,40 @@ export function RunModeChip({ sessionId, turnRunning = false, initialOpen = fals
             onSettled: () => setQueued(null),
         });
     }, [turnRunning, queued, mutate]);
+    const sheet = !used ? null : (
+        <RunModeSheetBody
+            sessionId={sessionId}
+            open={open}
+            onClose={() => setOpen(false)}
+            turnRunning={turnRunning}
+            queued={queued}
+            onQueue={setQueued}
+            initialExpanded={initialExpanded}
+            initialInfoRow={initialInfoRow}
+            forceSwitching={forceSwitching}
+            initialPick={initialPick}
+            pickAfterDownload={pickAfterDownload}
+            onPickAfterDownload={setPickAfterDownload}
+            switchError={switchError}
+            onSwitchError={(message, detail) => setSwitchError(message ? { message, detail } : null)}
+            phone={phone}
+        />
+    );
+    return { open, setOpen, queued, switchError, sheet };
+}
+
+/** The sheet itself, with the cloud cost it reads only once it has been opened. */
+function RunModeSheetBody({ sessionId, ...props }: Omit<RunModeMenuProps, 'spendLine'> & { sessionId?: string }) {
+    const spendLine = useSpendLine(sessionId, props.turnRunning);
+    const spendMoved = useChipCollapsed('spend');
+    return <RunModeMenu {...props} spendLine={spendMoved ? spendLine : null} />;
+}
+
+/** Where the next message runs, Local or Cloud; tap to switch mode or pick a mode's model. */
+export function RunModeChip(props: RunModeSheetOptions) {
+    const t = useT();
+    const { open, setOpen, queued, switchError, sheet } = useRunModeSheet(props);
+    const active = useActiveModel({ poll: true }).data;
 
     const mode: RunModeId | null = active?.model ? (active.remote ? 'cloud' : 'local') : null;
     const label = mode ? t(`runMode.${mode}`) : t('runMode.unknown');
@@ -92,22 +134,7 @@ export function RunModeChip({ sessionId, turnRunning = false, initialOpen = fals
                 accessibilityLabel={queued ? `${spoken}. ${t('modelChip.queuedTitle', { model: isolate(queued.name, 'ltr') })}` : spoken}
                 testID="run-mode-chip"
             />
-            <RunModeMenu
-                open={open}
-                onClose={() => setOpen(false)}
-                turnRunning={turnRunning}
-                spendLine={spendMoved ? spendLine : null}
-                queued={queued}
-                onQueue={setQueued}
-                initialExpanded={initialExpanded}
-                initialInfoRow={initialInfoRow}
-                forceSwitching={forceSwitching}
-                initialPick={initialPick}
-                pickAfterDownload={pickAfterDownload}
-                onPickAfterDownload={setPickAfterDownload}
-                switchError={switchError}
-                onSwitchError={(message, detail) => setSwitchError(message ? { message, detail } : null)}
-            />
+            {sheet}
         </>
     );
 }

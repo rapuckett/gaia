@@ -42,32 +42,26 @@ async function smoke(native: OfflineEngineNative, prompt: string, settings: Reco
     const fail = (step: string, detail: string | null) => log('fail', `${step}: ${detail ?? 'no error given'}`);
 
     log('start', `settings=${JSON.stringify(settings)}`);
-    await store().setEnabled(true);
     store().select('large');
-    log('switch', 'on');
 
-    const stopWatching = store().watchDownload();
-    try {
-        if (store().models.large.download?.phase !== 'ready') {
-            const copied = store().models.large.copied;
-            if (!copied) return fail('import', `no copied model folder in Documents; download phase ${store().models.large.download?.phase ?? 'unknown'}`);
-            log('import', copied);
-            const check = watchCheck(native);
-            await store().importCopiedFolder('large');
-            const error = store().error;
-            if (error) {
-                check.cancel();
-                return fail('import', error);
-            }
-            const phase = await check.ended;
-            // A file that failed its check starts a 47 GB download; the smoke never pulls the model.
-            if (phase === 'downloading' || phase === 'waitingWifi') await store().pauseDownload('large');
-            if (phase !== 'ready') return fail('check', `${phase}: ${store().models.large.download?.error ?? store().models.large.download?.refetching ?? ''}`);
+    store().followDownloads();
+    if (store().models.large.download?.phase !== 'ready') {
+        const copied = store().models.large.copied;
+        if (!copied) return fail('import', `no copied model folder in Documents; download phase ${store().models.large.download?.phase ?? 'unknown'}`);
+        log('import', copied);
+        const check = watchCheck(native);
+        await store().importCopiedFolder('large');
+        const error = store().error;
+        if (error) {
+            check.cancel();
+            return fail('import', error);
         }
-        log('check', 'ready');
-    } finally {
-        stopWatching();
+        const phase = await check.ended;
+        // A file that failed its check starts a 47 GB download; the smoke never pulls the model.
+        if (phase === 'downloading' || phase === 'waitingWifi') await store().pauseDownload('large');
+        if (phase !== 'ready') return fail('check', `${phase}: ${store().models.large.download?.error ?? store().models.large.download?.refetching ?? ''}`);
     }
+    log('check', 'ready');
     log('status', JSON.stringify(store().modelStatus('large')));
 
     await store().load(settings, 'large');

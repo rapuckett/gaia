@@ -28,7 +28,7 @@ jest.mock('@/ui', () => {
         TextField: host('TextField'),
         Row: host('Row'),
         Stack: host('Stack'),
-        Surface: host('Surface'), ScrollFade: host('ScrollFade'), useTheme: () => ({ colors: {} }),
+        Surface: host('Surface'), ScrollFade: host('ScrollFade'), useTheme: () => ({ colors: {}, radius: {} }),
     };
 });
 
@@ -53,7 +53,7 @@ describe('Composer', () => {
         await type(r, '  hello  ');
         expect(find(r, 'composer-send').props.disabled).toBe(false);
         await act(async () => find(r, 'composer-send').props.onPress());
-        expect(onSend).toHaveBeenCalledWith('hello');
+        expect(onSend).toHaveBeenCalledWith('hello', { dictated: false });
         expect(find(r, 'composer-input').props.value).toBe('');
     });
 
@@ -131,7 +131,7 @@ describe('Composer', () => {
         };
         const { r, onSend } = await mount({ attachments });
         await act(async () => find(r, 'composer-send').props.onPress());
-        expect(onSend).toHaveBeenCalledWith('[a.pdf](/u/a.pdf)');
+        expect(onSend).toHaveBeenCalledWith('[a.pdf](/u/a.pdf)', { dictated: false });
         expect(attachments.clear).toHaveBeenCalledTimes(1);
         await act(async () => r.render(<Composer onSend={onSend} attachments={{ ...attachments, uploading: true }} />));
         expect(find(r, 'composer-send').props.disabled).toBe(true);

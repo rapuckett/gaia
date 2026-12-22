@@ -60,8 +60,8 @@ describeNative('the composer menu', () => {
         await fireEvent.press(screen.getByTestId('composer-attach', opts));
         expect(screen.getByText('Attach', opts)).toBeTruthy();
         expect(screen.getByText('For this chat', opts)).toBeTruthy();
-        expect(screen.getByRole('switch', { name: /^Research\. One deep, sourced answer/, checked: true, ...opts })).toBeTruthy();
-        expect(screen.getByRole('switch', { name: /^Internet\. Lets GAIA search/, checked: false, ...opts })).toBeTruthy();
+        expect(await screen.findByRole('switch', { name: /^Research\. One deep, sourced answer/, checked: true, ...opts })).toBeTruthy();
+        expect(await screen.findByRole('switch', { name: /^Internet\. Lets GAIA search/, checked: false, ...opts })).toBeTruthy();
         expect(screen.getByLabelText('Runs on: your PC · Local', opts)).toBeTruthy();
     });
 

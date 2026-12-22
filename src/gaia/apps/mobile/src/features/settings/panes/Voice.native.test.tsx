@@ -58,7 +58,7 @@ const mount = async (scene: string, override: Partial<GaiaClient> = {}, speech: 
 };
 
 afterEach(() => {
-    useVoicePrefs.setState({ language: null, voiceId: null });
+    useVoicePrefs.setState({ language: null, voiceId: null, autoSend: true, talkBack: true });
 });
 
 describeNative('Settings > Voice', () => {
@@ -68,6 +68,31 @@ describeNative('Settings > Voice', () => {
         await waitFor(async () => expect((await client.getVoiceSettings()).wake_word).toBe(false));
         await fireEvent.press(await screen.findByText(t.bare('voice.settings.pushToTalk')));
         await waitFor(async () => expect((await client.getVoiceSettings()).turn_taking).toBe('push_to_talk'));
+    });
+
+    it('Send when I stop talking is on by default, kept on the phone, and turns off', async () => {
+        const { calls, queryClient } = await mount('voice-settings');
+        const row = await screen.findByTestId('voice-auto-send');
+        expect(screen.getByText(t('mobileApp.dictation.autoSend'))).toBeTruthy();
+        expect(screen.getByText(t('mobileApp.dictation.autoSend.help'))).toBeTruthy();
+        expect(useVoicePrefs.getState().autoSend).toBe(true);
+        await fireEvent.press(row);
+        expect(useVoicePrefs.getState().autoSend).toBe(false);
+        expect(calls.filter((c) => c.name === 'updateVoiceSettings')).toEqual([]);
+        queryClient.clear();
+    });
+
+    it('Hands-free holds both switches, and Read replies aloud when I speak is on by default and turns off on the phone', async () => {
+        const { calls, queryClient } = await mount('voice-settings');
+        // The turn-taking choice is also named Hands-free, so the group title is the second.
+        expect((await screen.findAllByText(t('mobileApp.voice.handsFree'))).length).toBeGreaterThan(1);
+        expect(screen.getByTestId('voice-auto-send')).toBeTruthy();
+        expect(screen.getByText(t('mobileApp.voice.talkBack.help'))).toBeTruthy();
+        expect(useVoicePrefs.getState().talkBack).toBe(true);
+        await fireEvent.press(screen.getByTestId('voice-talk-back'));
+        expect(useVoicePrefs.getState().talkBack).toBe(false);
+        expect(calls.filter((c) => c.name === 'updateVoiceSettings')).toEqual([]);
+        queryClient.clear();
     });
 
     it('a 403 on a setting is the PC-only notice', async () => {
@@ -81,8 +106,8 @@ describeNative('Settings > Voice', () => {
         const { queryClient } = await mount('voice-settings');
         expect(await screen.findByText('English (United States)')).toBeTruthy();
         expect(screen.getByText('Arabic (Saudi Arabia)')).toBeTruthy();
-        expect(screen.getByTestId('voice-language-en-US-status').props.children).toBe(t('mobileApp.voice.status.onPhone'));
-        expect(screen.getByTestId('voice-language-ar-SA-status').props.children).toBe(t('mobileApp.voice.status.notSetUp'));
+        expect(screen.getByTestId('voice-language-option-en-US-note')).toHaveTextContent(t('mobileApp.voice.status.onPhone'));
+        expect(screen.getByTestId('voice-language-option-ar-SA-note')).toHaveTextContent(t('mobileApp.voice.status.notSetUp'));
         expect(await screen.findByText('Ava')).toBeTruthy();
         expect(screen.getByText(t('mobileApp.voice.quality.premium'))).toBeTruthy();
         expect(screen.queryByText(t('voice.settings.models'))).toBeNull();

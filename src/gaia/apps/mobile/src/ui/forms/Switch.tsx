@@ -8,6 +8,7 @@ import { useDirection } from '@/i18n/useT';
 import { physicalAlign } from '../text/direction';
 import { Pressable } from '../controls/Pressable';
 import { Row } from '../layout/layout';
+import { FirstLine } from '../text/FirstLine';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
 import { motion } from '../tokens/generated';
@@ -62,7 +63,7 @@ export function Switch({ value, onValueChange, label, description, disabled, des
             aria-checked={value}
             testID={testID}
         >
-            <Row gap="md" align="center">
+            <Row gap="md" align="start">
                 <View style={{ flex: 1, minWidth: 0, paddingVertical: space.sm }}>
                     <Text role="ui" weight="medium">
                         {label}
@@ -73,28 +74,30 @@ export function Switch({ value, onValueChange, label, description, disabled, des
                         </Text>
                     ) : null}
                 </View>
-                <View
-                    style={{
-                        width: TRACK_W,
-                        height: TRACK_H,
-                        borderRadius: radius.full,
-                        backgroundColor: value ? colors.accentSolid : colors.borderControl,
-                        opacity: dimSwitchOnly && disabled ? 0.45 : 1,
-                    }}
-                >
-                    <Animated.View
-                        style={[
-                            { position: 'absolute', top: INSET, [restSide]: INSET, width: KNOB, height: KNOB, borderRadius: radius.full, backgroundColor: colors.switchKnob,
-                                shadowColor: '#000',
-                                shadowOpacity: 0.2,
-                                shadowRadius: 1,
-                                shadowOffset: { width: 0, height: 1 },
-                                elevation: 1,
-                            },
-                            knobStyle,
-                        ]}
-                    />
-                </View>
+                <FirstLine role="ui" inset={space.sm} markHeight={TRACK_H}>
+                    <View
+                        style={{
+                            width: TRACK_W,
+                            height: TRACK_H,
+                            borderRadius: radius.full,
+                            backgroundColor: value ? colors.accentSolid : colors.borderControl,
+                            opacity: dimSwitchOnly && disabled ? 0.45 : 1,
+                        }}
+                    >
+                        <Animated.View
+                            style={[
+                                { position: 'absolute', top: INSET, [restSide]: INSET, width: KNOB, height: KNOB, borderRadius: radius.full, backgroundColor: colors.switchKnob,
+                                    shadowColor: '#000',
+                                    shadowOpacity: 0.2,
+                                    shadowRadius: 1,
+                                    shadowOffset: { width: 0, height: 1 },
+                                    elevation: 1,
+                                },
+                                knobStyle,
+                            ]}
+                        />
+                    </View>
+                </FirstLine>
             </Row>
             {description && descriptionBelow ? (
                 <Text role="caption" tone="muted">

@@ -25,7 +25,7 @@ from gaia.logger import get_logger
 from ..database import ChatDatabase
 from ..dependencies import get_db
 from ..devices.changes import name_label, record_device_change
-from ..security import require_ui_header
+from ..security import open_to_devices, require_ui_header
 from . import providers
 
 logger = get_logger(__name__)
@@ -148,7 +148,7 @@ def _record_switch(request: Request, view: Dict[str, Any]) -> Dict[str, Any]:
     return view
 
 
-@router.get("/api/run-modes")
+@router.get("/api/run-modes", dependencies=[Depends(open_to_devices)])
 def get_run_modes(db: ChatDatabase = Depends(get_db)) -> Dict[str, Any]:
     """Both modes, which one is in use, and what serves each capability."""
     return _view(db)
@@ -172,7 +172,10 @@ def _require_kind(mode: str, model: str) -> None:
         )
 
 
-@router.post("/api/run-modes/select", dependencies=[Depends(require_ui_header)])
+@router.post(
+    "/api/run-modes/select",
+    dependencies=[Depends(require_ui_header), Depends(open_to_devices)],
+)
 def select_run_mode(
     body: SelectModeRequest, request: Request, db: ChatDatabase = Depends(get_db)
 ) -> Dict[str, Any]:
@@ -198,7 +201,10 @@ class ModeUpdate(BaseModel):
     chat: str
 
 
-@router.put("/api/run-modes/{mode}", dependencies=[Depends(require_ui_header)])
+@router.put(
+    "/api/run-modes/{mode}",
+    dependencies=[Depends(require_ui_header), Depends(open_to_devices)],
+)
 def update_run_mode(
     mode: str, body: ModeUpdate, request: Request, db: ChatDatabase = Depends(get_db)
 ) -> Dict[str, Any]:
@@ -217,7 +223,10 @@ def update_run_mode(
     return _view(db)
 
 
-@router.post("/api/run-modes/{mode}/reset", dependencies=[Depends(require_ui_header)])
+@router.post(
+    "/api/run-modes/{mode}/reset",
+    dependencies=[Depends(require_ui_header), Depends(open_to_devices)],
+)
 def reset_run_mode(
     mode: str, request: Request, db: ChatDatabase = Depends(get_db)
 ) -> Dict[str, Any]:

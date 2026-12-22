@@ -3,23 +3,25 @@
 
 import { useEffect } from 'react';
 
-import { hydrateOfflineStore, offlineEngineAvailable, useOfflineStore } from '@/features/offline/offlineStore';
+import { downloadedModel, hydrateOfflineStore, offlineEngineAvailable, someModelFits, useOfflineStore } from '@/features/offline/offlineStore';
 import { useT } from '@/i18n/useT';
 import { Button, Icon, Row, Screen, Stack, Surface, Text } from '@/ui';
 import { Monitor } from '@/ui/icons';
 
-/** What offline chat can do for voice mode: `off` (no developer switch), or on with its model `ready` or `notReady`. */
+/** What offline chat can do for voice mode: `off` (no engine, or no model fits this phone), or on with its model `ready` or `notReady`. */
 export type OfflineChoice = 'off' | 'ready' | 'notReady';
 
 /** The offline chat's state for the no-target card; it watches the model download while shown. */
 export function useOfflineChoice(): OfflineChoice {
-    const enabled = useOfflineStore((s) => s.enabled);
+    const fits = useOfflineStore(someModelFits);
     useEffect(() => {
         void hydrateOfflineStore();
     }, []);
-    const on = offlineEngineAvailable() && enabled;
-    const ready = useOfflineStore((s) => s.models.small.download?.phase === 'ready' || s.models.large.download?.phase === 'ready');
-    useEffect(() => (on ? useOfflineStore.getState().watchDownload() : undefined), [on]);
+    const on = offlineEngineAvailable() && fits;
+    const ready = useOfflineStore((s) => downloadedModel(s) !== null);
+    useEffect(() => {
+        if (on) useOfflineStore.getState().followDownloads();
+    }, [on]);
     if (!on) return 'off';
     return ready ? 'ready' : 'notReady';
 }
@@ -34,7 +36,7 @@ export interface VoiceNoTargetProps {
     onClose(): void;
 }
 
-/** Voice mode with nothing to talk to: a card in the voice screen, offering a PC or, behind the developer switch, offline chat. */
+/** Voice mode with nothing to talk to: a card in the voice screen, offering a PC or, where a model fits this phone, offline chat. */
 export function VoiceNoTarget({ offline, onPair, onUseOffline, onOpenOffline, onClose }: VoiceNoTargetProps) {
     const t = useT();
     return (

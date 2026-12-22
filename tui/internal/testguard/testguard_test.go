@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -59,25 +60,105 @@ func TestAllowsHTTPTestServerAndOptIn(t *testing.T) {
 	}
 }
 
-func TestEveryTestPackageImportsGuard(t *testing.T) {
+// TestMain holds the guard to its own rule.
+func TestMain(m *testing.M) { Main(m) }
+
+// testMainCall is how a test package's TestMain runs its tests through the guard.
+var testMainCall = regexp.MustCompile(`\btestguard\.(Main|Run)\(m\)`)
+
+// Every test package runs through Main or Run, so a package added later cannot
+// skip the temp home or the real-folder check, and none calls m.Run itself.
+func TestEveryTestPackageRunsThroughTheGuard(t *testing.T) {
 	root := filepath.Join("..", "..")
-	var missing []string
-	for _, top := range []string{"internal", "test"} {
+	var missing, bare []string
+	for _, top := range []string{"internal", "test", "cmd"} {
 		_ = filepath.Walk(filepath.Join(root, top), func(path string, info os.FileInfo, err error) error {
 			if err != nil || !info.IsDir() {
 				return nil
 			}
 			tests, _ := filepath.Glob(filepath.Join(path, "*_test.go"))
+			// netguard can't import the guard: the guard imports it.
 			if len(tests) == 0 || filepath.Base(path) == "testguard" || filepath.Base(path) == "netguard" {
 				return nil
 			}
-			if _, err := os.Stat(filepath.Join(path, "guard_test.go")); err != nil {
+			found := false
+			for _, f := range tests {
+				raw, err := os.ReadFile(f)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if testMainCall.Match(raw) {
+					found = true
+				}
+				if strings.Contains(string(raw), "m.Run()") {
+					bare = append(bare, f)
+				}
+			}
+			if !found {
 				missing = append(missing, path)
 			}
 			return nil
 		})
 	}
 	if len(missing) > 0 {
-		t.Fatalf("test packages without guard_test.go (copy one that blank-imports internal/testguard): %v", missing)
+		t.Errorf("test packages whose TestMain does not run through the guard "+
+			"(add guard_test.go with `func TestMain(m *testing.M) { testguard.Main(m) }`, "+
+			"or call testguard.Run(m) from the package's own TestMain): %v", missing)
+	}
+	if len(bare) > 0 {
+		t.Errorf("TestMain calls m.Run() directly, skipping the real-folder check; "+
+			"call testguard.Run(m) instead: %v", bare)
+	}
+}
+
+// The guard clears every override that could point a path or an address at
+// the developer's own GAIA, so all of them follow the temp HOME.
+func TestRedirectsAreCleared(t *testing.T) {
+	if os.Getenv(OptInEnv) == "1" {
+		t.Skip("opted in to real services")
+	}
+	for _, name := range redirectEnv {
+		if v, ok := os.LookupEnv(name); ok {
+			t.Errorf("%s = %q survived the guard", name, v)
+		}
+	}
+	if os.Getenv(realGaiaEnv) == "" {
+		t.Errorf("%s is not passed to child test binaries", realGaiaEnv)
+	}
+}
+
+// A write to a watched file under the real GAIA folder fails the run, and
+// names the file.
+func TestCheckRealHomeCatchesAWrite(t *testing.T) {
+	fake := t.TempDir()
+	prevGaia, prevBefore := realGaia, before
+	t.Cleanup(func() { realGaia, before = prevGaia, prevBefore })
+	realGaia = []string{fake}
+	logs := filepath.Join(fake, "logs")
+	if err := os.MkdirAll(logs, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	before = snapshot(realGaia)
+	if err := CheckRealHome(); err != nil {
+		t.Fatalf("an untouched folder failed the check: %v", err)
+	}
+	log := filepath.Join(logs, "gaia-tui.log")
+	if err := os.WriteFile(log, []byte("test: no daemon\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := CheckRealHome()
+	if err == nil || !strings.Contains(err.Error(), log) {
+		t.Fatalf("a new TUI log under the real folder was not reported: %v", err)
+	}
+	before = snapshot(realGaia)
+	pin := filepath.Join(fake, "host", "flagship_program.json")
+	if err := os.MkdirAll(filepath.Dir(pin), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pin, []byte(`{"program":"gaiapy"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckRealHome(); err == nil || !strings.Contains(err.Error(), pin) {
+		t.Fatalf("a flagship pin under the real folder was not reported: %v", err)
 	}
 }

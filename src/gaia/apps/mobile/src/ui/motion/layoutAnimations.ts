@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { Platform } from 'react-native';
 import {
     Easing,
     LinearTransition,
@@ -11,8 +12,12 @@ import type { MotionSpec } from './spec';
 
 type Values = { targetHeight?: number; currentHeight?: number };
 
-/** A reanimated `entering` animation for a spec: opacity 0 to 1, plus the spec's slide or height growth. */
-export function enteringFrom(spec: MotionSpec): EntryExitAnimationFunction {
+/** Android: reanimated 4.7.1 inserts every `entering` view at opacity 0 and restores it in a later commit that can skip the view, leaving it invisible. Android fades in with an animated style instead (EnterView). */
+export const ENTERING_ENABLED = Platform.OS !== 'android';
+
+/** A reanimated `entering` animation for a spec: opacity 0 to 1, plus the spec's slide or height growth. None on Android (see ENTERING_ENABLED). */
+export function enteringFrom(spec: MotionSpec): EntryExitAnimationFunction | undefined {
+    if (!ENTERING_ENABLED) return undefined;
     const { offset, height, duration, easing } = spec;
     return ((values: Values) => {
         'worklet';

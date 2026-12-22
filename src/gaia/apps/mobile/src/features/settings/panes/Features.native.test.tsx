@@ -86,14 +86,14 @@ describeNative('Settings › Features', () => {
         const open = () => fireEvent.press(screen.getByTestId('features-customize-toggle'));
         const note = () => screen.queryByText(new RegExp(`${t('features.part.document_search.frees')}.*GB`));
 
-        it('says turning it off frees the search model on Full-featured with Memory off', async () => {
+        it('says turning it off frees the search model on Full\u2011featured with Memory off', async () => {
             await mount(harnessIn('light', { harness: 'gaiapy' }));
             open();
             expect(await screen.findByText(new RegExp(`${t('features.part.document_search.frees')}.*GB`))).toBeTruthy();
             expect(screen.getByText(new RegExp(t('features.part.document_search.what').slice(0, 20)))).toBeTruthy();
         });
 
-        it('says nothing about freeing it on Full-featured while Memory is on', async () => {
+        it('says nothing about freeing it on Full\u2011featured while Memory is on', async () => {
             await mount(harnessIn('full', { harness: 'gaiapy' }));
             open();
             await screen.findByTestId('features-part-document_search');

@@ -111,6 +111,13 @@ public:
     /// image parts on store). Throws std::invalid_argument on empty input.
     json processQuery(const std::vector<Message>& messages, int maxSteps = 0);
 
+    /// Send a new chat's first model request (system prompt and tools, then a stub
+    /// message) with a one-token reply, so the server caches that prefix and the
+    /// first real turn reads only its own words. Adds nothing to history. Returns
+    /// {primed, prompt_tokens, cached_tokens, seconds}; an NPU model is only loaded.
+    /// Throws what a turn's model call throws.
+    json primePromptCache();
+
     /// Connect to an MCP server and register its tools.
     /// Mirrors Python MCPClientMixin.connect_mcp_server().
     ///

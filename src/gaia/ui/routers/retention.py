@@ -16,7 +16,7 @@ from ..database import ChatDatabase
 from ..dependencies import get_db
 from ..devices.changes import record_device_change
 from ..run_manager import run_manager
-from ..security import require_pc_or_allowed_device
+from ..security import open_to_devices, require_pc_or_allowed_device
 from .sessions import SessionDeleteError, remove_session
 
 logger = logging.getLogger(__name__)
@@ -77,7 +77,7 @@ async def sweep_forever(app, db: ChatDatabase) -> None:
         await asyncio.sleep(SWEEP_INTERVAL_S)
 
 
-@router.get("/api/settings/chat-retention")
+@router.get("/api/settings/chat-retention", dependencies=[Depends(open_to_devices)])
 async def get_chat_retention():
     """How long chats are kept; 0 keeps everything."""
     try:

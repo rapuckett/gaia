@@ -757,6 +757,12 @@ def _dispatch_one(
         usage = event.get("usage")
         if isinstance(usage, dict):
             out.update({k: usage[k] for k in _ANSWER_USAGE_KEYS if k in usage})
+        warm = event.get("warm_up")
+        if isinstance(warm, dict):
+            # A warm-up's one-token read: what the prompt cost and what was cached.
+            out["warm_up"] = {
+                k: warm[k] for k in ("prompt_tokens", "cached_tokens") if k in warm
+            }
         context = event.get("context")
         if isinstance(context, dict):
             # Contract >= 2.21: the composer's meter, as an in-process turn streams it.
@@ -974,8 +980,12 @@ def relay_query(
     ctx_size: Optional[int] = None,
     on_followup_taken: Optional[Callable[[str], None]] = None,
     reply_style: Optional[str] = None,
+    warm_up: bool = False,
 ) -> None:
     """Drive one ``/query`` run and relay it as UI-vocabulary SSE events.
+
+    *warm_up* asks a sidecar that lists ``capabilities.warm_up`` to read the
+    turn's prompt with a one-token reply instead of answering it.
 
     *changes_turn_id* — the undo-history turn the sidecar records this run's
     file changes under, for a sidecar the caller has established takes it
@@ -1137,6 +1147,8 @@ def relay_query(
         body["reasoning_effort"] = reasoning_effort
     if ctx_size is not None:
         body["ctx_size"] = ctx_size
+    if warm_up:
+        body["warm_up"] = True
 
     syncs_mode = full_access is not None and bool(session_id)
     enable_after_start = False

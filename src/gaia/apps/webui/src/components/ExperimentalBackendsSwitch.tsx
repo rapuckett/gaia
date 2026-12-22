@@ -7,6 +7,7 @@ import * as api from '../services/api';
 import type { ModelServerInfo } from '../types/api.gen';
 import { ConfirmSheet } from './setup/ConfirmSheet';
 import { ErrorNotice } from './settings/ErrorNotice';
+import { Presence } from './motion';
 
 interface Props {
     enabled: boolean;
@@ -60,7 +61,7 @@ export function ExperimentalBackendsSwitch({ enabled, onChanged, disabled = fals
                 </span>
             </label>
             <p className="settings-hint" id={hintId}>{t('settings.server.experimentalHint')}</p>
-            {error && <ErrorNotice message={error} />}
+            <Presence show={!!error} kind="height">{error ? <ErrorNotice message={error} /> : null}</Presence>
             {asking && (
                 <ConfirmSheet
                     title={t('settings.server.experimentalConfirmTitle')}

@@ -69,11 +69,11 @@ describeNative('Settings > Voice never offers a GAIA download', () => {
         const { wrapper, queryClient } = providers('voice-settings', withModule ? new FakeSpeech() : null, os);
         await render(<Voice />, { wrapper });
         await screen.findByTestId('voice-wake-word');
-        if (withModule) await screen.findByTestId('voice-language-en-US-status');
+        if (withModule) await screen.findByTestId('voice-language-option-en-US-note');
         if (notSetUp) {
             await fireEvent.press(await screen.findByTestId('voice-language-option-ar-SA'));
             await screen.findByTestId('voice-language-fix');
-            expect(screen.getByTestId('voice-language-ar-SA-status').props.children).toBe(t('mobileApp.voice.status.notSetUp'));
+            expect(screen.getByTestId('voice-language-option-ar-SA-note')).toHaveTextContent(t('mobileApp.voice.status.notSetUp'));
         }
         expect(screen.getByText(t('mobileApp.voice.phoneOwnSpeech'))).toBeTruthy();
         const read = spoken(screen.root!, ALLOWED);

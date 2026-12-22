@@ -3,6 +3,7 @@
 
 import type {
     OfflineDownloadEvent,
+    OfflineDownloadNotice,
     OfflineDownloadState,
     OfflineEngineNative,
     OfflineModelStatus,
@@ -11,6 +12,7 @@ import type {
     OfflineSuspectedCrash,
     OfflineTelemetry,
 } from '../../optional-modules/gaia-offline-engine';
+import type { NotifyAnswer, OfflineNotifier } from '../features/offline/downloadNotify';
 import { OFFLINE_MODEL_KEYS, OFFLINE_MODELS, type OfflineModelKey } from '../features/offline/modelFiles';
 import { OFFLINE_SYSTEM_PROMPT } from '../features/offline/offlineSystemPrompt.gen';
 
@@ -112,6 +114,19 @@ export function downloadState(phase: OfflineDownloadState['phase'], patch: Parti
 /** Room for the model and its 2 GB margin, with plenty to spare. */
 export const ROOMY_FREE = 120_000_000_000;
 
+/** Answers the notification question as `answer` says, the first ask included; `asks` counts the asks. */
+export function fakeNotifier(answer: NotifyAnswer | null = { state: 'granted' }): OfflineNotifier & { asks: () => number } {
+    let asks = 0;
+    return {
+        read: async () => answer,
+        ask: async () => {
+            asks += 1;
+            return answer ?? { state: 'off' };
+        },
+        asks: () => asks,
+    };
+}
+
 type PieceListener = (event: { runId: string; text: string }) => void;
 type DownloadListener = (event: OfflineDownloadEvent) => void;
 
@@ -155,8 +170,15 @@ export function fakeOfflineEngine(folder: OfflineModelStatus = READY_FOLDER, opt
         if (!key) throw new Error(`The fake engine knows no model folder ${folder}.`);
         return key;
     };
+    // As the native downloader: each download keeps the notice it started with, and posts it when a run ends ready or stopped.
+    const notices: Record<OfflineModelKey, OfflineDownloadNotice | null> = { small: null, large: null };
+    const posted: { title: string; body: string }[] = [];
     const setDownload = (next: OfflineDownloadState, key: OfflineModelKey = 'large') => {
+        const running = downloads[key].phase === 'downloading' || downloads[key].phase === 'checking';
         downloads[key] = next;
+        const notice = notices[key];
+        if (running && notice && next.phase === 'ready') posted.push({ title: notice.readyTitle, body: notice.readyBody });
+        if (running && notice && next.phase === 'stopped') posted.push({ title: notice.failedTitle, body: notice.failedBody });
         downloadListeners.forEach((l) => l({ ...next, model: OFFLINE_MODELS[key].folder }));
     };
     let pending: { runId: string; resolve: (r: OfflineRunRecord) => void; reject: (e: Error) => void } | null = null;
@@ -181,8 +203,9 @@ export function fakeOfflineEngine(folder: OfflineModelStatus = READY_FOLDER, opt
         greedyCheck: spy(async (o: { runId: string }) => runRecord(o.runId, { kind: 'greedy', ttftSeconds: null, ids: [1, 2] })),
         freeSpace: spy(() => free),
         downloadState: spy((model: string) => downloads[keyOf(model)]),
-        startDownload: spy(async (model: string) => {
+        startDownload: spy(async (model: string, _plan?: unknown, notice?: OfflineDownloadNotice) => {
             const key = keyOf(model);
+            if (notice) notices[key] = notice;
             setDownload(downloadState('downloading', { receivedBytes: downloads[key].receivedBytes, filesDone: downloads[key].filesDone }, key), key);
         }),
         pauseDownload: spy(async (model: string) => {
@@ -211,6 +234,14 @@ export function fakeOfflineEngine(folder: OfflineModelStatus = READY_FOLDER, opt
     return {
         native: native as unknown as OfflineEngineNative & typeof native,
         listenerCount: () => listeners.size,
+        downloadListenerCount: () => downloadListeners.size,
+        /** The notifications the download posted, as iOS would show them. */
+        posted: () => [...posted],
+        /** The app ended and opened again: JavaScript's listeners are gone, the native downloads go on as they were. */
+        relaunch() {
+            downloadListeners.clear();
+            listeners.clear();
+        },
         setDownload,
         setFree(bytes: number) {
             free = bytes;

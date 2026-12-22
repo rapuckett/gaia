@@ -17,8 +17,11 @@ export { isPcUrl } from './pcUrl';
 type ExpoInit = NonNullable<Parameters<typeof expoFetch>[1]>;
 
 // expo/fetch percent-encodes a part's filename, so an Arabic name reached the PC as %D8%B5…; send the pinned transport's bytes.
+// expo/fetch ignores `cache` and iOS's default URLCache persists on disk, so ask for revalidation in the headers.
+const NO_CACHE = { 'Cache-Control': 'no-cache', Pragma: 'no-cache' };
+
 async function plainInit(init: FetchRequestInit | undefined): Promise<ExpoInit | undefined> {
-    if (!(init?.body instanceof FormData)) return init as ExpoInit | undefined;
+    if (!(init?.body instanceof FormData)) return { ...init, headers: { ...NO_CACHE, ...init?.headers } } as ExpoInit;
     const { contentType, segments } = encodeBody(init.body);
     const utf8 = new TextEncoder();
     const parts = await Promise.all(segments.map((s) => ('text' in s ? utf8.encode(s.text) : new File(s.file).bytes())));
@@ -29,7 +32,7 @@ async function plainInit(init: FetchRequestInit | undefined): Promise<ExpoInit |
         at += p.length;
     }
     const headers = Object.fromEntries(Object.entries(init.headers ?? {}).filter(([name]) => name.toLowerCase() !== 'content-type'));
-    return { ...init, body, headers: { ...headers, 'Content-Type': contentType as string } } as ExpoInit;
+    return { ...init, body, headers: { ...NO_CACHE, ...headers, 'Content-Type': contentType as string } } as ExpoInit;
 }
 
 // The paired PC, at any of its addresses, only over its pinned connection. Only a dev build may use the plain fetch (the simulator's dev backend).

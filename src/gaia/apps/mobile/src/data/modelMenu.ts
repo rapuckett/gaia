@@ -21,11 +21,11 @@ export const modelMenuKeys = {
 };
 
 /** The model new messages use and whether it runs on this PC. `poll` re-reads it on the PC's status interval (foreground only), so a switch made on the PC shows. */
-export function useActiveModel({ poll = false }: { poll?: boolean } = {}) {
+export function useActiveModel({ poll = false, enabled = true }: { poll?: boolean; /** False reads nothing from the PC. */ enabled?: boolean } = {}) {
     const client = useGaiaClient();
     return useQuery<ActiveModel>({
         queryKey: modelMenuKeys.active,
-        enabled: client !== null,
+        enabled: client !== null && enabled,
         refetchInterval: poll ? STATUS_POLL_MS : false,
         queryFn: ({ signal }) => requireClient(client).getActiveModel({ signal }),
     });

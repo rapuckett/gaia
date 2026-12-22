@@ -16,6 +16,8 @@ import { useGateUnreachable } from '@/features/setup/gateUnreachable';
 import { DownloadChip, useChipView } from '@/features/setup/DownloadChip';
 import { NotificationsEntry } from '@/features/notifications';
 import { NeedsPcLine, useLookingAround } from '@/features/pairing/NeedsPc';
+import { PhoneChatRow } from '@/features/offline/PhoneChatRow';
+import { OFFLINE_RESUME } from '@/features/offline/placeSwitch';
 import { GaiaApiError } from '@/api/errors';
 import { describeErrorWith, describeHttpFailure, ltr, useT } from '@/i18n/useT';
 import {
@@ -40,6 +42,7 @@ import {
 } from '@/ui';
 import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
 import { CircleAlert, Ellipsis, EyeOff, Monitor, SquarePen, X } from '@/ui/icons';
+import { openChat } from '@/features/nav/navigation';
 import { UndoBar, useUndo } from '@/features/undo';
 
 import { ChatRowSheets, type RowSheet } from './ChatRowSheets';
@@ -123,9 +126,24 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
         [search.query, search.data, q],
     );
     const router = useRouter();
-    const remove = useDeleteSession(activeId, () => router.replace('/'));
+    const remove = useDeleteSession();
     const mutateDelete = remove.mutateAsync;
-    const deleteChat = useUndo<string>({ commit: mutateDelete });
+    // The open chat is left the moment its delete is confirmed; Undo goes back only from the new chat it left for.
+    const leftOpen = useRef<string | null>(null);
+    const reopen = useCallback(
+        (id: string) => {
+            if (leftOpen.current !== id) return;
+            leftOpen.current = null;
+            if (activeId == null && !activeRoute) openChat(router, id);
+        },
+        [activeId, activeRoute, router],
+    );
+    const deleteChat = useUndo<string>({ commit: mutateDelete, onUndo: reopen });
+    const confirmDelete = (id: string) => {
+        leftOpen.current = id === activeId ? id : null;
+        deleteChat.defer(id, t('mobileApp.undo.chatDeleted'));
+        if (id === activeId) router.replace('/');
+    };
     const hiddenIds = deleteChat.hidden;
     const shown = useMemo(() => {
         const found = q ? searchedSessions(sessions.data?.sessions ?? [], q, hits) : (sessions.data?.sessions ?? []);
@@ -201,6 +219,14 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                     <ListRow title={t('sidebar.newChat')} titleMaxScale={TITLE_MAX_FONT_SCALE} leading={<Icon icon={SquarePen} size="sm" tone="secondary" />} onPress={newChat} />
                 </View>
             ) : null}
+            <View style={{ flexShrink: 0 }}>
+                <PhoneChatRow
+                    onOpen={() => {
+                        close();
+                        router.push(OFFLINE_RESUME);
+                    }}
+                />
+            </View>
             {entries.filter((e) => !e.footer).map((e) => (
                 <NavRow key={e.key} entry={e} active={activeRoute === e.route} onOpen={open} />
             ))}
@@ -308,7 +334,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                 onTarget={setTarget}
                 onRename={(id, title) => rename.mutate({ sessionId: id, title }, outcome('rename'))}
                 onSetPinned={(id, pinned) => setPinned.mutate({ id, pinned }, outcome(pinned ? 'pin' : 'unpin'))}
-                onDelete={(id) => deleteChat.defer(id, t('mobileApp.undo.chatDeleted'))}
+                onDelete={confirmDelete}
                 onCopy={copyRow}
             />
         </Screen>

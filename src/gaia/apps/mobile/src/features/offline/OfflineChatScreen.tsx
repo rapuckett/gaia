@@ -8,15 +8,18 @@ import { isolate } from '@webui/i18n/registry';
 import { formatSize } from '@webui/utils/format';
 
 import { useT, type Translate } from '@/i18n/useT';
-import { Button, IconButton, Notice, Row, Screen, Stack, Text, TextField } from '@/ui';
+import { Button, IconButton, Notice, Presence, Row, Screen, Stack, Text, TextField } from '@/ui';
 import { Check, Copy } from '@/ui/icons';
 
 import type { OfflineRunRecord } from '../../../optional-modules/gaia-offline-engine';
 import { crashNoteKey } from './crashNote';
 import { SettingsHeader } from '../settings/SettingsHeader';
 import { OfflineModelCard, OfflineModelPicker } from './OfflineModelCard';
+import { SmallWithdrawnNotice } from './SmallWithdrawnNotice';
 import { useOfflineStore, type OfflineMessage } from './offlineStore';
 import { WhereChip } from './WhereChip';
+import { OnPhoneChip } from '../composer/OnPhoneChip';
+import { useRunsOn } from '../composer/useRunsOn';
 
 /** The run's speed, time to first token and peak memory, for a quick read on the device; runs.jsonl has the rest. */
 export function runLine(t: Translate, run: OfflineRunRecord): string {
@@ -54,8 +57,16 @@ function MessageRow({ message, streaming }: { message: OfflineMessage; streaming
 }
 
 /** Chat on this phone with no PC: plain text in, the engine's streamed reply out. No GAIA tools and no PC calls. */
-export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; /** Gallery scenes only. */ initialAsk?: 'cancel' }) {
+export function OfflineChatScreen({ onBack, initialAsk, resume = false }: {
+    onBack: () => void;
+    /** Gallery scenes only. */
+    initialAsk?: 'cancel';
+    /** Keeps the conversation this phone already holds (a chat just started, or reopened from the drawer). */
+    resume?: boolean;
+}) {
     const t = useT();
+    const selected = useOfflineStore((s) => s.selected);
+    const runsOn = useRunsOn({ place: { where: 'phone', model: selected } });
     const phase = useOfflineStore((s) => s.phase);
     const error = useOfflineStore((s) => s.error);
     const messages = useOfflineStore((s) => s.messages);
@@ -66,11 +77,11 @@ export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; 
     const onPhone = downloaded || (phase !== 'closed' && phase !== 'loading');
     const store = useOfflineStore.getState;
     const [draft, setDraft] = useState('');
-    // Opening offline chat always starts a new conversation; it never carries one over, from the PC or a last visit.
+    // Opened plainly, it starts a new conversation; it never carries one over from the PC.
     useEffect(() => {
-        void store().newChat();
+        if (!resume) void store().newChat();
         store().readCrash();
-    }, [store]);
+    }, [store, resume]);
 
     const send = () => {
         const text = draft;
@@ -95,7 +106,10 @@ export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; 
             }
             footer={
                 phase === 'ready' || replying ? (
-                    <Stack paddingX="gutter" paddingY="sm">
+                    <Stack paddingX="gutter" paddingY="sm" gap="sm">
+                        <Row>
+                            <OnPhoneChip onPress={runsOn.open} />
+                        </Row>
                         <Row gap="sm" align="end">
                             <Stack flex={1}>
                                 <TextField
@@ -135,6 +149,7 @@ export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; 
                 {phase === 'closed' || phase === 'loading' ? (
                     <Stack gap="md">
                         <OfflineModelPicker />
+                        <SmallWithdrawnNotice manage />
                         <OfflineModelCard initialAsk={initialAsk} />
                     </Stack>
                 ) : (
@@ -143,7 +158,11 @@ export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; 
                         <Button label={t('mobileApp.offline.newChat')} variant="ghost" onPress={() => void store().reset()} disabled={phase !== 'ready' || messages.length === 0} testID="offline-reset" />
                     </Row>
                 )}
-                {error ? <Notice tone="danger" message={t('mobileApp.offline.failed', { reason: isolate(error, 'ltr') })} testID="offline-error" /> : null}
+                {error ? (
+                    <Presence show kind="height">
+                        <Notice tone="danger" message={t('mobileApp.offline.failed', { reason: isolate(error, 'ltr') })} testID="offline-error" />
+                    </Presence>
+                ) : null}
                 {messages.length > 0 ? null : phase === 'ready' ? (
                     <Text role="caption" tone="muted" testID="offline-empty">{t('mobileApp.offline.readyEmpty')}</Text>
                 ) : downloaded && phase !== 'closing' ? (
@@ -157,6 +176,7 @@ export function OfflineChatScreen({ onBack, initialAsk }: { onBack: () => void; 
                 )}
                 {lastRun ? <Text role="caption" tone="muted" testID="offline-last-run">{runLine(t, lastRun)}</Text> : null}
             </Stack>
+            {runsOn.sheet}
         </Screen>
     );
 }

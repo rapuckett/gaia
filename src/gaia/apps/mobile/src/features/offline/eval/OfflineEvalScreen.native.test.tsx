@@ -81,7 +81,7 @@ const SAYS: Record<string, RegExp> = {
     before: /^Start eval$/,
     'before-chat-open': /^End the chat and start$/,
     'before-checks': /^Low Power Mode off \(required\): it's on\. The eval waits until you turn it off, because it changes the timings\.$/,
-    'before-not-downloaded': /^Small \(Qwen3\.5 2B\) isn't on this phone yet\. Download it in Offline chat\.$/,
+    'before-not-downloaded': /^Small \(Qwen3\.5 2B\) isn't on this phone yet\. Download it under Change model\.$/,
     'before-large': /^Model: Large \(Qwen4 35B\)$/,
     resume: /^Resume \(12 of 21 done\)$/,
     starting: /^Loading Small \(Qwen3\.5 2B\) for the eval…$/,
@@ -132,6 +132,16 @@ describeNative('/dev/offline-eval', () => {
         await unmount();
         expect(offlineEngineAvailable()).toBe(false);
     }, 15000);
+
+    it('Change model lists the Small model even while the picker hides it, and the eval runs what is chosen', async () => {
+        mockState = 'before-large';
+        const { unmount } = await mount();
+        await waitFor(() => screen.getByTestId('offline-eval-change-model'), { timeout: 8000 });
+        await fireEvent.press(screen.getByTestId('offline-eval-change-model'));
+        await fireEvent.press(await screen.findByTestId('phone-model-row-small'));
+        await waitFor(() => expect(shown()).toMatch(/^Model: Small \(Qwen3\.5 2B\)$/m));
+        await unmount();
+    }, 30000);
 
     it('Start runs the eval with progress on screen, and Stop asks first, then saves where it got to', async () => {
         mockState = 'before';

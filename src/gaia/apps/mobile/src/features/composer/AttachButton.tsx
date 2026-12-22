@@ -102,13 +102,13 @@ export function AttachButton({ attach, options, initialOpen = false, showPaste =
                 key="research"
                 value={research.on}
                 disabled={!!research.unavailable}
+                dimSwitchOnly
                 onValueChange={(on) => {
                     research.onChange(on);
                     toggled(t('composer.research'), on);
                 }}
                 label={t('composer.research')}
                 description={research.unavailable ? t('mobileApp.composer.researchUnavailable', { reason: research.unavailable }) : t('mobileApp.composer.researchHelp')}
-                dimSwitchOnly
                 testID="composer-menu-research"
             />,
         );

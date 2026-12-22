@@ -64,7 +64,13 @@ from ..models import (
     QuickLink,
     WireModel,
 )
-from ..security import allowed_device, detail_for, is_local_pc, require_local_pc
+from ..security import (
+    allowed_device,
+    detail_for,
+    is_local_pc,
+    open_to_devices,
+    require_local_pc,
+)
 from ..turn_summary import is_openable
 from ..utils import (
     ALLOWED_EXTENSIONS,
@@ -383,7 +389,11 @@ def _refuse_secret(resolved: Path) -> None:
 # ── Upload ───────────────────────────────────────────────────────────────────
 
 
-@router.post("/api/files/upload-media", response_model=FileUploadResponse)
+@router.post(
+    "/api/files/upload-media",
+    response_model=FileUploadResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def upload_media(request: Request, name: str = Query(..., min_length=1)):
     """Save a recording to the uploads folder, streamed straight to disk.
 
@@ -474,7 +484,11 @@ async def upload_media(request: Request, name: str = Query(..., min_length=1)):
     )
 
 
-@router.post("/api/files/upload", response_model=FileUploadResponse)
+@router.post(
+    "/api/files/upload",
+    response_model=FileUploadResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def upload_file(file: UploadFile = File(...)):
     """Upload a file to the server.
 
@@ -587,7 +601,11 @@ async def upload_file(file: UploadFile = File(...)):
 # ── Browse ───────────────────────────────────────────────────────────────────
 
 
-@router.get("/api/files/browse", response_model=BrowseResponse)
+@router.get(
+    "/api/files/browse",
+    response_model=BrowseResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def browse_files(
     request: Request, path: Optional[str] = None, session_id: Optional[str] = None
 ):
@@ -980,7 +998,11 @@ def _launch_file(resolved: Path) -> dict:
     return {"status": "ok", "path": str(resolved)}
 
 
-@router.post("/api/files/status", response_model=FileStatusResponse)
+@router.post(
+    "/api/files/status",
+    response_model=FileStatusResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def file_status(http_request: Request, request: FileStatusRequest):
     """Whether each path still exists, and its modification time.
 
@@ -1028,7 +1050,11 @@ async def file_status(http_request: Request, request: FileStatusRequest):
 # ── File Search ──────────────────────────────────────────────────────────────
 
 
-@router.get("/api/files/search", response_model=FileSearchResponse)
+@router.get(
+    "/api/files/search",
+    response_model=FileSearchResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def search_files(
     request: Request,
     query: str,
@@ -1275,7 +1301,11 @@ def _looks_like_text(path: Path) -> bool:
     return True
 
 
-@router.get("/api/files/preview", response_model=FilePreviewResponse)
+@router.get(
+    "/api/files/preview",
+    response_model=FilePreviewResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def preview_file(
     request: Request, path: str, lines: int = 50, session_id: Optional[str] = None
 ):
@@ -1401,6 +1431,7 @@ async def preview_file(
             "description": "The image file.",
         }
     },
+    dependencies=[Depends(open_to_devices)],
 )
 async def serve_local_image(
     request: Request, path: str, session_id: Optional[str] = None
@@ -1477,6 +1508,7 @@ async def serve_local_image(
             "description": "The generated image or audio file.",
         }
     },
+    dependencies=[Depends(open_to_devices)],
 )
 async def serve_generated_media(kind: str, name: str):
     """Serve an image or audio file GAIA generated, for the chat's inline cards.

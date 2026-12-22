@@ -56,9 +56,10 @@ function wrapper({ children }: { children: ReactNode }) {
     );
 }
 
-async function showGate({ engine, enabled }: { engine: ReturnType<typeof fakeOfflineEngine> | null; enabled: boolean }) {
+async function showGate({ engine }: { engine: ReturnType<typeof fakeOfflineEngine> | null }) {
     mockNative = engine?.native ?? null;
-    useOfflineStore.setState({ ...INITIAL, enabled, hydrated: true }, true);
+    useOfflineStore.setState({ ...INITIAL, hydrated: true }, true);
+    if (engine) useOfflineStore.getState().followDownloads();
     await render(
         <SetupGate>
             <Pane />
@@ -77,19 +78,19 @@ describeNative("the can't-reach-your-PC notice", () => {
         mockNative = null;
     });
 
-    it('stays as it was with the developer switch off', async () => {
-        await showGate({ engine: fakeOfflineEngine(), enabled: false });
+    it('stays as it was on a phone where no on-device model fits', async () => {
+        await showGate({ engine: fakeOfflineEngine(READY_FOLDER, { physical: 4 * 1024 ** 3, available: 1_000_000_000, download: downloadState('none'), smallDownload: downloadState('none', {}, 'small') }) });
         expect(screen.queryByTestId('offline-unreachable')).toBeNull();
         expect(buttons()).toEqual(['Try again']);
     });
 
-    it('stays as it was in a build without the engine, even with the switch saved on', async () => {
-        await showGate({ engine: null, enabled: true });
+    it('stays as it was in a build without the engine', async () => {
+        await showGate({ engine: null });
         expect(screen.queryByTestId('offline-unreachable')).toBeNull();
     });
 
     it('offers to set up offline chat when the model is not on the phone', async () => {
-        await showGate({ engine: fakeOfflineEngine(READY_FOLDER, { download: downloadState('paused', { receivedBytes: 5 }), smallDownload: downloadState('none', {}, 'small') }), enabled: true });
+        await showGate({ engine: fakeOfflineEngine(READY_FOLDER, { download: downloadState('paused', { receivedBytes: 5 }), smallDownload: downloadState('none', {}, 'small') }) });
         expect(screen.getByText("Offline chat isn't ready: the model isn't on this phone yet.")).toBeTruthy();
         expect(buttons()).toEqual(['Try again', 'Set up offline chat']);
         await fireEvent.press(screen.getByText('Set up offline chat'));
@@ -98,7 +99,7 @@ describeNative("the can't-reach-your-PC notice", () => {
 
     it('offers to chat on this phone once the model is ready, and only on a press', async () => {
         const engine = fakeOfflineEngine(READY_FOLDER, { download: downloadState('ready') });
-        await showGate({ engine, enabled: true });
+        await showGate({ engine });
         expect(screen.getByText('You can keep chatting on this phone while your PC is away.')).toBeTruthy();
         expect(buttons()).toEqual(['Try again', 'Chat on this phone']);
         expect(mockPush).not.toHaveBeenCalled();

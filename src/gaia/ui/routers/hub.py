@@ -30,6 +30,7 @@ from ..security import (
     FLAGSHIP_AGENT_ID,
     audit_approval,
     is_local_pc,
+    open_to_devices,
     require_local_pc,
     require_pc_or_allowed_device,
 )
@@ -57,7 +58,7 @@ class InstallRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-@router.get("/api/agents/catalog")
+@router.get("/api/agents/catalog", dependencies=[Depends(open_to_devices)])
 async def get_catalog(
     request: Request, refresh: bool = False, include_deprecated: bool = False
 ):
@@ -254,7 +255,9 @@ def _prepare_install(body: InstallRequest) -> dict:
     return manifest
 
 
-@router.get("/api/agents/{agent_id}/install-status")
+@router.get(
+    "/api/agents/{agent_id}/install-status", dependencies=[Depends(open_to_devices)]
+)
 async def install_status(request: Request, agent_id: str):
     """Poll the progress of an in-flight or completed install.
 

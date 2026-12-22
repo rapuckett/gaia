@@ -333,11 +333,11 @@ describe('FeatureSettings', () => {
         expect(docs).not.toHaveTextContent('frees the search model');
     });
 
-    it('on Full-featured, Helper agents is the part that does nothing', async () => {
+    it('on Full\u2011featured, Helper agents is the part that does nothing', async () => {
         const { container } = render(<FeatureSettings />);
         await screen.findByRole('radio', { name: /^Full/ });
         const noted = [...container.querySelectorAll('[data-part]')]
-            .filter((row) => row.textContent?.includes('Does nothing for Full-featured'))
+            .filter((row) => row.textContent?.includes('Does nothing for Full\u2011featured'))
             .map((row) => row.getAttribute('data-part'));
         expect(noted).toEqual(['helpers']);
         expect(container.querySelector('[data-part="memory"]')).toHaveTextContent('With Document search off too, this frees the search model: 0.8 GB');
@@ -566,7 +566,7 @@ describe('FeatureSettings: Image reading and Document search', () => {
         expect(row.querySelector('bdi[dir="ltr"]')).toHaveTextContent('1.5 GB');
     });
 
-    it('on Full-featured with Memory on, Document search claims to free nothing: Memory keeps the model loaded', async () => {
+    it('on Full\u2011featured with Memory on, Document search claims to free nothing: Memory keeps the model loaded', async () => {
         mockedApi.getHarness.mockResolvedValue(harnessView('light', { memory: true }));
         const { container } = render(<FeatureSettings />);
         await screen.findByRole('radio', { name: /^Light/ });

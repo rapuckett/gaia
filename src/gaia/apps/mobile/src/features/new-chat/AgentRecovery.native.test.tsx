@@ -64,14 +64,14 @@ describeNative('the new chat when the chosen agent cannot start', () => {
         [MISSING, /the agent you chose, isn't on (this|your) PC/],
         [INVALID, /your GAIA agent, failed its check/],
     ] as const)('shows the card in place of "assistant unavailable" (%#)', async (problem, title) => {
-        const { wrap } = wrapper({ status: READY, start: { ...START, skills_error: 'agent exited', agent_problem: problem }, agentPrograms: listing() });
+        const { wrap } = wrapper({ status: READY, start: { ...START, skills_error: 'agent exited', agent_problem: problem }, agentPrograms: listing({ installed: false }) });
         await render(<NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} />, { wrapper: wrap });
         expect(await screen.findByText(title)).toBeTruthy();
         expect(screen.queryByText(t('newChat.assistantUnavailable'))).toBeNull();
     });
 
     it('scrolls the screen to the end when the card appears', async () => {
-        const { wrap } = wrapper({ status: READY, start: { ...START, skills_error: 'agent exited', agent_problem: MISSING }, agentPrograms: listing() });
+        const { wrap } = wrapper({ status: READY, start: { ...START, skills_error: 'agent exited', agent_problem: MISSING }, agentPrograms: listing({ installed: false }) });
         const scrollToEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd').mockImplementation(() => undefined);
         jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
             cb(0);

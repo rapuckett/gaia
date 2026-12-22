@@ -42,7 +42,6 @@ describeNative('the run log share on the developer card', () => {
     it('keeps Share run log off, with the reason, before any run wrote the log', async () => {
         mockNative = fakeOfflineEngine(READY_FOLDER, { runLog: null }).native;
         await render(<OfflineEngineCard />, { wrapper });
-        await waitFor(() => expect(useOfflineStore.getState().hydrated).toBe(true));
         const button = screen.getByTestId('developer-offline-run-log');
         expect(button).toBeDisabled();
         expect(screen.getByTestId('developer-offline-run-log-note')).toHaveTextContent('No run log yet: it starts with the first offline reply.');
@@ -54,7 +53,6 @@ describeNative('the run log share on the developer card', () => {
     it("opens the share sheet with runs.jsonl's file URL once it exists", async () => {
         mockNative = fakeOfflineEngine(READY_FOLDER, { runLog: LOG_URL }).native;
         await render(<OfflineEngineCard />, { wrapper });
-        await waitFor(() => expect(useOfflineStore.getState().hydrated).toBe(true));
         expect(screen.queryByTestId('developer-offline-run-log-note')).toBeNull();
         await fireEvent.press(screen.getByTestId('developer-offline-run-log'));
         await waitFor(() => expect(Sharing.shareAsync).toHaveBeenCalledWith(LOG_URL, undefined));

@@ -165,6 +165,12 @@ ENV_VARS: dict[str, EnvVar] = {
         "`1`",
         "`0` takes a `-p` run's first answer as given, as `--no-final-check`",
     ),
+    "GAIA_FULL_MODEL_SERVER": EnvVar(
+        "from `config.json`: on unless `harness_mode` is compact or `harness_parts.full_model_server` is off",
+        "`1` or `0`: whether a chat model loads with the full llama.cpp server args or the "
+        "compact ones. The GAIA daemon sets it for its agent, so the load matches the "
+        "app's warm-up",
+    ),
     "GAIA_GAIA_SIDECAR_TOKEN": EnvVar(
         "-", "Set by the GAIA daemon: the token that starts the sidecar"
     ),

@@ -121,14 +121,61 @@ describeNative('Settings > Permissions: allowed in every chat', () => {
         queryClient.clear();
     });
 
-    it('Remove all sends one DELETE with no key and no confirm step, and the list says nothing is saved', async () => {
+    it('Remove all hides every row with Removed {n} saved answers, and sends its one DELETE (no key) only when the hold ends', async () => {
         const { calls, queryClient, wrapper } = mount();
         await render(<Permissions />, { wrapper });
         await screen.findByText(label('git status'));
         await fireEvent.press(screen.getByTestId('saved-grants-remove-all'));
+        expect(screen.queryByText(label('git status'))).toBeNull();
+        expect(screen.queryByText(label(LONG))).toBeNull();
+        expect(screen.getByText('Removed 2 saved answers')).toBeTruthy();
+        expect(deletes(calls)).toEqual([]);
+        await endHold();
         await waitFor(() => expect(deletes(calls)).toHaveLength(1));
         expect(deletes(calls)[0]).toMatchObject({ method: 'DELETE', url: `${BASE}/api/chat/permissions/saved`, body: undefined });
         expect(await screen.findByText(/^Nothing is allowed in every chat\./)).toBeTruthy();
+        queryClient.clear();
+    });
+
+    it('Undo after Remove all brings every row back and sends no write at all', async () => {
+        const { calls, queryClient, wrapper } = mount();
+        await render(<Permissions />, { wrapper });
+        await screen.findByText(label('git status'));
+        await fireEvent.press(screen.getByTestId('saved-grants-remove-all'));
+        await fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
+        expect(screen.getByTestId('saved-grant-label-0')).toHaveTextContent('git status', { exact: false });
+        expect(screen.getByText(label(LONG))).toBeTruthy();
+        await endHold();
+        await act(async () => { jest.advanceTimersByTime(30_000); });
+        expect(writes(calls)).toEqual([]);
+        queryClient.clear();
+    });
+
+    it('backgrounding the app during a Remove all hold sends it at once', async () => {
+        const handlers: ((s: string) => void)[] = [];
+        jest.spyOn(AppState, 'addEventListener').mockImplementation(((type: string, h: (s: string) => void) => {
+            if (type === 'change') handlers.push(h);
+            return { remove: () => undefined };
+        }) as never);
+        const { calls, queryClient, wrapper } = mount();
+        await render(<Permissions />, { wrapper });
+        await screen.findByText(label('git status'));
+        await fireEvent.press(screen.getByTestId('saved-grants-remove-all'));
+        await act(async () => handlers.forEach((h) => h('background')));
+        await waitFor(() => expect(deletes(calls)).toHaveLength(1));
+        expect(deletes(calls)[0].url).toBe(`${BASE}/api/chat/permissions/saved`);
+        queryClient.clear();
+    });
+
+    it('Remove all while one grant is held sends the single removal first', async () => {
+        const { calls, queryClient, wrapper } = mount({ saved: [...SAVED, { key: 'x:3', label: 'third', at: 3 }] });
+        await render(<Permissions />, { wrapper });
+        await screen.findByText(label('git status'));
+        await fireEvent.press(screen.getByTestId('saved-grant-remove-0'));
+        await fireEvent.press(screen.getByTestId('saved-grants-remove-all'));
+        await waitFor(() => expect(deletes(calls)).toHaveLength(1));
+        expect(deletes(calls)[0].url).toContain('key=');
+        expect(screen.getByText('Removed 2 saved answers')).toBeTruthy();
         queryClient.clear();
     });
 
@@ -194,13 +241,13 @@ describeNative('Settings > Permissions: allowed in every chat', () => {
             while (node && typeof node.props.exiting !== 'function') node = node.parent as typeof node;
             return node;
         };
-        expect(typeof animated('saved-grant-label-0').props.entering).toBe('function');
+        expect(typeof animated('saved-grant-label-0').props.exiting).toBe('function');
         expect(typeof animated('saved-grant-label-1').props.exiting).toBe('function');
         await fireEvent.press(screen.getByTestId('saved-grant-remove-0'));
         expect(screen.queryByText(label('git status'))).toBeNull();
         await fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
         expect(screen.getByTestId('saved-grant-label-0')).toHaveTextContent('git status', { exact: false });
-        expect(typeof animated('saved-grant-label-0').props.entering).toBe('function');
+        expect(typeof animated('saved-grant-label-0').props.exiting).toBe('function');
         expect(screen.getByTestId('saved-grant-label-1')).toHaveTextContent('AVeryLong', { exact: false });
         expect(writes(calls)).toEqual([]);
         queryClient.clear();

@@ -15,13 +15,19 @@ fails for a route nobody has decided about:
   provider, the month's spending allowance and the models folder; the
   PC or an allowed paired device, never mobile access (``require_pc_or_device``,
   ``require_pc_or_allowed_device``).
-* ``not_on_listener``: a read with side effects on the PC; the PC and mobile
-  access, never a paired device (``refuse_on_device_listener``).
-* ``remote``: the PC, mobile access with its token, and allowed devices.
+* ``not_on_listener``: the PC and mobile access, never a paired device: a read
+  with side effects on the PC (``refuse_on_device_listener``), or a route
+  nothing opens to devices.
+* ``remote``: the PC, mobile access with its token, and allowed devices
+  (``open_to_devices``; the uploads mount with ``open_mount_to_devices``).
 * ``web``: the web UI and the API docs, which the device listener never serves.
 * ``pair``: the pairing redemption, only on the device listener, with no token.
 * ``device``: an allowed paired device asking about itself.
 * ``device_self``: a paired device unpairing itself, pending or allowed.
+
+A route is closed to devices until its own dependencies open it, so a route
+added without deciding stays on the PC; ``test_a_new_route_stays_on_the_pc``
+proves that default.
 """
 
 from __future__ import annotations
@@ -32,9 +38,11 @@ import logging
 import re
 import threading
 import uuid
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fastapi import Depends
 from fastapi.routing import APIRoute, APIWebSocketRoute
 from fastapi.testclient import TestClient
 from starlette.exceptions import HTTPException
@@ -47,12 +55,14 @@ from gaia.llm.gateway import GatewayKey
 from gaia.ui import security
 from gaia.ui.devices.access import DeviceAccess
 from gaia.ui.devices.listener import DeviceGate
+from gaia.ui.devices.routes import DeviceRouteTable
 from gaia.ui.security import (
     DEVICE_SCOPE_KEY,
     LAN_LISTENER,
     LISTENER_SCOPE_KEY,
     DevicePrincipal,
     ListenerScopeMiddleware,
+    open_to_devices,
 )
 from gaia.ui.server import create_app
 
@@ -182,6 +192,7 @@ PC_OR_DEVICE = {
 
 NOT_ON_LISTENER = {
     "GET /api/providers",
+    "POST /api/system/unload-model",
 }
 
 PAIR = {"POST /api/devices/pair"}
@@ -388,7 +399,6 @@ REMOTE = {
     "POST /api/speech",
     "POST /api/system/download-progress/dismiss",
     "POST /api/system/load-model",
-    "POST /api/system/unload-model",
     "POST /api/system/warm-up",
     "PUT /api/chat/permissions/{session_id}",
     "PUT /api/memory/embedder",
@@ -472,35 +482,42 @@ def _routes(app):
     return found
 
 
-def _guards(route):
+def _calls(route):
     original = getattr(route, "original_route", route)
     dependant = getattr(original, "dependant", None)
-    calls = {d.call for d in dependant.dependencies} if dependant else set()
+    return {d.call for d in dependant.dependencies} if dependant else set()
+
+
+def _guards(route):
+    calls = _calls(route)
     return [guard for guard in GUARDS if guard in calls]
 
 
 def _access_class(key, route):
     if key.startswith("MOUNT "):
-        return "remote"
+        opened = security.mount_opens_to_devices(route.app)
+        return "remote" if opened else "not_on_listener"
     if not key.split(" ", 1)[1].startswith(("/api/", "/v1/")):
         return "web"
     guards = _guards(route)
     if security.require_local_pc in guards:
         return "pc"
+    if security.refuse_on_device_listener in guards:
+        return "not_on_listener"
     if (
         security.require_pc_or_device in guards
         or security.require_pc_or_allowed_device in guards
     ):
         return "pc_or_device"
-    if security.refuse_on_device_listener in guards:
-        return "not_on_listener"
     if security.require_device_listener in guards:
         return "pair"
     if security.require_allowed_device in guards:
         return "device"
     if security.require_device in guards:
         return "device_self"
-    return "remote"
+    if security.open_to_devices in _calls(route):
+        return "remote"
+    return "not_on_listener"
 
 
 def _request_for(caller, device):
@@ -642,6 +659,162 @@ def _socket_opens(client, path):
             return True
     except WebSocketDisconnect:
         return False
+
+
+#: What an allowed device reaches through the listener.
+OPENED = REMOTE | PC_OR_DEVICE | DEVICE | DEVICE_SELF
+
+#: Every API route, mount included, but the pairing redemption;
+#: ``test_every_route_is_classified`` keeps ``EXPECTED`` equal to the app's routes.
+_API_ROUTES = sorted(
+    key
+    for key in EXPECTED
+    if key.split(" ", 1)[1].startswith(("/api/", "/v1/")) and key not in PAIR
+)
+
+#: Every route an allowed device reached when the listener still let a device
+#: call any route without a guard of its own, made by walking that code's
+#: routes through its gate. A route opened or closed to devices changes it.
+REACHABLE_FIXTURE = (
+    Path(__file__).resolve().parents[3] / "fixtures" / "device_reachable_routes.json"
+)
+
+
+def test_the_listener_opens_exactly_the_routes_classed_for_devices(setup):
+    """The gate's own table agrees with each route's class.
+
+    A closed route the table lets through shares a path with an opened one and
+    refuses devices with its own guard, as ``DELETE /api/devices/listener``
+    does beside ``DELETE /api/devices/{device_id}``.
+    """
+    app, _, _ = setup
+    table = DeviceRouteTable(app)
+    wrong = []
+    for key, route in _routes(app).items():
+        if key not in _API_ROUTES:
+            continue
+        allowed = table.allows(*_request_path(key))
+        if key in OPENED and not allowed:
+            wrong.append(f"{key}: opened, but the gate refuses it")
+        elif key not in OPENED and allowed and not _guards(route):
+            wrong.append(f"{key}: closed, but the gate lets a device reach it")
+    assert not wrong, "\n".join(wrong)
+
+
+def _probe_gate(app, access):
+    """The device gate over *app*'s routes, serving a probe instead of the app."""
+    reached = []
+
+    async def probe(scope, receive, send):
+        reached.append((scope.get("method", "WS"), scope["path"]))
+        if scope["type"] == "websocket":
+            await receive()
+            await send({"type": "websocket.accept"})
+            await send({"type": "websocket.close", "code": 1000})
+            return
+        await send({"type": "http.response.start", "status": 204, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    gate = DeviceGate(app, access, allow_loopback=True)
+    gate.app = probe
+    return ListenerScopeMiddleware(gate), reached
+
+
+@pytest.fixture(scope="module")
+def probe(setup):
+    app, clients, _ = setup
+    gate, reached = _probe_gate(app, app.state.devices)
+    token = clients["device"].headers["Authorization"]
+    client = TestClient(gate, client=PC, headers={"Authorization": token})
+    return client, reached
+
+
+def _through_gate(client, reached, key):
+    """Whether the gate hands an allowed device's request for *key* to the app."""
+    reached.clear()
+    method, path = _request_path(key)
+    if method == "WS":
+        _socket_opens(client, path)
+    else:
+        client.request(method, path, json={})
+    return bool(reached)
+
+
+@pytest.mark.parametrize("key", [k for k in _API_ROUTES if k not in OPENED])
+def test_a_paired_device_is_refused_every_route_not_opened_to_it(setup, key):
+    """A 403 from the gate, or from the route's own guard before it runs."""
+    app, clients, _ = setup
+    GaiaConfig.save_key("device_pairing", True)
+    method, path = _request_path(key)
+    if method == "WS":
+        assert not _socket_opens(clients["device"], path), key
+        return
+    response = clients["device"].request(method, path, json={})
+    assert response.status_code == 403, (key, response.text)
+    if not _guards(_routes(app)[key]):
+        assert response.json()["code"] == "pc_only", key
+
+
+@pytest.mark.parametrize("key", sorted(OPENED))
+def test_a_paired_device_reaches_every_route_opened_to_it(probe, key):
+    client, reached = probe
+    method, path = _request_path(key)
+    assert _through_gate(client, reached, key), key
+    assert reached == [(method, path)]
+
+
+def test_a_paired_device_reaches_the_same_routes_as_before(setup, probe):
+    """Turning the listener to deny-by-default opened nothing and closed nothing.
+
+    A route counts as reached when the gate passes it and each of its access
+    guards lets an allowed device in, as the snapshot was made.
+    """
+    app, _, device = setup
+    client, reached = probe
+    request = _request_for("device", device)
+    now = set()
+    for key, route in _routes(app).items():
+        if not key.split(" ", 1)[1].startswith(("/api/", "/v1/")):
+            continue
+        if not _through_gate(client, reached, key):
+            continue
+        try:
+            for guard in _guards(route):
+                guard(request)
+        except HTTPException:
+            continue
+        now.add(key)
+    before = set(json.loads(REACHABLE_FIXTURE.read_text(encoding="utf-8")))
+    assert not sorted(now - before), f"newly reachable: {sorted(now - before)}"
+    assert not sorted(before - now), f"no longer reachable: {sorted(before - now)}"
+
+
+def test_a_new_route_stays_on_the_pc(tmp_path):
+    """A route added without deciding who may call it is closed to devices."""
+    app = create_app(db_path=":memory:")
+
+    @app.get("/api/added-later")
+    def added_later():
+        return {"ok": True}
+
+    @app.get("/api/added-later/opened", dependencies=[Depends(open_to_devices)])
+    def opened():
+        return {"ok": True}
+
+    access = DeviceAccess(app, folder=tmp_path / "devices")
+    app.state.devices = access
+    invite, _ = access.pairing.open()
+    allowed = access.redeem(invite, "Phone", "ios", "192.168.1.20")
+    access.allow(allowed["device_id"])
+    listener = ListenerScopeMiddleware(DeviceGate(app, access, allow_loopback=True))
+    device = TestClient(
+        listener, client=PC, headers={"Authorization": f"Bearer {allowed['token']}"}
+    )
+
+    refused = device.get("/api/added-later")
+    assert refused.status_code == 403
+    assert refused.json()["code"] == "pc_only"
+    assert device.get("/api/added-later/opened").status_code == 200
 
 
 def test_an_allowed_phone_opens_the_voice_socket_with_mobile_access_on(setup):
@@ -1201,8 +1374,12 @@ def test_an_allowed_device_paging_back_still_gets_redacted_hidden_lines(
     ],
 )
 def test_a_device_cannot_read_a_log_by_path(setup, path):
+    """A 404 from the route, or a 403 from the gate for a path no route matches."""
     app, clients, _ = setup
-    assert clients["device"].get(path, headers=UI).status_code == 404
+    unmatched = "%2F" in path.split("?", 1)[0]
+    assert clients["device"].get(path, headers=UI).status_code == (
+        403 if unmatched else 404
+    )
 
 
 @pytest.mark.parametrize(
@@ -1216,7 +1393,8 @@ def test_a_device_cannot_fetch_a_report_by_path(setup, name):
     home.mkdir(parents=True, exist_ok=True)
     (home / "gaia.log").write_text("not a report", encoding="utf-8")
     got = clients["device"].get(f"/api/setup/report/{name}", headers=UI)
-    assert got.status_code == 404
+    # A name with a slash matches no route, so the device gate refuses it first.
+    assert got.status_code == (403 if "%2F" in name else 404)
     assert b"not a report" not in got.content
 
 
@@ -3364,7 +3542,8 @@ def test_a_malformed_agent_id_is_refused(setup, monkeypatch):
         connectors, "activate_connector_for_agent", lambda *a, **k: written.append(a)
     )
     url = "/api/connectors/mcp-github"
-    # The router never matches "\n" in a path parameter (404); "\r" reaches the route.
+    # The router never matches "\n" in a path parameter (404, and the device
+    # gate's 403 before it); "\r" reaches the route.
     for bad, status in (("%0D", 422), ("%0A", 404), ("%1B", 422), ("x/../y", 422)):
         agent = f"builtin:chat{bad}INFO%20|%20APPROVAL%20|%20forged"
         for method, path, body in (
@@ -3374,7 +3553,8 @@ def test_a_malformed_agent_id_is_refused(setup, monkeypatch):
         ):
             for caller in ("pc", "device"):
                 resp = clients[caller].request(method, path, json=body, headers=UI)
-                assert resp.status_code == status, (caller, path, resp.text)
+                want = 403 if caller == "device" and status == 404 else status
+                assert resp.status_code == want, (caller, path, resp.text)
                 if status == 422:
                     assert resp.json()["detail"]["error"] == "invalid_agent_id"
     assert written == []

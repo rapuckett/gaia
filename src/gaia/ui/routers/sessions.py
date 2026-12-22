@@ -64,6 +64,7 @@ from ..security import (
     detail_for,
     flagship_only,
     is_local_pc,
+    open_to_devices,
     steps_for_device,
 )
 from ..shutdown import SHUTDOWN, get_or_shutdown, stream_closed, stream_opened
@@ -334,7 +335,11 @@ def _reject_unknown_agent_type(agent_type: str | None) -> None:
 SQLITE_INT_MAX = 2**63 - 1
 
 
-@router.get("/api/sessions", response_model=SessionListResponse)
+@router.get(
+    "/api/sessions",
+    response_model=SessionListResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def list_sessions(
     limit: int = 50,
     offset: int = Query(0, le=SQLITE_INT_MAX),
@@ -351,7 +356,11 @@ async def list_sessions(
     )
 
 
-@router.post("/api/sessions", response_model=SessionResponse)
+@router.post(
+    "/api/sessions",
+    response_model=SessionResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def create_session(
     request: CreateSessionRequest,
     http_request: Request,
@@ -429,7 +438,7 @@ async def create_session(
         ) from e
 
 
-@router.get("/api/sessions/events")
+@router.get("/api/sessions/events", dependencies=[Depends(open_to_devices)])
 async def session_events(request: Request):
     """SSE stream for system-level session events (activation etc.).
 
@@ -480,7 +489,11 @@ async def session_events(request: Request):
 
 
 # Declared before /api/sessions/{session_id}, which would otherwise claim "search".
-@router.get("/api/sessions/search", response_model=SessionSearchResponse)
+@router.get(
+    "/api/sessions/search",
+    response_model=SessionSearchResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def search_sessions(
     q: str = Query(..., min_length=1, max_length=200),
     limit: int = 20,
@@ -505,6 +518,7 @@ async def search_sessions(
     status_code=200,
     response_model=SessionActivateResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def activate_session(session_id: str, db: ChatDatabase = Depends(get_db)):
     """Signal the frontend to switch to this session (MCP automation support).
@@ -519,7 +533,11 @@ async def activate_session(session_id: str, db: ChatDatabase = Depends(get_db)):
     return {"activated": True, "session_id": session_id}
 
 
-@router.get("/api/sessions/{session_id}", response_model=SessionResponse)
+@router.get(
+    "/api/sessions/{session_id}",
+    response_model=SessionResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def get_session(session_id: str, db: ChatDatabase = Depends(get_db)):
     """Get session details."""
     session = db.get_session(session_id)
@@ -528,7 +546,11 @@ async def get_session(session_id: str, db: ChatDatabase = Depends(get_db)):
     return await _session_response(db, session)
 
 
-@router.put("/api/sessions/{session_id}", response_model=SessionResponse)
+@router.put(
+    "/api/sessions/{session_id}",
+    response_model=SessionResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def update_session(
     session_id: str,
     request: UpdateSessionRequest,
@@ -721,6 +743,7 @@ async def remove_session(app, db: ChatDatabase, session: dict) -> bool:
     "/api/sessions/{session_id}",
     response_model=SessionDeleteResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def delete_session(
     session_id: str,
@@ -740,7 +763,11 @@ async def delete_session(
     return {"deleted": True}
 
 
-@router.patch("/api/sessions/{session_id}/private", response_model=SessionResponse)
+@router.patch(
+    "/api/sessions/{session_id}/private",
+    response_model=SessionResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def toggle_session_privacy(
     session_id: str,
     db: ChatDatabase = Depends(get_db),
@@ -754,7 +781,11 @@ async def toggle_session_privacy(
     return await _session_response(db, updated)
 
 
-@router.put("/api/sessions/{session_id}/pin", response_model=SessionResponse)
+@router.put(
+    "/api/sessions/{session_id}/pin",
+    response_model=SessionResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def pin_session(
     session_id: str,
     request: SessionPinRequest,
@@ -766,7 +797,11 @@ async def pin_session(
     return await _session_response(db, db.get_session(session_id))
 
 
-@router.post("/api/sessions/{session_id}/read", response_model=SessionResponse)
+@router.post(
+    "/api/sessions/{session_id}/read",
+    response_model=SessionResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def mark_session_read(session_id: str, db: ChatDatabase = Depends(get_db)):
     """Clear a chat's unread mark; the UI calls this when the chat is opened (#5221)."""
     if not db.mark_session_read(session_id):
@@ -778,7 +813,11 @@ async def mark_session_read(session_id: str, db: ChatDatabase = Depends(get_db))
 # ── Messages ─────────────────────────────────────────────────────────────────
 
 
-@router.get("/api/sessions/{session_id}/messages", response_model=MessageListResponse)
+@router.get(
+    "/api/sessions/{session_id}/messages",
+    response_model=MessageListResponse,
+    dependencies=[Depends(open_to_devices)],
+)
 async def get_messages(
     http_request: Request,
     session_id: str,
@@ -848,6 +887,7 @@ async def _forget_deleted_turns(
     "/api/sessions/{session_id}/messages/{message_id}",
     response_model=MessageDeleteResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def delete_message(
     session_id: str, message_id: int, db: ChatDatabase = Depends(get_db)
@@ -867,6 +907,7 @@ async def delete_message(
     "/api/sessions/{session_id}/messages/{message_id}/and-below",
     response_model=MessagesDeleteResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def delete_messages_from(
     session_id: str, message_id: int, db: ChatDatabase = Depends(get_db)
@@ -918,6 +959,7 @@ def _plain_attachments(content: str) -> str:
     "/api/sessions/{session_id}/export",
     response_model=SessionExportResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def export_session(
     http_request: Request,
@@ -986,6 +1028,7 @@ async def export_session(
     "/api/sessions/{session_id}/documents",
     response_model=SessionAttachResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def attach_document(
     session_id: str,
@@ -1016,6 +1059,7 @@ async def attach_document(
     "/api/sessions/{session_id}/documents/{doc_id}",
     response_model=SessionDetachResponse,
     response_model_exclude_unset=True,
+    dependencies=[Depends(open_to_devices)],
 )
 async def detach_document(
     session_id: str,
