@@ -163,7 +163,15 @@ describe('VoiceScreen states', () => {
             phase: 'thinking',
             log: [{ id: 1, kind: 'tool', text: '', tool: 'generate_image', done: true, ok: true, image: 'C:\\Users\\me\\fox 1.png' }],
         });
-        expect(container.querySelector('img.vs-shot')).toHaveAttribute('src', '/api/files/image?path=C%3A%5CUsers%5Cme%5Cfox%201.png');
+        expect(container.querySelector('img.vs-shot')).toHaveAttribute('src', expect.stringMatching(/\/media\/image\/fox%201\.png$/));
+    });
+
+    it('a picture whose name cannot be served is not shown', () => {
+        const { container } = show({
+            phase: 'thinking',
+            log: [{ id: 1, kind: 'tool', text: '', tool: 'generate_image', done: true, ok: true, image: '/home/me/..' }],
+        });
+        expect(container.querySelector('img.vs-shot')).toBeNull();
     });
 
     it('Arabic voice: one notice, captions forced on', () => {

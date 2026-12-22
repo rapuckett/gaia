@@ -18,6 +18,7 @@ import {
     closeVoice, dismissPhoneNotice, holdEnd, holdStart, primaryAction, setCaptions, toggleMute, voiceLevels,
 } from '../../voice/controller';
 import { RenderedContent } from '../MessageBubble';
+import { resolveMediaSrc } from '../render/mediaSrc';
 import { VoiceErrorCard } from './VoiceErrorCard';
 import { VoiceViz, type VizState } from './VoiceViz';
 import './VoiceScreen.css';
@@ -60,10 +61,17 @@ function Captions() {
     );
 }
 
+/** The served URL for a picture a tool made, or null when it is not a plain file GAIA generated. */
+function shotSrc(path: string): string | null {
+    const name = path.split(/[\\/]/).pop() ?? '';
+    return resolveMediaSrc('image', `/api/media/image/${encodeURIComponent(name)}`);
+}
+
 function LogRow({ row }: { row: VoiceLogRow }) {
     if (row.kind === 'answer') {
         return <div className="vs-result"><RenderedContent content={row.text} /></div>;
     }
+    const shot = row.image ? shotSrc(row.image) : null;
     const icon = row.kind === 'user' ? <Mic size={14} /> : row.kind === 'status' ? <Volume2 size={14} /> : row.kind === 'tool' ? <Wrench size={14} /> : <Info size={14} />;
     return (
         <div className={`vs-row is-${row.kind}`}>
@@ -80,7 +88,7 @@ function LogRow({ row }: { row: VoiceLogRow }) {
                         {row.label && <span className="vs-call-args"><bdi>{row.label}</bdi></span>}
                         {row.result && <span className={`vs-call-res${row.ok === false ? ' is-failed' : ''}`}><bdi>{row.result}</bdi></span>}
                     </span>
-                    {row.image && <img className="vs-shot" src={`/api/files/image?path=${encodeURIComponent(row.image)}`} alt="" />}
+                    {shot && <img className="vs-shot" src={shot} alt="" />}
                 </div>
             ) : (
                 <div className="vs-row-body"><bdi>{row.text}</bdi></div>
