@@ -42,17 +42,18 @@ describeNative('Create and Save with a field left empty', () => {
     it('Create schedule marks each empty field instead of staying disabled, and sends nothing', async () => {
         const client = createFakeClient();
         const create = jest.spyOn(client, 'createSchedule');
-        await render(
+        const withClient = ({ children }: { children: ReactNode }) => (
             <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
                 <GaiaClientProvider client={client}>
-                    <ThemeProvider>
-                        <SheetHost>
-                            <NewScheduleSheet open onClose={() => undefined} />
-                        </SheetHost>
-                    </ThemeProvider>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <SheetHost>{children}</SheetHost>
+                        </ThemeProvider>
+                    </SafeAreaProvider>
                 </GaiaClientProvider>
-            </QueryClientProvider>,
+            </QueryClientProvider>
         );
+        await render(<NewScheduleSheet open onClose={() => undefined} />, { wrapper: withClient });
         await fireEvent.press(await screen.findByText(t('schedules.create')));
         expect(await screen.findByText(t('mobileApp.schedules.needTime'))).toBeTruthy();
         expect(screen.getByText(t('mobileApp.schedules.needName'))).toBeTruthy();
