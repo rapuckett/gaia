@@ -6845,6 +6845,8 @@ const messages: Messages = {
     'settings.shortcut.stop': 'إيقاف الإجابة',
     'skills.empty': 'لا توجد مهارة قيد الاستخدام بعد. يستعين GAIA بإحداها عندما يحتاجها طلب.',
     'skills.notRunning': 'وكيل هذه المحادثة لا يعمل بعد. تظهر المهارات التي يستخدمها هنا بعد رسالتك التالية.',
+    'mobileApp.phoneSettings.openFailed': "تعذّر فتح الإعدادات. افتح تطبيق الإعدادات في هاتفك ثم ابحث عن GAIA.",
+    'mobileApp.download.dismissFailed': "تعذّر إغلاق هذا التنزيل. حاول مجددًا.",
     'mobileApp.settings.saveFailed': "تعذّر حفظ هذا الإعداد. يعمل الآن، لكنه سيعود إلى ما كان عند إعادة تشغيل GAIA.",
     'mobileApp.field.typeFirst': "اكتب شيئًا أولًا.",
     'mobileApp.docs.pathNoPc': "هذه المحادثة غير مرتبطة بجهاز الكمبيوتر، لذا لا يستطيع GAIA قراءة هذا المسار. اربط الكمبيوتر مجددًا من {screen}.",

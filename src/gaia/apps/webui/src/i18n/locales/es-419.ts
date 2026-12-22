@@ -6751,6 +6751,8 @@ const messages: Messages = {
     'mobileApp.changes.chat.files.many': '{n} archivos',
     'mobileApp.settings.advanced.dynamicEnable': 'Activar la carga dinámica de herramientas',
     'mobileApp.setup.ledeStart': 'Unos minutos de configuración y luego tu primer chat.',
+    'mobileApp.phoneSettings.openFailed': "No se pudieron abrir los Ajustes. Abre la app Ajustes de tu teléfono y busca GAIA.",
+    'mobileApp.download.dismissFailed': "No se pudo descartar esa descarga. Vuelve a intentarlo.",
     'mobileApp.settings.saveFailed': "No se pudo guardar ese ajuste. Funciona por ahora, pero vuelve a como estaba cuando GAIA se reinicie.",
     'mobileApp.field.typeFirst': "Escribe algo primero.",
     'mobileApp.docs.pathNoPc': "Este chat no está vinculado a tu PC, así que GAIA no puede leer esa ruta. Vuelve a emparejar el PC desde {screen}.",

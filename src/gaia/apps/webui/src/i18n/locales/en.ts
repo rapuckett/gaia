@@ -6850,6 +6850,8 @@ export const enMessages = {
     'settings.shortcut.stop': 'Stop the answer',
     'skills.empty': 'No skill is in use yet. GAIA picks one up when a request needs it.',
     'skills.notRunning': 'This chat\'s agent isn\'t running yet. Skills it uses show here after your next message.',
+    'mobileApp.phoneSettings.openFailed': "Couldn't open Settings. Open the Settings app on your phone, then find GAIA.",
+    'mobileApp.download.dismissFailed': "Couldn't dismiss that download. Try again.",
     'mobileApp.settings.saveFailed': "Couldn't save that setting. It works for now, but goes back when GAIA restarts.",
     'mobileApp.field.typeFirst': "Type something first.",
     'mobileApp.docs.pathNoPc': "This chat isn't linked to your PC, so GAIA can't read that path. Pair the PC again from {screen}.",

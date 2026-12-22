@@ -6755,6 +6755,8 @@ const messages: Messages = {
     'settings.permissions.saved': 'In jedem Chat erlaubt',
     'settings.permissions.savedLede': 'GAIA tut das ohne Nachfrage, in jedem Chat, bis du es entfernst. Jeder Eintrag gilt für genau eine Aktion.',
     'settings.permissions.savedNone': 'In keinem Chat ist etwas ohne Nachfrage erlaubt. Um etwas hinzuzufügen, setze das Häkchen bei „Für jeden Chat behalten“, wenn du mit „Immer erlauben“ antwortest.',
+    'mobileApp.phoneSettings.openFailed': "Einstellungen konnten nicht geöffnet werden. Öffne die Einstellungen-App deines Handys und suche GAIA.",
+    'mobileApp.download.dismissFailed': "Dieser Download konnte nicht geschlossen werden. Versuch es erneut.",
     'mobileApp.settings.saveFailed': "Diese Einstellung konnte nicht gespeichert werden. Sie gilt vorerst, wird aber beim Neustart von GAIA zurückgesetzt.",
     'mobileApp.field.typeFirst': "Gib zuerst etwas ein.",
     'mobileApp.docs.pathNoPc': "Dieser Chat ist nicht mit deinem PC verknüpft, daher kann GAIA diesen Pfad nicht lesen. Koppel den PC erneut unter {screen}.",
