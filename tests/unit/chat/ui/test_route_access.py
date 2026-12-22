@@ -193,6 +193,7 @@ PC_OR_DEVICE = {
 
 NOT_ON_LISTENER = {
     "GET /api/providers",
+    "POST /api/system/unload-model",
 }
 
 PAIR = {"POST /api/devices/pair"}
@@ -396,7 +397,6 @@ REMOTE = {
     "POST /api/speech",
     "POST /api/system/download-progress/dismiss",
     "POST /api/system/load-model",
-    "POST /api/system/unload-model",
     "POST /api/system/warm-up",
     "PUT /api/chat/permissions/{session_id}",
     "PUT /api/memory/embedder",

@@ -101,7 +101,14 @@ public class GaiaSpeechModule: Module {
 
     AsyncFunction("speak") { (text: String, options: SpeakOptions) throws -> [String: Any] in
       guard let tag = options.tag, !tag.isEmpty else { throw speechError("bad_request", "speak needs a language tag.") }
-      return available(try self.speaking.speak(text, voiceId: options.voiceId, tag: tag, rate: options.rate))
+      return available(
+        try self.speaking.speak(text, voiceId: options.voiceId, tag: tag, rate: options.rate, ambient: options.ambient))
+    }.runOnQueue(.main)
+
+    AsyncFunction("talkBackBlocker") { () -> String? in
+      let blocker = TalkBackBlocker.current()
+      voiceStep("talkBackBlocker", "done", ["blocker": blocker ?? "none"])
+      return blocker
     }.runOnQueue(.main)
 
     AsyncFunction("stopSpeaking") {
@@ -140,4 +147,5 @@ struct SpeakOptions: Record {
   @Field var voiceId: String?
   @Field var tag: String?
   @Field var rate: Double = 1
+  @Field var ambient: Bool = false
 }
