@@ -53,6 +53,7 @@ SETTINGS_TABS: Dict[str, str] = {
     "features": "Features",
     "images": "Image creation",
     "permissions": "Permissions",
+    "skills": "Skills",
     "connectors": "Connectors",
     "messaging": "Messaging",
     "devices": "Phones and tablets",
@@ -71,8 +72,8 @@ SETTINGS_TABS: Dict[str, str] = {
 #: (``settingsGroups.ts``).
 SETTINGS_GROUPS: Dict[str, Tuple[str, ...]] = {
     "General": ("general", "about"),
-    "Models": ("agent", "model", "images", "voice", "setup"),
-    "Abilities": ("features", "skills", "automations", "browser"),
+    "Models": ("agent", "model", "images", "setup"),
+    "Abilities": ("features", "skills", "voice", "automations", "browser"),
     "Connections": ("connectors", "messaging", "devices"),
     "Memory": ("memory",),
     "Notifications": ("notifications",),
@@ -222,6 +223,9 @@ PLACES: Dict[str, Place] = {
     "settings.notifications": _tab(
         "notifications", "notification", "banner", "badge", "keep awake"
     ),
+    "settings.skills": _tab(
+        "skills", "skill", "skills", "add a skill", "install a skill", "plugin"
+    ),
     "settings.voice": _tab("voice", "read aloud", "voice", "speak"),
     "settings.advanced": _tab("advanced", "mcp", "log", "beta", "roll back"),
     "settings.developer": _tab("developer", "developer mode", "developer screen"),
@@ -240,11 +244,6 @@ PLACES: Dict[str, Place] = {
         "Scheduled",
         ("schedule", "scheduled task", "every morning"),
         "sidebar.schedules",
-    ),
-    "page.skills": Place(
-        "Skills",
-        ("skill", "skills", "add a skill", "install a skill", "plugin"),
-        "settings.section.skills",
     ),
 }
 

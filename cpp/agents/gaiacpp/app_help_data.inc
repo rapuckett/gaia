@@ -18,6 +18,7 @@ constexpr SettingsTab kSettingsTabs[] = {
     {"features", "Features"},
     {"images", "Image creation"},
     {"permissions", "Permissions"},
+    {"skills", "Skills"},
     {"connectors", "Connectors"},
     {"messaging", "Messaging"},
     {"devices", "Phones and tablets"},
@@ -54,14 +55,14 @@ constexpr PlaceEntry kPlaces[] = {
     {"settings.browser", "Settings \342\200\272 Abilities \342\200\272 Browser", "browser logins|browsing history|browser settings"},
     {"settings.privacy", "Settings \342\200\272 Safety and privacy \342\200\272 Privacy", "privacy|delete all chats|undo history"},
     {"settings.notifications", "Settings \342\200\272 Notifications", "notification|banner|badge|keep awake"},
-    {"settings.voice", "Settings \342\200\272 Models \342\200\272 Voice", "read aloud|voice|speak"},
+    {"settings.skills", "Settings \342\200\272 Abilities \342\200\272 Skills", "skill|skills|add a skill|install a skill|plugin"},
+    {"settings.voice", "Settings \342\200\272 Abilities \342\200\272 Voice", "read aloud|voice|speak"},
     {"settings.advanced", "Settings \342\200\272 Advanced", "mcp|log|beta|roll back"},
     {"settings.developer", "Settings \342\200\272 Advanced \342\200\272 Developer", "developer mode|developer screen"},
     {"settings.about", "Settings \342\200\272 General \342\200\272 About", "version|what's new"},
     {"page.memory", "Memory", "memory dashboard|what you remember|remembered|forget"},
     {"page.documents", "Document library", "document library|indexed document|library"},
     {"page.schedules", "Scheduled", "schedule|scheduled task|every morning"},
-    {"page.skills", "Skills", "skill|skills|add a skill|install a skill|plugin"},
 };
 
 constexpr ControlEntry kControls[] = {
@@ -1216,7 +1217,7 @@ constexpr SectionEntry kSections[] = {
      "Chatting with GAIA \342\200\272 Read aloud",
      "Press the speaker button on a reply to hear it in a voice that runs on this PC; press it again to stop. Pick the voice and speed in **Settings \342\206\222 Abilities \342\206\222 Voice**. The speaker button isn't shown on macOS.",
      "",
-     "settings.features"},
+     "settings.voice"},
     {"agent_ui",
      "Chatting with GAIA \342\200\272 Read aloud \342\200\272 Platforms, voices and the first-use download",
      "Read aloud works on Windows and Linux. On macOS the speaker button isn't shown\n"
@@ -1238,7 +1239,7 @@ constexpr SectionEntry kSections[] = {
          "when you ask it to save speech to a file or to\n"
          "dictate a document into an MP3.",
      "",
-     "settings.features"},
+     "settings.voice"},
     {"agent_ui",
      "Chatting with GAIA \342\200\272 Dictation and voice mode",
      "Both run on this PC: Lemonade hears you (Moonshine for English, Whisper for other\n"
@@ -1296,7 +1297,7 @@ constexpr SectionEntry kSections[] = {
          "- **Spoken replies are English-only for now.** In another language, dictation\n"
          "  works and voice mode shows GAIA's short answer as a caption instead.",
      "",
-     "settings.features"},
+     "settings.voice"},
     {"agent_ui",
      "Chatting with GAIA \342\200\272 Dictation and voice mode",
      "**Settings \342\206\222 Abilities \342\206\222 Voice** holds read-aloud's voice and speed (**Speaking**), the\n"
@@ -1313,7 +1314,7 @@ constexpr SectionEntry kSections[] = {
          "Over mobile access (**Phone access** in the session panel), your\n"
          "voice travels to your PC the same way your messages do.",
      "",
-     "settings.features"},
+     "settings.voice"},
     {"agent_ui",
      "Chatting with GAIA \342\200\272 Private chat",
      "Click the eye button in a chat's header to make that chat private: it isn't saved to memory and can't change what is already there. Click it again to turn private off.",
@@ -2229,7 +2230,7 @@ constexpr SectionEntry kSections[] = {
          "\n"
          "Some features also depend on the agent program. The **Fast and light** agent (gaiacpp) doesn't transcribe recordings, save speech to a file, make music, read your mail or use pages in the browser pane on any model, and it can't find and install skills from the skill library for you (add them yourself in **Settings \342\206\222 Abilities \342\206\222 Skills**); see Agent.",
      "",
-     "settings.features"},
+     "settings.skills"},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Choose a model \342\200\272 The model in use",
      "**Settings \342\206\222 Models \342\206\222 Agent** shows the model in use: what it runs on, and **Context size**. Pick another model in the composer's menu or under **Settings \342\206\222 Models \342\206\222 Model provider**.",
@@ -2851,7 +2852,7 @@ constexpr SectionEntry kSections[] = {
      "Connect and extend \342\200\272 Skills",
      "A skill is a set of instructions GAIA picks up when a request needs it. Open **Skills** in the sidebar (**Settings \342\206\222 Abilities \342\206\222 Skills**) to see them, or type `/name` in a chat to run one. **Try it** tries a skill, **Add skills** adds them from a link, and **Remove** deletes one you added.",
      "",
-     "settings.features"},
+     "settings.skills"},
     {"agent_ui",
      "Connect and extend \342\200\272 Skills \342\200\272 Where skills come from, plugins and changes to open chats",
      "You don't turn a skill on. GAIA loads one when it fits, and the chat shows a highlighted line when it does. Skills cover summarizing, coding, working with files and more.\n"
@@ -2862,7 +2863,7 @@ constexpr SectionEntry kSections[] = {
          "\n"
          "See Starter Skills and Add skills from a link.",
      "",
-     "settings.features"},
+     "settings.skills"},
     {"agent_ui",
      "Connect and extend \342\200\272 Connectors",
      "A connector gives GAIA access to an account or service: Google or Microsoft for mail, calendar and files, GitHub, web search and more. Open **Connectors** in the sidebar (**Settings \342\206\222 Connections \342\206\222 Connectors**) to set one up. GAIA still asks before it acts for you.\n"
@@ -5068,7 +5069,7 @@ constexpr SectionEntry kSections[] = {
          "| `/research <topic>` | Research a topic: GAIA searches the web, reads the sources and writes a report that cites each page it read. `/research-report <topic>` does the same. Bare `/research` switches research mode on, so every message is researched until you type `/research` again or `/clear` (a `/<skill>` command for an installed skill still runs that skill); the header shows `research` while it is on. A message you type while GAIA is still answering steers that answer and is not researched on its own. See Deep research |\n"
          "| `/provider` | Choose where chat runs \342\200\224 Local, Fireworks AI, or the AMD LLM Gateway \342\200\224 and set its key. Under Local, **Ctrl+A** adds a model from a Hugging Face link. With Local only on, connecting a cloud provider is refused. See AI providers |",
      "",
-     "settings.features"},
+     "settings.skills"},
     {"tui",
      "Terminal UI \342\200\272 The boot sequence \342\200\272 Saying something while the agent is still working",
      "| `/gateway` | Connect the AMD LLM Gateway and pick which of its models GAIA uses. See LLM gateway |\n"

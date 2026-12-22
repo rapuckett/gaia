@@ -28,6 +28,7 @@ export const APP_PLACES: Record<string, AppPlace> = {
     'settings.browser': { section: 'browser' },
     'settings.privacy': { section: 'privacy' },
     'settings.notifications': { section: 'notifications' },
+    'settings.skills': { section: 'skills' },
     'settings.voice': { section: 'voice' },
     'settings.advanced': { section: 'advanced' },
     'settings.developer': { section: 'developer' },
@@ -41,7 +42,6 @@ export const APP_PLACES: Record<string, AppPlace> = {
     'page.memory': { page: 'memory' },
     'page.documents': { page: 'documents' },
     'page.schedules': { page: 'schedules' },
-    'page.skills': { page: 'skills' },
 };
 
 /** The settings a card may draw a control for; anything else gets no control. */
@@ -60,7 +60,7 @@ const MAX_ITEMS = 4;
 
 /** The place an id names, or null; inherited keys such as `toString` name nothing. */
 // Cards saved in older chats may name a place that has since moved.
-const MOVED_PLACES: Record<string, string> = { 'settings.skills': 'page.skills' };
+const MOVED_PLACES: Record<string, string> = { 'page.skills': 'settings.skills' };
 
 export function placeFor(id: string): AppPlace | null {
     const current = Object.prototype.hasOwnProperty.call(MOVED_PLACES, id) ? MOVED_PLACES[id] : id;

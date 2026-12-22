@@ -943,7 +943,7 @@
             "app": "GAIA terminal app",
             "title": "Terminal UI › The boot sequence › Talking to GAIA",
             "where": [
-              "Settings › Models › Voice"
+              "Settings › Abilities › Voice"
             ],
             "text_bytes": 673
           },
