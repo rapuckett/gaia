@@ -75,6 +75,15 @@ const IGNORED = new Map([
     ['--hit-min', "the desktop's pointer target; phones keep the platforms' larger touch targets"],
     ...['paper', 'ink', 'ink-dim', 'accent', 'on-accent', 'panel', 'rule'].map(
         (n) => [`--slide-${n}`, "the desktop's slide-deck preview, which phones don't render"]),
+    ['--fade-size', 'desktop scroll-fade mask'],
+    // How the web sets an answer; the phone has its own type scale and Markdown renderer.
+    ['--read-font', 'web answer type'],
+    ['--read-weight', 'web answer type'],
+    ['--read-strong', 'web answer type'],
+    ['--read-leading', 'web answer type'],
+    ['--read-measure', 'web answer type'],
+    ['--read-code', 'web answer type'],
+    ['--read-code-block', 'web answer type'],
 ]);
 
 const index = stripComments(readFileSync(resolve(stylesDir, 'index.css'), 'utf8'));
