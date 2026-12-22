@@ -6856,7 +6856,6 @@ export const enMessages = {
     'mobileApp.field.typeFirst': "Type something first.",
     'mobileApp.docs.pathNoPc': "This chat isn't linked to your PC, so GAIA can't read that path. Pair the PC again from {screen}.",
     'mobileApp.mem.maintenanceBusy': "Another maintenance task is running. Start this one when it finishes.",
-    'mobileApp.settings.noMatch': "No setting matches “{query}”. Try another word, or pick a section below.",
     'mobileApp.files.typeName': "Type a file name to search.",
     'mobileApp.files.cantAdd': "Can't add {name}: GAIA can't read this kind of file.",
     'mobileApp.chat.exportNeedsPc': "Exporting needs your PC. Check that it's connected, then try again.",

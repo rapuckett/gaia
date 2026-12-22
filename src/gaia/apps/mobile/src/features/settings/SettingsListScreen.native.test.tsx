@@ -241,7 +241,7 @@ async function show(initialSection: SectionId = first) {
         const field = screen.getByTestId('settings-search');
         fireEvent.changeText(field, 'zzzzqq');
         fireEvent(field, 'submitEditing');
-        expect(await screen.findByText(/No setting matches/)).toBeTruthy();
+        expect(await screen.findByText(/No settings match/)).toBeTruthy();
         expect(mockPush).not.toHaveBeenCalled();
     });
 });

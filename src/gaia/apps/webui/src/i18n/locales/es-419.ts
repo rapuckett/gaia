@@ -6757,7 +6757,6 @@ const messages: Messages = {
     'mobileApp.field.typeFirst': "Escribe algo primero.",
     'mobileApp.docs.pathNoPc': "Este chat no está vinculado a tu PC, así que GAIA no puede leer esa ruta. Vuelve a emparejar el PC desde {screen}.",
     'mobileApp.mem.maintenanceBusy': "Hay otra tarea de mantenimiento en curso. Inicia esta cuando termine.",
-    'mobileApp.settings.noMatch': "Ningún ajuste coincide con «{query}». Prueba otra palabra o elige una sección más abajo.",
     'mobileApp.files.typeName': "Escribe un nombre de archivo para buscar.",
     'mobileApp.files.cantAdd': "No se puede agregar {name}: GAIA no puede leer este tipo de archivo.",
     'mobileApp.chat.exportNeedsPc': "Exportar necesita tu PC. Comprueba que esté conectado y vuelve a intentarlo.",

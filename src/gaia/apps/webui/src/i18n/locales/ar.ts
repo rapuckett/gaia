@@ -6851,7 +6851,6 @@ const messages: Messages = {
     'mobileApp.field.typeFirst': "اكتب شيئًا أولًا.",
     'mobileApp.docs.pathNoPc': "هذه المحادثة غير مرتبطة بجهاز الكمبيوتر، لذا لا يستطيع GAIA قراءة هذا المسار. اربط الكمبيوتر مجددًا من {screen}.",
     'mobileApp.mem.maintenanceBusy': "هناك مهمة صيانة أخرى قيد التشغيل. ابدأ هذه عند انتهائها.",
-    'mobileApp.settings.noMatch': "لا يوجد إعداد يطابق «{query}». جرّب كلمة أخرى، أو اختر قسمًا أدناه.",
     'mobileApp.files.typeName': "اكتب اسم ملف للبحث.",
     'mobileApp.files.cantAdd': "تعذّرت إضافة {name}: لا يستطيع GAIA قراءة هذا النوع من الملفات.",
     'mobileApp.chat.exportNeedsPc': "يتطلب التصدير جهاز الكمبيوتر. تأكد من اتصاله ثم حاول مجددًا.",
