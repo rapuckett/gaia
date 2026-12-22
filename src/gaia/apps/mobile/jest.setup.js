@@ -30,7 +30,7 @@ jest.mock('react-native-reanimated', () => {
         useAnimatedStyle: () => ({}),
         useReducedMotion: () => true,
         // Stable across renders, as the real one is.
-        useSharedValue: (value) => require('react').useRef({ value }).current,
+        useSharedValue: (value) => require('react').useRef({ value, set(next) { this.value = next; } }).current,
         withRepeat: (value) => value,
         withSequence: (value) => value,
         withTiming: (value) => value,

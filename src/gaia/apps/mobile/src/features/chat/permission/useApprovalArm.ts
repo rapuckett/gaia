@@ -32,7 +32,7 @@ export function useApprovalArm({ keyboard = false }: { keyboard?: boolean } = {}
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const start = useCallback(() => {
         ready.current = false;
-        opacity.value = withSequence(withTiming(0.45, { duration: 100 }), withTiming(1, { duration: APPROVAL_ARM_MS }));
+        opacity.set(withSequence(withTiming(0.45, { duration: 100 }), withTiming(1, { duration: APPROVAL_ARM_MS })));
         clearTimeout(timer.current);
         timer.current = setTimeout(() => {
             ready.current = true;
