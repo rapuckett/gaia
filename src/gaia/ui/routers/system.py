@@ -1957,7 +1957,7 @@ async def update_settings(
             result = await run_in_threadpool(
                 local_only.apply_policy, request.network_policy
             )
-        except (ValueError, OSError) as e:
+        except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
         except OSError as e:
             detail = str(e)
