@@ -340,6 +340,19 @@ describeNative('ConnectorsScreen setup from the phone', () => {
         queryClient.clear();
     });
 
+    it('tells a tap on Generate a new key to do it on the PC, and never calls generate', async () => {
+        const { client, queryClient, wrap } = setup([{ ...slackSetup, can_generate: true } as ConnectorRow]);
+        const generate = jest.fn();
+        (client as unknown as Record<string, unknown>).generateConnectorCredential = generate;
+        await render(<ConnectorsScreen />, { wrapper: wrap });
+        await fireEvent.press(await screen.findByTestId('connectors-group-servers'));
+        await fireEvent.press(await screen.findByLabelText(/^Slack(,|$)/));
+        await fireEvent.press(await screen.findByTestId('connector-generate-mcp-slack'));
+        expect(await screen.findByText(/Do this on your PC/)).toBeTruthy();
+        expect(generate).not.toHaveBeenCalled();
+        queryClient.clear();
+    });
+
     it("sends a server's key to the PC, clears it from the sheet, and checks the server", async () => {
         const { client, queryClient, wrap } = setup([slackSetup]);
         const sent = recordConfigure(client);

@@ -677,6 +677,15 @@ function ConnectorTile({
                                     onPress={form === 'mcp' ? onSetup : () => void connectKeyless()}
                                     testID={`connector-connect-${connector.id}`}
                                 />
+                                {connector.can_generate ? (
+                                    <ChipButton
+                                        label={t.bare('settings.connectors.generateKey')}
+                                        accessibilityLabel={t('settings.connectors.generateKey')}
+                                        variant="default"
+                                        onPress={() => show({ tone: 'info', text: t('mobileApp.pcOnly.refusal') })}
+                                        testID={`connector-generate-${connector.id}`}
+                                    />
+                                ) : null}
                             </Row>
                             <CheckStatus connector={connector} check={check} onCheck={onCheck} />
                             {messageNotice}
