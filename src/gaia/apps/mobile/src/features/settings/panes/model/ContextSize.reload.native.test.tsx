@@ -25,7 +25,7 @@ const CHOICE: ContextChoice = {
 };
 
 // The success tone tints the notice green; info does not.
-const isSuccess = () => /rgba\((41, 109, 50|92, 201, 110),/.test(String(StyleSheet.flatten(screen.getByTestId('ctx-size-notice').props.style).backgroundColor));
+const isSuccess = () => /rgba\((4, 112, 43|106, 206, 124),/.test(String(StyleSheet.flatten(screen.getByTestId('ctx-size-notice').props.style).backgroundColor));
 
 describeNative('Settings > context size reload', () => {
     it('says so when the reload never reports back at the picked size', async () => {
