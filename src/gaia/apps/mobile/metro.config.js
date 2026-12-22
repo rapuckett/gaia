@@ -25,6 +25,8 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     const resolve = resolveUpstream ?? context.resolveRequest;
     if (moduleName.startsWith(MATHJAX_FONT)) return resolve(context, `@mathjax/mathjax-tex-font/cjs/${moduleName.slice(MATHJAX_FONT.length)}`, platform);
     if (moduleName === 'micromark-extension-math') return { type: 'sourceFile', filePath: MATH_SYNTAX };
+    // Web UI files that name their DOM icon set get the phone's native one (same icon names).
+    if (moduleName === 'lucide-react') return resolve(context, 'lucide-react-native', platform);
     const resolution = resolve(context, moduleName, platform);
     if (stripOfflineTasks && resolution.type === 'sourceFile' && resolution.filePath === OFFLINE_TASKS) return { type: 'empty' };
     return resolution;

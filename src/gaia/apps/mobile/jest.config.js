@@ -4,9 +4,10 @@
 const moduleNameMapper = {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^@webui/(.*)$': '<rootDir>/../webui/src/$1',
-    // The same two aliases as metro.config.js.
+    // The same aliases as metro.config.js.
     '^#default-font/(.*)$': '<rootDir>/node_modules/@mathjax/mathjax-tex-font/cjs/$1',
     '^micromark-extension-math$': '<rootDir>/node_modules/micromark-extension-math/lib/syntax.js',
+    '^lucide-react$': 'lucide-react-native',
 };
 
 // The Markdown parser and its helpers ship ESM only, so Babel has to compile them.
