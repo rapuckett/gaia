@@ -9,9 +9,9 @@ PC, then talks to the PC's `/api/*` routes and SSE chat stream, the same ones th
 uses, over TLS pinned to that PC's certificate. It works on your home network. Away from home
 over Tailscale is built but experimental: it is off by default and not yet in the user guide.
 
-The phone shows your chats and lets you continue them, approve permission requests and check on
-scheduled tasks. Models, files, memory and keys stay on the PC, and anything that changes the PC
-itself is done there. For pairing steps, what stays on the PC and user-facing troubleshooting, see
+The phone aims to do what the desktop app does: chats, documents, memory, scheduled tasks,
+connectors and settings. Models, files, memory and keys live on the PC; the phone works with them
+through it, and the few differences are listed below. For pairing steps, what stays on the PC and user-facing troubleshooting, see
 the [Phone App guide](https://amd-gaia.ai/docs/guides/mobile). This page is for building and
 changing the app.
 
