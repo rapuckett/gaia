@@ -21,7 +21,12 @@ const PARTS = [
     { key: 'documents', label: 'ctx.meter.part.documents' },
     { key: 'history', label: 'ctx.meter.part.history' },
     { key: 'query', label: 'ctx.meter.part.query' },
+    { key: 'thinking', label: 'ctx.meter.part.thinking' },
+    { key: 'other', label: 'ctx.meter.part.other' },
 ] as const;
+
+/** Parts listed only when they hold something. */
+const SHOWN_WHEN_USED: ReadonlySet<string> = new Set(['query', 'thinking', 'other']);
 
 export interface ContextMeterProps {
     usage: ContextUsage | null;
@@ -50,6 +55,8 @@ export function ContextMeter({ usage, onDetails, onChangeSize, initialOpen = fal
         documents: colors.accentGreen,
         history: colors.accentSolid,
         query: colors.accentCyan,
+        thinking: colors.accentYellow,
+        other: colors.textMuted,
     };
     const aria = t('ctx.meter.aria', {
         pct,
@@ -157,14 +164,14 @@ function Breakdown({ usage, colors: partColor, onDetails, onChangeSize }: { usag
                     <View
                         key={key}
                         style={{
-                            width: `${(usage[key] / usage.window) * 100}%`,
+                            width: `${((usage[key] ?? 0) / usage.window) * 100}%`,
                             backgroundColor: partColor[key],
                         }}
                     />
                 ))}
             </View>
             <Stack gap="sm">
-                {PARTS.filter(({ key }) => key !== 'query' || usage.query > 0).map(({ key, label }) => (
+                {PARTS.filter(({ key }) => !SHOWN_WHEN_USED.has(key) || (usage[key] ?? 0) > 0).map(({ key, label }) => (
                     <Row key={key} gap="sm" justify="between">
                         <Row gap="sm">
                             <View
@@ -178,7 +185,7 @@ function Breakdown({ usage, colors: partColor, onDetails, onChangeSize }: { usag
                             <Text role="body">{t(label)}</Text>
                         </Row>
                         <Text role="body">
-                            <Ltr>{formatTokens(usage[key])}</Ltr>
+                            <Ltr>{formatTokens(usage[key] ?? 0)}</Ltr>
                         </Text>
                     </Row>
                 ))}
@@ -216,7 +223,7 @@ function Breakdown({ usage, colors: partColor, onDetails, onChangeSize }: { usag
                               })
                             : '',
                         '. ',
-                        say(usage.tokenizer?.exact ? 'ctx.meter.exact' : 'ctx.meter.estimates'),
+                        say(usage.measured ? 'ctx.meter.measured' : usage.tokenizer?.exact ? 'ctx.meter.exact' : 'ctx.meter.estimates'),
                         ' ',
                         say('ctx.meter.saved'),
                     ].join(''),

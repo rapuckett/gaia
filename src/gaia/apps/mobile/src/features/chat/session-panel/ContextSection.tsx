@@ -170,7 +170,7 @@ function Usage({ usage, perf, t }: { usage: ContextUsage; perf: ChatPerformance 
                 {` ${t.bare('ctx.of')} `}
                 <TokenSpan n={usage.window} />
                 {` ${t.bare('ctx.tokensWord')}`}
-                {usage.tokenizer && !usage.tokenizer.exact ? <Text tone="muted">{` · ${t.bare('ctx.approx')}`}</Text> : null}
+                {usage.tokenizer && !usage.tokenizer.exact && !usage.measured ? <Text tone="muted">{` · ${t.bare('ctx.approx')}`}</Text> : null}
             </Text>
             {usage.model ? <Text mono tone="muted">{isolate(usage.model, 'ltr')}</Text> : null}
             {usage.model_window != null && usage.model_window > usage.window ? (
@@ -194,10 +194,15 @@ function Usage({ usage, perf, t }: { usage: ContextUsage; perf: ChatPerformance 
             </Line>
 
             <Text role="caption" tone="muted">
-                {usage.tokenizer?.exact
+                {usage.measured
+                    ? t('ctx.measured', {
+                          prompt: isolate(exact(usage.measured.prompt_tokens), 'ltr'),
+                          written: isolate(exact(usage.measured.completion_tokens), 'ltr'),
+                      })
+                    : usage.tokenizer?.exact
                     ? t('ctx.exactTokenizer', { model: isolate(usage.tokenizer.model, 'ltr') })
                     : t('ctx.estimated', { reason: usage.tokenizer?.reason ?? ref('ctx.sharedTokenizer') })}
-                {latest?.last_prompt_tokens != null
+                {latest?.last_prompt_tokens != null && !usage.measured
                     ? ` ${t('ctx.lastRequest', { n: isolate(exact(latest.last_prompt_tokens), 'ltr') })}`
                     : ''}
             </Text>
