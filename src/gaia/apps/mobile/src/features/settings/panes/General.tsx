@@ -129,7 +129,7 @@ export default function General() {
     const { scheme } = useTheme();
     const locale = useLocaleCode();
     const { scheme: preference, palette, custom, showResources, showAnswerStats, setScheme, setPalette, setCustom, setShowResources, setShowAnswerStats } = useAppearance();
-    const [colorsOpen, setColorsOpen] = useState(palette === 'custom');
+    const [colorsOpen, setColorsOpen] = useState(false);
 
     return (
         <Stack gap="lg" padding="lg">
