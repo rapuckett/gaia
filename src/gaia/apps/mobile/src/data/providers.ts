@@ -151,7 +151,7 @@ function useRefreshProviders() {
  * The PC asking before it adds a provider to the person's own Lemonade Server (409 `users_server_ask`). The phone
  * resends with `allowServerChange` only after the person says yes on screen; nothing answers for them.
  */
-export function isUsersServerAsk(err: unknown): err is GaiaApiError {
+export function isUsersServerAsk(err: unknown): boolean {
     return err instanceof GaiaApiError && err.status === 409 && err.body?.status === 'users_server_ask';
 }
 
