@@ -253,11 +253,12 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         return () => clearTimeout(timer);
     }, [doneNote]);
     useEffect(() => {
-        if (starting || held === null || sentHeld.current === held) return;
+        // Status unknown is not "started": a held message waits for GAIA's answer.
+        if (starting || !status || held === null || sentHeld.current === held) return;
         sentHeld.current = held;
         // Forgotten once sent, so a later restart of GAIA doesn't show it waiting again.
         void submit(held.text, queue.hold).then(() => setHeld((now) => (now === held ? null : now)));
-    }, [starting, held, submit, queue.hold]);
+    }, [starting, status, held, submit, queue.hold]);
 
     // Text in the box means the person started here, so the launch restore must not move them.
     const hasText = state.text !== '';
@@ -407,14 +408,15 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         inputRef={inputRef}
                         onChange={setText}
                         onSend={send}
-                        disabledReason={onPhone ? undefined : (startingReason(status, t) ?? (agentProblem !== null ? t('mobileApp.composer.agentUnavailable') : undefined))}
-                        onDisabledPress={!onPhone && startingReason(status, t) === null && agentProblem !== null ? attendToCard : undefined}
+                        // One message can wait for GAIA to start; the box opens again once it is sent or removed.
+                        disabledReason={onPhone ? undefined : heldOpening !== null ? (startingReason(status, t) ?? undefined) : agentProblem !== null ? t('mobileApp.composer.agentUnavailable') : undefined}
+                        onDisabledPress={!onPhone && heldOpening === null && agentProblem !== null ? attendToCard : undefined}
                         attachments={pcMissing || onPhone ? undefined : attachments}
                         pairFirst={pcMissing && !onPhone}
                         initialAskedToPair={initialAskedToPair}
                         wrap={research.wrap}
                         prepare={research.prepare}
-                        placeholder={fallback && !handled && !onPhone ? t.bare('mobileApp.newChat.agentFallback.placeholder') : research.placeholder}
+                        placeholder={!onPhone && starting ? (startingReason(status, t) ?? undefined) : fallback && !handled && !onPhone ? t.bare('mobileApp.newChat.agentFallback.placeholder') : research.placeholder}
                         options={onPhone ? { runsOn: runsOn.option } : pcMissing ? undefined : { research: research.option, internet: { kind: 'switch', on: internet, onChange: setInternet }, runsOn: runsOn.option }}
                         leftControls={
                             onPhone ? (

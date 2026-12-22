@@ -7,7 +7,7 @@ import { AppState, Platform } from 'react-native';
 import { GaiaApiError, GaiaPinMismatchError } from '@/api/errors';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
-import { Button, Card, Icon, Notice, NumberMarker, Row, Screen, Spinner, Stack, Text, TextField, UpButton, useBackStep } from '@/ui';
+import { Button, Card, Icon, Notice, NumberMarker, Presence, Row, Screen, Spinner, Stack, Text, TextField, UpButton, useBackStep } from '@/ui';
 import { CircleAlert, Clock, Monitor, Smartphone, Wifi } from '@/ui/icons';
 
 import { FieldLine } from '../states/FieldLine';
@@ -355,7 +355,9 @@ export function PairingFlow({ initialStep = 'welcome', initialText, onPaired, on
     if (typeof view === 'object' && view.at === 'waiting') {
         return (
             <Page icon={Clock} title={t('mobileApp.pairing.waiting.title')} body={t('mobileApp.pairing.waiting.body', { pc: view.pcName })} busy>
-                {view.missed ? <Notice tone="warning" message={t('mobileApp.pairing.unreachable.body')} testID="pairing-missed" /> : null}
+                <Presence show={view.missed}>
+                    <Notice tone="warning" message={t('mobileApp.pairing.unreachable.body')} testID="pairing-missed" />
+                </Presence>
                 <Button variant="secondary" label={t('mobileApp.pairing.waiting.cancel')} onPress={cancel} full />
             </Page>
         );

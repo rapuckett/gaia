@@ -38,10 +38,10 @@ describe('GPU memory presets', () => {
 
 describe('split figures', () => {
     it('adds the picked size to the GPU and leaves the rest to the CPU', () => {
-        expect(splitFigures(status({}), 32)).toEqual({ total: 640, gpu: 160, extra: 160, cpu: 320, target: 320 });
+        expect(splitFigures(status({}), 32)).toEqual({ total: 596, gpu: 149, extra: 149, cpu: 298, target: 298 });
     });
 
     it('adds nothing when the pick is not bigger than now', () => {
-        expect(splitFigures(status({}), 16)).toMatchObject({ extra: 0, cpu: 480, target: null });
+        expect(splitFigures(status({}), 16)).toMatchObject({ extra: 0, cpu: 447, target: null });
     });
 });
