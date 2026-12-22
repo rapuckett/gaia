@@ -63,6 +63,20 @@ describeNative('the Fast and light chip', () => {
         await waitFor(() => expect(screen.queryByTestId('agent-chip')).toBeNull());
     });
 
+    it('while a switch saves, the chosen row shows busy and the other row is dimmed and not pressable', async () => {
+        const updateSettings = jest.fn(() => new Promise<never>(() => undefined));
+        await show('gaiacpp', false, { updateSettings });
+        await fireEvent.press(await screen.findByTestId('agent-chip'));
+        await fireEvent.press(await screen.findByTestId('agent-menu-gaiapy', opts));
+        const busyAbove = (testID: string) => {
+            for (let node = screen.getByTestId(testID, opts).parent; node; node = node.parent) if (node.props['aria-busy'] !== undefined) return node.props['aria-busy'];
+            return undefined;
+        };
+        await waitFor(() => expect(busyAbove('agent-menu-gaiapy')).toBe(true));
+        expect(busyAbove('agent-menu-gaiacpp')).toBe(false);
+        expect(screen.getByTestId('agent-menu-gaiacpp', opts).props.onClick).toBeUndefined();
+    });
+
     it('names the chats that block a refused switch', async () => {
         const body = { status: 'agent_switch_chat_busy', chats: [{ id: 'c1', title: 'Trip plan', waiting: true }] };
         const updateSettings = jest.fn().mockRejectedValue(new GaiaApiError(409, 'busy', undefined, undefined, body));

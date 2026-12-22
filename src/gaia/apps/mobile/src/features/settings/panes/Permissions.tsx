@@ -15,7 +15,7 @@ import { UndoBar, useUndo } from '@/features/undo';
 import { LoadGateView } from '@/features/states/LoadGateView';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import {
-    ActionSheet, AnimatedRow, AnimatedRows, Badge, Button, Card, Disclosure, Divider, IconButton, ListSkeleton, Ltr, Notice, PRESSABLE_MIN_SIZE, Presence, Pressable, Row, SegmentedControl, Sheet, SmallButton, Stack, Text, useTheme,
+    ActionSheet, AnimatedRow, AnimatedRows, Badge, Button, Card, Disclosure, Divider, IconButton, ListSkeleton, Ltr, Notice, PRESSABLE_MIN_SIZE, Presence, Pressable, Row, SegmentedControl, Sheet, SmallButton, Spinner, Stack, Text, useTheme,
 } from '@/ui';
 import { Ellipsis } from '@/ui/icons';
 
@@ -167,7 +167,10 @@ export default function Permissions() {
 
                 <Card padding="lg">
                     <Stack gap="sm">
-                        <Text role="ui" weight="medium">{t('settings.permissions.startIn')}</Text>
+                        <Row gap="sm">
+                            <Text role="ui" weight="medium">{t('settings.permissions.startIn')}</Text>
+                            {setDefault.isPending ? <Spinner size="sm" /> : null}
+                        </Row>
                         {defaultRefused ? (
                             <>
                                 {defaultMode === null ? null : <Text role="caption" tone="muted">{t(DEFAULT_MODES.find((m) => m.mode === defaultMode)!.hint)}</Text>}
@@ -177,7 +180,7 @@ export default function Permissions() {
                             defaultMode === null ? null : (
                                 <>
                                     <SegmentedControl
-                                        options={DEFAULT_MODES.map((m) => ({ value: m.mode, label: t.bare(m.label), accessibilityLabel: t(m.label) }))}
+                                        options={DEFAULT_MODES.map((m) => ({ value: m.mode, label: t.bare(m.label), accessibilityLabel: t(m.label), disabled: setDefault.isPending && setDefault.variables !== m.mode }))}
                                         value={defaultMode}
                                         onChange={(v) => choose(v as DefaultPermissionMode)}
                                         accessibilityLabel={t('settings.permissions.startIn')}

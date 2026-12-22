@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: MIT
 
 import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 
 import { useGaiaClient, useSetupStatus, useSystemStatus } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { useT } from '@/i18n/useT';
-import { IconButton, Icon, Pressable, Row, Text } from '@/ui';
+import { IconButton, Icon, Pressable, Row, Stack, Text } from '@/ui';
 import { CircleAlert, Download, X } from '@/ui/icons';
 
+import { FieldLine } from '../states/FieldLine';
 import { useDownloadQueue } from '../settings/panes/model/downloadQueue';
 import { chipView } from './steps/downloadState';
 
@@ -30,6 +32,7 @@ export function DownloadChip({ onPress }: { onPress: () => void }) {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
     const view = useChipView();
+    const [dismissFailed, setDismissFailed] = useState(false);
     if (!view) return null;
     const failed = view.kind === 'failed';
     const label = failed
@@ -38,12 +41,14 @@ export function DownloadChip({ onPress }: { onPress: () => void }) {
     const dismissModel = view.kind === 'failed' ? view.dismissModel : null;
     const dismiss = () => {
         if (!dismissModel || !client) return;
+        setDismissFailed(false);
         // The PC still has the failure when the call is refused, so the chip stays.
         client.dismissDownloadFailure(dismissModel)
             .then(() => queryClient.invalidateQueries({ queryKey: queryKeys.systemStatus }))
-            .catch(() => undefined);
+            .catch(() => setDismissFailed(true));
     };
     return (
+        <Stack gap="xs">
         <Row gap="xs" align="center">
             <Pressable onPress={onPress} accessibilityLabel={t('download.chipAria')} testID="download-chip">
                 <Row gap="xs" align="center">
@@ -53,5 +58,7 @@ export function DownloadChip({ onPress }: { onPress: () => void }) {
             </Pressable>
             {dismissModel ? <IconButton icon={X} size="sm" label={t('download.dismissFailed')} onPress={dismiss} testID="download-chip-dismiss" /> : null}
         </Row>
+        <FieldLine message={dismissFailed ? t('mobileApp.download.dismissFailed') : undefined} />
+        </Stack>
     );
 }

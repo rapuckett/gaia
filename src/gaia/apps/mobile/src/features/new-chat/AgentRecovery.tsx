@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
 import { AGENT_WHY } from '@webui/components/setup/agentPrograms';
 
@@ -13,9 +14,10 @@ import {
 } from '@/data';
 import { agentName, failureLine, type AgentLine } from '@/features/settings/panes/model/agentText';
 import { isPcRefusal, PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
+import { focusNode } from '@/features/setup/setupScroll';
 import { AgentDownloadRow } from '@/features/setup/steps/AgentDownloadRow';
 import { useT } from '@/i18n/useT';
-import { Button, Disclosure, Row, Spinner, Stack, Text, useTheme, FirstLine } from '@/ui';
+import { Button, Disclosure, Row, Spinner, Stack, Text, useMotion, useTheme, FirstLine } from '@/ui';
 import { Download } from '@/ui/icons';
 
 const NAME = 'gaiacpp';
@@ -32,6 +34,8 @@ export interface AgentRecoveryProps {
     onBusy?: (busy: boolean) => void;
     /** Shown inside a box that is already an alert: no box of its own and no second announcement. */
     nested?: boolean;
+    /** Counts taps that point at this card: each moves screen-reader focus to its main button, and pulses the card unless Reduce Motion is on. */
+    attention?: number;
 }
 
 function Line({ line }: { line: AgentLine }) {
@@ -44,7 +48,7 @@ function Line({ line }: { line: AgentLine }) {
 }
 
 /** The chosen gaiacpp can't start: why, and the two ways out. Nothing changes until the person picks one. */
-export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBusy, nested = false }: AgentRecoveryProps) {
+export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBusy, nested = false, attention = 0 }: AgentRecoveryProps) {
     const t = useT();
     const { colors, radius, space } = useTheme();
     const client = useGaiaClient();
@@ -58,6 +62,15 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
     const [switchError, setSwitchError] = useState<unknown>(null);
     const [pythonMissing, setPythonMissing] = useState(false);
     const [switchPcOnly, setSwitchPcOnly] = useState(false);
+    const primaryRef = useRef<ComponentRef<typeof View>>(null);
+    const { reduced, duration } = useMotion();
+    const pulse = useSharedValue(0);
+    useEffect(() => {
+        if (attention === 0) return;
+        focusNode(primaryRef.current);
+        if (!reduced) pulse.value = withSequence(withTiming(1, { duration: duration.fast }), withTiming(0, { duration: duration.slow }));
+    }, [attention, reduced, duration, pulse]);
+    const pulseStyle = useAnimatedStyle(() => ({ opacity: pulse.value }));
     const retryRef = useRef(onRetry);
     useEffect(() => {
         retryRef.current = onRetry;
@@ -147,6 +160,13 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
             testID="agent-recovery"
             style={nested ? undefined : { backgroundColor: colors.dangerDim, borderRadius: radius.md, borderWidth: 1, borderColor: `${colors.danger}40`, padding: space.md }}
         >
+            {nested ? null : (
+                <Animated.View
+                    pointerEvents="none"
+                    testID="agent-recovery-pulse"
+                    style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: radius.md, borderWidth: 2, borderColor: colors.danger }, pulseStyle]}
+                />
+            )}
             <Stack gap="sm">
                 <Text role="ui" weight="semibold" tone="danger" accessibilityRole={nested ? undefined : 'alert'}>
                     {t(problem.code === 'gaiacpp_invalid' ? 'newChat.agent.invalid' : 'newChat.agent.missing', { name })}
@@ -171,7 +191,7 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
                     <Stack gap="sm">
                         <PcOnlyNotice testID="agent-recovery-pc-only" />
                         <Row gap="sm">
-                            <Button label={t('settings.key.checkAgain')} variant="secondary" size="sm" disabled={retrying} onPress={askAgain} testID="agent-recovery-check-again" />
+                            <Button label={t('settings.key.checkAgain')} variant="secondary" size="sm" disabled={retrying} onPress={askAgain} ref={primaryRef} testID="agent-recovery-check-again" />
                         </Row>
                     </Stack>
                 ) : (
@@ -195,6 +215,7 @@ export function AgentRecovery({ problem, answeredAt, onRetry, kept = false, onBu
                             size="sm"
                             disabled={busy}
                             onPress={() => void switchToPython()}
+                            ref={primaryRef}
                             testID="agent-recovery-use-python"
                         />
                     </Row>

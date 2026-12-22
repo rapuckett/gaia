@@ -68,6 +68,15 @@ describeNative('NTF-04: Approve and Deny in the notification center', () => {
         expect(screen.getByTestId('ntf-approve')).toBeTruthy();
     });
 
+    it('shows Approve and Deny disabled during the arm wait and enabled after it', async () => {
+        await mount();
+        expect(screen.getByTestId('ntf-approve').props.accessibilityState?.disabled ?? screen.getByTestId('ntf-approve').props['aria-disabled']).toBeTruthy();
+        expect(screen.getByTestId('ntf-deny').props.accessibilityState?.disabled ?? screen.getByTestId('ntf-deny').props['aria-disabled']).toBeTruthy();
+        await armed();
+        expect(screen.getByTestId('ntf-approve').props['aria-disabled']).toBeFalsy();
+        expect(screen.getByTestId('ntf-deny').props['aria-disabled']).toBeFalsy();
+    });
+
     it('Approve posts approved:true for that request id and the item leaves the pending state', async () => {
         const calls = await mount();
         await armed();

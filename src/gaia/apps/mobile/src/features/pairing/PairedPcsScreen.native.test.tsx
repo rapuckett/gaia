@@ -11,6 +11,7 @@ import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
+import { useForgetNoticeStore } from '@/state/forgetNotice';
 import { ScreenBannerProvider, UIProvider } from '@/ui';
 
 import { PairedPcsScreen } from './PairedPcsScreen';
@@ -123,5 +124,44 @@ describeNative('Your PCs when listing fails', () => {
         expect(await screen.findByText(t('mobileApp.error.authNoDetail'))).toBeTruthy();
         const detail = screen.getByText('token revoked by the PC') as unknown as { props: { style: { writingDirection?: string } } };
         expect(detail.props.style.writingDirection).toBe('ltr');
+    });
+});
+
+describeNative('Your PCs taps that cannot act', () => {
+    const mount = async () => {
+        setPairingService({ list: async () => [FIRST, SECOND], use: jest.fn() } as unknown as PairingService);
+        useConnectionStore.getState().setConnection(FIRST.connection);
+        await render(
+            <SafeAreaProvider initialMetrics={METRICS}>
+                <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                    <GaiaClientProvider client={createFakeClient()}>
+                        <UIProvider>
+                            <ScreenBannerProvider banner={null}>
+                                <PairedPcsScreen onAdd={() => undefined} />
+                            </ScreenBannerProvider>
+                        </UIProvider>
+                    </GaiaClientProvider>
+                </QueryClientProvider>
+            </SafeAreaProvider>,
+        );
+    };
+    afterEach(() => {
+        setPairingService(null);
+        useConnectionStore.getState().clearConnection();
+        useForgetNoticeStore.getState().dismiss();
+    });
+
+    it('tapping the PC in use says it is the one in use', async () => {
+        await mount();
+        await screen.findByText(t('mobileApp.pairing.pcs.inUse'));
+        await fireEvent.press(screen.getAllByText('air')[0]!);
+        expect(await screen.findByText(t('mobileApp.pairing.pcs.inUseNote'))).toBeTruthy();
+    });
+
+    it('a forget that could not finish says the PC still lists this phone', async () => {
+        await mount();
+        await screen.findByText(t('mobileApp.pairing.pcs.inUse'));
+        await act(async () => useForgetNoticeStore.getState().show('air', 'retry'));
+        expect(await screen.findByTestId('pc-forget-lingers')).toBeTruthy();
     });
 });

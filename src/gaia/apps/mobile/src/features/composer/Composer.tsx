@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { AccessibilityInfo, Platform, View, type TextInput, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Pressable as RNPressable, Platform, View, type TextInput, type ViewStyle } from 'react-native';
 
 import { bracketParts } from '@webui/i18n/registry';
 import { MAX_MESSAGE_CHARS } from '@webui/utils/messageLimits';
@@ -57,6 +57,8 @@ export interface ComposerProps {
     initialAskedToPair?: boolean;
     /** Why the box can't be used right now; shown as the hint under the box, and read aloud with the input. */
     disabledReason?: string;
+    /** A tap on the box while `disabledReason` holds: it leads to what can fix it. */
+    onDisabledPress?: () => void;
     /** GAIA waits on a question: Send answers it instead of queueing. */
     answering?: boolean;
     /** The chat is being created: the text stays editable and Send waits. */
@@ -126,6 +128,7 @@ export function Composer({
     running = false,
     answering = false,
     disabledReason,
+    onDisabledPress,
     pairFirst = false,
     initialAskedToPair = false,
     starting = false,
@@ -400,7 +403,8 @@ export function Composer({
     const spoken = disabledReason ?? placeholderText ?? (running ? t('composer.queueNext') : t('composer.placeholder'));
     // A placeholder can't draw the muted English half, so it shows the Arabic alone; screen readers get both.
     // A blocked box leaves it empty: the hint line below carries the reason in full.
-    const placeholder = disabledReason ? '' : bracketParts(spoken)[0];
+    // A reason with a tap target reads inside the dimmed box; any other shows under it.
+    const placeholder = disabledReason && !onDisabledPress ? '' : bracketParts(spoken)[0];
 
     return (
         <Stack gap="sm" paddingX="gutter" paddingY="md">
@@ -467,12 +471,13 @@ export function Composer({
                             <LiveText text={text} committed={dictation.state.committed} partial={dictation.state.partial} />
                         </Pressable>
                     ) : (
+                        <TapWhenDisabled onPress={disabledReason ? onDisabledPress : undefined}>
                         <TextField
                             value={text}
                             onChangeText={typed}
                             placeholder={placeholder}
                             accessibilityHint={spoken}
-                            hint={disabledReason}
+                            hint={onDisabledPress ? undefined : disabledReason}
                             accessibilityLabel={t('composer.message')}
                             multiline
                             maxLines={MAX_LINES}
@@ -485,6 +490,7 @@ export function Composer({
                             maxFontSizeMultiplier={INPUT_MAX_FONT_SCALE}
                             testID="composer-input"
                         />
+                        </TapWhenDisabled>
                     )}
                     </Swap>
                     {hasOptionChips(options) && options ? (
@@ -576,5 +582,15 @@ function PrepareNotice({ error }: { error: unknown }) {
             detail={failure.detail}
             testID="composer-research-skills"
         />
+    );
+}
+
+/** Makes the whole read-only box a tap target; without `onPress` it is the field as it was. */
+function TapWhenDisabled({ onPress, children }: { onPress?: () => void; children: ReactNode }) {
+    if (!onPress) return <>{children}</>;
+    return (
+        <RNPressable onPress={onPress} accessible={false} testID="composer-disabled-tap">
+            <View pointerEvents="none">{children}</View>
+        </RNPressable>
     );
 }

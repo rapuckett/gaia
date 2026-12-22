@@ -355,7 +355,17 @@ class TestGuard:
 
 class TestSetupConnect:
     @pytest.fixture
-    def client(self):
+    def client(self, monkeypatch):
+        from gaia.llm.providers import fireworks
+
+        # Fireworks rejects the pasted key; never reach the real network.
+        monkeypatch.setattr(
+            fireworks,
+            "check_model_list",
+            lambda key, **_: fireworks.ModelListCheck(
+                fireworks.ModelListState.REJECTED
+            ),
+        )
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 

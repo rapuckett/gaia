@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 
 import { useAnswerQuestion } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
+import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { Badge, Button, Notice, Row, Stack, Surface, Text, TextField } from '@/ui';
 
 import {
@@ -39,6 +40,7 @@ export interface QuestionViewProps {
 export function QuestionCardView({ data, state, answer, submittingValue = null, error, errorDetail, leftMs = null, onPick, onSend }: QuestionViewProps) {
     const t = useT();
     const [secret, setSecret] = useState('');
+    const typeFirst = useTypeFirst(secret);
     const submitting = submittingValue !== null;
 
     if (state === 'answered') {
@@ -109,7 +111,8 @@ export function QuestionCardView({ data, state, answer, submittingValue = null, 
                             placeholder={t.bare('question.hiddenPlaceholder', { mask: SENSITIVE_MASK })}
                             accessibilityLabel={t('question.hiddenPlaceholder', { mask: SENSITIVE_MASK })}
                             returnKeyType="send"
-                            onSubmitEditing={() => secret.trim() && onSend(secret)}
+                            onSubmitEditing={() => (secret.trim() ? onSend(secret) : typeFirst.flag())}
+                            error={typeFirst.error}
                         />
                         <Button
                             label={t('question.send')}

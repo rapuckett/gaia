@@ -2099,7 +2099,9 @@ def _undo_registration(
 
     Raises *failure* plus the cleanup's own error when the removal fails.
     """
-    if before is not None:
+    # On the user's own server only a yes from this connect is taken back, by
+    # _take_back_from_users_server.
+    if before is not None or _uses_users_server():
         return
     try:
         _uninstall(provider)

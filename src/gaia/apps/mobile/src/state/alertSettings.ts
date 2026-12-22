@@ -6,6 +6,8 @@ import { create } from 'zustand';
 
 import { ALERT_SETTINGS_KEY, DEFAULT_ALERT_SETTINGS, parseAlertSettings, type AlertEvent, type AlertMode, type AlertSettings } from '@webui/utils/alertSettings.core';
 
+import { saveSetting } from './saveFailed';
+
 interface AlertSettingsState extends AlertSettings {
     /** True once the saved copy has been read; a change made earlier would be written over it. */
     hydrated: boolean;
@@ -26,9 +28,7 @@ const saved = (s: AlertSettingsState): AlertSettings => ({ modes: s.modes, sound
 useAlertSettings.subscribe((state, prev) => {
     const next = JSON.stringify(saved(state));
     if (!state.hydrated || next === JSON.stringify(saved(prev))) return;
-    AsyncStorage.setItem(ALERT_SETTINGS_KEY, next).catch((err: unknown) => {
-        console.error(`Could not save the notification settings: ${err instanceof Error ? err.message : String(err)}`);
-    });
+    saveSetting('notification settings', () => AsyncStorage.setItem(ALERT_SETTINGS_KEY, JSON.stringify(saved(useAlertSettings.getState()))));
 });
 
 export function hydrateAlertSettings(): Promise<void> {

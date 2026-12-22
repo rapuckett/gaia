@@ -16,6 +16,7 @@ import { PermissionPrompt, type PermissionPromptProps } from './PermissionPrompt
 
 interface ButtonSeen {
     onPress: () => void;
+    disabled?: boolean;
     onAccessibilityAction?: (e: AccessibilityActionEvent) => void;
     onAccessibilityTap?: () => void;
     accessibilityActions?: readonly { name: string }[];
@@ -40,6 +41,10 @@ jest.mock('react-native-reanimated', () => {
         FadeOut: 'FadeOut',
         FadeOutDown: 'FadeOutDown',
         useReducedMotion: () => mockMotion.reduced,
+        useAnimatedStyle: () => ({}),
+        useSharedValue: (value: unknown) => jest.requireActual<typeof import('react')>('react').useRef({ value, set(next: unknown) { this.value = next; } }).current,
+        withSequence: (value: unknown) => value,
+        withTiming: (value: unknown) => value,
     };
 });
 jest.mock('@/ui', () => {
@@ -154,6 +159,13 @@ describe('PermissionPrompt entrance', () => {
         });
         act(() => buttons['Allow once'].onPress());
         expect(onAnswer.mock.calls).toEqual([['once']]);
+    });
+
+    it('shows the answers disabled during the arm wait and enabled when it ends', async () => {
+        await mount(prompt({}));
+        for (const label of ['Allow once', 'Deny']) expect(buttons[label].disabled).toBe(true);
+        settle();
+        for (const label of ['Allow once', 'Deny']) expect(buttons[label].disabled).toBe(false);
     });
 
     it('takes a screen reader activation at once, on every answer', async () => {

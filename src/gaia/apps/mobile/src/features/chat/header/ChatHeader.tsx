@@ -82,7 +82,10 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
     };
 
     const runExport = () => {
-        if (!client) return;
+        if (!client) {
+            setError({ text: t('mobileApp.chat.exportNeedsPc') });
+            return;
+        }
         setError(null);
         setExporting(true);
         exportChat(client, sessionId, title)

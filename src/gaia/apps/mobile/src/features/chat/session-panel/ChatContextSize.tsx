@@ -93,8 +93,7 @@ export function ChatContextSize({ sessionId, live }: { sessionId: string; live: 
             setNote({ ...contextNotice(next, t), reload: started });
             if (started) setReloadStarted(next.chosen ?? next.automatic);
             void fitQuery.refetch();
-        } catch {
-            // save.error is shown below.
+        } catch { // tap-feedback: save.error is shown below.
         }
     };
 

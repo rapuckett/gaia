@@ -67,6 +67,7 @@ export function NeedPrompt({ need, initial }: { need: ModelNeed; initial?: NeedP
         if (downloading && need.model && client) {
             client
                 .cancelSetup(need.model.id)
+                // tap-feedback: Close dismisses the sheet; nothing is left on screen to update.
                 .catch((err) => console.warn('[ModelNeededHost] could not cancel the download', err));
         }
         settle(false);
@@ -90,6 +91,7 @@ export function NeedPrompt({ need, initial }: { need: ModelNeed; initial?: NeedP
             return;
         }
         if (!live.current) {
+            // tap-feedback: the sheet is already closed; nothing is left on screen to update.
             c.cancelSetup(id).catch((err) => console.warn('[ModelNeededHost] could not cancel the download', err));
             return;
         }

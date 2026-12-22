@@ -53,7 +53,10 @@ export function MemoryScreen({ onBack, onOpenChat, initialTab = 'about' }: Memor
     };
 
     const run = (action: MemoryMaintenanceAction) => {
-        if (running) return;
+        if (running) {
+            notify({ tone: 'info', text: t('mobileApp.mem.maintenanceBusy'), sticky: true });
+            return;
+        }
         notify({ tone: 'info', text: t(MAINTENANCE_LABELS[action].busy), sticky: true });
         maintenance.mutate(action, {
             onSuccess: (outcome) => notify(outcomeNotice(outcome, t)),

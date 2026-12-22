@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import type { UseMutationResult } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
 
 import { dueInputValue, KNOWLEDGE_CATEGORIES, type KnowledgeEntry } from '@webui/utils/memoryFormat.core';
 
@@ -57,6 +58,9 @@ export function KnowledgeForm({ item, add, edit, notify, onSaved, onCancel }: Kn
     const code = useLocaleCode();
     const [values, setValues, clearValues] = useSheetDraft(knowledgeDraftKey(item), startValues(item));
     const [feedback, setFeedback] = useState<KnowledgeFeedback>(null);
+    const [tried, setTried] = useState(false);
+    const contentRef = useRef<ComponentRef<typeof TextInput>>(null);
+    const whenRef = useRef<ComponentRef<typeof TextInput>>(null);
     const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => setValues((prev) => ({ ...prev, [key]: value }));
 
     const due = values.when.trim() ? parseWhen(values.when) : null;
@@ -82,7 +86,12 @@ export function KnowledgeForm({ item, add, edit, notify, onSaved, onCancel }: Kn
     };
 
     const save = () => {
-        if (!body || saving) return;
+        if (saving) return;
+        if (!body) {
+            setTried(true);
+            (values.content.trim() ? whenRef : contentRef).current?.focus();
+            return;
+        }
         setFeedback(null);
         const failed = (key: 'mem.toast.createFailed' | 'mem.toast.updateFailed') => (error: Error) =>
             setFeedback(failureFeedback(code, key, error));
@@ -100,6 +109,8 @@ export function KnowledgeForm({ item, add, edit, notify, onSaved, onCancel }: Kn
                 placeholder={t.bare('mem.form.contentPlaceholder')}
                 multiline
                 maxLines={6}
+                inputRef={contentRef}
+                error={tried && !values.content.trim() ? t('mobileApp.mem.noteNeeded') : undefined}
                 testID="memory-knowledge-form-content"
             />
             <Stack gap="sm">
@@ -129,6 +140,7 @@ export function KnowledgeForm({ item, add, edit, notify, onSaved, onCancel }: Kn
                 placeholder="2026-11-20 09:00"
                 hint={t('mobileApp.mem.whenHint')}
                 error={whenWrong ? t('mobileApp.mem.whenHint') : undefined}
+                inputRef={whenRef}
                 testID="memory-knowledge-form-when"
             />
             <Switch value={values.sensitive} onValueChange={(on) => set('sensitive', on)} label={t('mem.form.sensitive')} description={t('mem.form.sensitiveHint')} testID="memory-knowledge-form-sensitive" />
@@ -137,7 +149,6 @@ export function KnowledgeForm({ item, add, edit, notify, onSaved, onCancel }: Kn
                     label={t.bare(item ? 'mem.form.update' : 'mem.form.save')}
                     accessibilityLabel={t(item ? 'mem.form.update' : 'mem.form.save')}
                     variant="primary"
-                    disabled={!body}
                     busy={saving}
                     onPress={save}
                     testID="memory-knowledge-form-save"

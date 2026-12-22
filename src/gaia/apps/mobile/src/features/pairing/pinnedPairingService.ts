@@ -12,6 +12,7 @@ import { normalizeBaseUrl } from '@/api/http';
 import { isDeviceUnknown } from '@/platform/deviceGate';
 import { onDeviceGone, pinnedFetch, transportError } from '@/platform/pinnedFetch';
 import { readBrowsingWithoutPc, useConnectionStore, type ConnectionConfig } from '@/state/connection';
+import { useForgetNoticeStore } from '@/state/forgetNotice';
 
 import { GaiaTransport, transportAvailable } from '../../../modules/gaia-transport';
 import { withDeadline } from './deadline';
@@ -257,6 +258,7 @@ export function createPinnedPairingService(onAllowed?: (pcId: string) => void): 
                 } catch (err) {
                     // A changed certificate stops the request at the handshake, before the token is sent.
                     console.warn(`Couldn't tell ${pc.name} to unpair this phone; it is forgotten here, and the PC lists it until it is removed there.`, err);
+                    useForgetNoticeStore.getState().show(pc.name, 'unreached');
                 }
                 await GaiaTransport.drop(vaultId);
             }
@@ -268,6 +270,7 @@ export function createPinnedPairingService(onAllowed?: (pcId: string) => void): 
             if (GaiaTransport.isPaired(pc.id) && !ownsOwnId(rest, pc.id) && !rest.leaving.some((p) => p.id === pc.id)) await GaiaTransport.drop(pc.id);
         } catch (err) {
             console.error(`Finishing forgetting ${pc.name} failed; it is tried again at the next start`, err);
+            useForgetNoticeStore.getState().show(pc.name, 'retry');
         }
     }
 

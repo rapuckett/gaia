@@ -6,6 +6,8 @@ import { create } from 'zustand';
 
 import type { CustomColors } from '@webui/utils/palette.core';
 
+import { saveSetting } from '@/state/saveFailed';
+
 import { DEFAULT_APPEARANCE, parseStored, type AppearancePaletteId, type AppearanceState, type SchemePreference } from './appearance';
 
 const KEY = 'gaia.appearance';
@@ -31,15 +33,15 @@ export const useAppearance = create<AppearanceState & AppearanceActions>((set) =
     reset: () => set({ ...DEFAULT_APPEARANCE }),
 }));
 
-function persist(state: AppearanceState): void {
-    const { scheme, palette, custom, showResources, showAnswerStats } = state;
-    AsyncStorage.setItem(KEY, JSON.stringify({ scheme, palette, custom, showResources, showAnswerStats })).catch((err: unknown) => {
-        console.error(`Could not save the appearance settings: ${err instanceof Error ? err.message : String(err)}`);
+function persist(): void {
+    saveSetting('appearance settings', () => {
+        const { scheme, palette, custom, showResources, showAnswerStats } = useAppearance.getState();
+        return AsyncStorage.setItem(KEY, JSON.stringify({ scheme, palette, custom, showResources, showAnswerStats }));
     });
 }
 
 useAppearance.subscribe((state, prev) => {
-    if (state.scheme !== prev.scheme || state.palette !== prev.palette || state.custom !== prev.custom || state.showResources !== prev.showResources || state.showAnswerStats !== prev.showAnswerStats) persist(state);
+    if (state.scheme !== prev.scheme || state.palette !== prev.palette || state.custom !== prev.custom || state.showResources !== prev.showResources || state.showAnswerStats !== prev.showAnswerStats) persist();
 });
 
 AsyncStorage.getItem(KEY)

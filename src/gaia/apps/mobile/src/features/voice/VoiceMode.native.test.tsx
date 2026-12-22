@@ -360,3 +360,50 @@ describeNative('the voice screen on Android back', () => {
         expect(backStepRef.current?.()).toBe(false);
     });
 });
+
+describeNative('the push-to-talk button', () => {
+    const mount = async () => {
+        useVoiceStore.setState({ pushToTalk: true, phase: 'ptt_idle' });
+        const calls = { holdStart: jest.fn(), holdEnd: jest.fn(), holdCancel: jest.fn() };
+        const actions = new Proxy(calls, { get: (target, name) => (name === 'onLevels' ? () => () => undefined : ((target as Record<string, unknown>)[name as string] ?? (() => undefined))) }) as unknown as VoiceScreenActions;
+        await render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ThemeProvider>
+                    <SheetScope>
+                        <VoiceScreen actions={actions} onBackToChat={jest.fn()} onClose={jest.fn()} />
+                    </SheetScope>
+                </ThemeProvider>
+            </QueryClientProvider>,
+        );
+        return calls;
+    };
+    afterEach(() => {
+        jest.restoreAllMocks();
+        useVoiceStore.setState({ pushToTalk: false });
+    });
+
+    it('a quick tap sends no turn and shows the hold hint on screen', async () => {
+        const calls = await mount();
+        expect(screen.queryByTestId('voice-hold-hint')).toBeNull();
+        const big = screen.getByTestId('voice-big');
+        await fireEvent(big, 'pressIn');
+        await fireEvent(big, 'pressOut');
+        expect(calls.holdStart).toHaveBeenCalledTimes(1);
+        expect(calls.holdCancel).toHaveBeenCalledTimes(1);
+        expect(calls.holdEnd).not.toHaveBeenCalled();
+        expect(await screen.findByTestId('voice-hold-hint')).toBeTruthy();
+    });
+
+    it('a long press still ends the hold and sends it, with no hint', async () => {
+        const calls = await mount();
+        const now = jest.spyOn(Date, 'now');
+        now.mockReturnValue(1_000);
+        const big = screen.getByTestId('voice-big');
+        await fireEvent(big, 'pressIn');
+        now.mockReturnValue(2_500);
+        await fireEvent(big, 'pressOut');
+        expect(calls.holdEnd).toHaveBeenCalledTimes(1);
+        expect(calls.holdCancel).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('voice-hold-hint')).toBeNull();
+    });
+});
