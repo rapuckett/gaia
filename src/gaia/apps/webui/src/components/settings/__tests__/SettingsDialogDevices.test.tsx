@@ -44,7 +44,7 @@ describe('Phones and tablets row after a late backend', () => {
     it('stays hidden after a failed first read, then shows when Settings opens and the backend answers', async () => {
         await useDeviceStore.getState().refresh();
         expect(useDeviceStore.getState().available).toBeNull();
-        render(<SettingsDialog />);
+        render(<SettingsDialog onUseSkill={vi.fn()} />);
 
         backend = 'up';
         act(() => useChatStore.setState({ settingsSection: 'connectors' }));

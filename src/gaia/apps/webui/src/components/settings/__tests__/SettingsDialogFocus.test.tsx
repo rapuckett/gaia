@@ -25,7 +25,7 @@ describe('SettingsDialog focus', () => {
         const user = userEvent.setup();
         render(
             <>
-                <SettingsDialog />
+                <SettingsDialog onUseSkill={vi.fn()} />
                 <div role="separator" tabIndex={0} aria-label="Resize sidebar" />
             </>,
         );

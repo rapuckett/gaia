@@ -251,7 +251,7 @@ describe('BrowserSettings', () => {
         act(() => {
             useChatStore.setState({ settingsSection: 'features', settingsJump: null });
         });
-        render(<SettingsDialog />);
+        render(<SettingsDialog onUseSkill={vi.fn()} />);
 
         const rows = screen.getByRole('region', { name: 'Skills and more' });
         await userEvent.click(within(rows).getByRole('button', { name: /^Browser/ }));

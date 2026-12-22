@@ -85,7 +85,7 @@ describe('SettingsDialog with a broken section', () => {
         render(
             <>
                 <p>open chat</p>
-                <SettingsDialog />
+                <SettingsDialog onUseSkill={vi.fn()} />
             </>,
         );
         expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong');
