@@ -76,6 +76,7 @@ export function ContextMeter({ usage, sessionId, busy = false, onUsage, onDetail
                 })}
                 title={[cap ? t('ctx.meter.titleCapped', cap) : t('ctx.meter.title'), setupNote].filter(Boolean).join('\n')}
             >
+                <span className="context-meter-word">{t('ctx.meter.word')}</span>
                 <span className="context-meter-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
                 <span className="context-meter-label"><bdi dir="ltr">{pct}%</bdi></span>
             </button>
