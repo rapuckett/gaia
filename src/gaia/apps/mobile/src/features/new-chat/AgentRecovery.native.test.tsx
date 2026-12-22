@@ -84,7 +84,7 @@ describeNative('the new chat when the chosen agent cannot start', () => {
     });
 
     it('shows the box read-only and dimmed with the reason, and a tap on it scrolls to the card and focuses its main button', async () => {
-        const { client, wrap } = wrapper({ status: READY, start: { ...START, skills_error: 'agent exited', agent_problem: MISSING }, agentPrograms: listing() });
+        const { client, wrap } = wrapper({ status: READY, start: { ...START, skills_error: 'agent exited', agent_problem: MISSING }, agentPrograms: listing({ installed: false }) });
         await render(<NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} initialText="Plan my week" />, { wrapper: wrap });
         await screen.findByTestId('agent-recovery');
         const field = screen.getByTestId('composer-input');
