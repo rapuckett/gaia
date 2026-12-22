@@ -316,6 +316,7 @@ REMOTE = {
     "GET /api/sessions/{session_id}/artifacts",
     "GET /api/sessions/{session_id}/artifacts/content",
     "GET /api/sessions/{session_id}/artifacts/events",
+    "GET /api/sessions/{session_id}/artifacts/previews",
     "GET /api/sessions/{session_id}/capabilities",
     "GET /api/sessions/{session_id}/changes",
     "GET /api/sessions/{session_id}/changes/git",
