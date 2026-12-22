@@ -5814,7 +5814,6 @@ def main(argv=None):
                 # is not a URLError - see AbstractHTTPHandler.do_open.
                 pass
 
-            from gaia.home import gaia_home
             from gaia.messaging.telegram import is_adapter_process
 
             pid_path = str(gaia_home() / "telegram.pid")

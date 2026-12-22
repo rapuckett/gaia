@@ -12,6 +12,7 @@ import { tEn } from '../../i18n/translator';
 import { ARABIC_MONTH, ENGLISH_MONTH, resetUiLocale, setUiLocale } from '../../test/dates';
 
 import { announce } from '../../test/announcerMock';
+
 vi.mock('../../components/LiveAnnouncer', () => import('../../test/announcerMock'));
 vi.mock('../../services/api');
 
@@ -447,7 +448,7 @@ describe('DocumentLibrary path box', () => {
         fireEvent.click(await screen.findByRole('checkbox', { name: 'Include subfolders' }));
         submitPath('/home/me/projects');
 
-        const notice = await screen.findByRole('status');
+        const notice = await findFolderNotice();
         expect(mockedApi.indexFolder).toHaveBeenCalledWith('/home/me/projects', true, expect.any(Function));
         expect(notice.textContent).not.toContain("Subfolders aren't included.");
     });

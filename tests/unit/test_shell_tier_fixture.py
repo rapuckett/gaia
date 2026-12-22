@@ -27,6 +27,8 @@ _FIXTURE = json.loads(
     (_REPO / "tests" / "fixtures" / "shell_tier_cases.json").read_text(encoding="utf-8")
 )
 _CASES = _FIXTURE["cases"]
+# This fork's held credential deny list refuses these outright; gaiacpp still asks.
+_STRICTER_HERE = {"cat .git-credentials": "refuse", "cat .aws/credentials": "refuse"}
 
 
 class _Host(ShellToolsMixin):
@@ -74,7 +76,8 @@ def test_the_fixture_covers_every_verdict():
 def test_shell_tier_matches_the_shared_fixture(work, case):
     host = _Host(str(work))
 
-    assert _verdict(host, case["command"], str(work)) == case["verdict"]
+    expected = _STRICTER_HERE.get(case["command"], case["verdict"])
+    assert _verdict(host, case["command"], str(work)) == expected
 
 
 def _cpp_set(source, name):

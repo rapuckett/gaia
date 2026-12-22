@@ -178,12 +178,14 @@ def _linked(raw: Path) -> bool:
     return any(_is_link(str(folder)) for folder in (parent, *parent.parents))
 
 
-def _checked(raw: Path, folders: List[str]) -> Path:
+def _checked(raw: Path, folders: List[str], away: bool = False) -> Path:
     """*raw* resolved, once it is safe to show; raises :class:`ArtifactError`.
 
     Inside the document roots or a folder the chat was given, the resolved
     file counts. Elsewhere only the very path the chat wrote does, so a folder
     swapped for a link since the write can't point the pane at another file.
+    Away from the PC (a paired device or the tunnel), only the roots and the
+    chat's folders count.
     """
     if raw.is_symlink():
         raise ArtifactError(400, "symlink", "Symbolic links are not opened here.")
@@ -191,7 +193,7 @@ def _checked(raw: Path, folders: List[str]) -> Path:
     shown = any(resolved.is_relative_to(root) for root in document_roots()) or any(
         session_environment.within(str(resolved), folder) for folder in folders
     )
-    if not shown and _linked(raw):
+    if not shown and (away or _linked(raw)):
         raise ArtifactError(
             403, "outside", "That document is outside the folders GAIA shows."
         )
@@ -205,7 +207,9 @@ def _checked(raw: Path, folders: List[str]) -> Path:
     return resolved
 
 
-def list_artifacts(db: ChatDatabase, session_id: str) -> List[Dict[str, Any]]:
+def list_artifacts(
+    db: ChatDatabase, session_id: str, away: bool = False
+) -> List[Dict[str, Any]]:
     """The chat's documents the pane can show, newest first.
 
     A document the pane would refuse is left out, so it is never opened by
@@ -215,7 +219,7 @@ def list_artifacts(db: ChatDatabase, session_id: str) -> List[Dict[str, Any]]:
     items = []
     for item in _recorded_documents(db, session_id):
         try:
-            _checked(Path(item["path"]), folders)
+            _checked(Path(item["path"]), folders, away)
         except ArtifactError as e:
             logger.debug("Not offering %s in the document pane: %s", item["path"], e)
             continue
@@ -223,7 +227,7 @@ def list_artifacts(db: ChatDatabase, session_id: str) -> List[Dict[str, Any]]:
     return items
 
 
-def _locate(db: ChatDatabase, session_id: str, path: str) -> Path:
+def _locate(db: ChatDatabase, session_id: str, path: str, away: bool = False) -> Path:
     """*path* as one of the chat's documents, checked before it is opened."""
     if not path or "\x00" in path:
         raise ArtifactError(400, "bad_path", "A document path is required.")
@@ -239,7 +243,7 @@ def _locate(db: ChatDatabase, session_id: str, path: str) -> Path:
             "This chat has not written that document, or it is no longer on disk, "
             "so it can't be opened here.",
         )
-    return _checked(Path(known["path"]), _granted_folders(db, session_id))
+    return _checked(Path(known["path"]), _granted_folders(db, session_id), away)
 
 
 def _gone(resolved: Path) -> ArtifactError:
@@ -307,9 +311,11 @@ def _read_only_reason(encoding: str, st: os.stat_result) -> Optional[str]:
     return None
 
 
-def read_artifact(db: ChatDatabase, session_id: str, path: str) -> Dict[str, Any]:
+def read_artifact(
+    db: ChatDatabase, session_id: str, path: str, away: bool = False
+) -> Dict[str, Any]:
     """One of the chat's documents in full, with the version a save must name."""
-    resolved = _locate(db, session_id, path)
+    resolved = _locate(db, session_id, path, away)
     data, st = _read_bytes(resolved)
     text, encoding = _decode(resolved, data)
     return {
@@ -326,14 +332,19 @@ def read_artifact(db: ChatDatabase, session_id: str, path: str) -> Dict[str, Any
 
 
 def write_artifact(
-    db: ChatDatabase, session_id: str, path: str, content: str, base_version: str
+    db: ChatDatabase,
+    session_id: str,
+    path: str,
+    content: str,
+    base_version: str,
+    away: bool = False,
 ) -> Dict[str, Any]:
     """Save the user's edit of one of the chat's documents.
 
     Raises :class:`ArtifactError` 409 ``conflict``, carrying the file's current
     ``version``, when the file is no longer the one the edit started from.
     """
-    resolved = _locate(db, session_id, path)
+    resolved = _locate(db, session_id, path, away)
     current, st = _read_bytes(resolved)
     current_version = version_of(current)
     if current_version != base_version:
@@ -463,6 +474,6 @@ def state_of(resolved: Path) -> Dict[str, Any]:
     return {"type": "changed", "version": version_of(data), "size": len(data)}
 
 
-def locate(db: ChatDatabase, session_id: str, path: str) -> Path:
+def locate(db: ChatDatabase, session_id: str, path: str, away: bool = False) -> Path:
     """The membership and safety check alone, for the watcher."""
-    return _locate(db, session_id, path)
+    return _locate(db, session_id, path, away)

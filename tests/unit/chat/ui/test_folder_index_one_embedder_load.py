@@ -118,7 +118,9 @@ def test_index_folder_indexes_on_one_embedder_load(fake_rag, tmp_path, monkeypat
     folder = home / "lib"
     _files(folder, 6)
     # The folder is added by a background job, so the client keeps its loop.
-    with TestClient(create_app(db_path=":memory:"), client=("127.0.0.1", 50000)) as client:
+    with TestClient(
+        create_app(db_path=":memory:"), client=("127.0.0.1", 50000)
+    ) as client:
         resp = client.post(
             "/api/documents/index-folder", json={"folder_path": str(folder)}
         )

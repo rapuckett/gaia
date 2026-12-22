@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -28,7 +29,7 @@ from gaia.ui import server as server_mod
 from gaia.ui.routers.files import REMOTE_PREVIEW_MAX_LINES
 from gaia.ui.server import create_app
 
-from .device_scope import ALLOWED, PC, PENDING, on_listener
+from .device_scope import ALLOWED, PC, PENDING, on_listener, without_lifespan
 
 pytestmark = pytest.mark.allow_network  # TestClient only; nothing leaves the machine
 
@@ -207,6 +208,20 @@ def _caller(app, device, caller):
     return TestClient(app, client=PC, headers=TUNNEL)
 
 
+def _pc_folder_job(app, body: dict) -> dict:
+    """Add a folder from the PC and wait for its job; the job runs on the client's loop."""
+    with TestClient(without_lifespan(app), client=PC) as pc:
+        resp = pc.post("/api/documents/index-folder", json=body, headers=UI)
+        assert resp.status_code == 200, resp.text
+        job = resp.json()
+        deadline = time.monotonic() + 30
+        while job["state"] == "running":
+            assert time.monotonic() < deadline, job
+            time.sleep(0.03)
+            job = pc.get(f"/api/documents/index-jobs/{job['job_id']}").json()
+    return job
+
+
 @pytest.mark.parametrize("caller", ["device", "tunnel"])
 @pytest.mark.parametrize(
     "route, target, chat_name",
@@ -361,14 +376,7 @@ def test_pc_adds_any_document_and_a_device_its_chats(app, device, chat, home):
         headers=UI,
     )
     assert secret.status_code == 403
-    assert (
-        pc.post(
-            "/api/documents/index-folder",
-            json={"folder_path": str(home / "project")},
-            headers=UI,
-        ).json()["indexed"]
-        > 0
-    )
+    assert _pc_folder_job(app, {"folder_path": str(home / "project")})["indexed"] > 0
     notes = device.post(
         "/api/documents/upload-path",
         json={"filepath": str(home / "project" / "notes.md")},
@@ -614,9 +622,12 @@ def test_device_folder_index_and_add_skip_private_files(app, device, wide, app_d
     assert added.json()["detail"]["code"] == "credentials_withheld"
     assert "slack-secret" not in added.text and str(home) not in added.text
 
-    pc = TestClient(app, client=PC)
-    index(pc)
+    job = _pc_folder_job(
+        app, {"folder_path": str(home / "Library" / "Application Support")}
+    )
+    indexed_by.append({d["filename"] for d in job["documents"]})
     assert indexed_by[-1] == {"plan.md", "notes.md"}
+    pc = TestClient(app, client=PC)
     assert (
         pc.post(
             "/api/documents/upload-path", json={"filepath": slack}, headers=UI

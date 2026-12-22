@@ -108,9 +108,9 @@ describe('the folded line', () => {
         expect(stepsSummary(rows, tEn, true)).toBe("Ran 2 commands, 1 didn't work");
         const mixed = [rows[0], tool(3, 'read_file', 'Reading file: a.py')];
         expect(stepsSummary(mixed)).toBe('Running command failed, read 1 file');
-        expect(stepsSummary(mixed, tEn, true)).toBe('Tried running command, read 1 file');
+        expect(stepsSummary(mixed, tEn, true)).toBe('Tried running a command, read 1 file');
         const searches = [1, 2, 3].map((id) => tool(id, 'search_web', `Searching web: q${id}`, { success: false }));
-        expect(stepsSummary(searches, tEn, true)).toBe('Tried searching web 3 times');
+        expect(stepsSummary(searches, tEn, true)).toBe('Tried searching the web 3 times');
         expect(stripIsolates(stepsSummary(searches, translator('ar'), true))).not.toMatch(/فشل/);
     });
 

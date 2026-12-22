@@ -136,6 +136,9 @@ describe('a turn that failed because the model server is not answering', () => {
         const text = "couldn't check whether it is a cloud model because the model server isn't answering, so it is still saved. Turn Local only on again once the model server is back to check it";
         expect(describeFailedTurn(text).kind).toBe('unknown');
         expect(describeFailedTurn(DOWN)).toMatchObject({ kind: 'modelServer', raw: true });
+    });
+});
+
 describe('a turn that failed because the memory file is damaged', () => {
     const SAID = "GAIA's memory file is damaged: C:\\Users\\you\\.gaia\\memory.db. Nothing was changed. "
         + 'Open Memory and press Repair memory to set it aside and keep the memories that can still be read.';

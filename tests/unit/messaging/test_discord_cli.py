@@ -9,6 +9,8 @@ import pytest
 from gaia.messaging.discord import cli as discord_cli
 from gaia.messaging.discord import state
 
+pytestmark = pytest.mark.usefixtures("restore_gaia_logging")
+
 
 @pytest.fixture
 def bridge(monkeypatch):

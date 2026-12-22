@@ -1043,6 +1043,10 @@ def test_the_watcher_reports_each_change_and_the_deletion(
     db = client.app.state.db
 
     class Request:
+        # The PC's own request: no listener stamp, a loopback client.
+        scope: dict = {}
+        client = type("Client", (), {"host": "127.0.0.1"})
+        headers: dict = {}
         steps = iter(
             [
                 lambda: None,

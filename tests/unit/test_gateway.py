@@ -2064,6 +2064,8 @@ class TestKeySlots:
         with caplog.at_level(logging.WARNING, logger="gaia.llm.gateway"):
             assert gateway_module.recall_stored_key() is None
         assert "keychain is locked" in caplog.text
+
+
 def test_gateway_token_prompt_never_calls_getpass_when_stdin_is_not_a_terminal(
     monkeypatch, capsys
 ):

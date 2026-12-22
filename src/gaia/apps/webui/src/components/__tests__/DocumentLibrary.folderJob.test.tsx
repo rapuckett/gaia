@@ -15,6 +15,14 @@ import * as api from '../../services/api';
 import { stripIsolates } from '../../i18n/registry';
 import type { Document, IndexJob } from '../../types';
 
+/** The folder's summary line; it is announced through the live announcer, so it carries no role of its own. */
+const findFolderNotice = () => waitFor(() => {
+    const el = document.querySelector('.doc-folder-notice:not(.doc-action-error):not(.doc-removed-notice)');
+    if (!el) throw new Error('no folder notice yet');
+    return el as HTMLElement;
+});
+
+
 vi.mock('../../services/api');
 
 const mockedApi = vi.mocked(api);
@@ -86,7 +94,7 @@ describe('adding a folder from the library', () => {
 
         await act(async () => { finish(DONE); });
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop adding' })).toBeNull());
-        const notice = await screen.findByRole('status');
+        const notice = await findFolderNotice();
         expect(notice.textContent).toContain('Added 2 files from "reports".');
         expect(useChatStore.getState().draftDocumentIds).toEqual(['doc-a', 'doc-b']);
     });
@@ -110,7 +118,7 @@ describe('adding a folder from the library', () => {
         await act(async () => {
             finish(job({ state: 'cancelled', indexed: 1, documents: [DOC_A], files: [{ file: 'a.txt', state: 'done', doc_id: 'doc-a', chunk_count: 2 }, { file: 'b.txt', state: 'cancelled' }] }));
         });
-        const notice = await screen.findByRole('status');
+        const notice = await findFolderNotice();
         expect(stripIsolates(notice.textContent ?? '')).toContain('Stopped after 1 of 2 files; the ones added stay.');
         expect(notice.textContent).toContain('Added 1 file from "reports".');
     });

@@ -22,6 +22,8 @@ from gaia.automations.timing import (
     parse_when,
 )
 
+pytestmark = pytest.mark.usefixtures("restore_gaia_logging")
+
 
 @pytest.fixture(autouse=True)
 def gaia_home(tmp_path, monkeypatch):

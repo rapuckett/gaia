@@ -276,6 +276,6 @@ def test_backend_and_daemon_startup_expose_gaia_after_the_login_path(monkeypatch
         cli.main()
     assert order == ["login", "gaia"]
 
-    source = inspect.getsource(server.run)
+    source = inspect.getsource(server._serve)
     assert source.index("apply_login_path()") < source.index("expose_shipped_gaia()")
     assert "expose_shipped_gaia()" in inspect.getsource(ui_server.main)

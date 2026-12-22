@@ -167,6 +167,32 @@ GENERATORS: List[Generator] = [
         cwd=MOBILE,
     ),
     Generator(
+        "phone-eyes",
+        "src/gaia/apps/mobile/scripts/gen-gaia-eyes.mjs",
+        "cd src/gaia/apps/mobile && npm run gen:gaia-eyes",
+        ["node", "scripts/gen-gaia-eyes.mjs", "--check"],
+        cwd=MOBILE,
+    ),
+    Generator(
+        "phone-notices",
+        "src/gaia/apps/mobile/scripts/notices.mjs",
+        "cd src/gaia/apps/mobile && npm run notices",
+        ["node", "scripts/notices.mjs", "--check"],
+        cwd=MOBILE,
+    ),
+    Generator(
+        "phone-offline-eval-tasks",
+        "util/gen_offline_eval_tasks.py",
+        "python util/gen_offline_eval_tasks.py",
+        [PY, "util/gen_offline_eval_tasks.py", "--check"],
+    ),
+    Generator(
+        "phone-offline-system-prompt",
+        "util/gen_offline_system_prompt.py",
+        "python util/gen_offline_system_prompt.py",
+        [PY, "util/gen_offline_system_prompt.py", "--check"],
+    ),
+    Generator(
         "harness-catalog",
         "src/gaia/harnesses.py",
         "copy the rows of gaia.harnesses into tui/internal/catalog/harnesses.json",

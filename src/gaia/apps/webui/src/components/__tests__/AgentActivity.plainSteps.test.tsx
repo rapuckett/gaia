@@ -142,7 +142,7 @@ describe('identical calls', () => {
         const steps = [failedRead(1), retryThought(2), failedRead(3), retryThought(4), failedRead(5)];
         render(<AgentActivity steps={steps} isActive={false} />);
         // All three failed, so the heading must not read as if a page was read.
-        fireEvent.click(screen.getByRole('button', { name: /^Tried reading web page 3 times$/ }));
+        fireEvent.click(screen.getByRole('button', { name: /^Tried reading a web page 3 times$/ }));
 
         expect(screen.getAllByText('Reading web page: go.nps.gov/RainierWeather')).toHaveLength(1);
         expect(screen.getByLabelText('3 identical calls')).toHaveTextContent('3 times');
@@ -151,7 +151,7 @@ describe('identical calls', () => {
     it('marks a group whose every call failed as failed, not done', () => {
         const steps = [failedRead(1), retryThought(2), failedRead(3)];
         render(<AgentActivity steps={steps} isActive={false} />);
-        const summary = screen.getByRole('button', { name: /^Tried reading web page 2 times$/ });
+        const summary = screen.getByRole('button', { name: /^Tried reading a web page 2 times$/ });
 
         // No check claims it went fine.
         expect(summary.querySelector('.lucide-circle-check')).toBeNull();

@@ -251,7 +251,7 @@ describe('BrowserSettings', () => {
         act(() => {
             useChatStore.setState({ settingsSection: 'memory' });
         });
-        render(<SettingsDialog onUseSkill={vi.fn()} />);
+        render(<SettingsDialog />);
 
         const nav = screen.getByRole('navigation', { name: 'Settings sections' });
         const buttons = within(nav).getAllByRole('button');

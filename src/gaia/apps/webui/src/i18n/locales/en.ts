@@ -1811,6 +1811,9 @@ export const enMessages = {
     'tool.search_email.done': 'Searched email',
     'tool.search_email.active': 'Searching email',
     'tool.search_email.action': 'searching email',
+    'tool.call_tool.done': 'Ran a tool it found',
+    'tool.call_tool.active': 'Running a tool it found',
+    'tool.call_tool.action': 'running a tool it found',
     'tool.search_tools.done': 'Looked up tools',
     'tool.search_tools.active': 'Looking up tools',
     'tool.search_tools.action': 'looking up tools',
@@ -7271,6 +7274,22 @@ export const enMessages = {
     'browserPane.chromeImport.historyAlreadyImported.other': 'Already imported ({n})',
     'browserPane.chromeImport.alreadyInGaia': 'Already in GAIA',
     'browserPane.chromeImport.googleSessionWarning': 'Google may sign you out in your other browser later when both share the same session.',
+    // Kept for the phone app after the 2026-12-22 merge; the desktop app no longer shows these.
+    'docs.hint': 'A chat searches only the documents added to it.',
+    'docs.pathAria': 'File path to add',
+    'docs.usage.here': 'In this chat',
+    'docs.usage.hereAndOthers.one': 'In this chat and {n} other',
+    'docs.usage.hereAndOthers.other': 'In this chat and {n} others',
+    'docs.usage.chats.one': 'In {n} chat',
+    'docs.usage.chats.other': 'In {n} chats',
+    'docs.usage.none': 'Not in any chat',
+    'docs.usage.next': 'Waiting for your next new chat',
+    'docs.pathSubfolders': 'A folder typed here adds only the files directly inside it; subfolders are skipped.',
+    'settings.developer.coderModelHint': "Only models that passed GAIA's own fix tests are listed.",
+    'images.settings.downloadHint': "It downloads the first time you ask for a picture, or you can download it now.",
+    'resources.hint': 'Live stats appear here when there\'s activity. Close any you don\'t want.',
+    'resources.gotIt': 'Got it',
+    'resources.turnOff': 'Turn off',
 } as const;
 
 export const en: Locale = {

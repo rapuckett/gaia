@@ -44,7 +44,7 @@ describe('Phones and tablets tab after a late backend', () => {
     it('stays hidden after a failed first read, then shows when Settings opens and the backend answers', async () => {
         await useDeviceStore.getState().refresh();
         expect(useDeviceStore.getState().available).toBeNull();
-        render(<SettingsDialog onUseSkill={vi.fn()} />);
+        render(<SettingsDialog />);
 
         backend = 'up';
         act(() => useChatStore.setState({ settingsSection: 'general' }));
@@ -57,7 +57,7 @@ describe('Phones and tablets tab after a late backend', () => {
         await useDeviceStore.getState().refresh();
         expect(useDeviceStore.getState().available).toBe(false);
         const calls = (fetch as ReturnType<typeof vi.fn>).mock.calls.length;
-        render(<SettingsDialog onUseSkill={vi.fn()} />);
+        render(<SettingsDialog />);
         act(() => useChatStore.setState({ settingsSection: 'general' }));
 
         expect(tab()).not.toBeInTheDocument();

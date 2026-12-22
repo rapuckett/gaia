@@ -10,6 +10,14 @@ import { useChatStore } from '../../stores/chatStore';
 import * as api from '../../services/api';
 import type { Document } from '../../types';
 
+/** The folder's summary line; it is announced through the live announcer, so it carries no role of its own. */
+const findFolderNotice = () => waitFor(() => {
+    const el = document.querySelector('.doc-folder-notice:not(.doc-action-error):not(.doc-removed-notice)');
+    if (!el) throw new Error('no folder notice yet');
+    return el as HTMLElement;
+});
+
+
 vi.mock('../../services/api');
 vi.mock('../../stores/modelNeededStore', () => ({ ensureModel: vi.fn(async () => true) }));
 
@@ -296,7 +304,7 @@ describe('a file the model server failed on while reading it', () => {
 
         addByPath('/tmp/orders');
 
-        const text = stripIsolates((await screen.findByRole('status')).textContent ?? '');
+        const text = stripIsolates((await findFolderNotice()).textContent ?? '');
         expect(text).toContain('GAIA\'s model server stopped while reading "orders_big.csv". Try adding it again.');
         expect(text).not.toMatch(/status 500|"error"|ErrorDeviceLost/);
     });

@@ -3011,6 +3011,8 @@ class TestMaintenanceLock:
         assert client.post("/api/memory/rebuild-fts").status_code == 500
         assert client.post("/api/memory/reconcile").status_code != 409
         assert not memory_router_mod._maintenance_lock.locked()
+
+
 # ---------------------------------------------------------------------------
 # A damaged memory file
 # ---------------------------------------------------------------------------

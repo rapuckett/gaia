@@ -34,10 +34,7 @@ _PY_ROOTS = (
 _NOT_SOURCE_PARTS = {"tests", "test", "fixtures", "node_modules", "__pycache__"}
 
 # Tools that never show in a tool step. Keep this short: label the tool instead.
-_ALLOWED_WITHOUT_PHRASE = {
-    # Internal plumbing: the agent loop calls it, the UI draws its own plan card.
-    "update_plan": "plan updates render as the plan card, not a tool step",
-}
+_ALLOWED_WITHOUT_PHRASE: dict = {}
 
 
 def _is_source(path: Path) -> bool:

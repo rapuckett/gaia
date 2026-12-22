@@ -46,7 +46,7 @@ def client(home):
     from gaia.ui.server import create_app
 
     # The job runs on between requests, so the client keeps its loop.
-    with TestClient(create_app(db_path=":memory:")) as c:
+    with TestClient(create_app(db_path=":memory:"), client=("127.0.0.1", 50000)) as c:
         yield c
 
 
@@ -423,7 +423,9 @@ class TestRestart:
         gate = _Gate()
         gate.hold.set()
         with patch("gaia.ui.server._index_document", gate):
-            with TestClient(create_app(db_path=db_path)) as client:
+            with TestClient(
+                create_app(db_path=db_path), client=("127.0.0.1", 50000)
+            ) as client:
                 job_id = _start(client, home / "reports")["job_id"]
                 gate.released.add("a.txt")
                 _wait(client, job_id, lambda j: _states(j)["b.txt"] == "extracting")
@@ -443,7 +445,9 @@ class TestRestart:
         killed, job_id = self._killed_mid_folder(home, tmp_path, monkeypatch)
         monkeypatch.setattr(index_jobs, "_RUN", "later")
         monkeypatch.setattr(Path, "home", staticmethod(lambda: home))
-        with TestClient(create_app(db_path=killed)) as client:
+        with TestClient(
+            create_app(db_path=killed), client=("127.0.0.1", 50000)
+        ) as client:
             library = _library(client)
             assert library["a.txt"]["indexing_status"] == "complete"
             for name in ("b.txt", "c.txt"):
@@ -533,7 +537,9 @@ class TestOneRowPerFile:
         gate = _Gate()
         gate.hold.set()
         with patch("gaia.ui.server._index_document", gate):
-            with TestClient(create_app(db_path=db_path)) as client:
+            with TestClient(
+                create_app(db_path=db_path), client=("127.0.0.1", 50000)
+            ) as client:
                 job_id = _start(client, folder)["job_id"]
                 _wait(client, job_id, lambda j: _states(j)["a.txt"] == "extracting")
                 _snapshot(db_path, killed)
@@ -546,7 +552,9 @@ class TestOneRowPerFile:
         from gaia.ui.server import create_app
 
         killed = self._killed_before_any_file(home, tmp_path, monkeypatch)
-        with TestClient(create_app(db_path=killed)) as client:
+        with TestClient(
+            create_app(db_path=killed), client=("127.0.0.1", 50000)
+        ) as client:
             rows = _library(client)
             with patch("gaia.ui.server._index_document", _Gate()):
                 first = client.post(f"/api/documents/{rows['a.txt']['id']}/reindex")
@@ -564,7 +572,9 @@ class TestOneRowPerFile:
         from gaia.ui.server import create_app
 
         killed = self._killed_before_any_file(home, tmp_path, monkeypatch)
-        with TestClient(create_app(db_path=killed)) as client:
+        with TestClient(
+            create_app(db_path=killed), client=("127.0.0.1", 50000)
+        ) as client:
             ids = {name: d["id"] for name, d in _library(client).items()}
             gate = _Gate()
             gate.hold.set()

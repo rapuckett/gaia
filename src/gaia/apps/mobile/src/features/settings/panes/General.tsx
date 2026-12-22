@@ -7,6 +7,7 @@ import { View } from 'react-native';
 import { LOCALES, localeOptionLabel, type MessageKey } from '@webui/i18n/registry';
 import { DEFAULT_CUSTOM, PALETTES, isHexColor } from '@webui/utils/palette.core';
 
+import { DirectionNotice } from '@/features/language/DirectionNotice';
 import { useLocaleCode, useT } from '@/i18n/useT';
 import { pickLanguage } from '@/state/languageSwitch';
 import { Button, Disclosure, Icon, Pressable, Row, SegmentedControl, Select, Stack, Switch, Text, TextField, useAppearance, useTheme } from '@/ui';

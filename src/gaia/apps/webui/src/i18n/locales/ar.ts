@@ -1809,6 +1809,9 @@ const messages: Messages = {
     'tool.search_email.done': 'بحث في البريد',
     'tool.search_email.active': 'البحث في البريد',
     'tool.search_email.action': 'البحث في البريد',
+    'tool.call_tool.done': 'شغّل أداة عثر عليها',
+    'tool.call_tool.active': 'تشغيل أداة عثر عليها',
+    'tool.call_tool.action': 'تشغيل أداة عثر عليها',
     'tool.search_tools.done': 'بحث عن أدوات',
     'tool.search_tools.active': 'البحث عن أدوات',
     'tool.search_tools.action': 'البحث عن أدوات',
@@ -7265,6 +7268,22 @@ const messages: Messages = {
     'browserPane.chromeImport.historyAlreadyImported.other': 'تم الاستيراد بالفعل ({n})',
     'browserPane.chromeImport.alreadyInGaia': 'موجود في GAIA',
     'browserPane.chromeImport.googleSessionWarning': 'قد يسجّل Google خروجك من متصفحك الآخر لاحقًا عندما يتشاركان الجلسة نفسها.',
+    // Kept for the phone app after the 2026-12-22 merge; the desktop app no longer shows these.
+    'docs.hint': 'لا تبحث المحادثة إلا في المستندات المضافة إليها.',
+    'docs.pathAria': 'مسار الملف المراد إضافته',
+    'docs.usage.here': 'في هذه المحادثة',
+    'docs.usage.hereAndOthers.one': 'في هذه المحادثة ومحادثات أخرى: {n}',
+    'docs.usage.hereAndOthers.other': 'في هذه المحادثة ومحادثات أخرى: {n}',
+    'docs.usage.chats.one': 'في محادثات: {n}',
+    'docs.usage.chats.other': 'في محادثات: {n}',
+    'docs.usage.none': 'ليس في أي محادثة',
+    'docs.usage.next': 'بانتظار محادثتك الجديدة التالية',
+    'docs.pathSubfolders': 'المجلد الذي تكتبه هنا يضيف الملفات الموجودة فيه مباشرة فقط، وتُتخطّى المجلدات الفرعية.',
+    'settings.developer.coderModelHint': "تُعرض فقط النماذج التي اجتازت اختبارات الإصلاح الخاصة بـ GAIA.",
+    'images.settings.downloadHint': "يُنزَّل أول مرة تطلب فيها صورة، أو يمكنك تنزيله الآن.",
+    'resources.hint': 'تظهر الإحصاءات الحية هنا عند وجود نشاط. أغلق ما لا تريده.',
+    'resources.gotIt': 'حسنًا',
+    'resources.turnOff': 'إيقاف',
 };
 
 export const ar: Locale = {

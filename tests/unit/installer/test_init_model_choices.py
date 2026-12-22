@@ -36,6 +36,8 @@ from gaia.llm.lemonade_client import (
 )
 from gaia.ui import setup_plan as sp
 
+pytestmark = pytest.mark.usefixtures("restore_gaia_logging")
+
 GB = 1_000_000_000
 FLM = "gemma4-it-e4b-FLM"  # the tested NPU build; the E2B one is withheld
 EMBEDDER = DEFAULT_EMBEDDING_MODEL.removeprefix("user.")

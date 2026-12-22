@@ -16,6 +16,8 @@ import pytest
 from gaia import cli
 from gaia import config as config_mod
 
+pytestmark = pytest.mark.usefixtures("restore_gaia_logging")
+
 NPU_AND_GPU = {"amd_npu": {"available": True}, "amd_igpu": {"available": True}}
 GPU_ONLY = {"amd_npu": {"available": False}, "amd_igpu": {"available": True}}
 

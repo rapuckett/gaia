@@ -32,9 +32,11 @@ describe('resource choices', () => {
         const apply = (patch: Partial<core.Choices> | null) => { if (patch) s = { ...s, ...patch }; };
         const same = () => {
             const d = store.getState();
-            expect({ ...s }).toEqual({
-                auto: d.auto, shown: d.shown, off: d.off, hintSeen: d.hintSeen, unit: d.unit,
-                closed: d.closed, lastClosed: d.lastClosed, closes: d.closes, hint: d.hint,
+            // The tip ("hint") is phone-only now; the desktop store dropped it.
+            const { hint: _hint, hintSeen: _hintSeen, ...shared } = s;
+            expect(shared).toEqual({
+                auto: d.auto, shown: d.shown, off: d.off, unit: d.unit,
+                closed: d.closed, lastClosed: d.lastClosed, closes: d.closes,
             });
         };
         same();
@@ -65,7 +67,6 @@ describe('resource choices', () => {
         apply(core.setAuto(false));
         store.getState().setUnit('F');
         apply({ unit: 'F' });
-        store.getState().dismissHint();
         apply(core.dismissHint());
         same();
         store.getState().resetTiles();

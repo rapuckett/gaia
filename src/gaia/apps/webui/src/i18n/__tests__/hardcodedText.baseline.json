@@ -1,21 +1,10 @@
 {
-  "components/AgentActivity.tsx": 1,
-  "components/ConnectionBanner.tsx": 1,
-  "components/ConnectorsSection.tsx": 1,
-  "components/ContextPanel.tsx": 1,
-  "components/FolderChip.tsx": 2,
   "components/GaiaEyes.tsx": 2,
-  "components/MemoryDashboard.tsx": 1,
-  "components/MessageBubble.tsx": 1,
-  "components/RetryWithMenu.tsx": 1,
-  "components/render/CardErrorBoundary.tsx": 1,
-  "components/render/UnsupportedCard.tsx": 3,
-  "components/session-panel/ChangesSection.tsx": 23,
-  "components/settings/AddCustomModel.tsx": 1,
-  "components/settings/LemonadeServerSection.tsx": 1,
-  "components/setup/LemonadeOffer.tsx": 2,
+  "components/browser-pane/ChromeLoginImportModal.tsx": 1,
   "i18n/registry.ts": 1,
   "services/memoryApi.ts": 1,
   "services/modelsApi.ts": 1,
-  "utils/serverDownReply.ts": 7
+  "utils/replyCut.core.ts": 9,
+  "utils/serverDownReply.ts": 7,
+  "utils/uploadErrors.core.ts": 1
 }

@@ -60,7 +60,9 @@ def indexed(tmp_path_factory):
         with FakeLemonade(downloaded=(EMBEDDER, "Gemma-4-E4B-it-GGUF")) as server:
             patch.setenv("LEMONADE_BASE_URL", server.base_url)
             # The folder job runs on after the request, so the client keeps its loop.
-            with TestClient(create_app(db_path=":memory:"), client=("127.0.0.1", 50000)) as client:
+            with TestClient(
+                create_app(db_path=":memory:"), client=("127.0.0.1", 50000)
+            ) as client:
                 started = time.monotonic()
                 result = _index_folder(client, folder)
                 elapsed = time.monotonic() - started

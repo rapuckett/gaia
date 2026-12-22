@@ -194,8 +194,11 @@ PC_OR_DEVICE = {
 NOT_ON_LISTENER = {
     "GET /api/documents/index-jobs",
     "GET /api/documents/index-jobs/{job_id}",
+    "GET /api/memory/health",
     "GET /api/providers",
     "POST /api/documents/index-jobs/{job_id}/cancel",
+    "POST /api/memory/repair",
+    "POST /api/providers/{provider}/refresh",
     "POST /api/system/unload-model",
 }
 
@@ -383,7 +386,6 @@ REMOTE = {
     "POST /api/providers/local/restart",
     "POST /api/providers/select",
     "POST /api/providers/{provider}/connect",
-    "POST /api/providers/{provider}/refresh",
     "POST /api/run-modes/select",
     "POST /api/run-modes/{mode}/reset",
     "POST /api/schedules/parse",

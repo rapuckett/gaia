@@ -28,3 +28,27 @@ def on_listener(app, device=None):
         await app(scope, receive, send)
 
     return ListenerScopeMiddleware(authenticated)
+
+
+def without_lifespan(app):
+    """*app* with its startup and shutdown skipped.
+
+    ``with TestClient(...)`` keeps the client's event loop alive between
+    requests, which background jobs need, but would also run the app's
+    shutdown, which closes the shared test database.
+    """
+
+    async def wrapped(scope, receive, send):
+        if scope["type"] == "lifespan":
+            while True:
+                message = await receive()
+                if message["type"] == "lifespan.startup":
+                    await send({"type": "lifespan.startup.complete"})
+                elif message["type"] == "lifespan.shutdown":
+                    await send({"type": "lifespan.shutdown.complete"})
+                    return
+        await app(scope, receive, send)
+
+    # TestClient reads the API token from the app it is given.
+    wrapped.state = app.state
+    return wrapped

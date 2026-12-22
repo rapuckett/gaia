@@ -75,7 +75,9 @@ def test_health_answers_within_a_second_while_a_big_csv_indexes(home):
     sampled_while_extracting = 0
     child_pid = None
 
-    with TestClient(create_app(db_path=":memory:")) as client:
+    with TestClient(
+        create_app(db_path=":memory:"), client=("127.0.0.1", 50000)
+    ) as client:
         resp = client.post(
             "/api/documents/index-folder",
             json={"folder_path": str(folder), "recursive": False},

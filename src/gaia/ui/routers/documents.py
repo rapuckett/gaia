@@ -1092,8 +1092,9 @@ async def index_folder(
     one. A file that fails gets a ``failed`` library row with the reason, so
     it can be retried, and is left out of ``documents``.
 
-    Away from the PC the folder must be in the chat *session_id* names, and
-    files holding credentials are skipped.
+    Away from the PC the folder must be in the chat *session_id* names, files
+    holding credentials are skipped, and the answer waits for the job to end,
+    since the job routes are closed to devices.
 
     Args:
         request: Contains folder_path and recursive flag.
@@ -1228,6 +1229,9 @@ async def index_folder(
         job.id,
     )
     job.task = asyncio.create_task(_run_index_job(job, db))
+    if job.away:
+        # The job routes are closed to devices, so a device gets the finished job.
+        await asyncio.shield(job.task)
     return job.snapshot()
 
 

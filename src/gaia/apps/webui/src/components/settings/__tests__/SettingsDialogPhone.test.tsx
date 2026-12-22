@@ -27,7 +27,7 @@ const store = () => useChatStore.getState();
 const list = () => screen.queryByRole('navigation', { name: 'Settings sections' });
 const row = (name: string) => screen.getByRole('button', { name });
 const back = (to = 'Settings') => screen.getByRole('button', { name: `Back to ${to}` });
-const show = () => render(<SettingsDialog onUseSkill={vi.fn()} />);
+const show = () => render(<SettingsDialog />);
 
 beforeEach(() => {
     stubWindowWidth(true);

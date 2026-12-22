@@ -20,7 +20,6 @@ from gaia.logger import LOG_FILE_ENV
 from tests.unit.real_home_guard import is_temporary_home, protected_gaia_home
 
 
-
 @pytest.fixture(scope="module")
 def log_manager():
     """Install logging as the CLI does, and take it out again afterward.
