@@ -100,7 +100,7 @@ describeNative('ConnectorsScreen key store', () => {
         expect(await screen.findByText(HELD_BACK)).toBeTruthy();
         expect(screen.queryByText('OAuth')).toBeNull();
         expect(screen.queryByText('Connected')).toBeNull();
-        await fireEvent.press(screen.getByRole('button', { name: 'Microsoft' }));
+        await fireEvent.press(screen.getByRole('button', { name: /^Microsoft, / }));
         expect(await screen.findByTestId('connector-unread-microsoft')).toBeTruthy();
         expect(screen.getByText(/can't read the saved sign-in for/)).toBeTruthy();
         expect(screen.queryByText('Connect')).toBeNull();
