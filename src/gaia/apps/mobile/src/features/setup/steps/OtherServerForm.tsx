@@ -12,6 +12,7 @@ import { SwitchError } from '@/features/settings/panes/advanced/errors';
 import { OwnServerConfirm } from '@/features/settings/panes/advanced/OwnServerConfirm';
 import { useT } from '@/i18n/useT';
 import { useAnnounce } from '@/platform/useAnnounce';
+import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { Button, Disclosure, Stack, Text, TextField } from '@/ui';
 
 import { SetupScrollContext, scrollNodeToTop } from '../setupScroll';
@@ -50,6 +51,7 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
     const [open, setOpen] = useState(seed != null);
     const [url, setUrl] = useState(seed?.url ?? '');
     const [key, setKey] = useState(seed?.key ?? '');
+    const typeFirst = useTypeFirst(url);
     const [confirming, setConfirming] = useState(!!seed?.confirming);
     const [error, setError] = useState<unknown>(null);
     const busy = switcher.isPending;
@@ -81,6 +83,7 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
                             placeholder={t.bare('setup.offer.addressExample')}
                             literal
                             url
+                            error={typeFirst.error}
                             returnKeyType="next"
                             onSubmitEditing={() => keyRef.current?.focus()}
                             disabled={busy}
@@ -98,7 +101,8 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
                             secret
                             returnKeyType="go"
                             onSubmitEditing={() => {
-                                if (canConnect) setConfirming(true);
+                                if (!url.trim()) typeFirst.flag();
+                                else if (canConnect) setConfirming(true);
                             }}
                             inputRef={keyRef}
                             disabled={busy}

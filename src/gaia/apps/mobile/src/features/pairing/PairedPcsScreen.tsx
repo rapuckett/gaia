@@ -5,8 +5,11 @@ import { useState } from 'react';
 
 import { ChangesFromThisPhone } from '@/features/devices/ChangesFromThisPhone';
 import { ScreenHeader } from '@/features/nav/ScreenHeader';
+import { isolate } from '@webui/i18n/registry';
+
 import { describeHttpFailure, useT } from '@/i18n/useT';
-import { ActionSheet, Badge, Button, EmptyState, ErrorState, Icon, IconButton, ListRow, ListSkeleton, Notice, Row, Screen, Sheet, Stack, Text } from '@/ui';
+import { useForgetNoticeStore } from '@/state/forgetNotice';
+import { ActionSheet, Badge, Button, EmptyState, ErrorState, Icon, IconButton, ListRow, ListSkeleton, Notice, Presence, Row, Screen, Sheet, Stack, Text } from '@/ui';
 import { Cpu, Ellipsis, Plus, Trash2 } from '@/ui/icons';
 
 import { pcCaption } from './pcCaption';
@@ -27,6 +30,8 @@ export function PairedPcsScreen({ onAdd, changesInitial }: { onAdd: () => void; 
     const close = () => setTarget(null);
     const pc = target?.pc;
     const failure = use.error ?? forget.error;
+    const lingering = useForgetNoticeStore((s) => s.notice);
+    const [inUseNote, setInUseNote] = useState(false);
     const currentPc = pcs.data?.find((item) => isCurrentPc(item, connection));
 
     return (
@@ -37,6 +42,22 @@ export function PairedPcsScreen({ onAdd, changesInitial }: { onAdd: () => void; 
                         <Notice tone="danger" message={describeHttpFailure(failure, t).text} detail={describeHttpFailure(failure, t).detail} />
                     </Stack>
                 ) : null}
+                <Presence show={lingering !== null} kind="height">
+                    <Stack paddingX="lg">
+                        <Notice
+                            tone="warning"
+                            message={t(lingering?.kind === 'unreached' ? 'mobileApp.pairing.pcs.forgetUnreached' : 'mobileApp.pairing.pcs.forgetLingers', { name: isolate(lingering?.name ?? '', 'ltr'), section: t('settings.section.devices') })}
+                            onDismiss={() => useForgetNoticeStore.getState().dismiss()}
+                            dismissLabel={t('mobileApp.pairing.pcs.forgetLingersDismiss', { name: isolate(lingering?.name ?? '', 'ltr') })}
+                            testID="pc-forget-lingers"
+                        />
+                    </Stack>
+                </Presence>
+                <Presence show={inUseNote} kind="height">
+                    <Stack paddingX="lg">
+                        <Notice tone="info" role="note" message={t('mobileApp.pairing.pcs.inUseNote')} onDismiss={() => setInUseNote(false)} testID="pc-in-use-note" />
+                    </Stack>
+                </Presence>
                 {pcs.isPending ? <ListSkeleton rows={3} /> : null}
                 {pcs.error ? <ErrorState title={describeHttpFailure(pcs.error, t).text} detail={describeHttpFailure(pcs.error, t).detail} onRetry={() => void pcs.refetch()} /> : null}
                 {pcs.data?.length === 0 ? <EmptyState title={t('mobileApp.pairing.pcs.empty')} /> : null}
@@ -50,7 +71,7 @@ export function PairedPcsScreen({ onAdd, changesInitial }: { onAdd: () => void; 
                             subtitleLines={4}
                             selected={current}
                             leading={<Icon icon={Cpu} size="md" tone="secondary" />}
-                            onPress={current ? undefined : () => use.mutate(item)}
+                            onPress={current ? () => setInUseNote(true) : () => use.mutate(item)}
                             trailing={
                                 <Row gap="xs">
                                     {current ? (

@@ -54,6 +54,27 @@ async function mount(onOpenSessionPanel?: () => void, client: ReturnType<typeof 
     await screen.findByTestId('private-toggle');
 }
 
+describe('ChatHeader export without a PC', () => {
+    it('says exporting needs the PC instead of doing nothing', async () => {
+        (exportChat as jest.Mock).mockClear();
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={null}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <ChatHeader sessionId="chat-1" />
+                        </ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        await fireEvent.press(await screen.findByTestId('export-chat'));
+        expect(await screen.findByText(translator('en')('mobileApp.chat.exportNeedsPc'))).toBeTruthy();
+        expect(exportChat).not.toHaveBeenCalled();
+    });
+});
+
 describe('ChatHeader title', () => {
     it('closes an open rename and discards it when the chat changes', async () => {
         const client = createFakeClient({ sessions: [SESSION, { ...SESSION, id: 'chat-2', title: 'B chat' }] });

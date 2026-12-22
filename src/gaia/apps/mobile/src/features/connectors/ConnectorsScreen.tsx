@@ -588,14 +588,13 @@ function ConnectorTile({
 
     return (
         <Tile
-            open={expanded && !unread}
+            open={expanded}
             header={
                 <TileHeader
                     name={connector.display_name}
                     label={tileLabel(connector, server ? check : undefined, t)}
                     account={tileAccount}
-                    onPress={unread ? undefined : onToggle}
-                    plain={unread}
+                    onPress={onToggle}
                     open={expanded}
                     menu={
                         server && connector.configured ? (
@@ -657,7 +656,9 @@ function ConnectorTile({
                         {t('settings.connectors.customServer', { file: isolate('mcp_servers.json', 'ltr') })}
                     </Text>
                 ) : null}
-                {unread ? null : !connector.configured && !hasAccounts ? (
+                {unread ? (
+                    <Notice tone="warning" role="note" message={t('mobileApp.connectors.keyStore.unread', { name: isolate(connector.display_name, 'ltr') })} testID={`connector-unread-${connector.id}`} />
+                ) : !connector.configured && !hasAccounts ? (
                     form === 'oauthSetup' ? (
                         setupButton
                     ) : google ? (

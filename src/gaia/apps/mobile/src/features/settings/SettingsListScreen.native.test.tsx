@@ -234,3 +234,14 @@ async function show(initialSection: SectionId = first) {
         expect(await screen.findByTestId('settings-search-none')).toBeTruthy();
     });
 });
+
+(Platform.OS === 'web' ? describe.skip : describe)('a search that finds nothing', () => {
+    it('pressing Return says no setting matches, with the word typed', async () => {
+        await show();
+        const field = screen.getByTestId('settings-search');
+        fireEvent.changeText(field, 'zzzzqq');
+        fireEvent(field, 'submitEditing');
+        expect(await screen.findByText(/No settings match/)).toBeTruthy();
+        expect(mockPush).not.toHaveBeenCalled();
+    });
+});

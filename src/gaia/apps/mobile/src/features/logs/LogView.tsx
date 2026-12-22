@@ -75,7 +75,7 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
     const narrow = useWindowDimensions().width < 360;
     const [follow, setFollow] = useState(initialFollow);
     const [problemsOnly, setProblemsOnly] = useState(initialProblemsOnly);
-    const [notice, setNotice] = useState<{ ok: boolean; text: string; detail?: string } | null>(null);
+    const [notice, setNotice] = useState<{ ok: boolean; info?: boolean; text: string; detail?: string } | null>(null);
     const log = useLogRead(source, file, { follow, active });
     const state = log.data;
     const read = state?.read;
@@ -84,7 +84,9 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
     const shown = blocks.flatMap((block) => block.lines);
     const text = shown.map((line) => line.text).join('\n');
 
+    const nothing = () => setNotice({ ok: false, info: true, text: t('mobileApp.logs.nothingYet') });
     const copy = () => {
+        if (!text) return nothing();
         Clipboard.setStringAsync(text).then(
             () => setNotice({ ok: true, text: t('logs.copied') }),
             (err: unknown) => setNotice({ ok: false, text: t('mobileApp.logs.copyFailed'), detail: serverText(err) }),
@@ -92,6 +94,7 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
     };
     // The text goes straight to the share sheet; no file is written.
     const share = () => {
+        if (!text) return nothing();
         Share.share({ message: text }).then(
             () => setNotice(null),
             (err: unknown) => setNotice({ ok: false, text: t('mobileApp.logs.shareFailed'), detail: serverText(err) }),
@@ -127,8 +130,8 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
     const actions = (
         <Row gap="xs">
             <IconButton icon={RotateCw} variant="outlined" label={t('logs.refresh')} onPress={() => void log.refresh()} disabled={log.isFetching} testID="log-refresh" />
-            <IconButton icon={notice?.ok ? Check : Copy} variant="outlined" label={t('logs.copy')} onPress={copy} disabled={!text} testID="log-copy" />
-            <IconButton icon={Share2} variant="outlined" label={t('mobileApp.logs.share')} onPress={share} disabled={!text} testID="log-share" />
+            <IconButton icon={notice?.ok ? Check : Copy} variant="outlined" label={t('logs.copy')} onPress={copy} testID="log-copy" />
+            <IconButton icon={Share2} variant="outlined" label={t('mobileApp.logs.share')} onPress={share} testID="log-share" />
         </Row>
     );
     return (
@@ -159,7 +162,7 @@ export function LogView({ source, file, active, initialFollow = true, initialPro
                 {narrow ? <Row justify="end">{actions}</Row> : null}
             </Stack>
             {notice ? (
-                <Notice tone={notice.ok ? 'success' : 'danger'} message={notice.text} detail={notice.detail} testID="log-notice" />
+                <Notice tone={notice.ok ? 'success' : notice.info ? 'info' : 'danger'} message={notice.text} detail={notice.detail} testID="log-notice" />
             ) : null}
 
             {log.earlierError ? (

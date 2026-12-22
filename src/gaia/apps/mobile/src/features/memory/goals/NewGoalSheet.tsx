@@ -1,6 +1,9 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
+
 import { ref } from '@webui/i18n/registry';
 
 import type { GoalPriority } from '@/api/client.types';
@@ -23,7 +26,8 @@ export function NewGoalSheet({ open, onClose }: NewGoalSheetProps) {
     const [title, setTitle, clearTitle] = useSheetDraft('goal-new:title', '');
     const [description, setDescription, clearDescription] = useSheetDraft('goal-new:description', '');
     const [priority, setPriority, clearPriority] = useSheetDraft<GoalPriority>('goal-new:priority', 'medium');
-    const canCreate = title.trim() !== '' && !create.isPending;
+    const [tried, setTried] = useState(false);
+    const titleRef = useRef<ComponentRef<typeof TextInput>>(null);
 
     const clearDraft = () => {
         clearTitle();
@@ -39,7 +43,12 @@ export function NewGoalSheet({ open, onClose }: NewGoalSheetProps) {
     };
 
     const submit = () => {
-        if (!canCreate) return;
+        if (create.isPending) return;
+        if (!title.trim()) {
+            setTried(true);
+            titleRef.current?.focus();
+            return;
+        }
         create.mutate(
             { title: title.trim(), description: description.trim(), priority },
             {
@@ -63,7 +72,6 @@ export function NewGoalSheet({ open, onClose }: NewGoalSheetProps) {
                         accessibilityLabel={t('mem.goals.create')}
                         variant="primary"
                         busy={create.isPending}
-                        disabled={!canCreate}
                         onPress={submit}
                         testID="goals-create-submit"
                     />
@@ -77,6 +85,8 @@ export function NewGoalSheet({ open, onClose }: NewGoalSheetProps) {
                     placeholder={t.bare('mem.goals.titlePlaceholder')}
                     accessibilityLabel={t('mem.goals.titlePlaceholder')}
                     autoFocus
+                    inputRef={titleRef}
+                    error={tried && !title.trim() ? t('mobileApp.mem.goalTitleNeeded') : undefined}
                     testID="goals-create-title"
                 />
                 <TextField

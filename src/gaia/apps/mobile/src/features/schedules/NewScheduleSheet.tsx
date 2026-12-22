@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
 
 import type { ParsedSchedule, Schedule } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
@@ -70,8 +71,10 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
     const nameTaken = !editing && create.error instanceof GaiaApiError && create.error.status === 409;
     const formError = create.isError && !nameTaken ? describeHttpFailure(create.error, t) : null;
     useAnnounce(formError ? (editing ? t('schedules.editFailed') : formError.text) : null);
-    // The backend validates on create, so only a parse that says no blocks it.
-    const canCreate = when.trim() !== '' && name.trim() !== '' && prompt.trim() !== '' && !rejected && !create.isPending;
+    const [tried, setTried] = useState(false);
+    const whenRef = useRef<ComponentRef<typeof TextInput>>(null);
+    const nameRef = useRef<ComponentRef<typeof TextInput>>(null);
+    const promptRef = useRef<ComponentRef<typeof TextInput>>(null);
 
     // A blur-close keeps the draft; the user's own close drops it.
     const close = (reason?: SheetCloseReason) => {
@@ -85,7 +88,14 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
     };
 
     const submit = () => {
-        if (!canCreate) return;
+        if (create.isPending) return;
+        // The backend validates on create, so only an empty field or a parse that says no stops it; the first one gets focus.
+        const first = !when.trim() || rejected ? whenRef : !name.trim() ? nameRef : !prompt.trim() ? promptRef : null;
+        if (first) {
+            setTried(true);
+            first.current?.focus();
+            return;
+        }
         const done = {
             onSuccess: () => {
                 close();
@@ -110,7 +120,6 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
                         label={t(editing ? (create.isPending ? 'schedules.saving' : 'schedules.save') : create.isPending ? 'schedules.creating' : 'schedules.create')}
                         variant="primary"
                         busy={create.isPending}
-                        disabled={!canCreate}
                         testID="schedule-form-submit"
                         onPress={submit}
                     />
@@ -136,6 +145,8 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
                         multiline
                         maxLines={3}
                         autoFocus={!editing}
+                        inputRef={whenRef}
+                        error={tried && !when.trim() ? t('mobileApp.schedules.needTime') : undefined}
                         testID="schedule-form-when"
                     />
                 </Stack>
@@ -170,7 +181,8 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
                     }}
                     placeholder={t.bare('schedules.namePlaceholder')}
                     accessibilityLabel={t('schedules.namePlaceholder')}
-                    error={nameTaken ? t('schedules.nameTaken') : undefined}
+                    inputRef={nameRef}
+                    error={nameTaken ? t('schedules.nameTaken') : tried && !name.trim() ? t('mobileApp.schedules.needName') : undefined}
                     hint={editing ? t('schedules.nameLocked') : undefined}
                     disabled={editing !== undefined}
                     testID="schedule-form-name"
@@ -182,6 +194,8 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
                     placeholder={t.bare('schedules.promptPlaceholder')}
                     accessibilityLabel={t('schedules.promptPlaceholder')}
                     multiline
+                    inputRef={promptRef}
+                    error={tried && !prompt.trim() ? t('mobileApp.schedules.needPrompt') : undefined}
                     testID="schedule-form-prompt"
                 />
                 {formError ? <Notice tone="danger" message={editing ? t('schedules.editFailed') : formError.text} detail={editing ? (formError.detail ?? formError.text) : formError.detail} /> : null}

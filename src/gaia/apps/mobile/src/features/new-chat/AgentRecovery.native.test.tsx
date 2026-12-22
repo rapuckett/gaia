@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Keyboard, Platform, ScrollView } from 'react-native';
+import { Platform, ScrollView } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { AgentProblem, AgentProgram, AgentPrograms, StartScreen, SystemStatus } from '@/api/client.types';
@@ -16,10 +16,13 @@ import { translator } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
 import { UIProvider } from '@/ui';
 
+import { focusNode } from '@/features/setup/setupScroll';
+
 import { AgentRecovery } from './AgentRecovery';
 import { NewChatScreen } from './NewChatScreen';
 
 jest.mock('@/features/nav/ScreenHeader', () => ({ ScreenHeader: () => null }));
+jest.mock('@/features/setup/setupScroll', () => ({ ...jest.requireActual('@/features/setup/setupScroll'), focusNode: jest.fn() }));
 jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 jest.mock('expo-router', () => ({
@@ -80,25 +83,49 @@ describeNative('the new chat when the chosen agent cannot start', () => {
         jest.restoreAllMocks();
     });
 
-    it('Send keeps the text in the box, sends nothing and says so', async () => {
+    it('shows the box read-only and dimmed with the reason, and a tap on it scrolls to the card and focuses its main button', async () => {
         const { client, wrap } = wrapper({ status: READY, start: { ...START, skills_error: 'agent exited', agent_problem: MISSING }, agentPrograms: listing({ installed: false }) });
         await render(<NewChatScreen onOpen={() => undefined} onChooseDocuments={() => undefined} initialText="Plan my week" />, { wrapper: wrap });
         await screen.findByTestId('agent-recovery');
-        jest.spyOn(Keyboard, 'isVisible').mockReturnValue(true);
-        const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => undefined);
+        const field = screen.getByTestId('composer-input');
+        expect(field.props.editable).toBe(false);
+        expect(field.props.placeholder).toBe(t('mobileApp.composer.agentUnavailable'));
+        expect(screen.getByTestId('composer-send').props['aria-disabled'] ?? screen.getByTestId('composer-send').props.accessibilityState?.disabled).toBeTruthy();
         const scrollToEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd').mockImplementation(() => undefined);
         jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
             cb(0);
             return 0;
         });
-        await fireEvent.press(screen.getByTestId('composer-send'));
-        expect(await screen.findByText(t('newChat.agent.kept'))).toBeTruthy();
-        expect(dismiss).toHaveBeenCalled();
+        (focusNode as jest.Mock).mockClear();
+        await fireEvent.press(screen.getByTestId('composer-disabled-tap'));
         expect(scrollToEnd).toHaveBeenCalledWith({ animated: false });
+        expect(focusNode).toHaveBeenCalledTimes(1);
+        expect((focusNode as jest.Mock).mock.calls[0]![0]).toBeTruthy();
         jest.restoreAllMocks();
-        expect(screen.getByDisplayValue('Plan my week')).toBeTruthy();
         expect(client.created).toEqual([]);
         expect(client.sent).toEqual([]);
+    });
+});
+
+describeNative('AgentRecovery attention', () => {
+    const reanimated = jest.requireMock('react-native-reanimated') as { withSequence: (...args: unknown[]) => unknown };
+    const original = reanimated.withSequence;
+    afterEach(() => {
+        reanimated.withSequence = original;
+        jest.restoreAllMocks();
+    });
+
+    it('moves screen-reader focus to the main button and, under Reduce Motion, does not pulse the card', async () => {
+        const { wrap } = wrapper({ agentPrograms: listing() });
+        const pulse = jest.fn((value: unknown) => value);
+        reanimated.withSequence = pulse;
+        (focusNode as jest.Mock).mockClear();
+        const view = await render(<AgentRecovery problem={MISSING} answeredAt={1} onRetry={jest.fn()} attention={0} />, { wrapper: wrap });
+        expect(focusNode).not.toHaveBeenCalled();
+        await view.rerender(<AgentRecovery problem={MISSING} answeredAt={1} onRetry={jest.fn()} attention={1} />);
+        expect(focusNode).toHaveBeenCalledTimes(1);
+        expect((focusNode as jest.Mock).mock.calls[0]![0]).toBeTruthy();
+        expect(pulse).not.toHaveBeenCalled();
     });
 });
 

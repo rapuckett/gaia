@@ -202,6 +202,11 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: false }));
     }, []);
     if (keptForAgent && agentProblem === null) setKeptForAgent(false);
+    const [attention, setAttention] = useState(0);
+    const attendToCard = useCallback(() => {
+        showCard();
+        setAttention((n) => n + 1);
+    }, [showCard]);
     const send = useCallback(
         (message: string) => {
             // Held until Use Full-featured is tapped: the text stays and the line points at the button.
@@ -401,7 +406,8 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         inputRef={inputRef}
                         onChange={setText}
                         onSend={send}
-                        disabledReason={onPhone ? undefined : (startingReason(status, t) ?? undefined)}
+                        disabledReason={onPhone ? undefined : (startingReason(status, t) ?? (agentProblem !== null ? t('mobileApp.composer.agentUnavailable') : undefined))}
+                        onDisabledPress={!onPhone && startingReason(status, t) === null && agentProblem !== null ? attendToCard : undefined}
                         attachments={pcMissing || onPhone ? undefined : attachments}
                         pairFirst={pcMissing && !onPhone}
                         initialAskedToPair={initialAskedToPair}
@@ -529,7 +535,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 ) : null}
                 {agentProblem !== null && !onPhone && (
                     <View onLayout={showCard} testID="agent-recovery-slot">
-                        <AgentRecovery problem={agentProblem} answeredAt={assistant.answeredAt} onRetry={assistant.retry} kept={keptForAgent} />
+                        <AgentRecovery problem={agentProblem} answeredAt={assistant.answeredAt} onRetry={assistant.retry} kept={keptForAgent} attention={attention} />
                     </View>
                 )}
                 {assistant.problem !== null && !onPhone && (

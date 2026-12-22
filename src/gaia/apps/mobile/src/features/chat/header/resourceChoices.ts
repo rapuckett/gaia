@@ -6,6 +6,8 @@ import { create } from 'zustand';
 
 import * as core from '@webui/utils/resourceChoices.core';
 
+import { saveSetting } from '@/state/saveFailed';
+
 const KEY = 'gaia.resourceMonitor.tiles';
 
 interface Actions {
@@ -53,9 +55,7 @@ function same(a: readonly unknown[], b: readonly unknown[]): boolean {
 
 useResourceChoices.subscribe((s, prev) => {
     if (s.auto === prev.auto && s.unit === prev.unit && s.hintSeen === prev.hintSeen && same(s.shown, prev.shown) && same(s.off, prev.off)) return;
-    AsyncStorage.setItem(KEY, JSON.stringify(core.savedOf(s))).catch((err: unknown) => {
-        console.error(`Could not save the resource stat choices: ${err instanceof Error ? err.message : String(err)}`);
-    });
+    saveSetting('resource stat choices', () => AsyncStorage.setItem(KEY, JSON.stringify(core.savedOf(useResourceChoices.getState()))));
 });
 
 AsyncStorage.getItem(KEY)

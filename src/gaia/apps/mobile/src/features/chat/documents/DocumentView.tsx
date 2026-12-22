@@ -233,6 +233,7 @@ export function DocumentScreen({ sessionId, path, onClose, initialView = 'previe
     const [leaving, setLeaving] = useState(false);
     const [askLeave, setAskLeave] = useState(false);
     const [copyState, copy] = useCopy();
+    const [askedEmptyCopy, setAskedEmptyCopy] = useState(false);
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
     const stick = useRef(true);
 
@@ -349,8 +350,7 @@ export function DocumentScreen({ sessionId, path, onClose, initialView = 'previe
                         <IconButton
                             icon={copyState === 'copied' ? Check : Copy}
                             label={copyLabel}
-                            disabled={shown === null || shown.trim() === ''}
-                            onPress={() => shown !== null && shown.trim() !== '' && copy(shown)}
+                            onPress={() => (shown !== null && shown.trim() !== '' ? copy(shown) : setAskedEmptyCopy(true))}
                             testID="document-copy"
                         />
                     </Row>
@@ -376,6 +376,7 @@ export function DocumentScreen({ sessionId, path, onClose, initialView = 'previe
                 </Stack>
             }
         >
+            {askedEmptyCopy && (shown === null || shown.trim() === '') ? notice(<Notice tone="info" role="status" message={t('mobileApp.docs.nothingToCopy')} onDismiss={() => setAskedEmptyCopy(false)} />) : null}
             {copyState === 'failed' ? notice(<Notice tone="warning" message={t('docPane.copyFailed')} role="status" />) : null}
             {doc.conflict ? (
                 <Stack paddingX="lg" paddingY="xs" gap="sm">

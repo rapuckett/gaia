@@ -346,3 +346,12 @@ describeNative('editing a document', () => {
         expect(within(line).getByText(t('docPane.status.merged'))).toBeTruthy();
     });
 });
+
+describeNative('Copy on a document with nothing in it', () => {
+    it('says there is nothing to copy yet instead of staying disabled', async () => {
+        const { ui } = open({ artifactContent: { [KEY]: doc('') } });
+        await render(ui);
+        await fireEvent.press(await screen.findByTestId('document-copy', {}, WAIT));
+        expect(await screen.findByText(t('mobileApp.docs.nothingToCopy'), {}, WAIT)).toBeTruthy();
+    });
+});

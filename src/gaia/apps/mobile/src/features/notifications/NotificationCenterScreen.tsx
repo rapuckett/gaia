@@ -3,6 +3,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, type AccessibilityActionEvent, type FlatList } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useShallow } from 'zustand/react/shallow';
 
 import { isolate } from '@webui/i18n/registry';
@@ -270,14 +271,16 @@ const NotificationItem = memo(function NotificationItem({ n, now, locale, waitin
                     </Stack>
                 </Pressable>
                 {canAnswer ? (
+                    <Animated.View style={arm.fadeStyle}>
                     <Row gap="sm" stack>
                         <Stack flex={1}>
-                            <Button label={t('notifications.approve')} icon={Check} full disabled={confirm.isPending} onPress={() => arm.armed() && answer(true)} testID="ntf-approve" />
+                            <Button label={t('notifications.approve')} icon={Check} full disabled={confirm.isPending || !arm.ready} onPress={() => arm.armed() && answer(true)} testID="ntf-approve" />
                         </Stack>
                         <Stack flex={1}>
-                            <Button label={t('notifications.deny')} icon={X} variant="danger" full disabled={confirm.isPending} onPress={() => arm.armed() && answer(false)} testID="ntf-deny" />
+                            <Button label={t('notifications.deny')} icon={X} variant="danger" full disabled={confirm.isPending || !arm.ready} onPress={() => arm.armed() && answer(false)} testID="ntf-deny" />
                         </Stack>
                     </Row>
+                    </Animated.View>
                 ) : null}
                 {approval && answered ? (
                     <Badge label={answered === 'allow' ? t('notifications.approved') : t('notifications.denied')} tone={answered === 'allow' ? 'success' : 'danger'} />

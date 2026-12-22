@@ -6,6 +6,7 @@ import { createContext, useContext, useRef, useState } from 'react';
 import type { CustomModelReport } from '@/api/client.types';
 import { useAddCustomModel, useCheckCustomModel } from '@/data';
 import { useT } from '@/i18n/useT';
+import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { Button, ChoiceList, Disclosure, Icon, Notice, Row, SettingsGroup, Stack, Text, TextField, FirstLine, Presence } from '@/ui';
 import { Check, TriangleAlert, X } from '@/ui/icons';
 
@@ -35,6 +36,7 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
     const seed = useContext(SeedCustomReport);
     const pending = useContext(SeedCheckPending);
     const [url, setUrl] = useState(seed?.url ?? pending ?? '');
+    const typeFirst = useTypeFirst(url);
     // A quantization's first file: unique even when two variants share a quant name.
     const [file, setFile] = useState(seed?.file ?? '');
     const [report, setReport] = useState<CustomModelReport | null>(seed);
@@ -105,7 +107,8 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
                     label={t('settings.custom.title')}
                     placeholder={EXAMPLE_LINK}
                     returnKeyType="go"
-                    onSubmitEditing={() => { if (url.trim() && !busy) runCheck(''); }}
+                    onSubmitEditing={() => { if (!url.trim()) typeFirst.flag(); else if (!busy) runCheck(''); }}
+                    error={typeFirst.error}
                     url
                     disabled={busy}
                     testID="custom-model-url"
