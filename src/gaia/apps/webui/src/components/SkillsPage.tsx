@@ -35,7 +35,8 @@ function skipReason(why: string): MessageKey {
 }
 
 /** The Skills page: the skills GAIA can load, with a way to start a chat that uses one. */
-export function SkillsPage({ onUseSkill }: { onUseSkill: (name: string) => void }) {
+/** The Skills page; `inSettings` shows it as Settings › Abilities › Skills, under the page's own title. */
+export function SkillsPage({ onUseSkill, inSettings = false }: { onUseSkill: (name: string) => void; inSettings?: boolean }) {
     const t = useT();
     const close = useChatStore((s) => s.setShowSkills);
     const [skills, setSkills] = useState<SkillInfo[] | null>(null);
@@ -62,7 +63,7 @@ export function SkillsPage({ onUseSkill }: { onUseSkill: (name: string) => void 
     }, [load]);
 
     // The remove sheet and the search box register above this and take Escape first.
-    useEscapeToClose(true, () => close(false));
+    useEscapeToClose(!inSettings, () => close(false));
 
     const remove = async (name: string) => {
         setRemoving({ name, busy: true });
@@ -117,6 +118,78 @@ export function SkillsPage({ onUseSkill }: { onUseSkill: (name: string) => void 
         </li>
     );
 
+    const pane = (
+        <div className="settings-pane skills-inner">
+            {inSettings && <h2 className="settings-pane-title">{t('settings.section.skills')}</h2>}
+            <p className="settings-pane-lede">{t('settings.skills.lede')}</p>
+            <details className="settings-more">
+                <summary><ChevronDown size={13} className="settings-disclosure-chevron" aria-hidden="true" /> {t('settings.model.howItWorks')}</summary>
+                <p className="settings-hint">{t('settings.skills.how', SKILLS_DIR)}</p>
+            </details>
+            <AddSkillsFromLink onAdded={load} />
+            {error && <p className="settings-error" role="alert">{error}</p>}
+            {removeError && <p className="settings-error" role="alert">{removeError}</p>}
+            {!skills && !error && <p className="settings-hint"><Loader2 size={13} className="spin" /> {t('settings.loading')}</p>}
+            {skills && skills.length > 6 && (
+                <input
+                    ref={search}
+                    className="settings-input"
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery(''); } }}
+                    {...CLAIMS_ESCAPE}
+                    placeholder={t('settings.skills.search')}
+                    aria-label={t('settings.skills.search')}
+                />
+            )}
+            {skills && skills.length === 0 && <p className="settings-hint">{t('settings.skills.none')}</p>}
+            {q && skills && skills.length > 0 && shown.length === 0 && (
+                <p className="settings-hint" role="status">
+                    {t('settings.skills.noMatch', { query: query.trim() })}{' '}
+                    <button type="button" className="link-btn" onClick={() => { setQuery(''); search.current?.focus(); }}>
+                        {t('settings.skills.clearSearch')}
+                    </button>
+                </p>
+            )}
+            {grouped ? GROUPS.map((g) => {
+                const rows = shown.filter((s) => s.source === g.source);
+                if (rows.length === 0 && (q || !g.empty)) return null;
+                return (
+                    <SettingsDisclosure key={g.source} title={t(g.title)} count={rows.length} hint={t(g.note, g.params)} defaultOpen={g.source === 'agent-bundled' || (g.source === 'user' && rows.length > 0)} forceOpen={!!q}>
+                        <section aria-label={t(g.title)}>
+                            {rows.length === 0 ? <p className="settings-hint">{g.empty && t(g.empty, g.params)}</p> : <ul className="skill-list">{rows.map(renderRow)}</ul>}
+                        </section>
+                    </SettingsDisclosure>
+                );
+            }) : <ul className="skill-list">{shown.map(renderRow)}</ul>}
+            {Object.keys(invalid).length > 0 && (
+                <div className="settings-card" role="alert">
+                    <span className="settings-label">{t('settings.skills.skipped')}</span>
+                    <ul className="grant-list">
+                        {Object.entries(invalid).map(([path, why]) => (
+                            <li key={path}>{t(skipReason(why), { name: path.split(/[\\/]/).filter(Boolean).pop() ?? path })}</li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+            {removing && (
+                <ConfirmSheet
+                    title={t('settings.skills.removeTitle', { name: removing.name })}
+                    confirmLabel={t('settings.skills.remove')}
+                    cancelLabel={t('settings.skills.keep')}
+                    danger
+                    busy={removing.busy}
+                    onConfirm={() => void remove(removing.name)}
+                    onCancel={() => setRemoving(null)}
+                >
+                    <p>{t('settings.skills.removeBody', SKILLS_DIR)}</p>
+                </ConfirmSheet>
+            )}
+        </div>
+    );
+    if (inSettings) return pane;
+
     return (
         <div className="skills-page">
             <header className="skills-header">
@@ -126,73 +199,7 @@ export function SkillsPage({ onUseSkill }: { onUseSkill: (name: string) => void 
                 </button>
             </header>
             <div className="skills-body">
-                <div className="settings-pane skills-inner">
-                    <p className="settings-pane-lede">{t('settings.skills.lede')}</p>
-                    <details className="settings-more">
-                        <summary><ChevronDown size={13} className="settings-disclosure-chevron" aria-hidden="true" /> {t('settings.model.howItWorks')}</summary>
-                        <p className="settings-hint">{t('settings.skills.how', SKILLS_DIR)}</p>
-                    </details>
-                    <AddSkillsFromLink onAdded={load} />
-                    {error && <p className="settings-error" role="alert">{error}</p>}
-                    {removeError && <p className="settings-error" role="alert">{removeError}</p>}
-                    {!skills && !error && <p className="settings-hint"><Loader2 size={13} className="spin" /> {t('settings.loading')}</p>}
-                    {skills && skills.length > 6 && (
-                        <input
-                            ref={search}
-                            className="settings-input"
-                            type="search"
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                            onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery(''); } }}
-                            {...CLAIMS_ESCAPE}
-                            placeholder={t('settings.skills.search')}
-                            aria-label={t('settings.skills.search')}
-                        />
-                    )}
-                    {skills && skills.length === 0 && <p className="settings-hint">{t('settings.skills.none')}</p>}
-                    {q && skills && skills.length > 0 && shown.length === 0 && (
-                        <p className="settings-hint" role="status">
-                            {t('settings.skills.noMatch', { query: query.trim() })}{' '}
-                            <button type="button" className="link-btn" onClick={() => { setQuery(''); search.current?.focus(); }}>
-                                {t('settings.skills.clearSearch')}
-                            </button>
-                        </p>
-                    )}
-                    {grouped ? GROUPS.map((g) => {
-                        const rows = shown.filter((s) => s.source === g.source);
-                        if (rows.length === 0 && (q || !g.empty)) return null;
-                        return (
-                            <SettingsDisclosure key={g.source} title={t(g.title)} count={rows.length} hint={t(g.note, g.params)} defaultOpen={g.source === 'agent-bundled' || (g.source === 'user' && rows.length > 0)} forceOpen={!!q}>
-                                <section aria-label={t(g.title)}>
-                                    {rows.length === 0 ? <p className="settings-hint">{g.empty && t(g.empty, g.params)}</p> : <ul className="skill-list">{rows.map(renderRow)}</ul>}
-                                </section>
-                            </SettingsDisclosure>
-                        );
-                    }) : <ul className="skill-list">{shown.map(renderRow)}</ul>}
-                    {Object.keys(invalid).length > 0 && (
-                        <div className="settings-card" role="alert">
-                            <span className="settings-label">{t('settings.skills.skipped')}</span>
-                            <ul className="grant-list">
-                                {Object.entries(invalid).map(([path, why]) => (
-                                    <li key={path}>{t(skipReason(why), { name: path.split(/[\\/]/).filter(Boolean).pop() ?? path })}</li>
-                                ))}
-                            </ul>
-                        </div>
-                    )}
-                    {removing && (
-                        <ConfirmSheet
-                            title={t('settings.skills.removeTitle', { name: removing.name })}
-                            confirmLabel={t('settings.skills.remove')}
-                            cancelLabel={t('settings.skills.keep')}
-                            danger
-                            busy={removing.busy}
-                            onConfirm={() => void remove(removing.name)}
-                            onCancel={() => setRemoving(null)}
-                        >
-                            <p>{t('settings.skills.removeBody', SKILLS_DIR)}</p>
-                        </ConfirmSheet>
-                    )}
-                </div>
+                {pane}
             </div>
         </div>
     );

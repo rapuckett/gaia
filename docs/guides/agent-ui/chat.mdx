@@ -26,7 +26,7 @@ Type your message and press `Enter` to send; `Shift+Enter` starts a new line. Us
   session panel.
 - **Fast and light:** shown beside the run-mode chip while the Fast and
   light agent (`gaiacpp`) answers, so you know which agent you're talking to.
-  Click it to open **Settings › Agent**. Full-featured shows no chip.
+  Click it to open **Settings › Models › Agent**. Full-featured shows no chip.
 - **Research:** the telescope chip next to the message box. While it is on,
   each message in that chat is researched: GAIA searches the web, reads the
   sources and writes a report that cites each page it read. Turned on before a
@@ -323,7 +323,7 @@ Recordings and video links can be transcribed in a chat too; see [Transcription 
 
 ## Read aloud
 
-Press the speaker button on a reply to hear it in a voice that runs on this PC; press it again to stop. Pick the voice and speed in **Settings → Voice**. The speaker button isn't shown on macOS.
+Press the speaker button on a reply to hear it in a voice that runs on this PC; press it again to stop. Pick the voice and speed in **Settings → Abilities → Voice**. The speaker button isn't shown on macOS.
 
 <AccordionGroup>
 
@@ -331,13 +331,13 @@ Press the speaker button on a reply to hear it in a voice that runs on this PC; 
 
 <Note>
   Read aloud works on Windows and Linux. On macOS the speaker button isn't shown
-  and Settings → Voice says why: GAIA hasn't verified the voice there yet
+  and Settings → Abilities → Voice says why: GAIA hasn't verified the voice there yet
   ([#8831](https://github.com/amd/gaia/issues/8831)).
 </Note>
 
 The speaker button on a reply reads it in a voice that runs on
 this PC through Lemonade; press it again to stop. Code blocks and links are
-skipped, so you hear the words. **Settings → Voice → Speaking** picks the voice
+skipped, so you hear the words. **Settings → Abilities → Voice → Speaking** picks the voice
 (American or British English, female or male, with **Preview**), the speed
 (0.5× to 2×), and whether every reply is read when it finishes. The voices
 speak English, so a reply in another language is read with an English accent.
@@ -381,7 +381,7 @@ languages) and Kokoro speaks. Nothing goes to a cloud speech service.
   say is sent, so a conversation in the room stays yours. Say "we're not
   talking to you", "be quiet" or "GAIA, go to sleep" to send her back to waiting
   at once. Turn the wake
-  word off in the voice screen's settings menu or in **Settings → Voice**.
+  word off in the voice screen's settings menu or in **Settings → Abilities → Voice**.
 - **Talking over GAIA.** A sound only lowers her voice; about a third of a
   second of real speech stops it and she listens. Typing, a cough or a door
   never becomes a turn. While she is working, "stop", "wait" or "actually…"
@@ -397,14 +397,14 @@ languages) and Kokoro speaks. Nothing goes to a cloud speech service.
   captions, the "heard you" tone and the wake word herself. For any other
   setting she tells you
   where it is. With the Fast and light agent (`gaiacpp`) she can't change
-  these herself yet, and points you to **Settings → Voice** instead.
+  these herself yet, and points you to **Settings → Abilities → Voice** instead.
 - **Pictures** a tool makes appear under that step in **What GAIA did**.
 - **The first time**, voice mode offers to download the speech models it needs,
   with their size. Nothing downloads until you click **Download**.
 - **Spoken replies are English-only for now.** In another language, dictation
   works and voice mode shows GAIA's short answer as a caption instead.
 
-**Settings → Voice** holds read-aloud's voice and speed (**Speaking**), the
+**Settings → Abilities → Voice** holds read-aloud's voice and speed (**Speaking**), the
 microphone, the language you speak and the speech recognizer (**Listening**), and
 for voice mode: **Hands-free** or **Push to talk** (hold the button or Space), how
 long a pause ends your turn (300–1200 ms), whether GAIA says what it is doing
@@ -515,7 +515,7 @@ A smaller context window, including one you set, makes it fold sooner.
 
 **Context size** sits at the top of the session panel's **Context &
 performance** section, and the meter's breakdown links to it with **Change
-context size**. It lists the same sizes as Settings › Agent:
+context size**. It lists the same sizes as Settings › Models › Agent:
 **Automatic** and every size up to the largest that fits this PC, 1M tokens
 included where it fits. Under it, the panel says how many tokens this chat's
 history takes and how much of it the model keeps in view at the current size.

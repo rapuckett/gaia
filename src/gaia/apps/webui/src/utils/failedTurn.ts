@@ -38,15 +38,16 @@ const MODEL_UNAVAILABLE_RE = /no model called|doesn't list (?:it|this model)|mus
 const MODEL_LOAD_RE = /\bmodel\b[^\n]{0,40}\b(?:couldn't|didn't|failed to) (?:pre)?load|failed to (?:pre)?load (?:lemonade )?model/i;
 const CONTEXT_RE = /context (?:window|size|length|limit)|exceeds the available context|maximum context|too many tokens/i;
 
-// Every tab by the English label it shows; Voice is shown as "Read aloud".
+// Every tab by the English label it shows; Voice was once shown as "Read aloud".
 const SECTION_LABELS: Record<string, SettingsSection> = {
-    general: 'general', setup: 'setup', agent: 'agent', 'model provider': 'model', permissions: 'permissions',
+    general: 'general', setup: 'setup', agent: 'agent', 'model provider': 'model', permissions: 'permissions', skills: 'skills',
     // Replies saved before Agent and Model provider replaced these tabs.
     'agent & model': 'model', 'run mode': 'model', model: 'model',
     connectors: 'connectors', messaging: 'messaging', automations: 'automations', memory: 'memory',
-    privacy: 'privacy', notifications: 'notifications', 'read aloud': 'voice', advanced: 'advanced', developer: 'developer', about: 'about',
+    privacy: 'privacy', notifications: 'notifications', 'read aloud': 'voice', voice: 'voice', advanced: 'advanced', developer: 'developer', about: 'about',
 };
-const SECTION_RE = /Settings\s*(?:>|›|→)\s*(General|Setup|Agent & model|Agent|Model provider|Run mode|Model|Permissions|Connectors|Messaging|Automations|Memory|Privacy|Notifications|Read aloud|Advanced|Developer|About)\b/g;
+// The menu's group may stand before the tab, as in "Settings › Models › Model provider".
+const SECTION_RE = /Settings\s*(?:>|›|→)\s*(?:(?:General|Models|Abilities|Connections|Safety and privacy|Advanced)\s*(?:>|›|→)\s*)?(General|Setup|Agent & model|Agent|Model provider|Run mode|Model(?! server)|Permissions|Skills|Connectors|Messaging|Automations|Memory|Privacy|Notifications|Read aloud|Voice|Advanced|Developer|About)\b/g;
 
 /** Both agents open with this (`DamagedMemoryError`, `gaia_agent.cpp`). */
 const MEMORY_DAMAGED_RE = /GAIA's memory file is damaged: /;

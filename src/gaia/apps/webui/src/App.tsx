@@ -1161,7 +1161,7 @@ function App() {
                     />
                 </Suspense>
             )}
-            {settingsSection && <SettingsDialog />}
+            {settingsSection && <SettingsDialog onUseSkill={useSkill} />}
             <ModelNeededDialog />
             <LogsDialog />
             {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}

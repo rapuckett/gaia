@@ -26,6 +26,7 @@ export type SettingsSection =
     | 'features'
     | 'images'
     | 'permissions'
+    | 'skills'
     | 'connectors'
     | 'messaging'
     | 'devices'
