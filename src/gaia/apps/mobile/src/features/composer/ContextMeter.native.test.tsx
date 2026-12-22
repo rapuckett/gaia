@@ -99,3 +99,13 @@ describeNative('ContextMeter threshold', () => {
         expect(await screen.findByText(/GAIA will soon summarize its oldest turns/, opts)).toBeTruthy();
     });
 });
+
+describeNative('ContextMeter measured load', () => {
+    it("says the total is Lemonade's own count and lists thinking and other parts", async () => {
+        const measured = { source: 'lemonade', prompt_tokens: 80, completion_tokens: 5 } as const;
+        await shown(usage(80, { measured, thinking: 7, other: 3 }), { initialOpen: true });
+        expect(screen.getByText('Thinking', opts)).toBeTruthy();
+        expect(screen.getByText('Formatting and other', opts)).toBeTruthy();
+        expect(screen.getByText(/Total counted by Lemonade on the latest request/, opts)).toBeTruthy();
+    });
+});

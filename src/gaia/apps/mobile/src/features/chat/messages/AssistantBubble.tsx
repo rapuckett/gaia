@@ -6,6 +6,7 @@ import { ranChangingTool } from '@webui/utils/changingTool.core';
 import { isAuthRequiredMessage } from '@webui/utils/connectorRetry.core';
 import { cardsFromSteps } from '@webui/utils/renderCards.core';
 import { cleanToolCallContent } from '@webui/utils/toolCallContent';
+import { localizeServerDownReply } from '@webui/utils/serverDownReply';
 import { SERVER_CANCELLED_TEXT, splitCutOff } from '@webui/utils/turnEnding.core';
 
 import type { Message } from '@/api/client.types';
@@ -69,12 +70,17 @@ const hasLinks = (text: string) => /\]\(|https?:|`|\[|\$\$/.test(text);
 export const AssistantBubble = memo(function AssistantBubble({ message, streaming = false, latencyMs, context, sessionId, newest = false, fixShownBelow = false, continueShown = false }: AssistantBubbleProps) {
     const t = useT();
     const documents = useLibraryDocs();
-    const cutOff = streaming ? null : splitCutOff(message.content);
-    const cancelled = message.content.trim() === SERVER_CANCELLED_TEXT;
-    const text = cancelled ? '' : withoutSpokenTags(cutOff ? cutOff.body : message.content);
+    // A reply the model server's outage ended reads in the interface language; other wording stays as sent.
+    const content = useMemo(
+        () => (streaming ? message.content : localizeServerDownReply(t, message.content, message.failure)),
+        [streaming, message.content, message.failure, t],
+    );
+    const cutOff = streaming ? null : splitCutOff(content);
+    const cancelled = content.trim() === SERVER_CANCELLED_TEXT;
+    const text = cancelled ? '' : withoutSpokenTags(cutOff ? cutOff.body : content);
     const activity = useMemo(() => savedActivity(message), [message]);
     const cards = message.cards ?? cardsFromSteps(message.agentSteps);
-    const { lead, body } = useMemo(() => splitSpokenLead(cutOff ? cutOff.body : cancelled ? '' : message.content), [cutOff, cancelled, message.content]);
+    const { lead, body } = useMemo(() => splitSpokenLead(cutOff ? cutOff.body : cancelled ? '' : content), [cutOff, cancelled, content]);
     const summaryFiles = turnSummaryOf(message)?.files;
     const writtenFiles = useMemo(() => summaryFiles?.map((f) => f.path), [summaryFiles]);
     const leadDir = useMemo(() => dominantDirection(lead), [lead]);

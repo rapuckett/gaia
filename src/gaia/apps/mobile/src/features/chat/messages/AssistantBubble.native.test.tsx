@@ -11,6 +11,7 @@ import { FileScopeContext } from '@/features/files/scopeContext';
 import { FakeSpeech } from '@/features/voice/fakeSpeech';
 import { SpeechOverride } from '@/features/voice/speech';
 import { translator } from '@/i18n/useT';
+import { useLocaleStore } from '@/state/locale';
 import * as Clipboard from 'expo-clipboard';
 
 import type { DocumentResponse, Message } from '@/api/client.types';
@@ -200,5 +201,27 @@ describeNative('AssistantBubble Copy on a stopped turn', () => {
         const view = await shown({ ...reply('Half an answ'), stopState: 'stopped' });
         fireEvent.press(await view.findByLabelText(copyLabel()));
         await waitFor(() => expect(Clipboard.setStringAsync).toHaveBeenCalledWith('Half an answ'));
+    });
+});
+
+describeNative('AssistantBubble server-down reply', () => {
+    afterEach(() => useLocaleStore.setState({ locale: null }));
+
+    it('reads in the interface language, not the backend English', async () => {
+        useLocaleStore.setState({ locale: 'de' });
+        const content = "The model server isn't answering. Start the model server, then send the message again.";
+        await render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={createFakeClient({}) as never}>
+                    <ThemeProvider>
+                        <SheetHost>
+                            <AssistantBubble message={{ ...reply(content), failed: true, failure: 'model_server_down' }} />
+                        </SheetHost>
+                    </ThemeProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        expect(await screen.findByText(/Der Modellserver antwortet nicht/)).toBeTruthy();
+        expect(screen.queryByText(/isn't answering/)).toBeNull();
     });
 });
