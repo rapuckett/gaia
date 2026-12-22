@@ -143,9 +143,7 @@ export default function General() {
                             pickLanguage(code);
                         }}
                     />
-                    <Text role="label" tone="muted">
-                        {t('settings.languageHint')}
-                    </Text>
+                    <DirectionNotice />
                 </Stack>
             </SettingsAnchor>
 
@@ -176,9 +174,6 @@ export default function General() {
                             <ColorField label={t('settings.colors.base')} hint={t('settings.colors.baseHint')} value={custom.base} onCommit={(base) => setCustom({ ...custom, base })} />
                             <Stack gap="xs" align="start">
                                 <Button variant="secondary" size="sm" label={t('settings.colors.reset')} onPress={() => setCustom(DEFAULT_CUSTOM)} />
-                                <Text role="label" tone="muted">
-                                    {t('settings.colors.hint')}
-                                </Text>
                             </Stack>
                         </Stack>
                     ) : null}

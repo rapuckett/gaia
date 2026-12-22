@@ -463,7 +463,10 @@ const ROUTES: Record<string, unknown> = {
     'GET /schedules': SCHEDULES,
     'GET /automations': { automations: [], delivers: true },
     'GET /goals/health': { error: null },
+    'GET /memory/health': { damaged: false, path: null, reason: null },
     'GET /documents': DOCUMENTS,
+    // The Documents dialog asks which folders are still being added when it opens.
+    'GET /documents/index-jobs': { jobs: [] },
     // Installed, so no screen shows the "GAIA agent isn't installed" notice unless its test asks.
     'GET /agents': { agents: [{ id: 'gaia', name: 'GAIA', description: '', source: 'installed', conversation_starters: [], models: [] }], total: 1 },
     'GET /connectors': { connectors: [] },
@@ -556,6 +559,18 @@ export async function mockApi(page: Page): Promise<string[]> {
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ROUTES[key]) });
     });
     return unhandled;
+}
+
+/** Another chat's own endpoints, answered as the answer chat's are, with `messages` as its messages. */
+export async function answersLike(page: Page, sessionId: string, messages: unknown): Promise<void> {
+    await page.route((url) => url.pathname.includes(sessionId), (route: Route) => {
+        const url = new URL(route.request().url());
+        const path = url.pathname.replace(/^\/api/, '').split(sessionId).join(ANSWER_SESSION);
+        const key = `${route.request().method()} ${path}`;
+        if (key === `GET /sessions/${ANSWER_SESSION}/messages`) return route.fulfill({ json: messages });
+        if (key in ROUTES) return route.fulfill({ json: ROUTES[key] });
+        return route.fallback();
+    });
 }
 
 /** No flagship agent installed, so the app shows its "GAIA agent isn't installed" notice. */

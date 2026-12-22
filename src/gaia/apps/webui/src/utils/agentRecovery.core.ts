@@ -11,7 +11,7 @@ export function isFastAgent(flagship: string | null | undefined): boolean {
 }
 
 /** Failure causes (`done.failure`) that are not the agent's doing. */
-const NOT_THE_AGENTS_FAULT = new Set(['model_server_down', 'model_unavailable']);
+const NOT_THE_AGENTS_FAULT = new Set(['model_server_down', 'model_unavailable', 'reply_cut']);
 
 /** The agent itself failed: not the model server or the model, whose own fixes switching agents wouldn't replace. */
 export function agentsFault(msg: { failed?: boolean; failure?: string }): boolean {

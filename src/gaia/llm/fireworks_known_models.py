@@ -143,7 +143,7 @@ def start_env(config_dir: Path) -> Dict[str, str]:
 
 def _restart(embedded, change) -> None:
     status = embedded.status()
-    # Handed straight back to the same owner below.
+    # The server is handed straight back to its owner below.
     embedded.stop(allow_live_owner=True)
     change(embedded.config_dir)
     embedded.start(

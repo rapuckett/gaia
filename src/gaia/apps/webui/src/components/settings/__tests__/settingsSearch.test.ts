@@ -367,7 +367,7 @@ describe('every setting in the index', () => {
     });
 
     it('covers every section', () => {
-        const SECTIONS = ['general', 'setup', 'agent', 'model', 'features', 'images', 'permissions', 'connectors', 'messaging', 'devices', 'automations', 'memory', 'notifications', 'voice', 'privacy', 'advanced', 'developer', 'about'];
+        const SECTIONS = ['general', 'setup', 'agent', 'model', 'features', 'images', 'permissions', 'connectors', 'messaging', 'devices', 'automations', 'memory', 'browser', 'notifications', 'voice', 'privacy', 'advanced', 'developer', 'about'];
         expect([...new Set(SEARCH_ENTRIES.map((e) => e.section).filter(Boolean))].sort()).toEqual([...SECTIONS].sort());
     });
 

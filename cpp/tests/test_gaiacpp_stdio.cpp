@@ -273,7 +273,8 @@ json wireFixture() {
 std::set<std::string> allowedKeys(const json& spec) {
     std::set<std::string> keys = {"type"};
     for (const char* list : {"fields", "stdio_extension", "phase_extension", "history_cut_extension",
-                             "retracts_answer_extension", "event_inbox_extension", "reply_styles_extension"}) {
+                             "retracts_answer_extension", "event_inbox_extension", "reply_styles_extension",
+                             "command_output_extension"}) {
         if (!spec.contains(list)) continue;
         for (const auto& k : spec[list]) keys.insert(k.get<std::string>());
     }
@@ -338,7 +339,11 @@ public:
             loaded_.store(true);
             res.set_content(bench::kLoadOk, "application/json");
         });
-        server_.Post("/api/v1/chat/completions", [this](const httplib::Request&, httplib::Response& res) {
+        server_.Post("/api/v1/chat/completions", [this](const httplib::Request& req, httplib::Response& res) {
+            if (bench::isStageCheck(req.body)) {
+                res.set_content(bench::kSimpleStageCheck, "application/json");
+                return;
+            }
             res.set_chunked_content_provider("text/event-stream", [this](size_t, httplib::DataSink& sink) {
                 if (sent_ >= 6000) {
                     sink.done();
@@ -519,6 +524,50 @@ protected:
 
 // ---- startup ----
 
+namespace {
+/// Asserts the reason is one the TUI knows, from the shared wire fixture.
+void expectKnownLemonadeStatus(const json& status) {
+    const json wire = wireFixture();
+    ASSERT_TRUE(status.contains("lemonade_status")) << status.dump();
+    bool known = false;
+    for (const auto& v : wire["lemonade_status_values"]) {
+        known = known || v == status["lemonade_status"];
+    }
+    EXPECT_TRUE(known) << status["lemonade_status"].dump();
+}
+}  // namespace
+
+TEST_F(GaiacppStdio, StartupStatusNamesARejectedKey) {
+    mock_.setHealthStatus(401);
+    start();
+    const json status = waitFor("status");
+    ASSERT_TRUE(status.is_object());
+    EXPECT_EQ(status["lemonade_reachable"], false);
+    EXPECT_EQ(status["lemonade_status"], "unauthorized");
+    expectKnownLemonadeStatus(status);
+}
+
+TEST_F(GaiacppStdio, StartupStatusNamesABusyServer) {
+    mock_.setHealthStatus(500);
+    start();
+    const json status = waitFor("status");
+    ASSERT_TRUE(status.is_object());
+    EXPECT_EQ(status["lemonade_reachable"], false);
+    EXPECT_EQ(status["lemonade_status"], "server-error");
+    expectKnownLemonadeStatus(status);
+}
+
+TEST_F(GaiacppStdio, StartupStatusNamesABadAddress) {
+    Start s;
+    s.baseUrl = "http://127.0.0.1:notaport/api/v1";
+    start(s);
+    const json status = waitFor("status");
+    ASSERT_TRUE(status.is_object());
+    EXPECT_EQ(status["lemonade_reachable"], false);
+    EXPECT_EQ(status["lemonade_status"], "bad-address");
+    expectKnownLemonadeStatus(status);
+}
+
 TEST_F(GaiacppStdio, StartupStatusCarriesTheModelPing) {
     start();
     const json status = waitFor("status");
@@ -553,6 +602,9 @@ TEST_F(GaiacppStdio, StartupStatusIsSentWhenNoModelServerAnswers) {
     EXPECT_EQ(status["lemonade_reachable"], false);
     EXPECT_EQ(status["model_id"], "mock-model");
     EXPECT_FALSE(status.contains("lemonade_version"));
+    // A failed connection is "unreachable": it can't tell a stopped server from a wrong host.
+    EXPECT_EQ(status["lemonade_status"], "unreachable");
+    expectKnownLemonadeStatus(status);
     EXPECT_TRUE(logBuf_.waitForText("did not answer"));
 
     ask("anyone there?");
@@ -791,11 +843,13 @@ TEST_F(GaiacppStdio, AnswerCheckRetractsStreamedDraftWithoutLeakingReviewPrompt)
 // flag the terminal UI's user cannot pass.
 TEST_F(GaiacppStdio, AReplyThatRunsOutWhileReasoningIsNotBlamedOnTheModelServer) {
     mock_.enableSseStreaming(true);
-    mock_.pushSseStream("data: " + json{{"choices", json::array({{{"index", 0},
-                                                                  {"delta", {{"reasoning_content", "thinking for a long time"}}},
-                                                                  {"finish_reason", "length"}}})}}
-                                           .dump() +
-                              "\n\ndata: [DONE]\n\n");
+    const std::string thought = "data: " + json{{"choices", json::array({{{"index", 0},
+                                                                          {"delta", {{"reasoning_content", "thinking for a long time"}}},
+                                                                          {"finish_reason", "length"}}})}}
+                                                   .dump() +
+                                "\n\ndata: [DONE]\n\n";
+    mock_.pushSseStream(thought);
+    mock_.pushSseStream(thought);  // once more without thinking, which runs out too
     Start s;
     s.streaming = true;
     start(s);
@@ -805,9 +859,20 @@ TEST_F(GaiacppStdio, AReplyThatRunsOutWhileReasoningIsNotBlamedOnTheModelServer)
     EXPECT_EQ(terminal["type"], "final") << terminal.dump();
     const std::string answer = terminal.value("answer", "");
     EXPECT_NE(answer.find("reply limit of"), std::string::npos) << terminal.dump();
-    EXPECT_NE(answer.find("Break the request into smaller steps"), std::string::npos) << terminal.dump();
+    // A one-line request has no steps to break into: it is one to rephrase (#10937).
+    EXPECT_NE(answer.find("couldn't make sense of that message"), std::string::npos) << terminal.dump();
+    EXPECT_NE(answer.find("Try rephrasing it."), std::string::npos) << terminal.dump();
+    EXPECT_EQ(answer.find("smaller steps"), std::string::npos) << terminal.dump();
     EXPECT_EQ(terminal.dump().find("--max-tokens"), std::string::npos) << terminal.dump();
     EXPECT_EQ(terminal.dump().find("did not answer"), std::string::npos) << terminal.dump();
+    EXPECT_EQ(mock_.requestCount(), 2) << "one retry without thinking, then the turn ends";
+    EXPECT_EQ(json::parse(mock_.receivedBodies()[1])["chat_template_kwargs"], (json{{"enable_thinking", false}}));
+    bool retrying = false;
+    for (const auto& e : events()) {
+        retrying = retrying || (e.value("type", "") == "status" &&
+                                e.value("message", "") == "Trying again without extended reasoning");
+    }
+    EXPECT_TRUE(retrying) << "the user was not told about the retry";
     // While it reasoned, the terminal UI was told so: how much, never what.
     bool progress = false;
     for (const auto& e : events()) {
@@ -1166,6 +1231,51 @@ TEST_F(GaiacppStdio, ALineThatDeletesOrHidesAStepIsNotOfferedAlways) {
     decide("deny", single["confirm_id"]);
     ASSERT_TRUE(waitTerminal(query).is_object());
 }
+
+#ifndef _WIN32
+TEST_F(GaiacppStdio, ARunningCommandShowsItsLastLinesOnTheCommandOutputPhase) {
+    Start s;
+    s.shell = true;
+    s.fullAccess = true;
+    start(s);
+    mock_.pushResponse(toolCall("bash_execute", {{"command", "for i in 1 2 3; do echo step $i; sleep 0.6; done"}}));
+    mock_.pushResponse(answer("It printed three steps."));
+    ask("run it");
+    ASSERT_TRUE(waitTerminal(1).is_object());
+
+    std::vector<json> live;
+    bool afterResult = false;
+    for (const auto& e : events()) {
+        if (e.value("type", "") == "tool_result") afterResult = true;
+        if (e.value("type", "") != "status" || e.value("phase", "") != "command_output") continue;
+        EXPECT_FALSE(afterResult) << "live output after the command ended";
+        live.push_back(e);
+    }
+    ASSERT_GE(live.size(), 2u) << "the steps arrived as the command printed them";
+    EXPECT_EQ(live.front()["lines"], json::array({"step 1"}));
+    for (const auto& e : live) EXPECT_EQ(e["message"], e["lines"].back()) << e.dump();
+}
+
+// Output that isn't UTF-8 (a Latin-1 file, a binary) still shows, with its bad bytes replaced.
+TEST_F(GaiacppStdio, ACommandPrintingBytesThatArentUtf8StillShowsItsLines) {
+    Start s;
+    s.shell = true;
+    s.fullAccess = true;
+    start(s);
+    mock_.pushResponse(toolCall("bash_execute", {{"command", "printf 'caf\\351 \\377\\n'; sleep 0.6; echo after"}}));
+    mock_.pushResponse(answer("Done."));
+    ask("run it");
+    ASSERT_TRUE(waitTerminal(1).is_object());
+
+    std::vector<json> live;
+    for (const auto& e : events()) {
+        if (e.value("type", "") == "status" && e.value("phase", "") == "command_output") live.push_back(e);
+    }
+    ASSERT_FALSE(live.empty());
+    EXPECT_EQ(live.front()["lines"], json::array({"caf\xEF\xBF\xBD \xEF\xBF\xBD"})) << live.front().dump();
+    EXPECT_EQ(live.back()["lines"].back(), "after");
+}
+#endif
 
 // "Always" on "mkdir a && cp x a/y" covers lines of those programs, as Full-featured's grant does, and nothing more.
 TEST_F(GaiacppStdio, AlwaysOnAChainCoversLinesOfThoseProgramsOnly) {
@@ -2018,6 +2128,42 @@ TEST_F(GaiacppStdio, ARequestCancelledDuringAModelCallIsNotPendingOnTheNextTurn)
     EXPECT_EQ(stopped.substr(stopped.size() - kStopNote.size()), kStopNote) << stopped;
     EXPECT_EQ(messages[3]["role"], "user");
     EXPECT_EQ(typed(messages[3]["content"]), "what is 2 + 2?");
+}
+
+// A stopped turn's cancel used to stay set until the next turn, so /model failed with
+// "was cancelled before the server answered" until a normal message had run.
+TEST_F(GaiacppStdio, ACommandAfterAStoppedTurnReachesTheModelServer) {
+    mock_.setModelsList(R"({"data":[
+        {"id":"mock-model","downloaded":true,"labels":["chat"]},
+        {"id":"other-model","downloaded":true,"labels":["chat"]}]})");
+    mock_.setModelsDelayMs(500);  // longer than the client's 100 ms cancel poll
+    Release release;
+    mock_.holdNextResponse(release.promise.get_future().share());
+    start();
+    ask("write a long essay about rivers");
+    ASSERT_TRUE(waitRequests(mock_, 1));
+    control({{"gaia_control", "cancel"}});
+    ASSERT_TRUE(logBuf_.waitForText("stopping the running turn"));
+    release.now();
+    ASSERT_TRUE(waitTerminal(1).is_object());
+
+    ask("/model");
+    const json list = waitTerminal(2);
+    ASSERT_TRUE(list.is_object());
+    EXPECT_EQ(list["type"], "final") << list.dump();
+    EXPECT_NE(list["answer"].get<std::string>().find("`other-model`"), std::string::npos) << list.dump();
+
+    ask("/model other-model");
+    const json switched = waitTerminal(3);
+    ASSERT_TRUE(switched.is_object());
+    EXPECT_EQ(switched["type"], "final") << switched.dump();
+    EXPECT_EQ(agent_->config().modelId, "other-model");
+
+    ask(std::string("\0gaia:warm_up\0", 14));
+    const json warmed = waitTerminal(4);
+    ASSERT_TRUE(warmed.is_object());
+    EXPECT_EQ(warmed["type"], "final") << warmed.dump();
+    EXPECT_EQ(warmed["answer"], "warmed_up");
 }
 
 TEST_F(GaiacppStdio, ACancelDuringAToolStepLeavesAValidConversationForTheNextTurn) {
@@ -3412,9 +3558,9 @@ TEST_F(GaiacppStdioBinary, AShellCommandThatReadsStdinCannotEatTheNextQuery) {
     expectCanonical(parseEvents(child->out.lines()));
 }
 
-// A credential file read through the shell by a pattern asks first. .netrc's "password VALUE"
-// has no separator, so once printed no text pattern would hide it.
-TEST_F(GaiacppStdioBinary, AShellReadOfACredentialFileByAPatternAsks) {
+// A credential file read through the shell by a pattern is refused with no card. .netrc's
+// "password VALUE" has no separator, so once printed no text pattern would hide it.
+TEST_F(GaiacppStdioBinary, AShellReadOfACredentialFileByAPatternIsRefused) {
     if (BashTools::detectShell().empty()) GTEST_SKIP() << "no POSIX shell on this machine";
     const std::string secret = "Zq7vXk2Lmw9PbR";
     for (const std::string command :
@@ -3432,10 +3578,11 @@ TEST_F(GaiacppStdioBinary, AShellReadOfACredentialFileByAPatternAsks) {
             return e.is_object() && (e.value("type", "") == "needs_confirmation" || e.value("type", "") == "tool_result");
         });
         ASSERT_TRUE(gate.is_object()) << seen(*child);
-        EXPECT_EQ(gate["type"], "needs_confirmation") << seen(*child);
+        EXPECT_EQ(gate["type"], "tool_result") << seen(*child);
+        EXPECT_NE(gate.dump().find("credential file"), std::string::npos) << seen(*child);
         if (gate["type"] == "needs_confirmation") {
             child->send(
-                json{{"gaia_control", "tool_decision"}, {"decision", "deny"}, {"confirm_id", gate["confirm_id"]}}.dump());
+                json{{"gaia_control", "tool_decision"}, {"decision", "allow"}, {"confirm_id", gate["confirm_id"]}}.dump());
         }
         ASSERT_TRUE(waitEvent(child->out, isTerminal).is_object()) << seen(*child);
         child->closeStdin();

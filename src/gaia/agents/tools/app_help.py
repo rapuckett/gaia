@@ -59,6 +59,7 @@ SETTINGS_TABS: Dict[str, str] = {
     "automations": "Automations",
     "memory": "Memory",
     "privacy": "Privacy",
+    "browser": "Browser",
     "notifications": "Notifications",
     "voice": "Voice",
     "advanced": "Advanced",
@@ -198,6 +199,9 @@ PLACES: Dict[str, Place] = {
     "settings.devices": _tab("devices", "phone", "tablet", "pair", "paired device"),
     "settings.automations": _tab("automations", "automation", "reminder", "alert"),
     "settings.memory": _tab("memory"),
+    "settings.browser": _tab(
+        "browser", "browser logins", "browsing history", "browser settings"
+    ),
     "settings.privacy": _tab("privacy", "privacy", "delete all chats", "undo history"),
     "settings.notifications": _tab(
         "notifications", "notification", "banner", "badge", "keep awake"

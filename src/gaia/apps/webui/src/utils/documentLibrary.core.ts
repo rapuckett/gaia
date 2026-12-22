@@ -5,7 +5,7 @@
 
 import { isolate, isolateUnit, pluralKey, type MessageKey, type PluralKey } from '../i18n/registry';
 import { dateLocale, type Translate } from '../i18n/translator';
-import type { IndexFailure, IndexFolderResponse } from '../types';
+import type { IndexFailure, IndexFolderResponse, IndexJob } from '../types';
 import { describeSkippedFiles } from '../components/folderIndexResult';
 
 /** How far a running index has got: PDF pages read, then chunks embedded. */
@@ -190,7 +190,7 @@ export function folderNamesCause(kind: string | null | undefined): boolean {
 }
 
 /** Folder-summary reasons for the backend's error kinds, so the reason reads in the UI's language. */
-const FOLDER_FAILURE_REASONS: Record<string, MessageKey> = {
+export const FOLDER_FAILURE_REASONS: Record<string, MessageKey> = {
     corrupted: 'docs.folder.reason.corrupted',
     encrypted: 'docs.folder.reason.encrypted',
     empty: 'docs.folder.reason.empty',
@@ -199,12 +199,16 @@ const FOLDER_FAILURE_REASONS: Record<string, MessageKey> = {
     workbook_too_large: 'docs.folder.reason.workbookTooLarge',
     model_server_down: 'docs.folder.reason.serverDown',
     model_server_busy: 'docs.folder.reason.serverBusy',
+    model_server_failed: 'docs.folder.reason.serverFailed',
 };
 
-export function describeFolderResult(t: Translate, folderName: string, result: IndexFolderResponse): string {
+export function describeFolderResult(t: Translate, folderName: string, result: IndexFolderResponse | IndexJob, recursive = false): string {
     const skipped = result.skipped ?? 0;
     return t.compose((say) => {
         const parts: string[] = [];
+        if ('state' in result && result.state === 'cancelled') {
+            parts.push(say('docs.folder.stopped', { done: result.indexed + result.failed, total: result.total }));
+        }
         if (result.indexed > 0) {
             parts.push(say(pluralKey('docs.folder.indexed', result.indexed), { n: result.indexed, name: folderName }));
         } else if (result.failed === 0) {
@@ -225,7 +229,7 @@ export function describeFolderResult(t: Translate, folderName: string, result: I
             if (first && reasonKey) parts.push(say(reasonKey, { name: first.file }));
             else if (result.errors[0]) parts.push(folderErrorSentence(result.errors[0]));
         }
-        parts.push(say('docs.folder.noSubfolders'));
+        if (!recursive) parts.push(say('docs.folder.noSubfolders'));
         return parts.join(' ');
     });
 }

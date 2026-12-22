@@ -1489,6 +1489,11 @@ def _validate_turn_scores(result: dict) -> list:
     return warnings
 
 
+#: The step the app shows while it indexes a chat's attached documents; the
+#: model never chose it, so it is not one of the agent's tool calls.
+_APP_INDEX_STEP = "index_documents"
+
+
 def _aggregate_performance(result: dict, scenario_id: str) -> None:
     """Aggregate per-turn performance data into a scenario-level performance_summary.
 
@@ -1530,7 +1535,8 @@ def _aggregate_performance(result: dict, scenario_id: str) -> None:
     # for every turn whether or not the backend reported inference stats — so
     # this is available even when performance is flagged no_stats.
     tool_calls_per_turn = [
-        len(turn.get("agent_tools") or []) for turn in result.get("turns", [])
+        sum(1 for tool in (turn.get("agent_tools") or []) if tool != _APP_INDEX_STEP)
+        for turn in result.get("turns", [])
     ]
     total_tool_calls = sum(tool_calls_per_turn)
 

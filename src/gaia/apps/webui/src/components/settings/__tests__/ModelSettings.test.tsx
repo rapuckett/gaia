@@ -10,6 +10,7 @@ import { useModelStore } from '../../../stores/modelStore';
 import { useChatStore } from '../../../stores/chatStore';
 import * as api from '../../../services/api';
 import { ApiError } from '../../../services/apiErrors';
+import * as providersApi from '../../../services/providersApi';
 import * as thinkingApi from '../../../services/thinkingApi';
 import { mockSetupApis, NO_AGENT_DOWNLOAD, SETTINGS } from '../../../test/setupApiMocks';
 import { runModesView } from '../../../test/runModes';
@@ -17,10 +18,17 @@ import type { ActiveModel, ProviderInfo, ProviderModel } from '../../../types';
 
 import { announce } from '../../../test/announcerMock';
 vi.mock('../../../components/LiveAnnouncer', () => import('../../../test/announcerMock'));
-vi.mock('../../../services/api');
+vi.mock('../../../services/api', async (importOriginal) => {
+    const real = await importOriginal<typeof api>();
+    const mocked = Object.fromEntries(Object.entries(real).map(([k, v]) => [k, typeof v === 'function' ? vi.fn() : v]));
+    // The error class stays real, so a tagged 409 reads as one.
+    return { ...mocked, ApiError: real.ApiError };
+});
+vi.mock('../../../services/providersApi');
 vi.mock('../../../services/thinkingApi');
 
 const mockedApi = vi.mocked(api);
+const mockedProvidersApi = vi.mocked(providersApi);
 const mockedThinking = vi.mocked(thinkingApi);
 
 const LOCAL_ACTIVE: ActiveModel = {
@@ -607,6 +615,57 @@ describe('ModelSettings in Arabic', () => {
         fireEvent.click(screen.getByRole('radio', { name: /Fireworks AI/ }));
         const card = await screen.findByRole('region', { name: 'Fireworks AI' });
         expect(card).toHaveTextContent('يُرسَل سجل المحادثة إلى Fireworks AI. قد يترتب على الاستخدام رسوم.');
+    });
+});
+
+describe('ModelSettings refresh cloud models', () => {
+    it('refreshes a connected cloud provider list and displays newly discovered models', async () => {
+        withProviders(fireworks({ models_discovered: true, key_source: 'stored' }));
+        mockedApi.listProviderModels.mockImplementation(async (id) => ({
+            provider: id,
+            models: id === 'fireworks'
+                ? [{ id: 'fireworks.old-model', context_length: null, downloaded: true, labels: [], rank: 1, note: null, evidence: null, display_name: 'old-model' }]
+                : [],
+        }));
+        mockedProvidersApi.refreshProviderModels.mockResolvedValue({
+            provider: 'fireworks',
+            models: [
+                { id: 'fireworks.old-model', context_length: null, downloaded: true, labels: [], rank: 1, note: null, evidence: null, display_name: 'old-model' },
+                { id: 'fireworks.deepseek-v4.1-flash-1214', context_length: null, downloaded: true, labels: [], rank: 2, note: null, evidence: null, display_name: 'deepseek-v4.1-flash-1214' },
+            ],
+        });
+
+        render(<ModelSettings />);
+        fireEvent.click(await screen.findByRole('radio', { name: /Fireworks AI/ }));
+        const card = await screen.findByRole('region', { name: 'Fireworks AI' });
+        expect(await within(card).findByText('old-model')).toBeInTheDocument();
+
+        fireEvent.click(within(card).getByRole('button', { name: 'Refresh' }));
+        await waitFor(() => expect(mockedProvidersApi.refreshProviderModels).toHaveBeenCalledWith('fireworks'));
+        expect(await within(card).findByText('deepseek-v4.1-flash-1214')).toBeInTheDocument();
+    });
+
+    it('says a refresh that found no models may be the key or the provider', async () => {
+        withProviders(fireworks({ models_discovered: true, key_source: 'stored' }));
+        mockedApi.listProviderModels.mockImplementation(async (id) => ({
+            provider: id,
+            models: id === 'fireworks'
+                ? [{ id: 'fireworks.old-model', context_length: null, downloaded: true, labels: [], rank: 1, note: null, evidence: null, display_name: 'old-model' }]
+                : [],
+        }));
+        mockedProvidersApi.refreshProviderModels.mockRejectedValue(
+            new api.ApiError('no models', 502, 'Fireworks AI found no models', 'cloud_no_models'),
+        );
+
+        render(<ModelSettings />);
+        fireEvent.click(await screen.findByRole('radio', { name: /Fireworks AI/ }));
+        const card = await screen.findByRole('region', { name: 'Fireworks AI' });
+        expect(await within(card).findByText('old-model')).toBeInTheDocument();
+
+        fireEvent.click(within(card).getByRole('button', { name: 'Refresh' }));
+        expect(await within(card).findByText(
+            "Fireworks AI found no models: the key may be wrong, or Fireworks AI didn't answer. Try again, or check the key.",
+        )).toBeInTheDocument();
     });
 });
 

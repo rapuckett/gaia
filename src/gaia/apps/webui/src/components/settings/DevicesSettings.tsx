@@ -612,7 +612,6 @@ export function DevicesSettings() {
                             </button>
                         </div>
                         {expired && <p className="settings-hint" role="status">{t('settings.devices.expired')}</p>}
-                        {!listening && !waiting && <p className="settings-hint">{t('settings.devices.pairOffHint', { label: connectLabel })}</p>}
                     </div>
                 )}
                 {offer && (
@@ -667,7 +666,6 @@ export function DevicesSettings() {
                         ))}
                     </ul>
                 )}
-                {allowed.length > 0 && !listening && <p className="settings-hint">{t('settings.devices.offHint', { label: connectLabel })}</p>}
                 <p className="settings-hint">{t.plural('settings.devices.autoRemove', status.idle_expiry_days)}</p>
             </section>
 

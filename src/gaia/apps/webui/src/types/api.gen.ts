@@ -107,6 +107,7 @@ export interface ApiSchemas {
   DiscordStatus: DiscordStatus;
   DiscoveryCommit: DiscoveryCommit;
   DiscoveryCommitItem: DiscoveryCommitItem;
+  DiskShort: DiskShort;
   DismissDownloadRequest: DismissDownloadRequest;
   DocumentCancelResponse: DocumentCancelResponse;
   DocumentDeleteResponse: DocumentDeleteResponse;
@@ -170,8 +171,11 @@ export interface ApiSchemas {
   ImageSettings: ImageSettings;
   ImageSettingsUpdate: ImageSettingsUpdate;
   IndexFailure: IndexFailure;
+  IndexFolderJobResponse: IndexFolderJobResponse;
   IndexFolderRequest: IndexFolderRequest;
-  IndexFolderResponse: IndexFolderResponse;
+  IndexJobCancelResponse: IndexJobCancelResponse;
+  IndexJobFile: IndexJobFile;
+  IndexJobListResponse: IndexJobListResponse;
   IndexProgressResponse: IndexProgressResponse;
   InferenceCommit: InferenceCommit;
   InferenceCommitItem: InferenceCommitItem;
@@ -215,6 +219,7 @@ export interface ApiSchemas {
   MemoryConversationTurn: MemoryConversationTurn;
   MemoryEmbeddingCoverage: MemoryEmbeddingCoverage;
   MemoryEntity: MemoryEntity;
+  MemoryHealthResponse: MemoryHealthResponse;
   MemoryKnowledgeItem: MemoryKnowledgeItem;
   MemoryKnowledgePage: MemoryKnowledgePage;
   MemoryKnowledgeStats: MemoryKnowledgeStats;
@@ -225,6 +230,7 @@ export interface ApiSchemas {
   MemoryRebuildFtsResponse: MemoryRebuildFtsResponse;
   MemoryReconcileResponse: MemoryReconcileResponse;
   MemoryReinitializeResponse: MemoryReinitializeResponse;
+  MemoryRepairResponse: MemoryRepairResponse;
   MemorySession: MemorySession;
   MemorySettingsBody: MemorySettingsBody;
   MemorySettingsResponse: MemorySettingsResponse;
@@ -626,6 +632,7 @@ export interface AgentMcpsResponse {
  */
 export interface AgentStepResponse {
   active?: boolean;
+  autoApproved?: ("full_access" | "accept_edits") | null;
   autoDeclined?: boolean | null;
   commandOutput?: CommandOutputResponse | null;
   currentStep?: number | null;
@@ -644,6 +651,7 @@ export interface AgentStepResponse {
   mcpServer?: string | null;
   mcpServerLabel?: string | null;
   mcpTool?: string | null;
+  modelTitle?: boolean | null;
   narration?: string | null;
   needsModel?: string | null;
   params?: {
@@ -659,6 +667,7 @@ export interface AgentStepResponse {
   result?: string | null;
   ruleIds?: string[] | null;
   skipped?: boolean | null;
+  stageStatuses?: ("pending" | "in_progress" | "completed")[] | null;
   success?: boolean | null;
   timedOut?: boolean | null;
   timestamp?: number;
@@ -1693,6 +1702,16 @@ export interface DiscoveryCommitItem {
   entity?: string | null;
   sensitive?: boolean;
 }
+/**
+ * A drive setup needs more free space on, in decimal GB.
+ */
+export interface DiskShort {
+  free_gb: number;
+  free_up_gb: number;
+  model?: string | null;
+  need_gb: number;
+  path: string;
+}
 export interface DismissDownloadRequest {
   model_name: string;
 }
@@ -2231,25 +2250,45 @@ export interface ImageSettingsUpdate {
   steps?: number | null;
 }
 /**
- * Request to index all supported documents in a folder.
+ * A folder indexing job: the counts of ``IndexFolderResponse`` so far, plus each file.
+ *
+ * ``POST /api/documents/index-folder`` answers with it at once, while
+ * ``state`` is ``running``; ``GET /api/documents/index-jobs/{job_id}``
+ * returns the same shape as the job goes on. ``documents`` lists the files
+ * indexed so far, and the library lists them as soon as each finishes.
  */
-export interface IndexFolderRequest {
-  folder_path: string;
-  recursive?: boolean;
-}
-/**
- * Response from folder indexing operation.
- */
-export interface IndexFolderResponse {
+export interface IndexFolderJobResponse {
   documents?: DocumentResponse[];
+  error?: string | null;
   errors?: string[];
   failed?: number;
   failures?: FolderFailure[];
+  files?: IndexJobFile[];
+  folder: string;
   indexed?: number;
+  job_id: string;
+  recursive?: boolean;
   skipped?: number;
   skipped_files?: SkippedFile[];
   skipped_files_truncated?: boolean;
   skipped_images?: number;
+  state: "running" | "done" | "cancelled" | "failed";
+  total?: number;
+}
+/**
+ * One file of a folder indexing job, and how far it has got.
+ */
+export interface IndexJobFile {
+  chunk_count?: number;
+  chunks_done?: number | null;
+  chunks_total?: number | null;
+  doc_id?: string | null;
+  error?: string | null;
+  error_kind?: string | null;
+  file: string;
+  pages_done?: number | null;
+  pages_total?: number | null;
+  state: "queued" | "extracting" | "embedding" | "done" | "failed" | "cancelled";
 }
 /**
  * One file left out of folder indexing, with the reason it was left out.
@@ -2257,6 +2296,26 @@ export interface IndexFolderResponse {
 export interface SkippedFile {
   file: string;
   reason: "unsupported_type" | "credential_file";
+}
+/**
+ * Request to index all supported documents in a folder.
+ */
+export interface IndexFolderRequest {
+  folder_path: string;
+  recursive?: boolean;
+}
+/**
+ * Confirmation that a folder job was told to stop; files already added stay.
+ */
+export interface IndexJobCancelResponse {
+  cancelled: boolean;
+  job_id: string;
+}
+/**
+ * The folder jobs the server knows, running ones first.
+ */
+export interface IndexJobListResponse {
+  jobs?: IndexFolderJobResponse[];
 }
 export interface InferenceCommit {
   insights: InferenceCommitItem[];
@@ -2449,6 +2508,7 @@ export interface LoadedModelInfo {
   backend_source?: string | null;
   ctx_size?: number | null;
   device?: string | null;
+  experimental?: boolean;
   model_type?: string | null;
   name?: string | null;
   recipe?: string | null;
@@ -2693,6 +2753,15 @@ export interface MemoryEntity {
   [k: string]: unknown | undefined;
 }
 /**
+ * The damaged memory file, or nulls when it is sound.
+ */
+export interface MemoryHealthResponse {
+  damaged: boolean;
+  path?: string | null;
+  reason?: string | null;
+  [k: string]: unknown | undefined;
+}
+/**
  * One knowledge row (the embedding BLOB is never sent); gaiacpp's lack some fields.
  */
 export interface MemoryKnowledgeItem {
@@ -2816,6 +2885,14 @@ export interface MemorySystemContextRefresh {
   reason?: string | null;
   skipped?: boolean | null;
   stored: number;
+  [k: string]: unknown | undefined;
+}
+/**
+ * Where the damaged file is kept, and how many memories came back.
+ */
+export interface MemoryRepairResponse {
+  kept_at: string;
+  memories: number;
   [k: string]: unknown | undefined;
 }
 /**
@@ -3270,6 +3347,7 @@ export interface PreflightReport {
   compatible?: boolean;
   detected_platform?: string | null;
   disk_free_gb?: number | null;
+  disk_short?: DiskShort | null;
   gpu_name?: string | null;
   gpu_names?: string[];
   gpu_vram_gb?: number | null;
@@ -4650,6 +4728,7 @@ export interface WarmUpStatus {
   device?: string | null;
   elapsed_seconds?: number | null;
   error?: string | null;
+  error_cause?: string | null;
   model?: string | null;
   prompt_tokens?: number | null;
   state: string;

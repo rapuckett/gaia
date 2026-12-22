@@ -455,13 +455,13 @@ class TestRenewal:
 
 
 @pytest.fixture
-def one_gaia_home(tmp_path, monkeypatch):
-    """`gaia daemon stop` refuses a GAIA_DAEMON_HOME apart from GAIA_HOME."""
-    monkeypatch.setenv("GAIA_HOME", str(tmp_path))
-    monkeypatch.setenv("GAIA_DAEMON_HOME", str(tmp_path / "host"))
+def _one_gaia_home(monkeypatch, tmp_path):
+    """A daemon home inside its GAIA home, as `gaia daemon stop` requires."""
+    monkeypatch.setenv("GAIA_HOME", str(tmp_path / "gaia"))
+    monkeypatch.setenv("GAIA_DAEMON_HOME", str(tmp_path / "gaia" / "host"))
 
 
-@pytest.mark.usefixtures("one_gaia_home")
+@pytest.mark.usefixtures("_one_gaia_home")
 class TestDaemonStop:
     """`gaia daemon stop` must stop the server `gaia init` started on first
     launch, which no daemon ever owned."""
@@ -503,8 +503,8 @@ class TestDaemonStop:
         assert "killed nothing" in out
 
 
-@pytest.mark.usefixtures("one_gaia_home")
 class TestDaemonRestart:
+    @pytest.mark.usefixtures("_one_gaia_home")
     def test_a_lemonade_that_will_not_stop_does_not_block_the_restart(
         self, monkeypatch, capsys
     ):
