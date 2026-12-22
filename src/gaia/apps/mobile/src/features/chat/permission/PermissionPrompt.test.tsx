@@ -42,7 +42,7 @@ jest.mock('react-native-reanimated', () => {
         FadeOutDown: 'FadeOutDown',
         useReducedMotion: () => mockMotion.reduced,
         useAnimatedStyle: () => ({}),
-        useSharedValue: (value: unknown) => jest.requireActual<typeof import('react')>('react').useRef({ value }).current,
+        useSharedValue: (value: unknown) => jest.requireActual<typeof import('react')>('react').useRef({ value, set(next: unknown) { this.value = next; } }).current,
         withSequence: (value: unknown) => value,
         withTiming: (value: unknown) => value,
     };
