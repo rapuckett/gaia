@@ -34,6 +34,7 @@ const STATUS_TITLE: Record<RowStatus, MessageKey> = {
     queued: 'row.status.queued',
     waiting: 'row.status.waiting',
     done: 'row.status.done',
+    stopped: 'row.status.stopped',
     failed: 'row.status.failed',
 };
 
@@ -42,6 +43,7 @@ const STATUS_TONE: Record<RowStatus, StatusTone> = {
     queued: 'idle',
     waiting: 'attention',
     done: 'success',
+    stopped: 'idle',
     failed: 'error',
 };
 
@@ -50,7 +52,7 @@ export interface ChatRow {
     title: string;
     active: boolean;
     unread: boolean;
-    /** The dot to show; a done turn shows none once read. */
+    /** The dot to show; a finished or stopped turn shows none once read. */
     dot: RowStatus | null;
     /** 1-based place in line for the GPU while queued; 0 otherwise. */
     place: number;
@@ -98,7 +100,7 @@ export function buildChatSections({
                 title: s.title,
                 active,
                 unread,
-                dot: status === 'done' && !unread ? null : status,
+                dot: (status === 'done' || status === 'stopped') && !unread ? null : status,
                 place: live.queued.indexOf(s.id) + 1,
                 private: !!s.private,
                 pinned: !!s.pinned,

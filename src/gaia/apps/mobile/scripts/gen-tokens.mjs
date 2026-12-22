@@ -53,12 +53,18 @@ const camel = (name) => name.replace(/^--/, '').replace(/-([a-z0-9])/g, (_, c) =
 // Colors that exist once, for both themes (a code block is its own dark canvas).
 const SHARED_COLOR =
     /^--(bg-code|bg-code-raised|border-code|text-code|text-code-dim|code-(accent|success|warning|danger))$/;
-const COLOR_ROLE = /^--(bg|text|border|accent|danger|tint|code|switch|action)-?[a-z0-9-]*$/;
+const COLOR_ROLE = /^--(bg|text|border|accent|danger|tint|code|switch|action|hue)-?[a-z0-9-]*$/;
 const COLOR_VALUE = /^(#[0-9a-fA-F]{3,8}|rgba?\([0-9., %]+\))$/;
 const SHADOW = /^--shadow-(sm|md|lg|press)$/;
 
 // Desktop window chrome, the web's hamburger offset, and the cursor-blink easing.
 const IGNORED = new Map([
+    // Second names for accents the phone already has under their own.
+    ['--status-working', 'alias of --accent-blue'],
+    ['--status-needs', 'alias of --accent-yellow'],
+    ['--status-ready', 'alias of --accent-green'],
+    ['--status-failed', 'alias of --danger'],
+    ['--status-idle', 'alias of --text-muted'],
     ['--titlebar-h', 'desktop window chrome'],
     ['--titlebar-controls-w', 'desktop window chrome'],
     ['--sidebar-toggle-clearance', "the web's hamburger offset"],
@@ -100,12 +106,25 @@ function resolveVar(name, value, scope) {
 }
 
 // A color alias is declared once in :root and follows each theme's and palette's own values.
-const isAlias = (name, value) => COLOR_ROLE.test(name) && /^var\(--[a-z0-9-]+\)$/.test(value);
+const isAlias = (name, value) =>
+    COLOR_ROLE.test(name) && /^(var\(--[a-z0-9-]+\)|color-mix\(in srgb, var\(--[a-z0-9-]+\) [0-9.]+%, var\(--[a-z0-9-]+\)\))$/.test(value);
 const aliasNames = new Set([...lightDecl].filter(([n, v]) => isAlias(n, v)).map(([n]) => n));
 const scopeOf = (...maps) => new Map(maps.flatMap((m) => [...m]));
 const lightScope = scopeOf(lightDecl);
 const darkScope = scopeOf(lightDecl, darkDecl);
-const resolved = (n, v, scope) => (COLOR_ROLE.test(n) ? resolveVar(n, v, scope) : v);
+// `color-mix(in srgb, var(--a) P%, var(--b))`, mixed here, since the phone has no color-mix.
+function mixColor(name, value, scope) {
+    const m = value.match(/^color-mix\(in srgb, (var\(--[a-z0-9-]+\)) ([0-9.]+)%, (var\(--[a-z0-9-]+\))\)$/);
+    if (!m) return value;
+    const hex = (v) => {
+        const c = resolveVar(name, v, scope);
+        if (!/^#[0-9a-fA-F]{6}$/.test(c)) fail(`cannot mix ${name}: ${v} is ${c}, not a #RRGGBB color`);
+        return [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+    };
+    const [a, b, p] = [hex(m[1]), hex(m[3]), Number(m[2]) / 100];
+    return `#${a.map((x, i) => Math.round(x * p + b[i] * (1 - p)).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+}
+const resolved = (n, v, scope) => (COLOR_ROLE.test(n) ? mixColor(n, resolveVar(n, v, scope), scope) : v);
 
 const colors = { light: {}, dark: {} };
 const shadows = { light: {}, dark: {} };
@@ -224,7 +243,7 @@ for (const b of pBlocks) {
         if (!(key in colors[theme])) fail(`palette ${id} (${theme}) overrides ${n}, which the base does not declare.`);
         merged[key] = parseColor(n, resolved(n, v, scope));
     }
-    for (const n of aliasNames) merged[camel(n)] = parseColor(n, resolveVar(n, scope.get(n), scope));
+    for (const n of aliasNames) merged[camel(n)] = parseColor(n, resolved(n, scope.get(n), scope));
     palettes[id][theme] = merged;
 }
 for (const [id, p] of Object.entries(palettes)) {
