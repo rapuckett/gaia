@@ -364,12 +364,12 @@ def _read_head(resolved: Path) -> str:
 
 
 def preview_artifacts(
-    db: ChatDatabase, session_id: str, paths: List[str]
+    db: ChatDatabase, session_id: str, paths: List[str], away: bool = False
 ) -> List[Dict[str, Any]]:
     """The first lines of each of *paths*, or why there are none.
 
     One file that can't be shown never fails the others: its ``status`` is the
-    code :func:`read_artifact` would refuse it with.
+    code :func:`read_artifact` would refuse it with, away from the PC too.
     """
     if len(paths) > MAX_PREVIEWS:
         raise ArtifactError(
@@ -386,7 +386,7 @@ def preview_artifacts(
                 raise ArtifactError(400, "bad_path", "A document path is required.")
             recorded = known.get(_key(path))
             if recorded is not None:
-                text = _read_head(_checked(Path(recorded), folders))
+                text = _read_head(_checked(Path(recorded), folders, away))
             elif _key(path) in written and not os.path.lexists(path):
                 status = "gone"
             else:

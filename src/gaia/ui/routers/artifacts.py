@@ -151,6 +151,7 @@ async def read_artifact(
 )
 async def preview_artifacts(
     session_id: str,
+    request: Request,
     path: List[str] = Query(...),
     db: ChatDatabase = Depends(get_db),
 ):
@@ -161,6 +162,7 @@ async def preview_artifacts(
         db,
         session_id,
         path,
+        not is_local_pc(request),
         failure="Could not read these documents",
     )
     return {"items": items}

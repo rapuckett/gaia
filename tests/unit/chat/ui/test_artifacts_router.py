@@ -157,6 +157,19 @@ def test_previews_say_which_document_is_gone_and_leak_no_other_file(
     assert got[str(private)] == got[str(absent)] == ("not_in_chat", "")
 
 
+def test_previews_away_from_the_pc_show_only_the_chats_folders(
+    client, session_id, home
+):
+    elsewhere = home.parent / "elsewhere"
+    elsewhere.mkdir()
+    note = elsewhere / "note.md"
+    _wrote(client, session_id, note, "# Note\n")
+    db = client.app.state.db
+    assert artifacts.preview_artifacts(db, session_id, [str(note)])[0]["status"] == "ok"
+    away = artifacts.preview_artifacts(db, session_id, [str(note)], away=True)[0]
+    assert (away["status"], away["text"]) == ("outside", "")
+
+
 def test_previews_refuse_an_unbounded_list(client, session_id):
     resp = client.get(
         _url(session_id, "/previews"),
