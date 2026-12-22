@@ -3,6 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { useState } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -19,6 +20,12 @@ jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ push: jest.fn() }) }));
 
 const t = translator('en');
+
+function Host({ pcChatId }: { pcChatId: string | null }) {
+    const [menuOpen, setMenuOpen] = useState(true);
+    return <AddDocuments chatId="c1" chatName="Chat" pcChatId={pcChatId} menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} />;
+}
+
 afterEach(() => act(() => sheetStore.reset()));
 
 (Platform.OS === 'web' ? describe.skip : describe)('Add a path when the chat is no longer linked to the PC', () => {
@@ -30,7 +37,7 @@ afterEach(() => act(() => sheetStore.reset()));
                     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
                         <ThemeProvider>
                             <SheetHost>
-                                <AddDocuments chatId="c1" chatName="Chat" pcChatId={pcChatId} menuOpen onMenuOpenChange={() => undefined} />
+                                <Host pcChatId={pcChatId} />
                             </SheetHost>
                         </ThemeProvider>
                     </SafeAreaProvider>
