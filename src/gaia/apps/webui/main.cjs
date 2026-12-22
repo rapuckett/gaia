@@ -1054,7 +1054,7 @@ async function loadApp() {
             :root {
               --bg-primary: #1D2024;
               --text-primary: #F0F1F3;
-              --text-secondary: #ABB1B9;
+              --text-secondary: #AEB4BC;
             }
             body {
               font-family: -apple-system, BlinkMacSystemFont, sans-serif;

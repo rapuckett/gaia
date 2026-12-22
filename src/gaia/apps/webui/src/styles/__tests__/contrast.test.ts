@@ -1025,7 +1025,7 @@ describe('status hues stay on status', () => {
         '.mem-priority-high': 'highest priority, ranked against the other tints',
         '.mem-success-rate.low': 'a failing success rate',
         // Dictation: red is the live-microphone light, the one convention a person reads at a glance.
-        '.composer.is-recording': 'the microphone is live',
+        '.composer.is-recording::before, .composer.is-recording:focus-within::before': 'the microphone is live',
         '.composer-livebox-cursor': 'the microphone is live',
         '.composer-mic.is-recording': 'the microphone is live',
         '.composer-mic.is-recording:hover:not(:disabled)': 'the microphone is live',

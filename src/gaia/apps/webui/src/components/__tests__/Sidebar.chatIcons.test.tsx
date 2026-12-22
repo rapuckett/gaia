@@ -30,7 +30,7 @@ function show(...sessions: Session[]) {
     return render(<Sidebar onNewChat={vi.fn()} />);
 }
 
-const row = (title: string) => screen.getByTitle(title).closest('li')!;
+const row = (title: string) => screen.getByTitle(title).closest<HTMLElement>('.sb-row')!;
 const icon = (title: string) => row(title).querySelector<HTMLElement>('.chat-icon');
 const update = (id: string, fields: Partial<Session>) => act(() => useChatStore.getState().updateSessionInList(id, fields));
 

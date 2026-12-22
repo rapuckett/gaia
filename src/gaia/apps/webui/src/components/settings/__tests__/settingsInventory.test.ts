@@ -19,7 +19,7 @@ const DIR = join(__dirname, '..');
 
 const PANES: Record<SettingsSection, string> = {
     general: 'GeneralSettings', setup: 'SetupSettings', agent: 'AgentSettings', model: 'ModelSettings', features: 'FeatureSettings',
-    images: 'ImageSettings', permissions: 'PermissionsSettings', skills: 'SkillsSettings', connectors: 'ConnectorsPane',
+    images: 'ImageSettings', permissions: 'PermissionsSettings', skills: '../SkillsPage', connectors: 'ConnectorsPane',
     messaging: 'MessagingSettings', devices: 'DevicesSettings', automations: 'AutomationsSettings', memory: 'MemorySettings',
     browser: 'BrowserSettings', notifications: 'NotificationSettings', voice: 'ReadAloudSettings', privacy: 'PrivacySettings',
     advanced: 'AdvancedSettings', developer: 'DeveloperSettings', about: 'AboutSettings',

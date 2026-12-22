@@ -328,7 +328,7 @@
 
 .vs-row.is-status .vs-row-ic {
     background: var(--accent-fill);
-    color: var(--accent);
+    color: var(--accent-fill-text);
 }
 
 .vs-row-body {

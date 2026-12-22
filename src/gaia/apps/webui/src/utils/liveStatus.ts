@@ -174,7 +174,7 @@ export function localizeContextReason(t: Translate, reason: string): string {
 }
 
 const SPEED_REASONS = new Map<string, Parameters<Translate>[0]>([
-    ['The reply was too short to time how fast it was written.', 'ctx.tooShortTitle'],
+    ['The reply was too short to time how fast it was written.', 'ctx.tooShortTitle'], // english: the backend's reason, matched to translate it
     ['Too few new tokens to give a reading speed; the rest came from the cache.', 'ctx.tooFewTitle'],
 ]);
 

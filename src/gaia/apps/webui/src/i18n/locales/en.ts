@@ -487,7 +487,7 @@ export const enMessages = {
     'composer.researchSkillsUnavailable': 'Not sent: with Research on, GAIA has to check whether your message runs a skill, and it could not read your skills ({error}). Send it again, or turn Research off.',
     'composer.memoryOn': 'Remember across chats: on',
     'composer.agentFastTitle': 'Fast and light is your agent. Click to change it.',
-    'composer.agentFullTitle': 'Full-featured is your agent. Click to change it.',
+    'composer.agentFullTitle': 'Full\u2011featured is your agent. Click to change it.',
     'composer.memoryOff': 'Remember across chats: off',
     'composer.memoryUnknown': 'Remember across chats: unknown',
     'composer.memoryOffTitle': 'Remember across chats is off in Settings, so no chat is saved to memory',
