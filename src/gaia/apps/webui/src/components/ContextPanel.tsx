@@ -8,6 +8,7 @@ import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { contextReason, type ContextUnavailable } from '../utils/contextReason.core';
+import { localizeSpeedReason } from '../utils/liveStatus';
 import { log } from '../utils/logger';
 import type { ChatPerformance, ContextUsage, TurnPerformance } from '../types';
 import { ref } from '../i18n/registry';
@@ -119,7 +120,7 @@ function TurnStats({ turn }: { turn: TurnPerformance }) {
                             {t('ctx.onlyNew', { n: turn.tokens_new })}
                         </span>
                         : turn.prefill_tokens_per_second == null
-                            ? <Unknown why={why.prefill_tokens_per_second} />
+                            ? <Unknown why={localizeSpeedReason(t, why.prefill_tokens_per_second)} />
                             : <>
                                 <Rate r={turn.prefill_tokens_per_second} />
                                 {turn.prefill_source === 'client' && (
@@ -129,7 +130,7 @@ function TurnStats({ turn }: { turn: TurnPerformance }) {
                 </Row>
                 <Row label={t('ctx.writing')} hint={sourceHint(turn.generation_source, t) ?? t('ctx.writingHint')}>
                     {turn.generation_tokens_per_second == null
-                        ? <Unknown why={why.generation_tokens_per_second} />
+                        ? <Unknown why={localizeSpeedReason(t, why.generation_tokens_per_second)} />
                         : <Rate r={turn.generation_tokens_per_second} />}
                 </Row>
                 <Row label={t('ctx.tokensInOut')} hint={why.tokens}>
