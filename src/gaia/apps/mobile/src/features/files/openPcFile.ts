@@ -31,7 +31,7 @@ function pathOfFileLink(link: string): string {
     return /^\/[A-Za-z]:[\\/]/.test(path) ? path.slice(1) : path;
 }
 
-// A PC URL names the file the same way the PC's own routes do: a library document, or a path read for a preview or an image.
+// A PC URL names the file the same way the PC's own routes do: a library document, or a path read for a preview.
 function targetOfPcUrl(url: string, sessionId: string): PreviewTarget | null {
     let parsed: URL;
     try {
@@ -45,7 +45,7 @@ function targetOfPcUrl(url: string, sessionId: string): PreviewTarget | null {
         return { kind: 'document', docId: decodeURIComponent(doc[1]!), name: '', sessionId, ...(page ? { page } : {}) };
     }
     const path = parsed.searchParams.get('path');
-    if (path && (parsed.pathname === ENDPOINTS.filesImage || parsed.pathname === ENDPOINTS.filesPreview)) {
+    if (path && (parsed.pathname === ENDPOINTS.filesPreview)) {
         return { kind: 'path', path, sessionId };
     }
     return null;

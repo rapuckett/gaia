@@ -65,11 +65,7 @@ export function useLoadedFile(target: PreviewTarget): State {
                 const preview = { is_text: true, preview_lines: lines, total_lines: all.length } as FilePreviewResponse;
                 return { loaded: { kind: 'text', preview } as Loaded, cached };
             }
-            if (IMAGE_EXTENSIONS.has(ext)) {
-                const bytes = await client.getImageBytes(target.path, target.sessionId);
-                cached = await cachePcFile(`path:${target.path}`, name, bytes);
-                return { loaded: { kind: 'image', uri: cached.uri } as Loaded, cached };
-            }
+            // The PC serves a phone no image by path, as for its own file browser: the preview shows its details.
             const preview = await client.getFilePreview(target.path, target.sessionId);
             // The browser build has no file system to cache in, so a text file shows there without Share.
             if (preview.is_text && Platform.OS !== 'web') {

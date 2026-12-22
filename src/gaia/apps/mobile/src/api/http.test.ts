@@ -46,18 +46,16 @@ describe('createHttpClient requests', () => {
         expect(JSON.parse(calls[0]!.body as string)).toEqual({ mode: 'gaia' });
     });
 
-    it('reads a PC file as bytes through the client, with the chat named and no body', async () => {
+    it('reads a library document as bytes through the client, with the chat named and no body', async () => {
         const { fetch, calls } = createRecordingFetch(() => streamResponse([new Uint8Array([1, 2]), new Uint8Array([3])]));
         const client = createHttpClient({ baseUrl: BASE, token: 'tok-1', fetch });
-        expect(await client.getImageBytes('C:\\Users\\me\\a b.png', 's 1')).toEqual(new Uint8Array([1, 2, 3]));
+        expect(await client.getDocumentBytes('d 1', 's 1')).toEqual(new Uint8Array([1, 2, 3]));
         expect(calls[0]).toMatchObject({
-            url: `${BASE}/api/files/image?path=C%3A%5CUsers%5Cme%5Ca%20b.png&session_id=s%201`,
+            url: `${BASE}/api/documents/d%201/file?session_id=s%201`,
             method: 'GET',
             headers: { ...UI_HEADERS, Authorization: 'Bearer tok-1' },
             body: undefined,
         });
-        await client.getDocumentBytes('d 1', 's 1');
-        expect(calls[1]).toMatchObject({ url: `${BASE}/api/documents/d%201/file?session_id=s%201`, method: 'GET', body: undefined });
     });
 
     it('getGeneratedAudio reads only the fixed media path, and refuses a reply that is not audio', async () => {

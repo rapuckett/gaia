@@ -13,14 +13,12 @@ import { LoadGateView } from '@/features/states/LoadGateView';
 import { Button, Icon, IconButton, List, ListSkeleton, Notice, Row, Screen, Stack, Text, useTheme } from '@/ui';
 import { Clock, Plus, X } from '@/ui/icons';
 
-import { ConfirmSheet } from '../setup/sheets/ConfirmSheet';
 import { isPcRefusal, PcOnlyNotice } from '../settings/PcOnlyNotice';
 import { ChatScheduleCard } from './ChatScheduleCard';
 import { ChipButton } from './ChipButton';
 import { usePendingStates, type Observed, type PendingState } from './pendingStates';
 import { NewScheduleSheet } from './NewScheduleSheet';
 import { ScheduleCard } from './ScheduleCard';
-import { isolateUnit } from '@webui/i18n/registry';
 import { openSettings } from '../settings/openSettings';
 import { isCountdownRange } from '@webui/utils/scheduleText.core';
 import { REMOVE_UNDO_MS } from '@webui/utils/undo';
@@ -71,9 +69,12 @@ export interface SchedulesDevStart {
     /** Opens with this schedule just deleted and its Undo showing (no timer). */
     deleted?: string;
     historyOpen?: string;
-    /** Opens with the delete confirmation up for the chat-made schedule with this id. */
-    confirmChat?: string;
+    /** Opens with this chat-made schedule just deleted and its Undo showing (no timer). */
+    deletedChat?: { id: string; name: string };
 }
+
+/** A delete waiting on its Undo: a schedule by name, or a schedule made in chat by its automation id. */
+type PendingDelete = { kind: 'schedule'; name: string } | { kind: 'chat'; id: string; name: string };
 
 export interface SchedulesScreenProps {
     onOpenChat: (sessionId: string) => void;
@@ -95,48 +96,50 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
     const automationsFailure = useQueryFailure(automationsQuery);
     const automationAction = useAutomationAction();
     const removeAutomation = useDeleteAutomation();
-    // The item stays while the sheet slides out, so its title doesn't blank.
-    const [confirmItem, setConfirmItem] = useState<Automation | null>(null);
-    const [confirmOpen, setConfirmOpen] = useState(dev?.confirmChat !== undefined);
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(dev?.error ? { text: dev.error } : null);
     const [creating, setCreating] = useState(dev?.form !== undefined);
     const [editingName, setEditingName] = useState<string | null>(dev?.editing ?? null);
-    // As on the PC, a deleted schedule leaves the list at once but is deleted only
+    // As on the PC, a deleted schedule or chat-made one leaves the list at once but is deleted only
     // when its Undo runs out, or when this screen closes.
-    const [pendingDelete, setPendingDelete] = useState<string | null>(dev?.deleted ?? null);
-    const pendingRef = useRef<string | null>(null);
+    const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(
+        dev?.deleted ? { kind: 'schedule', name: dev.deleted } : dev?.deletedChat ? { kind: 'chat', ...dev.deletedChat } : null,
+    );
+    const pendingRef = useRef<PendingDelete | null>(null);
     const deleteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const removeRef = useRef(remove.mutate);
+    const removeAutomationRef = useRef(removeAutomation.mutate);
     const setPendingRef = useRef<(id: string, state: PendingState) => void>(() => undefined);
     const clearPendingRef = useRef<(id: string) => void>(() => undefined);
     const settlePendingRef = useRef<(id: string) => void>(() => undefined);
     const refetchRef = useRef<() => void>(() => undefined);
-    const callbacksRef = useRef<Parameters<typeof remove.mutate>[1]>(undefined);
+    const callbacksRef = useRef<{ onSuccess: () => void; onError: (error: Error) => void } | null>(null);
     const commitDelete = useCallback(() => {
         if (deleteTimer.current !== null) clearTimeout(deleteTimer.current);
         deleteTimer.current = null;
-        const name = pendingRef.current;
+        const held = pendingRef.current;
         pendingRef.current = null;
         setPendingDelete(null);
-        if (!name) return;
-        const key = `schedule:${name}`;
+        if (!held) return;
+        const key = held.kind === 'schedule' ? `schedule:${held.name}` : `chat:${held.id}`;
         setPendingRef.current(key, 'deleted');
-        removeRef.current(name, {
-            onSuccess: (...args) => {
+        const settled = {
+            onSuccess: () => {
                 settlePendingRef.current(key);
                 refetchRef.current();
-                callbacksRef.current?.onSuccess?.(...args);
+                callbacksRef.current?.onSuccess();
             },
-            onError: (...args) => {
+            onError: (error: Error) => {
                 clearPendingRef.current(key);
-                callbacksRef.current?.onError?.(...args);
+                callbacksRef.current?.onError(error);
             },
-        });
+        };
+        if (held.kind === 'schedule') removeRef.current(held.name, settled);
+        else removeAutomationRef.current(held.id, settled);
     }, []);
-    const askDelete = useCallback((name: string) => {
+    const askDelete = useCallback((held: PendingDelete) => {
         commitDelete();
-        pendingRef.current = name;
-        setPendingDelete(name);
+        pendingRef.current = held;
+        setPendingDelete(held);
         deleteTimer.current = setTimeout(commitDelete, REMOVE_UNDO_MS);
     }, [commitDelete]);
     const undoDelete = useCallback(() => {
@@ -156,19 +159,18 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
     };
     const { pending, set: setPending, settle: settlePending, clear: clearPending } = usePendingStates(observe, query.dataUpdatedAt + automationsQuery.dataUpdatedAt);
     const schedules = (query.data?.schedules ?? [])
-        .filter((s) => s.name !== pendingDelete && pending[`schedule:${s.name}`]?.state !== 'deleted')
+        .filter((s) => !(pendingDelete?.kind === 'schedule' && pendingDelete.name === s.name) && pending[`schedule:${s.name}`]?.state !== 'deleted')
         .map((s) => {
             const state = pending[`schedule:${s.name}`]?.state;
             return state === 'active' || state === 'paused' ? { ...s, status: state } : s;
         });
     const editing = schedules.find((s) => s.name === editingName);
     const chatMade = (automationsQuery.data?.automations ?? [])
-        .filter((a) => pending[`chat:${a.id}`]?.state !== 'deleted')
+        .filter((a) => !(pendingDelete?.kind === 'chat' && pendingDelete.id === a.id) && pending[`chat:${a.id}`]?.state !== 'deleted')
         .map((a) => {
             const state = pending[`chat:${a.id}`]?.state;
             return state === 'active' || state === 'paused' ? { ...a, paused: state === 'paused' } : a;
         });
-    const shownConfirm = confirmItem ?? (dev?.confirmChat ? (chatMade.find((a) => a.id === dev.confirmChat) ?? null) : null);
     const rows: ListRow[] = [...schedules.map((schedule): ListRow => ({ kind: 'schedule', schedule })), ...chatMade.map((item): ListRow => ({ kind: 'chat', item }))];
     // The Undo notice lives in the list header, so the list stays up while the only row is pending delete.
     const hasRows = rows.length > 0;
@@ -176,20 +178,13 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
     const now = useClock(schedules);
     useRefreshWhenDue(schedules, now, () => void query.refetch());
 
-    const confirmDelete = () => {
-        if (!shownConfirm) return;
-        setConfirmItem(shownConfirm);
-        setConfirmOpen(false);
-        const key = `chat:${shownConfirm.id}`;
-        setPending(key, 'deleted');
-        removeAutomation.mutate(shownConfirm.id, { onSuccess: () => { settlePending(key); callbacks.onSuccess(); }, onError: (error) => { clearPending(key); callbacks.onError(error); } });
-    };
     const callbacks = {
         onSuccess: () => setActionError(null),
         onError: (error: Error) => setActionError(describeHttpFailure(error, t)),
     };
     useEffect(() => {
         removeRef.current = remove.mutate;
+        removeAutomationRef.current = removeAutomation.mutate;
         setPendingRef.current = setPending;
         clearPendingRef.current = clearPending;
         settlePendingRef.current = settlePending;
@@ -201,16 +196,6 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
         <Screen header={<ScreenHeader title={t('schedules.title')} />}>
             <NewScheduleSheet open={creating} onClose={() => setCreating(false)} initial={dev?.form} />
             {editing ? <NewScheduleSheet key={editing.id} open editing={editing} onClose={() => setEditingName(null)} /> : null}
-            <ConfirmSheet
-                open={confirmOpen && shownConfirm !== null}
-                title={t('settings.automations.removeTitle', { name: isolateUnit(shownConfirm?.name ?? '') })}
-                body={[t('settings.automations.removeBody')]}
-                confirmLabel={t('schedules.card.delete')}
-                cancelLabel={t('settings.automations.cancel')}
-                danger
-                onConfirm={confirmDelete}
-                onCancel={() => setConfirmOpen(false)}
-            />
             <Stack paddingX="lg" paddingY="sm">
                 <Row gap="sm" wrap>
                     {hasRows ? (
@@ -251,7 +236,7 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
                             {pendingDelete ? (
                                 <Notice
                                     tone="info"
-                                    message={t('schedules.deleted', { name: pendingDelete })}
+                                    message={t('schedules.deleted', { name: pendingDelete.name })}
                                     action={{ label: t.bare('docs.undo'), onPress: undoDelete }}
                                     testID="schedules-deleted"
                                 />
@@ -297,10 +282,7 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
                                         { onSuccess: () => { settlePending(key); callbacks.onSuccess(); }, onError: (error) => { clearPending(key); callbacks.onError(error); } },
                                     );
                                 }}
-                                onDelete={() => {
-                                    setConfirmItem(row.item);
-                                    setConfirmOpen(true);
-                                }}
+                                onDelete={() => askDelete({ kind: 'chat', id: row.item.id, name: row.item.name })}
                             />
                         ) : (
                         <ScheduleCard
@@ -318,7 +300,7 @@ export function SchedulesScreen({ onOpenChat, onOpenAutomations, dev }: Schedule
                                     { onSuccess: () => { settlePending(key); void query.refetch(); callbacks.onSuccess(); }, onError: (error) => { clearPending(key); callbacks.onError(error); } },
                                 );
                             }}
-                            onDelete={() => askDelete(row.schedule.name)}
+                            onDelete={() => askDelete({ kind: 'schedule', name: row.schedule.name })}
                             onEdit={() => setEditingName(row.schedule.name)}
                             initialHistoryOpen={dev?.historyOpen === row.schedule.name}
                         />

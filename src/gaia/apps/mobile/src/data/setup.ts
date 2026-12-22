@@ -468,10 +468,10 @@ export function useSaveModelChoices() {
 export function useConnectCloud() {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
-    return useMutation<SetupRunStatus, Error, { provider: string; wanted: string | null; wantedName?: string; keySent?: boolean; skips?: { id: string; skipped: boolean }[] }>({
-        mutationFn: async ({ provider, wanted, wantedName, keySent, skips = [] }) => {
+    return useMutation<SetupRunStatus, Error, { provider: string; wanted: string | null; wantedName?: string; keySent?: boolean; skips?: { id: string; skipped: boolean }[]; allowServerChange?: boolean }>({
+        mutationFn: async ({ provider, wanted, wantedName, keySent, skips = [], allowServerChange }) => {
             const api = requireClient(client);
-            if (!keySent) await api.connectProvider(provider);
+            if (!keySent) await (allowServerChange ? api.connectProvider(provider, { allowServerChange }) : api.connectProvider(provider));
             const { models } = await api.listProviderModels(provider);
             const pick = wanted ? models.find((m) => m.id === wanted) : (models.find((m) => m.rank === 1) ?? models[0]);
             if (!pick) {

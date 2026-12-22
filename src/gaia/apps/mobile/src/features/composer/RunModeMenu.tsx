@@ -7,7 +7,7 @@ import { View } from 'react-native';
 import { isDownloading, modelState, sameListedModel } from '@webui/components/modelMeta';
 import { isolate } from '@webui/i18n/registry';
 import { needsCloudConsent } from '@webui/utils/cloudConsent.core';
-import { providerName, providerNotice } from '@webui/utils/providerText';
+import { providerName, providerNotice, runModeOfProvider } from '@webui/utils/providerText';
 
 import type { ProviderModel, RunModeId } from '@/api/client.types';
 import { useActiveModel, useChangeRunMode, useDownloadModel, useProviderModels, useProviders, useRunModes, useSelectModel, type ProviderRow } from '@/data';
@@ -18,10 +18,11 @@ import { openSettings } from '@/features/settings/openSettings';
 import { useGaiaClient } from '@/data/GaiaClientProvider';
 import { describeHttpFailure, technicalDetail, useT, type Translate } from '@/i18n/useT';
 import { Badge, Button, Divider, Icon, IconButton, ListRow, Ltr, Notice, Pressable, ProgressLine, Row, Sheet, Spinner, Stack, StatusDot, Text, useTheme, FirstLine } from '@/ui';
-import { Check, ChevronDown, ChevronRight, Cloud, Cpu, Info, KeyRound, SlidersHorizontal } from '@/ui/icons';
+import { Check, ChevronDown, ChevronRight, Info, KeyRound, SlidersHorizontal } from '@/ui/icons';
 
 import { missedPoll, newStartWatch } from './downloadStart.core';
 import { modelDetails } from './modelDetails';
+import { activeRunMode, MODE_ICONS, modeShown, RUN_MODES, shownInPhoneMenus } from './runModes';
 
 /** The id without its provider prefix or catalogue path, when the PC gave no friendly name. */
 export function modelLabel(m: Pick<ProviderModel, 'id' | 'display_name'>): string {
@@ -29,7 +30,6 @@ export function modelLabel(m: Pick<ProviderModel, 'id' | 'display_name'>): strin
 }
 
 const ICON_BOX = 16;
-export const RUN_MODES: RunModeId[] = ['local', 'cloud'];
 
 const sameModel = (a: string | null | undefined, b: string | null | undefined) =>
     !!a && !!b && a.toLowerCase().replace(/^user\./, '') === b.toLowerCase().replace(/^user\./, '');
@@ -56,9 +56,11 @@ export function switchAfterFailed(model: string, err: unknown, t: Translate): Sw
 /** A model row; `provider` is null for a model on the PC. */
 type RowFn = (m: ProviderModel, provider: ProviderRow | null) => ReactElement;
 
-/** One cloud provider's models under Cloud; Fireworks shows its ranked models until "Show all". */
-function CloudGroup({ provider, open, row, showAll, onShowAll, kept, toSettings }: {
+/** One remote provider's models under its mode; Fireworks shows its ranked models until "Show all". */
+function CloudGroup({ provider, open, row, showAll, onShowAll, kept, toSettings, heading }: {
     provider: ProviderRow;
+    /** Cloud names each provider; the gateway is its own mode, so needs no heading. */
+    heading: boolean;
     open: boolean;
     row: RowFn;
     showAll: boolean;
@@ -75,9 +77,11 @@ function CloudGroup({ provider, open, row, showAll, onShowAll, kept, toSettings 
     const keyed = !!provider.key_source;
     return (
         <Stack gap="xs" testID={`model-group-${provider.id}`}>
-            <Text role="label" weight="semibold" tone="secondary">
-                {providerName(t, provider)}
-            </Text>
+            {heading ? (
+                <Text role="label" weight="semibold" tone="secondary">
+                    {providerName(t, provider)}
+                </Text>
+            ) : null}
             {blocked ? (
                 <Text role="caption" tone="danger" testID={`model-blocked-${provider.id}`}>
                     {t('settings.privacy.localOnlyBlocked')}
@@ -145,7 +149,7 @@ export interface PhonePlace {
     beforePc?: (go: () => void) => void;
 }
 
-/** Where GAIA runs: Local or Cloud, each mode's models, and the way to Settings › Run mode. */
+/** Where GAIA runs: Local, AMD LLM Gateway or Cloud, each mode's models, and the way to Settings › Run mode. */
 export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQueue, switchError, onSwitchError, initialExpanded, initialInfoRow, forceSwitching, pickAfterDownload, onPickAfterDownload, initialPick, phone }: RunModeMenuProps) {
     const t = useT();
     const pcMissing = useGaiaClient() === null;
@@ -163,9 +167,9 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
     const [error, setError] = useState<{ text: string; detail?: string } | null>(null);
     // A download asked for, waiting on the user's yes; `pick` switches to it once downloaded. `at` is the row it was asked on.
     const [askDownload, setAskDownload] = useState<{ model: ProviderModel; pick: boolean; at: 'mode' | 'row' } | null>(null);
-    // A cloud model or Cloud itself picked from a local model waits here on its provider's privacy notice.
-    const [askCloud, setAskCloud] = useState<{ model: string; provider: ProviderRow; at: 'mode' | 'row' } | null>(null);
-    const [expanded, setExpanded] = useState<Record<RunModeId, boolean>>({ local: false, cloud: false });
+    // A remote model or remote mode picked from a local model waits here on its provider's privacy notice.
+    const [askCloud, setAskCloud] = useState<{ model: string; provider: ProviderRow; at: 'mode' | 'row'; mode: RunModeId } | null>(null);
+    const [expanded, setExpanded] = useState<Record<RunModeId, boolean>>({ local: false, gateway: false, cloud: false });
     const [showAll, setShowAll] = useState(false);
     // The row whose facts are open; a phone has no hover, so each row has an info button.
     const [infoRow, setInfoRow] = useState<string | null>(initialInfoRow ?? null);
@@ -185,15 +189,17 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
             setAskCloud(null);
             setShowAll(false);
             setInfoRow(initialInfoRow ?? null);
-            setExpanded({ local: !!initialExpanded?.includes('local'), cloud: !!initialExpanded?.includes('cloud') });
+            setExpanded({ local: !!initialExpanded?.includes('local'), gateway: !!initialExpanded?.includes('gateway'), cloud: !!initialExpanded?.includes('cloud') });
         }
     }
 
     const cloudProviders = providers?.filter((p) => p.remote) ?? [];
+    const providersIn = (mode: RunModeId) => cloudProviders.filter((p) => runModeOfProvider(p) === mode);
     const localModels = (local.data?.models ?? []).filter((m) => m.available !== false);
     const chatOf = (mode: RunModeId) => modes.data?.modes.find((m) => m.id === mode)?.chat ?? null;
     // The mode new messages run in: a queued pick already counts.
-    const currentMode: RunModeId | null = onPhone ? null : (queued?.mode ?? (active?.model ? (active.remote ? 'cloud' : 'local') : null));
+    const activeMode = onPhone ? null : activeRunMode(active);
+    const currentMode: RunModeId | null = onPhone ? null : (queued?.mode ?? activeMode);
 
     const finish = () => {
         setAskCloud(null);
@@ -238,7 +244,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
     const consented = (model: string, provider: ProviderRow, at: 'mode' | 'row') => {
         if (needsCloudConsent(provider, active, model, askCloud?.model)) {
             setAskDownload(null);
-            setAskCloud({ model, provider, at });
+            setAskCloud({ model, provider, at, mode: runModeOfProvider(provider) });
             return false;
         }
         setAskCloud(null);
@@ -246,7 +252,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
     };
 
     const chooseCloud = (model: string, name: string, provider: ProviderRow) => {
-        if (consented(model, provider, 'row')) choose(model, name, 'cloud');
+        if (consented(model, provider, 'row')) choose(model, name, runModeOfProvider(provider));
     };
 
     const listedLocal = (id: string | undefined) => (id ? localModels.find((m) => sameListedModel(id, m.id)) : undefined);
@@ -276,7 +282,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                 return;
             }
         } else {
-            const provider = cloudProviders.find((p) => p.id === chat.provider);
+            const provider = providersIn(mode).find((p) => p.id === chat.provider);
             if (!provider || provider.blocked || !provider.configured) return;
             if (!consented(chat.model, provider, 'mode')) return;
         }
@@ -357,7 +363,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
         <Notice
             tone="info"
             message={providerNotice(t, ask.provider)}
-            action={{ label: t('modelMenu.useModel', { name }), onPress: () => (askCloud?.at === 'mode' ? pickMode('cloud') : chooseCloud(ask.model, name, ask.provider)) }}
+            action={{ label: t('modelMenu.useModel', { name }), onPress: () => (askCloud?.at === 'mode' ? pickMode(askCloud.mode) : chooseCloud(ask.model, name, ask.provider)) }}
             onDismiss={() => setAskCloud(null)}
             dismissLabel={t('modelMenu.cancel')}
             testID={`model-consent-${ask.model}`}
@@ -464,11 +470,13 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
     const modeState = (mode: RunModeId): { text: string; warning: boolean; percent?: number } | null => {
         const chat = chatOf(mode);
         const name = chat?.display_name ?? null;
-        if (mode === 'cloud') {
-            if (cloudProviders.some((p) => p.blocked)) return { text: t('settings.privacy.localOnlyBlocked'), warning: true };
-            if (providers && !cloudProviders.some((p) => p.configured)) {
+        if (mode !== 'local') {
+            const own = providersIn(mode);
+            if (own.some((p) => p.blocked)) return { text: t('settings.privacy.localOnlyBlocked'), warning: true };
+            if (providers && !own.some((p) => p.configured)) {
+                if (mode === 'gateway') return { text: t('runMode.gatewayNotConnected'), warning: currentMode === 'gateway' };
                 // A key that found no models was rejected, or the provider is listing none.
-                const keyed = cloudProviders.some((p) => p.key_source);
+                const keyed = own.some((p) => p.key_source);
                 return { text: t(keyed ? 'runMode.keyNotWorking' : 'runMode.needsKey'), warning: keyed || currentMode === 'cloud' };
             }
             return name ? { text: name, warning: false } : null;
@@ -504,17 +512,19 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
     };
     const cloudChat = chatOf('cloud')?.model;
     const kept = (id: string) => sameModel(current, id) || (!!cloudChat && sameListedModel(cloudChat, id));
-    // Fireworks always (its key can be asked for), another provider once set up or held off; the one in use first.
-    const cloudShown = cloudProviders
-        .filter((p) => p.id === 'fireworks' || p.configured || p.blocked)
-        .sort((a, b) => Number(b.id === active?.provider) - Number(a.id === active?.provider));
+    // The one in use first.
+    const shownIn = (mode: RunModeId) =>
+        providersIn(mode)
+            .filter(shownInPhoneMenus)
+            .sort((a, b) => Number(b.id === active?.provider) - Number(a.id === active?.provider));
+    const shownModes = RUN_MODES.filter((mode) => modeShown(mode, providers ?? [], activeMode === 'gateway' ? 'gateway' : currentMode));
 
     const modeRow = (mode: RunModeId) => {
         const state = modeState(mode);
         const name = t(`runMode.${mode}`);
         const chat = chatOf(mode);
         const askHere = askDownload?.at === 'mode' && mode === 'local' ? askDownload : null;
-        const consentHere = askCloud?.at === 'mode' && mode === 'cloud' ? askCloud : null;
+        const consentHere = askCloud?.at === 'mode' && askCloud.mode === mode ? askCloud : null;
         return (
             <Stack key={mode} gap="xs" testID={`run-mode-${mode}`}>
                 <ListRow
@@ -528,7 +538,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                             <View style={{ width: ICON_BOX, height: ICON_BOX, alignItems: 'center', justifyContent: 'center' }}>
                                 {change.isPending && change.variables?.mode === mode ? <Spinner size="sm" /> : currentMode === mode ? <Icon icon={Check} size="sm" tone="accent" /> : null}
                             </View>
-                            <Icon icon={mode === 'cloud' ? Cloud : Cpu} size="sm" tone="secondary" />
+                            <Icon icon={MODE_ICONS[mode]} size="sm" tone="secondary" />
                         </Row>
                     }
                     // The chevron rides in the row, so the selected fill runs under it too.
@@ -545,7 +555,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                     onPress={busy || !modes.data ? undefined : () => pickMode(mode)}
                     testID={`run-mode-row-${mode}`}
                 />
-                {mode === 'cloud' && spendLine ? (
+                {mode === (activeMode === 'gateway' ? 'gateway' : 'cloud') && spendLine ? (
                     <Stack paddingX="sm">
                         <Text role="caption" tone="secondary" testID="run-mode-spend">{spendLine}</Text>
                     </Stack>
@@ -586,8 +596,8 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                                 {unavailable > 0 ? <ListRow title={t.plural('modelMenu.unavailable', unavailable)} subtitleLines={2} onPress={() => toSettings()} testID="model-menu-unavailable" /> : null}
                             </>
                         ) : (
-                            cloudShown.map((p) => (
-                                <CloudGroup key={p.id} provider={p} open={open && expanded.cloud} row={row} showAll={showAll} onShowAll={() => setShowAll(true)} kept={kept} toSettings={toSettings} />
+                            shownIn(mode).map((p) => (
+                                <CloudGroup key={p.id} provider={p} heading={mode === 'cloud'} open={open && expanded[mode]} row={row} showAll={showAll} onShowAll={() => setShowAll(true)} kept={kept} toSettings={toSettings} />
                             ))
                         )}
                     </Stack>
@@ -628,7 +638,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                     </Text>
                 ) : (
                     <View accessibilityRole="list" accessibilityLabel={t('runMode.menuLabel')}>
-                        <Stack gap="sm">{RUN_MODES.map(modeRow)}</Stack>
+                        <Stack gap="sm">{shownModes.map(modeRow)}</Stack>
                     </View>
                 )}
                 {phoneShown && phone ? (

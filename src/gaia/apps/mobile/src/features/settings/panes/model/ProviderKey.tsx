@@ -11,7 +11,7 @@ import type { GatewayFields, ProviderConnected } from '@/api/client.types';
 import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
-import { useForgetProviderKey, useReconnectProvider, useRetryKeyStore, useSendProviderKey, type ProviderRow } from '@/data';
+import { isUsersServerAsk, useForgetProviderKey, useReconnectProvider, useRetryKeyStore, useSendProviderKey, type ProviderRow } from '@/data';
 import { describeHttpFailure, ltr, useT, type Translate } from '@/i18n/useT';
 import { ApproveOnPcNotice } from '@/features/devices/ApproveOnPcNotice';
 import { useDevicePrompt } from '@/features/devices/devicePrompts';
@@ -118,11 +118,29 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
 
     const waiting = (detail: string) => !movedOn() && setOutcome({ tone: 'info', text: t('settings.key.waitingOs'), detail: detail || undefined });
 
-    const onReconnect = () => {
+    /** The PC's own Lemonade Server lacks the provider: nothing is added there until the person says yes here. */
+    const askToAddToServer = () =>
+        ask({
+            title: t('settings.key.serverAskTitle', { name: ltr(name) }),
+            body: [t('setup.key.serverAskShort', { name: ltr(name) })],
+            confirmLabel: t('settings.key.serverAskConfirm'),
+            cancelLabel: t('modelMenu.cancel'),
+        });
+
+    const onReconnect = (allowServerChange = false) => {
         setOutcome(null);
         reconnect.mutate(
-            { provider: provider.id, onWaiting: waiting, stopped: movedOn },
-            { onSuccess: (r) => !movedOn() && setOutcome(connectedOutcome(r, name, t)), onError: failed },
+            { provider: provider.id, onWaiting: waiting, stopped: movedOn, ...(allowServerChange ? { allowServerChange } : null) },
+            {
+                onSuccess: (r) => !movedOn() && setOutcome(connectedOutcome(r, name, t)),
+                onError: (err) => {
+                    if (!allowServerChange && isUsersServerAsk(err)) {
+                        void askToAddToServer().then((yes) => yes && !movedOn() && onReconnect(true));
+                        return;
+                    }
+                    failed(err);
+                },
+            },
         );
     };
 
@@ -153,14 +171,9 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
         forget.mutate(provider.id, { onSuccess: () => !movedOn() && setOutcome({ tone: 'success', text: t('settings.key.cleared') }), onError: failed });
     };
 
-    const onSubmit = () => {
-        const typed = key.trim();
-        setKey('');
-        if (!typed) return;
-        setOutcome(null);
-        const moving = isGateway ? typedGateway(gateway) : undefined;
+    const send = (typed: string, moving: GatewayFields | undefined, allowServerChange: boolean) => {
         sendKey
-            .send(provider.id, typed, { onWaiting: waiting, stopped: movedOn, ...(moving ? { gateway: moving } : null) })
+            .send(provider.id, typed, { onWaiting: waiting, stopped: movedOn, ...(moving ? { gateway: moving } : null), ...(allowServerChange ? { allowServerChange } : null) })
             .then(
                 (r) => {
                     if (movedOn()) return;
@@ -168,8 +181,23 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                     setGateway(NO_GATEWAY);
                     setOutcome(connectedOutcome(r, name, t));
                 },
-                (err: unknown) => report(err, !!moving),
+                (err: unknown) => {
+                    if (!allowServerChange && isUsersServerAsk(err)) {
+                        // The key waits only in this closure while the question is up.
+                        void askToAddToServer().then((yes) => yes && !movedOn() && send(typed, moving, true));
+                        return;
+                    }
+                    report(err, !!moving);
+                },
             );
+    };
+
+    const onSubmit = () => {
+        const typed = key.trim();
+        setKey('');
+        if (!typed) return;
+        setOutcome(null);
+        send(typed, isGateway ? typedGateway(gateway) : undefined, false);
     };
 
     const seededSubmit = useRef(!!seed?.submit);
@@ -319,7 +347,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                     label={t('settings.key.reconnect')}
                     busy={reconnect.isPending}
                     disabled={busy}
-                    onPress={onReconnect}
+                    onPress={() => onReconnect()}
                     testID="provider-key-reconnect"
                 />
             ) : null}
