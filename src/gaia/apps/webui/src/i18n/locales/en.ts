@@ -2854,6 +2854,8 @@ export const enMessages = {
     'chat.exportHttp': "Couldn't export this chat: GAIA's backend returned an error ({http}). Try Export again; if it keeps failing, check the backend log.",
     'chat.exportUnreachable': "Couldn't export this chat because GAIA's backend isn't reachable. Try Export again once GAIA is answering.",
     'chat.label': 'Chat',
+    'chat.more': 'More for this chat',
+    'chat.privateIsOff': 'Private: off',
     'chat.titleLabel': 'Chat title',
     'chat.retiredSend': 'This chat\'s "{agent}" agent was retired, so it cannot take new messages.',
     'chat.retiredReadOnly': 'This chat used the retired "{agent}" agent and is read-only. Start a new chat.',
