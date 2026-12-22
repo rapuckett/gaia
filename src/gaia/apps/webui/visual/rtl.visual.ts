@@ -11976,6 +11976,8 @@ for (const locale of ['ar', 'en']) {
             await expect(page.getByRole('dialog')).toBeVisible();
             await expect(page.getByRole('dialog').locator('button').last()).toContainText(locale === 'ar' ? 'تشغيل وبدء الفحص' : 'Turn on and start scan');
             await checkMemory(page, locale, 'profile-consent-dialog');
+        });
+
         test('a damaged memory file: named, a refused repair, then what came back', async ({ page }) => {
             const home = 'C:\\Users\\you\\.gaia\\';
             let repaired = false;
