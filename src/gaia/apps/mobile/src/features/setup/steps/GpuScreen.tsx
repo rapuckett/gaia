@@ -14,6 +14,7 @@ import { Button, ChoiceList, Ltr, Notice, Row, Spinner, Stack, Surface, Text, Fi
 import { Check, Copy } from '@/ui/icons';
 
 import { GpuChange } from '../../settings/panes/model/GpuChange';
+import { FieldLine } from '../../states/FieldLine';
 import { SetupFooter } from '../SetupFooter';
 import type { PlanScreen } from './planScreens';
 import { defaultTarget, maxSetting, modelNames, unlockNames } from './gpu';
@@ -62,6 +63,7 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
     const status = read.data;
     const [chosen, setChosen] = useState<number | null | undefined>(undefined);
     const [guided, setGuided] = useState(false);
+    const [askedShowMe, setAskedShowMe] = useState(false);
     const [copied, setCopied] = useState<string | null>(null);
     const [copyError, setCopyError] = useState<string | null>(null);
 
@@ -230,7 +232,15 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
             {!restartPending && presets.length === 0 ? <Text tone="secondary">{t('gpu.noPresets')}</Text> : null}
 
             {!restartPending && presets.length > 0 && canGuide ? (
-                <Button variant="secondary" label={t('gpu.showMe')} testID="gpu-show-me" disabled={target == null} onPress={() => setGuided(true)} />
+                <>
+                    <FieldLine message={askedShowMe && target == null ? t('mobileApp.gpu.pickFirst') : undefined} />
+                    <Button
+                        variant="secondary"
+                        label={t('gpu.showMe')}
+                        testID="gpu-show-me"
+                        onPress={() => (target == null ? setAskedShowMe(true) : setGuided(true))}
+                    />
+                </>
             ) : null}
             {status.method === 'apply' || status.revert?.available ? (
                 <GpuChange status={status} target={target} />

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Linking, Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { GaiaApiError, GaiaPinMismatchError } from '@/api/errors';
 import { describeHttpFailure, useT } from '@/i18n/useT';
@@ -10,6 +10,8 @@ import { useConnectionStore } from '@/state/connection';
 import { Button, Card, Icon, Notice, NumberMarker, Row, Screen, Spinner, Stack, Text, TextField, UpButton, useBackStep } from '@/ui';
 import { CircleAlert, Clock, Monitor, Smartphone, Wifi } from '@/ui/icons';
 
+import { FieldLine } from '../states/FieldLine';
+import { useOpenPhoneSettings } from '../states/useOpenPhoneSettings';
 import { parseInvite, type PairingInvite } from './invite';
 import { localNetworkDenied, localNetworkStep, markAllowed, markExplained, watchForeground } from './localNetwork';
 import { forgetPc, switchToPc } from './pairedPcs';
@@ -537,12 +539,11 @@ export function LocalNetworkExplainer({ onContinue, busy, error }: { onContinue:
 /** In place of "can't reach your PC" when the phone's local network setting looks off for GAIA; Back goes to how to pair. */
 export function LocalNetworkDenied({ onBack, busy, error }: { onBack: () => void; busy?: boolean; error?: ShownError }) {
     const t = useT();
-    const open = () => {
-        Linking.openSettings().catch((e: unknown) => console.error("Couldn't open this app's page in the phone's Settings", e));
-    };
+    const settings = useOpenPhoneSettings();
     return (
         <Page icon={CircleAlert} title={t('mobileApp.localNetwork.deniedTitle')} body={t('mobileApp.localNetwork.deniedBody')}>
-            <Button variant="primary" label={t('mobileApp.localNetwork.openSettings')} onPress={open} busy={busy} full testID="local-network-settings" />
+            <Button variant="primary" label={t('mobileApp.localNetwork.openSettings')} onPress={settings.open} busy={busy} full testID="local-network-settings" />
+            <FieldLine message={settings.failure} />
             <Button variant="secondary" label={t('mobileApp.pairing.manual.back')} onPress={onBack} disabled={busy} full testID="local-network-back" />
             {error ? <Notice tone="danger" message={error.text} detail={error.detail} /> : null}
         </Page>

@@ -6,6 +6,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import type { ReactNode } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { isolate } from '@webui/i18n/registry';
 import { translator } from '@webui/i18n/translator';
 
 import { GaiaClientProvider } from '@/data';
@@ -58,5 +59,20 @@ describeNative('FileBrowserScreen selection bar', () => {
         await mount(onAsk, 'askPartial');
         expect(await screen.findByText(t.plural('fileBrowser.someFailed', 1))).toBeTruthy();
         expect(onAsk).toHaveBeenCalledWith(t('mobileApp.files.askOne', { name: 'q3-board.pdf' }));
+    });
+});
+
+describeNative('FileBrowserScreen taps that cannot act', () => {
+    it('pressing Return in an empty search says to type a file name', async () => {
+        await mount(() => true);
+        const field = await screen.findByPlaceholderText(t.bare('fileBrowser.searchPlaceholder'));
+        fireEvent(field, 'submitEditing');
+        expect(await screen.findByText(t('mobileApp.files.typeName'))).toBeTruthy();
+    });
+
+    it('tapping a file type GAIA cannot read says why it cannot be added', async () => {
+        await mount(() => true);
+        fireEvent.press(await screen.findByText('holiday.mov'));
+        expect(await screen.findByText(t('mobileApp.files.cantAdd', { name: isolate('holiday.mov', 'ltr') }))).toBeTruthy();
     });
 });

@@ -4,6 +4,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 
+import { saveSetting } from '@/state/saveFailed';
+
 const KEY = 'gaia.mobile.voicePrefs';
 
 export interface VoicePrefs {
@@ -54,8 +56,9 @@ export const useVoicePrefs = create<VoicePrefsState>((set) => ({
 
 useVoicePrefs.subscribe((state, prev) => {
     if (!state.hydrated || (state.language === prev.language && state.voiceId === prev.voiceId && state.autoSend === prev.autoSend && state.talkBack === prev.talkBack)) return;
-    AsyncStorage.setItem(KEY, JSON.stringify({ language: state.language, voiceId: state.voiceId, autoSend: state.autoSend, talkBack: state.talkBack })).catch((err: unknown) => {
-        console.error(`Could not save the voice settings: ${err instanceof Error ? err.message : String(err)}`);
+    saveSetting('voice settings', () => {
+        const { language, voiceId, autoSend, talkBack } = useVoicePrefs.getState();
+        return AsyncStorage.setItem(KEY, JSON.stringify({ language, voiceId, autoSend, talkBack }));
     });
 });
 

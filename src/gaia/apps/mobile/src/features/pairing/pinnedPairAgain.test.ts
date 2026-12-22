@@ -4,6 +4,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useConnectionStore } from '@/state/connection';
+import { useForgetNoticeStore } from '@/state/forgetNotice';
 
 import { createPinnedPairingService } from './pinnedPairingService';
 
@@ -125,6 +126,7 @@ async function saved() {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(async () => {
+    useForgetNoticeStore.getState().dismiss();
     await AsyncStorage.clear();
     await AsyncStorage.setItem('gaia:install-marker', 'set');
     mockVault.clear();
@@ -256,6 +258,8 @@ describe('forgetting a PC', () => {
             expect([...mockVault.keys()]).toEqual([OTHER]);
             expect((await saved()).leaving).toEqual([]);
             expect(warn).toHaveBeenCalledWith(expect.stringContaining("Couldn't tell Office PC to unpair this phone"), expect.anything());
+            // Not only logged: the Your PCs screen reads this to say the PC still lists the phone.
+            expect(useForgetNoticeStore.getState().notice).toEqual({ name: 'Office PC', kind: 'unreached' });
         } finally {
             jest.useRealTimers();
             jest.restoreAllMocks();
@@ -269,6 +273,7 @@ describe('forgetting a PC', () => {
         for (let i = 0; i < 5; i++) await flush();
         jest.restoreAllMocks();
         expect(mockSent).toEqual([]);
+        expect(useForgetNoticeStore.getState().notice).toEqual({ name: 'Office PC', kind: 'unreached' });
         expect([...mockVault.values()].some((s) => s.pin === NEW_CERT)).toBe(false);
         expect(JSON.stringify(await saved())).not.toContain(NEW_CERT);
         expect([...mockVault.keys()]).toEqual([OTHER]);

@@ -836,6 +836,14 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
             endUtterance();
         },
 
+        /** A press-and-hold that ended too soon to be speech: stops listening and sends nothing. */
+        holdCancel(): void {
+            if (!get().holding) return;
+            deps.haptic();
+            stopListening();
+            set({ holding: false, phase: 'ptt_idle', heard: '', heardPartial: false });
+        },
+
         /** The phone took the mic or the screen: the app went to the background, or a call came in. */
         pauseFor(by: Exclude<VoicePausedBy, 'user' | 'standby'>): void {
             if (!alive || get().phase === 'paused' || get().error) return;

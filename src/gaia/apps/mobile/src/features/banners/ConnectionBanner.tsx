@@ -16,9 +16,10 @@ import { useGateRecheck } from '@/features/setup/gateRecheck';
 import { useAnnounce } from '@/platform/useAnnounce';
 import { useBannerDismissedStore } from '@/state/bannerDismissed';
 import { useChatAlertBannerStore, type ChatAlertBanner } from '@/state/chatAlertBanner';
+import { retryFailedSaves, useSaveFailedStore } from '@/state/saveFailed';
 import { usePairAgainCardStore } from '@/state/pairAgainCard';
 import { usePickLoadStore } from '@/state/pickLoad';
-import { Disclosure, Ltr, Notice, ProgressLine, Stack } from '@/ui';
+import { Disclosure, Ltr, Notice, Presence, ProgressLine, Stack } from '@/ui';
 
 import { isServerDownBanner } from './pickBanner';
 import { ServerDownCard } from './ServerDownCard';
@@ -83,10 +84,11 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
     };
     const alert = useChatAlertBannerStore((s) => s.alert);
     useAnnounce([alert?.title, alert?.message, banner?.title, banner?.message].filter(Boolean).join('. '));
+    const saveFailed = useSaveFailedStore((s) => Object.keys(s.retries).length > 0);
     const lookingAround = useLookingAround();
     const offline = useOfflineUnreachable();
     if (lookingAround) return null;
-    if (!banner && !alert) return null;
+    if (!banner && !alert && !saveFailed) return null;
     const action = !banner
         ? undefined
         : banner.downloadRetry
@@ -100,6 +102,14 @@ export function ConnectionBanner({ hideServerDown = false }: { /** Settings carr
     const offlineHere = offline && banner?.id === 'unreachable';
     return (
         <Stack gap="sm">
+            <Presence show={saveFailed} kind="height">
+                <Notice
+                    tone="warning"
+                    message={t('mobileApp.settings.saveFailed')}
+                    action={{ label: t('msg.tryAgain'), onPress: () => void retryFailedSaves() }}
+                    testID="banner-save-failed"
+                />
+            </Presence>
             {alert ? <ChatAlertNotice alert={alert} /> : null}
             {banner ? (
                 <Stack gap="sm" testID={`banner-${banner.id}`}>

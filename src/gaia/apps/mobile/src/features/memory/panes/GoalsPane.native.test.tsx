@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createFakeClient, type FakeClientData } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
+import { translator } from '@/i18n/useT';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 import { ThemeProvider } from '@/ui';
 
@@ -68,12 +69,14 @@ describeNative('GoalsPane', () => {
         expect(screen.getByText('Failed')).toBeTruthy();
     });
 
-    it('keeps Create off until the goal has a title, then sends it', async () => {
+    it('says the goal needs a title when Create is pressed empty, sends nothing, then sends once it has one', async () => {
         const client = await mount({ goals: [] });
         await screen.findByTestId('goals-empty');
         fireEvent.press(screen.getByTestId('goals-new'));
         const create = await screen.findByTestId('goals-create-submit');
-        expect(create).toBeDisabled();
+        fireEvent.press(create);
+        expect(await screen.findByText(translator('en')('mobileApp.mem.goalTitleNeeded'))).toBeTruthy();
+        expect(client.goalCalls).toEqual([]);
         for (const label of ['Low priority', 'Medium priority', 'High priority']) expect(screen.getByText(label)).toBeTruthy();
         fireEvent.changeText(screen.getByTestId('goals-create-title'), '  Sort the receipts ');
         // The sheet shows what its owner last rendered, so press once the typed title has reached it.

@@ -142,4 +142,13 @@ describeNative('setup gallery scenes, batch B', () => {
         fireEvent.press(await screen.findByTestId('gpu-show-me'));
         await waitFor(() => expect(screen.getByText('Copy')).toBeTruthy());
     });
+
+    it('Show me with no memory size picked says to pick one first instead of staying disabled', async () => {
+        await mount('gpu/guided-linux');
+        const keep = await screen.findByText(/^Keep /);
+        fireEvent.press(keep);
+        fireEvent.press(await screen.findByTestId('gpu-show-me'));
+        expect(await screen.findByText('Pick a memory size first.')).toBeTruthy();
+        expect(screen.queryByText('Copy')).toBeNull();
+    });
 });

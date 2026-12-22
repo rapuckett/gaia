@@ -16,6 +16,7 @@ import { describeHttpFailure, ltr, useT, type Translate } from '@/i18n/useT';
 import { ApproveOnPcNotice } from '@/features/devices/ApproveOnPcNotice';
 import { useDevicePrompt } from '@/features/devices/devicePrompts';
 import { PcOnlyAction } from '@/features/logs/PcOnlyAction';
+import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { Badge, Button, Notice, Row, Stack, Surface, Text, TextField, Presence } from '@/ui';
 import { KeyRound, Trash2 } from '@/ui/icons';
 
@@ -69,6 +70,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
     const retryRefused = useDeviceRefused('POST', ENDPOINTS.providersKeyStoreRetry);
     const { ask, sheet } = useConfirmSheet();
     const [key, setKey] = useState(seed?.typed ?? '');
+    const typeFirst = useTypeFirst(key);
     const [replacing, setReplacing] = useState(!!seed?.replacing);
     const [gateway, setGateway] = useState({ ...NO_GATEWAY, ...seed?.gateway });
     const [refused, setRefused] = useState(false);
@@ -289,7 +291,8 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                         autoFocus={replacing && !seed}
                         disabled={busy}
                         returnKeyType="done"
-                        onSubmitEditing={() => (key.trim() && !busy ? onSubmit() : undefined)}
+                        onSubmitEditing={() => (key.trim() ? (busy ? undefined : onSubmit()) : typeFirst.flag())}
+                        error={typeFirst.error}
                         testID="provider-key-field"
                     />
                     {isGateway ? (

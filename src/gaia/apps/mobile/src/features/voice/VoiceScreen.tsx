@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable as NativePressable, View } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +10,7 @@ import { keepTogether, type MessageKey } from '@webui/i18n/registry';
 
 import { useT } from '@/i18n/useT';
 import { useVoiceStore, type VoicePhase } from '@/state/voice';
-import { Icon, IconButton, Pressable, Row, Stack, StatusDot, Text, useTheme } from '@/ui';
+import { Icon, IconButton, Presence, Pressable, Row, Stack, StatusDot, Text, useTheme } from '@/ui';
 import { Keyboard, List, Mic, MicOff, Pause, SlidersHorizontal, Square, X } from '@/ui/icons';
 
 import { languageName } from './speechMessage';
@@ -28,9 +28,14 @@ export interface VoiceScreenActions extends VoiceErrorActions, VoiceQuickActions
     toggleMute(): void;
     holdStart(): void;
     holdEnd(): void;
+    holdCancel(): void;
     setCaptions(on: boolean): void;
     onLevels(listener: (l: { mic: number; speech: number }) => void): () => void;
 }
+
+/** A press shorter than this is a tap, not a hold to talk. */
+const QUICK_PRESS_MS = 300;
+const HOLD_HINT_MS = 2000;
 
 export interface VoiceScreenProps {
     actions: VoiceScreenActions;
@@ -134,6 +139,13 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
     const stateKey: MessageKey = `voice.state.${standby && shown === 'listening' ? 'standby' : shown}`;
     // No offline voice for the language: answers are captioned, not spoken.
     const unspoken = !!status && !status.speaks;
+    const pressedAt = useRef(0);
+    const [holdHint, setHoldHint] = useState(false);
+    useEffect(() => {
+        if (!holdHint) return undefined;
+        const timer = setTimeout(() => setHoldHint(false), HOLD_HINT_MS);
+        return () => clearTimeout(timer);
+    }, [holdHint]);
     const holdable = pushToTalk && !failed && (phase === 'ptt_idle' || phase === 'listening');
     const bigLabel = t(`voice.big.${holdable ? 'ptt_idle' : shown}`);
     const bigDisabled = !failed && phase === 'warming';
@@ -223,8 +235,25 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
                     <SideButton icon={Keyboard} label={t('voice.toChat')} onPress={onBackToChat} testID="voice-to-chat" />
                     <NativePressable
                         onPress={holdable ? undefined : actions.primaryAction}
-                        onPressIn={holdable ? actions.holdStart : undefined}
-                        onPressOut={holdable ? actions.holdEnd : undefined}
+                        onPressIn={
+                            holdable
+                                ? () => {
+                                      pressedAt.current = Date.now();
+                                      actions.holdStart();
+                                  }
+                                : undefined
+                        }
+                        onPressOut={
+                            holdable
+                                ? () => {
+                                      // A tap is not speech: drop it and show how to talk.
+                                      if (Date.now() - pressedAt.current < QUICK_PRESS_MS) {
+                                          actions.holdCancel();
+                                          setHoldHint(true);
+                                      } else actions.holdEnd();
+                                  }
+                                : undefined
+                        }
                         disabled={bigDisabled}
                         accessibilityRole="button"
                         accessibilityLabel={bigLabel}
@@ -247,6 +276,11 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
                     </NativePressable>
                     <SideButton icon={X} label={t('voice.close')} onPress={onClose} testID="voice-close" />
                 </Row>
+                <Presence show={holdHint && holdable} kind="fade">
+                    <Text role="caption" tone="secondary" align="center" testID="voice-hold-hint">
+                        {t('mobileApp.voice.holdHint')}
+                    </Text>
+                </Presence>
             </Stack>
 
             <VoiceWorkSheet open={sheet === 'work'} onClose={() => setSheet(null)} />
