@@ -5,7 +5,7 @@
 
 import type { MessageKey } from '../../i18n/registry';
 import type { PreflightReport, SetupDevice, SetupGaiaBuild, SetupPlan, SetupRole } from '../../types';
-import { formatSize, totalMemory } from './format';
+import { formatMemorySize, formatSize, totalMemory } from './format';
 
 export function deviceText(d: SetupDevice): string {
     return d.family ? `${d.name} (${d.family})` : d.name;
@@ -65,15 +65,8 @@ export function facts(plan: SetupPlan, hardware: PreflightReport | null) {
         runsOn: plan.gpu_name ?? gpus[0]?.name ?? hardware?.gpu_name ?? null,
         npu: npus[0] ?? null,
         runtimes,
-        // The versions that decide whether chat works: GAIA, its model server, and what runs chat on it.
         gaia: gaiaVersion(sys?.gaia_build, sys?.gaia_version),
         build: sys?.gaia_build?.kind ?? null,
-        software: [
-            gaiaVersion(sys?.gaia_build, sys?.gaia_version) ? `GAIA ${gaiaVersion(sys?.gaia_build, sys?.gaia_version)}` : null,
-            sys?.lemonade_version ? `Lemonade ${sys.lemonade_version}` : null,
-            ...runtimes.filter(({ b }) => CHAT_RUNTIMES.has(b.recipe) && installed(b))
-                .map(({ name, b }) => `${name} ${b.version ?? b.backend}`),
-        ].filter((x): x is string => !!x),
         totalMemory: totalMemory(sys?.physical_memory, hardware?.ram_gb),
         freeGb: plan.disk?.free_gb ?? hardware?.disk_free_gb ?? null,
         modelsPath: plan.disk?.path ?? null,
@@ -107,7 +100,7 @@ export function specText(plan: SetupPlan, hardware: PreflightReport | null): str
         `Processor: ${f.cpu?.name ?? f.sys?.processor ?? 'unknown'}${f.cpu?.cores ? ` (${f.cpu.cores} cores, ${f.cpu.threads ?? f.cpu.cores} threads)` : ''}`,
         `Graphics: ${f.graphics ?? 'none found'}`,
         `NPU: ${f.npus.map(deviceText).join('; ') || 'none found'}`,
-        `Memory: ${f.totalMemory ?? 'unknown'}${plan.capacity_gb != null ? `, ${formatSize(plan.capacity_gb)} for models${plan.memory_source ? ` (${plan.memory_source})` : ''}` : ''}`,
+        `Memory: ${f.totalMemory ?? 'unknown'}${plan.capacity_gb != null ? `, ${formatMemorySize(plan.capacity_gb)} for models${plan.memory_source ? ` (${plan.memory_source})` : ''}` : ''}`,
         // english: bug-report text, always English
         `Models folder: ${f.modelsPath ?? 'unknown'}${f.freeGb != null ? ` (${formatSize(f.freeGb)} free)` : ''}`,
         // english: bug-report text, always English

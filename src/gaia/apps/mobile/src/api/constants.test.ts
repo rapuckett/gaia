@@ -311,7 +311,6 @@ describe('endpoints', () => {
         documentUploadPath: ['POST'],
         documents: ['GET'],
         filesBrowse: ['GET'],
-        filesImage: ['GET'],
         filesPreview: ['GET'],
         filesSearch: ['GET'],
         filesStatus: ['POST'],

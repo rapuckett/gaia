@@ -8,6 +8,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Qwen4 on Loom is the default where Loom runs and fits.** `gaia init`
+  picks `Qwen4-35B-A3B-Loom`, Qwen4 compiled for AMD's Loom runtime and
+  writing about 1.6 times as fast, on a PC whose Lemonade (2026.50.10+) runs Loom and has
+  ~49 GB to spare beside other apps, such as a 128 GB Strix Halo. Elsewhere
+  the pick is unchanged, and it is never offered where Lemonade reports no
+  Loom backend. Setup installs Loom's engine before the download; when
+  Lemonade can't install it, setup says so and uses `Qwen4-35B-A3B-GGUF`.
 - **`GET /health` reports `active_runs`.** The number of turns running or
   waiting on an answer, so GAIA's background service never restarts the agent
   on another program in the middle of someone's answer.
@@ -27,19 +34,73 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Over stdio the `workspace` control verb and `--workspace` do the same for
   the folder the session was opened in, and the status ping lists the modes the
   agent offers in `permission_modes`.
+- **Warnings can be shown in the user's language.** A warning `status` event
+  (`level: "warning"`) may now carry `key`, a locale message key, and
+  `params`, its string values, for the memory-unavailable and dropped-MCP-server
+  warnings. `message` keeps the English sentence for clients that don't know
+  the key.
 Requires the `gaia` Python CLI 0.28.1+ on `PATH`, released with GAIA 0.28.1.
 
 ### Changed
 
+- **A chat unused for 15 minutes stops its MCP servers.** Every chat starts its
+  own copy of each MCP server and kept them running until the session ended.
+  Both agent programs now stop them once the chat has gone 15 minutes without a
+  turn (`GAIA_MCP_IDLE_SECONDS`, in seconds), which frees their memory, and the
+  next call to one of their tools starts its server again. Anything a server
+  held only in memory, such as an open browser page, is gone by then.
 - **A project's Claude Code skills load only in a folder you trust.** In an
   untrusted folder the agent leaves out its `.claude/skills` and ignores the
   plugins its `.claude/settings.json` or `settings.local.json` turns on, and
   names the fix: `gaia trust add <folder>`. `GET /v1/gaia/skills` still lists
   those skills.
+- **Clearing old tool results starts sooner on 16K windows.** gaiacpp now clears in
+  batches of 15% of the window at every size, as gaiapy does, so a long turn with a
+  small model's full tool list no longer overflows before the first batch forms.
+- **gaiacpp stops turning away commands that only glance at a small table.** It
+  still sends a script that works on a small CSV to `file_read` first, but no
+  longer refuses a command that prints the table beside other files, or one that
+  checks a table written earlier in the same turn.
+- **Developer mode runs only on `fireworks.deepseek-v4p1-flash`.** Fireworks no
+  longer serves `fireworks.deepseek-v4-pro-0813`, so the model gate drops it.
+- **Cloud runs on `fireworks.hy4-flash` until you pick another model.** It
+  matched DeepSeek V4.1 Flash on GAIA's agent task benchmark at a fraction of
+  the cost, so it now leads the recommended Fireworks models, and gaiacpp's
+  `--provider fireworks` uses it when no model is named.
+
+### Fixed
+
+- **gaiacpp stops asking about ordinary commands that only read.** A search such
+  as `grep "a\|b" notes.txt`, `2>/dev/null` right before a `;` or `|`, `sort` with
+  ordering flags, `uniq` with no file, and `sed -n '1,5p'` now run without a card
+  inside the chat's folders. An unattended `-p` run no longer ends at the first
+  one. Forms that can write a file or run a program (`sort -o`, `uniq in out`,
+  `sed -i`) still ask, and so does reading a key or `.env` file.
+- **A chat that opens a page in the live browser can click on it.** On a local model
+  the agent could be given the tool that opens a page but not the ones that click and
+  type, so it said it had no way to press a button. They now come together. A page read
+  in the browser is also no longer fetched a second time, which replaced a good answer
+  with a refusal on a local address.
+- **gaiacpp gives a hosted model its provider's context window.** A cloud model
+  (`fireworks.…`, `amd.…`, or one Lemonade routes to a provider) now runs at the
+  window Lemonade's catalogue lists for it, so a 200K model gets 200K and a 32K
+  model gets 32K instead of a flat 131,072. 131,072 is used only when the catalogue
+  lists none, and `max_context_tokens` caps it. A window you set still wins.
 
 ## [0.3.13]
 
 Requires the `gaia` Python CLI 0.28.0+ on `PATH`, released with GAIA 0.28.0.
+
+### Changed
+
+- **The context meter shows what Lemonade holds, during the turn.** `context_usage` now
+  follows every model call, not just the turn's start, and when Lemonade counts the
+  request (its `x_lemonade_context`) `used` is that count, prompt plus reply with any
+  thinking sent back, against the window one request gets on the server. The new
+  `measured` field says so; `thinking` and `other` (chat formatting and what else the
+  estimate cannot itemize) join the parts. Other servers keep the estimate. On a
+  Lemonade that runs requests in parallel, the window GAIA fits a chat to on your own
+  server is one request's share.
 
 ### Fixed
 

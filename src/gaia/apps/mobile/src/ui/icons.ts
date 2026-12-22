@@ -14,6 +14,7 @@ export {
   Bell,
   Bot,
   Brain,
+  Building2,
   Calculator,
   CalendarClock,
   Camera,

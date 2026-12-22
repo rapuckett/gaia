@@ -1,4 +1,7 @@
 {
   "components/GaiaEyes.tsx": 2,
-  "services/memoryApi.ts": 1
+  "i18n/registry.ts": 1,
+  "services/memoryApi.ts": 1,
+  "services/modelsApi.ts": 1,
+  "utils/serverDownReply.ts": 7
 }

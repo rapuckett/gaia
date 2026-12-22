@@ -34,6 +34,7 @@ import {
     type ConfirmationRequest,
     type PermissionRequest,
     type QuestionRequest,
+    useChatStreamStore,
 } from '@/state/chatStreams';
 import { useChatTurn } from '@/state/chatStreamSelectors';
 
@@ -535,6 +536,19 @@ function resumeTurn(deps: ChatStreamDeps, sessionId: string): void {
         run.graceTimer = setTimeout(() => closeUnconfirmed(sessionId, run), STOP_GRACE_MS);
     }
     void follow(deps, sessionId, run, deps.client.attachToRun(sessionId, { signal: run.view.signal }));
+}
+
+/** Lets go of every chat, as when the phone moves to another PC: nothing more of theirs is read or kept. */
+export function dropAllTurns(): void {
+    for (const sessionId of [...runs.keys()]) {
+        runs.get(sessionId)?.view.abort();
+        finishRun(sessionId);
+    }
+    for (const stop of [...awaitingReply.values()]) stop();
+    // A chat screen behind another route is frozen, so its own clean-up may come much later.
+    for (const listener of foregroundListeners.values()) listener.remove();
+    foregroundListeners.clear();
+    useChatStreamStore.setState({ turns: {}, resolved: {} });
 }
 
 function subscribe(deps: ChatStreamDeps, sessionId: string): () => void {

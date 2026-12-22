@@ -78,6 +78,7 @@ PC_ONLY = {
     "GET /api/connectors/eval-mailbox",
     "POST /api/auth/launch-code",
     "POST /api/connectors/eval-mailbox",
+    "POST /api/connectors/{connector_id}/generate",
     "POST /api/devices/listener",
     "POST /api/devices/pairing",
     "POST /api/devices/pairing/reset",
@@ -259,7 +260,6 @@ REMOTE = {
     "GET /api/documents/{doc_id}/file",
     "GET /api/documents/{doc_id}/status",
     "GET /api/files/browse",
-    "GET /api/files/image",
     "GET /api/files/preview",
     "GET /api/files/search",
     "GET /api/goals",
@@ -273,8 +273,6 @@ REMOTE = {
     "GET /api/images/settings",
     "GET /api/lemonade/detect",
     "GET /api/lemonade/target",
-    "GET /api/mcp/servers",
-    "GET /api/mcp/servers/{name}/tools",
     "GET /api/mcp/status",
     "GET /api/media/{kind}/{name}",
     "GET /api/memory/activity",
@@ -1968,32 +1966,22 @@ def test_device_code_sign_in_from_a_paired_device(
         assert audited == []
 
 
-def test_mcp_server_secrets_stay_on_the_pc(setup, monkeypatch):
+def test_mcp_server_secrets_stay_on_the_pc(monkeypatch):
     """A phone sees a server's args with its credentials masked; the PC sees them whole."""
     from gaia.ui.routers import mcp
 
-    app, clients, _ = setup
     args = [
         "--api-key",
         "plain-secret-value",
         "--url=https://mcp.example/sse?token=query-secret",
         "--verbose",
     ]
-
-    class _Config:
-        def get_servers(self):
-            return {"search": {"command": "npx", "args": args, "env": {}}}
-
-    monkeypatch.setattr(mcp, "_load_config", _Config)
-    for caller in ("tunnel", "device"):
-        resp = clients[caller].get("/api/mcp/servers", headers={"X-Gaia-UI": "1"})
-        assert resp.status_code == 200, (caller, resp.text)
-        shown = resp.json()["servers"][0]["args"]
-        assert "plain-secret-value" not in resp.text, caller
-        assert "query-secret" not in resp.text, caller
-        assert shown[0] == "--api-key" and shown[3] == "--verbose", shown
-    pc = clients["pc"].get("/api/mcp/servers", headers={"X-Gaia-UI": "1"})
-    assert pc.json()["servers"][0]["args"] == args
+    monkeypatch.setattr(mcp, "is_local_pc", lambda request: request == "pc")
+    shown = mcp.args_for_caller("device", args)
+    assert "plain-secret-value" not in " ".join(shown)
+    assert "query-secret" not in " ".join(shown)
+    assert shown[0] == "--api-key" and shown[3] == "--verbose", shown
+    assert mcp.args_for_caller("pc", args) == args
 
 
 def _audit_into(monkeypatch, module):
@@ -3156,9 +3144,9 @@ def test_a_device_grants_and_turns_on_connectors(setup, monkeypatch, tmp_path):
     monkeypatch.setattr(connectors._emitter, "emit", AsyncMock())
     monkeypatch.setattr(connectors, "grant_agent", lambda *a: None)
     monkeypatch.setattr(
-        connectors, "activate_connector_for_agent", lambda *a, **k: True
+        connectors, "activate_connector_for_agent", AsyncMock(return_value=True)
     )
-    monkeypatch.setattr(connectors, "deactivate_connector_for_agent", lambda *a: None)
+    monkeypatch.setattr(connectors, "deactivate_connector_for_agent", AsyncMock())
     registry = SimpleNamespace(
         list=lambda: [
             SimpleNamespace(namespaced_agent_id="installed:email", name="Email Triage")

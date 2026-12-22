@@ -25,10 +25,12 @@ const item = (id: string, name: string): Automation => ({
 });
 
 afterEach(() => act(() => sheetStore.reset()));
+// Remove waits out the Undo hold in real time.
+jest.setTimeout(30_000);
 
 // Sheets are native-only: the web jest project can't mount them.
 (Platform.OS === 'web' ? describe.skip : describe)('Settings > Automations', () => {
-    it('pauses and resumes by id, and removes only after the sheet confirms', async () => {
+    it('pauses and resumes by id, and removes only once the Undo hold runs out', async () => {
         const client = createFakeClient({ automations: { automations: [item('a1', 'Inbox digest'), item('b2', 'Keep me')], delivers: true } });
         await render(
             <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -48,10 +50,11 @@ afterEach(() => act(() => sheetStore.reset()));
         await waitFor(() => expect(screen.queryAllByText(t('settings.automations.resume')).length).toBe(0));
 
         await fireEvent.press(screen.getByTestId('automation-remove-a1'));
-        expect(await screen.findByText(/Remove .*Inbox digest.*\?/)).toBeTruthy();
+        expect(await screen.findByText(/Deleted .*Inbox digest/)).toBeTruthy();
+        expect(screen.queryByTestId('automation-a1')).toBeNull();
         expect(client.automationActions.map((a) => a.action)).toEqual(['pause', 'resume']);
-        await fireEvent.press(screen.getByTestId('confirm-ok'));
-        await waitFor(() => expect(screen.queryByTestId('automation-a1')).toBeNull());
+        await waitFor(() => expect(client.automationActions).toHaveLength(3), { timeout: 15_000 });
+        expect(screen.queryByTestId('automation-a1')).toBeNull();
         expect(client.automationActions).toEqual([
             { action: 'pause', ref: 'a1' },
             { action: 'resume', ref: 'a1' },

@@ -12,6 +12,7 @@ import { GaiaClientProvider } from '@/data';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 import { motion } from '@/ui/tokens/generated';
+import { CHAT_DELETE_UNDO_MS } from '@webui/utils/undo';
 
 import { ChatDrawerContent } from './ChatDrawerContent';
 
@@ -80,8 +81,10 @@ describeNative('deleting a chat from the drawer', () => {
         expect(screen.getByText('Taxes')).toBeTruthy();
         expect(screen.getByText('Chat deleted')).toBeTruthy();
         expect(client.deletedSessions).toEqual([]);
-        // The exact boundary is pinned in undo.native.test.tsx; real time also ticks this clock.
+        // A chat waits the desktop's 10 s, past the usual hold; real time also ticks this clock.
         await advance(motion.undoHold);
+        expect(client.deletedSessions).toEqual([]);
+        await advance(CHAT_DELETE_UNDO_MS - motion.undoHold);
         expect(client.deletedSessions).toEqual(['a']);
     });
 
@@ -115,7 +118,7 @@ describeNative('deleting a chat from the drawer', () => {
     it('a failed delete shows the reason with Try again, and the chat is back in the list', async () => {
         const client = await mount({ a: new Error('PC unreachable') });
         await deleteTripPlan();
-        await advance(motion.undoHold);
+        await advance(CHAT_DELETE_UNDO_MS);
         expect(client.deletedSessions).toEqual([]);
         expect(screen.getByText(/Couldn't delete this chat/)).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();

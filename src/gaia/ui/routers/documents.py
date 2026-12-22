@@ -90,7 +90,7 @@ def _withheld_from_device(request: Request, path: Path) -> bool:
 class IndexProgressResponse(WireModel):
     """How far a running index has got."""
 
-    phase: Literal["reading", "embedding"]
+    phase: Literal["starting", "reading", "embedding"]
     done: int
     total: Optional[int]
 

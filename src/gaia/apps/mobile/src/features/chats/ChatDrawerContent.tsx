@@ -8,6 +8,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { APP_NAME } from '@webui/utils/constants';
 import { hiddenAutomatedCount } from '@webui/utils/sessionGrouping';
+import { CHAT_DELETE_UNDO_MS } from '@webui/utils/undo';
 
 import { useDeleteSession, useLoadGate, useMarkRead, useRenameSession, useSessions, useSessionSearch, useSetPinned } from '@/data';
 import { ModelStatusPill } from '@/features/model';
@@ -138,7 +139,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
         },
         [activeId, activeRoute, router],
     );
-    const deleteChat = useUndo<string>({ commit: mutateDelete, onUndo: reopen });
+    const deleteChat = useUndo<string>({ commit: mutateDelete, onUndo: reopen, holdMs: CHAT_DELETE_UNDO_MS });
     const confirmDelete = (id: string) => {
         leftOpen.current = id === activeId ? id : null;
         deleteChat.defer(id, t('mobileApp.undo.chatDeleted'));

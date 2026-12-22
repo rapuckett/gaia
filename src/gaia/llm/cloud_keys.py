@@ -205,7 +205,10 @@ def ensure_authenticated(
     gateway it returns a :class:`gaia.llm.gateway.GatewayKey`, which goes only
     to the address it was saved with; any other raises :class:`CloudKeyError`.
     """
-    from gaia.llm.lemonade_choice import is_users_server
+    from gaia.llm.lemonade_choice import (
+        is_users_server,
+        provider_allowed_on_users_server,
+    )
 
     _check(provider)
     if cloud_blocked():
@@ -215,7 +218,7 @@ def ensure_authenticated(
         base_url = client.credential_base_url()
     except LemonadeClientError as e:
         raise CloudKeyError(str(e)) from e
-    if is_users_server(base_url):
+    if is_users_server(base_url) and not provider_allowed_on_users_server(provider):
         # Use the provider as the user's server has it; never hand it a key.
         entry = _provider_entry(base_url, provider)
         if provider_usable(entry):
@@ -466,10 +469,26 @@ def users_server_provider_message(base_url: str, provider: str) -> str:
     return (
         f"Your Lemonade Server at {server} has no working "
         f"{label_for(provider)} provider, "
-        "and GAIA does not change your server's setup: it doesn't register "
-        "providers or hand your server keys. Set the provider up on your server "
-        f"yourself (its key goes in {env_var_for(provider)} where your server "
-        f"runs), or {SWITCH_BACK_HINT}."
+        "and GAIA does not change your server's setup unless you let it. "
+        f"Connect {label_for(provider)} in Settings > Model provider and allow "
+        "GAIA to add it there, set it up on your server yourself (its key goes "
+        f"in {env_var_for(provider)} where your server runs), or "
+        f"{SWITCH_BACK_HINT}."
+    )
+
+
+def users_server_ask_message(
+    base_url: str, provider: str, name: Optional[str] = None
+) -> str:
+    """The question before GAIA sets *provider* up on the user's own server."""
+    from gaia.llm.lemonade_choice import users_server_route
+
+    match = users_server_route(base_url)
+    server = match[0] if match else base_url
+    return (
+        f"Your Lemonade Server at {server} doesn't have {name or label_for(provider)} "
+        "set up. GAIA can add it there and keep its key, and changes nothing "
+        "else on your server."
     )
 
 

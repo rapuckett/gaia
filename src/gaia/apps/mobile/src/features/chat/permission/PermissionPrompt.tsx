@@ -192,7 +192,7 @@ function ChangePreview({ args, whole }: { args: Record<string, unknown>; whole?:
     return (
         <Stack gap="xs" testID="perm-change">
             <Text role="label" weight="medium" maxScale={NOTE_MAX_SCALE}>
-                {t(change.kind === 'edit' ? 'prompt.willChange' : 'prompt.willWrite')}
+                {t(change.kind === 'edit' ? 'prompt.willChange' : change.kind === 'append' ? 'prompt.willAppend' : 'prompt.willWrite')}
             </Text>
             {change.kind === 'edit' ? (
                 <Stack gap="xs">

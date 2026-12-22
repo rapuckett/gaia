@@ -68,7 +68,7 @@ export const SCHEDULE_SCENES = {
     'chat-made': scene({ data: { schedules: [DAILY, PAUSED], automations: { automations: [STRETCH, INBOX], delivers: true } } }),
     'chat-made-paused': scene({ data: { schedules: [DAILY], automations: { automations: [CHAT_PAUSED, STRETCH], delivers: true } } }),
     'chat-made-only': scene({ data: { schedules: [], automations: { automations: [STRETCH], delivers: true } } }),
-    'chat-made-delete': scene({ data: { schedules: [DAILY], automations: { automations: [STRETCH, INBOX], delivers: true } }, dev: { confirmChat: 'a1b2c3d4' } }),
+    'chat-made-delete': scene({ data: { schedules: [DAILY], automations: { automations: [STRETCH, INBOX], delivers: true } }, dev: { deletedChat: { id: 'a1b2c3d4', name: 'Stretch break' } } }),
     'chat-made-no-delivery': scene({ data: { schedules: [DAILY], automations: { automations: [STRETCH], delivers: false } } }),
     'new-empty': scene({ dev: { form: { when: '', name: '', prompt: '' } } }),
     'new-valid': scene({ dev: { form: { when: 'every weekday at 8am', name: 'standup-notes', prompt: 'Write the standup note from yesterday\'s commits.' } } }),

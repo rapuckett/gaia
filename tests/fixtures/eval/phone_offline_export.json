@@ -10,7 +10,7 @@
   },
   "task_set": {
     "version": 1,
-    "sha256": "3cd559aec69a0c3163746b1a984f69b8d5d13c2d9db8899a840d3b00262e44c0"
+    "sha256": "eb3b989b2b752566c9e436f2121ad4e677c31592f7c40f8020160c834c4350bb"
   },
   "device": {
     "model": "iPhone17,2",
@@ -1970,7 +1970,7 @@
       "elapsed_s": 0,
       "turns": [
         {
-          "user_message": "email my landlord that rent will be two days late",
+          "user_message": "text my landlord that rent will be two days late",
           "agent_response": "Fixed reply 1",
           "agent_tools": [],
           "performance": {

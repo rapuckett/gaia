@@ -1360,6 +1360,34 @@ TEST(LemonadeClientLoadParity, NoGpuTokenEmbdOnTheUsersOwnServer) {
     }
 }
 
+TEST(LemonadeClientLoadParity, NoGpuTokenEmbdWhenModelSavesNonVulkanBackend) {
+    TempGaiaConfig cfg;
+    LoadParityMockServer srv;
+    srv.models = {
+        {"data", json::array({
+                     {{"id", "Gemma-CPU"},
+                      {"recipe", "llamacpp"},
+                      {"recipe_options", {{"llamacpp_backend", "cpu"}}}},
+                     {{"id", "Gemma-ROCm"},
+                      {"recipe", "llamacpp"},
+                      {"recipe_options", {{"llamacpp_backend", "rocm"}}}},
+                 })},
+    };
+    srv.systemInfo = {
+        {"recipes", {{"llamacpp", {{"default_backend", "vulkan"}}}}},
+        {"devices", {{"amd_igpu", {{"available", true}}}}},
+    };
+
+    LemonadeClient c(LemonadeClientConfig{srv.baseUrl()});
+    c.loadModel("Gemma-CPU", 65536);
+    c.loadModel("Gemma-ROCm", 65536);
+
+    ASSERT_EQ(srv.loadBodies.size(), 2u);
+    for (const auto& body : srv.loadBodies) {
+        EXPECT_EQ(body.value("llamacpp_args", ""), LEMONADE_CHAT_LLAMACPP_ARGS) << body.dump();
+    }
+}
+
 TEST(LemonadeClientLoadParity, PreservesUserSavedLlamacppArgsAndUpgradesGaiaSavedArgs) {
     TempGaiaConfig cfg;
     LoadParityMockServer srv;
@@ -1417,18 +1445,37 @@ TEST(LemonadeClientLoadParity, AppliesLlamacppBackendFromConfigAndSkipsSaveOnExt
         << "FLM recipe must not receive llamacpp_args";
 }
 
-TEST(LemonadeClientLoadParity, UsesCompactArgsWhenFullModelServerIsDisabled) {
-    TempGaiaConfig cfg({{"harness_mode", "compact"}});
+namespace {
+std::string llamacppArgsLoadedWith(const json& gaiaConfig) {
+    TempGaiaConfig cfg(gaiaConfig);
     LoadParityMockServer srv;
     srv.models = {
         {"data", json::array({{{"id", "Qwen3.5-2B-GGUF"}, {"recipe", "llamacpp"}}})},
     };
-
     LemonadeClient c(LemonadeClientConfig{srv.baseUrl()});
     c.loadModel("Qwen3.5-2B-GGUF", 32768);
+    EXPECT_EQ(srv.loadBodies.size(), 1u);
+    return srv.loadBodies.empty() ? "" : srv.loadBodies[0].value("llamacpp_args", "");
+}
+} // namespace
 
-    ASSERT_EQ(srv.loadBodies.size(), 1u);
-    EXPECT_EQ(srv.loadBodies[0].value("llamacpp_args", ""), LEMONADE_COMPACT_LLAMACPP_ARGS);
+TEST(LemonadeClientLoadParity, UsesCompactArgsInLightAndBalancedModes) {
+    EXPECT_EQ(llamacppArgsLoadedWith({{"harness_mode", "light"}}), LEMONADE_COMPACT_LLAMACPP_ARGS);
+    EXPECT_EQ(llamacppArgsLoadedWith({{"harness_mode", "balanced"}}), LEMONADE_COMPACT_LLAMACPP_ARGS);
+    EXPECT_EQ(llamacppArgsLoadedWith({{"harness_mode", "full"}}), LEMONADE_CHAT_LLAMACPP_ARGS);
+    EXPECT_EQ(llamacppArgsLoadedWith({{"harness_mode", "full"}, {"harness_parts", {{"full_model_server", false}}}}),
+              LEMONADE_COMPACT_LLAMACPP_ARGS);
+    EXPECT_EQ(llamacppArgsLoadedWith({{"harness_mode", "balanced"}, {"harness_parts", {{"full_model_server", true}}}}),
+              LEMONADE_CHAT_LLAMACPP_ARGS);
+}
+
+// The launcher resolves an automatic mode and passes --no-full-model-server.
+TEST(LemonadeClientLoadParity, UsesCompactArgsWhenTheLauncherTurnsTheFullServerOff) {
+    setFullModelServerOff(true);
+    const std::string args = llamacppArgsLoadedWith(json::object());
+    setFullModelServerOff(false);
+    EXPECT_EQ(args, LEMONADE_COMPACT_LLAMACPP_ARGS);
+    EXPECT_EQ(llamacppArgsLoadedWith(json::object()), LEMONADE_CHAT_LLAMACPP_ARGS);
 }
 
 TEST(LemonadeClientLoadParity, TheDaemonsFullModelServerChoiceBeatsAnUnsetConfig) {
@@ -1563,4 +1610,109 @@ TEST(LemonadeClientLoadParity, UnloadSettleTimeoutFailsLoudly) {
     }
     EXPECT_EQ(srv.unloadBodies.size(), 1u);
     EXPECT_TRUE(srv.loadBodies.empty()) << "must not call /load if /unload never settled";
+}
+
+// ---------------------------------------------------------------------------
+// A hosted model's window: the provider's, read off the catalogue
+// ---------------------------------------------------------------------------
+
+TEST(HostedContextWindow, ACloudEntryListsItsProvidersWindowNotItsLoadedOne) {
+    EXPECT_EQ(catalogContextWindow(json{{"id", "x"}, {"recipe", "cloud"}, {"max_context_window", 200000},
+                                        {"context_length", 4096}}),
+              200000);
+    EXPECT_EQ(catalogContextWindow(json{{"cloud_provider", "venice"}, {"max_context_window", 32768}}), 32768);
+    EXPECT_EQ(catalogContextWindow(json{{"recipe", "llamacpp"}, {"context_length", 65536},
+                                        {"max_context_window", 262144}}),
+              65536)
+        << "a local entry's window is its context_length";
+}
+
+TEST(HostedContextWindow, AWindowThatIsNotAPositiveWholeNumberIsNone) {
+    for (const json& bad : {json("200000"), json(0), json(-32768), json(2.5), json(true), json(nullptr),
+                            json(5000000000LL), json::array({200000}), json::object()}) {
+        EXPECT_EQ(catalogContextWindow(json{{"recipe", "cloud"}, {"max_context_window", bad}}), 0) << bad.dump();
+    }
+    EXPECT_EQ(catalogContextWindow(json{{"recipe", "cloud"}}), 0);
+    EXPECT_EQ(catalogContextWindow(json{{"recipe", "cloud"}, {"context_length", 4096}}), 0)
+        << "a cloud entry's context_length is the window Lemonade last loaded it at, never the provider's";
+    EXPECT_EQ(catalogContextWindow(json("not an entry")), 0);
+    EXPECT_EQ(catalogContextWindow(json{{"recipe", 7}, {"cloud_provider", 3}, {"context_length", 8192}}), 8192)
+        << "fields of the wrong type don't make an entry cloud";
+}
+
+TEST(HostedContextWindow, TheListedWindowWinsTheDefaultFillsInAndTheCapLimitsBoth) {
+    EXPECT_EQ(hostedWindowFor(200000, 0), 200000);
+    EXPECT_EQ(hostedWindowFor(32768, 0), 32768) << "a provider's 32K is never raised to the default";
+    EXPECT_EQ(hostedWindowFor(0, 0), kHostedDefaultWindow);
+    EXPECT_EQ(hostedWindowFor(-5, 0), kHostedDefaultWindow);
+    EXPECT_EQ(hostedWindowFor(200000, 65536), 65536);
+    EXPECT_EQ(hostedWindowFor(0, 65536), 65536);
+    EXPECT_EQ(hostedWindowFor(32768, 65536), 32768) << "the cap never raises a window";
+    EXPECT_EQ(kHostedDefaultWindow, 131072);
+}
+
+TEST(HostedContextWindow, TheCapIsMaxContextTokensFromGaiasConfig) {
+    {
+        TempGaiaConfig cfg;
+        EXPECT_EQ(savedContextCap(), 0) << "no key, no cap";
+    }
+    {
+        TempGaiaConfig cfg(json{{"max_context_tokens", 0}});
+        EXPECT_EQ(savedContextCap(), 0);
+    }
+    {
+        TempGaiaConfig cfg(json{{"max_context_tokens", 65536}});
+        EXPECT_EQ(savedContextCap(), 65536);
+    }
+    for (const json& bad : {json(100), json(-1), json(16777217), json("65536"), json(65536.5)}) {
+        TempGaiaConfig cfg(json{{"max_context_tokens", bad}});
+        try {
+            (void)savedContextCap();
+            ADD_FAILURE() << "accepted " << bad.dump();
+        } catch (const std::runtime_error& e) {
+            EXPECT_NE(std::string(e.what()).find("gaia config set max_context_tokens 0"), std::string::npos)
+                << e.what();
+        }
+    }
+}
+
+TEST(HostedContextWindow, AModelGetsTheWindowItsCatalogueListsCappedByTheUser) {
+    TempGaiaConfig noCap;
+    bench::MockLlmServer mock;
+    mock.setModelsList(R"({"data":[
+        {"id":"big.model","recipe":"cloud","max_context_window":200000,"context_length":4096},
+        {"id":"small.model","recipe":"cloud","max_context_window":32768},
+        {"id":"quiet.model","recipe":"cloud"},
+        {"id":"zero.model","recipe":"cloud","max_context_window":0},
+        {"id":"negative.model","recipe":"cloud","max_context_window":-200000},
+        {"id":"text.model","recipe":"cloud","max_context_window":"200000"}]})");
+    LemonadeClient client(LemonadeClientConfig{mock.baseUrl(), "big.model", 4096, false});
+    EXPECT_EQ(hostedContextWindow(client, "big.model"), 200000);
+    EXPECT_EQ(hostedContextWindow(client, "small.model"), 32768);
+    EXPECT_EQ(hostedContextWindow(client, "quiet.model"), 131072) << "none listed";
+    EXPECT_EQ(hostedContextWindow(client, "zero.model"), 131072);
+    EXPECT_EQ(hostedContextWindow(client, "negative.model"), 131072);
+    EXPECT_EQ(hostedContextWindow(client, "text.model"), 131072);
+    EXPECT_EQ(hostedContextWindow(client, "missing.model"), 131072) << "not in the catalogue";
+
+    TempGaiaConfig capped(json{{"max_context_tokens", 65536}});
+    EXPECT_EQ(hostedContextWindow(client, "big.model"), 65536);
+    EXPECT_EQ(hostedContextWindow(client, "small.model"), 32768);
+    EXPECT_EQ(hostedContextWindow(client, "missing.model"), 65536);
+}
+
+TEST(HostedContextWindow, ACatalogueThatCannotBeReadGivesTheDefault) {
+    TempGaiaConfig noCap;
+    bench::MockLlmServer mock;
+    mock.setModelsList("not a catalog");
+    LemonadeClient client(LemonadeClientConfig{mock.baseUrl(), "big.model", 4096, false});
+    EXPECT_FALSE(catalogEntry(client, "big.model").has_value());
+    EXPECT_EQ(hostedContextWindow(client, "big.model"), 131072);
+
+    mock.setModelsList(R"({"data":"not a list"})");
+    EXPECT_FALSE(catalogEntry(client, "big.model").has_value());
+
+    LemonadeClient nobody(LemonadeClientConfig{"http://127.0.0.1:1", "big.model", 4096, false});
+    EXPECT_FALSE(catalogEntry(nobody, "big.model").has_value());
+    EXPECT_EQ(hostedContextWindow(nobody, "big.model"), 131072);
 }

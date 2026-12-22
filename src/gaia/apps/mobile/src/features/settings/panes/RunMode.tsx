@@ -6,16 +6,17 @@ import { useState, type ReactNode } from 'react';
 import { sameListedModel } from '@webui/components/modelMeta';
 import { isolate } from '@webui/i18n/registry';
 import { needsCloudConsent } from '@webui/utils/cloudConsent.core';
-import { providerName, providerNotice } from '@webui/utils/providerText';
+import { GATEWAY_PROVIDER, providerName, providerNotice, runModeOfProvider } from '@webui/utils/providerText';
 
 import type { ProviderModel, RunMode as Mode, RunModeId } from '@/api/client.types';
 import { useActiveModel, useActiveRuns, useChangeRunMode, useIsFastAgent, useProviderLists, useProviders, useRunModes, type ProviderRow, type RunModeChange } from '@/data';
+import { MODE_ICONS, modeShown } from '@/features/composer/runModes';
 import { offlineEngineAvailable } from '@/features/offline/offlineStore';
 import { PhoneRunModeCard } from '@/features/offline/PhoneRunModeCard';
 import { PcVoiceGroup } from '@/features/voice/PcVoiceGroup';
 import { describeHttpFailure, serverText, useT } from '@/i18n/useT';
 import { Badge, Card, Icon, Notice, Row, Select, SmallButton, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
-import { Cloud, Cpu, RotateCcw } from '@/ui/icons';
+import { RotateCcw } from '@/ui/icons';
 
 import { openSettings } from '../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
@@ -30,12 +31,12 @@ function usable(m: ProviderModel, remote: boolean): boolean {
     return m.available !== false && (remote || m.downloaded);
 }
 
-/** Settings › Run mode: the PC's two modes, then, in a build with the engine, the models on this phone, which need no PC. */
+/** Settings › Run mode: the PC's modes (Local, AMD LLM Gateway, Cloud), then, in a build with the engine, the models on this phone, which need no PC. */
 export default function RunMode() {
     return <PcRunModes after={offlineEngineAvailable() ? <PhoneRunModeCard /> : null} />;
 }
 
-/** Both PC modes, each one's chat model, what stays on the PC, and Reset to defaults. */
+/** The PC's modes, each one's chat model, what stays on the PC, and Reset to defaults. */
 function PcRunModes({ after }: { /** The card that follows the PC's, shown whatever state the PC is in. */ after: ReactNode }) {
     const t = useT();
     const modes = useRunModes();
@@ -95,14 +96,18 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
     }
 
     const card = (mode: Mode) => {
-        const cloud = mode.id === 'cloud';
-        const own = (rows ?? []).filter((p) => p.remote === cloud);
+        // The gateway shows only where this network reaches it, or while it is in use.
+        if (!modeShown(mode.id, rows ?? [], mode.active ? mode.id : null)) return null;
+        const cloud = mode.id !== 'local';
+        const gateway = mode.id === 'gateway';
+        const keyProvider = gateway ? GATEWAY_PROVIDER : 'fireworks';
+        const own = (rows ?? []).filter((p) => runModeOfProvider(p) === mode.id);
         const blocked = cloud && own.some((p) => p.blocked);
         const connected = own.filter((p) => !p.remote || p.configured);
         const needsKey = cloud && !blocked && !!rows && connected.length === 0;
         // A key is saved but found no models: rejected, or the provider is listing none.
         const keyNotWorking = needsKey && own.some((p) => p.key_source);
-        const modeLists = lists.filter((l) => l.provider.remote === cloud);
+        const modeLists = lists.filter((l) => runModeOfProvider(l.provider) === mode.id);
         const choices = modeLists.map((l) => ({ ...l, models: (l.data?.models ?? []).filter((m) => usable(m, cloud)) }));
         const current = choices.flatMap((l) => l.models).find((m) => sameListedModel(mode.chat.model, m.id));
         const listsLoaded = modeLists.length > 0 && modeLists.every((l) => l.data && !l.error);
@@ -158,7 +163,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                 <Stack gap="md">
                     <Row gap="sm" align="center" wrap>
                         <Row gap="xs" align="center">
-                            <Icon icon={cloud ? Cloud : Cpu} size="sm" tone="primary" />
+                            <Icon icon={MODE_ICONS[mode.id]} size="sm" tone="primary" />
                             <Text role="title" weight="semibold" accessibilityRole="header">
                                 {t(`runMode.${mode.id}`)}
                             </Text>
@@ -186,7 +191,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                         </Row>
                     </Row>
                     <Text role="body" tone="secondary">
-                        {cloud ? t('runMode.settings.cloudLede', { provider }) : t('runMode.localNote')}
+                        {t(`runMode.${mode.id}Note`)}
                     </Text>
                     {blocked ? (
                         <Presence show kind="height"><Notice tone="warning" role="status" message={t('settings.privacy.localOnlyBlocked')} action={{ label: t('runMode.settings.openPrivacy'), onPress: () => openSettings('privacy') }} testID="run-mode-blocked" /></Presence>
@@ -196,8 +201,11 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                             <Notice
                                 tone="warning"
                                 role="status"
-                                message={t(keyNotWorking ? 'runMode.settings.keyNotWorking' : 'runMode.settings.needsKey')}
-                                action={{ label: t(keyNotWorking ? 'runMode.settings.checkKey' : 'runMode.settings.addKey'), onPress: () => openSettings('model', 'cloud-key', 'mode', undefined, 'fireworks') }}
+                                message={t(gateway ? 'runMode.settings.gatewayNotConnected' : keyNotWorking ? 'runMode.settings.keyNotWorking' : 'runMode.settings.needsKey')}
+                                action={{
+                                    label: t(gateway ? 'runMode.settings.connect' : keyNotWorking ? 'runMode.settings.checkKey' : 'runMode.settings.addKey'),
+                                    onPress: () => openSettings('model', 'cloud-key', 'mode', undefined, keyProvider),
+                                }}
                                 testID="run-mode-needs-key"
                             />
                         </Presence>
@@ -261,7 +269,7 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                             </Stack>
                         )}
                         <Row>
-                            <SmallButton variant="plain" label={t('runMode.settings.moreModels')} onPress={() => settingsOf(cloud ? 'fireworks' : 'local')} testID={`run-mode-more-${mode.id}`} />
+                            <SmallButton variant="plain" label={t('runMode.settings.moreModels')} onPress={() => settingsOf(cloud ? (connected[0]?.id ?? keyProvider) : 'local')} testID={`run-mode-more-${mode.id}`} />
                         </Row>
                         {working ? <Spinner size="sm" /> : null}
                     </Stack>

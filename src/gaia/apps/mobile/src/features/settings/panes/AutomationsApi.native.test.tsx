@@ -27,6 +27,8 @@ const row = (id: string, name: string, paused = false): Automation => ({
 });
 
 afterEach(() => act(() => sheetStore.reset()));
+// Remove waits out the Undo hold in real time.
+jest.setTimeout(30_000);
 
 /** The real HTTP client against a fake PC that keeps the automations list, as the PC's router does. */
 async function mountPane() {
@@ -77,23 +79,22 @@ async function mountPane() {
         expect(screen.queryAllByText(t('settings.automations.paused')).length).toBe(0);
     });
 
-    it('SET-AUTO-04: Cancel on the remove sheet sends nothing, and the automation stays', async () => {
+    it('SET-AUTO-04: Undo after Remove sends nothing, and the automation comes back', async () => {
         const { writes } = await mountPane();
         await fireEvent.press(await screen.findByTestId('automation-remove-a1'));
-        expect(await screen.findByText(/Remove .*Inbox digest.*\?/)).toBeTruthy();
-        await fireEvent.press(screen.getByText(t('settings.automations.cancel')));
-        await waitFor(() => expect(screen.queryByText(/Remove .*Inbox digest.*\?/)).toBeNull());
+        expect(screen.queryByTestId('automation-a1')).toBeNull();
+        await fireEvent.press(await screen.findByTestId('automations-undo-bar-undo'));
+        expect(await screen.findByTestId('automation-a1')).toBeTruthy();
         expect(writes()).toEqual([]);
-        expect(screen.getByTestId('automation-a1')).toBeTruthy();
     });
 
-    it('SET-AUTO-04: confirming the sheet sends DELETE /api/automations/{id}, and only that card leaves the list', async () => {
+    it('SET-AUTO-04: Remove hides the card at once and sends DELETE /api/automations/{id} when the Undo hold runs out', async () => {
         const { writes } = await mountPane();
         await fireEvent.press(await screen.findByTestId('automation-remove-a1'));
+        expect(screen.queryByTestId('automation-a1')).toBeNull();
         expect(writes()).toEqual([]);
-        await fireEvent.press(await screen.findByTestId('confirm-ok'));
-        await waitFor(() => expect(screen.queryByTestId('automation-a1')).toBeNull());
-        expect(writes()).toEqual(['DELETE /api/automations/a1']);
+        await waitFor(() => expect(writes()).toEqual(['DELETE /api/automations/a1']), { timeout: 15_000 });
+        expect(screen.queryByTestId('automation-a1')).toBeNull();
         expect(screen.getByTestId('automation-b2')).toBeTruthy();
     });
 });

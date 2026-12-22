@@ -37,7 +37,7 @@ export function PinMismatchScreen({ onPairAgain, checking = false, unreachablePc
         );
     }
     return (
-        <Screen edges={['top', 'bottom', 'start', 'end']}>
+        <Screen banner={null} edges={['top', 'bottom', 'start', 'end']}>
             <Stack flex={1} justify="center" gap="lg" padding="xl">
                 <Icon icon={ShieldAlert} size="lg" tone="danger" />
                 <Stack gap="sm">

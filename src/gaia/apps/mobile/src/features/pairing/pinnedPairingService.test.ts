@@ -18,6 +18,8 @@ let mockPcName = 'Office PC';
 const mockSent: { vaultId: string; url: string }[] = [];
 // While set, health checks wait for it, as a slow network makes them.
 let mockHold: Promise<void> | null = null;
+/** Holds or fails the next requests to the PC. */
+let mockNetwork: (() => Promise<void>) | null = null;
 
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
 jest.mock('expo-device', () => ({ deviceName: 'Test phone', modelName: 'iPhone' }));
@@ -50,6 +52,7 @@ jest.mock('@/platform/pinnedFetch', () => ({
         mockSent.push({ vaultId, url });
         if (mockHold && url.endsWith('/api/health')) await mockHold;
         if (!mockVault.has(vaultId)) throw Object.assign(new Error('not paired'), { code: 'not_paired' });
+        await mockNetwork?.();
         if (url.endsWith('/api/devices/me/routes')) return { ok: mockRoutes.status === 200, status: mockRoutes.status, text: async () => mockRoutes.body };
         const body = mockHealth === 403 ? JSON.stringify({ code: 'device_pending' }) : '{}';
         return { ok: mockHealth === 200, status: mockHealth, text: async () => body };
@@ -68,6 +71,7 @@ const invite: PairingInvite = {
 };
 
 beforeEach(async () => {
+    mockNetwork = null;
     await AsyncStorage.removeItem('gaia:install-marker');
     mockVault.clear();
     mockNativeOrigins.clear();
@@ -168,6 +172,41 @@ describe("a paired PC's addresses", () => {
         expect(await service.refreshRoutes(PC_ID, HOME)).toEqual(kept);
         expect(JSON.parse(mockNativeOrigins.get(PC_ID)!)).toEqual(kept);
         expect(await createPinnedPairingService().origins(PC_ID)).toEqual(kept);
+    });
+});
+
+describe('waiting for Allow', () => {
+    const offline = () => Promise.reject(Object.assign(new Error('no route'), { code: 'unreachable' }));
+
+    it('says which code is still waiting when a check misses the PC, and finishes on a later one', async () => {
+        const service = createPinnedPairingService();
+        await service.redeem(invite);
+        mockNetwork = offline;
+        expect(await service.status()).toMatchObject({ state: 'unreachable', pcName: 'Office PC' });
+        mockNetwork = null;
+        mockHealth = 200;
+        expect((await service.status()).state).toBe('paired');
+    });
+
+    it('a cancel the PC is slow to hear neither comes back from a check still out nor undoes a new code', async () => {
+        const service = createPinnedPairingService();
+        mockHealth = 403;
+        await service.redeem(invite);
+        let fail!: () => void;
+        const slow = new Promise<void>((_, reject) => (fail = () => reject(Object.assign(new Error('timed out'), { code: 'network' }))));
+        mockNetwork = () => slow;
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const check = service.status();
+        const canceled = service.cancel();
+        // Lets both requests leave before the new code is redeemed.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect((await service.redeem(invite)).state).toBe('pending');
+        fail();
+        expect((await check).state).toBe('none');
+        await canceled;
+        mockNetwork = null;
+        expect((await service.status()).state).toBe('pending');
+        warn.mockRestore();
     });
 });
 

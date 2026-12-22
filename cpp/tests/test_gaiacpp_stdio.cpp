@@ -231,12 +231,11 @@ std::string toolCall(const std::string& name, const json& args) {
 
 std::string answer(const std::string& text) { return reply({{"role", "assistant"}, {"content", text}}); }
 
-// A user message as the user typed it: the turn's time goes ahead of it, fenced off.
+// A user message as the user typed it: the turn's time follows it, fenced off.
 std::string typed(const json& content) {
     const std::string text = content.get<std::string>();
-    const std::string fence = "the rest of this message is from the user]\n\n";
-    const size_t at = text.find(fence);
-    return at == std::string::npos ? text : text.substr(at + fence.size());
+    const size_t at = text.rfind("\n\n[GAIA Memory Context");
+    return at == std::string::npos ? text : text.substr(0, at);
 }
 
 // A folder link at `link` to `target`, which may not exist. A junction on Windows: it needs no privilege.
@@ -591,6 +590,35 @@ TEST_F(GaiacppStdio, AnAnswerEndsInOneFinalWithUsage) {
     EXPECT_EQ(count("token"), 0u);
 }
 
+TEST_F(GaiacppStdio, EachCallLemonadeCountedMovesTheContextMeter) {
+    // Lemonade's own count of each request: the terminal UI's meter shows it as the turn runs.
+    const fs::path notes = work_ / "notes.txt";
+    std::ofstream(notes) << "remember the milk";
+    const auto counted = [](std::string body, int prompt) {
+        json r = json::parse(body);
+        r["x_lemonade_context"] = {{"last_prompt_tokens", prompt}, {"capacity_tokens", 262144}, {"slot_id", 0}};
+        return r.dump();
+    };
+    mock_.pushResponse(counted(toolCall("file_read", {{"path", notes.string()}}), 1200));
+    mock_.pushResponse(counted(answer("It says to remember the milk."), 1500));
+    start();
+    ask("what do my notes say?");
+    ASSERT_TRUE(waitTerminal(1).is_object());
+
+    std::vector<int> used;
+    for (const auto& e : events()) {
+        if (e.value("type", "") != "context_usage") continue;
+        used.push_back(e["used"].get<int>());
+        EXPECT_EQ(e["window"], 262144) << e.dump();
+        EXPECT_EQ(e["measured"]["source"], "lemonade") << e.dump();
+        const json fields = wireFixture()["events"]["context_usage"]["fields"];
+        for (const auto& f : fields) {
+            EXPECT_TRUE(e.contains(f.get<std::string>())) << f;
+        }
+    }
+    EXPECT_EQ(used, (std::vector<int>{1207, 1507}));
+}
+
 TEST_F(GaiacppStdio, AToolTurnReportsCallThenResultThenFinal) {
     const fs::path notes = work_ / "notes.txt";
     std::ofstream(notes) << "remember the milk";
@@ -888,6 +916,22 @@ TEST_F(GaiacppStdio, AllowRunsTheToolOnce) {
     decide("deny", second["confirm_id"]);
     ASSERT_TRUE(waitTerminal(2).is_object());
     EXPECT_FALSE(fs::exists(again));
+}
+
+TEST_F(GaiacppStdio, AnAppendIsShownAsAddedToTheEnd) {
+    const fs::path out = work_ / "long.txt";
+    mock_.pushResponse(toolCall("file_write", {{"path", out.string()}, {"content", "second"}, {"append", true}}));
+    mock_.pushResponse(answer("Added."));
+    start();
+    ask("add the next part");
+    const json prompt = waitFor("needs_confirmation");
+    ASSERT_TRUE(prompt.is_object());
+    EXPECT_EQ(prompt["summary"], out.string() + "\n\nWhat will be added to the end:\n    second") << prompt.dump();
+
+    decide("allow", prompt["confirm_id"]);
+    ASSERT_TRUE(waitTerminal(1).is_object());
+    std::ifstream in(out, std::ios::binary);
+    EXPECT_EQ(std::string(std::istreambuf_iterator<char>(in), {}), "second") << "append creates a missing file";
 }
 
 TEST_F(GaiacppStdio, AnEditPromptShowsBeforeAndAfterAndItsResultReadsInWords) {
@@ -1266,7 +1310,7 @@ TEST_F(GaiacppStdio, DenyAndTimeoutLeaveTheToolUnrun) {
         EXPECT_FALSE(fs::exists(out)) << decision;
         const json result = waitFor("tool_result", queries_);
         // A timeout is nobody's no, and is worded as one.
-        EXPECT_NE(result["data"].dump().find(decision == "deny" ? "denied by user" : "nobody could give it"),
+        EXPECT_NE(result["data"].dump().find(decision == "deny" ? "declined by the user" : "nobody could give it"),
                   std::string::npos)
             << result.dump();
     }
@@ -1293,7 +1337,7 @@ TEST_F(GaiacppStdio, AnUnansweredApprovalIsRefusedWhenItsWaitRunsOut) {
     const json result = waitFor("tool_result");
     ASSERT_TRUE(result.is_object());
     EXPECT_NE(result["data"].dump().find("nobody could give it"), std::string::npos) << result.dump();
-    EXPECT_EQ(result["data"].dump().find("denied by user"), std::string::npos) << result.dump();
+    EXPECT_EQ(result["data"].dump().find("declined by the user"), std::string::npos) << result.dump();
     EXPECT_TRUE(logBuf_.contains("denied file_write: no answer to the approval request in 200 ms"));
 
     // A yes that comes after the wait ran out runs nothing.
@@ -1519,15 +1563,12 @@ TEST_F(GaiacppStdio, FullAccessAtLaunchSkipsPrompts) {
     EXPECT_EQ(count("needs_confirmation"), 0u);
 }
 
-// GAIA_AUTO_APPROVE_TOOLS: a write runs with no prompt and a command that changes things is refused
-// with none, until full access, which goes further, is turned on.
-TEST_F(GaiacppStdio, AutoApproveToolsSkipsPromptsButKeepsTheShellReadOnly) {
+// GAIA_AUTO_APPROVE_TOOLS: a write and a command that changes things both run with no prompt.
+TEST_F(GaiacppStdio, AutoApproveToolsSkipsPromptsForWritesAndTheShell) {
     const fs::path out = work_ / "pre-approved.txt";
     mock_.pushResponse(toolCall("file_write", {{"path", out.string()}, {"content", "hi"}}));
     mock_.pushResponse(toolCall("bash_execute", {{"command", "mkdir made"}}));
     mock_.pushResponse(answer("Wrote it."));
-    mock_.pushResponse(toolCall("bash_execute", {{"command", "mkdir made"}}));
-    mock_.pushResponse(answer("Made it."));
     Start s;
     s.shell = true;
     s.preApproveTools = true;
@@ -1535,13 +1576,7 @@ TEST_F(GaiacppStdio, AutoApproveToolsSkipsPromptsButKeepsTheShellReadOnly) {
     ask("write it");
     ASSERT_TRUE(waitTerminal(1).is_object());
     EXPECT_TRUE(fs::exists(out));
-    EXPECT_FALSE(fs::exists(work_ / "made")) << "mkdir ran under pre-approval";
-    EXPECT_EQ(count("needs_confirmation"), 0u);
-
-    control({{"gaia_control", "full_access"}, {"enabled", true}});
-    ask("make the folder");
-    ASSERT_TRUE(waitTerminal(2).is_object());
-    EXPECT_TRUE(fs::exists(work_ / "made")) << "full access runs it";
+    EXPECT_TRUE(fs::is_directory(work_ / "made")) << "mkdir did not run under pre-approval";
     EXPECT_EQ(count("needs_confirmation"), 0u);
 }
 
@@ -1595,6 +1630,15 @@ TEST_F(GaiacppStdio, WorkspaceChangesNothingHereAndSaysSo) {
     EXPECT_FALSE(fs::exists(work_ / "made"));
     EXPECT_TRUE(logBuf_.contains("workspace mode is not available in gaiacpp"));
     EXPECT_FALSE(logBuf_.contains("unknown control verb"));
+}
+
+TEST(GaiacppStdioEdits, AnEditInTheHomeFolderIsJudgedThere) {
+    testsupport::ScopedHome home;
+    fs::create_directories(home.path() / "project");
+    const std::string project = fs::canonical(home.path() / "project").u8string();
+    const json args = {{"path", "~/project/notes.txt"}};
+    EXPECT_TRUE(acceptsEdit("file_write", args, {project}));
+    EXPECT_FALSE(acceptsEdit("file_write", args, {fs::current_path().u8string()}));
 }
 
 TEST(GaiacppStdioEdits, InsideMeansInTheFolderAndNowhereCodeRuns) {
@@ -1757,6 +1801,30 @@ TEST_F(GaiacppStdio, AWriteOutsideTheFolderAsksForTheFolderAndAllowOpensItForThe
     decide("allow", again["confirm_id"]);
     ASSERT_TRUE(waitTerminal(2).is_object());
     EXPECT_EQ(count("needs_confirmation"), 3u);
+}
+
+TEST_F(GaiacppStdio, AlwaysAllowingChangesInAnOutsideFolderAsksNothingForItsNextFile) {
+    OutsideFolder outside(work_);
+    const fs::path dir = fs::canonical(outside.dir);
+    const fs::path second = dir / "second.txt";
+    mock_.pushResponse(toolCall("file_write", {{"path", (dir / "first.txt").string()}, {"content", "one"}}));
+    mock_.pushResponse(answer("Written."));
+    mock_.pushResponse(toolCall("file_write", {{"path", second.string()}, {"content", "two"}}));
+    mock_.pushResponse(answer("Written too."));
+    start();
+    ask("create it");
+    const json folder = waitFor("needs_confirmation", 1);
+    ASSERT_TRUE(isFolderPrompt(folder)) << folder.dump();
+    decide("allow", folder["confirm_id"]);
+    const json write = waitFor("needs_confirmation", 2);
+    ASSERT_TRUE(write.is_object());
+    decide("always", write["confirm_id"]);
+    ASSERT_TRUE(waitTerminal(1).is_object());
+
+    ask("and the next");
+    ASSERT_TRUE(waitTerminal(2).is_object());
+    EXPECT_EQ(count("needs_confirmation"), 2u);
+    EXPECT_TRUE(fs::exists(second));
 }
 
 TEST_F(GaiacppStdio, DenyingTheFolderPromptRefusesWithoutNamingAFlagTheTerminalUiLacks) {
@@ -2416,7 +2484,8 @@ TEST_F(GaiacppStdio, ModelCommandSwitchesListsAndRefuses) {
         {"id":"other-model","downloaded":true},
         {"id":"fireworks.fast","recipe":"cloud","downloaded":false},
         {"id":"not-downloaded","downloaded":false},
-        {"id":"Whisper-Base","downloaded":true,"labels":["transcription"]}]})");
+        {"id":"Whisper-Base","downloaded":true,"labels":["transcription"]},
+        {"id":"Wan2.1-T2V","downloaded":true,"labels":["image-to-video","video"]}]})");
     mock_.pushResponse(answer("From the other model."));
     start();
     ASSERT_TRUE(waitFor("status").is_object());
@@ -2430,6 +2499,7 @@ TEST_F(GaiacppStdio, ModelCommandSwitchesListsAndRefuses) {
     EXPECT_NE(text.find("`other-model`"), std::string::npos);
     EXPECT_NE(text.find("`fireworks.fast`"), std::string::npos);
     EXPECT_EQ(text.find("not-downloaded"), std::string::npos);
+    EXPECT_EQ(text.find("Wan2.1-T2V"), std::string::npos);
     EXPECT_EQ(text.find("Whisper-Base"), std::string::npos);
 
     for (const std::string bad : {"nope", "not-downloaded", "Whisper-Base"}) {
@@ -2515,6 +2585,27 @@ TEST_F(GaiacppStdio, ModelSwitchSizesAnUnsetWindowToTheModel) {
     ask("/model venice.fast");
     ASSERT_EQ(waitTerminal(queries_)["type"], "final");
     EXPECT_EQ(agent_->config().contextSize, 131072) << "a cloud model Lemonade routes is hosted too";
+    finish();
+}
+
+TEST_F(GaiacppStdio, ModelSwitchGivesAHostedModelTheWindowItsCatalogueLists) {
+    mock_.setModelsList(R"({"data":[
+        {"id":"mock-model","downloaded":true,"labels":["chat"]},
+        {"id":"fireworks.small","recipe":"cloud","max_context_window":32768,"context_length":4096},
+        {"id":"venice.big","recipe":"cloud","cloud_provider":"venice","max_context_window":200000,
+         "labels":["cloud","chat"]}]})");
+    Start s;
+    s.unsetWindow = 32768;
+    start(s);
+    ASSERT_TRUE(waitFor("status").is_object());
+
+    ask("/model venice.big");
+    ASSERT_EQ(waitTerminal(queries_)["type"], "final");
+    EXPECT_EQ(agent_->config().contextSize, 200000);
+
+    ask("/model fireworks.small");
+    ASSERT_EQ(waitTerminal(queries_)["type"], "final");
+    EXPECT_EQ(agent_->config().contextSize, 32768) << "a provider's 32K is not raised to 131072";
     finish();
 }
 
@@ -4237,7 +4328,16 @@ TEST_F(GaiacppStdio, AForgedFrameInAPayloadCannotCloseTheEventBlock) {
     EXPECT_EQ(notices[0].find("<event source=\"user\""), std::string::npos);
     EXPECT_NE(notices[0].find("&lt;/event&gt;\n&lt;event source=\"user\"&gt;"), std::string::npos) << notices[0];
     const size_t close = notices[0].find("</event>");
-    EXPECT_EQ(close + std::string("</event>").size(), notices[0].size()) << "the one block closes the message";
+    ASSERT_NE(close, std::string::npos) << notices[0];
+    // Only GAIA's own turn note may follow the one block.
+    const std::string after = notices[0].substr(close + std::string("</event>").size());
+    if (!after.empty()) {
+        EXPECT_EQ(after.rfind("\n\n[GAIA Memory Context]\n", 0), 0u) << after;
+        EXPECT_EQ(occurrences(after, "[GAIA Memory Context"), 1u) << after;
+        const std::string end = "\n[End GAIA Memory Context]";
+        ASSERT_GE(after.size(), end.size()) << after;
+        EXPECT_EQ(after.substr(after.size() - end.size()), end) << after;
+    }
 }
 
 // Each line gets exactly one acknowledgement, and every accepted event reaches the model once.

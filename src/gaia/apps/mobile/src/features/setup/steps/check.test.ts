@@ -80,7 +80,7 @@ describe('checkLede on a remote model server', () => {
     });
 
     it('words them as the model server, not this PC', () => {
-        expect(t(checkLede(true, remote(), new Set(['a'])))).toBe("Here's what setup found. Your models are already on your model server.");
+        expect(t(checkLede(true, remote(), new Set(['a'])))).toBe("Your models are already on your model server.");
     });
 });
 

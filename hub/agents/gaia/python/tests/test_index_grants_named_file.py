@@ -252,6 +252,8 @@ def test_resume_reports_a_watched_directory_that_fails_to_start(tmp_path, monkey
 
     monkeypatch.setattr("gaiapy.chat_agent.check_watchdog_available", lambda: True)
     monkeypatch.setattr("gaiapy.chat_agent.Observer", BrokenObserver)
+    # The broken observer stands in only on the plain watchdog path.
+    monkeypatch.delattr("gaia.utils.file_watcher.start_observer")
 
     assert ChatAgent.load_session(stub, "s1") is True
 

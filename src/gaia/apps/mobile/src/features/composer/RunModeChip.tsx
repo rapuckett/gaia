@@ -10,12 +10,13 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { modelMenuKeys, runModeKeys, useActiveModel, useSelectModel } from '@/data';
 import { technicalDetail, useT } from '@/i18n/useT';
-import { CircleHelp, Cloud, Cpu, Download, TriangleAlert } from '@/ui/icons';
+import { CircleHelp, Download, TriangleAlert } from '@/ui/icons';
 
 import { useChipCollapsed } from './ChipFitContext';
 import { ControlChip } from './ControlChip';
 import { useSpendLine } from './SpendMeter';
 import { RunModeMenu, type PhonePlace, type QueuedPick, type RunModeMenuProps, type SwitchNotice } from './RunModeMenu';
+import { activeRunMode, MODE_ICONS } from './runModes';
 
 export interface RunModeSheetOptions {
     /** The chat, so the sheet can show its cloud cost when the composer row has no room for it. */
@@ -97,13 +98,13 @@ function RunModeSheetBody({ sessionId, ...props }: Omit<RunModeMenuProps, 'spend
     return <RunModeMenu {...props} spendLine={spendMoved ? spendLine : null} />;
 }
 
-/** Where the next message runs, Local or Cloud; tap to switch mode or pick a mode's model. */
+/** Where the next message runs, Local, AMD LLM Gateway or Cloud; tap to switch mode or pick a mode's model. */
 export function RunModeChip(props: RunModeSheetOptions) {
     const t = useT();
     const { open, setOpen, queued, switchError, sheet } = useRunModeSheet(props);
     const active = useActiveModel({ poll: true }).data;
 
-    const mode: RunModeId | null = active?.model ? (active.remote ? 'cloud' : 'local') : null;
+    const mode: RunModeId | null = activeRunMode(active);
     const label = mode ? t(`runMode.${mode}`) : t('runMode.unknown');
     const name = active?.display_name || active?.model || t.bare('runMode.noModel');
     // A queued switch to the other mode is named by the mode; within a mode, by the model.
@@ -124,7 +125,7 @@ export function RunModeChip(props: RunModeSheetOptions) {
             <ControlChip
                 label={label}
                 place={next}
-                icon={switchError ? TriangleAlert : notDownloaded ? Download : mode === 'cloud' ? Cloud : mode ? Cpu : CircleHelp}
+                icon={switchError ? TriangleAlert : notDownloaded ? Download : mode ? MODE_ICONS[mode] : CircleHelp}
                 warning={notDownloaded || !!switchError}
                 accessibilityHint={queued ? undefined : hint}
                 menu

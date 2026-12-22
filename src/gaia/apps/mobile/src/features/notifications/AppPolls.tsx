@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
 import { isolate } from '@webui/i18n/registry';
@@ -8,10 +9,12 @@ import { plainPreview } from '@webui/utils/plainPreview';
 import type { GaiaNotification } from '@webui/types/agent';
 import type { Schedule } from '@webui/types';
 
-import { useActiveRuns, useGoalStoreHealth, useSchedulesInApp } from '@/data';
+import { activeRunsKey, useActiveRuns, useGoalStoreHealth, useSchedulesInApp } from '@/data';
 import { useT } from '@/i18n/useT';
 import { useAlertSettings } from '@/state/alertSettings';
 import { useChatAlertBannerStore } from '@/state/chatAlertBanner';
+import { noteListedRuns, noteTurns } from '@/state/chatRuns';
+import { useChatStreamStore } from '@/state/chatStreams';
 import { createGoalHealthAnnouncer, GOAL_STORE_NOTIFICATION_ID } from '@/state/goalAlerts';
 import { addNotification, markNotificationRead, useNotificationStore } from '@/state/notifications';
 import { createScheduleAnnouncer } from '@/state/scheduleAlerts';
@@ -77,15 +80,31 @@ function readGoalStoreFailures(): void {
     }
 }
 
+/** Keeps the app's picture of which chats run: the PC's list, with the turns this phone follows on top. */
+function useChatRunsFeed(): void {
+    const queryClient = useQueryClient();
+    const runs = useActiveRuns().data;
+    useEffect(() => {
+        if (runs) noteListedRuns(runs, useChatStreamStore.getState().turns);
+    }, [runs]);
+    useEffect(
+        () =>
+            useChatStreamStore.subscribe((state, prev) => {
+                if (state.turns !== prev.turns && noteTurns(state.turns, prev.turns)) void queryClient.invalidateQueries({ queryKey: activeRunsKey });
+            }),
+        [queryClient],
+    );
+}
+
 /**
- * The app-wide reads the web makes: the schedules and the running chats, every 30 s while the app is active.
+ * The app-wide reads the web makes, while the app is active: the schedules every 30 s, and the running chats, sooner while there are any.
  * A scheduled task that failed, including while the app was closed, raises one alert in the center and the banner.
  * One that finished while the app was open raises one alert in the center.
  * An unreadable goal store raises one alert per failure, read again once the store opens.
  */
 export function AppPolls() {
     const t = useT();
-    useActiveRuns();
+    useChatRunsFeed();
     const schedules = useSchedulesInApp().data?.schedules;
     const liveT = useRef(t);
     useEffect(() => {

@@ -281,13 +281,13 @@ class OAuthPkceHandler:
             from gaia.connectors.activations import revoke_all_activations_for
             from gaia.connectors.grants import revoke_all_grants_for
 
-            revoke_all_grants_for(spec.id)
+            await asyncio.to_thread(revoke_all_grants_for, spec.id)
             # Defensive sweep: OAuth connectors never accept activation writes
             # (rejected at the api layer — see
             # ``_require_mcp_server_for_activation``), so this is a no-op
             # today. Kept so re-adding the same connector_id never silently
             # inherits prior state.
-            revoke_all_activations_for(spec.id)
+            await asyncio.to_thread(revoke_all_activations_for, spec.id)
 
         logger.info(
             "oauth_pkce: disconnected connector_id=%s accounts=%s remaining=%d "

@@ -6,12 +6,12 @@ import { join, resolve } from 'node:path';
 
 import { PROVIDER_PRESETS } from './AddCloudProvider';
 
-const WEBUI_ADD = join(resolve(__dirname, '../../../../../..'), 'webui/src/components/settings/AddCloudProvider.tsx');
+const WEBUI_ADD = join(resolve(__dirname, '../../../../../..'), 'webui/src/components/providers/customProvider.tsx');
 
 describe('provider presets', () => {
     it("are the PC's, by id, name and address", () => {
         const block = /export const PROVIDER_PRESETS = \[([\s\S]*?)\] as const;/.exec(readFileSync(WEBUI_ADD, 'utf-8'));
-        if (!block) throw new Error('PROVIDER_PRESETS not found in webui settings/AddCloudProvider.tsx; update this test');
+        if (!block) throw new Error('PROVIDER_PRESETS not found in webui providers/customProvider.tsx; update this test');
         const theirs = [...block[1]!.matchAll(/\{ id: '([^']+)', name: '([^']+)', baseUrl: '([^']+)' \}/g)].map(([, id, name, baseUrl]) => ({ id, name, baseUrl }));
         expect(theirs.length).toBeGreaterThan(0);
         expect(PROVIDER_PRESETS).toEqual(theirs);

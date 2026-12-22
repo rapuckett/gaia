@@ -5,17 +5,16 @@ import type { Translate } from '../i18n/translator';
 import type { DeviceUsage, Message, NetworkUsage, ResourceUsage, TurnPerformance } from '../types';
 import { shortModelName } from './modelList.core';
 import { HARDWARE_KINDS, type TempUnit, type TileKind } from './resourceChoices.core';
+import { formatBinaryGbNumber } from './sizeUnits.core';
 
 /** Samples a graph holds; the backend keeps the same minute of history. */
 export const GRAPH_SLOTS = 60;
 /** Answers a model stat's graph shows. */
 export const ANSWER_SLOTS = 20;
 
-const GIB = 1024 ** 3;
-
-/** Bytes as Task Manager shows them: binary gigabytes, one decimal, labelled GB. */
+/** Bytes in binary GB (1024 cubed bytes), one decimal, labelled GB as Task Manager shows them. */
 export function formatGb(bytes: number): string {
-    return (bytes / GIB).toFixed(1);
+    return formatBinaryGbNumber(bytes);
 }
 
 export function pct(value: number): string {

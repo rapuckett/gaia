@@ -12,6 +12,7 @@ import { useT } from '@/i18n/useT';
 
 import type { ComposerOptions } from './composerOptions';
 import { useRunModeSheet } from './RunModeChip';
+import { activeRunMode } from './runModes';
 import type { PhonePlace } from './RunModeMenu';
 
 /** Where the chat the sheet opens from runs: a PC chat, an on-device chat on its model, or New chat with its chosen place. */
@@ -71,7 +72,7 @@ export function useRunsOn({ place = { where: 'pc' }, sessionId, turnRunning }: {
                     },
                 };
     const menu = useRunModeSheet({ sessionId, turnRunning, phone, control: { open, setOpen } });
-    const mode = active?.model ? (active.remote ? 'cloud' : 'local') : null;
+    const mode = activeRunMode(active);
     const openSheet = setOpen;
     const option = useMemo(
         () => ({

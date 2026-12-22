@@ -14,6 +14,7 @@ import { ConfirmSheet } from './ConfirmSheet';
 import { formatSize } from './format';
 import { SetupFooter } from './SetupFooter';
 import { Presence } from '../motion';
+import { CopyPre } from './CopyPre';
 
 /** A failed test's plain reason, by what went wrong; anything else gets the general one. */
 const WHY: Record<string, Parameters<Translate>[0]> = {
@@ -91,6 +92,10 @@ export function TestStep({ run, expected, names, catalog, onRetry, onChooseAnoth
     const againSize = catalog.find((e) => e.id === again)?.full_size_gb;
     // The assistant never installed (no download server, or no internet): its test can't run.
     const agentNotInstalled = stopped && run.components?.agent === 'failed';
+    // No gaiacpp to download for this GAIA (a release without one, or a build of your own): the way on is the Python agent.
+    const agentKind = run.component_kinds?.agent;
+    const customBuild = agentNotInstalled && agentKind === 'custom_build';
+    const noRelease = (agentNotInstalled && agentKind === 'no_release') || customBuild;
     // Only a model's own failure is helped by choosing another model; a missing assistant isn't one.
     const modelAtFault = required.some((r) => r.subject && r.kind !== 'missing' && !onNative(r));
     // The model passed its own tests and the chat failed on gaiacpp: the way on is the other agent.
@@ -150,7 +155,7 @@ export function TestStep({ run, expected, names, catalog, onRetry, onChooseAnoth
                                     )}
                                     <details className="dl-details">
                                         <summary>{t('setup.progress.details')}</summary>
-                                        <pre dir="ltr">{r.error}</pre>
+                                        <CopyPre text={r.error} />
                                     </details>
                                 </div>
                             )}
@@ -161,7 +166,7 @@ export function TestStep({ run, expected, names, catalog, onRetry, onChooseAnoth
                             <Icon state="failed" />
                             <span className="setup-result-label">{jobLabel(job, t)}</span>
                             <span className="setup-result-value">{t('setup.test.failed')}</span>
-                            <div className="setup-result-error"><p>{t('setup.test.why.hub')}</p></div>
+                            <div className="setup-result-error"><p>{t(customBuild ? 'setup.test.why.customBuild' : noRelease ? 'setup.test.why.noRelease' : 'setup.test.why.hub')}</p></div>
                         </li>
                     ) : job === startingJob ? (
                         <li key={job} className="setup-result is-running">
@@ -215,8 +220,8 @@ export function TestStep({ run, expected, names, catalog, onRetry, onChooseAnoth
                         {modelAtFault && onChooseAnother && (
                             <button type="button" className="btn-secondary" onClick={onChooseAnother} disabled={busy}>{t('setup.test.chooseAnother')}</button>
                         )}
-                        <button type="button" className={broken.length || nativeFailed ? 'btn-secondary' : 'btn-primary'} onClick={onRetry} disabled={busy || switching || (recovery !== null && recoveryBusy)}>{t('setup.test.tryAgain')}</button>
-                        {nativeFailed && !recovery && (
+                        <button type="button" className={broken.length || nativeFailed || noRelease ? 'btn-secondary' : 'btn-primary'} onClick={onRetry} disabled={busy || switching || (recovery !== null && recoveryBusy)}>{t('setup.test.tryAgain')}</button>
+                        {((nativeFailed && !recovery) || noRelease) && (
                             <button type="button" className="btn-primary setup-wrap-btn" onClick={() => void finishOnPython()} disabled={busy || switching}>
                                 {switching && <Loader2 size={13} className="spin" aria-hidden="true" />} {t('setup.test.finishOnPython')}
                             </button>

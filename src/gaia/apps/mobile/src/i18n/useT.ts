@@ -4,7 +4,7 @@
 import { getLocales } from 'expo-localization';
 import { createContext, useContext } from 'react';
 
-import { DEFAULT_LOCALE, getLocale, isLocaleCode, isolate, setVariantPrefix, type MessageKey, type Params, type Say } from '@webui/i18n/registry';
+import { DEFAULT_LOCALE, getLocale, isLocaleCode, isolate, matchLocale, setVariantPrefix, type MessageKey, type Params, type Say } from '@webui/i18n/registry';
 import { dateLocale, translator, type Translate } from '@webui/i18n/translator';
 
 import { GaiaApiError, GaiaError, GaiaNetworkError, GaiaTurnError } from '@/api/errors';
@@ -26,8 +26,7 @@ export function deviceLanguageCode(): string {
 }
 
 export function deviceLocaleCode(): string {
-    const code = deviceLanguageCode();
-    return isLocaleCode(code) ? code : DEFAULT_LOCALE;
+    return matchLocale(getLocales()[0]?.languageTag ?? '') ?? DEFAULT_LOCALE;
 }
 
 export function describeError(error: unknown, t: Translate): string {

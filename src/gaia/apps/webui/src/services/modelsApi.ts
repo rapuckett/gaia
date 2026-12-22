@@ -20,8 +20,9 @@ export async function getActiveModel(): Promise<ActiveModel> {
 export async function connectProvider(
     provider: string,
     body: ConnectProviderBody,
+    signal?: AbortSignal,
 ): Promise<ProviderInfo & { remembered: boolean; remember_error: string | null }> {
-    return apiFetch('POST', `/providers/${encodeURIComponent(provider)}/connect`, body);
+    return apiFetch('POST', `/providers/${encodeURIComponent(provider)}/connect`, body, undefined, signal);
 }
 
 /** How often a connect held up by an OS credential prompt asks again. */
@@ -29,19 +30,25 @@ export const CONNECT_RETRY_MS = 2000;
 
 /**
  * Connect, waiting out an OS credential-store prompt: a 409 `key_store_waiting`
- * means the OS is still asking the user, so say so and ask again until they answer.
+ * (or `os_prompt_waiting`) means the OS is still asking the user, so say so and ask
+ * again until they answer. Any other tagged 409 is a refusal and fails at once.
+ * An aborted `signal` stops the wait and the request with an AbortError.
  */
 export async function connectProviderWaitingForOs(
     provider: string,
     body: ConnectProviderBody,
     onWaiting: (message: string) => void,
     stopped: () => boolean = () => false,
+    signal?: AbortSignal,
 ): Promise<ProviderInfo & { remembered: boolean; remember_error: string | null }> {
     for (;;) {
+        if (signal?.aborted) throw new DOMException('The connect was cancelled.', 'AbortError');
         try {
-            return await connectProvider(provider, body);
+            return await connectProvider(provider, body, signal);
         } catch (err) {
-            if (!(err instanceof ApiError) || !isKeyStoreWait(err.httpStatus, err.body) || stopped()) throw err;
+            const waiting = err instanceof ApiError
+                && (err.reason === 'os_prompt_waiting' || isKeyStoreWait(err.httpStatus, err.body, false));
+            if (!(err instanceof ApiError) || !waiting || stopped()) throw err;
             onWaiting(err.detail);
             await new Promise((resolve) => setTimeout(resolve, CONNECT_RETRY_MS));
         }
@@ -57,8 +64,8 @@ export async function forgetProviderKey(provider: string): Promise<{ removed: bo
     return apiFetch('DELETE', `/providers/${encodeURIComponent(provider)}/key`);
 }
 
-export async function listProviderModels(provider: string): Promise<ProviderModelsResponse> {
-    return apiFetch('GET', `/providers/${encodeURIComponent(provider)}/models`);
+export async function listProviderModels(provider: string, signal?: AbortSignal): Promise<ProviderModelsResponse> {
+    return apiFetch('GET', `/providers/${encodeURIComponent(provider)}/models`, undefined, undefined, signal);
 }
 
 export async function getContextChoice(model: string): Promise<ContextChoice> {
@@ -93,7 +100,7 @@ export async function selectModel(model: string): Promise<ActiveModel> {
     return apiFetch('POST', '/providers/select', { model });
 }
 
-// -- Run modes: Local or Cloud ---------------------------------------------------
+// -- Run modes: Local, AMD LLM Gateway or Cloud ---------------------------------
 
 export async function getRunModes(): Promise<RunModesView> {
     return apiFetch('GET', '/run-modes');

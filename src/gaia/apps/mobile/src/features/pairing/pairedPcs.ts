@@ -4,8 +4,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useConnectionStore, type ConnectionConfig } from '@/state/connection';
+import { dropAllTurns } from '@/data';
+import { useChatAlertBannerStore } from '@/state/chatAlertBanner';
+import { resetChatRuns } from '@/state/chatRuns';
+import { pcOf, useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { clearNewChatDraft } from '@/state/newChatDraft';
+import { clearNotifications } from '@/state/notifications';
 
 import { DeadlineError, withDeadline } from './deadline';
 import { getPairingService } from './registry';
@@ -28,6 +32,23 @@ export function isCurrentPc(pc: Pick<PairedPc, 'id'>, connection: ConnectionConf
 // Chats, skills and the rest belong to the PC that was in use.
 function dropPcData(queryClient: QueryClient) {
     queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'pairing' });
+}
+
+/** Chats, notifications and the rest belong to the PC they came from, so none outlive a change of PC, whatever changed it. */
+export function useDropPcDataOnChange(): void {
+    const queryClient = useQueryClient();
+    useEffect(
+        () =>
+            useConnectionStore.subscribe((state, prev) => {
+                if (pcOf(state.connection) === pcOf(prev.connection)) return;
+                queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'pairing' });
+                dropAllTurns();
+                resetChatRuns();
+                useChatAlertBannerStore.getState().dismiss();
+                clearNotifications();
+            }),
+        [queryClient],
+    );
 }
 
 /** Makes this paired PC the one the app talks to. */

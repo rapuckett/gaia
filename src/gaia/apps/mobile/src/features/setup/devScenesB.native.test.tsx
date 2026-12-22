@@ -63,14 +63,14 @@ const SHOWS: Record<string, RegExp> = {
     'key/env-unnamed': /Found a .*Fireworks AI.* key in your PC's environment\. Test and connect/,
     'key/gateway': /How to get an AMD LLM Gateway key/,
     'key/gateway-down': /Check the AMD gateway again/,
-    'key/local-search-off': /Off: nothing runs on your PC/,
+    'key/local-search-off': /Off: memory and document search stay off/,
     'models/experimental-off': /Experimental backends/,
     'models/experimental-on': /Untested backend/,
     'plan/blocked': /can't run GAIA's models/,
     'ready/extra-downloading': /Still downloading: Whisper Large v3 Turbo/,
     'ready/gpu-now': /GPU memory is now/,
     'ready/gpu-restart': /Restart your PC to use/,
-    'ready/local-missing': /Memory and document search won't work yet/,
+    'ready/local-missing': /Memory and document search are off/,
     'ready/not-installed': /Not installed \(add later in Settings\)/,
     'ready/test-failed': /Failed its test/,
     'test/admin-key': /Use this key and test again/,
@@ -132,7 +132,7 @@ describeNative('setup gallery scenes, batch B', () => {
 
     it('names a cloud model, not the local id, as the answer on the memory-off ready scene', async () => {
         await mount('ready/local-missing');
-        await screen.findByText(/Memory and document search won't work yet/);
+        await screen.findByText(/Memory and document search are off/);
         expect(screen.queryByText(/Gemma-4-E4B-it-GGUF/)).toBeNull();
         expect(screen.getByText(/kimi-k2p6/)).toBeTruthy();
     });

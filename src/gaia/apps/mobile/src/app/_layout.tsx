@@ -24,7 +24,7 @@ import { RoutingEffects } from '@/features/nav/RoutingEffects';
 import { useQuickActionItems } from '@/features/nav/quickActions';
 import { INITIAL_ROUTE } from '@/features/nav/navigation';
 import { sweepTempFiles } from '@/features/files/shareTemp';
-import { installPinnedPairing, PairingGate } from '@/features/pairing';
+import { installPinnedPairing, PairingGate, useDropPcDataOnChange } from '@/features/pairing';
 import { PushHost } from '@/features/push/PushHost';
 import { installPush } from '@/features/push/pushService';
 import { SetupGate } from '@/features/setup/SetupGate';
@@ -110,6 +110,7 @@ export default function RootLayout() {
     return (
         <QueryClientProvider client={queryClient}>
             <GaiaClientProvider client={client}>
+                <PcDataReset />
                 <UIProvider>
                     <AppErrorBoundary variant="window">
                     <ScreenBannerProvider banner={<AppBanner />}>
@@ -132,4 +133,10 @@ export default function RootLayout() {
             </GaiaClientProvider>
         </QueryClientProvider>
     );
+}
+
+/** Drops what one PC sent once the app talks to another, whatever changed it. */
+function PcDataReset() {
+    useDropPcDataOnChange();
+    return null;
 }

@@ -1,26 +1,27 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 
 import { isolateUnit, type MessageKey } from '@webui/i18n/registry';
+import { REMOVE_UNDO_MS } from '@webui/utils/undo';
 
 import type { Automation } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { useAutomationAction, useAutomations, useDeleteAutomation, useQueryFailure } from '@/data';
 import { dateLocale, translator } from '@webui/i18n/translator';
+import { UndoBar, useUndo } from '@/features/undo';
 import { technicalDetail, useT, type Translate } from '@/i18n/useT';
 import { Badge, Button, Card, ErrorState, Icon, Notice, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 import { Bell } from '@/ui/icons';
 
-import { ConfirmSheet } from '../../setup/sheets/ConfirmSheet';
 import { openSettings } from '../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
 import { automationRepeatPhrase } from '@webui/utils/automationSchedule.core';
 import { daysPhrase, everyPhrase, formatWhen } from './automationText';
 
-/** Dev gallery only: opens the pane already asking to remove this automation (by id). */
+/** Dev gallery only: opens the pane with this automation (by id) just removed and its Undo showing. */
 export const SeedAutomationRemove = createContext<string | null>(null);
 
 /** The PC's own words for a failure, for the muted detail line under our sentence. */
@@ -120,27 +121,26 @@ export default function Automations() {
     const action = useAutomationAction();
     const remove = useDeleteAutomation();
     const seeded = useContext(SeedAutomationRemove);
-    // The item stays while the sheet slides out, so its title doesn't blank.
-    const [confirmItem, setConfirmItem] = useState<Automation | null>(null);
-    const [open, setOpen] = useState(seeded !== null);
     const [actionError, setActionError] = useState<unknown>(null);
+    // As on the PC, a removed automation leaves the list at once and is deleted only when its Undo runs out.
+    const removal = useUndo<string>({ commit: remove.mutateAsync, holdMs: seeded ? 24 * 3_600_000 : REMOVE_UNDO_MS });
     const list = query.data;
-    const items = list?.automations ?? [];
-    const shown = confirmItem ?? (seeded ? (items.find((a) => a.id === seeded) ?? null) : null);
+    const all = list?.automations ?? [];
+    const items = all.filter((a) => !removal.hidden.includes(a.id));
 
     const busyId = action.isPending ? action.variables?.ref : remove.isPending ? remove.variables : undefined;
     const callbacks = { onSuccess: () => setActionError(null), onError: (error: Error) => setActionError(error) };
 
-    const ask = (item: Automation) => {
-        setConfirmItem(item);
-        setOpen(true);
-    };
-    const removeConfirmed = () => {
-        if (!shown) return;
-        setConfirmItem(shown);
-        setOpen(false);
-        remove.mutate(shown.id, callbacks);
-    };
+    const removeLater = (item: Automation) => removal.defer(item.id, t('schedules.deleted', { name: item.name }));
+    const seededOnce = useRef(false);
+    useEffect(() => {
+        const found = seeded ? all.find((a) => a.id === seeded) : undefined;
+        if (!found || seededOnce.current) return;
+        seededOnce.current = true;
+        removeLater(found);
+        // Once, when the seeded automation first loads.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [seeded, all]);
 
     return (
         <SettingsAnchor name="pane">
@@ -168,6 +168,7 @@ export default function Automations() {
                         />
                     </Stack>
                 ) : null}
+                <UndoBar undo={removal} failureKey="mobileApp.undo.removeFailed" testID="automations-undo-bar" />
                 {list && list.delivers === null && items.length > 0 ? (
                     <Text role="label" tone="muted" testID="automations-delivery-unknown">
                         {t('settings.automations.deliveryUnknown')}
@@ -194,7 +195,7 @@ export default function Automations() {
                         />
                     </Presence>
                 ) : null}
-                {list && items.length === 0 ? (
+                {list && items.length === 0 && removal.hidden.length === 0 ? (
                     <Stack align="center" gap="md" padding="xl" testID="automations-empty">
                         <Icon icon={Bell} size="lg" tone="muted" />
                         <Text role="title" weight="semibold" align="center">
@@ -211,20 +212,10 @@ export default function Automations() {
                         item={item}
                         busy={busyId === item.id}
                         onToggle={() => action.mutate({ ref: item.id, action: item.paused ? 'resume' : 'pause' }, callbacks)}
-                        onRemove={() => ask(item)}
+                        onRemove={() => removeLater(item)}
                     />
                 ))}
             </Stack>
-            <ConfirmSheet
-                open={open && shown !== null}
-                title={t('settings.automations.removeTitle', { name: isolateUnit(shown?.name ?? '') })}
-                body={[t('settings.automations.removeBody')]}
-                confirmLabel={t('settings.automations.remove')}
-                cancelLabel={t('settings.automations.cancel')}
-                danger
-                onConfirm={removeConfirmed}
-                onCancel={() => setOpen(false)}
-            />
         </SettingsAnchor>
     );
 }

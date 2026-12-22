@@ -124,11 +124,24 @@ export function setVariantPrefix(prefix: string | null): void {
     variantPrefix = prefix;
 }
 
+/**
+ * A key built at run time (often from backend data) can name no message. Tests fail on it;
+ * a running app logs it and shows the English, else the key, so one bad key can't take a page down.
+ */
+function missingMessage(locale: Locale, key: string): string {
+    const problem = `No UI message "${key}" in ${locale.meta.code} or English. Add it to src/i18n/locales/en.ts and every other locale.`;
+    // The phone app compiles this file too, so no Vite-only import.meta here.
+    const env = (globalThis as { process?: { env?: { NODE_ENV?: string } } }).process?.env?.NODE_ENV;
+    if (env === 'test') throw new Error(problem);
+    console.error(problem);
+    return key ?? '';
+}
+
 function messageText(locale: Locale, key: MessageKey): string {
     const own = locale.messages as Readonly<Record<string, string | undefined>>;
     const variant = variantPrefix === null ? undefined : own[variantPrefix + key];
     // A key a locale hasn't translated yet reads in English, for that key only.
-    return variant ?? own[key] ?? en.messages[key];
+    return variant ?? own[key] ?? en.messages[key] ?? missingMessage(locale, key);
 }
 
 /** `isolateText`: wrap string params (names, folders, paths) so their own direction can't spill into the label. */
@@ -149,7 +162,11 @@ function fill(locale: Locale, key: MessageKey, params: Params | undefined, isola
         if (value === undefined) {
             throw new Error(`Message "${key}" needs a {${name}} param, and the caller passed none.`);
         }
-        if (typeof value === 'object') return fill(locale, value.ref, value.params, isolateText);
+        if (typeof value === 'object') {
+            // An object that names no message is broken data, not a missing translation.
+            if (typeof value.ref !== 'string') throw new Error(`UI message "${key}" got an object for {${name}} that is not a message reference.`);
+            return fill(locale, value.ref, value.params, isolateText);
+        }
         return isolateText && typeof value === 'string' ? `${FSI}${value}${PDI}` : String(value);
     });
 }

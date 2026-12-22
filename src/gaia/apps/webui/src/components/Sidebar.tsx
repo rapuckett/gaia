@@ -110,10 +110,9 @@ const SessionRow = memo(function SessionRow({ session, active, phone, moved, foc
     onContextMenu: (id: string, x: number, y: number, returnFocusTo: HTMLElement | null) => void;
 }) {
     const t = useT();
-    const [confirm, setConfirm] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
     const moreRef = useRef<HTMLButtonElement>(null);
-    const closeMenu = useCallback(() => { setMenuOpen(false); setConfirm(false); }, []);
+    const closeMenu = useCallback(() => { setMenuOpen(false); }, []);
     const [draft, setDraft] = useState<string | null>(null);
     const editing = draft !== null;
     const settled = useRef(false);
@@ -134,13 +133,6 @@ const SessionRow = memo(function SessionRow({ session, active, phone, moved, foc
     useEffect(() => {
         if (startRename) startEdit();
     }, [startRename, startEdit]);
-    // Held while the pointer rests on it: the wider label reverting under a reader puts Pin under the click.
-    const [overDelete, setOverDelete] = useState(false);
-    useEffect(() => {
-        if (!confirm || overDelete) return;
-        const timer = setTimeout(() => setConfirm(false), 3000);
-        return () => clearTimeout(timer);
-    }, [confirm, overDelete]);
     useEffect(() => {
         if (!editing && refocus.current) {
             refocus.current = false;
@@ -272,15 +264,12 @@ const SessionRow = memo(function SessionRow({ session, active, phone, moved, foc
                     <Popover open={menuOpen} onClose={closeMenu} anchor={moreRef} label={t('row.actions')} placement="below" align="end">
                         <SessionRowMenuItems
                             session={session}
-                            unsent={unsent}
-                            confirm={confirm}
                             variant="popover"
                             onRename={() => { closeMenu(); startEdit(); }}
                             onPin={() => { closeMenu(); onPin(session.id, !session.pinned, true); }}
                             onCopyId={() => { closeMenu(); onCopyId(session.id); }}
                             onCopyTitle={() => { closeMenu(); onCopyTitle(shownTitle); }}
                             onDelete={() => { closeMenu(); onDelete(session.id); }}
-                            onConfirmDelete={() => setConfirm(true)}
                         />
                     </Popover>
                 </>
@@ -310,22 +299,12 @@ const SessionRow = memo(function SessionRow({ session, active, phone, moved, foc
                     </button>
                     <button
                         type="button"
-                        className={`sb-row-delete${confirm ? ' is-confirm' : ''}`}
-                        onClick={() => (confirm ? onDelete(session.id) : setConfirm(true))}
-                        onPointerEnter={() => setOverDelete(true)}
-                        onPointerLeave={() => setOverDelete(false)}
-                        aria-label={confirm
-                            ? (unsent > 0
-                                ? t.plural('row.confirmDeleteUnsentAria', unsent, { title: shownTitle })
-                                : t('row.confirmDeleteAria', { title: shownTitle }))
-                            : t('row.deleteAria', { title: shownTitle })}
-                        title={confirm
-                            ? `${unsent > 0 ? t.plural('row.clickAgainUnsent', unsent) : t('row.clickAgain')}\n${t('row.deleteMemoryNote')}`
-                            : t('row.delete')}
+                        className="sb-row-delete"
+                        onClick={() => onDelete(session.id)}
+                        aria-label={t('row.deleteAria', { title: shownTitle })}
+                        title={`${t('row.delete')}\n${t('row.deleteMemoryNote')}`}
                     >
-                        {confirm
-                            ? <span className="sb-row-delete-label">{unsent > 0 ? t.plural('row.deleteUnsent', unsent) : t('row.deleteConfirm')}</span>
-                            : <Trash2 size={13} />}
+                        <Trash2 size={13} />
                     </button>
                 </span>
             )}
@@ -875,7 +854,6 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
             {contextMenu && contextSession && (
                 <SessionContextMenu
                     session={contextSession}
-                    unsent={messageQueues[contextSession.id]?.length ?? 0}
                     x={contextMenu.x}
                     y={contextMenu.y}
                     returnFocusTo={contextMenu.returnFocusTo}
@@ -904,7 +882,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
                     onDelete={() => {
                         const id = contextSession.id;
                         closeContextMenu();
-                        void remove(id);
+                        remove(id);
                     }}
                 />
             )}

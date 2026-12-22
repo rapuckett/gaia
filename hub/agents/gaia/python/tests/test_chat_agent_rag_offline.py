@@ -524,6 +524,8 @@ def test_watcher_start_failure_is_removed_and_named(agent, workdir, monkeypatch)
 
     monkeypatch.setattr("gaiapy.chat_agent.check_watchdog_available", lambda: True)
     monkeypatch.setattr("gaiapy.chat_agent.Observer", BrokenObserver)
+    # The broken observer stands in only on the plain watchdog path.
+    monkeypatch.delattr("gaia.utils.file_watcher.start_observer")
     agent.watch_directories = [str(workdir)]
 
     agent._start_watching()

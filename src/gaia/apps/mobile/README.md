@@ -39,7 +39,7 @@ changing the app.
 ## Quick start
 
 You need Node 22.13 or newer (what React Native 0.88 declares; the repo-root `.nvmrc` pins 20.20.0
-for the web UI), Xcode with an iOS simulator, and
+for the web UI), Xcode with an iOS simulator (or the Android SDK with an emulator), and
 the Python environment that runs GAIA ([`docs/reference/dev.mdx`](../../../../docs/reference/dev.mdx)).
 Ruby with Bundler is needed only for the fastlane lanes under [Native builds](#native-builds).
 
@@ -47,6 +47,7 @@ Ruby with Bundler is needed only for the fastlane lanes under [Native builds](#n
 cd src/gaia/apps/mobile
 npm ci
 APP_ENV=development npx expo run:ios      # first time: generates ios/ and builds a dev client
+# or: APP_ENV=development npx expo run:android
 APP_ENV=development npx expo start --dev-client
 ```
 
@@ -108,16 +109,21 @@ PC. The simulator must reach the PC's home-network address, so run both on the s
   classifies each route as `pc`, `device`, `remote` and so on; do not edit it. `routeAccess.ts`
   exposes `isDeviceRefused` and `useDeviceRefused`, which screens use to hide a PC-only action and
   show the `mobileApp.pcOnly.*` note instead.
+- **Running chats.** `state/chatRuns.ts` merges the PC's list of running chats (`GET /api/chat/active`,
+  polled by `AppPolls.tsx`) with the turns this phone follows. `ChatAlertFeed.tsx` reads only that,
+  so a chat in both raises one alert.
 - **Multiple PCs and away routes.** `pairedPcs.ts` and `PairedPcsScreen.tsx` keep several paired PCs.
   `routeKeeper.ts` picks which of a PC's addresses answers first: home addresses on Wi-Fi, then
   Tailscale and relay addresses from `/api/devices/me/routes`. Address rules are in
   `homeNetwork.ts`, with a Swift twin in `HomeNetwork.swift`.
+  Whenever the PC in use changes, `useDropPcDataOnChange` drops everything the last one sent; add
+  any new per-PC store to it.
 
 ## Strings, Arabic and design rules
 
-New copy goes in the web Agent UI's catalogs, `../webui/src/i18n/locales/en.ts` and `ar.ts`, under a
-`mobileApp.` key, in both languages in the same change. Never edit a desktop key for the phone. Copy
-speaks from the phone: say "your PC", not "this PC". Use `useT`
+New copy goes in the web Agent UI's catalogs, under a `mobileApp.` key, in every file of
+`../webui/src/i18n/locales/` (`en`, `ar`, `de`, `es-419` and `pt-BR`) in the same change. Never edit
+a desktop key for the phone. Copy speaks from the phone: say "your PC", not "this PC". Use `useT`
 (`src/i18n/useT.ts`). Arabic shows the English in brackets as the desktop does, so compact controls
 (chips, tabs, badges) and text-field placeholders use `t.bare(key)`, and their accessibility label
 keeps the full `t(key)`. Layout is right-to-left in Arabic, so use logical properties and keep

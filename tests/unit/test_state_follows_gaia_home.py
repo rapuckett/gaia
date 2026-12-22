@@ -3,6 +3,7 @@
 """State written after import lands under ``GAIA_HOME``, never the real ``~/.gaia``."""
 
 from gaia.agents.base.memory_store import resolve_memory_db_path
+from gaia.connectors import grants
 from gaia.connectors.activations import activate_agent
 from gaia.connectors.grants import grant_agent
 from gaia.schedule.store import Schedule, TomlScheduleStore
@@ -19,6 +20,8 @@ def test_connectors_schedules_and_memory_follow_gaia_home(tmp_path, monkeypatch)
     monkeypatch.setenv("GAIA_HOME", str(gaia_home))
     monkeypatch.delenv("GAIA_MEMORY_DB", raising=False)
     monkeypatch.delenv("GAIA_CONFIG_DIR", raising=False)
+    # Granting Gmail needs a live Google connection; where files land does not.
+    monkeypatch.setattr(grants, "_check_oauth_connection_scopes", lambda *a: None)
 
     grant_agent("google", "builtin:chat", [GMAIL_READONLY])
     activate_agent("google", "builtin:chat")
