@@ -2476,7 +2476,7 @@ export function MemoryDashboard() {
                                                 </label>
                                             ))}
                                         </div>
-                                        <NeedLine id="mem-disc-first" className="mem-form-error" message={memNeeds.line('mem-disc-first', discItems.every(it => !it._checked))} />
+                                        <NeedLine id="mem-disc-first" message={memNeeds.line('mem-disc-first', discItems.every(it => !it._checked))} />
                                         <div className="mem-review-actions">
                                             <button
                                                 className="btn-primary"
@@ -2577,7 +2577,7 @@ export function MemoryDashboard() {
                                                 </label>
                                             ))}
                                         </div>
-                                        <NeedLine id="mem-inf-first" className="mem-form-error" message={memNeeds.line('mem-inf-first', infItems.every(it => !it._checked))} />
+                                        <NeedLine id="mem-inf-first" message={memNeeds.line('mem-inf-first', infItems.every(it => !it._checked))} />
                                         <div className="mem-review-actions">
                                             <button
                                                 className="btn-primary"
@@ -2689,7 +2689,7 @@ export function MemoryDashboard() {
                                         value={goalForm.title}
                                         onChange={e => setGoalForm(f => ({ ...f, title: e.target.value }))}
                                     />
-                                    <NeedLine id="mem-goal-title" className="mem-form-error" message={memNeeds.line('mem-goal-title', !goalForm.title.trim())} />
+                                    <NeedLine id="mem-goal-title" message={memNeeds.line('mem-goal-title', !goalForm.title.trim())} />
                                     <textarea
                                         className="mem-input"
                                         placeholder={t('mem.goals.descPlaceholder')}

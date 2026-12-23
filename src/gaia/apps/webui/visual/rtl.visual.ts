@@ -6988,6 +6988,35 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+// A line that says "I couldn't read what you typed" is the warning tone, like a what's-missing line.
+for (const locale of ['ar', 'en']) {
+    test(`an unreadable-input line is the warning tone, not the failure red (${locale})`, async ({ page }) => {
+        await open(page, '', locale, withSettingsPanes);
+        await page.getByRole('button', { name: /Settings/ }).first().click();
+        await openSection(page.getByRole('dialog'), 'privacy');
+        const section = page.locator('.settings-disclosure', { has: page.locator('#retention-days') });
+        await section.locator('summary').click();
+        await page.locator('#retention-days').fill('0');
+        const line = page.locator('#retention-days-error');
+        await expect(line).toBeVisible();
+        const colors = await page.evaluate(() => {
+            const paint = (cls: string, color?: string) => {
+                const probe = document.createElement('p');
+                probe.className = cls;
+                if (color) probe.style.color = color;
+                document.body.appendChild(probe);
+                const c = getComputedStyle(probe).color;
+                probe.remove();
+                return c;
+            };
+            return { need: paint('form-need'), danger: paint('', 'var(--danger)') };
+        });
+        const lineColor = await line.evaluate((el) => getComputedStyle(el).color);
+        expect(lineColor, 'the retention-days line matches .form-need').toBe(colors.need);
+        expect(lineColor, 'it is not the failure red').not.toBe(colors.danger);
+    });
+}
+
 // Settings › Privacy › Delete old chats: lowering the days asks before deleting.
 for (const locale of ['ar', 'en']) {
     test(`old-chat deletion asks before lowering the days (${locale}${locale === 'en' ? ', dark' : ''})`, async ({ page }) => {
@@ -12590,6 +12619,31 @@ for (const locale of ['ar', 'en']) {
         });
 
         // The add field once had the browser's own inset border and no padding, and Undo was link blue.
+        test('a what-is-missing line is the same warning tone in Settings and Memory', async ({ page }) => {
+            await openModelPage(page, locale);
+            const add = page.locator('.settings-disclosure', { has: page.locator('#custom-model-url') });
+            await add.locator('summary').click();
+            await add.locator('button[type="submit"]').click();
+            const settingsLine = add.locator('#custom-model-url-need');
+            await expect(settingsLine).toBeVisible();
+            const settingsColor = await settingsLine.evaluate((el) => getComputedStyle(el).color);
+            await openMemory(page, locale);
+            await page.locator('.mem-about-add button[type="submit"]').click();
+            const memoryLine = page.locator('#mem-about-text-need');
+            await expect(memoryLine).toBeVisible();
+            const memoryColor = await memoryLine.evaluate((el) => getComputedStyle(el).color);
+            expect(memoryColor, 'Memory and Settings need lines share one color').toBe(settingsColor);
+            const danger = await page.evaluate(() => {
+                const probe = document.createElement('i');
+                probe.style.color = 'var(--danger)';
+                document.body.appendChild(probe);
+                const c = getComputedStyle(probe).color;
+                probe.remove();
+                return c;
+            });
+            expect(settingsColor, 'a need line is not the failure red').not.toBe(danger);
+        });
+
         test('about you, the add field and a forgotten memory', async ({ page }) => {
             await openMemory(page, locale);
             await page.route('**/api/memory/knowledge/*', (route) =>
