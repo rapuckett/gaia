@@ -3142,6 +3142,44 @@ def test_an_expired_devices_approver_is_reset_on_the_next_status_read(
     assert (config.owner_id, config.pairing_device_id) == ("", "")
 
 
+def _damaged_device_table(app, monkeypatch, tmp_path):
+    """Swap in an access whose table is damaged; the shared one stays whole."""
+    from gaia.ui.devices import storage
+
+    folder = storage.ensure_private_folder(tmp_path / "devices")
+    storage.write_private(folder / "paired.db", b"not a database " * 100)
+    # setitem: undoing a setattr on a Starlette State deletes the attribute.
+    access = DeviceAccess(app, folder=folder)
+    monkeypatch.setitem(app.state._state, "devices", access)
+
+
+def test_an_unreadable_device_table_unlinks_no_discord_setup(
+    setup, monkeypatch, tmp_path
+):
+    from gaia.messaging.discord import state as bridge_state
+
+    app, clients, _ = setup
+    _bridge_for(monkeypatch)
+    _paired_by("phone")
+    _damaged_device_table(app, monkeypatch, tmp_path)
+
+    reply = clients["pc"].get("/api/messaging/discord")
+    assert reply.status_code == 500, reply.text
+    assert "left that setup as it is" in reply.json()["detail"]
+    config = bridge_state.load_config()
+    assert (config.owner_id, config.pairing_device_id) == ("42", "phone")
+
+
+def test_an_unreadable_device_table_with_no_discord_link_shows_status(
+    setup, monkeypatch, tmp_path
+):
+    app, clients, _ = setup
+    _bridge_for(monkeypatch)
+    _paired_by("")
+    _damaged_device_table(app, monkeypatch, tmp_path)
+    assert clients["pc"].get("/api/messaging/discord").status_code == 200
+
+
 def test_a_device_grants_and_turns_on_connectors(setup, monkeypatch, tmp_path):
     from unittest.mock import AsyncMock
 

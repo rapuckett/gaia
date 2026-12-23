@@ -21,13 +21,13 @@ describe('an "always allow" for a site in GAIA Browser', () => {
     it('reads as one sentence on the button, for this chat and every chat', () => {
         const t = translator('en');
         const site = 'https://example.com';
-        expect(t.bare('mobileApp.approval.always.browser', { site })).toBe('Always allow using GAIA Browser on https://example.com in this chat');
-        expect(t.bare('mobileApp.approval.alwaysEvery.browser', { site })).toBe('Always allow using GAIA Browser on https://example.com in every chat');
+        expect(t.bare('prompt.alwaysSentence.browser', { site })).toBe('Always allow using GAIA Browser on https://example.com in this chat');
+        expect(t.bare('prompt.alwaysSentenceEvery.browser', { site })).toBe('Always allow using GAIA Browser on https://example.com in every chat');
     });
 
     it.each(['de', 'es-419', 'pt-BR', 'ar'] as const)('is translated in %s, and still names the site', (lang) => {
         const t = translator(lang);
-        for (const key of ['mobileApp.approval.always.browser', 'mobileApp.approval.alwaysEvery.browser', 'mobileApp.approval.alwaysHint.browser', 'mobileApp.approval.alwaysHintEvery.browser'] as const) {
+        for (const key of ['prompt.alwaysSentence.browser', 'prompt.alwaysSentenceEvery.browser', 'prompt.alwaysHintSentence.browser', 'prompt.alwaysHintSentenceEvery.browser'] as const) {
             const said = t.bare(key, { site: 'https://example.com' });
             expect(said).toContain('https://example.com');
             expect(said).not.toMatch(/Use GAIA|using|Always allow/);

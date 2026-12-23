@@ -40,6 +40,7 @@ import {
     SCRIPT_UNREADABLE,
     chatOnlyScope,
     exactCommandRef,
+    alwaysSentence,
     formatCountdown,
     offeredScope,
     shortCommand,
@@ -286,6 +287,14 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // The backend refuses "every chat" for a prompt it can't name, so one without an id isn't offered it.
     const offerEverywhere = !!scope && !!notification.confirmId;
     const everywhere = everywhereOn && offerEverywhere;
+    const shellScope = /^bash_execute:(?:exact|cmd):/.test(notification.alwaysScope ?? '');
+    const alwaysSentenceText = t.compose((say) => alwaysSentence(
+        { ...notification, alwaysScope: buttonScope },
+        everywhere,
+        thisCommand,
+        (v) => markLtr(shellScope ? shortCommand(v) : shortPath(v)),
+        say,
+    ) ?? '') || null;
     const onEverywhere = (on: boolean) => {
         setEverywhere(on);
         saveEverywhere(on);
@@ -565,7 +574,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 <p className="perm-card-hint">
                     <MarkedText
                         text={t.compose((say) => `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${browserSite
-                            ? say(everywhere ? 'mobileApp.approval.alwaysHintEvery.browser' : 'mobileApp.approval.alwaysHint.browser', { site })
+                            ? say(everywhere ? 'prompt.alwaysHintSentenceEvery.browser' : 'prompt.alwaysHintSentence.browser', { site })
                             : say(everywhere ? 'prompt.alwaysHintEverywhere' : 'prompt.alwaysHint', { scope: alwaysHintScope })}`)}
                     />
                 </p>
@@ -615,9 +624,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             <span className="perm-btn-label"><MarkedText
                                 text={chatOnly
                                     ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: markLtr(visibleStrict(shortPath(chatOnly.folder))) })
-                                    : browserSite
-                                        ? t(everywhere ? 'mobileApp.approval.alwaysEvery.browser' : 'mobileApp.approval.always.browser', { site })
-                                        : t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
+                                    : alwaysSentenceText ?? t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
                             /></span>
                         </button>
                     )}

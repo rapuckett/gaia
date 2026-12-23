@@ -13,6 +13,7 @@ import { bracketParts, isolate, pluralKey, type MessageKey, type Say } from '@we
 import type { GaiaNotification } from '@webui/types/agent';
 import {
     alwaysScopeWith,
+    alwaysSentence,
     argsText,
     chatOnlyScope,
     CODE_TOOLS,
@@ -62,7 +63,6 @@ import { EnterView } from '@/ui/motion/EnterView';
 import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 
 import { useKeyboardUp } from '../header/useKeyboardUp';
-import { alwaysSentence } from './alwaysSentence';
 import { useApprovalArm } from './useApprovalArm';
 import { useCountdown } from './useCountdown';
 

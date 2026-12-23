@@ -247,7 +247,7 @@ const audit = async (page: Page): Promise<string[]> => {
             const faded = (style.maskImage || style.getPropertyValue('-webkit-mask-image')) !== 'none';
             const cut = !srOnly && box.width > 2 && style.whiteSpace === 'nowrap' && style.overflowX === 'hidden'
                 && el.scrollWidth > el.clientWidth + 1;
-            if (style.textOverflow === 'ellipsis' && !el.matches('.setup-rail-label')) problems.push(`ends in "…" instead of fading: ${label(el)}`);
+            if (style.textOverflow === 'ellipsis' && !el.matches('.setup-rail-label, .doc-card-name-head')) problems.push(`ends in "…" instead of fading: ${label(el)}`);
             else if (cut && !faded && style.textOverflow !== 'ellipsis') problems.push(`cut off with no fade: ${label(el)}`);
 
             // A long name that shrinks to nothing tells the reader nothing.
@@ -6819,7 +6819,7 @@ for (const locale of ['ar', 'en']) {
         const search = page.locator('.settings-pane input[type="search"]');
         await search.fill('zzzz');
         // Not a blank pane (#7410).
-        await expect(page.locator('.settings-pane [role="status"]')).toBeVisible();
+        await expect(page.locator('[data-pane="skills"] .settings-pane [role="status"]')).toBeVisible();
         await expect(page.locator('.settings-pane .link-btn')).toBeVisible();
         await shot(page, `skills-search-none-${locale}`);
         expect(await audit(page)).toEqual([]);
@@ -16439,7 +16439,7 @@ for (const locale of ['en', 'ar'] as const) {
 
 test('only the working rows in view move, and none in a hidden window', async ({ page }) => {
     const many = Array.from({ length: 60 }, (_, i): (typeof WORKING_CHATS)[number] => [
-        `Chat ${i}`, {}, [0, 2, 4, 50, 55].includes(i) ? { elapsed_ms: 5_000, step: i === 2 ? readStep : { kind: 'thinking' } } : null,
+        `Chat ${i}`, {}, [0, 2, 4, 56, 58].includes(i) ? { elapsed_ms: 5_000, step: i === 2 ? readStep : { kind: 'thinking' } } : null,
     ]);
     await open(page, '', 'en', async (p) => {
         await withWorkingChats(p, many, []);
@@ -16730,44 +16730,54 @@ for (const locale of ['en', 'ar']) {
     }
 }
 
-/** Opacity of the first element *selector* finds, every 5 ms for 300 ms once *act* has run and it exists (or it was there). */
-const sampleOpacity = (page: Page, selector: string, act: string) =>
-    page.evaluate(([sel, action]) => new Promise<number[]>((done) => {
-        const seen: number[] = [];
-        const was = !!document.querySelector(sel);
-        let waited = 0;
-        new Function(action)();
-        const timer = setInterval(() => {
-            const el = document.querySelector(sel);
-            if (!el && !was && seen.length === 0 && waited++ < 400) return;
-            seen.push(el ? Number(getComputedStyle(el).opacity) : 0);
-            if (seen.length >= 60) {
-                clearInterval(timer);
-                done(seen);
-            }
-        }, 5);
-    }), [selector, act] as const);
-const fadeSteps = (seen: number[]) => seen.filter((o) => o > 0.02 && o < 0.98).length;
+/** Records each animation that starts on an element matching *selector*, read back by `fadesOn`. */
+const watchFades = (page: Page, selector: string) => page.evaluate((sel) => {
+    type Seen = { name: string; duration: number; opacity: boolean };
+    const w = window as unknown as { __fades?: Seen[] };
+    w.__fades = [];
+    document.addEventListener('animationstart', (e) => {
+        const el = e.target as Element;
+        if (!el.matches(sel)) return;
+        for (const a of el.getAnimations()) {
+            if ((a as CSSAnimation).animationName !== e.animationName) continue;
+            w.__fades!.push({
+                name: e.animationName,
+                duration: Number(a.effect?.getTiming().duration ?? 0),
+                opacity: (a.effect as KeyframeEffect).getKeyframes().some((k) => 'opacity' in k),
+            });
+        }
+    }, true);
+}, selector);
+const fadesOn = (page: Page) => page.evaluate(() => (window as unknown as { __fades: { name: string; duration: number; opacity: boolean }[] }).__fades);
+/** An opacity animation called *name*, at least as long as the shortest motion token, began: it faded, it didn't pop. */
+async function expectFade(page: Page, name: string, step: string): Promise<void> {
+    const min = await durationFast(page);
+    await expect.poll(async () => (await fadesOn(page)).some((f) => f.name === name && f.opacity && f.duration >= min), {
+        message: `${step}: a ${name} opacity animation of at least ${min} ms (saw ${JSON.stringify(await fadesOn(page))})`,
+    }).toBe(true);
+}
 
-test('picture cards under an answer fade in over several frames instead of popping', async ({ page }) => {
+test('picture cards under an answer fade in instead of popping', async ({ page }) => {
     await open(page, '', 'en', async (p) => { await withDocumentGroup(p, GROUP_ICONS.slice(0, 2)); });
     await expect(page.locator('.doc-card')).toHaveCount(0);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    const seen = await sampleOpacity(page, '.doc-cards .presence', `location.hash = '#${ANSWER_SESSION}'`);
+    await watchFades(page, '.doc-cards .presence');
+    await page.evaluate((id) => { location.hash = `#${id}`; }, ANSWER_SESSION);
     await expect(page.locator('.doc-cards .doc-card')).toHaveCount(2);
-    expect(fadeSteps(seen), `opacity: ${seen.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(2);
+    await expectFade(page, 'presenceFadeIn', 'the cards arrive');
 });
 
-test('the picture viewer opens and closes over several frames, and Escape gives focus back to its card', async ({ page }) => {
+test('the picture viewer opens and closes with a fade, and Escape gives focus back to its card', async ({ page }) => {
     await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => { await withDocumentGroup(p, GROUP_ICONS.slice(0, 2)); });
     const first = page.locator('.doc-cards .doc-card').first();
     await expect(first.locator('.doc-page-picture')).toBeVisible();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    const opening = await sampleOpacity(page, '.image-viewer-layer', `document.querySelector('.doc-cards .doc-card').click()`);
-    expect(fadeSteps(opening), `opacity: ${opening.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(2);
+    await watchFades(page, '.image-viewer-layer');
+    await first.click();
+    await expectFade(page, 'presenceFadeIn', 'the viewer opens');
     await expect(page.getByRole('dialog').locator('.image-viewer-img')).toBeVisible();
-    const closing = await sampleOpacity(page, '.image-viewer-layer', `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-    expect(fadeSteps(closing), `opacity: ${closing.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(1);
+    await page.keyboard.press('Escape');
+    await expectFade(page, 'presenceFadeOut', 'the viewer closes');
     await expect(page.locator('.image-viewer-layer')).toHaveCount(0);
     await expect(first).toBeFocused();
 });
@@ -16799,7 +16809,7 @@ for (const locale of ['en', 'ar'] as const) {
 const LONG_FILE_NAME = 'harbour-approach-chart-with-every-buoy-light-and-mooring-2027.xlsx';
 
 for (const locale of ['en', 'ar'] as const) {
-    test(`a long file name on a card is cut in its middle and keeps its extension (${locale})`, async ({ page }) => {
+    test(`a long file name on a card is cut in its middle with a "…" and keeps its extension (${locale})`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
             await withDocumentGroup(p, [[LONG_FILE_NAME, 'x'.repeat(48_230)], GROUP_ICONS[0]]);
@@ -16815,6 +16825,7 @@ for (const locale of ['en', 'ar'] as const) {
             return {
                 tail: tail.textContent,
                 cut: head.scrollWidth > head.clientWidth,
+                ellipsis: getComputedStyle(head).textOverflow === 'ellipsis',
                 widths: `${head.scrollWidth}/${head.clientWidth} in ${Math.round(box.width)}`,
                 tailInside: t.left >= box.left - 1 && t.right <= box.right + 1 && t.width > 0,
                 tailLast: t.left >= head.getBoundingClientRect().right - 1,
@@ -16822,12 +16833,87 @@ for (const locale of ['en', 'ar'] as const) {
         });
         expect(name.tail!.endsWith('.xlsx')).toBe(true);
         expect(name.cut, `the name is cut, not wrapped or overflowing (${name.widths})`).toBe(true);
+        expect(name.ellipsis, 'a cut name shows "…" where its middle is missing').toBe(true);
         expect(name.tailInside, 'the extension is on the card').toBe(true);
         expect(name.tailLast, 'the extension stays last in either language').toBe(true);
         await card.scrollIntoViewIfNeeded();
         await shot(page, `file-card-long-name-${locale}`);
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await card.scrollIntoViewIfNeeded();
+        await shot(page, `file-card-long-name-1440-${locale}`);
     });
 }
+
+for (const locale of ['en', 'ar'] as const) {
+    test(`a card's type label is the type word alone, on one line (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await withDocumentGroup(p, [[LONG_FILE_NAME, 'x'.repeat(48_230)], GROUP_ICONS[0]]);
+        }, 'dark');
+        const card = page.locator('.doc-cards .doc-card').filter({ has: page.locator('.doc-card-name-tail') });
+        await expect(card).toHaveCount(1);
+        const meta = card.locator('.doc-card-meta');
+        const seen = await meta.evaluate((el) => {
+            const word = el.querySelector('[aria-hidden="true"]') ?? el;
+            const lines = new Set(Array.from(word.getClientRects()).map((r) => Math.round(r.top)));
+            return { word: word.textContent ?? '', lines: lines.size, label: el.textContent ?? '' };
+        });
+        expect(seen.word, 'the card shows the translated type word only').toContain(translateBare(locale, 'fileKind.sheet'));
+        if (locale === 'ar') expect(seen.word, 'no Latin text in the type label').not.toMatch(/[A-Za-z]/);
+        expect(seen.lines, 'the type word stays on one line').toBe(1);
+        expect(await card.getAttribute('aria-label')).toBe(LONG_FILE_NAME);
+        await card.scrollIntoViewIfNeeded();
+        await shot(page, `file-card-type-label-${locale}`);
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await card.scrollIntoViewIfNeeded();
+        await shot(page, `file-card-type-label-1440-${locale}`);
+    });
+}
+
+test('a picture card holds the type icon while its picture loads, then fades the picture in', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let release!: () => void;
+    const gate = new Promise<void>((done) => { release = done; });
+    await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => {
+        await withDocumentGroup(p, GROUP_ICONS.slice(0, 2));
+        await p.route((url) => url.pathname.endsWith('/artifacts/image'), async (route) => { await gate; await route.fallback(); });
+    }, 'dark');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const card = page.locator('.doc-cards .doc-card').first();
+    const page_ = card.locator('.doc-page');
+    await expect(card.locator('.doc-page-picture')).toHaveCount(1);
+    await expect(page_.locator('.doc-page-icon'), 'while it loads the page shows its type icon').toBeVisible();
+    expect(await card.locator('.doc-page-picture').evaluate((el) => getComputedStyle(el).opacity), 'the picture waits invisible').toBe('0');
+    expect(await page_.locator('.doc-page-icon').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+    await card.scrollIntoViewIfNeeded();
+    await shot(page, 'file-card-picture-loading-en');
+    await page.evaluate(() => {
+        const w = window as unknown as { fades: number };
+        w.fades = 0;
+        document.addEventListener('transitionrun', (e) => {
+            const el = e.target as Element;
+            if (e.propertyName === 'opacity' && el.matches('.doc-page-picture, .doc-page-icon')) w.fades++;
+        }, true);
+    });
+    release();
+    await expect(card.locator('.doc-page-picture')).toHaveClass(/is-loaded/);
+    expect(await page.evaluate(() => (window as unknown as { fades: number }).fades), 'the swap runs as opacity transitions').toBeGreaterThanOrEqual(2);
+    await card.locator('.doc-page').evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    expect(await card.locator('.doc-page-picture').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+    await shot(page, 'file-card-picture-loaded-en');
+});
+
+test('a picture card that cannot load keeps its type icon', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => {
+        await withDocumentGroup(p, GROUP_ICONS.slice(0, 2));
+        await p.route((url) => url.pathname.endsWith('/artifacts/image'), (route) => route.fulfill({ status: 404 }));
+    }, 'dark');
+    const card = page.locator('.doc-cards .doc-card').first();
+    await expect(card.locator('.doc-page-picture')).toHaveCount(0);
+    await expect(card.locator('.doc-page-icon'), 'a failed picture leaves the icon, not an empty box').toBeVisible();
+    expect(await card.locator('.doc-page-icon').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+});
 
 // The sidebar's Pages row (AMD #11375), with the fork's motion, drawer targets and running mark.
 const SIDEBAR_PAGE_KEYS = ['sidebar.memory', 'sidebar.usage', 'sidebar.schedules', 'settings.section.connectors', 'sidebar.documents', 'settings.section.skills'] as const;
@@ -17066,6 +17152,39 @@ for (const locale of ['en', 'ar']) {
     });
 }
 
+for (const locale of ['de', 'ar'] as const) {
+    test(`the approval card's Always button is one whole sentence with the file name (${locale})`, async ({ page }) => {
+        await page.addInitScript(streamThenWait, [{
+            type: 'permission_request', tool: 'write_file', tool_label: 'writing file', confirm_id: 'c-sentence',
+            args: { file_path: '/private/tmp/plans/weekly-grocery-plan.md', content: '# Weekly grocery plan\n' },
+            always_scope: 'write_file on weekly-grocery-plan.md', always_label: 'writing weekly-grocery-plan.md',
+        }]);
+        await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+        await page.locator('textarea').first().fill('save my grocery plan');
+        await page.keyboard.press('Enter');
+        const card = page.locator('.perm-card');
+        await expect(card).toBeVisible();
+        const always = card.getByTestId('perm-always');
+        const sentence = async () => (await always.evaluate((el) => {
+            const copy = el.cloneNode(true) as HTMLElement;
+            copy.querySelectorAll('small').forEach((g) => g.remove());
+            return copy.textContent ?? '';
+        })).replace(/[\u2066-\u2069]/g, '').trim();
+        // The whole sentence, with the file name inside it and no "…: <action>: <name>" nesting.
+        expect(await sentence()).toBe(locale === 'de'
+            ? 'Schreiben in weekly-grocery-plan.md in diesem Chat immer erlauben'
+            : 'السماح دائمًا بالكتابة في weekly-grocery-plan.md في هذه المحادثة');
+        if (locale === 'ar') await expect(always).toContainText('\u2068weekly-grocery-plan.md\u2069');
+        expect(await audit(page)).toEqual([]);
+        await shot(page, `permission-always-sentence-${locale}`);
+        await card.getByRole('checkbox').check();
+        expect(await sentence()).toBe(locale === 'de'
+            ? 'Schreiben in weekly-grocery-plan.md in jedem Chat immer erlauben'
+            : 'السماح دائمًا بالكتابة في weekly-grocery-plan.md في كل المحادثات');
+        await shot(page, `permission-always-sentence-everywhere-${locale}`);
+    });
+}
+
 /** What the PC sends now: keys and names, never English sentences. */
 const KEYED_LIBRARY_NOTICES = [
     { key: 'library.copied', params: { name: 'schedule-fall.xlsx', path: '/Users/me/Downloads/volunteers/2026/schedule-fall.xlsx' } },
@@ -17109,5 +17228,28 @@ for (const locale of ['en', 'ar']) {
         // A long path breaks between folders, never inside one.
         await expect(page.locator('.library-notices .file-path-part', { hasText: 'volunteers/' }).first()).toBeVisible();
         await shot(page, `library-notices-keyed-${locale}`);
+    });
+}
+
+for (const locale of ['en']) {
+    test(`a formula too deep to draw shows as its source, and the answer after it still shows (${locale})`, async ({ page }) => {
+        const tex = `${'{'.repeat(5000)}x${'}'.repeat(5000)}`;
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({
+                json: {
+                    messages: [
+                        { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Show me the formula.', created_at: NOW.toISOString(), rag_sources: null },
+                        { id: 2, session_id: ANSWER_SESSION, role: 'assistant', created_at: NOW.toISOString(), rag_sources: null, content: `Here it is:\n\n$$\n${tex}\n$$\n\nThe text after the formula still shows.` },
+                    ],
+                    total: 2,
+                },
+            }));
+        }, 'dark');
+        const answer = page.locator('.msg-assistant').last();
+        await expect(answer.getByText('The text after the formula still shows.')).toBeVisible();
+        await expect(answer.locator('.md-math')).toHaveCount(0);
+        await expect(answer.locator('.code-block code')).toHaveText(tex);
+        expect(await page.locator('.messages-scroll').evaluate((el) => el.scrollWidth - el.clientWidth), 'the chat scrolls sideways').toBeLessThanOrEqual(1);
+        await shot(page, `formula-too-deep-${locale}`);
     });
 }

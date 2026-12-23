@@ -1,11 +1,10 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { compose, type MessageRef, type Say } from '@webui/i18n/registry';
-import type { GaiaNotification } from '@webui/types/agent';
-import { exactCommandRef } from '@webui/utils/permissionPrompts.core';
-
-import { alwaysSentence } from './alwaysSentence';
+import { describe, expect, it } from 'vitest';
+import { compose, type MessageRef, type Say } from '../../i18n/registry';
+import type { GaiaNotification } from '../../types/agent';
+import { alwaysSentence, exactCommandRef } from '../permissionPrompts.core';
 
 const card = (tool: string, alwaysScope: string, toolArgs: Record<string, unknown> = {}) => ({ id: '1', type: 'permission_request', tool, toolLabel: 'using a tool', alwaysScope, toolArgs }) as unknown as GaiaNotification;
 
@@ -29,6 +28,19 @@ describe('the Always sentence says exactly what the answer grants', () => {
         expect(sentence(card(tool, scope), true)).toBe(`${start} in every chat`);
     });
 
+    it.each([
+        ['replace_function', 'replace_function on app.py', 'Always allow changing code in app.py'],
+        ['file_write', 'file_write on notes.txt', 'Always allow writing notes.txt'],
+    ])('%s, %s', (tool, scope, start) => {
+        expect(sentence(card(tool, scope))).toBe(`${start} in this chat`);
+    });
+
+    it('a browser site goes through the caller\'s wording, so it can be isolated left to right', () => {
+        let made: string | null = null;
+        compose('en', (say: Say) => (made = alwaysSentence(card('browser_click', 'browser_site:site:https://example.com'), false, null, (v) => `\u2066${v}\u2069`, say)) ?? '');
+        expect(made).toBe('Always allow using GAIA Browser on \u2066https://example.com\u2069 in this chat');
+    });
+
     it('a multi-line command is named as this exact one', () => {
         const n = card('bash_execute', 'bash_execute:exact:ls\npwd', { command: 'ls\npwd' });
         expect(sentence(n, false, exactCommandRef(n))).toBe('Always allow running this exact command in this chat');
@@ -36,7 +48,6 @@ describe('the Always sentence says exactly what the answer grants', () => {
 
     it.each([
         ['write_file', 'write_file on files in /srv/data'],
-        ['replace_function', 'replace_function on app.py'],
         ['write_file', 'something new'],
     ])('leaves %s, %s to the caller rather than naming less than it covers', (tool, scope) => {
         expect(sentence(card(tool, scope))).toBeNull();
