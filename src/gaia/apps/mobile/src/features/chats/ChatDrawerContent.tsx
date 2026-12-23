@@ -7,6 +7,7 @@ import { Image, ScrollView, View, type ImageSourcePropType } from 'react-native'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { APP_NAME } from '@webui/utils/constants';
+import { runStepView, withoutGloss } from '@webui/utils/runStep';
 import { hiddenAutomatedCount } from '@webui/utils/sessionGrouping';
 import { CHAT_DELETE_UNDO_MS } from '@webui/utils/undo';
 
@@ -31,6 +32,7 @@ import {
     FirstLine,
     ListSkeleton,
     Notice,
+    Presence,
     Row,
     Screen,
     SearchField,
@@ -47,6 +49,7 @@ import {
 import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
 import { CircleAlert, Ellipsis, EyeOff, Monitor, SquarePen, X } from '@/ui/icons';
 import { openChat } from '@/features/nav/navigation';
+import { useChatRunsStore } from '@/state/chatRuns';
 import { UndoBar, useUndo } from '@/features/undo';
 
 import { ChatRowSheets, type RowSheet } from './ChatRowSheets';
@@ -61,6 +64,8 @@ import {
     copyRowText,
     rowFailure,
     rowText,
+    runCounts,
+    runsLabel,
     searchedSessions,
     RING,
     type ChatRow,
@@ -157,6 +162,16 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
         () => buildChatSections({ sessions: shown, activeId, live, queues, now, showAutomated }),
         [shown, activeId, live, queues, now, showAutomated],
     );
+    const runs = runsLabel(runCounts(sections), t);
+    const runsLine = runs ? (
+        <Presence show kind="height">
+            <Stack paddingX="lg" paddingY="xs">
+                <Text role="caption" tone="secondary" testID="drawer-runs">
+                    {runs}
+                </Text>
+            </Stack>
+        </Presence>
+    ) : null;
     const hiddenCount = hiddenAutomatedCount([...(sessions.data?.sessions ?? [])]);
     const state = chatListState(sessions, sections);
     const gate = useLoadGate([sessions]);
@@ -305,7 +320,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                 keyboardDismissMode="on-drag"
                 keyExtractor={(row) => row.id}
                 accessibilityLabel={t('sidebar.recent')}
-                ListHeaderComponent={<>{navRows}{notices}</>}
+                ListHeaderComponent={<>{navRows}{runsLine}{notices}</>}
                 ListFooterComponent={<>{automated}{largeText ? footerRows : null}</>}
                 renderSectionHeader={({ section }) => <SectionHeader title={t(section.titleKey)} />}
                 renderItem={renderItem}
@@ -328,6 +343,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
             {list ?? (
                 <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
                     {navRows}
+                    {runsLine}
                     {notices}
                     {automated}
                     {largeText ? footerRows : null}
@@ -440,6 +456,9 @@ function NavRow({ entry, active, onOpen }: { entry: NavEntry; active: boolean; o
 const ChatListRow = memo(function ChatListRow({ row, onSelect, onMore }: { row: ChatRow; onSelect: (sessionId: string) => void; onMore: (row: ChatRow) => void }) {
     const t = useT();
     const text = rowText(row, t);
+    const step = useChatRunsStore((s) => (row.dot === 'running' ? s.list?.activity?.[row.id]?.step : undefined));
+    const run = useMemo(() => (row.dot === 'running' ? runStepView(step ?? undefined, t) : null), [row.dot, step, t]);
+    const detail = run?.detail ? withoutGloss(run.detail) : '';
     // A status takes the icon's place, as on the desktop; a chat with none shows its own icon.
     const showStatus = !!row.dot && !!text.status;
     const hasIcon = showStatus || row.private || !row.dot;
@@ -467,8 +486,15 @@ const ChatListRow = memo(function ChatListRow({ row, onSelect, onMore }: { row: 
             }
             statusLine={
                 row.word && row.dot ? (
-                    <Swap keyed={row.word}>
-                        <StatusWord status={RING[row.dot]} word={t.bare(row.word)} />
+                    <Swap keyed={`${run?.word ?? row.word}${detail}`}>
+                        <Row gap="xs">
+                            <StatusWord status={RING[row.dot]} word={run?.word ?? t.bare(row.word)} />
+                            {detail ? (
+                                <Text role="caption" tone="muted" numberOfLines={1}>
+                                    {`· ${detail}`}
+                                </Text>
+                            ) : null}
+                        </Row>
                     </Swap>
                 ) : undefined
             }
