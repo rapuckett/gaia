@@ -54,8 +54,10 @@ final class NotificationService: UNNotificationServiceExtension {
     content.sound = .default
     if let badge = payload.badge { content.badge = NSNumber(value: badge) }
     content.threadIdentifier = payload.threadId
-    // expo-notifications reads a remote notification's data from "body".
-    content.userInfo = ["body": ["route": payload.route]]
+    // expo-notifications reads a remote notification's data from "body"; the app shows a PC test as a banner even in front.
+    var data: [String: Any] = ["route": payload.route]
+    if payload.kind == "test" { data["gaiaPcTest"] = true }
+    content.userInfo = ["body": data]
     return content
   }
 }
