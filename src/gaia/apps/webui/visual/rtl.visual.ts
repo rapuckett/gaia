@@ -13047,6 +13047,44 @@ test('the icon-touches-label audit flags real overlaps and ignores clipped text'
     expect(await flagged(row('ltr', `<span style="display:block;width:80px;margin-inline-start:5px;text-indent:-5px;overflow:hidden;white-space:nowrap">${text}</span>`))).toBe(false);
 });
 
+test('the setup Logs and report panel grows open over several frames instead of popping in', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const hardware = {
+        os: 'Windows 11', detected_platform: 'windows', ram_gb: 96, disk_free_gb: 400, npu_detected: true, gpu_name: 'AMD Radeon 8060S', gpu_vram_gb: 32,
+        lemonade_running: true, lemonade_error: null, tier: 'full', recommended_profile: 'standard', recommended_model: 'Qwen3.6-35B-A3B-GGUF',
+        required_disk_gb: 30, required_memory_gb: 32, compatible: true, blockers: [], warnings: [],
+    };
+    await open(page, '', 'en', async (p) => {
+        await p.route('**/api/setup/check*', (route) => route.fulfill({ json: { ready: false, stage: 'server', initialized: false, steps: [] } }));
+        await p.route('**/api/onboarding/preflight', (route) => route.fulfill({ json: hardware }));
+        await p.route('**/api/lemonade/detect', (route) => route.fulfill({ json: { found: { url: 'http://localhost:13305', version: '10.2.1', status: 'ok', message: null }, unchecked: [] } }));
+        await p.route('**/api/setup/plan*', (route) => route.fulfill({ status: 500, json: { detail: 'Lemonade answered but could not list its models: 500' } }));
+    });
+    // The failed plan opens the panel by itself; close it, then open it again and watch it grow.
+    await expect(page.getByRole('alert')).toBeVisible();
+    const trouble = page.locator('.setup-help-toggle');
+    await expect(trouble).toBeVisible();
+    await expect(page.locator('.setup-logs')).toBeVisible();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await trouble.click();
+    await expect(page.locator('.setup-logs')).toHaveCount(0);
+    const heights = await trouble.evaluate((btn) =>
+        new Promise<number[]>((done) => {
+            const seen: number[] = [];
+            (btn as HTMLElement).click();
+            const timer = setInterval(() => {
+                seen.push(document.querySelector('.setup-logs')?.closest('.reveal')?.getBoundingClientRect().height ?? 0);
+                if (seen.length >= 60) {
+                    clearInterval(timer);
+                    done(seen);
+                }
+            }, 5);
+        }));
+    const full = heights[heights.length - 1];
+    const between = heights.filter((h) => h > 1 && h < full - 1);
+    expect(between.length, `heights: ${heights.map(Math.round).join(' ')}`).toBeGreaterThanOrEqual(1);
+});
+
 test('the setup Checks log reads each line in its own direction, with no glossed separators', async ({ page }, info) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const hardware = {
