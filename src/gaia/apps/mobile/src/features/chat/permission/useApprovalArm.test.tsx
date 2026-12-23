@@ -1,0 +1,49 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { act, useEffect } from 'react';
+import { createRoot } from 'test-renderer';
+
+import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
+
+import { useApprovalArm, type ApprovalArm, type Measurable } from './useApprovalArm';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+jest.mock('react-native-reanimated', () => ({
+    useAnimatedStyle: () => ({}),
+    useSharedValue: (value: unknown) => jest.requireActual<typeof import('react')>('react').useRef({ value, set() {} }).current,
+    withSequence: (value: unknown) => value,
+    withTiming: (value: unknown) => value,
+}));
+
+const seen: { arm?: ApprovalArm } = {};
+function Probe() {
+    const value = useApprovalArm();
+    useEffect(() => {
+        seen.arm = value;
+    });
+    return null;
+}
+const arm = () => seen.arm!;
+
+const box = (top: number, height = 48): { current: Measurable } => ({ current: { measureInWindow: (cb) => cb(10, top, 300, height) } });
+
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => jest.useRealTimers());
+
+describe('useApprovalArm buttonsLaidOut', () => {
+    it('restarts the wait only when the buttons moved', async () => {
+        const r = createRoot();
+        await act(async () => r.render(<Probe />));
+        act(() => jest.advanceTimersByTime(APPROVAL_ARM_MS));
+        expect(arm().armed()).toBe(true);
+        act(() => arm().buttonsLaidOut('card', box(500)));
+        act(() => arm().buttonsLaidOut('card', box(500.4)));
+        expect(arm().armed()).toBe(true);
+        act(() => arm().buttonsLaidOut('card', box(430)));
+        expect(arm().armed()).toBe(false);
+        act(() => jest.advanceTimersByTime(APPROVAL_ARM_MS));
+        expect(arm().armed()).toBe(true);
+    });
+});
