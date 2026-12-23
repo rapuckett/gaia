@@ -40,7 +40,7 @@ export function parseVoicePrefs(raw: string | null): VoicePrefs {
     };
 }
 
-/** Settings › Voice's choices, kept on this phone: they never go to the PC. */
+/** Settings › Models › Voice's choices, kept on this phone: they never go to the PC. */
 export const useVoicePrefs = create<VoicePrefsState>((set) => ({
     language: null,
     voiceId: null,

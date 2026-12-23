@@ -39,11 +39,11 @@ function Loading({ label }: { label: string }) {
 }
 
 /** The PC's usage on the phone: answers, tokens, speed and cost over 7, 30 or 90 days. */
-export function UsageScreen({ onBack, initialDays = 30 }: { onBack: () => void; initialDays?: (typeof WINDOWS)[number] }) {
+export function UsageScreen({ onBack, initialDays = 30, initialPrice = null }: { onBack: () => void; initialDays?: (typeof WINDOWS)[number]; initialPrice?: string | null }) {
     const t = useT();
     const { colors } = useTheme();
     const [days, setDays] = useState<(typeof WINDOWS)[number]>(initialDays);
-    const [cardModel, setCardModel] = useState<string | null>(null);
+    const [cardModel, setCardModel] = useState<string | null>(initialPrice);
     const [picked, setPicked] = useState<{ days: number; index: number } | null>(null);
     const [confirming, setConfirming] = useState(false);
     const usage = useUsage(days);
@@ -119,9 +119,11 @@ export function UsageScreen({ onBack, initialDays = 30 }: { onBack: () => void; 
                     )}
                 </Panel>
 
-                <Panel testID="usage-saved" title={t('usage.saved')} tip={t('usage.saved.tip', { source: report.price_source })}>
-                    {card ? <SavedRows report={report} card={card} /> : null}
-                </Panel>
+                {card ? (
+                    <Panel testID="usage-saved" title={t('usage.saved')} tip={t('usage.saved.tip', { source: report.price_source })}>
+                        <SavedRows report={report} card={card} />
+                    </Panel>
+                ) : null}
 
                 <Stack gap="md">
                     {report.models.map((m) => <ModelCard key={`${m.model}-${m.local}`} model={m} card={card} />)}
@@ -162,12 +164,12 @@ export function UsageScreen({ onBack, initialDays = 30 }: { onBack: () => void; 
                 {report && report.rate_cards.length > 0 ? (
                     <Select
                         label={t('usage.priceAs')}
-                        value={card?.model}
-                        onChange={setCardModel}
-                        options={report.rate_cards.map((c, i) => ({
+                        value={card?.model ?? ''}
+                        onChange={(model) => setCardModel(model || null)}
+                        options={[{ value: '', label: t.bare('usage.noPrice') }, ...report.rate_cards.map((c, i) => ({
                             value: c.model,
                             label: `${i === 0 ? t.bare('usage.lowest', { model: isolate(c.model, 'ltr') }) : isolate(c.model, 'ltr')} · ${isolate(priceText(c), 'ltr')}`,
-                        }))}
+                        }))]}
                         testID="usage-price-as"
                     />
                 ) : null}

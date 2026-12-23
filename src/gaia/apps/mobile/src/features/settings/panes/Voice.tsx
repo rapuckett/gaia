@@ -17,7 +17,7 @@ import { useSpeech } from '@/features/voice/speech';
 import { AutoSend, SpeechRecognition, TalkBack } from './voice/SpeechRecognition';
 import { TurnTaking } from './voice/TurnTaking';
 
-/** Settings › Voice: this phone's own speech recognition and voices, how replies are read aloud, and how voice mode takes turns. */
+/** Settings › Models › Voice: this phone's own speech recognition and voices, how replies are read aloud, and how voice mode takes turns. */
 export default function Voice() {
     const t = useT();
     const { speech } = useSpeech();
@@ -47,7 +47,7 @@ export default function Voice() {
                 </Group>
             ) : null}
             <SettingsAnchor name="voice">
-                <Group title={t('mobileApp.voice.voices.title')}>
+                <Group title={t('settings.section.voice')}>
                     <PhoneVoices />
                     <ReadAloud embedded />
                 </Group>

@@ -681,7 +681,7 @@ export const SETTINGS_SCENES: Record<string, SettingsScene> = {
     'spend-near-limit': { section: 'model', provider: 'fireworks', gpuMemory: GPU, data: { ...cloud([]), spending: spent({ total_usd: 17.4, limit_usd: 20, state: 'near' }) } },
     'spend-over-limit': { section: 'model', provider: 'fireworks', gpuMemory: GPU, data: { ...cloud([]), spending: spent({ total_usd: 20.3, limit_usd: 20, state: 'reached' }) } },
 
-    // Automations: one of each kind with a paused one, the remove sheet, the delivery notices, empty, a failed read, and an older PC that refuses a phone.
+    // Automations: one of each kind with a paused one, the remove sheet, empty, a failed read, and an older PC that refuses a phone.
     'automations-list': autos({ automations: AUTOMATIONS }),
     'automations-remove': autos({ automations: AUTOMATIONS }, { confirmRemove: 'b2c3d4e5' }),
     'automations-empty': autos({ automations: [] }),
