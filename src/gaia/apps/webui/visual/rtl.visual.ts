@@ -9127,6 +9127,13 @@ for (const locale of ['ar', 'en']) {
         expect(await audit(page)).toEqual([]);
         await card.getByRole('button', { name: locale === 'ar' ? /عرض السجلات/ : 'View logs' }).click();
         const dialog = page.locator('.log-viewer');
+        // Logs opens above Settings, even mid-fade: the centre of the Logs dialog hits Logs, not Settings.
+        const logsHit = () => dialog.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            return !!hit?.closest('.log-viewer');
+        });
+        expect(await logsHit(), 'Settings paints above the Logs dialog').toBe(true);
         await expect(dialog.getByRole('tab', { selected: true })).toHaveText(locale === 'ar' ? /GAIA/ : 'GAIA');
         await expect(dialog.locator('.log-viewer-lines')).toContainText('Turn failed');
         await shot(page, `log-viewer-${locale}-gaia-tab`);
