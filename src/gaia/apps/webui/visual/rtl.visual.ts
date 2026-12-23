@@ -17127,6 +17127,7 @@ for (const locale of ['en', 'de', 'ar'] as const) {
             await expect(always).toContainText('…');
             const text = await always.evaluate((el) => el.textContent ?? '');
             expect(text, 'a stray character on the button').toMatch(/^[\p{L}\p{M}\p{N}\p{P}\p{S}\s\u2066-\u2069]*$/u);
+            expect(text, 'three dots instead of one ellipsis').not.toContain('...');
             const opens = (text.match(/[\u2066-\u2068]/g) ?? []).length;
             expect(opens, 'unbalanced isolates').toBe((text.match(/\u2069/g) ?? []).length);
             const lines = await always.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || '18')));

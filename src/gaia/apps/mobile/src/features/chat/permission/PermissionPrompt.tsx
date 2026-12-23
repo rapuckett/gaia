@@ -135,6 +135,8 @@ const AUTO_REASONS: Record<string, MessageKey> = {
 
 const ANSWER_IDS: Record<PermissionChoice, string> = { once: 'perm-allow', always: 'perm-always', always_changes: 'perm-always-changes', deny: 'perm-deny' };
 
+/** A capped name as one run that won't wrap at a hyphen or space. */
+const unbroken = (text: string): string => text.replace(/-/g, '\u2011').replace(/ /g, '\u00A0');
 const mark = (text: string): string => isolate(text, 'ltr');
 // Code first, then isolate: the isolate's own marks would otherwise show as codes.
 const markName = (text: string): string => mark(visibleStrict(text));
@@ -816,7 +818,7 @@ export function PermissionPrompt({
               : glossOnOwnLine(
                     t.compose(
                         (say) =>
-                            alwaysSentence(buttonScope, everywhere, thisCommand, shellScope ? shortCmd : shortName, say) ??
+                            alwaysSentence(buttonScope, everywhere, thisCommand, shellScope ? shortCmd : shortName, say, true, unbroken) ??
                             say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : shortScope(scopeIn(say)) }),
                     ),
                 ),
@@ -824,7 +826,7 @@ export function PermissionPrompt({
             ? glossOnOwnLine(
                   t.compose(
                       (say) =>
-                          alwaysSentence({ ...changes, alwaysScope: visibleStrict(changes.alwaysScope) }, everywhere, null, shortName, say) ??
+                          alwaysSentence({ ...changes, alwaysScope: visibleStrict(changes.alwaysScope) }, everywhere, null, shortName, say, true, unbroken) ??
                           say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: visibleStrict(changes.alwaysScope) }),
                   ),
               )

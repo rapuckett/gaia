@@ -40,6 +40,7 @@ import {
     chatOnlyScope,
     exactCommandRef,
     alwaysSentence,
+    BUTTON_NAME_CHARS,
     formatCountdown,
     offeredScope,
     shortCommand,
@@ -628,6 +629,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             data-testid="perm-always"
                         >
                             <span className="perm-btn-label"><MarkedText
+                                piece={(p) => (p.length <= BUTTON_NAME_CHARS ? <span className="perm-btn-unit">{p}</span> : p)}
                                 text={chatOnly
                                     ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: markLtr(visibleStrict(shortPath(chatOnly.folder))) })
                                     : alwaysSentenceText ?? t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}

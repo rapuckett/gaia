@@ -276,7 +276,7 @@ const SENTENCE_SCOPES: Partial<Record<MessageKey, SentencePair>> = {
  * The Always button as one sentence for exactly what the grant covers; null when no sentence fits, and the caller
  * words the scope itself. `exact` is `exactCommandRef`'s answer, and `shown` words a name, folder or command.
  */
-export function alwaysSentence(n: GaiaNotification, everywhere: boolean, exact: MessageRef | null, shown: (value: string) => string, say: Say, capNames = true): string | null {
+export function alwaysSentence(n: GaiaNotification, everywhere: boolean, exact: MessageRef | null, shown: (value: string) => string, say: Say, capNames = true, unit: (capped: string) => string = (v) => v): string | null {
   const scope = exact ?? alwaysScopeRef(n, shown);
   if (!scope) return null;
   const pair = scope.ref === 'prompt.always.file' ? SENTENCE_FILE_TOOLS[n.tool ?? '']
@@ -296,7 +296,7 @@ export function alwaysSentence(n: GaiaNotification, everywhere: boolean, exact: 
     const value = cut ? params[cut[0]] : undefined;
     if (cut && typeof value === 'string') {
       const [, lead, text, tail] = /^([\u2066-\u2069\ue000\ue001]*)([^]*?)([\u2066-\u2069\ue000\ue001]*)$/.exec(value) ?? [];
-      params[cut[0]] = `${lead}${cut[1](text)}${tail}`;
+      params[cut[0]] = `${lead}${unit(cut[1](text))}${tail}`;
     }
   }
   return say(pair[everywhere ? 1 : 0], params);

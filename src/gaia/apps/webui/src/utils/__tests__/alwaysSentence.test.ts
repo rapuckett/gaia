@@ -107,6 +107,15 @@ describe('long names are cut on the Always button only', () => {
         expect(capCommandPrefix('git')).toBe('git');
     });
 
+    it('lets the caller keep the capped name as one run', () => {
+        const n = card('write_file', 'write_file on quarterly-financial-summary-final-v2.xlsx');
+        let out = '';
+        compose('en', (say: Say) => (out = alwaysSentence(n, false, null, (v) => v, say, true, (v) => v.replace(/-/g, '\u2011')) ?? ''));
+        expect(out).toContain('quarterly\u2011');
+        expect(out).not.toContain('-');
+        expect(out).not.toContain('...');
+    });
+
     it('applies on the sentence, and not when asked for the whole', () => {
         const n = card('write_file', 'write_file on quarterly-financial-summary-final-v2.xlsx');
         let capped = '';
@@ -114,6 +123,7 @@ describe('long names are cut on the Always button only', () => {
         compose('en', (say: Say) => (capped = alwaysSentence(n, false, null, (v) => v, say) ?? ''));
         compose('en', (say: Say) => (whole = alwaysSentence(n, false, null, (v) => v, say, false) ?? ''));
         expect(capped).toContain('…');
+        expect(capped).not.toContain('...');
         expect(capped).toMatch(/\.xlsx in this chat$/);
         expect(whole).toBe('Always allow writing quarterly-financial-summary-final-v2.xlsx in this chat');
         const cmd = card('bash_execute', 'bash_execute:cmd:docker compose up --build --force-recreate');

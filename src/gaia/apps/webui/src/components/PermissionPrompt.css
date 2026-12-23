@@ -298,3 +298,8 @@
 .perm-mail-header .perm-mail-from {
     font-weight: var(--fw-text);
 }
+
+/* A capped name stays one unbroken run, so it never splits at a hyphen. */
+.perm-btn-unit {
+    white-space: nowrap;
+}
