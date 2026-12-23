@@ -8,6 +8,7 @@
 
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import temml from 'temml';
 import { MessageBubble } from '../MessageBubble';
 import { normalizeMathDelimiters } from '../../utils/mathDelimiters';
 import type { Message } from '../../types';
@@ -70,6 +71,39 @@ describe('maths in an answer', () => {
         expect(container.querySelectorAll('ol')).toHaveLength(1);
         expect(container.querySelectorAll('ol > li')).toHaveLength(2);
         expect(container.querySelector('ol > li .md-math')).not.toBeNull();
+    });
+});
+
+describe('a formula that cannot be drawn', () => {
+    it('shows one nested 5,000 deep as its source, and the rest of the answer', () => {
+        const tex = `${'{'.repeat(5000)}x${'}'.repeat(5000)}`;
+        const { container } = renderAnswer(`Before\n\n$$\n${tex}\n$$\n\nAfter the formula.`);
+        expect(formulas(container)).toHaveLength(0);
+        expect(container.querySelector('.code-block code')?.textContent).toBe(tex);
+        expect(container.textContent).toContain('After the formula.');
+    });
+
+    it('shows an inline one that defines a macro as code', () => {
+        const { container } = renderAnswer('Here $$\\def\\a{b}\\a$$ and more.');
+        expect(formulas(container)).toHaveLength(0);
+        expect(container.querySelector('code.md-math-source')?.textContent).toBe('\\def\\a{b}\\a');
+        expect(container.textContent).toContain('and more.');
+    });
+
+    it('shows its source when the renderer throws, and draws the others', () => {
+        const real = temml.renderToString;
+        const spy = vi.spyOn(temml, 'renderToString').mockImplementation((tex, options) => {
+            if (tex === 'boom^2') throw new RangeError('Maximum call stack size exceeded');
+            return real(tex, options);
+        });
+        try {
+            const { container } = renderAnswer('First $$boom^2$$ then $$a^2$$.\n\nThe end.');
+            expect(container.querySelector('code.md-math-source')?.textContent).toBe('boom^2');
+            expect(formulas(container)).toHaveLength(1);
+            expect(container.textContent).toContain('The end.');
+        } finally {
+            spy.mockRestore();
+        }
     });
 });
 
