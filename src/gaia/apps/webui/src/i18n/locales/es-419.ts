@@ -6787,6 +6787,7 @@ const messages: Messages = {
     'mobileApp.answer.duration.minSec': '{m} min {s} s',
     'mobileApp.answer.duration.ms': '{n} ms',
     'mobileApp.settings.privacy.unknown': 'Por ahora GAIA no puede saber si las respuestas se generan en tu PC o con un proveedor en la nube.',
+    'mobileApp.settings.privacy.savedModelsNotChecked': "GAIA no pudo revisar las elecciones de modelos guardadas. Revisa {path} antes de continuar.",
     'mobileApp.settings.privacy.usersServerKeepsKeys': 'Solo local está activado. Tu Lemonade Server conserva las claves de la nube que ya tiene, pero GAIA no le enviará solicitudes a la nube.',
     'mobileApp.settings.privacy.runtimeKeysNotDropped': 'Solo local está activado, pero GAIA no pudo quitar una clave de la nube de su servidor de modelos. Reinicia Lemonade antes de volver a usar modelos en la nube.',
     'mobileApp.settings.privacy.details': 'Detalles',

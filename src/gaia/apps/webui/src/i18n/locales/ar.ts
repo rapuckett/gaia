@@ -6703,6 +6703,7 @@ const messages: Messages = {
     'mobileApp.answer.duration.minSec': '{m} د {s} ث',
     'mobileApp.answer.duration.ms': '{n} مللي ثانية',
     'mobileApp.settings.privacy.unknown': 'لا يستطيع GAIA الآن معرفة ما إذا كانت الإجابات تُنشأ على الكمبيوتر لديك أو لدى مزوّد سحابي.',
+    'mobileApp.settings.privacy.savedModelsNotChecked': "تعذّر على GAIA التحقق من اختيارات النماذج المحفوظة. راجع {path} قبل المتابعة.",
     'mobileApp.settings.privacy.usersServerKeepsKeys': 'يحتفظ خادم Lemonade لديك بأي مفاتيح سحابية يحملها بالفعل، لكن GAIA لن يرسل إليه طلبات سحابية.',
     'mobileApp.settings.privacy.runtimeKeysNotDropped': 'تعذّر على GAIA إزالة مفتاح سحابي من خادم النماذج لديه. أعد تشغيل Lemonade قبل استخدام النماذج السحابية مجددًا.',
     'mobileApp.settings.privacy.details': 'التفاصيل',

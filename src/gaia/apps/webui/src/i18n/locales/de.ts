@@ -6309,6 +6309,7 @@ const messages: Messages = {
     'mobileApp.answer.duration.minSec': '{m} min {s} s',
     'mobileApp.answer.duration.ms': '{n} ms',
     'mobileApp.settings.privacy.unknown': 'GAIA kann im Moment nicht feststellen, ob Antworten auf deinem PC oder von einem Cloud-Anbieter erzeugt werden.',
+    'mobileApp.settings.privacy.savedModelsNotChecked': "GAIA konnte die gespeicherten Modellauswahlen nicht prüfen. Sieh dir {path} an, bevor du weitermachst.",
     'mobileApp.settings.privacy.usersServerKeepsKeys': 'Dein Lemonade Server behält die Cloud-Schlüssel, die er schon hat, aber GAIA schickt ihm keine Cloud-Anfragen.',
     'mobileApp.settings.privacy.runtimeKeysNotDropped': 'GAIA konnte einen Cloud-Schlüssel nicht aus seinem Modellserver entfernen. Starte Lemonade neu, bevor du wieder Cloud-Modelle nutzt.',
     'mobileApp.settings.privacy.details': 'Details',

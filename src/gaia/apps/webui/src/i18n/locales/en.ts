@@ -6709,6 +6709,7 @@ export const enMessages = {
     'mobileApp.answer.duration.minSec': '{m} min {s} s',
     'mobileApp.answer.duration.ms': '{n} ms',
     'mobileApp.settings.privacy.unknown': "GAIA can't tell right now whether answers are generated on your PC or by a cloud provider.",
+    'mobileApp.settings.privacy.savedModelsNotChecked': "GAIA couldn't check saved model choices. Review {path} before continuing.",
     'mobileApp.settings.privacy.usersServerKeepsKeys': 'Your Lemonade Server keeps any cloud keys it already holds, but GAIA will not send it cloud requests.',
     'mobileApp.settings.privacy.runtimeKeysNotDropped': 'GAIA could not remove a cloud key from its model server. Restart Lemonade before using cloud models again.',
     'mobileApp.settings.privacy.details': 'Details',

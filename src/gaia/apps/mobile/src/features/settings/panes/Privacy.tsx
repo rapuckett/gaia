@@ -17,6 +17,7 @@ import { Card, Disclosure, IconButton, Ltr, Notice, Row, Stack, Switch, Text, Pr
 import { Archive, Check, Copy } from '@/ui/icons';
 
 import { SaveReportAction } from '@/features/logs/SaveReportAction';
+import { groupOfSection } from '../groups';
 import { PcOnlyNotice } from '../PcOnlyNotice';
 import { modelLabel } from './model/modelText';
 import { SettingsAnchor } from '../targets';
@@ -40,7 +41,7 @@ export function policyText(t: Translate, notices: PolicyNotices, on: boolean, na
             return [t.plural('settings.privacy.savedModelNotCheckedServerDown', notice.models.length, { models: notice.models.map((m) => isolate(nameOf(m), 'ltr')).join(', ') })];
         }
         if (serverDown(notice)) return namedModels ? [] : [t('settings.privacy.modelsNotCheckedServerDown')];
-        if (notice.code === 'saved_models_not_checked') return [t('settings.privacy.savedModelsNotChecked')];
+        if (notice.code === 'saved_models_not_checked') return [t.compose((say) => say('mobileApp.settings.privacy.savedModelsNotChecked', { path: `${say(groupOfSection('model').label)} › ${say('settings.section.model')}` }))];
         return [t('settings.privacy.policyNoticeUnknown')];
     });
     const text = [t('settings.privacy.localOnlyIsOn'), ...sentences].join(' ');
