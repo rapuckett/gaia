@@ -2935,6 +2935,8 @@ const messages: Messages = {
     'settings.colors.reset': 'Restaurar',
     'settings.shortcuts': 'Atalhos de teclado',
     'setup.rail.label': 'Etapas da configuração',
+    'setup.rail.current': 'Atual',
+    'setup.rail.step': '{label}: {state}',
     'setup.stopped': 'A configuração parou.',
     'setup.check.heading': 'Verificando este PC',
     'setup.check.headingDone': 'Este PC foi verificado',

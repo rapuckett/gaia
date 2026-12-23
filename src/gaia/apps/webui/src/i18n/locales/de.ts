@@ -2858,6 +2858,8 @@ const messages: Messages = {
     'settings.colors.reset': 'Zurücksetzen',
     'settings.shortcuts': 'Tastenkürzel',
     'setup.rail.label': 'Einrichtungsschritte',
+    'setup.rail.current': 'Aktuell',
+    'setup.rail.step': '{label}: {state}',
     'setup.stopped': 'Einrichtung gestoppt.',
     'setup.check.heading': 'Dieser PC wird geprüft',
     'setup.check.headingDone': 'Dieser PC ist geprüft',
