@@ -17473,3 +17473,47 @@ for (const locale of ['en', 'ar']) {
         expect(await c390Audit(page)).toEqual([]);
     });
 }
+
+const C390_SERVER_ERROR = [
+    "Failed to start the query run: Failed to preload Lemonade model 'no-such-model-xyz-123' with ctx_size=65536 on idle server at http://localhost:64679/api/v1",
+    "Failed to auto-download 'no-such-model-xyz-123': Download failed",
+    'When registering a new model, the model name must include the `user` namespace. Received: no-such-model-xyz-123',
+].join('\n');
+
+for (const locale of ['en', 'ar']) {
+    test(`390 px: a failed turn with a three-line server error keeps Settings and Try again whole (${locale}, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) =>
+                route.fulfill({
+                    json: {
+                        messages: [
+                            { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Say hello.', created_at: NOW.toISOString(), rag_sources: null },
+                            {
+                                id: 2, session_id: ANSWER_SESSION, role: 'assistant', content: C390_SERVER_ERROR, created_at: NOW.toISOString(), rag_sources: null,
+                                agent_steps: [{ id: 1, type: 'error', label: 'Error', detail: C390_SERVER_ERROR, active: false, success: false }],
+                            },
+                        ],
+                        total: 2,
+                    },
+                }));
+        }, 'dark');
+        const reply = page.locator('.msg-error');
+        await expect(reply.locator('.msg-failed-lead')).toBeVisible();
+        const buttons = reply.locator('.msg-try-again');
+        expect(await buttons.count(), 'Settings and Try again').toBeGreaterThanOrEqual(2);
+        expect(await c390Small(page, '.msg-error .msg-try-again, .msg-error .msg-failed-details summary')).toEqual([]);
+        await reply.locator('.msg-failed-details summary').click();
+        const body = reply.locator('.msg-failed-details .md-content');
+        await expect(body).toBeVisible();
+        await expect(body).toContainText('user` namespace'.replace('`', ''));
+        // Every button sits inside the screen and inside its own box, wrapped onto a second line where it must.
+        expect(await buttons.evaluateAll((els) => els.map((el) => {
+            const b = el.getBoundingClientRect();
+            return b.left >= -1 && b.right <= innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1;
+        }))).not.toContain(false);
+        await reply.scrollIntoViewIfNeeded();
+        await shot(page, `cover390/failed-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
