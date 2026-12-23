@@ -219,6 +219,8 @@ export interface FakeClientData {
     uploadError?: GaiaApiError;
     /** What getActiveModel answers, and what selectModel last picked. */
     activeModel?: ActiveModel;
+    /** What selectModel adds as `features_changed`, as the PC does when the switch changed what Automatic runs. */
+    featuresChanged?: NonNullable<ActiveModel['features_changed']>;
     /** What listProviderModels answers, by provider. */
     providerModels?: Record<string, ProviderModelsResponse>;
     /** What getWhatsNew answers; markWhatsNewShown turns it off. */
@@ -665,29 +667,29 @@ export interface FakeGaiaClient extends GaiaClient {
 
 type HarnessUpdateBody = Parameters<GaiaClient['updateHarness']>[0];
 
-const ALL_PARTS: HarnessView['parts'] = { memory: true, document_search: true, image_reading: true, web: true, skills: true, media: true, helpers: true, full_model_server: true };
+const ALL_PARTS: HarnessView['parts'] = { memory: true, document_search: true, image_reading: true, web: true, skills: true, pictures: true, media: true, email: true, helpers: true, full_model_server: true };
 
 /** A PC that runs everything and has no lighter-mode notice to show. */
 export const FULL_HARNESS: HarnessView = {
     mode: 'full', auto: true, auto_reason: 'ram', recommended: 'full', recommended_reason: 'ram', ram_gb: 64, chat_model: 'Gemma 4 E4B',
-    image_reading_available: true, embedder_mb: 780, overrides: {}, parts: ALL_PARTS,
-    part_ids: ['memory', 'document_search', 'image_reading', 'web', 'skills', 'media', 'helpers', 'full_model_server'],
+    image_reading_available: true, embedder_mb: 780, overrides: {}, parts: ALL_PARTS, base: ALL_PARTS, model_off: [], unreliable: {}, measured: true,
+    part_ids: ['memory', 'document_search', 'image_reading', 'web', 'skills', 'pictures', 'media', 'email', 'helpers', 'full_model_server'],
     // As src/gaia/harness_modes.json.
     modes: {
-        light: { ...ALL_PARTS, memory: false, document_search: false, image_reading: false, skills: false, media: false, helpers: false, full_model_server: false },
-        balanced: { ...ALL_PARTS, media: false, helpers: false, full_model_server: false },
+        light: { ...ALL_PARTS, memory: false, document_search: false, image_reading: false, skills: false, pictures: false, media: false, email: false, helpers: false, full_model_server: false },
+        balanced: { ...ALL_PARTS, pictures: false, media: false, email: false, helpers: false, full_model_server: false },
         full: ALL_PARTS,
     },
     applies_to: {
         memory: ['gaiapy', 'gaiacpp'], document_search: ['gaiapy', 'gaiacpp'], image_reading: ['gaiapy', 'gaiacpp'], web: ['gaiapy', 'gaiacpp'],
-        skills: ['gaiapy', 'gaiacpp'], media: ['gaiapy'], helpers: ['gaiacpp'], full_model_server: ['gaiapy', 'gaiacpp'],
+        skills: ['gaiapy', 'gaiacpp'], pictures: ['gaiapy', 'gaiacpp'], media: ['gaiapy'], email: ['gaiapy'], helpers: ['gaiacpp'], full_model_server: ['gaiapy', 'gaiacpp'],
     },
     harness: 'gaiapy', saved_mb: 0, mode_saved_mb: { light: 2930, balanced: 1090, full: 0 }, busy: false, notice: false,
 };
 
 /** The PC in `mode`, chosen automatically for its 16 GB, with that mode's parts. */
 export function harnessIn(mode: HarnessView['mode'], extra: Partial<HarnessView> = {}): HarnessView {
-    return { ...FULL_HARNESS, mode, recommended: mode, ram_gb: 16, parts: FULL_HARNESS.modes[mode], saved_mb: FULL_HARNESS.mode_saved_mb[mode], ...extra };
+    return { ...FULL_HARNESS, mode, recommended: mode, ram_gb: 16, parts: FULL_HARNESS.modes[mode], base: FULL_HARNESS.modes[mode], saved_mb: FULL_HARNESS.mode_saved_mb[mode], ...extra };
 }
 
 export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
@@ -1220,7 +1222,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             selected.push(model);
             if (!data.activeModel) throw new GaiaApiError(503, 'This fake client was given no active model.');
             data.activeModel = { ...data.activeModel, model };
-            return data.activeModel;
+            return data.featuresChanged ? { ...data.activeModel, features_changed: data.featuresChanged } : data.activeModel;
         },
         async getRunModes() {
             if (!data.runModes) throw new GaiaApiError(503, 'This fake client was given no run modes.');
@@ -1263,7 +1265,7 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             const view = data.harness instanceof Error || !data.harness ? FULL_HARNESS : data.harness;
             const mode = body.mode === 'auto' ? view.recommended : body.mode;
             const parts = { ...view.modes[mode], ...body.overrides };
-            data.harness = { ...view, mode, auto: body.mode === 'auto', overrides: body.overrides, parts, notice: false, saved_mb: view.mode_saved_mb[mode] ?? 0 };
+            data.harness = { ...view, mode, auto: body.mode === 'auto', overrides: body.overrides, parts, base: view.modes[mode], notice: false, saved_mb: view.mode_saved_mb[mode] ?? 0 };
             return data.harness;
         },
         async postHarnessNotice() {

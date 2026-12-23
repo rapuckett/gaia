@@ -105,6 +105,17 @@ export default function Images() {
                     />
                 </Presence>
             ) : null}
+            {data.pictures_turned_off ? (
+                <Presence show kind="height">
+                    <Notice
+                        tone="warning"
+                        role="status"
+                        message={t('images.settings.picturesOff')}
+                        action={{ label: t('images.settings.openFeatures'), onPress: () => openSettings('features') }}
+                        testID="images-pictures-off"
+                    />
+                </Presence>
+            ) : null}
             {!data.model_available ? (
                 <Presence show kind="height"><Notice tone="danger" message={t('images.settings.modelGone', { model: nameOf(data.model) })} testID="images-model-gone" /></Presence>
             ) : null}

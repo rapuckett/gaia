@@ -7,6 +7,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 
 import type { ActiveModel, PermissionMode, ProviderModel, ProviderModelsResponse, ProviderSummary, SessionPermissions } from '@/api/client.types';
 import { DOWNLOAD_POLL_MS, STATUS_POLL_MS } from '@/api/constants';
+import { useFeaturesChangedStore } from '@/state/featuresChanged';
 import { usePickLoadStore } from '@/state/pickLoad';
 
 import { useGaiaClient } from './GaiaClientProvider';
@@ -89,6 +90,7 @@ export function useSelectModel() {
         mutationFn: (model) => requireClient(client).selectModel(model),
         // The PC starts loading a local pick; follow it so the wait and any failure show.
         onSuccess: (active, model) => {
+            useFeaturesChangedStore.getState().set(model, active.features_changed);
             if (active.remote) usePickLoadStore.getState().clear();
             else usePickLoadStore.getState().watch(requireClient(client), model);
         },

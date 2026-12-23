@@ -4,8 +4,9 @@
 import { useState } from 'react';
 
 import { isolate, ref, type MessageKey } from '@webui/i18n/registry';
+import { overridesFor, partReasons } from '@webui/utils/harnessParts.core';
 
-import type { HarnessModeId, HarnessPartId, HarnessParts, HarnessUpdate, HarnessView } from '@/api/client.types';
+import type { HarnessModeId, HarnessPartId, HarnessUpdate, HarnessView } from '@/api/client.types';
 import { GaiaNetworkError } from '@/api/errors';
 import { harnessRefusal, useHarness, useUpdateHarness } from '@/data';
 import { describeHttpFailure, serverText, useT, type Translate } from '@/i18n/useT';
@@ -46,6 +47,12 @@ export function harnessSaveError(err: unknown, t: Translate): { text: string; de
     return { text: t('features.error.failed'), detail: serverText(err) };
 }
 
+/** Automatic's line, with a note when GAIA hasn't measured the chat model at this size. */
+function autoLine(view: HarnessView, t: Translate): string {
+    const text = autoText(view, t);
+    return view.auto && !view.measured && view.chat_model ? `${text} ${t('features.notMeasured', { model: view.chat_model })}` : text;
+}
+
 /** What Automatic picked and why, or what it would pick. */
 function autoText(view: HarnessView, t: Translate): string {
     const mode = ref(`features.mode.${view.auto ? view.mode : view.recommended}.name`);
@@ -66,12 +73,6 @@ function recommendedText(view: HarnessView, t: Translate): string {
 
 /** A change on its way to the PC: shown at once, since applying it reloads models. */
 type Pending = { mode: HarnessUpdate['mode'] } | { part: HarnessPartId; on: boolean };
-
-/** The parts that differ from `mode`, which is what the PC keeps as overrides. */
-function overridesFor(view: HarnessView, mode: HarnessModeId, parts: HarnessParts): Partial<HarnessParts> {
-    const shipped = view.modes[mode];
-    return Object.fromEntries(view.part_ids.filter((p) => parts[p] !== shipped[p]).map((p) => [p, parts[p]]));
-}
 
 /** Settings › Features: Automatic, Light, Balanced or Full, and each part on its own. */
 export default function Features() {
@@ -145,12 +146,14 @@ export default function Features() {
 
     const partNote = (part: HarnessPartId): string => {
         const applies = view.applies_to[part]?.includes(view.harness) ?? false;
+        const reasons = partReasons(view, part);
         const lines = [part === 'image_reading' && noTextBuild ? t('features.part.image_reading.whatNoTextBuild') : part === 'document_search' && view.harness === 'gaiacpp' ? t('features.part.document_search.whatWords') : t(`features.part.${part}.what`)];
         if (applies && part === 'memory' && view.harness === 'gaiapy') {
             lines.push(`${t.compose((say) => say('features.part.searchModel', { other: say('features.part.document_search.name') }))} ${savedGb(view.embedder_mb)}`);
         }
         if (applies && part === 'document_search' && docsOffFrees) lines.push(`${t('features.part.document_search.frees')} ${savedGb(view.embedder_mb)}`);
         if (!applies) lines.push(t('features.notForAgent', { agent: agentName }));
+        else if (reasons.length) lines.push(reasons.map((r) => t(r.key, r.params)).join(' '));
         if (part === 'image_reading' && noTextBuild) {
             lines.push(view.chat_model ? t('features.part.image_reading.noTextBuild', { model: view.chat_model }) : t('features.part.image_reading.noTextBuildAny'));
         }
@@ -175,7 +178,7 @@ export default function Features() {
                     accessibilityLabel={t('features.modesLabel')}
                     value={pendingMode ?? (view.auto ? 'auto' : view.mode)}
                     options={[
-                        { value: 'auto', label: t('features.mode.auto.name'), description: autoText(view, t), disabled: locked, busy: pendingMode === 'auto' },
+                        { value: 'auto', label: t('features.mode.auto.name'), description: autoLine(view, t), disabled: locked, busy: pendingMode === 'auto' },
                         ...MODES.map((mode) => ({ value: mode, label: t(`features.mode.${mode}.name`), description: modeLine(mode), disabled: locked, busy: pendingMode === mode })),
                     ]}
                     onChange={(value) => {
@@ -206,7 +209,7 @@ export default function Features() {
                             descriptionBelow
                             value={pending && 'part' in pending && pending.part === part ? pending.on : view.parts[part]}
                             disabled={locked}
-                            onValueChange={(on) => save('parts', { mode: target, overrides: overridesFor(view, view.mode, { ...view.parts, [part]: on }) }, { part, on })}
+                            onValueChange={(on) => save('parts', { mode: target, overrides: overridesFor(view, { ...view.parts, [part]: on }) }, { part, on })}
                             testID={`features-part-${part}`}
                         />
                     ))}

@@ -3,7 +3,7 @@
 
 import { useWindowDimensions } from 'react-native';
 
-import { HarnessNotice, useLighterNoticeShown } from '@/features/banners/HarnessNotice';
+import { FeaturesChangedNotice, HarnessNotice, useLighterNoticeShown } from '@/features/banners/HarnessNotice';
 import { Stack, VScrollFade, useTheme } from '@/ui';
 
 import { useApprovalWaiting } from '../permission/usePermissionPrompt';
@@ -41,6 +41,9 @@ export function PinnedArea({ sessionId }: { sessionId: string }) {
                     <HarnessNotice />
                 </Stack>
             ) : null}
+            <Stack paddingX="lg">
+                <FeaturesChangedNotice />
+            </Stack>
         </VScrollFade>
     );
 }
