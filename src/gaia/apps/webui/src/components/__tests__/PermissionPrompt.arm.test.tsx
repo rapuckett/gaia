@@ -75,13 +75,18 @@ describe('PermissionPrompt arm wait', () => {
         expect(respond.mock.calls).toEqual([['perm-2', 'deny']]);
     });
 
-    it('starts the wait again when the card or the column below it changes size', () => {
+    it('starts the wait again when the card or the column below it moves the buttons', () => {
         let resized: () => void = () => {};
         const watched: Element[] = [];
         vi.stubGlobal('ResizeObserver', class {
             constructor(cb: () => void) { resized = cb; }
             observe(el: Element) { watched.push(el); }
             disconnect() {}
+        });
+        let top = 100;
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            const at = this.classList?.contains('perm-card-actions') ? top : 0;
+            return { top: at, left: 0, width: 200, height: 32, right: 200, bottom: at + 32, x: 0, y: at, toJSON: () => ({}) };
         });
         raise();
         render(
@@ -92,12 +97,45 @@ describe('PermissionPrompt arm wait', () => {
         );
         expect(watched).toEqual([screen.getByRole('alertdialog'), screen.getByTestId('column')]);
         wait(APPROVAL_ARM_MS);
+        top = 120;
         act(() => resized());
         tap(screen.getByRole('button', { name: /^Always allow/ }));
         expect(respond).not.toHaveBeenCalled();
         wait(APPROVAL_ARM_MS);
         tap(screen.getByRole('button', { name: /^Always allow/ }));
         expect(respond.mock.calls).toEqual([['perm-1', 'always']]);
+    });
+
+    it('stays armed when the card or its column changes size without moving the buttons', () => {
+        let resized: () => void = () => {};
+        vi.stubGlobal('ResizeObserver', class {
+            constructor(cb: () => void) { resized = cb; }
+            observe() {}
+            disconnect() {}
+        });
+        raise();
+        render(<PermissionPrompt sessionId="s" />);
+        wait(APPROVAL_ARM_MS);
+        act(() => resized());
+        expect(screen.getByRole('alertdialog').getAttribute('data-armed')).toBe('true');
+        tap(screen.getByRole('button', { name: 'Deny' }));
+        expect(respond.mock.calls).toEqual([['perm-1', 'deny']]);
+    });
+
+    it('says to read first on an early tap, keeps the button pressed, and never answers later', () => {
+        raise();
+        render(<PermissionPrompt sessionId="s" />);
+        expect(screen.queryByText('Read it first. The buttons work in a moment.')).toBeNull();
+        const allow = screen.getByRole('button', { name: 'Allow once' });
+        tap(allow);
+        const line = screen.getByText('Read it first. The buttons work in a moment.');
+        expect(line.closest('[aria-live="polite"]')).not.toBeNull();
+        expect(line.closest('[aria-hidden="true"]')).toBeNull();
+        expect(allow.className).toContain('is-pressed');
+        wait(APPROVAL_ARM_MS * 3);
+        expect(respond).not.toHaveBeenCalled();
+        expect(line.closest('[aria-hidden="true"]')).not.toBeNull();
+        expect(allow.className).not.toContain('is-pressed');
     });
 
     it('still denies on Esc at once', () => {

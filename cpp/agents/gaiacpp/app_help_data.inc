@@ -2626,7 +2626,9 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "The question appears above the message box with three answers:\n"
+     "The question appears above the message box with three answers. For a moment after it appears, a click or tap is ignored so a press meant for something else can't approve it; the button you pressed stays pressed and a line says \"Read it first. The buttons work in a moment.\" The press is never saved for later, so tap again once the line fades. Keyboard and screen-reader answers work at once.\n"
+         "\n"
+         "The answers:\n"
          "\n"
          "- **Allow once**\n"
          "- **Always allow** the same kind of action in this chat. For a host-resolved\n"
@@ -2640,9 +2642,12 @@ constexpr SectionEntry kSections[] = {
          "- **Deny**\n"
          "\n"
          "For files outside the chat's folders, the buttons say what they do instead (see\n"
-         "**Several files in one question** below).\n"
-         "\n"
-         "Tick **Keep for every chat, even after GAIA restarts** above the buttons, and\n"
+         "**Several files in one question** below).",
+     "",
+     ""},
+    {"agent_ui",
+     "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
+     "Tick **Keep for every chat, even after GAIA restarts** above the buttons, and\n"
          "**Always allow** reads \"\342\200\246in every chat\": that answer then covers the same\n"
          "action in every chat, today's and future ones, until you remove it. GAIA\n"
          "remembers the tick for the next question, so you set it once. It covers exactly\n"
@@ -2651,12 +2656,9 @@ constexpr SectionEntry kSections[] = {
          "asks when it warns about a call, or when it asks again about one you declined.\n"
          "Answers for every chat are made on the PC running GAIA, not over mobile access.\n"
          "For a folder outside the chat's own, the answer covers this chat right away. A later\n"
-         "chat still asks before it uses that folder.",
-     "",
-     ""},
-    {"agent_ui",
-     "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
-     "When the same question comes back after you allowed it once, the prompt says\n"
+         "chat still asks before it uses that folder.\n"
+         "\n"
+         "When the same question comes back after you allowed it once, the prompt says\n"
          "so and highlights **Always allow**. It never answers for you, and a different\n"
          "tool or a riskier call gets no hint.\n"
          "\n"
@@ -2669,9 +2671,12 @@ constexpr SectionEntry kSections[] = {
          "  what you asked);\n"
          "- a shell line GAIA can't split into the programs it runs, or one that chains\n"
          "  a delete (`rm`, `git reset`) with other commands;\n"
-         "- sharing context with a coding app in developer mode.\n"
-         "\n"
-         "A line of several commands (`mkdir out && cp a out`) does get **Always allow**,\n"
+         "- sharing context with a coding app in developer mode.",
+     "",
+     ""},
+    {"agent_ui",
+     "Models, control and privacy \342\200\272 Permissions \342\200\272 The three answers",
+     "A line of several commands (`mkdir out && cp a out`) does get **Always allow**,\n"
          "for the programs it names (*Always allow running mkdir, cp commands*). For code\n"
          "of several lines the button reads *Always allow running this exact command in\n"
          "this chat*: it covers the command shown on the card, word for word, and nothing else.\n"

@@ -9965,6 +9965,39 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+for (const locale of ['ar', 'en']) {
+    for (const width of [390, 320]) {
+        test(`on a phone a toast is as wide as the composer (${locale}, ${width})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 800 });
+            await open(page, '', locale, async (p) => {
+                await p.route((u) => u.pathname === '/api/sessions', async (route) => {
+                    if (route.request().method() === 'POST') return route.fulfill({ json: SESSIONS[0] });
+                    return route.fallback();
+                });
+                await p.route(`**/api/chat/permissions/${SESSIONS[0].id}`, async (route) => {
+                    if (route.request().method() === 'GET') return route.fallback();
+                    return route.fulfill({ status: 500, json: { detail: 'The permission service did not answer' } });
+                });
+            }, 'dark');
+            await page.locator('textarea').first().fill('hello');
+            await page.keyboard.press('Enter');
+            const toast = page.locator('.toast-dismissible');
+            await expect(toast).toBeVisible();
+            await settled(toast);
+            await shot(page, `toast-${locale}-${width}`);
+            const m = await page.evaluate(() => {
+                const t = document.querySelector('.toast-dismissible')!.getBoundingClientRect();
+                const column = document.querySelector('.input-column')!;
+                const c = column.getBoundingClientRect();
+                const pad = getComputedStyle(column);
+                return { toast: [t.left, t.right], composer: [c.left + parseFloat(pad.paddingLeft), c.right - parseFloat(pad.paddingRight)] };
+            });
+            expect(m.toast[0]).toBeCloseTo(m.composer[0], 0);
+            expect(m.toast[1]).toBeCloseTo(m.composer[1], 0);
+        });
+    }
+}
+
 for (const [locale, theme] of [['ar', 'light'], ['en', 'light'], ['ar', 'dark']] as const) {
     // At 390 px its buttons once kept their width and squeezed the sentence to one word a line, 1,437 px tall.
     test(`the model-server-down notice wraps its buttons under its words on a phone (${locale}, ${theme})`, async ({ page }) => {
@@ -10545,6 +10578,81 @@ for (const [locale, left] of [['en', /^10:00 left$|^9:5\d left$/], ['de', /^noch
         expect(box.x >= head.x && box.x + box.width <= head.x + head.width + 0.5).toBe(true);
         expect(await audit(page)).toEqual([]);
         await page.locator('.perm-card').screenshot({ path: `visual/test-results/permission-countdown-${locale}.png` });
+    });
+}
+
+for (const locale of ['en', 'ar'] as const) {
+    test(`an early tap on an approval card says to read first and is never answered later (${locale})`, async ({ page }) => {
+        const answers: string[] = [];
+        await page.addInitScript(streamThenWait, [{ ...PYTHON_PROMPT[0], timeout_seconds: 600 }]);
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route('**/api/chat/permissions/**', (route) => {
+                if (route.request().method() === 'POST') answers.push(route.request().url());
+                return route.fallback();
+            });
+        }, 'dark');
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.locator('textarea').first().fill('count the characters in my notes');
+        await page.keyboard.press('Enter');
+        const card = page.locator('.perm-card');
+        const allow = card.locator('.perm-btn.is-primary');
+        await expect(allow).toBeVisible();
+        await card.evaluate((el) => el.removeAttribute('data-armed'));
+        // A real mouse press inside the wait.
+        const box = (await allow.boundingBox())!;
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        const line = card.locator('.perm-card-wait');
+        await expect(line).toContainText(locale === 'ar' ? 'اقرأ أولًا. ستعمل الأزرار بعد لحظة.' : 'Read it first. The buttons work in a moment.');
+        await expect(line).toBeVisible();
+        await expect(allow).toHaveClass(/is-pressed/);
+        await settled(card);
+        await shot(page, `approval-early-tap-${locale}`);
+        await expect(card).toHaveAttribute('data-armed', 'true');
+        await expect(line).toHaveCSS('opacity', '0');
+        await expect(allow).not.toHaveClass(/is-pressed/);
+        await page.waitForTimeout(500);
+        expect(answers, 'the early tap must never be answered later').toEqual([]);
+    });
+}
+
+for (const locale of ['es-419', 'pt-BR', 'de', 'en'] as const) {
+    test(`the composer's agent chip names the agent and the level with different words (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+        const chip = page.locator('.composer-chip-agent');
+        await expect(chip).toBeVisible();
+        const [agent, level] = await Promise.all([chip.locator('.composer-chip-label').textContent(), chip.locator('.composer-chip-detail').textContent()]);
+        expect(agent!.trim()).not.toBe(level!.trim());
+        await chip.scrollIntoViewIfNeeded();
+        await shot(page, `agent-chip-${locale}`);
+    });
+}
+
+/** How long an approval card takes to answer taps after it appears, and whether its wait restarted. */
+const ARM_BUDGET_MS = 600;
+for (const [locale, motion] of [['en', 'reduce'], ['ar', 'reduce'], ['de', 'reduce'], ['es', 'reduce'], ['pt', 'reduce'], ['en', 'no-preference'], ['ar', 'no-preference'], ['de', 'no-preference']] as const) {
+    test(`an approval card arms after the same wait in every language (${locale}, ${motion} motion)`, async ({ page }) => {
+        await page.addInitScript(streamThenWait, [{ ...PYTHON_PROMPT[0], timeout_seconds: 600 }]);
+        await open(page, `#${ANSWER_SESSION}`, locale);
+        await page.emulateMedia({ reducedMotion: motion });
+        await page.evaluate(() => {
+            const seen = { shown: 0, armed: [] as number[], disarmed: 0 };
+            (window as unknown as { __arm: typeof seen }).__arm = seen;
+            new MutationObserver(() => {
+                const card = document.querySelector('.perm-card');
+                if (card && !seen.shown) seen.shown = performance.now();
+                if (!card) return;
+                if (card.hasAttribute('data-armed')) { if (seen.armed.length <= seen.disarmed) seen.armed.push(performance.now()); }
+                else if (seen.armed.length > seen.disarmed) seen.disarmed += 1;
+            }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-armed'] });
+        });
+        await page.locator('textarea').first().fill('count the characters in my notes');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.perm-card[data-armed]')).toBeVisible({ timeout: 5000 });
+        await page.waitForTimeout(800);
+        const seen = await page.evaluate(() => (window as unknown as { __arm: { shown: number; armed: number[]; disarmed: number } }).__arm);
+        console.log(`ARM ${locale} ${motion}: ${Math.round(seen.armed[0] - seen.shown)} ms, restarts ${seen.disarmed}`);
+        expect(seen.disarmed, 'the wait restarted after the card appeared').toBe(0);
+        expect(seen.armed[0] - seen.shown, 'ms from the card appearing to its buttons arming').toBeLessThan(ARM_BUDGET_MS);
     });
 }
 
@@ -13295,6 +13403,19 @@ const gridProblems = (page: Page): Promise<string[]> =>
         return problems;
     });
 
+/** Resolves once every animation inside the document group has finished, so a shot never catches a frame of the stack or grid mid-motion. */
+const groupSettled = (page: Page): Promise<void> =>
+    page.evaluate(async () => {
+        const start = performance.now();
+        for (;;) {
+            const live = document.querySelectorAll('.doc-group, .doc-stack');
+            const running = [...live].flatMap((el) => el.getAnimations({ subtree: true })).filter((a) => a.playState !== 'finished' && a.playState !== 'idle' && a.playState !== 'paused' && a.timeline === document.timeline && a.effect?.getComputedTiming().iterations !== Infinity);
+            if (!running.length) return;
+            if (performance.now() - start > 5000) throw new Error(`document group animations never finished: ${running.map((a) => a.id || a.constructor.name).join(', ')}`);
+            await new Promise((done) => requestAnimationFrame(done));
+        }
+    });
+
 for (const locale of ['en', 'ar'] as const) {
     const count = locale === 'ar' ? 'المستندات: 8' : '8 documents';
 
@@ -13308,6 +13429,7 @@ for (const locale of ['en', 'ar'] as const) {
             await expect(page.locator('.doc-stack .doc-page-title').first()).toHaveText('Quarterly report: north basin');
             await expect(page.locator('.doc-card')).toHaveCount(0);
             await head.scrollIntoViewIfNeeded();
+            await groupSettled(page);
             await shot(page, `document-group-closed-${where}-${locale}`);
             expect(await groupAudit(page)).toEqual([]);
             // A name too long for the row loses its end, never its start.
@@ -13324,6 +13446,7 @@ for (const locale of ['en', 'ar'] as const) {
             await expect(head).toBeFocused();
             expect(Math.abs((await head.boundingBox())!.y - before), 'the header moved when the group opened').toBeLessThan(1);
             expect(await gridProblems(page)).toEqual([]);
+            await groupSettled(page);
             await shot(page, `document-group-open-${where}-${locale}`);
             expect(await groupAudit(page)).toEqual([]);
             if (locale === 'ar') expect(await untranslated(page, '.doc-group', '.doc-page, .doc-card-name')).toEqual([]);
@@ -13338,10 +13461,12 @@ for (const locale of ['en', 'ar'] as const) {
         await expect(page.locator('.document-pane.is-docked').getByRole('heading', { name: 'Quarterly report: north basin' })).toBeVisible();
         await expect(page.locator('.doc-card').first()).toHaveAttribute('aria-current', 'true');
         expect(await gridProblems(page)).toEqual([]);
+        await groupSettled(page);
         await shot(page, `document-group-pane-${locale}`);
         expect(await groupAudit(page)).toEqual([]);
         await page.locator('.doc-group-head').click();
         await expect(page.locator('.doc-group-shown')).toBeVisible();
+        await groupSettled(page);
         await shot(page, `document-group-pane-closed-${locale}`);
         expect(await groupAudit(page)).toEqual([]);
     });
@@ -13359,6 +13484,7 @@ test('fifty documents scroll inside the group instead of filling the chat', asyn
     expect(size.whole).toBeGreaterThan(size.shown * 2);
     const faded = () => window.evaluate((el) => getComputedStyle(el).maskImage !== 'none');
     expect(await faded(), 'the cut row fades').toBe(true);
+    await groupSettled(page);
     await shot(page, 'document-group-fifty');
     expect(await audit(page)).toEqual([]);
     await page.locator('.doc-card').last().focus();
@@ -13526,6 +13652,86 @@ for (const locale of ['en', 'ar'] as const) {
         await page.mouse.wheel(0, 5000);
         await expect.poll(fades).toEqual(locale === 'ar' ? [0, 32] : [32, 0]);
     });
+}
+
+/** Words that a line break splits: the label text's words, each measured as a range, that sit on more than one line. */
+const splitWords = (page: Page, labels: string): Promise<string[]> =>
+    page.locator(labels).evaluateAll((els) => {
+        const split: string[] = [];
+        for (const el of els) {
+            if (!el.checkVisibility()) continue;
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                for (const match of (node.textContent ?? '').matchAll(/\S+/g)) {
+                    const range = document.createRange();
+                    range.setStart(node, match.index!);
+                    range.setEnd(node, match.index! + match[0].length);
+                    const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+                    if (lines.size > 1) split.push(match[0]);
+                }
+            }
+        }
+        return split;
+    });
+
+for (const locale of ['de', 'en', 'ar'] as const) {
+    for (const width of [1400, 1024]) {
+        test(`no Settings menu label breaks inside a word (${locale}, ${width})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await open(page, '', locale, async (p) => { await withSettingsPanes(p); await withConnectors(p); }, 'dark');
+            await page.keyboard.press('Control+,');
+            const dialog = page.getByRole('dialog');
+            await expect(dialog.locator('[data-section="general"]')).toBeVisible();
+            await nextFrames(page);
+            expect(await splitWords(page, '.settings-nav .settings-nav-label')).toEqual([]);
+            const nav = await dialog.locator('.settings-nav').boundingBox();
+            expect(nav!.width, 'the menu column stays between 200 and 260px').toBeGreaterThanOrEqual(200);
+            expect(nav!.width).toBeLessThanOrEqual(260);
+            await shot(page, `settings-nav-${locale}-${width}`);
+            // A platform font that runs wider must widen the column, not split a word.
+            await page.addStyleTag({ content: '.settings-nav, .settings-nav * { letter-spacing: 0.1em; }' });
+            await nextFrames(page);
+            expect(await splitWords(page, '.settings-nav .settings-nav-label'), 'with a wider font').toEqual([]);
+        });
+    }
+}
+
+const HEADER_TITLES = { latin: 'My own typed question Give me a banana bread recipe with walnuts and brown butter', ar: 'ملخص اجتماع التخطيط الربع سنوي مع فريق المبيعات والتسويق في الرياض', en: 'Quarterly planning meeting summary with the sales and marketing teams in Riyadh' } as const;
+
+for (const [locale, script] of [['ar', 'ar'], ['ar', 'latin'], ['en', 'en']] as const) {
+    for (const width of [320, 390]) {
+        test(`a long chat title fades out at the end of the header, never a hard cut (${locale}, ${script}, ${width})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 700 });
+            await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+                await p.route('**/api/sessions?*', async (route) => {
+                    const body = await (await route.fetch().catch(() => null))?.json().catch(() => null) ?? { sessions: SESSIONS, total: SESSIONS.length };
+                    await route.fulfill({ json: { ...body, sessions: SESSIONS.map((s) => ({ ...s, title: HEADER_TITLES[script] })) } });
+                });
+            }, 'dark');
+            const title = page.locator('.task-title > span');
+            await expect(title).toContainText(HEADER_TITLES[script].slice(0, 12));
+            await nextFrames(page);
+            const seen = await title.evaluate((el) => {
+                const box = el.getBoundingClientRect();
+                const style = getComputedStyle(el);
+                const header = el.closest('.task-header')!.getBoundingClientRect();
+                return {
+                    cut: el.scrollWidth > el.clientWidth + 1,
+                    mask: style.maskImage || style.getPropertyValue('-webkit-mask-image'),
+                    dir: style.direction,
+                    insideHeader: box.left >= header.left - 1 && box.right <= header.right + 1,
+                };
+            });
+            expect(seen.cut, 'the fixture title must overflow').toBe(true);
+            expect(seen.insideHeader, 'the title runs past the header').toBe(true);
+            expect(seen.mask, 'a cut title fades').not.toBe('none');
+            expect(seen.mask, 'the fade is at the end the text is cut').toMatch(seen.dir === 'rtl' ? /to left|270deg/ : /to right|90deg/);
+            // As long as the drawer rows' fade (2.5em), so the last visible letters are clearly dimmed.
+            const fade = Number(/calc\(100% - ([\d.]+)px\)/.exec(seen.mask)?.[1] ?? 0);
+            expect(fade, `the fade is ${fade}px, a hard-looking cut`).toBeGreaterThanOrEqual(32);
+            await shot(page, `chat-title-${locale}-${script}-${width}`);
+        });
+    }
 }
 
 /** Rows of a settings card that draw a box of their own inside it. */

@@ -24,9 +24,8 @@ import {
     type MailHeader,
     offeredScope,
     outsideFolderPath,
-    PATH_ACCESS_TOOL,
+    allowButtonKey,
     permissionPromptText,
-    PROJECT_TRUST_TOOL,
     PROMPT_CODE_PREVIEW_LINES,
     requiresFreshConsent,
     SCRIPT_UNREADABLE,
@@ -701,6 +700,13 @@ export function PermissionPrompt({
     const reduced = useReducedMotion();
     const left = useCountdown(prompt.expiresAt, prompt.timeoutSeconds);
     const arm = useApprovalArm({ keyboard: true });
+    // An early tap: that button looks pressed and the "read first" line shows until the card arms. The tap itself is never kept.
+    const [early, setEarly] = useState<{ choice?: PermissionChoice } | null>(null);
+    const cardButtonsRef = useRef<ComponentRef<typeof View>>(null);
+    const pageButtonsRef = useRef<ComponentRef<typeof View>>(null);
+    const pageBarRef = useRef<ComponentRef<typeof View>>(null);
+    const waitAnnounced = useRef(false);
+    if (arm.ready && early) setEarly(null);
     useEffect(() => {
         if (!rearmRef) return undefined;
         rearmRef.current = arm.rearm;
@@ -745,9 +751,7 @@ export function PermissionPrompt({
                 : (name) => `\u2068${shortScope(` ${name}`).trim()}\u2069`,
         ) ?? visibleStrict(prompt.alwaysLabel ?? scope ?? '');
     const suggestAlways = !!scope && repeats > 0;
-    const allowLabel = asked ? askedFilesText(asked, t, mark).save : t(
-        prompt.tool === PROJECT_TRUST_TOOL ? 'prompt.trust.allow' : prompt.tool === PATH_ACCESS_TOOL ? 'prompt.allowForChat' : 'prompt.allowOnce',
-    );
+    const allowLabel = asked ? askedFilesText(asked, t, mark).save : t(allowButtonKey(prompt.tool));
     const wide = width >= SIDE_BY_SIDE_MIN_WIDTH;
     // Keeps the every-chat choice inside the details on an SE.
     const shortWindow = height < COMPACT_HEIGHT;
@@ -756,9 +760,16 @@ export function PermissionPrompt({
     // A tap that lands before the card settles was aimed at whatever was there before; the buttons show disabled until then.
     // A screen reader's activation is aimed by focus, so it acts at once: VoiceOver (and Full Keyboard Access)
     // through onAccessibilityTap, TalkBack through the standard activate action, which adds no custom action.
-    const guarded = (act: () => void) => ({
+    const guarded = (act: () => void, choice?: PermissionChoice) => ({
         onPress: () => {
-            if (arm.armed()) act();
+            if (arm.armed()) {
+                act();
+                return;
+            }
+            setEarly({ choice });
+            if (waitAnnounced.current) return;
+            waitAnnounced.current = true;
+            AccessibilityInfo.announceForAccessibility(t('prompt.armingWait'));
         },
         ...(Platform.OS === 'ios' ? { onAccessibilityTap: act } : {}),
         ...(Platform.OS === 'android'
@@ -771,10 +782,12 @@ export function PermissionPrompt({
             : {}),
     });
     const answerBy = (choice: PermissionChoice) => ({
-        disabled: busy || !arm.ready,
+        disabled: busy,
+        held: !arm.ready,
+        pressed: early?.choice === choice,
         ...guarded(() => {
             if (!busy) onAnswer(choice);
-        }),
+        }, choice),
     });
 
     // Allow once, Always allow, Deny: the desktop's order.
@@ -908,6 +921,23 @@ export function PermissionPrompt({
             </Stack>
         </View>
     );
+    // A slot as tall as the line, there from the start, so the line fades in and out without moving the buttons.
+    const armingWait = (
+        <View testID="perm-arming-slot">
+            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity: 0 }} testID="perm-arming-spacer">
+                <Text role="caption" maxScale={CARD_MAX_SCALE}>
+                    {t('prompt.armingWait')}
+                </Text>
+            </View>
+            <View pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
+                <Presence show={early !== null && !arm.ready} kind="fade">
+                    <Text role="caption" tone="secondary" maxScale={CARD_MAX_SCALE} testID="perm-arming-wait">
+                        {t('prompt.armingWait')}
+                    </Text>
+                </Presence>
+            </View>
+        </View>
+    );
     const timer = (maxScale?: number) =>
         left !== null ? (
             <Text role="caption" tone="muted" maxScale={maxScale} testID="perm-timer">
@@ -976,15 +1006,18 @@ export function PermissionPrompt({
                     <CallWarnings warnings={facts.warnings} />
                     {compact || shortWindow ? null : everywhereChoice}
                     {compact ? null : keptCue}
-                    {compact ? (
-                        compactButtons
-                    ) : wide ? (
-                        <Row gap="sm" wrap>
-                            {choices.map((choice) => answerButton(choice, { wrap: true }))}
-                        </Row>
-                    ) : (
-                        <Stack gap="sm">{choices.map((choice) => answerButton(choice, { full: true, wrap: true }))}</Stack>
-                    )}
+                    <View ref={cardButtonsRef} onLayout={() => arm.buttonsLaidOut('card', cardButtonsRef)} testID="perm-answer-buttons">
+                        {compact ? (
+                            compactButtons
+                        ) : wide ? (
+                            <Row gap="sm" wrap>
+                                {choices.map((choice) => answerButton(choice, { wrap: true }))}
+                            </Row>
+                        ) : (
+                            <Stack gap="sm">{choices.map((choice) => answerButton(choice, { full: true, wrap: true }))}</Stack>
+                        )}
+                    </View>
+                    {armingWait}
                     {changes && !typing ? (
                         <Disclosure title={t('prompt.files.more')} open={showMore} maxScale={CARD_MAX_SCALE} onToggle={() => setShowMore((v) => !v)} testID="perm-more">
                             {answerButton('always_changes', { full: true, wrap: true })}
@@ -1053,11 +1086,14 @@ export function PermissionPrompt({
                         {/* Its details sheet draws over the page, not behind the modal. */}
                         <SheetScope>
                             <ApprovalPage
-                                onRelayout={arm.rearm}
+                                onRelayout={() => arm.buttonsLaidOut('page', pageButtonsRef)}
                                 onEscape={focusDeny}
                                 bar={
                                     <Stack gap="sm">
-                                        {answerButton('deny', { full: true, wrap: true, ref: denyRef })}
+                                        {armingWait}
+                                        <View ref={pageBarRef} onLayout={() => arm.buttonsLaidOut('bar', pageBarRef)}>
+                                            {answerButton('deny', { full: true, wrap: true, ref: denyRef })}
+                                        </View>
                                         {timer(NOTE_MAX_SCALE)}
                                     </Stack>
                                 }
@@ -1070,7 +1106,9 @@ export function PermissionPrompt({
                                     {showDetails(guarded(() => setSheetOpen(true)))}
                                     {shortWindow ? null : everywhereChoice}
                                     {keptCue}
-                                    <Stack gap="sm">{choices.filter((c) => c !== 'deny').map((choice) => answerButton(choice, { full: true, wrap: true }))}</Stack>
+                                    <View ref={pageButtonsRef}>
+                                        <Stack gap="sm">{choices.filter((c) => c !== 'deny').map((choice) => answerButton(choice, { full: true, wrap: true }))}</Stack>
+                                    </View>
                                     {failure()}
                                 </Stack>
                             </ApprovalPage>
@@ -1088,7 +1126,7 @@ export function PermissionPrompt({
     const Card = ENTERING_ENABLED ? Animated.View : EnterView;
     const motionProps = ENTERING_ENABLED ? { entering: reduced ? undefined : FadeIn, exiting: FadeOut } : { kind: 'fade' as const };
     return (
-        <Card {...motionProps} onLayout={arm.rearm}>
+        <Card {...motionProps}>
             <Surface tone="card" radius="lg" padding="lg" border="accent" role="alertdialog" accessibilityLabel={heading} testID="perm-card">
                 <Stack gap="md">
                     <View onLayout={(e) => setFixedH((f) => ({ ...f, head: Math.round(e.nativeEvent.layout.height) }))} testID="perm-head">

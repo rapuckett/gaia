@@ -28,7 +28,10 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    width: 200px;
+    /* Wide enough for the longest single word, never fewer than 200px or more than 260px. */
+    width: min-content;
+    min-width: 200px;
+    max-width: 260px;
     flex-shrink: 0;
     padding: 16px 10px;
     background: var(--bg-sidebar);
@@ -103,7 +106,8 @@
 .settings-nav-label {
     flex: 1;
     min-width: 0;
-    overflow-wrap: anywhere;
+    /* Breaks between words; a word longer than the capped column is hyphenated (the document carries lang). */
+    hyphens: auto;
 }
 
 /* flex: none, over .settings-input, or the column would stretch the field. */
@@ -1085,6 +1089,8 @@
         flex: 1;
         gap: 0;
         width: 100%;
+        min-width: 0;
+        max-width: none;
         min-height: 0;
         padding-block: 0 12px;
         padding-inline: 8px;

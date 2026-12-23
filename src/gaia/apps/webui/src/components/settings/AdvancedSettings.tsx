@@ -7,7 +7,7 @@ import * as api from '../../services/api';
 import { log } from '../../utils/logger';
 import { DEFAULT_MODEL_NAME } from '../../utils/constants';
 import { useModelActions } from '../../hooks/useModelActions';
-import { displayModelName, syncModelAfterSettingChange, useModelNames, useModelStore } from '../../stores/modelStore';
+import { displayModelName, syncModelAfterSettingChange, useLocalModelNames, useModelStore } from '../../stores/modelStore';
 import { formatGb, gpuNames } from '../../utils/modelLabels';
 import { useT, type Translate } from '../../i18n/useT';
 import { isolate, type MessageKey } from '../../i18n/registry';
@@ -26,7 +26,7 @@ import { Presence } from '../motion';
 /** Model server status and choice, logs, and the custom model id. */
 export function AdvancedSettings() {
     const t = useT();
-    useModelNames();
+    useLocalModelNames();
     const [status, setStatus] = useState<SystemStatus | null>(null);
     const [loading, setLoading] = useState(true);
 
@@ -169,7 +169,7 @@ export function AdvancedSettings() {
                             {needsLocalSetup(status) && <SetUpLocalButton className="btn-primary" />}
                             <StatusRow
                                 label={t('settings.section.model')}
-                                value={cloudModel && modelName ? displayModelName(modelName) : status.model_loaded || t('settings.advanced.noneLoaded')}
+                                value={cloudModel && modelName ? displayModelName(modelName) : status.model_loaded ? displayModelName(status.model_loaded) : t('settings.advanced.noneLoaded')}
                                 ok={cloudModel ? !!modelName : !!status.model_loaded && status.expected_model_loaded !== false}
                                 hint={cloudModel ? undefined : !status.model_loaded
                                     ? t(status.lemonade_running ? 'settings.advanced.loadsFirst' : 'settings.advanced.loadsWhenBack')
