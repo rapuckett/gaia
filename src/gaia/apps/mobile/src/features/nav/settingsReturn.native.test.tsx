@@ -21,8 +21,28 @@ jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
-// The eyes need native reanimated, which the settings panes pull in through the header.
-jest.mock('@/features/chat/eyes/GaiaEyes', () => ({ GaiaEyes: () => null }));
+// expo-router's testing library swaps in this module over jest.setup's mock, and it can't load here.
+jest.mock('react-native-reanimated/mock', () => {
+    const { View } = jest.requireActual('react-native');
+    const fade = { duration: () => fade, reduceMotion: () => fade };
+    return {
+        __esModule: true,
+        default: { View, createAnimatedComponent: (component: unknown) => component },
+        FadeIn: fade,
+        FadeOut: fade,
+        ReduceMotion: { Never: 'never' },
+        Easing: { bezier: () => undefined, inOut: () => undefined },
+        cancelAnimation: () => undefined,
+        LinearTransition: { duration: () => ({ easing: () => undefined }) },
+        useAnimatedProps: () => ({}),
+        useAnimatedStyle: () => ({}),
+        useReducedMotion: () => true,
+        useSharedValue: (value: unknown) => ({ value, set() {} }),
+        withRepeat: (value: unknown) => value,
+        withSequence: (value: unknown) => value,
+        withTiming: (value: unknown) => value,
+    };
+});
 jest.mock('@/features/nav/useRefetchOnFocus', () => ({ useRefetchOnFocus: () => undefined }));
 jest.mock('@/features/skills', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
