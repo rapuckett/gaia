@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { MessageKey } from '@webui/i18n/registry';
-import type { AlertEvent, AlertMode } from '@webui/utils/alertSettings.core';
+import type { AlertMode, ChatAlertEvent } from '@webui/utils/alertSettings.core';
 
 import { LocalTestBanner } from '@/features/push/LocalTestBanner';
 import { PushSettingsRow } from '@/features/push/PushSettingsRow';
@@ -12,11 +12,10 @@ import { Card, SegmentedControl, Stack, Switch, Text } from '@/ui';
 
 import { SettingsAnchor } from '../targets';
 
-const EVENTS: { id: AlertEvent; label: MessageKey }[] = [
+const EVENTS: { id: ChatAlertEvent; label: MessageKey }[] = [
     { id: 'needs_approval', label: 'settings.alerts.approval' },
     { id: 'question', label: 'settings.alerts.question' },
     { id: 'finished', label: 'settings.alerts.finished' },
-    { id: 'automation', label: 'settings.alerts.automation' },
 ];
 
 const MODES: { value: AlertMode; label: MessageKey }[] = [
@@ -32,7 +31,7 @@ export default function Notifications() {
     return (
         <Stack gap="lg" padding="lg">
             <Text role="label" tone="secondary">
-                {t('settings.alerts.ledeAutomations')}
+                {t('settings.alerts.lede')}
             </Text>
             <SettingsAnchor name="push">
                 <PushSettingsRow />
