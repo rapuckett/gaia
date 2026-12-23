@@ -508,7 +508,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // An early tap: the button pressed and the "read first" line stay until the card arms. The tap itself is never kept.
     const [early, setEarly] = useState<PermissionDecision | null>(null);
     const [heldBack, setHeldBack] = useState(false);
-    const heldTimer = useRef<ReturnType<typeof setTimeout>>();
+    const heldTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     useEffect(() => () => clearTimeout(heldTimer.current), []);
     const actionsRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
@@ -613,6 +613,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const expired = remaining !== null && remaining <= 0;
     // A card that fits keeps its countdown in the line under the buttons, where an early tap's caption cross-fades in.
     const lineTimer = slot === 'none' && remaining !== null && !expired;
+    // Until the first measure the countdown has no place yet, so it never shows in one and leaves for the other.
+    const headTimer = slot !== null && slot !== 'none' && remaining !== null && !expired;
     const waitShown = heldBack && !armed;
     const countdown = remaining !== null
         ? <span className="perm-card-timer" title={t('prompt.timer')}><MarkedText text={t('countdown.left', { time: markLtr(formatCountdown(remaining)) })} /></span>
@@ -718,8 +720,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         </FilesApproval>
                     ) : <ChangePreview args={args} />}
                 </div>
-                <Presence show={remaining !== null && !expired && !lineTimer} as="span">
-                    {remaining !== null && !expired && !lineTimer ? countdown : null}
+                <Presence show={headTimer} as="span">
+                    {headTimer ? countdown : null}
                 </Presence>
             </div>
             {/* A fixed slot: the caption fades in and out, so nothing below it moves.
