@@ -5855,6 +5855,13 @@ for (const locale of ['en', 'de', 'ar']) {
             const dialog = page.getByRole('dialog');
             await expect(dialog.locator('[data-section="general"]')).toBeVisible();
             await shot(page, `settings-phone-${locale}-${theme}-list`);
+            // Rings belong on controls: the title focused for screen readers draws none.
+            expect(await page.evaluate(() => {
+                const el = document.activeElement as HTMLElement | null;
+                if (!el || /^(BUTTON|INPUT|TEXTAREA|SELECT|A)$/.test(el.tagName)) return 'control';
+                const cs = getComputedStyle(el);
+                return cs.outlineStyle === 'none' || cs.outlineWidth === '0px' || cs.outlineColor === 'rgba(0, 0, 0, 0)' ? 'no ring' : `${el.tagName}.${el.className} rings ${cs.outlineColor}`;
+            })).not.toMatch(/rings/);
             // The closed sidebar drawer waits off screen at this width; judge the settings window.
             const problems = async () => (await audit(page)).filter((p) => /settings|scrolls sideways/.test(p));
             expect(await problems()).toEqual([]);
@@ -7252,6 +7259,27 @@ async function openRunModes(page: Page, locale: string, before: (page: Page) => 
     await expect(page.locator('.run-mode-card')).toHaveCount(2, { timeout: 20_000 });
 }
 
+for (const locale of ['en', 'ar'] as const) {
+    for (const width of [390, 1400]) {
+        test(`the provider tabs' Local and Cloud icons take the place hues (${locale}, ${width}px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+            await openModelPage(page, locale, { theme: 'dark' });
+            const color = (hue: string) => page.evaluate((h) => {
+                const probe = document.createElement('i');
+                probe.style.color = `var(--hue-${h})`;
+                document.body.append(probe);
+                const c = getComputedStyle(probe).color;
+                probe.remove();
+                return c;
+            }, hue);
+            const tabIcon = async (remote: boolean) => page.locator('.provider-tab').filter({ has: page.locator(remote ? '.lucide-cloud' : '.lucide-cpu') }).first().locator('svg').evaluate((el) => getComputedStyle(el).color);
+            expect(await tabIcon(false)).toBe(await color('teal'));
+            expect(await tabIcon(true)).toBe(await color('violet'));
+            await shot(page, `provider-tabs-hues-${locale}-${width}`);
+        });
+    }
+}
+
 const RUN_MODE_STATES: Array<{ name: string; before: (page: Page) => Promise<void>; shows: (page: Page) => Promise<void> }> = [
     {
         // Local in use; Cloud moved off its default, so its Reset is live.
@@ -7311,6 +7339,15 @@ for (const locale of ['en', 'ar']) {
         await shot(page, `run-mode-settings-dark-${locale}`);
         expect(await audit(page)).toEqual([]);
     });
+
+    for (const width of [390, 1400]) {
+        test(`settings run mode names EmbeddingGemma 300M (${locale}, ${width}px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 780 : 900 });
+            await openRunModes(page, locale, RUN_MODE_STATES[0].before, 'dark');
+            await expect(page.locator('.run-mode-card').first()).toContainText('EmbeddingGemma 300M');
+            await shot(page, `run-mode-settings-names-${locale}-${width}`);
+        });
+    }
 
     test(`settings run mode fits a phone (${locale})`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 780 });
@@ -11136,6 +11173,32 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+for (const width of [390, 1400]) {
+    test(`the panel answers a file request as the chat card does, and says a block once (${width}px, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        await page.addInitScript(streamThenWait, PANEL_EVENTS);
+        await open(page, `#${ANSWER_SESSION}`, 'en', undefined, 'dark');
+        await page.locator('textarea').first().fill('summarize my sales data');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.perm-card-title')).toBeVisible();
+        if (width === 390) await page.getByRole('button', { name: /Open sidebar/ }).click();
+        await page.locator('.sb-bottom-actions .sb-icon-btn').first().click();
+        const panel = page.locator('.notification-center');
+        await expect(panel.locator('.notification-item')).toHaveCount(3);
+        const path = panel.locator('.notification-item.notif-type-permission').first();
+        await expect(path.getByRole('button', { name: 'Allow for this chat' })).toBeVisible();
+        await expect(path.getByRole('button', { name: 'Deny' })).toBeVisible();
+        await expect(panel.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+        const fill = (name: string) => path.getByRole('button', { name }).evaluate((el) => getComputedStyle(el).backgroundColor);
+        expect(await fill('Allow for this chat')).not.toBe(await fill('Deny'));
+        // The block's body is its reason: the panel says it once.
+        const blocked = panel.locator('.notification-item.notif-type-policy, .notification-item:has(.notification-policy-details)').first();
+        const body = ((await blocked.locator('.notification-message').textContent()) ?? '').trim();
+        for (const reason of await blocked.locator('.notification-policy-reason bdi').allTextContents()) expect(reason.trim()).not.toBe(body);
+        await shot(page, `notification-panel-card-pair-${width}`);
+    });
+}
+
 for (const locale of ['ar', 'en']) {
     test(`the notification panel opens at the bell, with tabs that fit (${locale})`, async ({ page }) => {
         await page.addInitScript(streamThenWait, PANEL_EVENTS);
@@ -12576,6 +12639,27 @@ for (const locale of ['ar', 'en'] as const) {
         await page.locator('.task-title').click();
         await expect(page.getByRole('textbox', { name: ar ? /عنوان المحادثة/ : 'Chat title' })).toBeVisible();
     });
+}
+
+for (const locale of ['ar', 'en'] as const) {
+    for (const width of [390, 1400]) {
+        test(`a policy toast stacks above the composer, never over it or its chips (${locale}, ${width}px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+            await page.addInitScript(dropStreamAfterPolicyBlock);
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            const box = page.getByRole('textbox').first();
+            await box.fill('Summarize the minutes');
+            await box.press('Enter');
+            const toast = page.locator('.policy-alert-toast');
+            await expect(toast).toBeVisible();
+            await expect.poll(async () => {
+                const t = (await toast.boundingBox())!;
+                const area = (await page.locator('.input-area').boundingBox())!;
+                return Math.round(area.y - (t.y + t.height));
+            }, 'the toast bottom sits at or above the composer top').toBeGreaterThanOrEqual(0);
+            await shot(page, `toast-above-composer-${locale}-${width}`);
+        });
+    }
 }
 
 // Pins the audit's icon rule both ways, so a change that under- or over-reports fails here.

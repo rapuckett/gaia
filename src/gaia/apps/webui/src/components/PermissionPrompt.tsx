@@ -9,7 +9,7 @@ import {
     requiresFreshConsent,
     repeatedAllowCount,
     PATH_ACCESS_TOOL,
-    PROJECT_TRUST_TOOL,
+    allowButtonKey,
     permissionPromptText,
     alwaysCommandScopeRef,
     alwaysScopeRef,
@@ -512,7 +512,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 <div className="perm-card-actions">
                     <button type="button" className="perm-btn is-primary" onClick={clicked('allow')} disabled={busy}>
                         {/* Granting a path lasts for the chat, as the question says. */}
-                        {t(notification.tool === PROJECT_TRUST_TOOL ? 'prompt.trust.allow' : isPath ? 'prompt.allowForChat' : 'prompt.allowOnce')}
+                        {t(allowButtonKey(notification.tool))}
                     </button>
                     {scope && (
                         <button
