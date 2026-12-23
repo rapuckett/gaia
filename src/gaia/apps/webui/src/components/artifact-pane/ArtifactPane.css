@@ -411,6 +411,8 @@
 }
 .doc-card-name-tail { flex-shrink: 0; white-space: pre; }
 .doc-card-meta { font-size: 12px; color: var(--text-muted); }
+/* A size and its unit stay on one line. */
+.doc-card-meta bdi { white-space: nowrap; }
 .doc-card:is(.is-stopped, .is-gone) .doc-card-meta { color: var(--danger); }
 
 /* What an answer made: no box around it, so the pages are the only bright thing.
