@@ -18,11 +18,12 @@ import { openSettings } from '@/features/settings/openSettings';
 import { useGaiaClient } from '@/data/GaiaClientProvider';
 import { describeHttpFailure, technicalDetail, useT, type Translate } from '@/i18n/useT';
 import { Badge, Button, Divider, Icon, IconButton, ListRow, Ltr, Notice, Pressable, ProgressLine, Row, Sheet, Spinner, Stack, StatusDot, Text, useTheme, FirstLine } from '@/ui';
+import { hueColor } from '@/ui/lists/ChatIcon';
 import { Check, ChevronDown, ChevronRight, Info, KeyRound, SlidersHorizontal } from '@/ui/icons';
 
 import { missedPoll, newStartWatch } from './downloadStart.core';
 import { modelDetails } from './modelDetails';
-import { activeRunMode, MODE_ICONS, modeShown, RUN_MODES, shownInPhoneMenus } from './runModes';
+import { activeRunMode, MODE_ICONS, modeShown, PLACE_HUE, RUN_MODES, shownInPhoneMenus } from './runModes';
 
 /** The id without its provider prefix or catalogue path, when the PC gave no friendly name. */
 export function modelLabel(m: Pick<ProviderModel, 'id' | 'display_name'>): string {
@@ -538,7 +539,7 @@ export function RunModeMenu({ spendLine, open, onClose, turnRunning, queued, onQ
                             <View style={{ width: ICON_BOX, height: ICON_BOX, alignItems: 'center', justifyContent: 'center' }}>
                                 {change.isPending && change.variables?.mode === mode ? <Spinner size="sm" /> : currentMode === mode ? <Icon icon={Check} size="sm" tone="accent" /> : null}
                             </View>
-                            <Icon icon={MODE_ICONS[mode]} size="sm" tone="secondary" />
+                            <Icon icon={MODE_ICONS[mode]} size="sm" color={hueColor(colors, PLACE_HUE[mode])} />
                         </Row>
                     }
                     // The chevron rides in the row, so the selected fill runs under it too.

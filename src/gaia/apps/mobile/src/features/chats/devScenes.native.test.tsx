@@ -78,12 +78,12 @@ describeNative('drawer gallery route', () => {
         expect(scroll.props.keyboardDismissMode).toBe('on-drag');
     });
 
-    it('starts a chat title with no status icon on the row gutter, with no empty icon slot before it', async () => {
+    it('starts a quiet chat\'s title after its own icon, never an empty slot', async () => {
         mockState = 'groups-older';
         await render(<DrawerGalleryRoute />);
         const title = await screen.findByText('Recipe ideas for the weekend');
         const row = title.parent!.parent!;
-        expect(row.children).toHaveLength(1);
+        expect(row.children).toHaveLength(2);
         let surface = row.parent!;
         while (surface.props.style?.paddingHorizontal === undefined) surface = surface.parent!;
         expect(surface.props.style.paddingHorizontal).toBe(16);

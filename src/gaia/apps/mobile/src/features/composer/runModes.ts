@@ -5,12 +5,16 @@ import { GATEWAY_PROVIDER, runModeOfProvider } from '@webui/utils/providerText';
 
 import type { RunModeId } from '@/api/client.types';
 import type { ProviderRow } from '@/data';
+import type { ChatHue } from '@/ui';
 import { Building2, Cloud, Cpu, type LucideIcon } from '@/ui/icons';
 
 /** Local, AMD LLM Gateway and Cloud, in the desktop's order. */
 export const RUN_MODES: RunModeId[] = ['local', 'gateway', 'cloud'];
 
 export const MODE_ICONS: Record<RunModeId, LucideIcon> = { local: Cpu, gateway: Building2, cloud: Cloud };
+
+/** The place hues (Local, Gateway, Cloud), the generated `hue*` tokens; the desktop sets no place hue on its chip yet, so Design's call. */
+export const PLACE_HUE: Record<RunModeId, ChatHue> = { local: 'teal', gateway: 'sky', cloud: 'violet' };
 
 /**
  * Whether the phone's model lists show *p*, as the desktop's `shownInModelMenus` does from the PC's provider rows:
