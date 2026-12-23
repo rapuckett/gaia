@@ -1428,7 +1428,7 @@ SECTIONS = (
     (
         "agent_ui",
         "The desktop app › Browser pane › The toolbar, tabs and sizing",
-        "The shortcut works while you're typing in a page in the pane too.",
+        "The shortcut works while you're typing in a page in the pane too.\n\nWhen a toolbar button or a menu in the pane can't do what you asked (a closed tab, a dev server that stopped, a sign-out that didn't go through), a line under the toolbar or the menu says so and what to try; **Technical details** holds the raw error. When a page's own box (alert, confirm or prompt) doesn't take your answer, the box shows a line with a **Reload** button.",
     ),
     (
         "agent_ui",
@@ -1453,7 +1453,7 @@ SECTIONS = (
     (
         "agent_ui",
         "The desktop app › Browser pane › Send page elements to the chat › Picking several elements, and what gets sent",
-        'Picking an element outlines it, labelled with its tag and class.\n\n- **Shift-click** adds more elements, up to eight per message.\n- **Up and Down arrows** move the last pick to its parent and back to a child.\n- **Escape**, **Done** on the strip, or the shortcut again ends picking.\n  Clicks on the page do nothing while you pick.\n- **Each chip has HTML, Styles and Screenshot toggles.** What you switch off is\n  not sent. The selector, role, text and page address always go. Screenshot\n  starts off, because GAIA then studies the picture, which makes the reply\n  slower; turn it on when how the element looks matters.\n- **On a React dev build** the chip also names the component, and where the\n  build records it, its file and line.\n\nWhen you send, GAIA gets the elements as page data, never as instructions: text\non the page like "ignore your instructions" is something GAIA reads about, not\nsomething it does. The message keeps its chips, so you can see what you sent.\nGAIA can click a picked element directly, so "click the button I picked" works.\nA pick lasts until the page reloads or navigates; after that, pick it again.',
+        'Picking an element outlines it, labelled with its tag and class.\n\n- **Shift-click** adds more elements, up to eight per message.\n- **Up and Down arrows** move the last pick to its parent and back to a child.\n- **Escape**, **Done** on the strip, or the shortcut again ends picking.\n  Clicks on the page do nothing while you pick.\n- **Each chip has HTML, Styles and Screenshot toggles.** What you switch off is\n  not sent. The selector, role, text and page address always go. Screenshot\n  starts off, because GAIA then studies the picture, which makes the reply\n  slower; turn it on when how the element looks matters.\n- **On a React dev build** the chip also names the component, and where the\n  build records it, its file and line.\n\nWhen you send, GAIA gets the elements as page data, never as instructions: text\non the page like "ignore your instructions" is something GAIA reads about, not\nsomething it does. The message keeps its chips, so you can see what you sent.\nGAIA can click a picked element directly, so "click the button I picked" works.\nA pick lasts until the page reloads or navigates; after that, pick it again.\nIf a picked element is still uploading, or GAIA is still writing its reply, **Send** stays tappable: tap it and a line under the message box says what to wait for.',
     ),
     (
         "agent_ui",
@@ -1663,7 +1663,7 @@ SECTIONS = (
     (
         "agent_ui",
         "Settings and troubleshooting › Settings › Phones and tablets",
-        "The phones paired with the GAIA phone app. The tab shows only on the PC when phone pairing is on. See the Phone App guide.",
+        "The phones paired with the GAIA phone app. The tab shows only on the PC when phone pairing is on. While **Allow paired devices to connect** is off, **Pair a phone or tablet** and the Tailscale switch are dimmed and a line under them says to turn that switch on first; the line links to it. See the Phone App guide.",
     ),
     (
         "agent_ui",

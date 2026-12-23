@@ -1085,3 +1085,36 @@
     width: 100%;
     margin-top: 4px;
 }
+
+.bp-failure {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--border-light);
+    background: var(--bg-secondary);
+    color: var(--danger);
+    font-size: var(--fs-label);
+    line-height: 1.4;
+}
+
+.bp-failure.is-inline {
+    border-bottom: 0;
+    padding-inline: 8px;
+    background: none;
+}
+
+.bp-failure-text {
+    flex: 1 1 12em;
+    min-width: 0;
+}
+
+.bp-failure-details {
+    flex-basis: 100%;
+    color: var(--text-secondary);
+}
+
+.bp-dialog-failure {
+    flex: 1 1 100%;
+}

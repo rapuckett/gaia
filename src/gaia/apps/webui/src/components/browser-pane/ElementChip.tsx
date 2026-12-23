@@ -104,6 +104,11 @@ export function useElementChipsBlock(streaming: boolean): string | null {
     return block === null ? null : t(block, { max: MAX_PICKED_ELEMENTS });
 }
 
+/** True when more elements are picked than a message carries; the chip list already says so. */
+export function useTooManyChips(): boolean {
+    return usePickedElementsStore((s) => s.chips.length > MAX_PICKED_ELEMENTS);
+}
+
 /** The chips a sent message carried, read-only. */
 export function SentElementChips({ elements }: { elements: PageElementWire[] }) {
     const t = useT();

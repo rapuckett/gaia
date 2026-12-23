@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { HelpCircle, Loader2, RotateCw, ScrollText, Settings } from 'lucide-react';
 import { Popover } from './Popover';
+import { Presence } from './motion';
 import * as api from '../services/api';
 import { useChatStore } from '../stores/chatStore';
 import { useLogsStore } from '../stores/logsStore';
@@ -115,6 +116,9 @@ export function ModelStatusPill() {
     const notOurs = !!s && s.owner !== 'gaia';
     // GAIA never starts a server it doesn't run, so there is nothing to offer then.
     const canRestart = !!s && !(notOurs && s.state === 'stopped');
+    const restartWhy = !canRestart || !s ? null
+        : s.busy ? t(s.busy_reason === 'warm_up' ? 'modelStatus.busyWarmUp' : 'modelStatus.busyRequest')
+            : s.active_remote && s.state !== 'loaded' ? t('modelStatus.remoteNotLoaded') : null;
     return (
         <div className="sb-location-wrap">
             <button
@@ -214,6 +218,9 @@ export function ModelStatusPill() {
                             {busy ? t('modelStatus.restarting') : t('modelStatus.restart')}
                         </button>}
                     </div>
+                    <Presence show={!!restartWhy} kind="height">
+                        {restartWhy ? <p className="settings-hint model-status-why" role="status">{restartWhy}</p> : null}
+                    </Presence>
                 </div>
             </Popover>
         </div>

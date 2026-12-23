@@ -157,6 +157,20 @@ describe('ModelStatusPill', () => {
         expect(restart).toHaveAttribute('title', 'The model is answering a request. Restart it once that finishes.');
     });
 
+    it('shows why Restart is disabled as a line, not only a hover title', async () => {
+        mockedApi.getLocalModelStatus.mockResolvedValue({ ...LOADED, busy: true, busy_reason: 'request' });
+        render(<ModelStatusPill />);
+        const dialog = await open();
+        expect(await within(dialog).findByText('The model is answering a request. Restart it once that finishes.', { selector: 'p' })).toBeVisible();
+    });
+
+    it('says a model on another server cannot be reloaded from here', async () => {
+        mockedApi.getLocalModelStatus.mockResolvedValue({ ...LOADED, state: 'stopped', active_remote: true });
+        render(<ModelStatusPill />);
+        const dialog = await open();
+        expect(await within(dialog).findByText("This model runs on another server, so GAIA can't reload it from here.")).toBeVisible();
+    });
+
     it('says the model is getting ready during the new-chat warm-up, not that GAIA is answering', async () => {
         mockedApi.getLocalModelStatus.mockResolvedValue({ ...LOADED, state: 'warming', busy: true, busy_reason: 'warm_up' });
         render(<ModelStatusPill />);
