@@ -356,7 +356,7 @@ function hasAutomationFacts(args: Record<string, unknown>): boolean {
 /** The name, schedule and action of an automation change, so the card says what will run before it is approved. */
 function AutomationFacts({ tool, args }: { tool: string; args: Record<string, unknown> }) {
     const t = useT();
-    const rows: { label: string; text: string; dir: 'auto' | 'ltr'; mono?: boolean }[] = [];
+    const rows: { label: string; text: string; dir: 'auto' | 'ltr'; command?: boolean }[] = [];
     const push = (labelKey: MessageKey, text: string, dir: 'auto' | 'ltr' = 'auto', multiline = false) => {
         if (text) rows.push({ label: t(labelKey), text: dir === 'ltr' ? countBlanks(visibleStrict(text)) : shownProse(text, multiline), dir });
     };
@@ -378,20 +378,24 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     push('permission.automation.quiet', argText(args, 'quiet'), 'ltr');
     if (args.alert === true) rows.push({ label: t('permission.automation.mode'), text: t('permission.automation.alertOnly'), dir: 'auto' });
     const check = argText(args, 'check');
-    if (check) rows.push({ label: t('permission.automation.check'), text: shownCommand(check), dir: 'ltr', mono: true });
+    if (check) rows.push({ label: t('permission.automation.check'), text: shownCommand(check), dir: 'ltr', command: true });
     push('permission.automation.say', argText(args, 'say'), 'auto', true);
     push('permission.automation.prompt', argText(args, 'prompt'), 'auto', true);
     if (!rows.length) return null;
     return (
         <Stack gap="xs" testID="perm-automation">
-            {rows.map(({ label, text, dir, mono }) => (
+            {rows.map(({ label, text, dir, command }) => (
                 <Stack key={label} gap="xs">
                     <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
                         {label}
                     </Text>
-                    <Text role="label" dir={dir} align={dir === 'ltr' ? 'ltr' : undefined} mono={mono} maxScale={NOTE_MAX_SCALE}>
-                        {text}
-                    </Text>
+                    {command ? (
+                        <Exact text={text} code />
+                    ) : (
+                        <Text role="label" dir={dir} align={dir === 'ltr' ? 'ltr' : undefined} maxScale={NOTE_MAX_SCALE}>
+                            {text}
+                        </Text>
+                    )}
                 </Stack>
             ))}
         </Stack>
@@ -814,7 +818,7 @@ function ApprovalPage({
             </ScrollView>
             <View
                 onLayout={onRelayout}
-                style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: space.md, paddingBottom: insets.bottom + space.md, paddingHorizontal: sides }}
+                style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: space.md / 2, paddingBottom: insets.bottom + space.md, paddingHorizontal: sides }}
                 testID="perm-modal-bar"
             >
                 {bar}

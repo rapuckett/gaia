@@ -254,6 +254,19 @@ describeNative('where a line of a command or code starts', () => {
         expect(StyleSheet.flatten(screen.getByText('run --all').props.style).fontVariant).toContain('no-contextual');
     });
 
+    it("is marked in an automation's command and drawn the same in the details sheet", async () => {
+        await mount(prompt({ tool: 'create_automation', toolArgs: { name: 'Tidy', every: '1d', check: 'one --a\ntwo' } }), { maxHeight: 560 });
+        expect(marks()).toBe(2);
+        await screen.rerender(<Card p={prompt({ id: 'p2', tool: 'execute_python_file', toolArgs: { code: 'x = 1 --1' } })} maxHeight={420} />);
+        await layout('perm-head', 24);
+        await layout('perm-answers', 230);
+        await previewHolds(60);
+        await fireEvent.press(screen.getByTestId('perm-show-details'));
+        const drawn = screen.getAllByText('x = 1 --1');
+        expect(drawn.length).toBeGreaterThan(1);
+        for (const line of drawn) expect(StyleSheet.flatten(line.props.style).fontVariant).toContain('no-contextual');
+    });
+
     it('is not marked in a file being saved', async () => {
         await mount(prompt({ tool: 'write_file', toolLabel: 'writing file', toolArgs: { file_path: '/Users/Shared/a.md', content: 'one\ntwo' } }), { maxHeight: 560 });
         expect(marks()).toBe(0);
