@@ -83,7 +83,7 @@ export function UndoHistorySettings() {
                             onChange={(e) => { setDays(e.target.value); setRejected((r) => ({ ...r, days: false })); }}
                         />
                     </div>
-                    {daysInvalid && <p id="undo-days-error" className="settings-error">{t('settings.undo.daysError')}</p>}
+                    {daysInvalid && <p id="undo-days-error" className={isWholeInRange(days, 1, 365) ? 'settings-error' : 'form-need'}>{t('settings.undo.daysError')}</p>}
                     <div className="setting-row">
                         <label htmlFor="undo-mb">{t('settings.undo.mb')}</label>
                         <input
@@ -98,7 +98,7 @@ export function UndoHistorySettings() {
                             onChange={(e) => { setMb(e.target.value); setRejected((r) => ({ ...r, mb: false })); }}
                         />
                     </div>
-                    {mbInvalid && <p id="undo-mb-error" className="settings-error">{t('settings.undo.mbError')}</p>}
+                    {mbInvalid && <p id="undo-mb-error" className={isWholeInRange(mb, 10, 100000) ? 'settings-error' : 'form-need'}>{t('settings.undo.mbError')}</p>}
                     <div className="setting-row setting-row-path">
                         <span>{t('settings.undo.inUse')}</span>
                         <span>

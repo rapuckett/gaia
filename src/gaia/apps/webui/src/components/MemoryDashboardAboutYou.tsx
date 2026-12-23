@@ -301,8 +301,8 @@ export function MemoryDashboardAboutYou({ memoryEnabled, reloadKey, onChanged, o
                     <Plus size={14} /> {t('mem.about.add')}
                 </button>
             </form>
-            <NeedLine id="mem-about-text" className="mem-form-error" message={textNeed} />
-            <NeedLine id="mem-about-due" className="mem-form-error" message={dueNeed} />
+            <NeedLine id="mem-about-text" message={textNeed} />
+            <NeedLine id="mem-about-due" message={dueNeed} />
             </>}
 
             {forgotten.map(entry => {

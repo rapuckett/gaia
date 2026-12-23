@@ -58,7 +58,7 @@ export interface MessageActions {
     editor: ReactNode;
     /** Shown when an action failed. */
     notice: ReactNode;
-    /** Why Delete or Resend waits while the reply to this message runs; fades out by itself. */
+    /** Why Delete or Resend waits while a reply runs; fades out by itself. */
     replyingLine: ReactNode;
 }
 
@@ -150,10 +150,10 @@ export function useMessageActions(
     const openSheet = () => setOpen(true);
     const canChange = saved && !busy;
     const isUser = message.role === 'user';
-    // The question a running reply answers keeps Delete and Resend, which say to wait.
+    // Like the desktop, every message keeps Delete, Resend and Edit while a reply runs; Delete and Resend say to wait.
     const waiting = isUser && answersRunningReply(busy, !!context.latest);
-    if (!waiting && replyingHint !== null) setReplyingHint(null);
-    const canDelete = waiting || (saved && !answersRunningReply(busy, !!context.latest));
+    const present = saved || waiting;
+    if (!busy && replyingHint !== null) setReplyingHint(null);
     const canRetry = !isUser && canChange && !readOnly && !!context.latest && !comparison && message.failed !== true && !isErrorContent(message.content);
     const regenerable =
         !!retry && saved && canRegenerate(message, { latest: !!context.latest, busy, comparing: !!comparison, retiredAgent: !!readOnly });
@@ -164,16 +164,16 @@ export function useMessageActions(
           }
         : null;
     const actions: SheetAction[] = [
-        ...(isUser && canChange && !readOnly ? [{ label: t('msg.edit'), icon: Pencil, onPress: () => setEditing(true) }] : []),
-        ...(isUser && (canChange || waiting) && !readOnly
-            ? [{ label: t('msg.resend'), icon: RefreshCw, onPress: () => (waiting ? showReplyingHint('resend') : askThenSend(message.content)) }]
+        ...(isUser && present && !readOnly ? [{ label: t('msg.edit'), icon: Pencil, onPress: () => setEditing(true) }] : []),
+        ...(isUser && present && !readOnly
+            ? [{ label: t('msg.resend'), icon: RefreshCw, onPress: () => (busy ? showReplyingHint('resend') : askThenSend(message.content)) }]
             : []),
         ...extra,
         ...(canRetry ? [{ label: t('retry.button'), icon: Shuffle, onPress: () => setRetryOpen(true) }] : []),
         ...(copyText ? [{ label: t('msg.copy'), icon: Copy, onPress: copy }] : []),
         ...afterCopy,
-        ...(canDelete
-            ? [{ label: t('msg.delete'), icon: Trash2, destructive: true, onPress: () => (waiting ? showReplyingHint('delete') : setConfirmDelete(true)) }]
+        ...(present
+            ? [{ label: t('msg.delete'), icon: Trash2, destructive: true, onPress: () => (busy ? showReplyingHint('delete') : setConfirmDelete(true)) }]
             : []),
     ];
 
@@ -240,14 +240,14 @@ export function useMessageActions(
         editor: editing ? (
             <MessageEditor
                 original={message.content}
-                onSend={askThenSend}
+                onSend={(text) => (busy ? showReplyingHint('resend') : askThenSend(text))}
                 onCancel={() => setEditing(false)}
-                disabled={busy || sending}
+                disabled={sending}
             />
         ) : null,
         notice: failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} /> : null,
         replyingLine: (
-            <Presence show={waiting && replyingHint !== null}>
+            <Presence show={busy && replyingHint !== null}>
                 <Notice tone="info" message={t(replyingHint === 'resend' ? 'msg.resendWhileReplying' : 'msg.deleteWhileReplying')} testID="reply-hint" />
             </Presence>
         ),

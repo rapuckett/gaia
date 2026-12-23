@@ -317,6 +317,14 @@ describe.each(['default', ...PALETTE_IDS])('%s palette: control edges and muted 
                 expect(ratio, `${id} ${theme}: --text-muted on ${name} is ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(FLOOR.text);
             }
         });
+
+        it("keeps a form's what's-missing line (.form-need) at 4.5:1 on the canvas and tertiary surface", () => {
+            const need = colorOf(t, '--accent-yellow');
+            for (const bg of ['--bg-primary', '--bg-tertiary']) {
+                const ratio = contrast(need, colorOf(t, bg));
+                expect(ratio, `${id} ${theme}: .form-need (--accent-yellow) on ${bg} is ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(FLOOR.text);
+            }
+        });
     });
 });
 

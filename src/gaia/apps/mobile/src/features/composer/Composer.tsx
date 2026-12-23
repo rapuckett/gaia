@@ -341,6 +341,10 @@ export function Composer({
     // First-strong isolates keep a Latin file name in one piece inside Arabic text.
     const refusedNames = refused.map((a) => `\u2068${a.name}\u2069`).join(t.bare('composer.refusedJoin'));
     const canSend = !disabledReason && !starting && !attachments?.uploading && hasContent && !tooLong && !refusedNames;
+    // Send stays tappable during an upload so the tap can say to wait.
+    const waitUpload = !!attachments?.uploading && !disabledReason && !starting && !tooLong && !refusedNames && (message.length > 0 || attachments.items.length > 0);
+    const [uploadTapped, setUploadTapped] = useState(false);
+    if (!attachments?.uploading && uploadTapped) setUploadTapped(false);
 
     // Clears without blurring, so the keyboard stays up for the next message.
     const deliver = (message: string) => {
@@ -362,6 +366,10 @@ export function Composer({
         }
         if (dictating) {
             dictation.stop();
+            return;
+        }
+        if (waitUpload) {
+            setUploadTapped(true);
             return;
         }
         if (!canSend || preparing.current) return;
@@ -448,6 +456,11 @@ export function Composer({
             {prepareError ? (
                 <Presence show kind="height">
                     <PrepareNotice error={prepareError} />
+                </Presence>
+            ) : null}
+            {uploadTapped && attachments?.uploading ? (
+                <Presence show kind="height">
+                    <Notice tone="info" message={t('composer.waitUpload')} testID="composer-wait-upload" />
                 </Presence>
             ) : null}
             {notReady && hasContent ? (
@@ -580,7 +593,7 @@ export function Composer({
                                         accessibilityLabel={sendLabel}
                                         onPress={send}
                                         busy={starting}
-                                        disabled={!canSend && !dictating}
+                                        disabled={!canSend && !dictating && !waitUpload}
                                         dense={narrow}
                                         testID="composer-send"
                                     />
