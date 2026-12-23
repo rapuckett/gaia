@@ -147,7 +147,7 @@ Only these event types are written, one JSON object per line:
 | `token` | `delta`: answer text, batched about 30 ms apart, `<think>` blocks removed. Only when the model calls tools natively; otherwise the answer arrives whole in `final` |
 | `tool_call` | `tool`, `args`, and `narration` when there is one |
 | `tool_result` | `tool`, `data` (over 20,000 bytes it becomes `{"truncated": true, "text": …}`), `preview` |
-| `needs_confirmation` | `run_id` (`run-1`, `run-2`, …, counting only queries whose turn started), `action` (the tool; hidden, reordering and control characters written as `[U+XXXX]`, as in `summary`), `summary`, `confirm_id`, `risk` (`read`, `write`, `execute`; absent on a folder prompt), and `always_scope` only when "always" is on offer. Several new files written in one step to a folder outside the allowed ones are one event with `action` `write_files`, whose `summary` lists them all |
+| `needs_confirmation` | `run_id` (`run-1`, `run-2`, …, counting only queries whose turn started), `action` (the tool; hidden, reordering and control characters written as `[U+XXXX]`, as in `summary`), `summary`, `confirm_id`, `risk` (`read`, `write`, `execute`; absent on a folder prompt), and `always_scope` only when "always" is on offer. `summary` shortens long text; when it does, `full_summary` carries the request uncut, up to 256 KiB. A request too long for that carries `args_truncated: true` (absent otherwise, as from the Python agent): show Deny alone, since gaiacpp refuses an `allow` or `always` for it. Several new files written in one step to a folder outside the allowed ones are one event with `action` `write_files`, whose `summary` lists them all |
 | `final` | `answer`, and `usage` with `steps`, `input_tokens`, `cached_tokens`, `tokens` (output), `tools_used` (not counting `update_plan`), and `cleared_tool_results` / `cleared_tool_tokens` when old tool results were cleared; a zero count is left out |
 | `error` | `detail` |
 
@@ -157,7 +157,7 @@ Only these event types are written, one JSON object per line:
 
 1. gaiacpp writes `needs_confirmation` and waits, up to 15 minutes. The wait also ends, refusing the call, when the turn stops: a `cancel`, or the run budget (`maxTurnSeconds`, `maxTurnTokens`).
 2. The host answers `{"gaia_control": "tool_decision", "decision": "allow", "confirm_id": "<from the event>"}`.
-3. `allow` runs the call once; `always` also allows that `always_scope` for the rest of the session (or once, when there was no `always_scope`); `deny` refuses it and the model is told; `timeout` refuses it as unanswered.
+3. `allow` runs the call once; `always` also allows that `always_scope` for the rest of the session (or once, when there was no `always_scope`); `deny` refuses it and the model is told; `timeout` refuses it as unanswered. An `allow` or `always` for a request marked `args_truncated` is refused like a `deny`, never run, and a `status` line says why.
 
 ```python
 import json
@@ -297,7 +297,7 @@ gaiacpp acp
 | `tool_call_update` | The same `toolCallId` moves to `in_progress`, `completed` or `failed`, with `rawOutput` and a short `content`. A running call that then needs approval goes back to `pending` until the user allows it |
 | `config_option_update` | The model changed some other way, such as `/model <id>` typed as a prompt |
 
-**Approvals** are `session/request_permission` requests from gaiacpp to the client, with the options `allow` (`allow_once`), `deny` (`reject_once`), and `always` (`allow_always`) only where gaiacpp offers it. The client's `selected` option is the decision; `cancelled`, an option gaiacpp didn't offer, or an error counts as no. A cancelled turn drops its open requests, so a late answer approves nothing.
+**Approvals** are `session/request_permission` requests from gaiacpp to the client, with the options `allow` (`allow_once`), `deny` (`reject_once`), and `always` (`allow_always`) only where gaiacpp offers it. A request too long to show in full offers `deny` alone. The client's `selected` option is the decision; `cancelled`, an option gaiacpp didn't offer, or an error counts as no. A cancelled turn drops its open requests, so a late answer approves nothing.
 
 **How a turn ends.** `stopReason` is `end_turn` or `cancelled`. A turn that stopped short (the step limit, a run budget) is still `end_turn`, and its answer says what happened. A turn the model server couldn't answer is error -32603 with the reason as its message.
 

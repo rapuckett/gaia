@@ -91,6 +91,7 @@ private:
         std::string callId;
         bool folderPrompt = false;
         bool offeredAlways = false;  ///< "always" was one of the options; otherwise it counts as no
+        bool denyOnly = false;       ///< the request was too long to show in full: only "deny" was offered
         bool wasRunning = false;  ///< the card showed the call running before the approval was asked
     };
     struct Session {

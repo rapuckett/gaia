@@ -228,13 +228,14 @@ std::string approvalSummary(const std::string& tool, const json& args, const std
     return promptSummary(tool, args) + (shellNote.empty() ? "" : "\n\n" + visible(shellNote, Shown::Line));
 }
 
-std::string approvalFullSummary(const std::string& tool, const json& args) {
+std::string approvalFullSummary(const std::string& tool, const json& args, bool* cut) {
     const std::string body = promptSummary(tool, args);
     std::string uncut;
     {
         UncutPrompt scope;
         uncut = promptSummary(tool, args);
     }
+    if (cut) *cut = uncut != body && uncut.size() > kFullSummaryBytes;
     return uncut == body ? "" : clipCounted(uncut, kFullSummaryBytes);
 }
 

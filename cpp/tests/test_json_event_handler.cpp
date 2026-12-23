@@ -1102,6 +1102,81 @@ TEST(JsonEventConfirm, AControlMessageAnswersAsTheTuiSendsIt) {
     EXPECT_EQ(ok.agent.ran.load(), 1);
 }
 
+// ---- a request too long to show in full can only be denied ----
+
+TEST(JsonEventConfirm, AnUncutRequestCarriesNoCutFlagAndItsApprovalRuns) {
+    // Short, and long enough that only the summary shortens it: full_summary carries it whole.
+    for (const std::string& path : {std::string("a.txt"), std::string(2000, 'p')}) {
+        GatedRun run;
+        run.mock.pushResponse(toolCall("write", {{"path", path}}));
+        run.mock.pushResponse(answerReply("Done."));
+        run.start();
+        const json card = run.sink.waitFor("needs_confirmation");
+        ASSERT_TRUE(card.is_object());
+        EXPECT_FALSE(card.contains("args_truncated")) << path.size();
+        EXPECT_EQ(card.contains("full_summary"), path.size() > 300) << path.size();
+        EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"], "allow"));
+        run.join();
+        EXPECT_EQ(run.agent.ran.load(), 1) << path.size();
+        expectStdioContract(run.sink.lines());
+    }
+}
+
+TEST(JsonEventConfirm, ACutRequestIsFlaggedAndAnApprovalOfItIsRefusedWithoutRunningIt) {
+    const std::string huge(300 * 1024, 'p');
+    for (const std::string decision : {"allow", "always"}) {
+        GatedRun run;
+        run.mock.pushResponse(toolCall("write", {{"path", huge}}));
+        run.mock.pushResponse(answerReply("Not saved."));
+        run.start();
+        const json card = run.sink.waitFor("needs_confirmation");
+        ASSERT_TRUE(card.is_object()) << decision;
+        EXPECT_EQ(card["args_truncated"], true) << decision;
+        EXPECT_NE(card["full_summary"].get<std::string>().find("more characters not shown]"), std::string::npos);
+        EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"], decision)) << decision;
+        run.join();
+        EXPECT_EQ(run.agent.ran.load(), 0) << decision << " of a cut request ran it";
+        bool said = false;
+        for (const auto& e : run.sink.events()) {
+            said |= e.value("type", "") == "status" &&
+                    e.value("message", "").rfind("Refused to allow write: the request was too long", 0) == 0;
+        }
+        EXPECT_TRUE(said) << decision << ": the refusal is not in the event stream";
+        EXPECT_EQ(run.sink.count("final") + run.sink.count("error"), 1u) << decision;
+        expectStdioContract(run.sink.lines());
+    }
+}
+
+TEST(JsonEventConfirm, ADenyOfACutRequestStillWorks) {
+    GatedRun run;
+    run.mock.pushResponse(toolCall("write", {{"path", std::string(300 * 1024, 'p')}}));
+    run.mock.pushResponse(answerReply("Not saved."));
+    run.start();
+    const json card = run.sink.waitFor("needs_confirmation");
+    ASSERT_TRUE(card.is_object());
+    EXPECT_EQ(card["args_truncated"], true);
+    EXPECT_TRUE(run.handler->answerConfirmation(card["confirm_id"], "deny"));
+    run.join();
+    EXPECT_EQ(run.agent.ran.load(), 0);
+    for (const auto& e : run.sink.events()) {
+        EXPECT_EQ(e.value("message", "").find("Refused to allow"), std::string::npos) << "a deny is no refusal";
+    }
+    EXPECT_EQ(run.sink.count("final") + run.sink.count("error"), 1u);
+}
+
+TEST(JsonEventCard, TheFullSummarySaysWhetherItHadToBeCut) {
+    bool cut = true;
+    EXPECT_EQ(approvalFullSummary("write", {{"path", "a"}}, &cut), "");
+    EXPECT_FALSE(cut);
+    EXPECT_FALSE(approvalFullSummary("write", {{"path", std::string(2000, 'p')}}, &cut).empty());
+    EXPECT_FALSE(cut) << "the summary's cut is undone by the full copy";
+    EXPECT_FALSE(approvalFullSummary("write", {{"path", std::string(300 * 1024, 'p')}}, &cut).empty());
+    EXPECT_TRUE(cut);
+    // A command is never cut, at any length.
+    EXPECT_EQ(approvalFullSummary("bash_execute", {{"command", std::string(300 * 1024, 'a')}}, &cut), "");
+    EXPECT_FALSE(cut);
+}
+
 TEST(JsonEventConfirm, AnUnansweredCardTimesOutWithoutRunningTheTool) {
     JsonEventOptions o;
     o.confirmTimeout = std::chrono::milliseconds(50);
