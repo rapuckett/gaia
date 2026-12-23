@@ -12,7 +12,7 @@ const CACHE_LIMIT = 16;
 
 export type UploadedImageLoader = (path: string) => Promise<LoadedImage>;
 
-/** Dev scenes and tests swap in a loader; the app reads from the paired PC. */
+/** Tests swap in a loader; the app reads from the paired PC. */
 export const UploadedImageLoaderContext = createContext<UploadedImageLoader | null>(null);
 
 const cache = new Map<string, Promise<LoadedImage>>();

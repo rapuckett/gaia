@@ -20,7 +20,7 @@ export type UploadedFileState =
 
 export type UploadedFileLoader = (path: string) => Promise<{ bytes: Uint8Array; cut: boolean }>;
 
-/** Dev scenes and tests swap in a loader; the app reads from the paired PC. */
+/** Tests swap in a loader; the app reads from the paired PC. */
 export const UploadedFileLoaderContext = createContext<UploadedFileLoader | null>(null);
 
 async function fetchUpload(baseUrl: string, token: string | null | undefined, path: string): Promise<{ bytes: Uint8Array; cut: boolean }> {
