@@ -482,6 +482,9 @@ type ConfirmationModel struct {
 	// fullSummary is the call uncut, when the agent's summary cut part of it.
 	// Shown in its place, and read to the end before y counts.
 	fullSummary string
+	// denyOnly is set when the request was too long to show in full: only a
+	// deny is offered, and the agent refuses any other answer.
+	denyOnly bool
 	// confirmURL is the resume-model seam (spec §5); deliverable is the
 	// live-channel one (the stdio control channel). Either makes the decision
 	// real; neither makes the modal a record of intent.
@@ -571,6 +574,19 @@ func (m ConfirmationModel) WithRerunQuestion(question string) ConfirmationModel 
 func (m ConfirmationModel) WithFullSummary(full string) ConfirmationModel {
 	if strings.TrimSpace(full) != "" && full != m.summary {
 		m.fullSummary = full
+	}
+	return m
+}
+
+// ArgsTruncatedNote is the line a deny-only prompt shows in place of the allow keys.
+const ArgsTruncatedNote = "This request was too long to show in full, so it can only be denied. Deny it and ask GAIA to do it in smaller steps."
+
+// WithArgsTruncated makes the prompt deny-only: the call was cut even in its
+// full form, so approving it would approve text nobody saw. No "always" either.
+func (m ConfirmationModel) WithArgsTruncated(truncated bool) ConfirmationModel {
+	if truncated {
+		m.denyOnly = true
+		m.alwaysScope = ""
 	}
 	return m
 }
@@ -767,7 +783,7 @@ func (m ConfirmationModel) Update(msg tea.Msg) (ConfirmationModel, tea.Cmd) {
 	rows, _, _ := m.windowLayout()
 	switch key.String() {
 	case "y", "Y":
-		if m.unread() {
+		if m.denyOnly || m.unread() {
 			return m, nil
 		}
 		return m.decide(ConfirmationApproved, false)
@@ -778,7 +794,7 @@ func (m ConfirmationModel) Update(msg tea.Msg) (ConfirmationModel, tea.Cmd) {
 	case "tab":
 		m.chosen = m.nextChoice()
 	case "enter":
-		if m.chosen == ConfirmationPending || (m.chosen != ConfirmationDenied && m.unread()) {
+		if m.chosen == ConfirmationPending || (m.chosen != ConfirmationDenied && (m.denyOnly || m.unread())) {
 			return m, nil
 		}
 		return m.decide(m.chosen, false)
@@ -806,7 +822,7 @@ func (m ConfirmationModel) Update(msg tea.Msg) (ConfirmationModel, tea.Cmd) {
 
 // choices are the answers this prompt offers right now, in the order shown.
 func (m ConfirmationModel) choices() []ConfirmState {
-	if m.unread() {
+	if m.denyOnly || m.unread() {
 		return []ConfirmState{ConfirmationDenied}
 	}
 	if m.allowAlways() {
@@ -846,7 +862,7 @@ func (m ConfirmationModel) Scrolls() bool { return m.scrolls() }
 // answers y/n each time, which is the correct outcome for a call too open-
 // ended to describe (a bare `bash -c …`, say).
 func (m ConfirmationModel) allowAlways() bool {
-	return m.deliverable && m.alwaysScope != ""
+	return m.deliverable && m.alwaysScope != "" && !m.denyOnly
 }
 
 // ResolveTimeout applies the auto-deny, but only if this confirmation is still
@@ -1080,6 +1096,10 @@ func (m ConfirmationModel) resultOrHint(inner int) string {
 // the tool: that label is the only account of the grant anyone reads, and an
 // empty scope hides the choice entirely.
 func (m ConfirmationModel) styledKeyHint() string {
+	if m.denyOnly {
+		return confirmationWarnStyle.Render(WrapText(ArgsTruncatedNote, m.innerWidth())) + "\n" +
+			m.renderChoices([]confirmChoice{{ConfirmationDenied, "n/esc", "deny"}})
+	}
 	approve, ok := approveLabels[m.action]
 	if !ok {
 		approve = "once"
