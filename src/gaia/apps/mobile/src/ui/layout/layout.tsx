@@ -4,6 +4,7 @@
 import { View, type AccessibilityRole, type DimensionValue, type ViewStyle } from 'react-native';
 import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { dirProp } from '@/platform/dirProp';
+import { StackGapContext, takesStackGap } from '../motion/stackGap';
 import { Ltr } from '../text/Ltr';
 import { Text } from '../text/Text';
 import { spoken, useLargeText } from '../theme/a11y';
@@ -81,7 +82,7 @@ export function Stack({ children, padding, paddingX, paddingY, testID, accessibi
             accessible={accessible ? true : undefined}
             accessibilityLabel={spoken(accessibilityLabel)}
         >
-            {children}
+            {gapped(children, box.gap ? space[box.gap] : 0)}
         </View>
     );
 }
@@ -92,6 +93,14 @@ function shrinkable(child: ReactNode): ReactNode {
         return <View style={{ flexShrink: 1, minWidth: 0 }}>{child}</View>;
     }
     return child;
+}
+
+/** Tells a child that can collapse to nothing which gap it has to take with it. */
+function gapped(children: ReactNode, gap: number): ReactNode {
+    if (!gap) return children;
+    return Children.map(children, (child) =>
+        isValidElement(child) && takesStackGap(child.type) ? <StackGapContext.Provider value={gap}>{child}</StackGapContext.Provider> : child,
+    );
 }
 
 /** A `flex` share only means something along a row; in a column it would collapse the child. A button takes the full width. */

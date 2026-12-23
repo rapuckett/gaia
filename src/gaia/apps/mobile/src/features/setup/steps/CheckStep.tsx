@@ -285,9 +285,11 @@ export function CheckStep({ ctx }: { ctx: SetupStepContext }) {
             {checksDone && planData ? <CheckFound plan={planData} hardware={hardware} onChangeMemory={changeMemory} /> : null}
             {serverFailed && serverRun ? <RunError run={serverRun} /> : null}
             {problem ? <ProblemHelp problem={problem} /> : null}
-            {plan.isError && !planData ? (
-                <Presence show kind="height"><Notice tone="danger" message={t('setup.failedLead')} /></Presence>
-            ) : null}
+            <Presence show={!!(plan.isError && !planData)} kind="height">
+                {plan.isError && !planData ? (
+                    <Notice tone="danger" message={t('setup.failedLead')} />
+                ) : null}
+            </Presence>
             {startError ? (
                 <Stack gap="xs">
                     <Notice tone="danger" message={t('setup.failedLead')} />

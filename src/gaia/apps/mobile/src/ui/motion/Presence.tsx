@@ -4,6 +4,7 @@
 import type { ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { EnterView } from './EnterView';
+import { HeightPresence } from './HeightPresence';
 import type { PresenceKind } from './spec';
 
 export interface PresenceProps {
@@ -16,6 +17,13 @@ export interface PresenceProps {
 
 /** Shows its children with an enter animation and removes them with an exit one, never instantly; Reduce Motion makes both a short fade. */
 export function Presence({ show, kind = 'fade', style, children }: PresenceProps) {
+    if (kind === 'height') {
+        return (
+            <HeightPresence show={show} style={style}>
+                {children}
+            </HeightPresence>
+        );
+    }
     if (!show) return null;
     return (
         <EnterView kind={kind} style={style}>
@@ -23,3 +31,5 @@ export function Presence({ show, kind = 'fade', style, children }: PresenceProps
         </EnterView>
     );
 }
+
+Presence.takesStackGap = true;

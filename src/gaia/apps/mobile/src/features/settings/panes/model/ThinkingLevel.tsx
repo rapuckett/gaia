@@ -41,16 +41,16 @@ export function ThinkingLevel({ model }: { model: string }) {
     return (
         <SettingsAnchor name="thinking-level">
             <Stack gap="sm">
-                {view.stale ? (
-                    <Presence show kind="height">
+                <Presence show={!!view.stale} kind="height">
+                    {view.stale ? (
                         <Notice
                             tone="danger"
                             message={t('settings.think.stale', { name: isolate(view.display_name), level: view.stale })}
                             action={{ label: t.bare('settings.think.reset'), onPress: () => apply(AUTOMATIC) }}
                             testID="thinking-stale"
                         />
-                    </Presence>
-                ) : null}
+                    ) : null}
+                </Presence>
                 {view.options.length > 0 ? (
                     <>
                         <Select
@@ -77,8 +77,9 @@ export function ThinkingLevel({ model }: { model: string }) {
                         <Text role="caption" tone="muted">{t('settings.ctx.applying')}</Text>
                     </Row>
                 ) : null}
-                {save.isSuccess ? <Presence show kind="height"><Notice tone="success" message={t('settings.think.saved')} testID="thinking-saved" /></Presence> : null}
-                {isPcRefusal(save.error) ? <PcOnlyNotice testID="thinking-pc-only" /> : save.error ? <Presence show kind="height"><Notice tone="danger" message={errorText(save.error, t)} testID="thinking-save-error" /></Presence> : null}
+                <Presence show={!!save.isSuccess} kind="height">{save.isSuccess ? <Notice tone="success" message={t('settings.think.saved')} testID="thinking-saved" /> : null}</Presence>
+                {isPcRefusal(save.error) ? <PcOnlyNotice testID="thinking-pc-only" /> : null}
+                <Presence show={!(isPcRefusal(save.error)) && !!save.error} kind="height">{!(isPcRefusal(save.error)) && save.error ? <Notice tone="danger" message={errorText(save.error, t)} testID="thinking-save-error" /> : null}</Presence>
             </Stack>
         </SettingsAnchor>
     );

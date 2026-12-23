@@ -36,3 +36,6 @@ export function FlagshipAgentBanner({ initialState }: { /** Dev gallery only. */
         </Presence>
     );
 }
+
+// A Stack around it hands its gap on to the Presence inside.
+FlagshipAgentBanner.takesStackGap = true;

@@ -115,9 +115,9 @@ export function PrivacyUndo({ initialOpen = false }: { initialOpen?: boolean }) 
                                 onPress={submit}
                                 testID="undo-save"
                             />
-                            {saved ? <Presence show kind="height"><Notice tone="success" message={t('settings.undo.saved')} testID="undo-saved" /></Presence> : null}
-                            {rejected ? <Presence show kind="height"><Notice tone="danger" message={t('settings.undo.fix')} testID="undo-rejected" /></Presence> : null}
-                            {save.error && !rejected && !isPcRefusal(save.error) ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(save.error, t).text} detail={describeHttpFailure(save.error, t).detail} testID="undo-error" /></Presence> : null}
+                            <Presence show={!!saved} kind="height">{saved ? <Notice tone="success" message={t('settings.undo.saved')} testID="undo-saved" /> : null}</Presence>
+                            <Presence show={!!rejected} kind="height">{rejected ? <Notice tone="danger" message={t('settings.undo.fix')} testID="undo-rejected" /> : null}</Presence>
+                            <Presence show={!!(save.error && !rejected && !isPcRefusal(save.error))} kind="height">{save.error && !rejected && !isPcRefusal(save.error) ? <Notice tone="danger" message={describeHttpFailure(save.error, t).text} detail={describeHttpFailure(save.error, t).detail} testID="undo-error" /> : null}</Presence>
                         </>
                     ) : null}
                 </Stack>

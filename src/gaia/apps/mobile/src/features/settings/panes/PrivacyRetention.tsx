@@ -136,9 +136,9 @@ export function PrivacyRetention({ initialOpen = false }: { initialOpen?: boolea
                             />
                         </>
                     )}
-                    {result ? <Presence show kind="height"><Notice tone="success" message={result} testID="retention-saved" /></Presence> : null}
-                    {rejected ? <Presence show kind="height"><Notice tone="danger" message={t('settings.retention.fix')} testID="retention-rejected" /></Presence> : null}
-                    {save.error && !rejected && !writeRefused ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(save.error, t).text} detail={describeHttpFailure(save.error, t).detail} testID="retention-error" /></Presence> : null}
+                    <Presence show={!!result} kind="height">{result ? <Notice tone="success" message={result} testID="retention-saved" /> : null}</Presence>
+                    <Presence show={!!rejected} kind="height">{rejected ? <Notice tone="danger" message={t('settings.retention.fix')} testID="retention-rejected" /> : null}</Presence>
+                    <Presence show={!!(save.error && !rejected && !writeRefused)} kind="height">{save.error && !rejected && !writeRefused ? <Notice tone="danger" message={describeHttpFailure(save.error, t).text} detail={describeHttpFailure(save.error, t).detail} testID="retention-error" /> : null}</Presence>
                 </Stack>
             </Disclosure>
             <Sheet

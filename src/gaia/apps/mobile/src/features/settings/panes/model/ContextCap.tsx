@@ -60,8 +60,9 @@ export function ContextCap({ model }: { model: string | null }) {
                         <Text role="caption" tone="muted">{t('settings.ctx.applying')}</Text>
                     </Row>
                 ) : null}
-                {save.isSuccess ? <Presence show kind="height"><Notice tone="success" message={t('settings.cap.saved')} testID="ctx-cap-saved" /></Presence> : null}
-                {isPcRefusal(save.error) ? <PcOnlyNotice testID="ctx-cap-pc-only" /> : save.error ? <Presence show kind="height"><Notice tone="danger" message={errorText(save.error, t)} testID="ctx-cap-error" /></Presence> : null}
+                <Presence show={!!save.isSuccess} kind="height">{save.isSuccess ? <Notice tone="success" message={t('settings.cap.saved')} testID="ctx-cap-saved" /> : null}</Presence>
+                {isPcRefusal(save.error) ? <PcOnlyNotice testID="ctx-cap-pc-only" /> : null}
+                <Presence show={!(isPcRefusal(save.error)) && !!save.error} kind="height">{!(isPcRefusal(save.error)) && save.error ? <Notice tone="danger" message={errorText(save.error, t)} testID="ctx-cap-error" /> : null}</Presence>
             </Stack>
         </SettingsAnchor>
     );

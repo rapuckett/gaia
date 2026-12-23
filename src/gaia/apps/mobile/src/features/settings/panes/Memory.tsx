@@ -31,8 +31,8 @@ export default function Memory() {
             <Text role="body" tone="secondary">
                 {t('mobileApp.settings.memory.lede')}
             </Text>
-            {offInFeatures ? (
-                <Presence show kind="height">
+            <Presence show={!!offInFeatures} kind="height">
+                {offInFeatures ? (
                     <Notice
                         tone="info"
                         role="status"
@@ -40,8 +40,8 @@ export default function Memory() {
                         action={{ label: t('settings.memory.openFeatures'), onPress: () => openSettings('features', undefined, 'memory') }}
                         testID="memory-off-in-features"
                     />
-                </Presence>
-            ) : null}
+                ) : null}
+            </Presence>
             {fast ? <FastAgentNotice message="settings.memory.fastAgentNotice" from="memory" testID="memory-fast-agent" /> : null}
             <SettingsAnchor name="remember">
                 <Card>

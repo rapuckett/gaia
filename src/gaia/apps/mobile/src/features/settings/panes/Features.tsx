@@ -172,7 +172,7 @@ export default function Features() {
             <Text role="body" tone="secondary">
                 {t('features.lede')}
             </Text>
-            {view.busy ? <Presence show kind="height"><Notice tone="info" role="status" message={t('features.busy')} testID="features-busy" /></Presence> : null}
+            <Presence show={!!view.busy} kind="height">{view.busy ? <Notice tone="info" role="status" message={t('features.busy')} testID="features-busy" /> : null}</Presence>
             <Card>
                 <ChoiceList
                     accessibilityLabel={t('features.modesLabel')}

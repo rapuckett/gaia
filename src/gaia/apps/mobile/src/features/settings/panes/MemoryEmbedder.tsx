@@ -79,7 +79,7 @@ export default function MemoryEmbedder() {
                     <Text role="label" tone="muted">{t('settings.memory.embedder.applying')}</Text>
                 </Row>
             ) : null}
-            {set.isSuccess && set.data.changed !== false ? <Presence show kind="height"><Notice tone="success" message={t('settings.memory.embedder.changed')} testID="memory-embedder-changed" /></Presence> : null}
+            <Presence show={!!(set.isSuccess && set.data.changed !== false)} kind="height">{set.isSuccess && set.data.changed !== false ? <Notice tone="success" message={t('settings.memory.embedder.changed')} testID="memory-embedder-changed" /> : null}</Presence>
             {errorNotice}
         </Stack>
     );

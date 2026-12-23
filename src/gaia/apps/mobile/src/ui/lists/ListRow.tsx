@@ -114,7 +114,7 @@ export function ListRow({
                 <Text role="ui" weight={selected || emphasized ? 'semibold' : 'medium'} numberOfLines={titleLines} largeLines={titleLargeLines} ellipsize={titleEllipsize} maxScale={titleMaxScale}>
                     {title}
                 </Text>
-                {statusLine ? <Presence kind="height" show>{statusLine}</Presence> : null}
+                <Presence kind="height" show={!!statusLine}>{statusLine}</Presence>
                 {subtitle ? (
                     <Text role="caption" tone={subtitleTone} numberOfLines={subtitleLines}>
                         {subtitle}

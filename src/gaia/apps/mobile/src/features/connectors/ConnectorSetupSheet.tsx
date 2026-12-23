@@ -202,7 +202,7 @@ function SetupBody({
                     testID={`connector-setup-${field.key}`}
                 />
             ))}
-            {problem ? <Presence show kind="height"><Notice tone="danger" message={problem} /></Presence> : null}
+            <Presence show={!!problem} kind="height">{problem ? <Notice tone="danger" message={problem} /> : null}</Presence>
             {failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} /> : null}
             {pcOnly ? <PcOnlyNotice testID="connector-setup-pc-only" /> : null}
             <Button

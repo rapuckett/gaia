@@ -63,7 +63,7 @@ function StageLog({ stage, lines }: { stage: SetupLogStage; lines: string[] }) {
                         testID={`setup-log-copy-${stage}`}
                     />
                 </Row>
-                {copied === 'failed' ? <Presence show kind="height"><Notice tone="danger" message={t('settings.messaging.copyFailed')} /></Presence> : null}
+                <Presence show={copied === 'failed'} kind="height">{copied === 'failed' ? <Notice tone="danger" message={t('settings.messaging.copyFailed')} /> : null}</Presence>
             </Stack>
         </Disclosure>
     );

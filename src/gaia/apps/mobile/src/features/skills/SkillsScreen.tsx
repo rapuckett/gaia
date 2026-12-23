@@ -127,11 +127,11 @@ export function SkillsBody({ onTry }: { onTry: (name: string, prompt: string) =>
                                 ))}
                             </Row>
                         ) : null}
-                        {featuredError ? (
-                            <Presence show kind="height">
+                        <Presence show={!!featuredError} kind="height">
+                            {featuredError ? (
                                 <Notice tone="danger" message={t('mobileApp.error.featuredLibrariesFailed')} detail={featuredError} />
-                            </Presence>
-                        ) : null}
+                            ) : null}
+                        </Presence>
                         <TextField
                             value={link}
                             onChangeText={setLink}

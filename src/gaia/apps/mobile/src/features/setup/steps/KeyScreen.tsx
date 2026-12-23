@@ -241,7 +241,7 @@ export const KeyScreen: PlanScreen = ({ ctx, close }) => {
     return (
         <Stack gap="md" testID="key-screen">
             <SetupHead title={t('setup.key.title')} eyes={{ phase: 'wait' }} />
-            {providers.error ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(providers.error, t).text} detail={describeHttpFailure(providers.error, t).detail} /></Presence> : null}
+            <Presence show={!!providers.error} kind="height">{providers.error ? <Notice tone="danger" message={describeHttpFailure(providers.error, t).text} detail={describeHttpFailure(providers.error, t).detail} /> : null}</Presence>
             <ChoiceList
                 options={options}
                 value={choice}
