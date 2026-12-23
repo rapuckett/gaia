@@ -302,6 +302,9 @@ describeNative('the approval card shows a direction mark outside prose as a code
         ['a summary by itself', (text) => prompt({ tool: 'mcp_job', summary: text })],
         ['what comes with a relayed command', (text) => prompt({ tool: 'run_shell_command', summary: `ls\nin /srv\n(${text})\nReads files.` })],
         ['the question of a re-run', (text) => prompt({ tool: 'run_shell_command', toolArgs: { command: 'ls' }, rerunQuestion: `Run it?\n\n${text}` })],
+        ['what an automation is told to do', (text) => prompt({ tool: 'create_automation', toolArgs: { name: 'Tidy', every: '1h', prompt: text } })],
+        ['the automation an edit is for', (text) => prompt({ tool: 'edit_automation', toolArgs: { ref: text, name: 'Tidy' } })],
+        ['the reason it asks', (text) => ({ ...shell('ls'), autoReason: text })],
         ['an address of an email', (text) => prompt({ tool: 'send_email', toolArgs: { _exact_text: `To: ${text}\nSubject: Hi\n\nHello` } })],
         ['a guest of an event', (text) => prompt({ tool: 'calendar/create_calendar_event', toolArgs: { title: 'Plan', start: '2026-12-24T10:00', end: '2026-12-24T11:00', notify_attendees: [text] } })],
     ];
@@ -320,6 +323,26 @@ describeNative('the approval card shows a direction mark outside prose as a code
         await fireEvent.press(screen.getByLabelText(translator('en')('prompt.details')));
         expect(tree().split(codeOf(char)).length).toBe(before + 1);
         expect(tree()).not.toContain(`x ${char}10`);
+    });
+
+    it.each([
+        ["a name in an unknown tool's arguments", prompt({ tool: 'mcp_job', toolArgs: { size: 1, target: 'a\u200db' } })],
+        ['a guest of an event', prompt({ tool: 'calendar/create_calendar_event', toolArgs: { title: 'Plan', start: '2026-12-24T10:00', end: '2026-12-24T11:00', notify_attendees: ['a\u200db@example.com'] } })],
+        ['the account of an event', prompt({ tool: 'calendar/create_calendar_event', toolArgs: { title: 'Plan', start: '2026-12-24T10:00', end: '2026-12-24T11:00', calendar_account: 'a\u200db@example.com' } })],
+    ])('and explains the code of a joiner in %s', async (_, p) => {
+        await mount(p, { maxHeight: 560 });
+        expect(tree()).toContain('a[U+200D]b');
+        expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
+    });
+
+    it('and keeps what an automation says a phrase', async () => {
+        await mount(prompt({ tool: 'create_automation', toolArgs: { name: 'Tidy', every: '1h', prompt: '\u05D0 \u05D1 \u200f10' } }), { maxHeight: 560 });
+        expect(tree()).toContain('\u2068\u05D0 \u05D1\u2069 [U+200F]10');
+    });
+
+    it('holds a line of an email that has one, so it starts where the others do', async () => {
+        await mount(prompt({ tool: 'send_email', toolArgs: { _exact_text: 'To: ana@example.com\nSubject: Hi\n\n\u200fHello' } }), { maxHeight: 560 });
+        expect(screen.getByText('\u200E\u2066\u200fHello\u2069')).toBeTruthy();
     });
 
     it.each(['\u2028', '\u2029'])('and a line separator: %j', async (char) => {

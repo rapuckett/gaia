@@ -159,6 +159,8 @@ const AUTO_REASONS: Record<string, MessageKey> = {
 const ANSWER_IDS: Record<PermissionChoice, string> = { once: 'perm-allow', always: 'perm-always', always_changes: 'perm-always-changes', deny: 'perm-deny' };
 
 const mark = (text: string): string => isolate(heldWords(text), 'ltr');
+/** The PC's own words in a sentence, kept in the order they are written. */
+const asWritten = (text: string): string => (heldWords(text) === text ? text : mark(text));
 // Code first, then isolate: the isolate's own marks would otherwise show as codes.
 const markName = (text: string): string => mark(countBlanks(visibleStrict(text)));
 const shownPath = (path: string): string => countBlanks(visibleStrict(path));
@@ -174,6 +176,7 @@ const shownProse = (text: string, multiline = true): string => countBlanks(visib
 /** What text that isn't prose keeps as written: a direction mark in it would draw what follows out of order. */
 const EXACT_KEPT: ReadonlySet<string> = new Set(['\t', '\n', '\u200C', '\u200D']);
 const shownExact = (text: string, multiline = true): string => countBlanks(visibleWith(EXACT_KEPT, text, multiline));
+const HAS_CODE = /\[U\+[0-9A-F]{4,6}\]/;
 /** Whether any text in `value`, its keys too, has a character `shownExact` shows as a code. */
 function unseenExact(value: unknown): boolean {
     if (typeof value !== 'object' || value === null) return unseenWith(EXACT_KEPT, value);
@@ -465,7 +468,7 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     const t = useT();
     const rows: { label: string; text: string; dir: 'auto' | 'ltr'; command?: boolean; key?: MessageKey }[] = [];
     const push = (labelKey: MessageKey, text: string, dir: 'auto' | 'ltr' = 'auto', multiline = false) => {
-        if (text) rows.push({ label: t(labelKey), text: dir === 'ltr' ? countBlanks(visibleStrict(text)) : shownProse(text, multiline), dir, key: labelKey });
+        if (text) rows.push({ label: t(labelKey), text: dir === 'ltr' ? countBlanks(visibleStrict(text)) : shownExact(text, multiline), dir, key: labelKey });
     };
     if (tool === 'edit_automation') {
         push('permission.automation.target', argText(args, 'ref'));
@@ -722,18 +725,20 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const summaryAlone = !detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts ? (prompt.summary ?? '') : '';
     const automationHidden =
         automationFacts &&
-        ([args.name, args.ref, args.say, args.prompt, args.days, args.at].some(unseen) ||
+        ([args.name, args.ref, args.say, args.prompt, args.days, args.at].some(unseenExact) ||
             [args.every, args.quiet].some(unseenStrict) ||
             unseenCommand(args.check));
     const calendarUnseen = calendar && hasArgs ? calendarFacts(tool, args, t).unseenNote : '';
     // The event's guests, account and other names; a note that explains the codes already covers them.
-    const calendarHidden = calendar && !calendarUnseen && !riskNote.includes('[U+XXXX]') && Object.entries(args).some(([key, value]) => !CALENDAR_PROSE.has(key) && unseenExact(value));
+    const calendarHidden = calendar && !calendarUnseen && !riskNote.includes('[U+XXXX]') && (Object.entries(args).some(([key, value]) => !CALENDAR_PROSE.has(key) && unseenExact(value)) || [args.calendar_account, args.notify_attendees].flat().some(unseenStrict));
     const hidden =
         detailCoded ||
         automationHidden ||
         calendarHidden ||
         [mail ? exactText : '', calendar && !hasArgs ? prompt.summary : ''].some(unseen) ||
-        [relayed?.extras, mail ? '' : exactText, prompt.rerunQuestion, summaryAlone, others, others ? argsText(others) : ''].some(unseenExact) ||
+        [relayed?.extras, mail ? '' : exactText, prompt.rerunQuestion, prompt.autoReason, prompt.autoReasonDetail, summaryAlone, others].some(unseenExact) ||
+        // A name among them shows codes for more than the rest does.
+        HAS_CODE.test(othersText) ||
         mail?.fields.some(([label, value]) => MAIL_ADDRESS_FIELDS.has(label) && unseenStrict(value)) ||
         (CODE_TOOLS.has(tool) ? unseenCode(code) : unseenCommand(code)) ||
         [command, decoded].some(unseenCommand) ||
@@ -1258,7 +1263,7 @@ export function PermissionPrompt({
     const { heading, question } = permissionPromptText(prompt, t, markName);
     const autoKey = prompt.autoReasonCode ? AUTO_REASONS[prompt.autoReasonCode] : undefined;
     // Coded before it goes into the sentence, whose own direction marks would otherwise show as codes.
-    const autoReason = autoKey ? t(autoKey, { detail: shownProse(prompt.autoReasonDetail ?? '', false) }) : prompt.autoReason && shownProse(prompt.autoReason, false);
+    const autoReason = autoKey ? t(autoKey, { detail: asWritten(shownExact(prompt.autoReasonDetail ?? '', false)) }) : prompt.autoReason && asWritten(shownExact(prompt.autoReason, false));
 
     const scope = facts.cut ? undefined : lastingScope(prompt, facts.forwarded);
     const { asked, chatOnly } = facts;
@@ -1273,8 +1278,6 @@ export function PermissionPrompt({
     const shortCmd = (cmd: string) => mark(shortCommand(countBlanks(cmd)));
     // The button is one line, so a shell command's line breaks read as a return arrow there; the card shows them whole.
     const buttonScope = shellScope ? { ...prompt, alwaysScope: visibleStrict(prompt.alwaysScope!.replace(/\r?\n/g, ' \u21B5 ')) } : shownScope;
-    // A scope with no wording of its own is shown as the PC wrote it.
-    const asWritten = (text: string) => (heldWords(text) === text ? text : mark(text));
     const scopeIn = (say: Say, button = false, whole = false, short = (text: string) => text) =>
         alwaysScopeWith(
             button ? buttonScope : shownScope,

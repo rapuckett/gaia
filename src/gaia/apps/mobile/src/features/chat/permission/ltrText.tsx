@@ -7,6 +7,7 @@ import { breakPath } from '@/ui/text/breakPath';
 import { contentDir } from '@/ui/text/direction';
 
 const RIGHT_TO_LEFT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+const DIRECTION_MARK = /[\u200E\u200F]/;
 const LETTER = /\p{L}/u;
 const DIGIT = /\p{Nd}/u;
 /** What a word keeps: its vowel signs, and the joiners that shape it. */
@@ -47,7 +48,7 @@ export function heldWords(text: string, prose = false): string {
 /** `text` as one left-to-right run, for drawing only. It opens with a mark of its own, so a text in brackets doesn't pass for a translation's gloss. */
 export const heldLtr = (text: string, prose = false): string => `\u200E\u2066${heldWords(text, prose)}\u2069`;
 
-const needsHold = (line: string): boolean => line.trim() !== '' && (RIGHT_TO_LEFT.test(line) || !LETTER.test(line));
+const needsHold = (line: string): boolean => line.trim() !== '' && (RIGHT_TO_LEFT.test(line) || DIRECTION_MARK.test(line) || !LETTER.test(line));
 
 type Look = Omit<TextProps, 'children' | 'dir'> & { text: string };
 
