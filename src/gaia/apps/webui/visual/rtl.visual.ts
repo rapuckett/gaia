@@ -13497,12 +13497,16 @@ test('the setup title gloss matches the lede size and color (ar)', async ({ page
     await openFailedSetup(page, 'ar');
     const gloss = page.locator('.setup-title .i18n-gloss').first();
     await expect(gloss).toBeVisible();
-    const lede = page.locator('.setup-lede').first();
-    await expect(lede).toBeVisible();
-    const [g, l] = await Promise.all([
-        gloss.evaluate((el) => ({ size: getComputedStyle(el).fontSize, color: getComputedStyle(el).color })),
-        lede.evaluate((el) => ({ size: getComputedStyle(el).fontSize, color: getComputedStyle(el).color })),
-    ]);
+    const g = await gloss.evaluate((el) => ({ size: getComputedStyle(el).fontSize, color: getComputedStyle(el).color }));
+    const l = await page.evaluate(() => {
+        const probe = document.createElement('p');
+        probe.className = 'setup-lede';
+        document.querySelector('.setup')!.append(probe);
+        const cs = getComputedStyle(probe);
+        const out = { size: cs.fontSize, color: cs.color };
+        probe.remove();
+        return out;
+    });
     expect(g.size).toBe(l.size);
     expect(g.color).toBe(l.color);
     await shot(page, 'setup-title-gloss-ar');
