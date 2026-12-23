@@ -33,19 +33,27 @@ interface Fan {
  * Move the pages between the stack and the grid when the user toggles the group.
  * Returns whether the grid is on screen: it outlives `open` until the pages are back.
  */
-function useFan(open: boolean, root: RefObject<HTMLElement | null>, toggled: RefObject<boolean>): boolean {
+function useFan(open: boolean, root: RefObject<HTMLElement | null>, toggled: RefObject<number | null>): boolean {
     const [out, setOut] = useState(open);
     const fan = useRef<Fan | null>(null);
+    const release = useRef<(() => void) | null>(null);
 
     useLayoutEffect(() => {
         const el = root.current;
         // Opened by loading a chat or a turn ending, not by a press: nothing moves.
-        if (!el || !toggled.current) {
+        if (!el || toggled.current === null) {
             setOut(open);
             return;
         }
-        toggled.current = false;
+        release.current?.();
+        release.current = holdHead(el, toggled.current);
+        toggled.current = null;
         announceToggle(el, open ? 'opening' : 'closing');
+        const done = () => {
+            release.current?.();
+            release.current = null;
+            announceToggle(el, open ? 'opened' : 'closed');
+        };
         const settle = () => {
             const ended = fan.current;
             fan.current = null;
@@ -53,7 +61,7 @@ function useFan(open: boolean, root: RefObject<HTMLElement | null>, toggled: Ref
             delete el.dataset.moving;
             el.querySelector<HTMLElement>('.doc-group-grid')?.style.removeProperty('margin-block-start');
             ended?.animations.forEach((a) => a.cancel());
-            announceToggle(el, open ? 'opened' : 'closed');
+            done();
         };
         if (fan.current) {
             // Pressed again on the way: turn round from where the pages are.
@@ -64,7 +72,7 @@ function useFan(open: boolean, root: RefObject<HTMLElement | null>, toggled: Ref
             if (animations.length === 0) {
                 // React is still committing, so the grid can't be dropped synchronously here.
                 setOut(open);
-                requestAnimationFrame(() => announceToggle(el, open ? 'opened' : 'closed'));
+                requestAnimationFrame(done);
                 return;
             }
             fan.current = { animations, opening: open };
@@ -79,9 +87,47 @@ function useFan(open: boolean, root: RefObject<HTMLElement | null>, toggled: Ref
         const running = fan.current;
         fan.current = null;
         running?.animations.forEach((a) => a.cancel());
+        release.current?.();
     }, []);
 
     return open || out;
+}
+
+/**
+ * Keep the header the reader pressed where it was on screen while the group opens or
+ * closes under it, until the returned function is called or the reader scrolls.
+ */
+function holdHead(el: HTMLElement, top: number): () => void {
+    const head = el.querySelector<HTMLElement>('.doc-group-head');
+    const list = el.closest<HTMLElement>('.messages-scroll');
+    if (!head || !list) return () => {};
+    let frame = 0;
+    let held = true;
+    const correct = () => {
+        const moved = head.getBoundingClientRect().top - top;
+        if (Math.abs(moved) >= 0.5) list.scrollTop += moved;
+    };
+    const step = () => {
+        correct();
+        frame = requestAnimationFrame(step);
+    };
+    const stop = () => {
+        if (!held) return;
+        held = false;
+        cancelAnimationFrame(frame);
+        list.removeEventListener('wheel', stop);
+        list.removeEventListener('touchmove', stop);
+        delete list.dataset.holdingHead;
+    };
+    // The browser would otherwise anchor on what sits below and push the header away.
+    list.dataset.holdingHead = '';
+    list.addEventListener('wheel', stop, { passive: true });
+    list.addEventListener('touchmove', stop, { passive: true });
+    step();
+    return () => {
+        if (held) correct();
+        stop();
+    };
 }
 
 /** Start every page moving between its place in the grid and its sheet in the stack. */
@@ -170,7 +216,8 @@ interface DocumentGroupProps {
 export function DocumentGroup({ chat, cards, shown, message, latest }: DocumentGroupProps) {
     const t = useT();
     const root = useRef<HTMLDivElement>(null);
-    const toggled = useRef(false);
+    // Where the pressed header was on screen, until the toggle it started is handled.
+    const toggled = useRef<number | null>(null);
     const gridId = useId();
     const key = groupKey(chat, message);
     const saved = useDocumentGroupStore((s) => s.open[key]);
@@ -202,8 +249,8 @@ export function DocumentGroup({ chat, cards, shown, message, latest }: DocumentG
                 aria-expanded={open}
                 aria-controls={out ? gridId : undefined}
                 title={open ? undefined : docs.map((d) => d.name).join('\n')}
-                onClick={() => {
-                    toggled.current = true;
+                onClick={(e) => {
+                    toggled.current = e.currentTarget.getBoundingClientRect().top;
                     setOpen(key, !open);
                 }}
             >
