@@ -51,7 +51,7 @@ export function useLockReason(anyLocked: boolean) {
     return { shown: anyLocked ? shown : null, show };
 }
 
-/** The reason under a tapped locked control: a warning line whose height grows and collapses, so the rows below slide. */
+/** The reason under a tapped locked control: a warning line whose height grows in and collapses out. */
 export function LockReason({ reason, testID }: { reason: string | null; testID?: string }) {
     return (
         <Presence show={reason !== null} kind="height">
