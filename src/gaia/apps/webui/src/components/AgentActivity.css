@@ -1377,4 +1377,10 @@ button.flow-stage-head:focus-visible .flow-stage-text {
         word-break: normal;
         overflow-x: auto;
     }
+    /* A line that runs on fades at its end edge while more is hidden. */
+    .cmd-stdout[data-more],
+    .cmd-stderr[data-more] {
+        -webkit-mask-image: linear-gradient(to var(--fade-to), #000 calc(100% - var(--fade-size)), transparent);
+        mask-image: linear-gradient(to var(--fade-to), #000 calc(100% - var(--fade-size)), transparent);
+    }
 }

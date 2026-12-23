@@ -17407,6 +17407,20 @@ for (const locale of ['en', 'ar']) {
             const [pre, button] = await Promise.all([box.locator('.cmd-stdout').boundingBox(), copy.boundingBox()]);
             expect(button!.x >= pre!.x + pre!.width - 1 || button!.x + button!.width <= pre!.x + 1, 'Copy sits on the output').toBe(true);
             expect(await c390Small(page, '.cmd-copy')).toEqual([]);
+            // A line that runs past the edge fades at its end while more is hidden, and not once the end is in view.
+            const out = box.locator('.cmd-stdout');
+            const mask = () => out.evaluate((el) => ({ more: el.hasAttribute('data-more'), mask: getComputedStyle(el).maskImage, over: el.scrollWidth > el.clientWidth + 1 }));
+            const before = await mask();
+            if (before.over) {
+                expect(before.more && before.mask !== 'none', 'no edge fade while more is hidden').toBe(true);
+                expect(before.mask, 'the fade is not at the end edge').toContain('to right');
+                await out.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+                await expect.poll(async () => (await mask()).more, { message: 'the fade stays at the end of the line' }).toBe(false);
+                expect((await mask()).mask).toBe('none');
+                await out.evaluate((el) => { el.scrollLeft = 0; });
+            } else {
+                expect(before.more, 'a fade on text that fits').toBe(false);
+            }
             await shot(page, `cover390/terminal-${name}-${locale}`);
             expect(await c390Audit(page)).toEqual([]);
         });
