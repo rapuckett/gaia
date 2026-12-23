@@ -64,6 +64,9 @@ export interface TextProps {
     ref?: Ref<ComponentRef<typeof RNText>>;
 }
 
+// React Native drops the ligature variants, so native text needs a font that has none; the web keeps the app's own.
+const UNJOINED_MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: fontFamily({ weight: 'regular', mono: true, display: false }) });
+
 const InsideText = createContext(false);
 
 /** The largest text-size multiplier a role follows: titles cap at 2x, compact labels at 1.3x, the rest scale fully. */
@@ -232,7 +235,7 @@ export function Text({
     if (!nested || role || weight || mono || code || tone) {
         const r: TypeRole = role ?? 'body';
         const w: Weight = weight ?? 'regular';
-        style.fontFamily = fontFamily({ weight: w, mono: !!mono || !!code, display });
+        style.fontFamily = unjoined && (mono || code) ? UNJOINED_MONO : fontFamily({ weight: w, mono: !!mono || !!code, display });
         if (!nested || role) {
             style.fontSize = type[r] * webScale;
             style.lineHeight = Math.max(lineHeightOf(type[r], r, rtl), minLineHeight ?? 0) * webScale;
