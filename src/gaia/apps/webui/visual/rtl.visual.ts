@@ -17362,6 +17362,9 @@ for (const locale of ['en', 'ar'] as const) {
             expect(lineShown).toBe(true);
             expect(pressed).toBe(true);
             expect(after, 'the early tap moved nothing').toEqual(before);
+            // Shot while the caption shows: it fades once the buttons arm, a moment later.
+            const dir = process.env.GAIA_VISUAL_SHOTS;
+            if (dir) await page.screenshot({ path: `${dir}/permission-early-tap-no-countdown-${width === 390 ? '' : '1440-'}${locale}.png`, animations: 'disabled' });
             // The caption, gloss and all, stays inside the card's border box however it wraps.
             const [caption, border] = await page.evaluate(() => ['.perm-card-wait.is-floating', '.perm-card'].map((sel) => {
                 const r = document.querySelector(sel)!.getBoundingClientRect();
@@ -17374,7 +17377,6 @@ for (const locale of ['en', 'ar'] as const) {
             const actions = (await card.locator('.perm-card-actions').boundingBox())!;
             expect(caption.top, 'caption over the buttons').toBeGreaterThanOrEqual(actions.y + actions.height);
             await settled(card);
-            await shot(page, `permission-early-tap-no-countdown-${width === 390 ? '' : '1440-'}${locale}`);
             await expect(card).toHaveAttribute('data-armed', 'true');
             await expect(card.locator('.perm-card-wait.is-shown')).toHaveCount(0);
         });
