@@ -16467,3 +16467,39 @@ for (const locale of ['en', 'ar']) {
         });
     }
 }
+
+for (const locale of ['en', 'ar']) {
+    test(`a message's action row keeps a gap above the documents-library notice below it at 390 (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({
+                json: {
+                    messages: [
+                        { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Summarize the Q1 plan.', created_at: OLD_FILE.at, rag_sources: null },
+                        {
+                            id: 2,
+                            session_id: ANSWER_SESSION,
+                            role: 'user',
+                            content: 'And the fall schedule.',
+                            created_at: OLD_FILE.at,
+                            rag_sources: null,
+                            library_notices: ['schedule-fall.xlsx was kept in your documents library for this chat.'],
+                        },
+                    ],
+                    total: 2,
+                },
+            }));
+        }, 'dark');
+        const notice = page.locator('.library-notices');
+        await expect(notice).toBeVisible();
+        const first = page.locator('.msg-user').first();
+        await first.hover();
+        const actions = first.locator('.msg-actions');
+        await expect(actions).toBeVisible();
+        const a = await actions.boundingBox();
+        const n = await notice.boundingBox();
+        expect(a && n).toBeTruthy();
+        expect(n!.y).toBeGreaterThanOrEqual(a!.y + a!.height + 8 - 0.5);
+        await shot(page, `library-notice-gap-${locale}`);
+    });
+}
