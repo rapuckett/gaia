@@ -249,7 +249,7 @@ function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean;
     const t = useT();
     const seed = useContext(SeedDiscord);
     const [token, setToken] = useState(seed?.typed ?? '');
-    const typeFirst = useTypeFirst(token);
+    const typeFirst = useTypeFirst(token, t('formNeed.botToken'));
     const field = useRef<ComponentRef<typeof TextInput>>(null);
     const submit = () => {
         if (busy !== null) return;
