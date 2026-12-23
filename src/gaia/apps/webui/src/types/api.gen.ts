@@ -203,6 +203,8 @@ export interface ApiSchemas {
   LemonadeProbe: LemonadeProbe;
   LemonadeTarget: LemonadeTarget;
   LemonadeTargetSwitched: LemonadeTargetSwitched;
+  LibraryNotice: LibraryNotice;
+  LibraryNoticeReason: LibraryNoticeReason;
   LimitRequest: LimitRequest;
   LoadModelRequest: LoadModelRequest;
   LoadModelResponse: LoadModelResponse;
@@ -2601,6 +2603,36 @@ export interface LemonadeTargetSwitched {
   [k: string]: unknown | undefined;
 }
 /**
+ * A note under a message about a file the documents library kept or refused.
+ *
+ * ``params`` holds names and paths, plus ``reason`` for ``library.notAdded``;
+ * never English sentences.
+ */
+export interface LibraryNotice {
+  key: "library.copied" | "library.sameContent" | "library.notAdded";
+  params?: {
+    [k: string]: string | LibraryNoticeReason | undefined;
+  };
+}
+/**
+ * A reason as a message reference, filled in each app's language.
+ */
+export interface LibraryNoticeReason {
+  params?: {
+    [k: string]: string | undefined;
+  };
+  ref:
+    | "library.reason.unsupportedType"
+    | "library.reason.noExtension"
+    | "library.reason.notFound"
+    | "library.reason.isFolder"
+    | "library.reason.notAllowed"
+    | "library.reason.unreadable"
+    | "library.reason.diskFull"
+    | "library.reason.fileError"
+    | "library.reason.databaseError";
+}
+/**
  * ``limit_usd`` None removes the limit.
  */
 export interface LimitRequest {
@@ -3138,7 +3170,7 @@ export interface MessageResponse {
   failure?: string | null;
   id: number;
   index_failures?: IndexFailure[] | null;
-  library_notices?: string[] | null;
+  library_notices?: (LibraryNotice | string)[] | null;
   page_elements?: PageElement[] | null;
   rag_sources?: SourceInfo[] | null;
   retryable?: boolean | null;

@@ -12,6 +12,7 @@ import { flushSync } from 'react-dom';
 import { REMOTE_IMAGE_CLASS, SAFE_DISALLOWED_ELEMENTS, isUploadUrl, joinAttachmentLinks, rehypeRemoteImageLinks, safeUrlTransform, splitAttachmentLinks } from '../utils/markdown';
 import { getApiBase } from '../utils/apiBase';
 import { AttachmentLink } from './AttachmentLink';
+import { breakableAtFolders } from './FilePathParts';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import temml from 'temml';
@@ -944,11 +945,6 @@ function openPathError(err: unknown, path: string, t: Translate): string {
     if (err instanceof ApiError && err.httpStatus === 403 && OUTSIDE_HOME_DETAIL.test(err.detail)) return t('msg.openPathOutsideHome', { path: name });
     if (err instanceof ApiError && err.httpStatus === 404) return t('msg.openPathGone', { path: name });
     return t('sp.couldntOpen', { name, error: requestErrorParam(err) });
-}
-
-/** The path with a line break allowed only after each folder; every name stays whole while it fits a line. */
-function breakableAtFolders(text: string): React.ReactNode {
-    return text.split(/(?<=[\\/])/).map((part, i) => <React.Fragment key={i}>{i > 0 && <wbr />}<span className="file-path-part">{part}</span></React.Fragment>);
 }
 
 function FilePathLink({ path, label }: { path: string; label?: string }) {

@@ -16503,3 +16503,49 @@ for (const locale of ['en', 'ar']) {
         await shot(page, `library-notice-gap-${locale}`);
     });
 }
+
+/** What the PC sends now: keys and names, never English sentences. */
+const KEYED_LIBRARY_NOTICES = [
+    { key: 'library.copied', params: { name: 'schedule-fall.xlsx', path: '/Users/me/Downloads/volunteers/2026/schedule-fall.xlsx' } },
+    { key: 'library.notAdded', params: { name: 'run.exe', reason: { ref: 'library.reason.unsupportedType', params: { ext: '.exe' } } } },
+    { key: 'library.sameContent', params: { name: 'budget.xlsx', existing: 'budget-2026.xlsx' } },
+];
+
+for (const locale of ['en', 'ar']) {
+    test(`a documents-library notice is said in the interface language, only its names left to right, at 390 (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({
+                json: {
+                    messages: [
+                        { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Add these to my documents.', created_at: OLD_FILE.at, rag_sources: null },
+                        {
+                            id: 2, session_id: ANSWER_SESSION, role: 'assistant', content: 'Two went in; one needs a look.',
+                            created_at: OLD_FILE.at, rag_sources: null, library_notices: KEYED_LIBRARY_NOTICES,
+                        },
+                    ],
+                    total: 2,
+                },
+            }));
+        }, 'dark');
+        const notices = page.locator('.library-notices > div');
+        await expect(notices).toHaveCount(KEYED_LIBRARY_NOTICES.length);
+        const report = await notices.evaluateAll((rows) => rows.map((row) => {
+            const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+            let own = '';
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                if (!n.parentElement?.closest('bdi, .i18n-gloss')) own += n.textContent;
+            }
+            return { own, names: [...row.querySelectorAll(':scope bdi[dir="ltr"]')].filter((b) => !b.closest('.i18n-gloss')).map((b) => b.textContent ?? '') };
+        }));
+        for (const { own, names } of report) {
+            // A Latin word outside the names is English the reader can't read.
+            if (locale === 'ar') expect(own, own).not.toMatch(/[A-Za-z]/);
+            for (const name of names) expect(name).toMatch(/^[\w./ -]+$/);
+        }
+        expect(report.flatMap((r) => r.names)).toEqual(expect.arrayContaining(['schedule-fall.xlsx', '/Users/me/Downloads/volunteers/2026/schedule-fall.xlsx', 'run.exe', '.exe', 'budget.xlsx', 'budget-2026.xlsx']));
+        // A long path breaks between folders, never inside one.
+        await expect(page.locator('.library-notices .file-path-part', { hasText: 'volunteers/' }).first()).toBeVisible();
+        await shot(page, `library-notices-keyed-${locale}`);
+    });
+}

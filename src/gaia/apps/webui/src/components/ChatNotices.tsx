@@ -4,16 +4,25 @@
 import { useT } from '../i18n/useT';
 import type { IndexFailure } from '../types';
 import { indexFailureText } from '../utils/documentLibrary.core';
+import { libraryNoticeId, libraryNoticeText, type LibraryNotice } from '../utils/libraryNotices.core';
+import { breakableAtFolders } from './FilePathParts';
+import { MarkedText, markLtr } from './MarkedText';
 
 /** One quiet line saying older turns left the model's view. */
 export function HistoryNotice({ text }: { text: string }) {
     return <div className="history-notice" role="note">{text}</div>;
 }
 
-export function LibraryNotices({ notices }: { notices: string[] }) {
+/** Notes on files the documents library kept or refused; names and paths read left to right and break only between folders. */
+export function LibraryNotices({ notices }: { notices: LibraryNotice[] }) {
+    const t = useT();
     return (
         <div className="library-notices" role="note">
-            {notices.map((notice, index) => <div key={`${index}-${notice}`} dir="auto">{notice}</div>)}
+            {notices.map((notice, index) => (
+                <div key={`${index}-${libraryNoticeId(notice)}`} dir="auto">
+                    {typeof notice === 'string' ? notice : <MarkedText text={libraryNoticeText(t, notice, markLtr)} piece={breakableAtFolders} />}
+                </div>
+            ))}
         </div>
     );
 }

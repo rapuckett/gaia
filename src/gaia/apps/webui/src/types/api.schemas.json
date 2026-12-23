@@ -8878,6 +8878,71 @@
     "title": "LemonadeTargetSwitched",
     "type": "object"
   },
+  "LibraryNotice": {
+    "description": "A note under a message about a file the documents library kept or refused.\n\n``params`` holds names and paths, plus ``reason`` for ``library.notAdded``;\nnever English sentences.",
+    "properties": {
+      "key": {
+        "enum": [
+          "library.copied",
+          "library.sameContent",
+          "library.notAdded"
+        ],
+        "title": "Key",
+        "type": "string"
+      },
+      "params": {
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/components/schemas/LibraryNoticeReason"
+            }
+          ]
+        },
+        "title": "Params",
+        "type": "object"
+      }
+    },
+    "required": [
+      "key"
+    ],
+    "title": "LibraryNotice",
+    "type": "object"
+  },
+  "LibraryNoticeReason": {
+    "description": "A reason as a message reference, filled in each app's language.",
+    "properties": {
+      "params": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "title": "Params",
+        "type": "object"
+      },
+      "ref": {
+        "enum": [
+          "library.reason.unsupportedType",
+          "library.reason.noExtension",
+          "library.reason.notFound",
+          "library.reason.isFolder",
+          "library.reason.notAllowed",
+          "library.reason.unreadable",
+          "library.reason.diskFull",
+          "library.reason.fileError",
+          "library.reason.databaseError"
+        ],
+        "title": "Ref",
+        "type": "string"
+      }
+    },
+    "required": [
+      "ref"
+    ],
+    "title": "LibraryNoticeReason",
+    "type": "object"
+  },
   "LimitRequest": {
     "description": "``limit_usd`` None removes the limit.",
     "properties": {
@@ -11314,7 +11379,14 @@
         "anyOf": [
           {
             "items": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LibraryNotice"
+                },
+                {
+                  "type": "string"
+                }
+              ]
             },
             "type": "array"
           },
