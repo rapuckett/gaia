@@ -180,3 +180,35 @@ describe('Popover sideways shift', () => {
         expect(screen.getByRole('dialog', { name: 'Menu' }).style.transform).toBe(`translateX(${left}px)`);
     });
 });
+
+describe('Popover exit', () => {
+    function Closable({ open }: { open: boolean }) {
+        const anchor = useRef<HTMLButtonElement>(null);
+        return (
+            <div>
+                <button ref={anchor} type="button">Anchor</button>
+                <Popover open={open} onClose={() => {}} anchor={anchor} label="Menu">
+                    <button type="button">Item</button>
+                </Popover>
+            </div>
+        );
+    }
+
+    it('fades out inert instead of vanishing, then unmounts', async () => {
+        const { rerender } = render(<Closable open />);
+        rerender(<Closable open={false} />);
+        const menu = document.querySelector('.popover') as HTMLElement;
+        expect(menu).toHaveClass('is-closing');
+        expect(menu).toHaveAttribute('aria-hidden', 'true');
+        expect(menu).toHaveAttribute('inert');
+        expect(menu).toHaveTextContent('Item');
+        await waitFor(() => expect(document.querySelector('.popover')).toBeNull());
+    });
+
+    it('stays when reopened mid-exit', () => {
+        const { rerender } = render(<Closable open />);
+        rerender(<Closable open={false} />);
+        rerender(<Closable open />);
+        expect(screen.getByRole('dialog', { name: 'Menu' })).not.toHaveClass('is-closing');
+    });
+});

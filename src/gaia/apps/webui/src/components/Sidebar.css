@@ -632,6 +632,12 @@
     --fade-to: right;
 }
 
+.sb-row-menu:not(.is-context) .sb-row-menu-id {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    animation: none;
+}
+
 html[dir='rtl'] .sb-row-menu-id {
     text-align: right;
     --fade-to: right;
@@ -842,6 +848,12 @@ html[dir='rtl'] .sb-row-menu-id {
 
     .sb.is-open {
         transform: translateX(0);
+    }
+
+    /* The drawer is min(300px, 85vw) wide; a row menu keeps 8px from each edge. */
+    .sb .popover {
+        min-inline-size: 0;
+        max-inline-size: calc(min(300px, 85vw) - 16px);
     }
 
     /* Right to left, the drawer slides in from the right edge. */
