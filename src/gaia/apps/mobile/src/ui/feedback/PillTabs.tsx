@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { useDirection } from '@/i18n/useT';
 import { Icon } from '../controls/Icon';
+import { LockMark, LockReason, useLockReason, type Locked } from '../controls/locked';
 import { Pressable } from '../controls/Pressable';
 import { Row } from '../layout/layout';
 import type { ChatHue } from '../lists/chatIcons';
@@ -23,6 +24,8 @@ export interface PillTab {
     /** A small green dot after the label, e.g. a connected provider. */
     dot?: string;
     disabled?: boolean;
+    /** A setting holds it fixed: a lock after the label, announced disabled, and a tap shows `reason` under the tabs for 5 s. */
+    locked?: Locked;
     accessibilityLabel?: string;
 }
 
@@ -38,6 +41,7 @@ export interface PillTabsProps {
 export function PillTabs({ tabs, value, onChange, accessibilityLabel, testID }: PillTabsProps) {
     const { colors, radius, space } = useTheme();
     const dir = useDirection();
+    const lock = useLockReason(tabs.some((tab) => tab.locked));
     const scroller = useRef<ScrollFadeHandle>(null);
     const xs = useRef<Record<string, number>>({});
     const reveal = () => {
@@ -45,7 +49,7 @@ export function PillTabs({ tabs, value, onChange, accessibilityLabel, testID }: 
         if (x !== undefined && dir === 'ltr') scroller.current?.scrollTo({ x: Math.max(0, x - space.sm), animated: true });
     };
     useEffect(reveal, [value]); // eslint-disable-line react-hooks/exhaustive-deps
-    return (
+    const strip = (
         <ScrollFade
             ref={scroller}
             showsHorizontalScrollIndicator={false}
@@ -60,8 +64,10 @@ export function PillTabs({ tabs, value, onChange, accessibilityLabel, testID }: 
                 return (
                     <View key={tab.value} onLayout={(e) => { xs.current[tab.value] = e.nativeEvent.layout.x; if (on) reveal(); }}>
                     <Pressable
-                        onPress={() => onChange(tab.value)}
-                        disabled={tab.disabled && !on}
+                        onPress={() => (tab.locked && !on ? lock.show(tab.value, tab.locked.reason) : onChange(tab.value))}
+                        disabled={tab.disabled && !on && !tab.locked}
+                        locked={!!tab.locked && !on}
+                        accessibilityHint={tab.locked && !on ? tab.locked.reason : undefined}
                         accessibilityRole="radio"
                         accessibilityLabel={tab.accessibilityLabel ?? tab.label}
                         aria-checked={on}
@@ -77,7 +83,7 @@ export function PillTabs({ tabs, value, onChange, accessibilityLabel, testID }: 
                                 borderWidth: 1,
                                 borderColor: on ? colors.accentLight : colors.borderLight,
                                 backgroundColor: on ? colors.accentDim : 'transparent',
-                                opacity: tab.disabled && !on ? 0.6 : 1,
+                                opacity: (tab.disabled || tab.locked) && !on ? 0.6 : 1,
                             }}
                         >
                             <Row gap="xs">
@@ -87,6 +93,7 @@ export function PillTabs({ tabs, value, onChange, accessibilityLabel, testID }: 
                                         {tab.label}
                                     </Text>
                                 </View>
+                                {tab.locked && !on ? <LockMark /> : null}
                                 {tab.dot ? (
                                     <View
                                         accessibilityLabel={tab.dot}
@@ -100,5 +107,14 @@ export function PillTabs({ tabs, value, onChange, accessibilityLabel, testID }: 
                 );
             })}
         </ScrollFade>
+    );
+    // The tapped tab may be freed while another stays locked.
+    const stillLocked = tabs.some((tab) => tab.value === lock.shown?.key && tab.locked && tab.value !== value);
+    // One tree, locked or not: lifting the lock keeps the strip mounted and lets the reason animate out.
+    return (
+        <View>
+            {strip}
+            <LockReason reason={stillLocked && lock.shown ? lock.shown.reason : null} testID={testID ? `${testID}-reason` : undefined} />
+        </View>
     );
 }

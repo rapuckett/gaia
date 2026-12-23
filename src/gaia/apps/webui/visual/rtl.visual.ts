@@ -1378,6 +1378,66 @@ for (const locale of ['en', 'ar']) {
         expect(await audit(page)).toEqual([]);
     });
 
+    for (const [width, sidebar] of [[1440, 260], [1440, 200], [390, 300]]) {
+        test(`the sidebar's pages fold into one row that still says what is going on (${locale}, ${width}px, sidebar ${sidebar})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+                await p.addInitScript((w) => window.localStorage.setItem('gaia-chat-sidebar-width', String(w)), sidebar);
+                await withSchedules(p, SCHEDULE_ROWS.map((s, i) => ({ ...(s as object), running: i === 0 })));
+            });
+            // At its narrowest, the model name in the sidebar's footer is squeezed; this test is about the pages.
+            const problems = async () => (await audit(page)).filter((p) => sidebar !== 200 || !p.includes('sb-location-name'));
+            const drawer = page.locator('.sidebar-toggle');
+            if (width === 390) await drawer.click();
+            const toggle = page.locator('.sb-pages-toggle');
+            const group = page.locator('#sb-pages');
+            await expect(group.locator('.status-eyes')).toBeVisible();
+            await shot(page, `sidebar-pages-open-${width}-${sidebar}-${locale}`);
+            expect(await problems()).toEqual([]);
+
+            await toggle.focus();
+            await page.keyboard.press('Enter');
+            await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+            await expect.poll(async () => (await group.boundingBox())?.height ?? 0).toBe(0);
+            await page.mouse.move(width - 10, 700);
+            const seen = () => toggle.evaluate((el) => {
+                // In the drawer the folded pages are their own buttons beside the row.
+                const strip = el.parentElement!.querySelector('.sb-pages-icons, .sb-pages-targets')!.getBoundingClientRect();
+                const label = el.querySelector('.sb-pages-label')!;
+                const whole = [...el.parentElement!.querySelectorAll('.sb-pages-icons > *, .sb-pages-targets > *')].map((icon) => icon.getBoundingClientRect())
+                    .filter((r) => r.top < strip.bottom && r.bottom > strip.top);
+                const eyes = el.parentElement!.querySelector('.sb-pages-icons .status-eyes, .sb-pages-targets .status-eyes')?.getBoundingClientRect();
+                return {
+                    cut: whole.filter((r) => r.left < strip.left - 1 || r.right > strip.right + 1).length,
+                    icons: whole.length,
+                    eyesShown: !!eyes && eyes.top >= strip.top - 1 && eyes.bottom <= strip.bottom + 1,
+                    labelCut: label.scrollWidth - label.clientWidth,
+                };
+            });
+            const folded = await seen();
+            expect(folded.eyesShown, 'the running mark is lost when folded').toBe(true);
+            expect(folded.cut, 'an icon is cut in half').toBe(0);
+            expect(folded.icons).toBeGreaterThanOrEqual(sidebar === 200 ? 3 : 6);
+            expect(folded.labelCut, 'the label is cut').toBeLessThanOrEqual(0);
+            await shot(page, `sidebar-pages-folded-${width}-${sidebar}-${locale}`);
+            expect(await problems()).toEqual([]);
+            // Tab goes past the folded pages, straight to the chats; in the drawer, to the first page's button.
+            await page.keyboard.press('Tab');
+            await expect(page.locator(width === 390 ? '.sb-pages-targets :focus' : '.sb-list :focus')).toHaveCount(1);
+
+            await toggle.click();
+            await group.locator('.sb-nav-item').nth(1).click();
+            if (width === 390) await drawer.click();
+            await toggle.click();
+            await expect(toggle.locator('.sb-pages-label')).toContainText(translateBare(locale, 'sidebar.usage'));
+            await expect(toggle).toHaveAttribute('aria-current', 'page');
+            await page.mouse.move(width - 10, 700);
+            expect((await seen()).labelCut, "the open page's name is cut").toBeLessThanOrEqual(0);
+            await shot(page, `sidebar-pages-current-${width}-${sidebar}-${locale}`);
+            expect(await problems()).toEqual([]);
+        });
+    }
+
     test(`right-clicking a sidebar chat opens its context menu cleanly (${locale})`, async ({ page }) => {
         await open(page, '', locale);
         const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
@@ -16686,5 +16746,228 @@ for (const locale of ['en', 'ar'] as const) {
         expect(name.tailLast, 'the extension stays last in either language').toBe(true);
         await card.scrollIntoViewIfNeeded();
         await shot(page, `file-card-long-name-${locale}`);
+    });
+}
+
+// The sidebar's Pages row (AMD #11375), with the fork's motion, drawer targets and running mark.
+const SIDEBAR_PAGE_KEYS = ['sidebar.memory', 'sidebar.usage', 'sidebar.schedules', 'settings.section.connectors', 'sidebar.documents', 'settings.section.skills'] as const;
+
+/** Clicks the Pages row and records the group's height and opacity on every frame for 600 ms. */
+const foldFrames = (page: Page) => page.evaluate(() => new Promise<string[]>((done) => {
+    const group = document.getElementById('sb-pages')!;
+    const seen: string[] = [];
+    (document.querySelector('.sb-pages-toggle') as HTMLButtonElement).click();
+    const start = performance.now();
+    const frame = () => {
+        seen.push(`${Math.round(group.getBoundingClientRect().height)}/${Number(getComputedStyle(group).opacity).toFixed(2)}`);
+        if (performance.now() - start < 600) requestAnimationFrame(frame); else done(seen);
+    };
+    requestAnimationFrame(frame);
+}));
+/** How many in-between states a fold passed through: neither the first nor the last. */
+const between = (frames: string[]) => new Set(frames.filter((f) => f !== frames[0] && f !== frames[frames.length - 1])).size;
+
+for (const locale of ['en', 'ar']) {
+    const names = SIDEBAR_PAGE_KEYS.map((key) => translateBare(locale, key));
+    const runningWord = translateBare(locale, 'schedules.card.running');
+
+    for (const width of [1440, 390, 320]) {
+        test(`sidebar pages: the fold moves, folded pages stay reachable and nothing scrolls sideways (${locale}, ${width}px)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            if (width < 769) await page.locator('.sidebar-toggle').click();
+            const toggle = page.locator('.sb-pages-toggle');
+            const group = page.locator('#sb-pages');
+            await expect(group.locator('.sb-nav-item')).toHaveCount(6);
+            if (width !== 320) await shot(page, `pages-open-${width}-dark-${locale}`);
+
+            if (width === 1440) {
+                await page.emulateMedia({ reducedMotion: 'no-preference' });
+                const fold = await foldFrames(page);
+                expect(fold[fold.length - 1], 'folded, the group is gone').toMatch(/^0\//);
+                expect(between(fold), `folding jumped: ${fold.join(' ')}`).toBeGreaterThanOrEqual(3);
+                const unfold = await foldFrames(page);
+                expect(between(unfold), `unfolding jumped: ${unfold.join(' ')}`).toBeGreaterThanOrEqual(3);
+                // Reduce Motion: a short fade, never an instant change.
+                await page.emulateMedia({ reducedMotion: 'reduce' });
+                const quiet = await foldFrames(page);
+                const fades = new Set(quiet.map((f) => f.split('/')[1]).filter((o) => o !== '1.00' && o !== '0.00'));
+                expect(fades.size, `with Reduce Motion the fold popped: ${quiet.join(' ')}`).toBeGreaterThanOrEqual(2);
+                await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+            } else {
+                await toggle.click();
+                await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+            }
+            await expect.poll(async () => (await group.boundingBox())?.height ?? 0).toBe(0);
+
+            if (width === 1440) {
+                // The folded icons keep each page's own hue.
+                const hues = await toggle.locator('.sb-pages-icons svg').evaluateAll((icons) => icons.map((i) => i.getAttribute('data-hue')));
+                expect(hues).toEqual(['violet', 'teal', 'sky', 'moss', 'coral', 'rose']);
+            } else {
+                const targets = page.locator('.sb-pages-targets .sb-pages-target');
+                await expect(targets).toHaveCount(6);
+                // Arabic names carry the English in brackets after them.
+                const labels = (await targets.evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') ?? ''))).map(stripIsolates);
+                for (const [i, name] of names.entries()) {
+                    expect(labels[i].startsWith(name), `the page button is named "${labels[i]}", not ${name}`).toBe(true);
+                    await expect(targets.nth(i)).toBeVisible();
+                    const box = (await targets.nth(i).boundingBox())!;
+                    expect(box.width, `${name} is narrower than 44 px`).toBeGreaterThanOrEqual(43.5);
+                    expect(box.height, `${name} is shorter than 44 px`).toBeGreaterThanOrEqual(43.5);
+                }
+                const sideways = await page.evaluate(() => {
+                    const sb = document.querySelector('.sb')!;
+                    const edge = sb.getBoundingClientRect();
+                    const row = document.querySelector('.sb-pages-row')!;
+                    const outside = [...document.querySelectorAll('.sb-pages-target')]
+                        .map((t) => t.getBoundingClientRect()).filter((r) => r.left < edge.left - 1 || r.right > edge.right + 1).length;
+                    return {
+                        page: document.documentElement.scrollWidth - window.innerWidth,
+                        drawer: sb.scrollWidth - sb.clientWidth,
+                        row: row.scrollWidth - row.clientWidth,
+                        outside,
+                    };
+                });
+                expect(sideways, 'the folded row scrolls sideways').toEqual({ page: 0, drawer: 0, row: 0, outside: 0 });
+            }
+            await shot(page, `pages-folded-${width}-dark-${locale}`);
+            expect(await audit(page)).toEqual([]);
+        });
+    }
+
+    for (const width of [1440, 390]) {
+        test(`sidebar pages: a running scheduled task shows the chat rows' eyes and the word, open or folded (${locale}, ${width}px)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => withSchedules(p, SCHEDULE_ROWS.map((s, i) => ({ ...(s as object), running: i === 0 }))), 'dark');
+            if (width < 769) await page.locator('.sidebar-toggle').click();
+            const busy = page.locator('#sb-pages .sb-pages-busy');
+            await expect(busy).toContainText(runningWord);
+            const eyes = busy.locator('.status-eyes');
+            await expect(eyes).toHaveAttribute('aria-hidden', 'true');
+            const look = await eyes.evaluate((el) => ({ w: el.getBoundingClientRect().width, color: getComputedStyle(el).backgroundColor }));
+            const working = await page.evaluate(() => {
+                const probe = document.createElement('span');
+                probe.style.color = 'var(--status-working)';
+                document.body.append(probe);
+                const c = getComputedStyle(probe).color;
+                probe.remove();
+                return c;
+            });
+            expect(look).toEqual({ w: 16, color: working });
+            await shot(page, `pages-open-running-${width}-dark-${locale}`);
+
+            const toggle = page.locator('.sb-pages-toggle');
+            await toggle.click();
+            await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+            await expect.poll(async () => (await page.locator('#sb-pages').boundingBox())?.height ?? 0).toBe(0);
+            if (width === 1440) {
+                await expect(toggle.locator('.sb-pages-icons .status-eyes')).toBeVisible();
+            } else {
+                const scheduled = page.locator('.sb-pages-targets .sb-pages-target').nth(2);
+                expect(stripIsolates((await scheduled.getAttribute('aria-label')) ?? '')).toContain(`, ${runningWord}`);
+                await expect(scheduled.locator('.status-eyes')).toBeVisible();
+            }
+            await shot(page, `pages-folded-running-${width}-dark-${locale}`);
+            expect(await audit(page)).toEqual([]);
+        });
+    }
+}
+
+/** Which way the Pages chevron points on screen, from its transform and its mirroring scale. */
+const chevronPoints = (page: Page) => page.locator('.sb-pages-chevron').evaluate((el) => {
+    const style = getComputedStyle(el);
+    const t = style.transform === 'none' ? new DOMMatrix() : new DOMMatrix(style.transform);
+    const [sx = '1', sy = sx] = style.scale === 'none' ? [] : style.scale.split(' ');
+    // The icon is a chevron pointing down; individual `scale` applies after `transform`.
+    const v = new DOMMatrix().scale(Number(sx), Number(sy)).multiply(t).transformPoint({ x: 0, y: 1 });
+    return Math.abs(v.y) > 0.5 ? (v.y > 0 ? 'down' : 'up') : (v.x > 0 ? 'right' : 'left');
+});
+
+for (const locale of ['en', 'ar']) {
+    for (const width of [1440, 390]) {
+        test(`sidebar pages: the chevron points down open and along the reading direction folded (${locale}, ${width}px)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            if (width < 769) await page.locator('.sidebar-toggle').click();
+            const toggle = page.locator('.sb-pages-toggle');
+            expect(await chevronPoints(page)).toBe('down');
+            await toggle.click();
+            await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+            await expect.poll(() => chevronPoints(page)).toBe(locale === 'ar' ? 'left' : 'right');
+            await shot(page, `pages-chevron-folded-${width}-dark-${locale}`);
+        });
+    }
+}
+
+for (const locale of ['en']) {
+    test(`Save all logs: the Saved-to line takes the row's full width (${locale})`, async ({ page }) => {
+        const where = 'C:\\Users\\you\\Documents\\GAIA support reports\\a-long-folder-name\\gaia-report-2026-12-23.zip';
+        await open(page, '', locale, async (p) => {
+            await withLogs(p, LOG_STATES[0][1]);
+            await p.route('**/api/setup/report', (route) => route.fulfill({ json: { name: 'gaia-report.zip', path: where, size_bytes: 10 } }));
+            await p.route('**/api/setup/report/gaia-report.zip', (route) => route.fulfill({ body: 'zip', contentType: 'application/zip' }));
+            await withDesktopBridges(p);
+            await p.addInitScript(() => {
+                const bridge = (window as unknown as { gaiaAPI: Record<string, unknown> }).gaiaAPI;
+                let done: ((d: unknown) => void) | null = null;
+                const own: Record<string, unknown> = {
+                    downloads: { onDone: (cb: (d: unknown) => void) => { done = cb; return () => {}; } },
+                    finishDownload: (filename: string, path: string) => { if (!done) return false; done({ filename, state: 'completed', path }); return true; },
+                };
+                (window as unknown as { gaiaAPI: unknown }).gaiaAPI = new Proxy(bridge, { get: (t, key) => (typeof key === 'string' && key in own ? own[key] : t[key as string]) });
+            });
+        }, 'dark');
+        await page.locator('.sb-location').click();
+        await page.locator('.popover .model-status').getByRole('button', { name: /Model server log/ }).click();
+        const dialog = page.locator('.log-viewer');
+        await expect(dialog).toBeVisible();
+        await dialog.getByRole('button', { name: 'Save all logs' }).click();
+        // The app starts listening once the report is fetched.
+        await expect.poll(() => page.evaluate((w) => (window as unknown as { gaiaAPI: { finishDownload: (f: string, p: string) => boolean } }).gaiaAPI.finishDownload('gaia-report.zip', w), where)).toBe(true);
+        const saved = dialog.locator('.log-viewer-save-all').getByText(/Saved to/);
+        await expect(saved).toBeVisible();
+        const [row, line] = await Promise.all([dialog.locator('.log-viewer-save-all').boundingBox(), saved.boundingBox()]);
+        expect(line!.width).toBeGreaterThanOrEqual(row!.width * 0.9);
+        const split = await saved.locator('.file-path-part').evaluateAll((parts) => parts.filter((p) => p.getClientRects().length !== 1).length);
+        expect(split).toBe(0);
+        await expect(saved.locator('bdi')).toHaveAttribute('dir', 'ltr');
+        await shot(page, `log-viewer-${locale}-save-all-saved`);
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`a message's action row keeps a gap above the documents-library notice below it at 390 (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({
+                json: {
+                    messages: [
+                        { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Summarize the Q1 plan.', created_at: OLD_FILE.at, rag_sources: null },
+                        {
+                            id: 2,
+                            session_id: ANSWER_SESSION,
+                            role: 'user',
+                            content: 'And the fall schedule.',
+                            created_at: OLD_FILE.at,
+                            rag_sources: null,
+                            library_notices: ['schedule-fall.xlsx was kept in your documents library for this chat.'],
+                        },
+                    ],
+                    total: 2,
+                },
+            }));
+        }, 'dark');
+        const notice = page.locator('.library-notices');
+        await expect(notice).toBeVisible();
+        const first = page.locator('.msg-user').first();
+        await first.hover();
+        const actions = first.locator('.msg-actions');
+        await expect(actions).toBeVisible();
+        const a = await actions.boundingBox();
+        const n = await notice.boundingBox();
+        expect(a && n).toBeTruthy();
+        expect(n!.y).toBeGreaterThanOrEqual(a!.y + a!.height + 8 - 0.5);
+        await shot(page, `library-notice-gap-${locale}`);
     });
 }

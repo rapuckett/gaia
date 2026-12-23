@@ -114,6 +114,18 @@ function dropGone(chat: string): void {
     setReturning(chat, false);
 }
 
+/** Keeps a question that left the chat to be asked again but didn't go out: next in line, or shown as Not sent with its reason. */
+export function queueUnsent(chat: string, text: string, err?: GaiaError): void {
+    const waits = err === undefined || isBusyRefusal(err);
+    const { error, failure } = failureOf(err);
+    change(chat, (items) => {
+        const held = enqueue(items, text, 'starting');
+        const { id } = held[held.length - 1];
+        return waits ? notStarted(held, id) : markFailure(notStarted(held, id, error), id, failure);
+    });
+    if (err !== undefined && waits) holdBusy(chat);
+}
+
 export type SendHeld = (sessionId: string, text: string) => Promise<boolean | void>;
 
 /**
