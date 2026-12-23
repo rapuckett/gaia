@@ -3,6 +3,7 @@
 
 import { finalGlyph, replyMood } from '@webui/utils/gaiaEyes';
 import { cardsFromSteps } from '@webui/utils/renderCards.core';
+import { localizeReplyCut, splitReplyCut } from '@webui/utils/replyCut.core';
 import { cleanToolCallContent } from '@webui/utils/toolCallContent';
 import { localizeServerDownReply } from '@webui/utils/serverDownReply';
 import { SERVER_CANCELLED_TEXT, splitCutOff } from '@webui/utils/turnEnding.core';
@@ -13,7 +14,7 @@ import { AccessibilityInfo } from 'react-native';
 
 import { useLibraryDocs } from '@/data';
 import { useT } from '@/i18n/useT';
-import { IconButton, Pressable, Row, Stack } from '@/ui';
+import { IconButton, Pressable, Row, Stack, Text, useAppearance } from '@/ui';
 import { Check, Copy, Ellipsis, Info, RotateCcw } from '@/ui/icons';
 
 import { ActivityTimeline } from '../activity/ActivityTimeline';
@@ -61,8 +62,10 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
         [streaming, message.content, message.failure, t],
     );
     const cutOff = streaming ? null : splitCutOff(content);
+    // A reply the model or provider broke off: what was written, and the note under it in the app's language.
+    const replyCut = useMemo(() => (streaming || cutOff ? null : splitReplyCut(message.content, message.failure)), [streaming, cutOff, message.content, message.failure]);
     const cancelled = content.trim() === SERVER_CANCELLED_TEXT;
-    const text = cancelled ? '' : cutOff ? cutOff.body : content;
+    const text = cancelled ? '' : cutOff ? cutOff.body : replyCut ? replyCut.body : content;
     const activity = useMemo(() => savedActivity(message), [message]);
     const cards = message.cards ?? cardsFromSteps(message.agentSteps);
     const summaryFiles = message.turnSummary?.files;
@@ -73,6 +76,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
         () => (cancelled ? activity.steps.filter((s) => s.type === 'commentary').map((s) => s.detail?.trim() ?? '').filter(Boolean).join('\n\n') : ''),
         [cancelled, activity.steps],
     );
+    const showAllStats = useAppearance((s) => s.showAnswerStats);
     const [statsOpen, setStatsOpen] = useState(false);
     const statsLine = streaming || cancelled ? null : answerStatsLine(latencyMs, message.stats, activity.ended, t);
     useEffect(() => {
@@ -82,7 +86,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
         message,
         cancelled ? stoppedNotes : text,
         context,
-        statsLine ? [{ label: t(statsOpen ? 'mobileApp.reply.stats.hide' : 'mobileApp.reply.stats.show'), icon: Info, onPress: () => setStatsOpen((v) => !v) }] : undefined,
+        statsLine && !showAllStats ? [{ label: t(statsOpen ? 'mobileApp.reply.stats.hide' : 'mobileApp.reply.stats.show'), icon: Info, onPress: () => setStatsOpen((v) => !v) }] : undefined,
     );
     // GAIA's eyes settle on a reaction to a reply that did its work; failed and stopped ones show their own notes.
     const eyesApply = !streaming && !cancelled && !activity.isError && !message.failed && spoken.trim() !== '';
@@ -118,8 +122,13 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
             <AnswerCards cards={cards} />
             {sessionId && !streaming && !cancelled ? <SavedDocumentCards sessionId={sessionId} files={writtenFiles} /> : null}
             {textBelowNotice ? null : answerText}
-            {!streaming && !cancelled ? <AnswerFooter latencyMs={latencyMs} stats={message.stats} ended={activity.ended} showStats={statsOpen} /> : null}
+            {!streaming && !cancelled ? <AnswerFooter latencyMs={latencyMs} stats={message.stats} ended={activity.ended} showStats={showAllStats || statsOpen} /> : null}
             {cutOff ? <CutOffNote cutOff={cutOff} continueShown={continueShown} /> : null}
+            {replyCut ? (
+                <Text role="label" tone="secondary" dir="auto" testID="reply-cut-note">
+                    {localizeReplyCut(t, replyCut.note)}
+                </Text>
+            ) : null}
             {cancelled ? <StoppedNote stop={{ state: 'stopped' }} /> : null}
             {!streaming && !cancelled ? <SavedReplyErrors message={message} fixShownBelow={fixShownBelow} latest={!!context?.latest} body={textBelowNotice ? answerText : undefined} /> : null}
             {!streaming && !cancelled && isAgentNotGranted(spoken) ? <GrantNote /> : null}

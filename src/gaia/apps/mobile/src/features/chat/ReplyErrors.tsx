@@ -5,6 +5,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 
 import { failureRecordId } from '@webui/utils/streamErrors.core';
 import { isErrorContent, namesAgentLog } from '@webui/utils/answerErrors.core';
+import { splitReplyCut } from '@webui/utils/replyCut.core';
 
 import type { Message } from '@/api/client.types';
 import { useSession } from '@/data';
@@ -13,6 +14,7 @@ import { openLink } from '@/platform/openLink';
 import { Button, Icon, Notice, Row, Stack, Text, FirstLine } from '@/ui';
 import { Info, RotateCcw } from '@/ui/icons';
 
+import { savedActivity } from './activity/savedActivity';
 import { FailedLead, OpenSettingsButtons, causeTitleKey, failedTurnOf } from './FailedTurnCard';
 import { useMessageActionsContext } from './messages/MessageActionsContext';
 import { chatErrorInfo, namesFailureRecord, reportTitle } from './chatErrors';
@@ -52,10 +54,11 @@ function PcOnlyFailureLines({ showLog, showReport }: { showLog: boolean; showRep
     );
 }
 
-/** The agent's own crash names its log folder: its log is offered, not the model server's. */
+/** The agent's own crash, or a turn it ended, names its log folder: its log is offered, not the model server's. */
 export function offersAgentLog(message: Message): boolean {
+    const endedBy = splitReplyCut(message.content, message.failure)?.note ?? savedActivity(message).endedBy;
     const isError = message.failed === true || isErrorContent(message.content);
-    return isError && namesAgentLog(message.content);
+    return (isError || endedBy !== null) && namesAgentLog(endedBy ?? message.content);
 }
 
 /** The turn's own text sits under the cause notice, above Details and the buttons: the agent's crash, or any failed reply with a notice. */
@@ -75,7 +78,7 @@ export function SavedReplyErrors({ message, fixShownBelow = false, latest = fals
     const agentLog = useMemo(() => offersAgentLog(message), [message]);
     const showLog = local && isError && !agentLog;
     const showReport = failureRecordId(message.content) !== null;
-    const turn = useMemo(() => (isError && !fixShownBelow ? failedTurnOf(message.content) : null), [isError, fixShownBelow, message.content]);
+    const turn = useMemo(() => (isError && !fixShownBelow ? failedTurnOf(splitReplyCut(message.content, message.failure)?.note ?? message.content) : null), [isError, fixShownBelow, message]);
     if (!isError && !showLog && !agentLog && !showReport) return null;
     const titleKey = turn ? causeTitleKey(turn) : null;
     const tryAgain = () => {

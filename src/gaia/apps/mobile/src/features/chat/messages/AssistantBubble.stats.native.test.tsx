@@ -10,7 +10,7 @@ import type { Message } from '@/api/client.types';
 import { GaiaClientProvider } from '@/data';
 import { FileScopeContext } from '@/features/files/scopeContext';
 import { translator } from '@/i18n/useT';
-import { ThemeProvider } from '@/ui';
+import { ThemeProvider, useAppearance } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { AssistantBubble } from './AssistantBubble';
@@ -56,9 +56,19 @@ const openMenu = async () => {
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
 describeNative('AssistantBubble answer stats', () => {
+    beforeEach(() => useAppearance.setState({ showAnswerStats: false }));
+
     it('hides the stats by default', async () => {
         await show(reply(STATS));
         expect(screen.queryByTestId('answer-footer')).toBeNull();
+    });
+
+    it('shows the stats under every reply with the setting on, and drops the menu item', async () => {
+        useAppearance.setState({ showAnswerStats: true });
+        await show(reply(STATS));
+        expect(await screen.findByTestId('answer-footer')).toBeTruthy();
+        await openMenu();
+        expect(screen.queryByText(t('mobileApp.reply.stats.show'))).toBeNull();
     });
 
     it('opens and closes the stats from the menu item, announcing them once', async () => {

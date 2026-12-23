@@ -28,7 +28,6 @@ import { Markdown } from './markdown/Markdown';
 import { RecordingProgress } from './recording/RecordingProgress';
 import type { TurnTail as Tail } from './tailState';
 
-
 const clock = () => Date.now();
 
 export interface TurnTailProps {
@@ -39,20 +38,18 @@ export interface TurnTailProps {
     awaitingUser?: boolean;
     onTryAgain(): void;
     onContinue(): void;
-    /** When the turn ended, for the time a cut-off step stops at; defaults to when the turn was seen to end. */
-    endedAt?: number;
     /** The chat, so the documents the turn writes show as cards that open them. */
     sessionId?: string;
 }
 
 /** The running or just-ended turn, under the saved messages. */
-export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onContinue, endedAt, sessionId }: TurnTailProps) {
+export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onContinue, sessionId }: TurnTailProps) {
     const t = useT();
     const documents = useLibraryDocs();
     const [stoppedAt, setStoppedAt] = useState<number | null>(null);
     // Set once when the turn is first seen ended, so a cut-off step's time stays put.
     if (tail.live && stoppedAt !== null) setStoppedAt(null);
-    else if (!tail.live && stoppedAt === null) setStoppedAt(endedAt ?? clock());
+    else if (!tail.live && stoppedAt === null) setStoppedAt(clock());
     const ended = tail.live ? null : stoppedAt;
     const steps = useMemo(() => {
         const all = stepsFromEvents(tail.events, t);
