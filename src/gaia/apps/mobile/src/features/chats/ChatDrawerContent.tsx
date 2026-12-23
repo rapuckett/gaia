@@ -455,7 +455,7 @@ const ChatListRow = memo(function ChatListRow({ row, onSelect, onMore }: { row: 
                 hasIcon ? (
                     <Row gap="xs">
                         <Swap keyed={row.dot ?? ''}>
-                            <View style={{ width: 16, height: 16 }} accessible={showStatus} accessibilityLabel={showStatus ? text.status! : undefined}>
+                            <View style={{ width: 16, height: 16 }} accessible={showStatus && !row.word} accessibilityLabel={showStatus && !row.word ? text.status! : undefined}>
                                 {row.dot ? <StatusRing status={RING[row.dot]} /> : <ChatIcon name={row.icon} hue={row.iconHue} />}
                             </View>
                         </Swap>

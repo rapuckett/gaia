@@ -34,6 +34,7 @@ changing the app.
 | Setup | Opening a pairing code, allowing a new device and turning the home listener on or off are done on the PC only. The phone can list devices but can't approve a new one. | The PC is the trust anchor: a phone can't vouch for another phone. |
 | Layout | The chat drawer is always one column, on every screen size. There is no drag-to-resize sidebar or session-panel edge. | Pointer-only features, and a narrower layout is the point of a phone. |
 | Layout | Content never touches the screen's sides: one 16 pt gutter comes from the shared layout primitives. | Edge-to-edge text and buttons are hard to read and tap on a phone. |
+| Run mode | Place hues on the run-mode icon (Local teal, Gateway sky, Cloud violet): phone only until the desktop sets them. | The desktop's run-mode chip has no place hue yet; Design chose these for the phone. |
 | Layout | Wording says "your PC" where the desktop says "this PC". | GAIA runs on the PC; "this phone" is only the phone itself. |
 
 ## Quick start
