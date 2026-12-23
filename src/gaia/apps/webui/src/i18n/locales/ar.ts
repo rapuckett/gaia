@@ -684,8 +684,6 @@ const messages: Messages = {
     'turnChanges.region': 'تغييرات الملفات في هذا الدور',
     'turnChanges.confirmLabel': 'تأكيد التراجع',
     'turnChanges.undoFailed': 'تعذّر التراجع عن هذا الدور.',
-    'turnChanges.nativeNoUndo': 'التراجع غير متاح مع «سريع وخفيف»: فهو لا يسجّل تغييرات الملفات بعد. «كامل الميزات» يسجّلها.',
-    'turnChanges.nativeNoUndoShort': 'لا تراجع مع «سريع وخفيف»',
     'turnChanges.label': 'تغييرات الملفات في هذا الدور',
     'turnChanges.changed.one': 'الملفات المُغيَّرة: {n}',
     'turnChanges.changed.other': 'الملفات المُغيَّرة: {n}',
@@ -1172,10 +1170,7 @@ const messages: Messages = {
     'activity.identicalCalls': 'استدعاءات متطابقة: {n}',
     'activity.detail.tool': 'الأداة',
     'activity.detail.via': 'عبر {server}',
-    'activity.detail.arguments': 'الوسائط',
-    'activity.detail.output': 'المخرجات',
     'activity.detail.error': 'خطأ',
-    'activity.detail.result': 'النتيجة',
     'activity.truncated': 'اقتُطعت المخرجات لتجاوزها الحد المسموح',
     'render.cardFailed': 'تعذّر عرض البطاقة',
     'render.invalidPayload': 'بيانات {render} غير صالحة',
@@ -1218,7 +1213,6 @@ const messages: Messages = {
     'activity.policy.defaultReason': 'حُظر تنفيذ الأداة بموجب سياسة الحوكمة.',
     'activity.chunks': 'المقاطع المسترجعة: {n}',
     'activity.chunkPage': 'ص {page}',
-    'activity.terminal': 'الطرفية',
     'activity.exit': 'رمز الخروج {code}',
     'activity.copyOutput': 'نسخ المخرجات',
     'activity.copyOutputAria': 'نسخ مخرجات الأمر',
@@ -7427,9 +7421,6 @@ const messages: Messages = {
     'docs.pathSubfolders': 'المجلد الذي تكتبه هنا يضيف الملفات الموجودة فيه مباشرة فقط، وتُتخطّى المجلدات الفرعية.',
     'settings.developer.coderModelHint': "تُعرض فقط النماذج التي اجتازت اختبارات الإصلاح الخاصة بـ GAIA.",
     'images.settings.downloadHint': "يُنزَّل أول مرة تطلب فيها صورة، أو يمكنك تنزيله الآن.",
-    'resources.hint': 'تظهر الإحصاءات الحية هنا عند وجود نشاط. أغلق ما لا تريده.',
-    'resources.gotIt': 'حسنًا',
-    'resources.turnOff': 'إيقاف',
 };
 
 export const ar: Locale = {

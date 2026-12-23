@@ -1036,10 +1036,7 @@ const messages: Messages = {
     'activity.identicalCalls': '{n} chamadas idênticas',
     'activity.detail.tool': 'Ferramenta',
     'activity.detail.via': 'via {server}',
-    'activity.detail.arguments': 'Argumentos',
-    'activity.detail.output': 'Saída',
     'activity.detail.error': 'Erro',
-    'activity.detail.result': 'Resultado',
     'activity.truncated': 'A saída foi truncada (excedeu o limite de tamanho)',
     'mobileApp.render.imageOnPc': 'O celular não consegue mostrar esta imagem. Abra esta conversa no GAIA no seu PC para vê-la.',
     'mobileApp.render.audioOnPc': 'O celular não consegue reproduzir este áudio. Abra esta conversa no GAIA no seu PC para ouvi-lo.',
@@ -1068,7 +1065,6 @@ const messages: Messages = {
     'activity.policy.receiptUnavailable': 'Comprovante indisponível',
     'activity.chunks': 'Trechos recuperados ({n})',
     'activity.chunkPage': 'p. {page}',
-    'activity.terminal': 'Terminal',
     'activity.exit': 'saída {code}',
     'activity.copyOutput': 'Copiar saída',
     'activity.copyOutputAria': 'Copiar a saída do comando',
@@ -7331,9 +7327,6 @@ const messages: Messages = {
     'docs.pathSubfolders': 'Uma pasta digitada aqui adiciona apenas os arquivos diretamente dentro dela; subpastas são ignoradas.',
     'settings.developer.coderModelHint': 'Só aparecem os modelos que passaram nos testes de correção do próprio GAIA.',
     'images.settings.downloadHint': "Ele é baixado na primeira vez que você pede uma imagem, ou você pode baixá-lo agora.",
-    'resources.hint': 'Dados ao vivo aparecem aqui quando há atividade. Feche os que não quiser.',
-    'resources.gotIt': 'Entendi',
-    'resources.turnOff': 'Desativar',
 };
 
 export const ptBR: Locale = {
