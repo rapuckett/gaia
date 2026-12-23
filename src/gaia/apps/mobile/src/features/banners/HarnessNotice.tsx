@@ -12,6 +12,7 @@ import { harnessSaveError } from '@/features/settings/panes/Features';
 import { isPcRefusal } from '@/features/settings/PcOnlyNotice';
 import { openSettings } from '@/features/settings/openSettings';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
+import { useScreenFocused } from '@/platform/useScreenFocused';
 import { useFeaturesChangedStore } from '@/state/featuresChanged';
 import { Notice, Presence, Row, SmallButton, Stack, Text } from '@/ui';
 
@@ -39,8 +40,10 @@ export function FeaturesChangedNotice() {
     const changed = useFeaturesChangedStore((s) => s.changed);
     const dismiss = useFeaturesChangedStore((s) => s.dismiss);
     const nameOf = useModelDisplayName();
+    // Chat, New chat and Settings › Model can all be mounted at once; only the one showing renders it, and they share one state.
+    const focused = useScreenFocused();
     const { on, off } = toldParts(changed);
-    const shown = !!changed && (on.length > 0 || off.length > 0);
+    const shown = focused && !!changed && (on.length > 0 || off.length > 0);
     return (
         <Presence show={shown} kind="height">
             {changed ? (
