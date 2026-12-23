@@ -16,7 +16,7 @@ export interface Head {
 
 /** The PC can't run GAIA; a bigger disk for another chat model doesn't count against the model picked. */
 export function isBlocked(hardware: PreflightReport | null | undefined, chatId: string | null | undefined): boolean {
-    if (!hardware || hardware.compatible || hardware.blockers.length === 0) return false;
+    if (!hardware || hardware.compatible || !hardware.blockers?.length) return false;
     const shortFor = hardware.disk_short?.model;
     return !(shortFor && chatId && shortFor !== chatId);
 }

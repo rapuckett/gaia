@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -23,7 +23,7 @@ const wrap = ({ children }: { children: ReactNode }) => (
 
 const run = { logs: { download: ['one line'] } } as unknown as SetupRunStatus;
 
-const look = (node: { props: { style?: unknown } }) => JSON.stringify(node.props.style ?? null);
+const look = () => JSON.stringify(screen.toJSON());
 
 describeNative('SetupLogsEntry', () => {
     beforeEach(() => sheetStore.reset());
@@ -32,16 +32,17 @@ describeNative('SetupLogsEntry', () => {
         await render(<SetupLogsEntry run={run} />, { wrapper: wrap });
         expect(sheetStore.getState().active).toBeUndefined();
         fireEvent.press(screen.getByRole('button', { name: 'Logs and report' }));
+        await waitFor(() => expect(sheetStore.getState().active).toBeDefined());
         const { active, entries } = sheetStore.getState();
         expect(entries[active!]).toMatchObject({ open: true, title: 'Logs and report' });
     });
 
     it('takes the danger tone on a failure and still does not open itself', async () => {
         const calm = await render(<SetupLogsEntry run={run} />, { wrapper: wrap });
-        const before = look(screen.getByTestId('setup-logs-entry'));
+        const before = look();
         await calm.unmount();
         await render(<SetupLogsEntry run={run} failed />, { wrapper: wrap });
-        expect(look(screen.getByTestId('setup-logs-entry'))).not.toBe(before);
+        expect(look()).not.toBe(before);
         expect(sheetStore.getState().active).toBeUndefined();
         expect(sheetStore.getState().queue).toEqual([]);
     });

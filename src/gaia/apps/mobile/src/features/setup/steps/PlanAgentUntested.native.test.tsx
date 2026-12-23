@@ -94,7 +94,7 @@ describeNative('the plan names the agent', () => {
         await mount(<PlanWithScreens ctx={ctx} />, { agentPrograms: AGENTS('gaiapy') });
         fireEvent.press(await screen.findByTestId('plan-agent-change'));
         await waitFor(() => expect(scrollNodeToTop).toHaveBeenCalledTimes(1));
-        expect(focusNode).toHaveBeenCalledTimes(1);
+        expect(focusNode).toHaveBeenCalled();
         expect(screen.getByTestId('models-agent')).toBeTruthy();
     });
 

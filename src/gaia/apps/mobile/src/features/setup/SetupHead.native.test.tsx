@@ -15,8 +15,8 @@ const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 jest.mock('./setupScroll', () => ({ ...jest.requireActual('./setupScroll'), focusNode: jest.fn() }));
 // The eyes' own animation is covered with GaiaEyes; here only what the head hands it.
 jest.mock('@/features/chat/eyes/GaiaEyes', () => {
-    const { Text } = jest.requireActual('react-native');
-    return { GaiaEyes: (p: { state: string; still?: boolean }) => <Text testID={`eyes-${p.state}`}>{p.still ? 'still' : 'plays'}</Text> };
+    const { createElement } = jest.requireActual('react');
+    return { GaiaEyes: (p: { state: string; still?: boolean }) => createElement('Text', { testID: `eyes-${p.state}` }, p.still ? 'still' : 'plays') };
 });
 
 const wrap = ({ children }: { children: React.ReactNode }) => <ThemeProvider>{children}</ThemeProvider>;
