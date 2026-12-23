@@ -12,15 +12,20 @@ import { onHardwareKey, useHardwareKeyboard, type HardwareKey } from '@/platform
 import { Icon, IconButton, ListRow, Screen, SearchField, SectionHeader, Stack, Text } from '@/ui';
 import { ChevronRight, X } from '@/ui/icons';
 
-import { groupOfSection, PHONE_SETTINGS_GROUPS } from './groups';
-import { isMovedSection } from './movedSections';
+import { PHONE_SETTINGS_GROUPS } from './groups';
 import { openSettings } from './openSettings';
 import { SECTION_ORDER, SETTINGS_SECTIONS, type SectionId } from './sections';
+import { sectionPath } from './sectionPath';
 import { SettingsHeader } from './SettingsHeader';
 import { searchPhoneSettings, type SettingsHit } from './settingsSearch';
 
 // The current section outlives the screen, so the list comes back on it as the PC's dialog does.
 let current: SectionId | null = null;
+
+/** Marks the section opened by a link, so the list is back on it when Back arrives. */
+export function rememberSection(id: SectionId) {
+    current = id;
+}
 
 /** Where a key moves the selection in the section list, as on the PC: Up and Down wrap, Home and End go to the ends. */
 export function moveInSections(at: number, key: Extract<HardwareKey, 'up' | 'down' | 'home' | 'end'>, count: number): number {
@@ -31,10 +36,7 @@ export function moveInSections(at: number, key: Extract<HardwareKey, 'up' | 'dow
 
 /** Where a setting lives, as the PC writes it: "Models › Model provider". */
 function hitPath(hit: SettingsHit, say: (key: MessageKey) => string): string {
-    if (isMovedSection(hit.section)) return say(`settings.section.${hit.section}`);
-    const section = say(SETTINGS_SECTIONS[hit.section].titleKey);
-    const group = groupOfSection(hit.section).label;
-    return group === SETTINGS_SECTIONS[hit.section].titleKey ? section : `${say(group)} › ${section}`;
+    return sectionPath(hit.section, say);
 }
 
 type RowView = ComponentRef<typeof View>;
@@ -81,10 +83,8 @@ export function SettingsListScreen({ initialSection, initialQuery = '' }: { init
     };
     const pick = (hit: SettingsHit) => {
         setQuery('');
-        if (!isMovedSection(hit.section)) {
-            current = hit.section;
-            setSelected(hit.section);
-        }
+        current = hit.section;
+        setSelected(hit.section);
         openSettings(hit.section, hit.target, undefined, undefined, hit.provider);
     };
     const latest = useRef({ selected, outlined, open });

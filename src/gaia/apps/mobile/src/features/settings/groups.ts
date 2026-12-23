@@ -16,7 +16,7 @@ export interface PhoneSettingsGroup {
 export const PHONE_SETTINGS_GROUPS: PhoneSettingsGroup[] = [
     { id: 'general', label: 'settings.section.general', sections: ['general', 'about'] },
     { id: 'models', label: 'settings.group.models', sections: ['model', 'mode', 'images', 'setup'] },
-    { id: 'abilities', label: 'settings.group.abilities', sections: ['features', 'voice', 'automations'] },
+    { id: 'abilities', label: 'settings.group.abilities', sections: ['features', 'skills', 'voice', 'automations'] },
     { id: 'connections', label: 'settings.group.connections', sections: ['connectors', 'messaging'] },
     { id: 'memory', label: 'settings.section.memory', sections: ['memory'] },
     { id: 'notifications', label: 'settings.section.notifications', sections: ['notifications'] },
