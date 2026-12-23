@@ -17072,6 +17072,39 @@ for (const locale of ['en', 'ar']) {
     });
 }
 
+for (const locale of ['de', 'ar'] as const) {
+    test(`the approval card's Always button is one whole sentence with the file name (${locale})`, async ({ page }) => {
+        await page.addInitScript(streamThenWait, [{
+            type: 'permission_request', tool: 'write_file', tool_label: 'writing file', confirm_id: 'c-sentence',
+            args: { file_path: '/private/tmp/plans/weekly-grocery-plan.md', content: '# Weekly grocery plan\n' },
+            always_scope: 'write_file on weekly-grocery-plan.md', always_label: 'writing weekly-grocery-plan.md',
+        }]);
+        await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+        await page.locator('textarea').first().fill('save my grocery plan');
+        await page.keyboard.press('Enter');
+        const card = page.locator('.perm-card');
+        await expect(card).toBeVisible();
+        const always = card.getByTestId('perm-always');
+        const sentence = async () => (await always.evaluate((el) => {
+            const copy = el.cloneNode(true) as HTMLElement;
+            copy.querySelectorAll('small').forEach((g) => g.remove());
+            return copy.textContent ?? '';
+        })).replace(/[\u2066-\u2069]/g, '').trim();
+        // The whole sentence, with the file name inside it and no "…: <action>: <name>" nesting.
+        expect(await sentence()).toBe(locale === 'de'
+            ? 'Schreiben in weekly-grocery-plan.md in diesem Chat immer erlauben'
+            : 'السماح دائمًا بالكتابة في weekly-grocery-plan.md في هذه المحادثة');
+        if (locale === 'ar') await expect(always).toContainText('\u2068weekly-grocery-plan.md\u2069');
+        expect(await audit(page)).toEqual([]);
+        await shot(page, `permission-always-sentence-${locale}`);
+        await card.getByRole('checkbox').check();
+        expect(await sentence()).toBe(locale === 'de'
+            ? 'Schreiben in weekly-grocery-plan.md in jedem Chat immer erlauben'
+            : 'السماح دائمًا بالكتابة في weekly-grocery-plan.md في كل المحادثات');
+        await shot(page, `permission-always-sentence-everywhere-${locale}`);
+    });
+}
+
 /** What the PC sends now: keys and names, never English sentences. */
 const KEYED_LIBRARY_NOTICES = [
     { key: 'library.copied', params: { name: 'schedule-fall.xlsx', path: '/Users/me/Downloads/volunteers/2026/schedule-fall.xlsx' } },
