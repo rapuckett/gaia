@@ -554,7 +554,7 @@ export function DevicesSettings() {
                         </div>
                     </div>
                 )}
-                {listenError && <p className="settings-error" role="alert"><MarkedText text={listenError} /></p>}
+                {listenError && <p className="form-need" role="alert"><MarkedText text={listenError} /></p>}
                 {tailnet && (
                     <div>
                         <label className="setting-row">
@@ -584,7 +584,7 @@ export function DevicesSettings() {
                                 : t('settings.devices.tailnetHint')}
                         </p>
                         {tailnet.error_code && (
-                            <p className="settings-error" role="alert">{mapped(ROUTE_ERROR_KEYS, tailnet.error_code, t, 'route error')}</p>
+                            <p className="form-need" role="alert">{mapped(ROUTE_ERROR_KEYS, tailnet.error_code, t, 'route error')}</p>
                         )}
                     </div>
                 )}
