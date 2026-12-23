@@ -18,7 +18,7 @@ import { ChatScreen } from './ChatScreen';
 import { MeterSceneData, SessionPanelGalleryData } from './session-panel/SessionPanelGallery';
 import { useResourceChoices } from './header/resourceChoices';
 import { RESOURCE_SCENES, sceneChoices } from './header/resourceScenes';
-import { KeyboardUpOverride } from './header/useKeyboardUp';
+import { KeyboardUpOverride, useKeyboardUp } from './header/useKeyboardUp';
 import { FIXTURES } from './messages/__fixtures__/messages';
 
 /**
@@ -278,6 +278,10 @@ const sceneDelay = (ms: number) =>
     });
 
 export function ChatGallery({ state, model }: { state: ChatGalleryState; model?: 'none' }) {
+    // Once a real keyboard has been up, the scene follows it.
+    const keyboardUp = useKeyboardUp();
+    const [keyboardSeen, setKeyboardSeen] = useState(false);
+    if (keyboardUp && !keyboardSeen) setKeyboardSeen(true);
     const { height: windowHeight } = useWindowDimensions();
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     const [client] = useState(() => {
@@ -384,7 +388,7 @@ export function ChatGallery({ state, model }: { state: ChatGalleryState; model?:
                   {/* In the app (the web gallery) the outer UIProvider hosts sheets under the app's client; keep this scene's sheets on its own. */}
                   <SheetScope>
                     <ScreenBannerProvider banner={null}>
-                      <KeyboardUpOverride.Provider value={state.endsWith('-keyboard') ? true : state === 'pinned-notices' || CARD_PERMISSIONS[state] ? false : null}>
+                      <KeyboardUpOverride.Provider value={state.endsWith('-keyboard') ? (keyboardSeen ? null : true) : state === 'pinned-notices' || CARD_PERMISSIONS[state] ? false : null}>
                         <View style={state.endsWith('-keyboard') && Platform.OS === 'web' ? { height: windowHeight - keyboardHeight(windowHeight) } : state === 'code-card-short' && Platform.OS === 'web' ? { height: SHORT_VIEWPORT } : state === 'code-card-tiny' && Platform.OS === 'web' ? { height: TINY_VIEWPORT } : state === 'code-card-ax' && Platform.OS === 'web' ? { height: AX_VIEWPORT } : { flex: 1 }}>
                         <ChatScreen sessionId="dev" />
                         </View>
