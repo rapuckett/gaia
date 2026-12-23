@@ -123,7 +123,7 @@ describeNative('chat, new-chat, composer and permission scenes', () => {
         fireEvent.press(within(await screen.findByTestId('steps-summary', opts)).getAllByLabelText(/./, opts)[0]!);
         expect(await screen.findByText('×3', opts)).toBeTruthy();
         fireEvent.press(await screen.findByTestId('step-row-1', opts));
-        expect(await screen.findByText('path: forecast.csv', opts)).toBeTruthy();
+        expect(await screen.findByText('forecast.csv', opts)).toBeTruthy();
     });
 
     it('activity-filter shows the step filter once the seven calls are open', async () => {

@@ -685,8 +685,6 @@ export const enMessages = {
     'turnChanges.region': 'File changes from this turn',
     'turnChanges.confirmLabel': 'Confirm undo',
     'turnChanges.undoFailed': 'Could not undo this turn.',
-    'turnChanges.nativeNoUndo': "Undo isn't available on Fast and light: it doesn't record file changes yet. Full\u2011featured does.",
-    'turnChanges.nativeNoUndoShort': 'No undo on Fast and light',
     'turnChanges.label': 'File changes from this turn',
     'turnChanges.changed.one': 'Changed {n} file',
     'turnChanges.changed.other': 'Changed {n} files',
@@ -1173,10 +1171,7 @@ export const enMessages = {
     'activity.identicalCalls': '{n} identical calls',
     'activity.detail.tool': 'Tool',
     'activity.detail.via': 'via {server}',
-    'activity.detail.arguments': 'Arguments',
-    'activity.detail.output': 'Output',
     'activity.detail.error': 'Error',
-    'activity.detail.result': 'Result',
     'activity.truncated': 'Output was truncated (exceeded size limit)',
     'render.cardFailed': 'Card failed to render',
     'render.invalidPayload': 'Invalid {render} payload',
@@ -1219,7 +1214,6 @@ export const enMessages = {
     'activity.policy.defaultReason': 'Tool execution was blocked by governance policy.',
     'activity.chunks': 'Retrieved Chunks ({n})',
     'activity.chunkPage': 'p.{page}',
-    'activity.terminal': 'Terminal',
     'activity.exit': 'exit {code}',
     'activity.copyOutput': 'Copy output',
     'activity.copyOutputAria': 'Copy command output',
@@ -7420,9 +7414,6 @@ export const enMessages = {
     'browserPane.chromeImport.googleSessionWarning': 'Google may sign you out in your other browser later when both share the same session.',
     // Kept for the phone app after the 2026-12-22 merge; the desktop app no longer shows these.
     'settings.developer.coderModelHint': "Only models that passed GAIA's own fix tests are listed.",
-    'resources.hint': 'Live stats appear here when there\'s activity. Close any you don\'t want.',
-    'resources.gotIt': 'Got it',
-    'resources.turnOff': 'Turn off',
 } as const;
 
 export const en: Locale = {

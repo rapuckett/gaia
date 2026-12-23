@@ -13,6 +13,7 @@ import { isolate, ref } from '@webui/i18n/registry';
 import { getToolLabels, say } from '@webui/utils/agentActivity.core';
 import type { TurnPerformance } from '@webui/types';
 import { contextReason } from '@webui/utils/contextReason.core';
+import { localizeSpeedReason } from '@webui/utils/liveStatus';
 import {
     exact,
     hitRate,
@@ -348,7 +349,7 @@ function TurnStats({ turn, t }: { turn: TurnPerformance; t: Translate }) {
                 {turn.tokens_new != null && turn.tokens_new < MIN_TOKENS_TO_RATE ? (
                     <Reveal short={t('ctx.onlyNew', { n: turn.tokens_new })} full={t('ctx.tooFewTitle')} tone="muted" note />
                 ) : turn.prefill_tokens_per_second == null ? (
-                    <Unknown why={why.prefill_tokens_per_second} />
+                    <Unknown why={localizeSpeedReason(t, why.prefill_tokens_per_second)} />
                 ) : (
                     <>
                         <Rate r={turn.prefill_tokens_per_second} />
@@ -357,7 +358,7 @@ function TurnStats({ turn, t }: { turn: TurnPerformance; t: Translate }) {
                 )}
             </Line>
             <Line label={t('ctx.writing')}>
-                {turn.generation_tokens_per_second == null ? <Unknown why={why.generation_tokens_per_second} /> : <Rate r={turn.generation_tokens_per_second} />}
+                {turn.generation_tokens_per_second == null ? <Unknown why={localizeSpeedReason(t, why.generation_tokens_per_second)} /> : <Rate r={turn.generation_tokens_per_second} />}
             </Line>
             <Line label={t('ctx.tokensInOut')}>
                 <TokensInOut tin={turn.tokens_in} tout={turn.tokens_out} />

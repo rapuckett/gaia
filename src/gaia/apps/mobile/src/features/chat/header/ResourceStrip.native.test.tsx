@@ -76,14 +76,6 @@ describeNative('resource strip', () => {
         await fireEvent.press(screen.getByTestId('resource-choice-reset'));
         expect(useResourceChoices.getState().off).toEqual([]);
     });
-
-    it('shows the first-use hint once, and Turn off closes the strip', async () => {
-        const onClose = await mount('hint');
-        await fireEvent.press(await screen.findByTestId('resources-turn-off'));
-        expect(onClose).toHaveBeenCalled();
-        expect(screen.queryByTestId('resources-hint')).toBeNull();
-        expect(useResourceChoices.getState().hintSeen).toBe(true);
-    });
 });
 
 describeNative('resource strip while the PC reading is retried', () => {
