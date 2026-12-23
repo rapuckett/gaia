@@ -631,3 +631,34 @@
     .doc-group-more.is-wide { display: none; }
     .doc-group-more.is-narrow { display: inline; }
 }
+
+/* The pane's controls are real touch targets on a phone-width window. */
+@media (max-width: 480px) {
+    .document-pane .btn-icon-sm {
+        flex-shrink: 0;
+        width: 44px;
+        height: 44px;
+    }
+    .dp-bar {
+        flex-wrap: wrap;
+    }
+    /* The pane leaves a 24 px gutter; the floating sidebar button covers the rest of its first 58 px. */
+    .document-pane.is-overlay .dp-header {
+        padding-inline-start: calc(var(--sidebar-toggle-clearance) - 24px);
+    }
+    .dp-views {
+        padding: 0;
+    }
+    .dp-view {
+        min-width: 44px;
+        min-height: 44px;
+    }
+    .dp-notice-btn {
+        min-height: 44px;
+    }
+    .dp-tab-close {
+        width: 44px;
+        height: 44px;
+        margin-block: 0;
+    }
+}

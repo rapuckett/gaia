@@ -17517,3 +17517,52 @@ for (const locale of ['en', 'ar']) {
         expect(await c390Audit(page)).toEqual([]);
     });
 }
+
+const C390_DOC_NAME = 'quarterly-neighborhood-trail-crew-action-items-2026-draft.md';
+
+for (const locale of ['en', 'ar'] as const) {
+    test(`390 px: the document pane with a 60-character name, a conflict and a save error together (${locale}, dark)`, async ({ page }) => {
+        expect(C390_DOC_NAME.length).toBe(60);
+        await page.setViewportSize({ width: 390, height: 844 });
+        let doc!: Awaited<ReturnType<typeof withDocument>>;
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            doc = await withDocument(p, { path: `C:\\Users\\me\\Documents\\${C390_DOC_NAME}`, changedText: DOCUMENT_TEXT.replace('# Action items from Aug 28', '# Action items, rewritten by GAIA') });
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/artifacts/content`, (route) =>
+                (route.request().method() === 'PUT' && !doc.saved.length
+                    ? route.fulfill({ status: 500, json: { detail: 'No space left on the disk' } })
+                    : route.fallback()));
+        }, 'dark');
+        await page.locator('.doc-card').click();
+        const pane = page.locator('.document-pane.is-overlay');
+        await expect(pane).toBeVisible();
+        await pane.getByRole('button', { name: DOC_WORDS[locale].edit }).click();
+        const editor = pane.locator('.dp-editor');
+        await editor.press('ControlOrMeta+Home');
+        await editor.press('End');
+        await editor.pressSequentially(' (draft)');
+        await expect(pane.getByRole('alert')).toHaveCount(1, { timeout: 8000 });
+        await doc.changeOnDisk();
+        await expect(pane.getByRole('alert')).toHaveCount(2);
+        await expect(pane.getByRole('alert').first()).toContainText(DOC_WORDS[locale].conflict);
+        // The name reads left to right, whole or cut with a fade, and every control is inside the screen and 44 px.
+        await expect(pane.locator('.dp-tab-name span')).toHaveAttribute('dir', 'ltr');
+        const inside = await pane.evaluate((el) => {
+            const edge = el.getBoundingClientRect();
+            return [...el.querySelectorAll('button')].filter((b) => b.checkVisibility())
+                .filter((b) => { const r = b.getBoundingClientRect(); return r.left < edge.left - 1 || r.right > edge.right + 1 || r.right > innerWidth + 1; })
+                .map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim());
+        });
+        expect(inside, 'controls outside the pane').toEqual([]);
+        // The floating sidebar button must not sit over the pane's tab or its close button.
+        const toggle = (await page.locator('.sidebar-toggle').boundingBox())!;
+        const header = (await pane.locator('.dp-header').boundingBox())!;
+        for (const control of await pane.locator('.dp-header button, .dp-header .dp-tab').all()) {
+            const b = (await control.boundingBox())!;
+            expect(b.x + b.width <= toggle.x + 1 || b.x >= toggle.x + toggle.width - 1 || b.y >= toggle.y + toggle.height, 'the sidebar button covers the pane header').toBe(true);
+        }
+        expect(header.width).toBeGreaterThan(300);
+        expect(await c390Small(page, '.document-pane .dp-notice-btn, .document-pane .btn-icon-sm, .document-pane .dp-view, .document-pane .dp-tab-close')).toEqual([]);
+        await shot(page, `cover390/pane-${locale}`);
+        expect(await c390Audit(page)).toEqual([]);
+    });
+}
