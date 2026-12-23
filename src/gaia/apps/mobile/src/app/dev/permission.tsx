@@ -3,7 +3,8 @@
 
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { devGalleryEnabled } from '@/features/dev/devGallery';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
+import { View } from 'react-native';
 
 import type { GaiaNotification } from '@webui/types/agent';
 import { PATH_ACCESS_TOOL, PROJECT_TRUST_TOOL } from '@webui/utils/permissionPrompts.core';
@@ -68,6 +69,18 @@ interface Fixture {
     id: string;
     label: string;
     props: Omit<PermissionPromptProps, 'onAnswer'>;
+    /** A card that times out this many ms after it first lays out, not after it mounts. */
+    startsOnLayout?: number;
+}
+
+/** Holds the card without a clock until its first layout, then mounts it with its full deadline. */
+function StartsOnLayout({ ms, children }: { ms: number; children: (expiresAt: number | undefined) => ReactNode }) {
+    const [start, setStart] = useState<number | null>(null);
+    return (
+        <View testID="perm-starts-on-layout" onLayout={() => setStart((s) => s ?? Date.now())}>
+            <Fragment key={start === null ? 'waiting' : 'live'}>{children(start === null ? undefined : start + ms)}</Fragment>
+        </View>
+    );
 }
 
 function useFixtures(now: number): Fixture[] {
@@ -316,7 +329,7 @@ function useFixtures(now: number): Fixture[] {
             { id: 'always-everywhere-pc-only', label: 'Always allow in every chat, refused by the PC', props: { prompt: { ...SHELL, id: 'everywhere-pc' }, everywhere: true, errorPcOnly: true } },
             { id: 'busy', label: 'Busy', props: { prompt: WRITE, busy: true } },
             { id: 'error', label: 'Error', props: { prompt: WRITE, error: 'GAIA could not reach the server. Check the connection and try again.' } },
-            { id: 'ten', label: '10 seconds left', props: { prompt: { ...WRITE, id: 'ten', expiresAt: now + 10_000 } } },
+            { id: 'ten', label: '10 seconds left', props: { prompt: { ...WRITE, id: 'ten' } }, startsOnLayout: 10_000 },
             { id: 'expired', label: 'Expired', props: { prompt: { ...WRITE, id: 'exp', expiresAt: now - 1000 } } },
             { id: 'full', label: 'Full access pending', props: { prompt: SHELL, fullAccessPending: true } },
             {
@@ -381,14 +394,20 @@ export default function PermissionGalleryRoute() {
                     {shown.map((f) => (
                         <Stack key={f.id} gap="sm">
                             <Text role="caption" tone="muted">{f.label}</Text>
-                            <PermissionPrompt
-                                key={round}
-                                {...f.props}
-                                everywhere={everywhere[f.id] ?? f.props.everywhere ?? false}
-                                onEverywhere={(on) => setEverywhere((e) => ({ ...e, [f.id]: on }))}
-                                onAnswer={(choice) => setLast(`${f.id}: ${choice}${choice === 'always' && (everywhere[f.id] ?? f.props.everywhere) ? ' (every chat)' : ''}`)}
-                                onExpired={() => setLast(`${f.id}: expired`)}
-                            />
+                            {(() => {
+                                const card = (expiresAt?: number) => (
+                                    <PermissionPrompt
+                                        key={round}
+                                        {...f.props}
+                                        prompt={expiresAt === undefined ? f.props.prompt : { ...f.props.prompt, expiresAt }}
+                                        everywhere={everywhere[f.id] ?? f.props.everywhere ?? false}
+                                        onEverywhere={(on) => setEverywhere((e) => ({ ...e, [f.id]: on }))}
+                                        onAnswer={(choice) => setLast(`${f.id}: ${choice}${choice === 'always' && (everywhere[f.id] ?? f.props.everywhere) ? ' (every chat)' : ''}`)}
+                                        onExpired={() => setLast(`${f.id}: expired`)}
+                                    />
+                                );
+                                return f.startsOnLayout === undefined ? card() : <StartsOnLayout key={round} ms={f.startsOnLayout}>{card}</StartsOnLayout>;
+                            })()}
                         </Stack>
                     ))}
                 </Stack>

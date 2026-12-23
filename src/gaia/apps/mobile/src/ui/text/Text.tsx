@@ -258,7 +258,9 @@ export function Text({
     // Larger type wraps sooner, so headings move a shorter gloss to its own line.
     const glossLimit = Math.round((LONG_GLOSS_LENGTH * type.body) / baseSize);
     const inline: string[] = [];
-    const body = withGlosses(children, baseSize, toneColor(colors, 'muted'), blocks, cut ? 0 : glossLimit, inline, cut, lines !== undefined, webScale);
+    // A gloss inside a control takes the label's own color: muted vanishes on a filled button.
+    const glossColor = toneColor(colors, glossInline && tone ? tone : 'muted');
+    const body = withGlosses(children, baseSize, glossColor, blocks, cut ? 0 : glossLimit, inline, cut, lines !== undefined, webScale);
     const glossLayout =
         glossText !== null && !cut && inline.length > 0
             ? (e: TextLayoutEvent) => {
