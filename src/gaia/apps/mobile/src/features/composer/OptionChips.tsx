@@ -41,11 +41,13 @@ function memoryChoice(options: ComposerOptions | undefined) {
 function MemoryChip({ choice }: { choice: NonNullable<ReturnType<typeof memoryChoice>> }) {
     const t = useT();
     const [open, setOpen] = useState(false);
-    const state = t.bare(choice.memory === 'unknown' ? 'composer.memoryUnknown' : 'composer.memoryOn');
-    const note = choice.memory === 'unknown' ? t('composer.memoryUnknownTitle') : t('composer.rememberNote');
+    // Not read from the PC: the chip names the setting and claims no value.
+    const unread = choice.memory === 'unknown';
+    const label = t.bare(unread ? 'settings.memory.remember' : 'composer.memoryOn');
+    const note = unread ? t('composer.memoryUnknownTitle') : t('composer.rememberNote');
     return (
         <>
-            <OptionChip label={state} accessibilityLabel={t('composer.memoryChipAria', { state })} accessibilityHint={note} onPress={() => setOpen(true)} testID="memory-chip" trailing={ChevronDown} />
+            <OptionChip label={label} accessibilityLabel={unread ? label : t('composer.memoryChipAria', { state: label })} accessibilityHint={note} onPress={() => setOpen(true)} testID="memory-chip" trailing={ChevronDown} />
             <ActionSheet
                 open={open}
                 onClose={() => setOpen(false)}

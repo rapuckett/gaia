@@ -33,6 +33,18 @@ describeNative('The new chat memory chip', () => {
         expect(onChange).toHaveBeenLastCalledWith(true);
     });
 
+    it('names the setting without a value while the PC has not said it', async () => {
+        const onChange = jest.fn();
+        await mount({ private: { on: false, onChange, memory: 'unknown' } });
+        const chip = screen.getByTestId('memory-chip', opts);
+        expect(chip).toHaveTextContent('Remember across chats');
+        expect(chip.props.accessibilityLabel).toBe('Remember across chats');
+        expect(screen.queryByText(/unknown/i, opts)).toBeNull();
+        await fireEvent.press(chip);
+        await fireEvent.press(screen.getByTestId('memory-private', opts));
+        expect(onChange).toHaveBeenLastCalledWith(true);
+    });
+
     it('is not shown with memory off, or while the chat is private', () => {
         expect(hasOptionChips({ private: { on: false, onChange: jest.fn(), disabled: true, memory: 'off' } })).toBe(false);
         expect(hasOptionChips({ private: { on: false, onChange: jest.fn(), memory: 'on' } })).toBe(true);

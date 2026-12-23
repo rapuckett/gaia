@@ -69,12 +69,12 @@ function FailureDetail({ item, t }: { item: HeldMessage; t: Translate }) {
     return (
         <>
             {text ? (
-                <Text role="caption" tone="muted" testID={`queued-reason-${item.id}`}>
+                <Text role="label" tone="secondary" testID={`queued-reason-${item.id}`}>
                     {text}
                 </Text>
             ) : null}
             {detail ? (
-                <Text role="caption" tone="muted" dir="ltr" align="ltr" testID={`queued-error-${item.id}`}>
+                <Text role="caption" tone="muted" mono dir="ltr" align="ltr" testID={`queued-error-${item.id}`}>
                     {detail}
                 </Text>
             ) : null}

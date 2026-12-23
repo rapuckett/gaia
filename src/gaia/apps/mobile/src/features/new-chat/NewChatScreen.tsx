@@ -269,6 +269,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         if (node) AccessibilityInfo.setAccessibilityFocus(node);
     }, [heldForSwitch]);
     const waiting = nextToSend(queue.held) !== undefined;
+    const rowsShown = queue.held.some((item) => item.state !== 'starting');
     useEffect(() => {
         if (!doneNote) return undefined;
         const timer = setTimeout(() => setDoneNote(null), DONE_NOTE_MS);
@@ -389,7 +390,15 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
             backdrop={<DotGrid ref={gridRef} dimBehind={dimBehind} onLayout={measureDim} />}
             header={<ScreenHeader />}
             footer={
-                <View ref={composerRef} collapsable={false} onLayout={measureDim}>
+                <View
+                    ref={composerRef}
+                    collapsable={false}
+                    onLayout={() => {
+                        measureDim();
+                        // Rows take the screen's height: keep the chips whole above them, not cut by them.
+                        if (rowsShown) showCard();
+                    }}
+                >
                     <QueuedMessages items={queue.held} replying={false} starting={starting} onRemove={queue.remove} onEdit={(id) => { queue.edit(id, setText); inputRef.current?.focus(); }} onRestore={queue.reinsert} onRetry={queue.retry} />
                     {onPhone ? (
                         <Presence show kind="height">
@@ -428,7 +437,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 </View>
             }
         >
-            <Stack gap="lg" paddingX="lg" paddingY="xl" flex={1} justify="center">
+            <Stack gap="lg" paddingX="lg" paddingY={rowsShown ? 'lg' : 'xl'} flex={1} justify="center">
                 {onPhone ? null : <HarnessNotice />}
                 {onPhone ? null : <FeaturesChangedNotice />}
                 {!state.sending && (
