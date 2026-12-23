@@ -42,3 +42,10 @@
 .undo-bar-action:hover {
     background: var(--bg-hover);
 }
+
+@media (max-width: 480px) {
+    .toast-dock .undo-region > .presence {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+}

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, Cloud, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Check, ChevronRight, Cloud, Eye, EyeOff, Loader2 } from 'lucide-react';
 import * as api from '../../services/api';
 import * as providersApi from '../../services/providersApi';
 import { shortModelName, useModelStore } from '../../stores/modelStore';
@@ -246,8 +246,8 @@ export function ProviderConnect({
             {ask !== null && (
                 <div className="setup-hint" role="status">
                     <p>{t('setup.key.serverAskShort', { name })}</p>
-                    <details className="dl-details">
-                        <summary>{t('setup.progress.details')}</summary>
+                    <details className="dl-details setup-card-more">
+                        <summary><ChevronRight size={14} className="setup-card-chevron" aria-hidden="true" />{t('setup.progress.details')}</summary>
                         <p><bdi>{ask}</bdi></p>
                     </details>
                 </div>
