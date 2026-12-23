@@ -314,6 +314,8 @@
 .messages-scroll {
     flex: 1;
     overflow-y: auto;
+    /* Ends above any toasts on a phone, so they cover none of the chat. */
+    margin-bottom: var(--toast-dock-h);
     padding: 8px 0 24px;
     overflow-anchor: auto;
 }
@@ -534,7 +536,8 @@
 }
 
 /* ── Policy alert toast ─────────────────────────────────────────── */
-.policy-alert-toast {
+.toast.policy-alert-toast {
+    bottom: var(--toast-floor);
     display: flex;
     align-items: center;
     gap: 12px;

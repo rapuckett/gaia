@@ -52,6 +52,16 @@ describeNative('the schedule card failure strip', () => {
     });
 });
 
+describeNative('the schedule card next run', () => {
+    it('says Due, not Next, once the run time has passed', async () => {
+        const now = new Date(2026, 10, 12, 12, 0, 0);
+        const overdue = { ...failed, next_run_at: new Date(2026, 10, 12, 10, 0, 0).toISOString() } as Schedule;
+        await render(<ScheduleCard schedule={overdue} now={now} runPending={false} onOpenChat={() => {}} onRunNow={() => {}} onToggleStatus={() => {}} onDelete={() => {}} onEdit={() => {}} />, { wrapper: wrap });
+        expect(screen.getByText(/^Due /)).toBeTruthy();
+        expect(screen.queryByText(/^Next: /)).toBeNull();
+    });
+});
+
 describeNative('the schedule delete action', () => {
     it('hands the delete over at once: the list holds it for Undo', async () => {
         const onDelete = jest.fn();

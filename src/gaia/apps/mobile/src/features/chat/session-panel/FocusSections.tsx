@@ -14,7 +14,7 @@ import type { Message, Schedule } from '@webui/types';
 
 import { useRunSchedule, useUpdateScheduleStatus } from '@/data';
 import { dateLocale, translator } from '@webui/i18n/translator';
-import { describeSchedule, formatNextRun } from '@webui/utils/scheduleText.core';
+import { describeSchedule, nextRunLine } from '@webui/utils/scheduleText.core';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Chip, Icon, IconButton, Notice, Pressable, ProgressLine, Row, Spinner, Stack, Text } from '@/ui';
 import { Ban, CalendarClock, Check, Circle, CircleAlert, Code, FileText, Globe, ListChecks, Mail, MessageSquare, Pause, Play, Square, Terminal, X, Zap, type LucideIcon } from '@/ui/icons';
@@ -126,9 +126,7 @@ export function ScheduleSection({ schedules, close }: { schedules: Schedule[]; c
                         const running = schedule.running === true;
                         const when = describeSchedule(schedule.description_parts, t) ?? schedule.description;
                         const next = t.compose((say, code) =>
-                            say('schedules.card.next', {
-                                when: paused ? say('schedules.status.paused') : formatNextRun(schedule.next_run_at, now, say, dateLocale(translator(code))),
-                            }),
+                            paused ? say('schedules.card.next', { when: say('schedules.status.paused') }) : nextRunLine(schedule.next_run_at, now, say, dateLocale(translator(code))),
                         );
                         return (
                             <Stack key={schedule.id} gap="xs" testID={`panel-schedule-${schedule.name}`}>

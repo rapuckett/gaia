@@ -18,4 +18,13 @@ describe('AutomationBubble', () => {
         expect(screen.getByText(/Reminder.*Venue.*Late: this was due.*Nov 12/)).toBeTruthy();
         expect(screen.getByText('Call Sam')).toBeTruthy();
     });
+
+    it('marks an automation that could not run as a problem', async () => {
+        const origin = { name: 'CI', kind: 'alert', due_at: new Date(2026, 10, 12, 18, 5).getTime() / 1000, late: false };
+        const message: Message = {
+            id: 2, session_id: 's', role: 'system', content: 'Could not reach GitHub', created_at: '2026-11-13T14:05:09Z', rag_sources: null, automation: origin, failed: true,
+        } as Message;
+        await render(<AutomationBubble message={message} origin={origin} />, { wrapper: ThemeProvider });
+        expect(screen.getByText(/CI.*Ran into a problem/)).toBeTruthy();
+    });
 });
