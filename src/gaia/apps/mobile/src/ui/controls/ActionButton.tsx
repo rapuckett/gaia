@@ -1,10 +1,13 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { View } from 'react-native';
+import { useRef } from 'react';
+import { View, type LayoutChangeEvent } from 'react-native';
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { LucideIcon } from 'lucide-react-native';
 import { Row } from '../layout/layout';
 import { Swap } from '../motion/Swap';
+import { useMotion } from '../motion/useMotion';
 import { Text } from '../text/Text';
 import { useTheme } from '../theme/ThemeProvider';
 import type { Tone } from '../theme/tone';
@@ -31,6 +34,22 @@ export interface ActionButtonProps {
 export function ActionButton({ label, accessibilityLabel, icon, variant = 'primary', busy, disabled, dense, onPress, testID }: ActionButtonProps) {
     const { colors, radius } = useTheme();
     const tone: Tone = variant === 'danger' ? 'danger' : 'onAction';
+    const { reduced, duration, easing } = useMotion();
+    const pad = dense ? 10 : 14;
+    // The width follows the word: measured from the new content, then eased; none before the first measure.
+    const width = useSharedValue(-1);
+    const measured = useRef(false);
+    const grow = (e: LayoutChangeEvent) => {
+        const target = Math.ceil(e.nativeEvent.layout.width) + 2 * pad;
+        if (!measured.current || reduced) {
+            measured.current = true;
+            cancelAnimation(width);
+            width.value = target;
+            return;
+        }
+        width.value = withTiming(target, { duration: duration.fast, easing: Easing.bezier(easing[0], easing[1], easing[2], easing[3]) });
+    };
+    const widthStyle = useAnimatedStyle(() => (width.value < 0 ? { paddingHorizontal: pad } : { width: width.value }));
     return (
         <View style={{ alignSelf: 'flex-start', flexShrink: 0 }}>
             <Pressable
@@ -42,25 +61,30 @@ export function ActionButton({ label, accessibilityLabel, icon, variant = 'prima
                 shape={{ radius: radius.md, hug: true }}
                 testID={testID}
             >
-                <View
-                    style={{
-                        minHeight: 44,
-                        paddingHorizontal: dense ? 10 : 14,
-                        borderRadius: radius.md,
-                        backgroundColor: variant === 'danger' ? colors.dangerDim : colors.actionFill,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                    }}
+                <Animated.View
+                    style={[
+                        {
+                            minHeight: 44,
+                            borderRadius: radius.md,
+                            overflow: 'hidden',
+                            backgroundColor: variant === 'danger' ? colors.dangerDim : colors.actionFill,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                        },
+                        widthStyle,
+                    ]}
                 >
                     <Swap keyed={label}>
-                        <Row gap="xs" justify="center">
-                            {busy ? <Spinner size="sm" tone={tone} /> : <Icon icon={icon} size="sm" tone={tone} />}
-                            <Text role={dense ? 'caption' : 'ui'} weight="medium" tone={tone} numberOfLines={1} compact glossInline>
-                                {label}
-                            </Text>
-                        </Row>
+                        <View onLayout={grow} style={{ flexShrink: 0 }} testID={testID ? `${testID}-content` : undefined}>
+                            <Row gap="xs" justify="center">
+                                {busy ? <Spinner size="sm" tone={tone} /> : <Icon icon={icon} size="sm" tone={tone} />}
+                                <Text role={dense ? 'caption' : 'ui'} weight="medium" tone={tone} numberOfLines={1} compact glossInline>
+                                    {label}
+                                </Text>
+                            </Row>
+                        </View>
                     </Swap>
-                </View>
+                </Animated.View>
             </Pressable>
         </View>
     );

@@ -40,14 +40,14 @@ export function OptionChips({ options }: { options: ComposerOptions }) {
     const noInternet = options.internet?.kind === 'switch' && !options.internet.on ? options.internet : null;
     return (
         <Row gap="sm" wrap testID="composer-option-chips">
-            {research ? (
-                <Presence show>
-                    <OptionChip label={t.bare('mobileApp.composer.chip.research')} accessibilityLabel={t('mobileApp.composer.chip.researchAria')} onPress={() => research.onChange(false)} testID="research-chip" />
-                </Presence>
-            ) : null}
             {priv ? (
                 <Presence show>
                     <OptionChip label={t.bare('composer.private')} accessibilityLabel={t('composer.memoryChipAria', { state: t.bare('composer.private') })} onPress={() => priv.onChange(false)} testID="private-chip" />
+                </Presence>
+            ) : null}
+            {research ? (
+                <Presence show>
+                    <OptionChip label={t.bare('mobileApp.composer.chip.research')} accessibilityLabel={t('mobileApp.composer.chip.researchAria')} onPress={() => research.onChange(false)} testID="research-chip" />
                 </Presence>
             ) : null}
             {noInternet ? (

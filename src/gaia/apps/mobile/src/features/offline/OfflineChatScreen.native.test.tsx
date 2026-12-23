@@ -91,6 +91,7 @@ describeNative('offline chat', () => {
         await fireEvent.press(screen.getByTestId('offline-load'));
         const input = await screen.findByTestId('offline-input');
         expect(screen.getByPlaceholderText('Ask GAIA anything')).toBe(input);
+        expect(screen.getByTestId('on-phone-chip')).toHaveTextContent('On this phone');
         expect(screen.getByTestId('offline-lede')).toBeTruthy();
         await fireEvent.changeText(input, 'Hello');
         await fireEvent.press(screen.getByTestId('offline-send'));
