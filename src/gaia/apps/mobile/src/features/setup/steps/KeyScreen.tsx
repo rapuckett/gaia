@@ -13,7 +13,7 @@ import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { isUsersServerAsk, useActiveModel, useCloudPrices, useCloudProviders, useConnectCloud, useLemonadeTarget, useSendProviderKey } from '@/data';
 import { describeHttpFailure, technicalDetail, useLocaleCode, useT, type Translate } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
-import { Button, Card, ChoiceList, Ltr, Notice, Spinner, Stack, Row, Text, TextField, type ChoiceOption, FirstLine, Presence } from '@/ui';
+import { Button, Card, ChoiceList, Notice, Spinner, Stack, Row, Switch, Text, TextField, type ChoiceOption, FirstLine, Presence } from '@/ui';
 
 import { shortModelName } from '../../new-chat/warmUp';
 import { useKeyAccepted } from '../keyAccepted';
@@ -22,7 +22,6 @@ import { SetupHead } from '../SetupHead';
 import { SetupFooter } from '../SetupFooter';
 import { formatPrice } from './cloudPrice';
 import { localSearchModels, localSearchSize } from './localSearch';
-import { MarkedRow } from './ModelRows';
 import type { PlanScreen } from './planScreens';
 
 type Provider = 'fireworks' | 'amd';
@@ -267,18 +266,14 @@ export const KeyScreen: PlanScreen = ({ ctx, close }) => {
                     <Text role="caption" tone="muted">{t('setup.models.cloudNote')}</Text>
                     <Prices provider={choice} picked={shownPick} onPick={setPicked} disabled={busy} inUse={inUse} />
                     {localModels.length > 0 ? (
-                        <MarkedRow
-                            kind="checkbox"
-                            checked={localSearch}
+                        <Switch
+                            value={localSearch}
+                            onValueChange={setLocalPick}
                             disabled={busy || ctx.locked}
                             label={t('setup.key.localSearch')}
-                            description={t(localSearch ? 'setup.key.localSearchOn' : 'setup.key.localSearchOff')}
-                            name={<Text weight="medium">{t('setup.key.localSearch')}</Text>}
-                            chips={localSize != null ? <Ltr>{formatSize(localSize)}</Ltr> : undefined}
-                            onPress={() => setLocalPick(!localSearch)}
-                        >
-                            <Text role="caption" tone="secondary" testID="key-local-search-note">{t(localSearch ? 'setup.key.localSearchOn' : 'setup.key.localSearchOff')}</Text>
-                        </MarkedRow>
+                            description={[localSize != null ? isolate(formatSize(localSize), 'ltr') : null, t(localSearch ? 'setup.key.localSearchOn' : 'setup.key.localSearchOff')].filter(Boolean).join(' · ')}
+                            testID="key-local-search"
+                        />
                     ) : null}
                 </>
             )}
