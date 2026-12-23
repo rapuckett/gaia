@@ -78,7 +78,7 @@ describe("the PC's cut note", () => {
         raise(request({ argsTruncated: true }));
         render(<PermissionPrompt sessionId="s" />);
         expect(screen.getByTestId('perm-cut-short')).toHaveClass('perm-card-cut');
-        expect(css).toMatch(/\.perm-card-cut \{[^}]*color: var\(--status-needs\)/);
+        expect(css).toMatch(/\.perm-card-cut \{[^}]*color: var\(--accent-yellow\)/);
     });
 });
 
