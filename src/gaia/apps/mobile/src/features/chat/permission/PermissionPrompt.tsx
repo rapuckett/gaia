@@ -126,6 +126,8 @@ const BODY_HEIGHT_SHARE = 0.35;
 const PREVIEW_HEIGHT_SHARE = 0.4;
 /** The Show details row, until it is measured. */
 const DETAILS_ROW_HEIGHT = 48;
+/** How long the line about an early tap stays once taps count. */
+const EARLY_LINE_MS = 1000;
 /** About three lines of code: with less room the details move to a sheet. */
 export const MIN_BODY_HEIGHT = 96;
 
@@ -415,7 +417,7 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
     return (
         <Stack gap="xs" testID="perm-calendar">
             {rows.map((r) => (leadRows.includes(r) ? <Lead key={r.label} row>{row(r)}</Lead> : row(r)))}
-            {people.length ? <Lead row>{told}</Lead> : told}
+            {people.length ? <Lead row whole>{told}</Lead> : told}
         </Stack>
     );
 }
@@ -496,8 +498,6 @@ const RECIPIENT_FIELDS: ReadonlySet<string> = new Set(['To', 'Cc', 'Bcc']);
 function MailFacts({ header }: { header: MailHeader }) {
     const t = useT();
     const labels = new Map(MAIL_FIELDS);
-    // Who it goes to, whatever comes before it; the PC writes an empty To when there is only a Cc or Bcc.
-    const to = header.fields.findIndex(([label, value]) => RECIPIENT_FIELDS.has(label) && value.trim() !== '');
     return (
         <Stack gap="xs" testID="perm-mail-header">
             {header.fields.map(([label, value], i) => {
@@ -514,7 +514,8 @@ function MailFacts({ header }: { header: MailHeader }) {
                         </Text>
                     </Stack>
                 );
-                return i === to ? <Lead key={i} row>{field}</Lead> : field;
+                // Everyone it goes to, whatever comes before; the PC writes an empty To when there is only a Cc or Bcc.
+                return RECIPIENT_FIELDS.has(label) && value.trim() !== '' ? <Lead key={i} row whole>{field}</Lead> : field;
             })}
         </Stack>
     );
@@ -734,6 +735,10 @@ const ROW_COLUMNS = 40;
 /** What a request over that limit still shows of each text or list. */
 const BEGINNING = { lines: 12, characters: 480, items: 12 };
 
+/** Each value of a request whose card gives every one its own row, with the line breaks it is drawn with. */
+const valuesIn = (value: unknown): string[] =>
+    typeof value === 'string' ? [shownProse(value)] : typeof value === 'object' && value !== null ? Object.values(value).flatMap(valuesIn) : [];
+
 /** The texts the card draws whole, as it draws them. Saved text shows both its ends instead. */
 function drawnWhole(facts: CallFacts): string[] {
     const { tool, args, automationFacts, calendar, code, command, decoded, detailIsPath, exactText, grants, hasArgs, othersText, paths, reading, relayed, rerunQuestion, shownDetail, summary, warnings } = facts;
@@ -746,7 +751,7 @@ function drawnWhole(facts: CallFacts): string[] {
         shownProse(relayed?.extras ?? ''),
         shownCommand(decoded),
         reading && reading !== command ? shownCommand(reading) : '',
-        (calendar && hasArgs) || automationFacts ? shownProse(argsText(args)) : '',
+        ...((calendar && hasArgs) || automationFacts ? valuesIn(args) : []),
         exactText || relayed ? '' : shownProse(summary ?? ''),
         paths.join('\n'),
         grants.join('\n'),
@@ -912,9 +917,11 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
             {part(
                 'paths',
                 paths.length ? (
-                    <Stack gap="xs" testID="perm-paths">
-                        {paths.map((path) => pathLine(path))}
-                    </Stack>
+                    <Lead row whole>
+                        <Stack gap="xs" testID="perm-paths">
+                            {paths.map((path) => pathLine(path))}
+                        </Stack>
+                    </Lead>
                 ) : null,
             )}
             {part('change', asked ? <FilesDetails asked={asked} args={args} whole={sheet} /> : fileChange(args) ? <ChangePreview args={args} whole={sheet} /> : null)}
@@ -1158,13 +1165,17 @@ export function PermissionPrompt({
     // The loading line stays through the wait after it, so a dimmed Allow never goes without its reason.
     const [wasLoading, setWasLoading] = useState(loading);
     if (loading ? !wasLoading : wasLoading && (arm.ready || mustScroll)) setWasLoading(loading);
-    // An early tap: the "read first" line shows until the card arms, and an allow looks pressed. The tap itself is never kept.
-    const [early, setEarly] = useState<{ choice?: PermissionChoice; loading: boolean } | null>(null);
+    // Early taps: the line under the answers says why until the card arms, and long enough to be read. The taps are never kept.
+    const [early, setEarly] = useState<{ deny: boolean; taps: number } | null>(null);
     const cardButtonsRef = useRef<ComponentRef<typeof View>>(null);
     const pageButtonsRef = useRef<ComponentRef<typeof View>>(null);
     const pageBarRef = useRef<ComponentRef<typeof View>>(null);
-    const waitAnnounced = useRef(false);
-    if (early && (early.choice === 'deny' || !early.choice ? arm.denyReady : early.loading ? !loading : arm.ready)) setEarly(null);
+    const earlyOver = early !== null && (early.deny ? arm.denyReady : arm.ready);
+    useEffect(() => {
+        if (!earlyOver) return undefined;
+        const timer = setTimeout(() => setEarly(null), EARLY_LINE_MS);
+        return () => clearTimeout(timer);
+    }, [earlyOver]);
     useEffect(() => {
         if (!rearmRef) return undefined;
         rearmRef.current = arm.rearm;
@@ -1239,7 +1250,7 @@ export function PermissionPrompt({
                 answer();
                 return;
             }
-            setEarly({ choice, loading: allows && loading });
+            setEarly((was) => ({ deny: !allows, taps: (was?.taps ?? 0) + 1 }));
             if (allows && loading) {
                 AccessibilityInfo.announceForAccessibility(loadingText);
                 return;
@@ -1248,8 +1259,6 @@ export function PermissionPrompt({
                 AccessibilityInfo.announceForAccessibility(t('mobileApp.approval.scrollFirst'));
                 return;
             }
-            if (waitAnnounced.current) return;
-            waitAnnounced.current = true;
             AccessibilityInfo.announceForAccessibility(t('prompt.armingWaitSpoken'));
         };
         const act = allows ? press : answer;
@@ -1268,8 +1277,8 @@ export function PermissionPrompt({
     };
     const answerBy = (choice: PermissionChoice) => ({
         disabled: busy,
-        // Deny is ready so soon that dimming it would flash on every card; until then a tap doesn't look taken.
-        ...(choice === 'deny' ? { quiet: !arm.denyReady } : { held: !arm.ready, pressed: early?.choice === choice }),
+        // Until a tap counts it doesn't look taken. Deny is ready so soon that dimming it too would flash on every card.
+        ...(choice === 'deny' ? { quiet: !arm.denyReady } : { held: !arm.ready, quiet: !arm.ready }),
         ...guarded(() => {
             if (!busy) onAnswer(choice);
         }, choice),
@@ -1478,12 +1487,20 @@ export function PermissionPrompt({
             </Stack>
         </View>
     );
+    // One line at a time: a Deny tapped too soon only waits for the card, whatever Allow waits for.
+    const waits = early?.deny ? 'read' : wasLoading && !facts.cut ? 'loading' : mustScroll && !facts.cut ? 'scroll' : early ? 'read' : null;
+    const captions = [
+        // Announced in full on the early tap, so the short line isn't read out as well.
+        { id: 'perm-arming-wait', text: t('prompt.armingWait'), show: waits === 'read', silent: true },
+        { id: 'perm-loading', text: loadingText, show: waits === 'loading', silent: false },
+        { id: 'perm-scroll-first', text: t('mobileApp.approval.scrollFirst'), show: waits === 'scroll', silent: false },
+    ];
     // A slot as tall as the tallest of its lines, there from the start, so a line fades in and out without moving the buttons.
     const armingWait = (
         <View testID="perm-arming-slot">
             <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity: 0, flexDirection: 'row', overflow: 'hidden' }} testID="perm-arming-spacer">
                 {/* Side by side, each at the full width: the row is as tall as the one that wraps most. */}
-                {[t('prompt.armingWait'), t('mobileApp.approval.scrollFirst'), loadingText].map((text) => (
+                {captions.map(({ text }) => (
                     <View key={text} style={{ width: '100%', flexShrink: 0 }}>
                         <Text role="caption" maxScale={CARD_MAX_SCALE}>
                             {text}
@@ -1491,30 +1508,20 @@ export function PermissionPrompt({
                     </View>
                 ))}
             </View>
-            <View pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
-                <Presence show={early !== null && !early.loading && !wasLoading && !mustScroll} kind="fade">
-                    {/* Announced in full on the early tap, so the short line isn't read out as well. */}
-                    <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                        <Text role="caption" tone="secondary" maxScale={CARD_MAX_SCALE} testID="perm-arming-wait">
-                            {t('prompt.armingWait')}
-                        </Text>
-                    </View>
-                </Presence>
-            </View>
-            <View pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
-                <Presence show={wasLoading && !facts.cut} kind="fade">
-                    <Text role="caption" tone="secondary" maxScale={CARD_MAX_SCALE} testID="perm-loading">
-                        {loadingText}
-                    </Text>
-                </Presence>
-            </View>
-            <View pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
-                <Presence show={mustScroll && !wasLoading && !facts.cut} kind="fade">
-                    <Text role="caption" tone="secondary" maxScale={CARD_MAX_SCALE} testID="perm-scroll-first">
-                        {t('mobileApp.approval.scrollFirst')}
-                    </Text>
-                </Presence>
-            </View>
+            {captions.map(({ id, text, show, silent }) => (
+                <View key={id} pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
+                    <Presence show={show} kind="fade">
+                        {/* Each early tap fades it in again, in the warning tone. */}
+                        <Swap keyed={early?.taps ?? 0}>
+                            <View aria-hidden={silent} accessibilityElementsHidden={silent} importantForAccessibility={silent ? 'no-hide-descendants' : 'auto'}>
+                                <Text role="caption" tone={early ? 'warning' : 'secondary'} maxScale={CARD_MAX_SCALE} testID={id}>
+                                    {text}
+                                </Text>
+                            </View>
+                        </Swap>
+                    </Presence>
+                </View>
+            ))}
         </View>
     );
     const timer = (maxScale?: number) =>

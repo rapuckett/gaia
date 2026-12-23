@@ -174,6 +174,23 @@ describeNative('an answer the PC refuses', () => {
         expect(useChatStreamStore.getState().resolved[CHAT]?.c1).toEqual({ state: 'expired' });
     });
 
+    it.each([409, 404])('does not close as if denied when an allow may have gone through: its reply lost, then %i', async (status) => {
+        const { answerWith } = await mount(() => {
+            throw new TypeError('Network request failed');
+        });
+        await answer('once');
+        expect(pending()).not.toBeNull();
+        answerWith(() => jsonResponse({ detail: ENDED }, status));
+        const said: unknown[] = [];
+        await act(async () => state!.onAnswer('deny', (r) => said.push(r)));
+        await waitFor(() => expect(screen.getByText(ENDED)).toBeTruthy());
+        expect(said).toEqual([{ line: 'mobileApp.error.httpNoDetail', open: true }]);
+        expect(pending()).not.toBeNull();
+        // Told, the person can still close it.
+        await answer('deny');
+        expect(pending()).toBeNull();
+    });
+
     it('keeps the card when the PC could not be reached, however often Deny is tapped', async () => {
         await mount(() => jsonResponse({ detail: 'busy' }, 503));
         await answer('deny');
@@ -195,6 +212,8 @@ describeNative('a request too long to draw', () => {
         ['two texts that are too long together', shell({ command: `echo ${lines(300)}`, note: lines(300, 120) })],
         ['an encoded command', shell({ command: `powershell -EncodedCommand ${encoded(lines(600))}` })],
         ['code', shell({ code: lines(501) }, 'run_python')],
+        ...(['check', 'prompt', 'say'] as const).map((field): [string, StreamEvent] => [`an automation's ${field}`, shell({ name: 'Tidy', every: '1h', [field]: lines(501, 1) }, 'create_automation')]),
+        ["an event's description", shell({ title: 'Lunch', start: '2026-12-24T12:00:00Z', end: '2026-12-24T13:00:00Z', description: lines(501, 1) }, 'calendar/create_calendar_event')],
         ['the arguments of a tool the app does not know', shell({ rows: Array.from({ length: 501 }, (_, i) => i) }, 'mcp_board_update')],
     ])('shows its beginning and offers only Deny, which works at once: %s', async (_, asked) => {
         const { bodies } = await mount(undefined, asked);

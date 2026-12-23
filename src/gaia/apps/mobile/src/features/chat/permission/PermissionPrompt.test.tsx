@@ -21,7 +21,6 @@ interface ButtonSeen {
     disabled?: boolean;
     held?: boolean;
     quiet?: boolean;
-    pressed?: boolean;
     onAccessibilityAction?: (e: AccessibilityActionEvent) => void;
     onAccessibilityTap?: () => void;
     accessibilityActions?: readonly { name: string }[];
@@ -176,13 +175,13 @@ describe('PermissionPrompt entrance', () => {
         act(() => buttons['Deny'].onPress());
         expect(onAnswer).not.toHaveBeenCalled();
         expect(buttons['Deny']).toMatchObject({ quiet: true });
-        for (const look of ['held', 'pressed'] as const) expect(buttons['Deny'][look]).toBeFalsy();
+        expect(buttons['Deny'].held).toBeFalsy();
         settle();
         expect(buttons['Allow once'].held).toBe(false);
         expect(buttons['Deny'].quiet).toBe(false);
     });
 
-    it('answers an early tap with the pressed button and a line, announced once, and never approves it', async () => {
+    it('answers an early tap with a line, and no pressed look, announced each time, and never approves it', async () => {
         const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
         announce.mockClear();
         const { onAnswer, shown } = await mount(prompt({}));
@@ -195,15 +194,19 @@ describe('PermissionPrompt entrance', () => {
         // The slot is there before the tap, so the line adds no height: the buttons' box can't move.
         expect(shown()).toContain('perm-arming-slot');
         expect(buttonsMoved(box, { ...box })).toBe(false);
-        expect(buttons['Allow once'].pressed).toBe(true);
-        expect(buttons['Deny'].pressed).toBeFalsy();
+        for (const label of ['Allow once', 'Deny']) expect(buttons[label]).toMatchObject({ quiet: true });
         // The short line is seen; the full sentence is the one read out.
         expect(enMessages['prompt.armingWait']).toBe('Read it first.');
         expect(shown()).not.toContain('The buttons work in a moment.');
-        expect(announce.mock.calls.filter(([m]) => m.includes('Read it first'))).toEqual([['Read it first. The buttons work in a moment.']]);
+        expect(announce.mock.calls.filter(([m]) => m.includes('Read it first'))).toEqual(Array(3).fill(['Read it first. The buttons work in a moment.']));
         settle();
+        // Long enough to be read, though taps count by now.
+        expect(shown()).toContain('perm-arming-wait');
+        act(() => {
+            jest.advanceTimersByTime(1000);
+        });
         expect(shown()).not.toContain('perm-arming-wait');
-        expect(buttons['Allow once'].pressed).toBe(false);
+        expect(buttons['Allow once'].quiet).toBe(false);
         expect(onAnswer).not.toHaveBeenCalled();
         act(() => buttons['Allow once'].onPress());
         expect(onAnswer.mock.calls).toEqual([['once']]);

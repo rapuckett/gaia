@@ -356,6 +356,24 @@ describeNative('the count of lines below', () => {
 });
 
 describeNative('a dimmed Allow says why', () => {
+    beforeEach(() => noAnswer.mockClear());
+
+    it('again at each tap, in the line that is already there, and Deny says its own', async () => {
+        await mount(shell(Array.from({ length: 200 }, (_, i) => `echo ${i + 1}`).join('\n')), { maxHeight: 560 });
+        const color = () => StyleSheet.flatten(screen.getByTestId('perm-loading').props.style).color;
+        const before = color();
+        await fireEvent.press(screen.getByTestId('perm-deny'));
+        expect(screen.queryByTestId('perm-loading')).toBeNull();
+        expect(screen.getByTestId('perm-arming-wait', { includeHiddenElements: true })).toHaveTextContent('Read it first.');
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        const first = screen.getByTestId('perm-loading');
+        expect(color()).not.toBe(before);
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        expect(screen.getByTestId('perm-loading')).not.toBe(first);
+        expect(screen.getAllByTestId('perm-loading')).toHaveLength(1);
+        expect(noAnswer).not.toHaveBeenCalled();
+    });
+
     const LONG = Array.from({ length: 200 }, (_, i) => `echo ${i + 1}`).join('\n');
 
     it('until it can be tapped, not only until the last line is drawn', async () => {
@@ -399,10 +417,10 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         ['a script under its path', prompt({ tool: 'execute_python_file', toolArgs: { file_path: '/Users/Shared/a.py', _script: { text: 'print(1)' } } }), 0],
         ['an automation under its name and schedule', prompt({ tool: 'create_automation', toolArgs: { name: 'Tidy', every: '1h', check: 'ls' } }), 60],
         ['a file under its folder', prompt({ tool: 'write_files', toolArgs: { folder: '/Users/Shared', files: [{ path: '/Users/Shared/a.md', content: 'x' }] } }), 60],
-        ['an email under its sender', prompt({ tool: 'send_email', toolArgs: { _exact_text: 'From: me@example.com\nTo: ana@example.com\nSubject: Hi\n\nHello' } }), 60],
+        ['an email under its sender', prompt({ tool: 'send_email', toolArgs: { _exact_text: 'From: me@example.com\nTo: ana@example.com\nSubject: Hi\n\nHello' } }), 60, 150],
         ['a new time under the event it moves', prompt({ tool: 'calendar/update_calendar_event', toolArgs: { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_start: '2026-12-24T13:00:00Z', new_end: '2026-12-24T14:00:00Z' } }), 60],
         ["an automation's new schedule under its name", prompt({ tool: 'edit_automation', toolArgs: { ref: 'Tidy', every: '2h' } }), 60],
-    ])('%s', async (_, p, row) => {
+    ] as [string, GaiaNotification, number, number?][])('%s', async (_, p, row, whole = 0) => {
         const allowableRef: Allowable = { current: null };
         await mount(p, { maxHeight: 560, allowableRef });
         await at('perm-lead-part', 90 - row, 200);
@@ -417,6 +435,11 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         expect(await allow()).toBe(false);
         // Its first two lines, whole, are clear of the fade under them.
         await scrollTo(120);
+        // Who it goes to is needed to its end.
+        if (whole) {
+            expect(await allow()).toBe(false);
+            await scrollTo(whole);
+        }
         expect(await allow()).toBe(true);
         expect(allowableRef.current?.()).not.toBeNull();
         expect(screen.queryByTestId('perm-scroll-first')).toBeNull();
@@ -430,7 +453,7 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         ['who a changed event is sent to', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', ...people }), 'ana@example.com', 2],
         ['what changes in an event nobody is told about', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', notify_attendees: [] }), 'Late lunch'],
         ['what changes in an event people are told about', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', ...people }), 'Late lunch', 2],
-        ['the To of an email', mail('From: me@example.com\nTo: ana@example.com\nCc: ben@example.com'), 'ana@example.com'],
+        ['the To of an email', mail('From: me@example.com\nTo: ana@example.com\nCc: ben@example.com'), 'ana@example.com', 2],
         ['the Cc of an email with no To', mail('From: me@example.com\nTo: \nCc: ben@example.com'), 'ben@example.com'],
         ['the Bcc of an email with only that', mail('From: me@example.com\nTo: \nBcc: cy@example.com'), 'cy@example.com'],
     ] as [string, GaiaNotification, string, number?][])('starting at %s', async (_, p, first, rows = 1) => {
@@ -439,11 +462,15 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         expect(screen.getAllByTestId('perm-lead-row')).toHaveLength(rows);
     });
 
-    describe('and every change of an edit, however far apart', () => {
+    describe('and everyone it goes to, every place and every change, however far apart', () => {
         const files = ['a.md', 'b.md', 'c.md'].map((name) => ({ path: `/Users/Shared/${name}`, content: 'x' }));
         it.each<[string, GaiaNotification, [number, number][]]>([
             ['a cleared field of an automation', prompt({ tool: 'edit_automation', toolArgs: { ref: 'Tidy', every: '2h', quiet: '' } }), [[40, 40], [200, 40]]],
             ['a second change to an event', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', new_location: 'Room 2', notify_attendees: [] }), [[40, 40], [200, 40]]],
+            ['the third guest of an event', event('create_calendar_event', { title: 'Lunch', start: '2026-12-24T12:00:00Z', end: '2026-12-24T13:00:00Z', notify_attendees: ['ana@example.com', 'ben@example.com', 'cy@example.com'] }), [[40, 200]]],
+            ['the Bcc of an email', mail('From: me@example.com\nTo: ana@example.com\nBcc: cy@example.com'), [[40, 40], [200, 40]]],
+            ['every address of a long To', mail(`From: me@example.com\nTo: ${Array.from({ length: 12 }, (_, i) => `person${i}@example.com`).join(', ')}`), [[40, 200]]],
+            ['the last of several paths', prompt({ tool: 'allow_path_access', toolArgs: { kind: 'files', paths: ['/Users/Shared/a', '/Users/Shared/b', '/Users/Shared/c'] } }), [[40, 200]]],
             ['the last of several files', prompt({ tool: 'write_files', toolArgs: { folder: '/Users/Shared', files } }), [[40, 200]]],
         ])('%s', async (_, p, rows) => {
             const allowableRef: Allowable = { current: null };

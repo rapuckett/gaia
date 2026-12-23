@@ -31,8 +31,6 @@ export interface ButtonProps {
     held?: boolean;
     /** Looks live but shows no press, for the moment before its tap counts. */
     quiet?: boolean;
-    /** Shows the pressed state without a touch. */
-    pressed?: boolean;
     full?: boolean;
     /** False keeps the button at its own width; set it beside a text that should wrap first. */
     shrink?: boolean;
@@ -67,7 +65,6 @@ export function Button({
     locked,
     held,
     quiet,
-    pressed,
     full,
     shrink = true,
     wrap,
@@ -130,8 +127,8 @@ export function Button({
                         paddingHorizontal: size === 'sm' ? 10 : 16,
                         borderRadius: size === 'sm' ? radius.sm : radius.md,
                         borderWidth: 1,
-                        borderColor: (highlight || pressed) && variant === 'primary' ? colors.actionFillHover : v.border,
-                        backgroundColor: highlight || pressed ? pressedBg[variant] : v.bg,
+                        borderColor: highlight && variant === 'primary' ? colors.actionFillHover : v.border,
+                        backgroundColor: highlight ? pressedBg[variant] : v.bg,
                         alignItems: 'center',
                         justifyContent: 'center',
                     }}

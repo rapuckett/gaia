@@ -8,7 +8,7 @@ import { AccessibilityInfo, AppState, type AppStateStatus, Platform } from 'reac
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
 import type { StreamEvent, VoiceSettings } from '@/api/client.types';
-import { GaiaApiError } from '@/api/errors';
+import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { soundSince } from '@/features/audio/appSound';
@@ -270,6 +270,30 @@ describeNative('voice mode on the phone', () => {
         await say(speech, 'no');
         expect(m.client.confirmations).toEqual([expect.objectContaining({ approved: false, confirm_id: id })]);
         expect(notes()).toContain(translator('en')('voice.denied'));
+        await act(async () => reply.next());
+        await flush();
+    });
+
+    it('a yes whose reply was lost, then a no the PC refuses, is not said to be denied', async () => {
+        const reply = scriptedReplies([request('c-lost', 'ls')], [event({ type: 'done' })]);
+        const speech = new FakeSpeech();
+        const m = await mount(speech, reply.replies);
+        const errors = [new GaiaNetworkError('http://192.168.1.20:4200', new Error('lost')), new GaiaApiError(409, 'No longer waiting.')];
+        m.client.confirmTool = async () => {
+            throw errors.shift() ?? new GaiaApiError(409, 'No longer waiting.');
+        };
+        await granted(m);
+        await say(speech, 'List the files');
+        await still();
+        await say(speech, 'yes');
+        await waitFor(() => expect(speech.spoken.map((s) => s.text)).toContain(translator('en').bare('mobileApp.error.network')));
+        await still();
+        await say(speech, 'no');
+        await waitFor(() => expect(speech.spoken.map((s) => s.text)).toContain(translator('en').bare('mobileApp.error.httpNoDetail')));
+        await flush();
+        const notes = useVoiceStore.getState().log.filter((row) => row.kind === 'note').map((row) => row.text);
+        for (const key of ['voice.allowed', 'voice.denied'] as const) expect(notes).not.toContain(translator('en')(key));
+        expect(screen.getByText('No longer waiting.')).toBeTruthy();
         await act(async () => reply.next());
         await flush();
     });

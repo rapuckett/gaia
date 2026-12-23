@@ -624,7 +624,8 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
                     note(answer ? 'voice.allowed' : 'voice.denied');
                     return;
                 }
-                if (refusal.open) setAsking(true);
+                // The turn may have ended meanwhile.
+                if (refusal.open && host.notAllowed() !== false) setAsking(true);
                 sayLine(refusal.line);
             });
             if (sent) set({ phase: 'thinking' });

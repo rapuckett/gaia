@@ -34,8 +34,9 @@ const isRefused = (error: unknown) => error instanceof GaiaApiError && (error.st
 const wordless = (error: unknown) => error instanceof GaiaApiError && !!error.body && typeof error.body.message !== 'string';
 /** The PC says the request isn't all here, whatever this app was sent. */
 const isCutShort = (error: unknown) => error instanceof GaiaApiError && error.body?.code === 'request_cut_short';
-const refusalLine = (error: unknown): MessageKey =>
-    isCutShort(error) ? 'mobileApp.voice.tooLong' : error instanceof GaiaNetworkError ? 'mobileApp.error.network' : error instanceof GaiaApiError && error.status === 404 ? 'notifications.answerExpired' : 'mobileApp.error.httpNoDetail';
+/** `unsure`: an earlier answer may have reached the PC, so an ended request doesn't mean none was needed. */
+const refusalLine = (error: unknown, unsure: boolean): MessageKey =>
+    isCutShort(error) ? 'mobileApp.voice.tooLong' : error instanceof GaiaNetworkError ? 'mobileApp.error.network' : error instanceof GaiaApiError && error.status === 404 && !unsure ? 'notifications.answerExpired' : 'mobileApp.error.httpNoDetail';
 
 export interface PermissionPromptState {
     prompt: GaiaNotification;
@@ -101,6 +102,7 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
         markPromptResolved(sessionId, prompt.id, { state: 'expired' });
         updateTurn(sessionId, (turn) => permissionAnswered(turn, prompt.confirmId));
     };
+    const refusedBefore = failed && isRefused(confirm.error);
     const onAnswer = (choice: PermissionChoice, done?: (refusal: Refusal | null) => void) => {
         const always = choice.startsWith('always');
         // The PC also refuses it for an answer that only covers this chat; the one for changes to files may still carry it.
@@ -114,10 +116,11 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
                 },
                 onError: (error) => {
                     if (isCutShort(error)) setCutShort(prompt.id);
-                    // A request still waiting always takes a deny. The first refusal is shown, since it may have been answered elsewhere; after it, Deny closes the card.
-                    const over = choice === 'deny' && failed && isRefused(error);
+                    // A request still waiting always takes a deny. The first refusal is shown, since it may have been answered elsewhere,
+                    // or here by an answer whose reply was lost; after it, Deny closes the card.
+                    const over = choice === 'deny' && refusedBefore && isRefused(error);
                     if (over) onExpired();
-                    done?.({ line: refusalLine(error), open: !over });
+                    done?.({ line: refusalLine(error, failed && !refusedBefore), open: !over });
                 },
             },
         );
