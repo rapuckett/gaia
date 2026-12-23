@@ -63,8 +63,11 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const queryClient = useQueryClient();
     const permission = usePermissionPrompt(sessionId);
     const promptRearm = useRef<(() => void) | null>(null);
-    // The transcript's height plus the card's is all the card may take: the space between the header and the composer.
-    // The card leaves the transcript a point, so a transcript at 0 means the footer overflowed: measure afresh from the first cap.
+    // The card may take the space between the header and the composer, from heights that don't change with the card's own:
+    // a cap made from the card's height would change with every layout it causes. It leaves the transcript a point, so a
+    // transcript at 0 means the footer overflowed.
+    const [space, setSpace] = useState({ room: 0, above: 0, below: 0 });
+    const spaceIs = (part: keyof typeof space, height: number) => setSpace((s) => (s[part] === height ? s : { ...s, [part]: height }));
     // Each measurement keeps the keyboard state it was taken in: one from before the keyboard moved is only a guess.
     const keyboardUp = useKeyboardUp();
     const [list, setList] = useState({ height: -1, keyboardUp: false });
@@ -72,8 +75,8 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const cardMeasured = !!permission && card.id === permission.prompt.id;
     const fresh = cardMeasured && card.keyboardUp === keyboardUp && list.keyboardUp === keyboardUp;
     // The card decides on the full-screen page only from a measured cap, never the first guess.
-    const approvalFit: ApprovalFit = fresh && list.height > 0 ? 'measured' : fresh && list.height === 0 ? 'short' : 'guess';
-    const approvalMax = list.height > 0 ? list.height + (cardMeasured ? card.height : 0) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION);
+    const approvalFit: ApprovalFit = fresh && list.height > 0 && space.room > 0 ? 'measured' : fresh && list.height === 0 ? 'short' : 'guess';
+    const approvalMax = space.room > 0 ? Math.floor(space.room - space.above - space.below) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION);
     const answer = useAnswerQuestion();
     const followUps = useFollowUpEvents(sessionId, stream.events);
     const [actionError, setActionError] = useState<{ text: string; detail?: string } | null>(null);
@@ -254,6 +257,7 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
         <Screen
             keyboard="avoid"
             footerBleed
+            onRoom={(height) => spaceIs('room', height)}
             header={<ChatHeader sessionId={sessionId} onOpenSessionPanel={() => setPanelOpen(true)} onManageDocuments={onManageDocuments} />}
             footer={
                 // Pinned to the bottom: anything here changing height moves the approval card, so its taps wait again.
@@ -264,24 +268,26 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                         promptRearm.current?.();
                     }}
                 >
-                    <FlagshipAgentBanner />
-                    <ModelRestoreNotice />
-                    <Presence show={!!actionError} kind="height">
-                        {actionError ? (
-                            <Stack paddingX="lg">
-                                <Notice
-                                    tone="danger"
-                                    message={actionError.text}
-                                    detail={actionError.detail}
-                                    action={{ label: t('chat.dismissError'), onPress: () => setActionError(null) }}
-                                    testID="action-error"
-                                />
-                            </Stack>
-                        ) : null}
-                    </Presence>
-                    <Presence show={!!connectorError} kind="height">
-                        {connectorError ? <ConnectorRetry content={connectorError.content} providers={connectProviders} accounts={connectAccounts} onRetry={() => tryAgain(connectorError.id)} /> : null}
-                    </Presence>
+                    <View onLayout={(e) => spaceIs('above', e.nativeEvent.layout.height)} testID="chat-footer-above">
+                        <FlagshipAgentBanner />
+                        <ModelRestoreNotice />
+                        <Presence show={!!actionError} kind="height">
+                            {actionError ? (
+                                <Stack paddingX="lg">
+                                    <Notice
+                                        tone="danger"
+                                        message={actionError.text}
+                                        detail={actionError.detail}
+                                        action={{ label: t('chat.dismissError'), onPress: () => setActionError(null) }}
+                                        testID="action-error"
+                                    />
+                                </Stack>
+                            ) : null}
+                        </Presence>
+                        <Presence show={!!connectorError} kind="height">
+                            {connectorError ? <ConnectorRetry content={connectorError.content} providers={connectProviders} accounts={connectAccounts} onRetry={() => tryAgain(connectorError.id)} /> : null}
+                        </Presence>
+                    </View>
                     {permission ? (
                         // Capped so the composer below always fits; a taller card scrolls its details inside itself.
                         <View
@@ -308,56 +314,58 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                             </Stack>
                         </View>
                     ) : null}
-                    <QueuedMessages
-                        items={queue.held}
-                        replying={busy}
-                        busyRetry={queue.busyRetry}
-                        onRemove={queue.remove}
-                        onEdit={!retiredAgent && !queue.returning ? (id) => { queue.edit(id); composerInput.current?.focus(); } : undefined}
-                        onRestore={queue.reinsert}
-                        onRetry={queue.retry}
-                        onSteer={steerable && !queue.returning ? queue.steer : undefined}
-                    />
-                    <OfflineNotice sessionId={sessionId} live={busy} />
-                    <ContextWarning usage={context.usage} sessionId={sessionId} />
-                    <Composer
-                        value={queue.draft}
-                        onChange={queue.setDraft}
-                        onSend={sendFromBox}
-                        notReady={notReady}
-                        onStop={stop}
-                        running={busy}
-                        attachments={attachments}
-                        wrap={research.wrap}
-                        prepare={research.prepare}
-                        options={composerOptions}
-                        leftControls={
-                            <>
-                                <PermissionChip
-                                    mode={permissionMode.mode ?? null}
-                                    readFailed={permissionMode.readFailed}
-                                    commandsAsk={permissionMode.commandsAsk}
-                                    onChange={(mode) => permissionMode.set.mutateAsync(mode)}
-                                    onReread={() => queryClient.refetchQueries({ queryKey: modelMenuKeys.permissions(sessionId) }, { throwOnError: true })}
-                                    promptWaiting={!!permission}
-                                    disabled={!!retiredAgent}
-                                />
-                            </>
-                        }
-                        answering={!!question}
-                        placeholder={placeholder}
-                        disabledReason={disabledReason}
-                        inputRef={composerInput}
-                        onVoice={voiceModeAvailable && !retiredAgent ? () => setVoiceOpen(true) : undefined}
-                        rightControls={
-                            <>
-                                <SpendMeter sessionId={sessionId} busy={busy} />
-                                <ContextMeter usage={context.usage} onDetails={() => setPanelOpen(true)} onChangeSize={changeContextSize} />
-                                <SessionFolderChip sessionId={sessionId} live={busy} onOpen={showEnvironment} />
-                                <AgentChip />
-                            </>
-                        }
-                    />
+                    <View onLayout={(e) => spaceIs('below', e.nativeEvent.layout.height)} testID="chat-footer-below">
+                        <QueuedMessages
+                            items={queue.held}
+                            replying={busy}
+                            busyRetry={queue.busyRetry}
+                            onRemove={queue.remove}
+                            onEdit={!retiredAgent && !queue.returning ? (id) => { queue.edit(id); composerInput.current?.focus(); } : undefined}
+                            onRestore={queue.reinsert}
+                            onRetry={queue.retry}
+                            onSteer={steerable && !queue.returning ? queue.steer : undefined}
+                        />
+                        <OfflineNotice sessionId={sessionId} live={busy} />
+                        <ContextWarning usage={context.usage} sessionId={sessionId} />
+                        <Composer
+                            value={queue.draft}
+                            onChange={queue.setDraft}
+                            onSend={sendFromBox}
+                            notReady={notReady}
+                            onStop={stop}
+                            running={busy}
+                            attachments={attachments}
+                            wrap={research.wrap}
+                            prepare={research.prepare}
+                            options={composerOptions}
+                            leftControls={
+                                <>
+                                    <PermissionChip
+                                        mode={permissionMode.mode ?? null}
+                                        readFailed={permissionMode.readFailed}
+                                        commandsAsk={permissionMode.commandsAsk}
+                                        onChange={(mode) => permissionMode.set.mutateAsync(mode)}
+                                        onReread={() => queryClient.refetchQueries({ queryKey: modelMenuKeys.permissions(sessionId) }, { throwOnError: true })}
+                                        promptWaiting={!!permission}
+                                        disabled={!!retiredAgent}
+                                    />
+                                </>
+                            }
+                            answering={!!question}
+                            placeholder={placeholder}
+                            disabledReason={disabledReason}
+                            inputRef={composerInput}
+                            onVoice={voiceModeAvailable && !retiredAgent ? () => setVoiceOpen(true) : undefined}
+                            rightControls={
+                                <>
+                                    <SpendMeter sessionId={sessionId} busy={busy} />
+                                    <ContextMeter usage={context.usage} onDetails={() => setPanelOpen(true)} onChangeSize={changeContextSize} />
+                                    <SessionFolderChip sessionId={sessionId} live={busy} onOpen={showEnvironment} />
+                                    <AgentChip />
+                                </>
+                            }
+                        />
+                    </View>
                 </View>
             }
         >
