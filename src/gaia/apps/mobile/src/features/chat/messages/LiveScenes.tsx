@@ -19,6 +19,7 @@ import { Copy, Ellipsis, RotateCcw } from '@/ui/icons';
 import { Divider, IconButton, Row, Screen, Stack, Text, UIProvider } from '@/ui';
 
 import { GaiaEyes } from '../eyes/GaiaEyes';
+import { StartEyes } from '@/features/new-chat/StartEyes';
 import { MoodEyes } from '../eyes/Eyes';
 import { ActivityTimeline } from '../activity/ActivityTimeline';
 import { FIXTURES } from './__fixtures__/messages';
@@ -45,7 +46,7 @@ import { TurnTail } from '../TurnTail';
  * `cited-answer` (CV-27): an answer naming a library document; the name is a link (`citation-link`).
  * `read-aloud-error` (CV-23): the server-down read-aloud notice, Details closed (`#tap=read-aloud-details-toggle` opens it). `read-aloud-loading`: the action row while speech is being made.
  * `activity-timeout` (PRM-05): an unanswered tool approval, Details closed (`#tap=step-warning-details-toggle` opens it).
- * `eyes-live` (CV-72): GAIA's eyes in the thinking line (thinking, then waiting on you) and in running rows (a live thought, reading, a tool, waiting). `eyes-settled`: a folded summary for each final glyph, brain (check) through every reaction icon; `eyes-mood`: a no-steps reply playing GAIA's mood, then still moods. `eyes-warnings`: failed and declined summaries keeping their icons. `eyes-reduced`: the still frames Reduce Motion holds. `eyes-thought`: a finished thought row settled on the brain.
+ * `eyes-live` (CV-72): GAIA's eyes in the thinking line (thinking, then waiting on you) and in running rows (a live thought, reading, a tool, waiting). `eyes-settled`: a folded summary for each final glyph, brain (check) through every reaction icon; `eyes-mood`: a no-steps reply playing GAIA's mood, then still moods. `eyes-warnings`: failed and declined summaries keeping their icons. `eyes-reduced`: the still frames Reduce Motion holds. `eyes-thought`: a finished thought row settled on the brain. `eyes-waiting` (NC-17): the new-chat greeting eyes at their size, idle beside the amber waiting (needs you) state.
  * `activity-auto-approved` (CV-60): one finished group per permission mode, its calls folded into one "ran without asking" chip (Full access, then Auto); `#tap=auto-approved-full-chip` opens the list.
  * `activity-workspace-approved` (PRM-34): one finished group with calls Workspace ran and one Auto ran, each folded into its own chip; `#tap=auto-approved-workspace-chip` opens Workspace's list.
  * `activity-steps-window` (CV-77): a running turn with twelve calls in a window about seven rows tall that follows the newest, then a finished turn of twelve opened with `#tap=steps-summary`.
@@ -71,6 +72,7 @@ export const LIVE_SCENES = [
     'eyes-warnings',
     'eyes-reduced',
     'eyes-thought',
+    'eyes-waiting',
     'activity-timeout',
     'many-scrolled-up',
     'reply-server-down',
@@ -184,7 +186,7 @@ const FAILED: AgentStep[] = [
 const RUNNING = (tool: string, narration: string): AgentStep[] => [step(1, { tool, narration, active: true, success: undefined, timestamp: Date.now() - 12_000 })];
 const LIVE_EVENTS = (message: string) => [{ type: 'status', message }] as StreamEvent[];
 
-function EyesScene({ state }: { state: 'eyes-live' | 'eyes-settled' | 'eyes-mood' | 'eyes-warnings' | 'eyes-reduced' | 'eyes-thought' }) {
+function EyesScene({ state }: { state: 'eyes-live' | 'eyes-settled' | 'eyes-mood' | 'eyes-warnings' | 'eyes-reduced' | 'eyes-thought' | 'eyes-waiting' }) {
     const live: Tail = { ...TAIL, live: true };
     const caption = (text: string) => <Text role="caption" tone="muted">{text}</Text>;
     if (state === 'eyes-live') {
@@ -217,6 +219,20 @@ function EyesScene({ state }: { state: 'eyes-live' | 'eyes-settled' | 'eyes-mood
                         <ActivityTimeline steps={SETTLED()} finalGlyph={glyph} />
                     </Stack>
                 ))}
+            </Stack>
+        );
+    }
+    if (state === 'eyes-waiting') {
+        return (
+            <Stack gap="md">
+                {caption('Idle greeting')}
+                <GaiaEyes state="happy" scale={3} />
+                <Divider />
+                {caption('Needs you: amber, waiting')}
+                <GaiaEyes state="wait" scale={3} tone="waiting" />
+                <Divider />
+                {caption('Above the new-chat greeting, waiting')}
+                <StartEyes text="" waiting />
             </Stack>
         );
     }

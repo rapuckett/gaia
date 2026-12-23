@@ -90,9 +90,9 @@ beforeEach(() => jest.clearAllMocks());
         ['dark mode', 'general', 'general'],
     ])('SET-NAV-04: a search hit for "%s" opens its %s section in the %s group, and Back to returns to where the jump began', async (query, section, group) => {
         const hit = searchPhoneSettings(query, 'en').find((h) => h.section === section);
-        expect(hit).toBeTruthy();
-        expect(groupOfSection(hit!.section).id).toBe(group);
-        const { params } = settingsHref(hit!.section, hit!.target, 'advanced');
+        if (!hit || hit.section === 'skills') throw new Error(`no ${section} hit for "${query}"`);
+        expect(groupOfSection(hit.section).id).toBe(group);
+        const { params } = settingsHref(hit.section, hit.target, 'advanced');
         await open(params as Record<string, string>);
         await fireEvent.press(await screen.findByText('Back to Advanced'));
         expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'advanced' } });
