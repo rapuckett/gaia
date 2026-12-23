@@ -382,7 +382,7 @@ describe('DocumentsScreen', () => {
             const documents = [withUsers('x', 'held.txt', 0), { ...withUsers('f', 'bad.pdf', 0), indexing_status: 'failed' }];
             await mount(createFakeClient({ documents: lib(documents) }));
             expect(await screen.findByText('For your next new chat')).toBeTruthy();
-            expect(screen.getByText('Your documents')).toBeTruthy();
+            expect(screen.getByText('Other documents')).toBeTruthy();
             expect(screen.queryByText('not in a chat')).toBeNull();
         });
 
