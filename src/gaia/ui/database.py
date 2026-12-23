@@ -6,6 +6,7 @@
 Manages sessions, messages, documents, and their relationships using SQLite.
 """
 
+import hashlib
 import json
 import logging
 import math
@@ -23,7 +24,23 @@ from gaia.llm.lemonade_client import DEFAULT_MODEL_NAME
 from gaia.utils.process_owner import current_owner, owner_is_gone
 from gaia.utils.sqlite_wal import enable_wal
 
+from .chat_icons import icon_from_title, icon_of
 from .chat_search import fold, snippet
+from .turn_insights import timed_performance, with_timed_speeds
+
+#: Starts the ``file_hash`` of a row whose file is waiting to be read.
+WAITING_HASH_PREFIX = "waiting:"
+
+
+def waiting_hash(filepath: str) -> str:
+    """The unique placeholder key of a waiting row: its path, not yet its content."""
+    return WAITING_HASH_PREFIX + hashlib.sha256(filepath.encode("utf-8")).hexdigest()
+
+
+def is_waiting_hash(file_hash: Optional[str]) -> bool:
+    """Whether *file_hash* is a waiting row's placeholder rather than a content hash."""
+    return bool(file_hash) and file_hash.startswith(WAITING_HASH_PREFIX)
+
 
 logger = logging.getLogger(__name__)
 
@@ -238,6 +255,11 @@ CREATE TABLE IF NOT EXISTS sessions (
     title TEXT NOT NULL DEFAULT 'New Chat',
     -- 1 = explicitly set by the user/API caller; auto-retitler must not touch (#2165)
     title_is_custom INTEGER NOT NULL DEFAULT 0,
+    -- See chat_icons.py. icon is GAIA's own pick (NULL = read from the title);
+    -- the user's pick is kept apart, so nothing automatic can change it.
+    icon TEXT,
+    chosen_icon TEXT,
+    chosen_hue TEXT,
     created_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now')),
     -- The chat model this chat is set to use; usage_turns.model is the one
@@ -453,6 +475,9 @@ _CHAT_SCHEMA_COLUMNS = {
     "sessions": {
         "agent_type",
         "device",
+        "icon",
+        "chosen_icon",
+        "chosen_hue",
         "kind",
         "mail_provider",
         "pinned",
@@ -734,6 +759,10 @@ class ChatDatabase:
             f"WHERE LOWER(TRIM(COALESCE(title, ''))) NOT IN ({placeholders})",
             tuple(PLACEHOLDER_TITLES),
         )
+        # No backfill: a chat without an icon reads one from its title when listed.
+        self._add_column("sessions", "icon", "TEXT")
+        self._add_column("sessions", "chosen_icon", "TEXT")
+        self._add_column("sessions", "chosen_hue", "TEXT")
 
         # The chat list as a queue (#5221): pin, unread, how the last turn
         # ended, and whether a person or the eval/scheduler started the chat.
@@ -1146,12 +1175,18 @@ class ChatDatabase:
         model: str | None = None,
         mail_provider: str | None = None,
         title_is_custom: bool | None = None,
+        icon: str | None = None,
+        icon_hue: str | None = None,
     ) -> Optional[Dict[str, Any]]:
         """Update session title, system prompt, agent_type, device, model, mail_provider, private flag, and/or document_ids.
 
         ``title_is_custom`` pins/unpins the title against auto-retitling
         (#2165); omit it (None) to leave the pin unchanged — the backend
         auto-titler relies on that so its own updates never pin.
+
+        ``icon`` with ``icon_hue`` (None = the icon's own hue) is the user's
+        pick; ``icon="auto"`` goes back to GAIA's. A rename keeps GAIA's icon
+        unless the new title names another.
         """
         updates: list[str] = []
         params: list[Any] = []
@@ -1162,6 +1197,9 @@ class ChatDatabase:
         if title_is_custom is not None:
             updates.append("title_is_custom = ?")
             params.append(1 if title_is_custom else 0)
+        if icon is not None:
+            updates.append("chosen_icon = ?, chosen_hue = ?")
+            params.extend([None, None] if icon == "auto" else [icon, icon_hue])
         if model is not None:
             updates.append("model = ?")
             params.append(model)
@@ -1200,6 +1238,8 @@ class ChatDatabase:
         params.append(session_id)
 
         with self._transaction():
+            if title is not None:
+                self._refresh_auto_icon(session_id, title)
             if updates:
                 self._conn.execute(
                     f"UPDATE sessions SET {', '.join(updates)} WHERE id = ?",
@@ -1229,6 +1269,33 @@ class ChatDatabase:
 
         return self.get_session(session_id)
 
+    def _refresh_auto_icon(self, session_id: str, title: str) -> None:
+        """Before a rename to *title*: keep GAIA's icon for the chat or replace it.
+
+        Runs inside the caller's transaction.
+        """
+        row = self._conn.execute(
+            "SELECT id, title, icon FROM sessions WHERE id = ?", (session_id,)
+        ).fetchone()
+        if row is None or title == row["title"]:
+            return
+        # A chat that is unnamed again has nothing to draw.
+        icon = (
+            None
+            if is_placeholder_title(title)
+            else icon_from_title(title) or icon_of(dict(row)).name
+        )
+        self._conn.execute(
+            "UPDATE sessions SET icon = ? WHERE id = ?", (icon, session_id)
+        )
+
+    def set_auto_icon(self, session_id: str, icon: str) -> None:
+        """Set GAIA's icon for the chat; one the user picked still shows."""
+        with self._transaction():
+            self._conn.execute(
+                "UPDATE sessions SET icon = ? WHERE id = ?", (icon, session_id)
+            )
+
     def set_provisional_title(self, session_id: str, title: str) -> bool:
         """Name a chat that still has a placeholder title; True when renamed.
 
@@ -1248,17 +1315,22 @@ class ChatDatabase:
             )
         return True
 
-    def replace_auto_title(self, session_id: str, expected: str, title: str) -> bool:
+    def replace_auto_title(
+        self, session_id: str, expected: str, title: str, icon: str | None = None
+    ) -> bool:
         """Swap an auto title for *title* only if it is still *expected*.
+
+        *icon* is saved with it; None leaves the chat to read one from the
+        new title.
 
         True when renamed. A rename that lands first (a new title or a pin)
         makes this a no-op, in one statement, so it can never be overwritten.
         """
         with self._transaction():
             cursor = self._conn.execute(
-                """UPDATE sessions SET title = ?, updated_at = ?
+                """UPDATE sessions SET title = ?, updated_at = ?, icon = ?
                    WHERE id = ? AND title = ? AND title_is_custom = 0""",
-                (title, self._now(), session_id, expected),
+                (title, self._now(), icon, session_id, expected),
             )
             return cursor.rowcount > 0
 
@@ -1266,8 +1338,9 @@ class ChatDatabase:
         """Rename each chat whose auto title names a private fact; how many.
 
         *names_private* gets ``(title, created_at)``. Such a chat goes back to
-        ``HIDDEN_TITLE``; a title the user typed is never touched, and
-        ``updated_at`` stays, so the chat keeps its place in the list.
+        ``HIDDEN_TITLE`` and drops its icon, which could hint at the fact. A title
+        the user typed is never touched, and ``updated_at`` stays, so the chat
+        keeps its place in the list.
         """
         with self._lock:
             rows = self._conn.execute(
@@ -1282,7 +1355,7 @@ class ChatDatabase:
         with self._transaction():
             for sid, title in named:
                 hidden += self._conn.execute(
-                    "UPDATE sessions SET title = ? "
+                    "UPDATE sessions SET title = ?, icon = NULL "
                     "WHERE id = ? AND title = ? AND title_is_custom = 0",
                     (HIDDEN_TITLE, sid, title),
                 ).rowcount
@@ -1542,7 +1615,9 @@ class ChatDatabase:
                     msg["agent_steps"] = None
             if msg.get("inference_stats"):
                 try:
-                    msg["inference_stats"] = json.loads(msg["inference_stats"])
+                    msg["inference_stats"] = with_timed_speeds(
+                        json.loads(msg["inference_stats"])
+                    )
                 except (json.JSONDecodeError, TypeError):
                     msg["inference_stats"] = None
             if msg.get("page_elements"):
@@ -1761,7 +1836,7 @@ class ChatDatabase:
                     {
                         "message_id": row["id"],
                         "created_at": row["created_at"],
-                        **performance,
+                        **timed_performance(performance),
                     }
                 )
         return turns
@@ -2198,6 +2273,64 @@ class ChatDatabase:
 
         return self.get_document(doc_id)
 
+    def add_waiting_documents(self, files: List[tuple]) -> Dict[str, str]:
+        """Give each ``(filename, filepath, file_size)`` with no library row a ``pending`` one.
+
+        Owned by this process, so however it ends, ``fail_unfinished_indexing``
+        marks the rows interrupted. Their content is not hashed yet: the key
+        is :func:`waiting_hash` of the path, replaced once the file indexes.
+        A waiting row an earlier, ended job left for the path is taken over
+        instead of a second one made. Returns ``{filepath: id}`` for the rows.
+        """
+        now = self._now()
+        owner = current_owner()
+        made: Dict[str, str] = {}
+        with self._transaction():
+            for filename, filepath, file_size in files:
+                held = self._conn.execute(
+                    "SELECT id, file_hash, indexing_status, indexing_owner "
+                    "FROM documents WHERE filepath = ?",
+                    (filepath,),
+                ).fetchall()
+                if held:
+                    left = [
+                        row
+                        for row in held
+                        if is_waiting_hash(row["file_hash"])
+                        and (
+                            row["indexing_status"] not in ("pending", "indexing")
+                            or owner_is_gone(row["indexing_owner"])
+                        )
+                    ]
+                    if len(left) == len(held):
+                        self._conn.execute(
+                            "UPDATE documents SET indexing_status = 'pending', "
+                            "indexing_owner = ?, last_error = NULL, error_kind = NULL, "
+                            "last_accessed_at = ? WHERE id = ?",
+                            (owner, now, left[0]["id"]),
+                        )
+                        made[filepath] = left[0]["id"]
+                    continue
+                doc_id = str(uuid.uuid4())
+                self._conn.execute(
+                    """INSERT INTO documents
+                       (id, filename, filepath, file_hash, file_size, chunk_count,
+                        indexed_at, last_accessed_at, indexing_status, indexing_owner)
+                       VALUES (?, ?, ?, ?, ?, 0, ?, ?, 'pending', ?)""",
+                    (
+                        doc_id,
+                        filename,
+                        filepath,
+                        waiting_hash(filepath),
+                        file_size,
+                        now,
+                        now,
+                        owner,
+                    ),
+                )
+                made[filepath] = doc_id
+        return made
+
     def get_document(self, doc_id: str) -> Optional[Dict[str, Any]]:
         """Get document by ID."""
         with self._lock:
@@ -2593,7 +2726,7 @@ class ChatDatabase:
                 logger.warning("Skipping a message with unreadable inference_stats")
                 continue
             if isinstance(stats, dict):
-                out.append(stats)
+                out.append(with_timed_speeds(stats))
         return out
 
     # ── Cloud spending ────────────────────────────────────────────────

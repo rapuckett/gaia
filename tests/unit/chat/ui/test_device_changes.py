@@ -10,6 +10,7 @@ import contextlib
 import json
 import logging
 import os
+import time
 import uuid
 
 import pytest
@@ -35,6 +36,8 @@ from gaia.ui.security import (
 )
 from gaia.ui.server import create_app
 from gaia.ui.utils import INDEX_FAILURE_AWAY
+
+from .device_scope import without_lifespan
 
 pytestmark = pytest.mark.allow_network  # TestClient only; nothing leaves the machine
 
@@ -516,7 +519,7 @@ def test_index_folder_errors_hide_the_raw_exception_from_a_device(paired, monkey
 
     monkeypatch.setattr(session_environment, "relayed", lambda _session: False)
 
-    _, _, clients, _, _ = paired
+    app, _, clients, _, _ = paired
     folder = Path.home() / "indexed"
     folder.mkdir()
     (folder / "notes.md").write_text("# Notes")
@@ -528,12 +531,19 @@ def test_index_folder_errors_hide_the_raw_exception_from_a_device(paired, monkey
 
     body = {"folder_path": str(folder), "recursive": False}
     with patch("gaia.ui.server._index_document", broken):
-        on_pc = clients["pc"].post("/api/documents/index-folder", json=body)
+        # The PC's job runs on in the background, on the client's loop.
+        with TestClient(without_lifespan(app), client=PC) as pc:
+            on_pc = pc.post("/api/documents/index-folder", json=body).json()
+            deadline = time.monotonic() + 30
+            while on_pc["state"] == "running":
+                assert time.monotonic() < deadline, on_pc
+                time.sleep(0.03)
+                on_pc = pc.get(f"/api/documents/index-jobs/{on_pc['job_id']}").json()
         on_phone = clients["phone"].post(
             f"/api/documents/index-folder?session_id={session_id}", json=body
         )
-    assert on_pc.status_code == on_phone.status_code == 200
-    assert on_pc.json()["errors"] == [f"notes.md: cannot read {folder}/notes.md"]
+    assert on_phone.status_code == 200
+    assert on_pc["errors"] == [f"notes.md: cannot read {folder}/notes.md"]
     errors = on_phone.json()["errors"]
     assert len(errors) == 1 and errors[0].startswith("notes.md:")
     assert "cannot read" not in errors[0] and str(folder) not in errors[0]
@@ -885,6 +895,7 @@ def test_pc_wide_model_settings_are_closed_to_the_tunnel_and_listed(
     model = "Phone-Test-GGUF"
     monkeypatch.setattr(providers, "_is_cloud", lambda _m: False)
     monkeypatch.setattr(providers, "_read_system_info", lambda: {})
+    monkeypatch.setattr(providers, "_read_hardware", lambda: {})
     monkeypatch.setattr(model_fit, "capacity_from_system_info", lambda _info: None)
     monkeypatch.setattr(providers, "_trained_window", lambda _m: None)
     monkeypatch.setattr(context_choice, "save_context_size", lambda *_a, **_k: None)

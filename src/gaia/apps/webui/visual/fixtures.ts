@@ -398,6 +398,15 @@ const VISION_PLAN = {
     ],
 };
 
+export const CONTEXT_CAP = {
+    max_context_tokens: null, min: 8192, max: 16777216, options: [32768, 65536, 131072, 262144, 524288, 1048576], note: null,
+};
+
+export const MODEL_THINKING = {
+    model: 'Gemma-4-E4B-it-GGUF', display_name: 'Gemma 4 E4B (Multimodal)', chosen: null, stale: null,
+    options: ['low', 'high', 'xhigh'],
+};
+
 const ROUTES: Record<string, unknown> = {
     'GET /setup/plan': VISION_PLAN,
     'GET /sessions': { sessions: SESSIONS, total: SESSIONS.length },
@@ -438,6 +447,9 @@ const ROUTES: Record<string, unknown> = {
     [`GET /chat/performance/${ANSWER_SESSION}`]: CHAT_PERFORMANCE,
     [`GET /chat/context-fit/${ANSWER_SESSION}`]: CHAT_CONTEXT_FIT,
     'GET /providers/local/context': MODEL_CONTEXT,
+    'GET /providers/local/thinking': MODEL_THINKING,
+    'GET /providers/context-cap': CONTEXT_CAP,
+    'GET /gpu-memory': { applies: false },
     // A model on this PC: the composer shows no spending.
     [`GET /spending/chat/${ANSWER_SESSION}`]: {
         paid: false, model: 'Gemma-4-E4B-it-GGUF', price_source: 'list price',
@@ -463,10 +475,14 @@ const ROUTES: Record<string, unknown> = {
     'GET /schedules': SCHEDULES,
     'GET /automations': { automations: [], delivers: true },
     'GET /goals/health': { error: null },
+    'GET /memory/health': { damaged: false, path: null, reason: null },
     'GET /documents': DOCUMENTS,
+    // The Documents dialog asks which folders are still being added when it opens.
+    'GET /documents/index-jobs': { jobs: [] },
     // Installed, so no screen shows the "GAIA agent isn't installed" notice unless its test asks.
     'GET /agents': { agents: [{ id: 'gaia', name: 'GAIA', description: '', source: 'installed', conversation_starters: [], models: [] }], total: 1 },
     'GET /connectors': { connectors: [] },
+    'GET /connectors/agent-mcps': { agent_mcps: [] },
     'GET /memory/settings': { memory_enabled: true },
     // Nobody has chosen, as on a fresh install.
     'GET /harness': harness('full', {}, { auto: true, auto_reason: 'ram' }),
@@ -558,6 +574,18 @@ export async function mockApi(page: Page): Promise<string[]> {
     return unhandled;
 }
 
+/** Another chat's own endpoints, answered as the answer chat's are, with `messages` as its messages. */
+export async function answersLike(page: Page, sessionId: string, messages: unknown): Promise<void> {
+    await page.route((url) => url.pathname.includes(sessionId), (route: Route) => {
+        const url = new URL(route.request().url());
+        const path = url.pathname.replace(/^\/api/, '').split(sessionId).join(ANSWER_SESSION);
+        const key = `${route.request().method()} ${path}`;
+        if (key === `GET /sessions/${ANSWER_SESSION}/messages`) return route.fulfill({ json: messages });
+        if (key in ROUTES) return route.fulfill({ json: ROUTES[key] });
+        return route.fallback();
+    });
+}
+
 /** No flagship agent installed, so the app shows its "GAIA agent isn't installed" notice. */
 export async function withoutFlagship(page: Page): Promise<void> {
     await page.route('**/api/agents', (route) => route.fulfill({ json: { agents: [], total: 0 } }));
@@ -608,15 +636,6 @@ const FIREWORKS_MODELS = [
     { id: 'fireworks.deepseek-v4p1', context_length: 131072, downloaded: true, labels: [], rank: 2, note: 'long documents', evidence: null, price: null },
     { id: 'fireworks.other-model', context_length: 65536, downloaded: true, labels: [], rank: null, note: null, evidence: null, price: null },
 ];
-
-export const CONTEXT_CAP = {
-    max_context_tokens: null, min: 8192, max: 16777216, options: [32768, 65536, 131072, 262144, 524288, 1048576], note: null,
-};
-
-export const MODEL_THINKING = {
-    model: 'Gemma-4-E4B-it-GGUF', display_name: 'Gemma 4 E4B (Multimodal)', chosen: null, stale: null,
-    options: ['low', 'high', 'xhigh'],
-};
 
 export const FAILED_LINK_CHECK = {
     ok: false, url: 'https://huggingface.co/unsloth/flint-GGUF',

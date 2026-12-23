@@ -168,6 +168,13 @@ describe('open buttons', () => {
         expect(useChatStore.getState().settingsJump).toBeNull();
     });
 
+    it('opens Browser settings from the help card', () => {
+        show({ open: 'settings.browser' });
+        fireEvent.click(button('Open Settings › Browser')!);
+        expect(useChatStore.getState().settingsSection).toBe('browser');
+        expect(useChatStore.getState().settingsJump).toBeNull();
+    });
+
     it('open the Memory dashboard', () => {
         show({ open: 'page.memory' });
         fireEvent.click(button('Open Memory')!);
@@ -182,18 +189,18 @@ describe('open buttons', () => {
         expect(useChatStore.getState().showSchedules).toBe(true);
     });
 
-    it('open the Skills page, which is not a Settings tab', () => {
-        show({ open: 'page.skills' });
-        fireEvent.click(button('Open Skills')!);
-        expect(useChatStore.getState().showSkills).toBe(true);
-        expect(useChatStore.getState().settingsSection).toBeNull();
+    it('open Settings › Abilities › Skills', () => {
+        show({ open: 'settings.skills' });
+        fireEvent.click(button('Open Settings › Skills')!);
+        expect(useChatStore.getState().settingsSection).toBe('skills');
+        expect(useChatStore.getState().showSkills).toBe(false);
     });
 
-    it('send an older chat\'s Settings › Skills card to the Skills page', () => {
-        show({ open: 'settings.skills' });
-        fireEvent.click(button('Open Skills')!);
-        expect(useChatStore.getState().showSkills).toBe(true);
-        expect(useChatStore.getState().settingsSection).toBeNull();
+    it('send an older chat\'s Skills page card to Settings › Abilities › Skills', () => {
+        show({ open: 'page.skills' });
+        fireEvent.click(button('Open Settings › Skills')!);
+        expect(useChatStore.getState().settingsSection).toBe('skills');
+        expect(useChatStore.getState().showSkills).toBe(false);
     });
 
     it('skip a place the app does not have', () => {

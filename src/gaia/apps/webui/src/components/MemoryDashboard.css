@@ -1914,7 +1914,6 @@ textarea.mem-input { resize: vertical; }
     align-items: center;
     gap: 4px;
     padding: 4px 8px;
-    border: 1px solid var(--border);
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--text-secondary);
@@ -1933,7 +1932,6 @@ textarea.mem-input { resize: vertical; }
 .mem-about-btn-remove:hover,
 .mem-about-btn-remove:focus-visible {
     color: var(--danger);
-    border-color: color-mix(in srgb, var(--danger) 40%, transparent);
 }
 .mem-about-edit {
     flex: 1;
@@ -2012,4 +2010,30 @@ textarea.mem-input { resize: vertical; }
     font-size: 14px;
     line-height: 1.5;
     color: var(--text-secondary);
+}
+
+/* A damaged memory file, and what its repair kept. */
+.mem-damaged {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    margin-block: 12px;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+.mem-damaged h3,
+.mem-damaged p {
+    margin: 0;
+}
+
+.mem-damaged-path {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.mem-damaged-error {
+    color: var(--danger);
 }

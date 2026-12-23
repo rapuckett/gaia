@@ -56,7 +56,7 @@ const pickSize = async (size: number) => {
 };
 
 // The success tone tints the notice green; info does not.
-const isSuccess = () => /rgba\((41, 109, 50|92, 201, 110),/.test(String(StyleSheet.flatten(screen.getByTestId('ctx-size-notice').props.style).backgroundColor));
+const isSuccess = () => /rgba\((4, 112, 43|106, 206, 124),/.test(String(StyleSheet.flatten(screen.getByTestId('ctx-size-notice').props.style).backgroundColor));
 
 describeNative('chat context size picker', () => {
     it('shows the current size selected and how much history the chat holds', async () => {

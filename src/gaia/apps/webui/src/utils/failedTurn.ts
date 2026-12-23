@@ -6,7 +6,7 @@ import type { Translate } from '../i18n/useT';
 import type { SettingsSection } from '../stores/chatStore';
 
 /** What a failed turn's card is headed with. */
-export type FailedTurnKind = 'modelServer' | 'modelUnavailable' | 'modelLoad' | 'context' | 'unknown';
+export type FailedTurnKind = 'modelServer' | 'modelUnavailable' | 'modelLoad' | 'context' | 'memoryDamaged' | 'unknown';
 
 export interface FailedTurn {
     kind: FailedTurnKind;
@@ -38,18 +38,23 @@ const MODEL_UNAVAILABLE_RE = /no model called|doesn't list (?:it|this model)|mus
 const MODEL_LOAD_RE = /\bmodel\b[^\n]{0,40}\b(?:couldn't|didn't|failed to) (?:pre)?load|failed to (?:pre)?load (?:lemonade )?model/i;
 const CONTEXT_RE = /context (?:window|size|length|limit)|exceeds the available context|maximum context|too many tokens/i;
 
-// Every tab by the English label it shows; Voice is shown as "Read aloud".
+// Every tab by the English label it shows; Voice was once shown as "Read aloud".
 const SECTION_LABELS: Record<string, SettingsSection> = {
-    general: 'general', setup: 'setup', agent: 'agent', 'model provider': 'model', permissions: 'permissions',
+    general: 'general', setup: 'setup', agent: 'agent', 'model provider': 'model', permissions: 'permissions', skills: 'skills',
     // Replies saved before Agent and Model provider replaced these tabs.
     'agent & model': 'model', 'run mode': 'model', model: 'model',
     connectors: 'connectors', messaging: 'messaging', automations: 'automations', memory: 'memory',
-    privacy: 'privacy', notifications: 'notifications', 'read aloud': 'voice', advanced: 'advanced', developer: 'developer', about: 'about',
+    privacy: 'privacy', notifications: 'notifications', 'read aloud': 'voice', voice: 'voice', advanced: 'advanced', developer: 'developer', about: 'about',
 };
-const SECTION_RE = /Settings\s*(?:>|›|→)\s*(General|Setup|Agent & model|Agent|Model provider|Run mode|Model|Permissions|Connectors|Messaging|Automations|Memory|Privacy|Notifications|Read aloud|Advanced|Developer|About)\b/g;
+// The menu's group may stand before the tab, as in "Settings › Models › Model provider".
+const SECTION_RE = /Settings\s*(?:>|›|→)\s*(?:(?:General|Models|Abilities|Connections|Safety and privacy|Advanced)\s*(?:>|›|→)\s*)?(General|Setup|Agent & model|Agent|Model provider|Run mode|Model(?! server)|Permissions|Skills|Connectors|Messaging|Automations|Memory|Privacy|Notifications|Read aloud|Voice|Advanced|Developer|About)\b/g;
+
+/** Both agents open with this (`DamagedMemoryError`, `gaia_agent.cpp`). */
+const MEMORY_DAMAGED_RE = /GAIA's memory file is damaged: /;
 
 function kindOf(text: string): FailedTurnKind {
     if (MODEL_SERVER_RE.test(text)) return 'modelServer';
+    if (MEMORY_DAMAGED_RE.test(text)) return 'memoryDamaged';
     if (MODEL_UNAVAILABLE_RE.test(text)) return 'modelUnavailable';
     if (MODEL_LOAD_RE.test(text)) return 'modelLoad';
     if (CONTEXT_RE.test(text)) return 'context';
@@ -62,7 +67,7 @@ export function describeFailedTurn(content: string): FailedTurn {
     const kind = kindOf(text);
     // Length-capped: a long answer that only mentions a command is not an error dump.
     // The PC's sentence names the host and a provider, and carries its report line: it goes under Details.
-    const raw = kind === 'modelServer' || RAW_RE.test(text) || (text.length < RAW_MAX_CHARS && COMMAND_RE.test(text));
+    const raw = kind === 'modelServer' || kind === 'memoryDamaged' || RAW_RE.test(text) || (text.length < RAW_MAX_CHARS && COMMAND_RE.test(text));
     const sections: SettingsSection[] = kind === 'modelUnavailable' || kind === 'modelLoad' ? ['model'] : [];
     for (const match of text.matchAll(SECTION_RE)) {
         const section = SECTION_LABELS[match[1].toLowerCase()];

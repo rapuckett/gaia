@@ -192,7 +192,14 @@ PC_OR_DEVICE = {
 }
 
 NOT_ON_LISTENER = {
+    "GET /api/documents/index-jobs",
+    "GET /api/documents/index-jobs/{job_id}",
+    "GET /api/memory/health",
     "GET /api/providers",
+    "GET /api/sessions/{session_id}/artifacts/previews",
+    "POST /api/documents/index-jobs/{job_id}/cancel",
+    "POST /api/memory/repair",
+    "POST /api/providers/{provider}/refresh",
     "POST /api/system/unload-model",
 }
 

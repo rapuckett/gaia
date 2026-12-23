@@ -17,10 +17,7 @@ from gaia import logger as gaia_logger
 from gaia import security
 from gaia.config import gaia_home
 from gaia.logger import LOG_FILE_ENV
-from tests.unit.real_home_guard import is_temporary_home
-
-# The root conftest points HOME at a tmp dir and records the real one here.
-_REAL_GAIA_HOME = Path(os.environ.get("_GAIA_TEST_REAL_HOME") or Path.home()) / ".gaia"
+from tests.unit.real_home_guard import is_temporary_home, protected_gaia_home
 
 
 @pytest.fixture(scope="module")
@@ -43,6 +40,11 @@ def log_manager():
         gaia_logger.log_manager = None
 
 
+# Read at collection, before any test can patch the home. Under a test HOME it
+# is the account's own ``.gaia``; None when that can't be found.
+_REAL_GAIA_HOME = protected_gaia_home()
+
+
 def _under(path: Path, root: Path) -> bool:
     path = os.path.normcase(os.path.realpath(path))
     root = os.path.normcase(os.path.realpath(root))
@@ -57,7 +59,7 @@ def test_gaia_home_is_not_the_real_one(monkeypatch):
 
 #: A run started with a temporary ``HOME`` has no developer install to protect,
 #: so tests that hold out the *real* ``~/.gaia`` have no real home to hold out.
-_HOME_IS_TEMP = is_temporary_home(Path.home())
+_HOME_IS_TEMP = _REAL_GAIA_HOME is None or is_temporary_home(_REAL_GAIA_HOME.parent)
 
 
 @pytest.mark.skipif(

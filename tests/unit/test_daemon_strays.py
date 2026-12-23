@@ -160,7 +160,7 @@ def test_find_daemons_lists_only_the_outer_process_of_a_launcher_pair(
         _FakeProc(60, 1, DAEMON, OLD + 9, psutil.NoSuchProcess(60)),
         _exiting_mid_read(70),
     ]
-    monkeypatch.setattr(psutil, "process_iter", lambda: iter(procs))
+    monkeypatch.setattr(psutil, "process_iter", lambda attrs=None: iter(procs))
     found = strays.find_daemons()
     assert [d.pid for d in found] == [20, 10, 50]
     assert found[0].home == tmp_path / "b"

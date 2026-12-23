@@ -90,7 +90,9 @@ function watchPickLoad(model: string, set: (s: Partial<ModelState>) => void): vo
             set({ pickLoad: { model, seconds: isPickWarmUp(w, model) ? seconds : 0, error: null } });
             setTimeout(() => { void poll().catch(fail); }, PICK_LOAD_POLL_MS);
         } else if (w.state === 'failed' && isPickWarmUp(w, model)) {
-            const error: PickLoadError = w.error ? { reason: w.error } : { key: 'banner.pickLoad.noReason', reason: '' };
+            const error: PickLoadError = w.error_cause === 'model_server_down'
+                ? { key: 'banner.pickLoad.serverStopped', reason: w.error ?? '' }
+                : w.error ? { reason: w.error } : { key: 'banner.pickLoad.noReason', reason: '' };
             set({ pickLoad: { model, seconds, error } });
         } else {
             set({ pickLoad: null });

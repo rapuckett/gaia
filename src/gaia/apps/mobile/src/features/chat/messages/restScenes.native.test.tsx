@@ -77,19 +77,18 @@ describeNative('card, connector and undo scenes', () => {
         expect(await screen.findByTestId('card-audio-failed', opts)).toBeTruthy();
     });
 
-    it('guide-units shows the US and Metric switch on a recipe, and the tip until it is dismissed', async () => {
+    it('guide-units shows the US and Metric switch on a recipe', async () => {
         mockParams = { state: 'guide-units' };
         await mount(route('messages'));
         expect(await screen.findByTestId('guide-units', opts)).toBeTruthy();
         expect(screen.getAllByText('Metric', opts).length).toBeGreaterThan(0);
-        expect(screen.getByText(/switch units/, opts)).toBeTruthy();
     });
 
-    it('guide-tip shows the one-time tip with its dismiss button', async () => {
+    it('guide-tip shows the guide without a standing tip', async () => {
         mockParams = { state: 'guide-tip' };
         await mount(route('messages'));
-        expect(await screen.findByTestId('guide-tip', opts)).toBeTruthy();
-        expect(screen.getByTestId('guide-tip-dismiss', opts)).toBeTruthy();
+        expect(await screen.findByTestId('card-guide', opts)).toBeTruthy();
+        expect(screen.queryByTestId('guide-tip', opts)).toBeNull();
     });
 
     it('turn-changes shows the summary, Review changes and the undo confirm', async () => {
@@ -232,7 +231,7 @@ describeNative('card, connector and undo scenes', () => {
     });
 
     it.each([
-        ['running-empty', 'Thinking...'],
+        ['running-empty', 'Thinking'],
         ['running-status', 'Reading your request'],
     ])('chat %s shows its live line', async (state, text) => {
         mockParams = { state };

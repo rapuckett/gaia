@@ -78,7 +78,7 @@ def _shown(path: Path) -> str:
 MODELS = ("qwen4-35b-a3b", "qwen3.5-2b-q4")
 
 #: Paragraphs cut whole, by their opening label: the PC's machine and the PC's tools.
-CUT_PARAGRAPHS = ("**ENVIRONMENT:**", "**LOCKED FILES:**")
+CUT_PARAGRAPHS = ("**ENVIRONMENT:**", "**LOCKED FILES:**", "**NOT ON THIS MODEL:**")
 #: The PC's "where this session is processed" paragraph, replaced whole with
 #: OFFLINE_LABEL and OFFLINE_WHERE: a small model read "WHERE" as its own location.
 WHERE_LABEL = "**WHERE THIS SESSION IS PROCESSED:**"
@@ -124,6 +124,7 @@ def _stub_agent():
         _offers_image_generation=lambda: False,
         _thin_tool_schemas=lambda: False,
         _uses_native_tool_calls=lambda: True,
+        _has_step_list=lambda spec: False,
     )
 
 

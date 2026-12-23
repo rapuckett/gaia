@@ -74,6 +74,13 @@
 
 .task-header-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .task-header-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.task-header-private.has-label {
+    gap: 6px;
+    width: auto;
+    padding-inline: 8px;
+    font-size: 12px;
+    white-space: nowrap;
+}
 .task-header-right .task-header-private[data-private="true"] {
     background: var(--accent-fill);
     color: var(--accent-fill-text);
@@ -314,6 +321,11 @@
     overflow-y: auto;
     padding: 8px 0 24px;
     overflow-anchor: auto;
+}
+
+/* A document group the reader just pressed holds its header still itself. */
+.messages-scroll[data-holding-head] {
+    overflow-anchor: none;
 }
 
 /* A chat with no messages: the new-chat greeting's look, smaller. */

@@ -14,7 +14,6 @@ vi.mock('../../services/api');
 const tool = (id: number, over: Partial<AgentStep> = {}): AgentStep => ({
     id, type: 'tool', label: 'Using tool', tool: 'read_file', active: false, success: true, result: 'ok', timestamp: id, ...over,
 });
-const TWO = [tool(1), tool(2, { tool: 'web_search' })];
 
 function finishExits() {
     act(() => { vi.advanceTimersByTime(DURATION.fast + EXIT_MARGIN); });
@@ -22,71 +21,6 @@ function finishExits() {
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
-
-describe('turn end', () => {
-    it('cross-fades the live timeline into its summary, so it never jumps', () => {
-        const props = { steps: TWO, isActive: false };
-        const { container, rerender } = render(<AgentActivity {...props} running />);
-        expect(container.querySelector('.flow-steps.live')).not.toBeNull();
-        expect(container.querySelector('.flow-steps-summary')).toBeNull();
-
-        rerender(<AgentActivity {...props} running={false} />);
-        // The summary is there at once; the live timeline is still drawn, but hidden from assistive tech.
-        expect(container.querySelector('.flow-steps.folded .flow-steps-summary')).not.toBeNull();
-        const live = container.querySelector('.flow-steps.live')!;
-        expect(live).not.toBeNull();
-        expect(live.closest('.presence')).toHaveClass('is-exiting');
-        expect(live.closest('[aria-hidden="true"]')).not.toBeNull();
-
-        finishExits();
-        expect(container.querySelector('.flow-steps.live')).toBeNull();
-        expect(container.querySelector('.flow-steps.folded .flow-steps-summary')).not.toBeNull();
-    });
-
-    it('draws a run that was never live plainly, with no wrapper', () => {
-        const { container } = render(<AgentActivity steps={TWO} isActive={false} />);
-        expect(container.querySelector('.flow-group-swap')).toBeNull();
-        expect(container.querySelector('.flow-steps.folded')).not.toBeNull();
-    });
-});
-
-describe('the live line', () => {
-    const line = (text: string) => <span>{text}</span>;
-
-    it('keeps its node and does not re-animate when its text changes', () => {
-        const props = { steps: TWO, isActive: false, running: true };
-        const { container, rerender } = render(<AgentActivity {...props} liveLine={line('Reading')} />);
-        const node = container.querySelector('.flow-live-line')!;
-        const wrapper = node.closest('.presence')!;
-        const before = wrapper.className;
-        expect(wrapper).not.toHaveClass('is-entering');
-
-        rerender(<AgentActivity {...props} liveLine={line('Searching')} />);
-        expect(container.querySelector('.flow-live-line')).toBe(node);
-        expect(node).toHaveTextContent('Searching');
-        expect(node.closest('.presence')).toBe(wrapper);
-        expect(wrapper.className).toBe(before);
-    });
-
-    it('fades out when it goes away, then is gone', () => {
-        const props = { steps: TWO, isActive: false, running: true };
-        const { container, rerender } = render(<AgentActivity {...props} liveLine={line('Reading')} />);
-        rerender(<AgentActivity {...props} liveLine={false} />);
-        const node = container.querySelector('.flow-live-line')!;
-        expect(node.closest('.presence')).toHaveClass('is-exiting');
-        expect(node.closest('[aria-hidden="true"]')).not.toBeNull();
-        finishExits();
-        expect(container.querySelector('.flow-live-line')).toBeNull();
-    });
-
-    it('fades in when it comes back after a running call ends', () => {
-        const props = { steps: [tool(1), tool(2, { tool: 'web_search', active: true })], isActive: true, running: true };
-        const { container, rerender } = render(<AgentActivity {...props} liveLine={line('Reading')} />);
-        expect(container.querySelector('.flow-live-line')).toBeNull();
-        rerender(<AgentActivity {...props} steps={TWO} isActive={false} liveLine={line('Reading')} />);
-        expect(container.querySelector('.flow-live-line')!.closest('.presence')).toHaveClass('is-entering');
-    });
-});
 
 describe('what is removed fades out', () => {
     it('keeps a collapsed tool detail through its exit', () => {

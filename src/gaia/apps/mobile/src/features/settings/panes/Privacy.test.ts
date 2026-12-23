@@ -23,7 +23,7 @@ describe('policyText for saved models the PC could not check', () => {
         const { text } = policyText(t, [{ ...down, models: ['A'] }, { ...down, models: [] }], true);
         expect(text.match(/Local only is on/g)).toHaveLength(1);
         expect(text.match(/isn't answering/g)).toHaveLength(1);
-        expect(policyText(t, [{ ...down, models: [] }], true).text).toBe("Local only is on. GAIA couldn't check saved model choices because the model server isn't answering. Once it's back, review Settings › Model provider.");
+        expect(policyText(t, [{ ...down, models: [] }], true).text).toBe("Local only is on. GAIA couldn't check saved model choices because the model server isn't answering. Once it's back, review Settings → Models → Model provider.");
     });
 });
 

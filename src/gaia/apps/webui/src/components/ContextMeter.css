@@ -162,16 +162,10 @@ button.context-meter:hover {
     color: var(--text-muted);
 }
 
-/* Keeps its width; the model chip beside it is the one that truncates. */
-.composer-row .context-meter-wrap {
+/* Keeps its width; the model's name is the one that is cut. */
+.composer-status .context-meter-wrap {
     flex-shrink: 0;
     min-width: auto;
-}
-
-@media (max-width: 480px) {
-    .context-meter .context-meter-bar {
-        display: none;
-    }
 }
 
 .context-meter-links {
@@ -189,4 +183,11 @@ button.context-meter:hover {
 
 .context-meter-details:hover {
     text-decoration: underline;
+}
+
+/* The meter fades in and out once it crosses half the window, inside the row's reserved height. */
+.context-meter-presence {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
 }

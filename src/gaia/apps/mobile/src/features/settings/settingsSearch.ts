@@ -80,7 +80,7 @@ function toHit(entry: SearchEntry): SettingsHit | null {
     if (entry.label === 'settings.section.agent') return null;
     if (entry.label === 'runMode.settings.title') return { label: 'settings.section.mode', section: 'mode', setting: false };
     // A PC page of its own (Skills) is a moved section on the phone.
-    const section = entry.section === 'agent' ? 'model' : (entry.section ?? entry.page);
+    const section = entry.section === 'agent' ? 'model' : entry.section;
     if (!isSectionId(section) && !isMovedSection(section)) return null;
     if (entry.label === `settings.section.${section}`) return { label: entry.label, section, setting: false };
     const phone = ON_PHONE[entry.label];

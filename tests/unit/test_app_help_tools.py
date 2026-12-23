@@ -80,6 +80,7 @@ def test_dark_mode_gets_the_appearance_choice():
         ("set a custom model", "settings.advanced.custom_model"),
         ("change the model server", "settings.advanced.model_server"),
         ("connect Gmail", "settings.connectors"),
+        ("import browser logins", "settings.browser"),
     ],
 )
 def test_a_security_setting_gets_a_way_in_and_never_a_control(topic, place):
@@ -273,9 +274,9 @@ def test_a_plural_question_still_finds_its_page():
     assert {"open": "page.schedules"} in _items(_ask("where are my schedules"))
 
 
-def test_skills_is_a_page_not_a_settings_tab():
-    assert "settings.skills" not in app_help.PLACES
-    assert {"open": "page.skills"} in _items(_ask("where do I add a skill"))
+def test_skills_is_a_settings_tab_not_a_page():
+    assert "page.skills" not in app_help.PLACES
+    assert {"open": "settings.skills"} in _items(_ask("where do I add a skill"))
 
 
 @pytest.mark.parametrize(

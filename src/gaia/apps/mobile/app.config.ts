@@ -27,8 +27,8 @@ const PHOTOS_USE = 'GAIA opens your photo library so you can attach photos to a 
 const PHOTOS_ADD_USE = 'GAIA saves the images you choose to your photo library.';
 const SPEECH_RECOGNITION_USE = 'GAIA turns what you say into text with speech recognition that runs on this phone. Your voice never leaves it.';
 // bgPrimary light and dark in src/ui/tokens/generated.ts; Expo's config loader can't import it, so src/appConfig.test.ts checks the copies.
-const BACKGROUND_LIGHT = '#FAF9F7';
-const BACKGROUND_DARK = '#1A1917';
+const BACKGROUND_LIGHT = '#F0F1F2';
+const BACKGROUND_DARK = '#1D2024';
 
 // libtfqwen4.a's minimum iOS; only the offline-engine build raises the app's to it.
 const OFFLINE_ENGINE_IOS = '17.0';

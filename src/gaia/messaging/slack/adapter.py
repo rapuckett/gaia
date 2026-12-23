@@ -45,9 +45,11 @@ from gaia.messaging.bridge import (
     DECISION_ALLOW,
     DECISION_ALWAYS,
     DECISION_DENY,
+    PLAN_TOOL,
     AgentChannel,
     StreamThrottle,
     Turn,
+    stage_line,
     written_file_path,
 )
 
@@ -164,23 +166,11 @@ def inbox_dir() -> Path:
     return gaia_home() / "slack" / "inbox"
 
 
-#: How to bring the bridge back once its agent has been given up on. A second
-#: `gaia slack start` while this one runs would open a second connection.
-def slack_restart_hint(background: bool = False) -> str:
-    """How to restart this bridge, matching how it was started."""
-    if background:
-        return (
-            "Stop the Slack bridge with `gaia slack stop`, then start it again "
-            "with `gaia slack start --allowed-users <your member id> "
-            "--background`."
-        )
-    return (
-        "Stop the Slack bridge with Ctrl+C, then start it again with "
-        "`gaia slack start --allowed-users <your member id>`."
-    )
-
-
-SLACK_RESTART_HINT = slack_restart_hint()
+#: Shown in Slack once the bridge has given up on its agent.
+SLACK_RESTART_HINT = (
+    "On the PC running GAIA, stop the Slack bridge and start it again. How: "
+    "https://amd-gaia.ai/docs/guides/slack"
+)
 
 
 class SlackAllowlistError(ValueError):
@@ -733,10 +723,14 @@ class SlackAdapter:
             # replacing the answer with a status line is a regression.
             if target.throttle is not None and not target.throttle.text:
                 self._update(target, f"_{event.get('message') or 'Working…'}_")
+        elif etype == "tool_call" and event.get("tool") == PLAN_TOOL:
+            self._note_stage(target, event.get("args"))
         elif etype == "tool_call":
             tool = str(event.get("tool") or "a tool")
             self._note_tool(target, tool)
             self._remember_written_file(target, tool, event.get("args"))
+        elif etype == "tool_result" and event.get("tool") == PLAN_TOOL:
+            pass
         elif etype == "tool_result":
             self._maybe_upload(target, event)
         elif etype == "needs_confirmation":
@@ -760,6 +754,14 @@ class SlackAdapter:
             target.tools.append(tool)
         if target.throttle is not None and not target.throttle.text:
             self._update(target, f"_Using `{tool}`…_")
+
+    def _note_stage(self, target: ReplyTarget, args: Any) -> None:
+        """Show the stage being worked on; the stage list is not a tool the user used."""
+        line = stage_line(args)
+        if line and target.throttle is not None and not target.throttle.text:
+            # Model-written, so a "<!channel>" in it must not ping anyone.
+            safe = line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            self._update(target, f"_{safe}…_")
 
     def _ask_confirmation(self, target: ReplyTarget, event: Dict[str, Any]) -> None:
         """Post the approval buttons — or refuse outright when locked down."""

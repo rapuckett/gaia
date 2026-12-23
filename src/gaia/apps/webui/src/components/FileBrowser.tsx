@@ -22,7 +22,7 @@ import { ref, stripIsolates } from '../i18n/registry';
 import { requestErrorParam } from '../utils/requestErrors';
 import { unsupportedTypeMessage } from '../utils/uploadErrors.core';
 import { UploadErrorToast, isExtensionSupported } from './UnsupportedFeature';
-import { describeSkippedFiles } from './folderIndexResult';
+import { describeSkippedFiles, folderJobFailure } from './folderIndexResult';
 import type { FileEntry, BrowseResponse, QuickLink, SkippedFile } from '../types';
 import './FileBrowser.css';
 import './UnsupportedFeature.css';
@@ -167,6 +167,14 @@ async function indexAndAttachFiles(
                     lastError = result.errors[0] ?? lastError;
                     lastErrorKind = result.failures?.[0]?.kind ?? null;
                     lastErrorFile = result.failures?.[0]?.file ?? nameOf(filepath);
+                }
+                // The job broke as a whole: its reason outranks any one file's.
+                const jobFailure = folderJobFailure(t, result);
+                if (jobFailure) {
+                    if (result.failed === 0) failed++;
+                    lastError = jobFailure;
+                    lastErrorKind = 'folder_job_failed';
+                    lastErrorFile = nameOf(filepath);
                 }
                 if (newIds.length > 0) {
                     newIds.forEach(id => docIds.push(id));

@@ -3,11 +3,12 @@
 
 import { RadioGroup } from '../RadioGroup';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Cloud, Cpu, Loader2, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, Cloud, Cpu, Loader2, Plus, RotateCw, Trash2 } from 'lucide-react';
 import * as api from '../../services/api';
 import { ApiError } from '../../services/apiErrors';
 import { isolate } from '../../i18n/registry';
 import * as providersApi from '../../services/providersApi';
+import { isCloudNoModels, requestErrorText } from '../../utils/requestErrors';
 import { useModelStore, displayModelName, distinctModelLabels, sameModelId, syncModelAfterSettingChange } from '../../stores/modelStore';
 import { useChatStore } from '../../stores/chatStore';
 import { useT, type Translate } from '../../i18n/useT';
@@ -23,6 +24,7 @@ import { ModelRow } from './ModelRow';
 import { RunModeSettings } from './RunModeSettings';
 import { ConfirmSheet } from '../setup/ConfirmSheet';
 import { SettingsDisclosure } from './SettingsDisclosure';
+import { ADD_PROVIDER_TARGET } from './settingsGroups';
 import { isDownloading } from '../modelMeta';
 import { groupModels } from '../../utils/modelList.core';
 import { modelServerHealth } from '../../services/statusPoll';
@@ -134,6 +136,27 @@ export function ModelSettings() {
         }
     }, [rememberNames, t]);
 
+    const refreshModels = useCallback(async () => {
+        const id = chosen;
+        setBusy('refresh');
+        setModelsError(null);
+        setNotice(null);
+        try {
+            const r = await providersApi.refreshProviderModels(id);
+            if (chosenRef.current !== id) return;
+            rememberNames(r.models);
+            setModels(r.models);
+        } catch (err) {
+            if (chosenRef.current !== id) return;
+            const p = providers?.find((x) => x.id === id);
+            setModelsError(isCloudNoModels(err) && p
+                ? t('modelMenu.foundNoModels', { provider: providerName(t, p) })
+                : requestErrorText(err));
+        } finally {
+            if (mounted.current) setBusy(null);
+        }
+    }, [chosen, providers, rememberNames, t]);
+
     useEffect(() => { void loadProviders(); }, [loadProviders]);
     // Ask again while the OS keychain dialog is open, so answering it is enough.
     const awaitingPermission = !!providers?.some((p) => keyStoreOf(p) === 'waiting');
@@ -143,6 +166,9 @@ export function ModelSettings() {
     }, [awaitingPermission, loadProviders]);
     const activeProvider = active?.provider;
     useEffect(() => { if (activeProvider && !requested) setChosen(activeProvider); }, [activeProvider, requested, setChosen]);
+    // A link to the form for adding a provider opens it, since the form is on a tab of its own.
+    const jumpTarget = useChatStore((s) => (s.settingsJump?.section === 'model' ? s.settingsJump.target : null));
+    useEffect(() => { if (jumpTarget) setAdding(jumpTarget === ADD_PROVIDER_TARGET); }, [jumpTarget]);
     useEffect(() => {
         setKey('');
         setReplacingKey(false);
@@ -569,7 +595,20 @@ export function ModelSettings() {
 
                     {connected && (
                         <div className="settings-field">
-                            <span className="settings-label">{t('settings.model.models')}</span>
+                            <div className="settings-row settings-row-between">
+                                <span className="settings-label">{t('settings.model.models')}</span>
+                                {provider.remote && (
+                                    <button
+                                        type="button"
+                                        className="btn-secondary"
+                                        onClick={() => void refreshModels()}
+                                        disabled={busy !== null}
+                                    >
+                                        <RotateCw size={13} className={busy === 'refresh' ? 'spin' : undefined} aria-hidden="true" />{' '}
+                                        {busy === 'refresh' ? t('settings.model.refreshing') : t('settings.model.refresh')}
+                                    </button>
+                                )}
+                            </div>
                             {(models?.length ?? 0) > 6 && (
                                 <input
                                     className="settings-input"
@@ -598,6 +637,7 @@ export function ModelSettings() {
                                             count={toDownload.length}
                                             defaultOpen={onThisPc.length === 0}
                                             forceOpen={searching || justAdded || toDownload.some(isDownloading)}
+                                            targetId="models-to-download"
                                         >
                                             <ul className="model-list">{toDownload.map(renderRow)}</ul>
                                         </SettingsDisclosure>

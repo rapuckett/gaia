@@ -69,6 +69,8 @@ describe('a turn that failed on a model the server does not have', () => {
     it('reads the tab by its new name and its old one', () => {
         expect(describeFailedTurn('Pick a smaller model in Settings › Agent & model.').sections).toEqual(['model']);
         expect(describeFailedTurn('Pick a smaller model in Settings > Model.').sections).toEqual(['model']);
+        expect(describeFailedTurn('Pick a smaller model in Settings › Models › Model provider.').sections).toEqual(['model']);
+        expect(describeFailedTurn('Unpin it in Settings → General → Updates.').sections).toEqual(['general']);
     });
 
     it('lands on the setting the sentence names, with no way "back" to a Settings tab it never came from', () => {
@@ -136,6 +138,36 @@ describe('a turn that failed because the model server is not answering', () => {
         const text = "couldn't check whether it is a cloud model because the model server isn't answering, so it is still saved. Turn Local only on again once the model server is back to check it";
         expect(describeFailedTurn(text).kind).toBe('unknown');
         expect(describeFailedTurn(DOWN)).toMatchObject({ kind: 'modelServer', raw: true });
+    });
+});
+
+describe('a turn that failed because the memory file is damaged', () => {
+    const SAID = "GAIA's memory file is damaged: C:\\Users\\you\\.gaia\\memory.db. Nothing was changed. "
+        + 'Open Memory and press Repair memory to set it aside and keep the memories that can still be read.';
+    afterEach(() => useChatStore.setState({ locale: 'en', showMemoryDashboard: false }));
+
+    it('says so in one sentence and opens Memory, where the repair is', () => {
+        const { container } = renderFailed(SAID, { onTryAgain: () => {} });
+        expect(screen.getByText("GAIA's memory file is damaged")).toBeInTheDocument();
+        expect(screen.queryByText('Something went wrong')).toBeNull();
+        expect(container.querySelector('.msg-failed-lead')?.textContent).toContain('press Repair memory');
+        expect((container.querySelector('details.msg-failed-details') as HTMLDetailsElement).open).toBe(false);
+        expect(screen.queryByRole('button', { name: 'Model server log' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Open Memory' }));
+        expect(useChatStore.getState().showMemoryDashboard).toBe(true);
+    });
+
+    it('reads in the UI language', () => {
+        useChatStore.setState({ locale: 'de' });
+        const { container } = renderFailed(SAID);
+        expect(container.querySelector('.error-banner')?.textContent).toContain('beschädigt');
+        expect(container.querySelector('.msg-failed-lead')?.textContent).toContain('Erinnerungen reparieren');
+    });
+
+    it('is not claimed for an answer about memory', () => {
+        expect(describeFailedTurn('The memory module in your server is damaged.').kind).toBe('unknown');
     });
 });
 

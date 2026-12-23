@@ -50,6 +50,8 @@ function usePlace(placeId: string): { label: string; icon: LucideIcon; go: () =>
         return { label: t(page.label), icon: page.icon, go: () => (page.route ? router.push(page.route) : openLibrary(router)) };
     }
     const { section, target, provider } = place;
+    // The PC's Settings › Abilities › Skills is the phone's own Skills screen.
+    if (section === 'skills') return { label: t(PAGES.skills.label), icon: PAGES.skills.icon, go: () => router.push('/skills') };
     if (!(section in SETTINGS_SECTIONS)) return null;
     const id = section as SectionId;
     return {

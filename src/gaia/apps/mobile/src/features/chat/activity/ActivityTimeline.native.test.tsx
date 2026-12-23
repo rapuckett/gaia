@@ -201,7 +201,7 @@ describeNative('steps saved with a turn, read in German', () => {
             key: 'chat.mcpUnavailable', params: { detail: 'disk full' },
         };
         await render(<ActivityTimeline steps={[step]} />, { wrapper: ThemeProvider });
-        expect(screen.getByText('Ihre MCP-Server sind in dieser Sitzung nicht verfügbar. disk full')).toBeTruthy();
+        expect(screen.getByText('Deine MCP-Server sind in dieser Sitzung nicht verfügbar. disk full')).toBeTruthy();
         expect(screen.queryByText(/unavailable this session/)).toBeNull();
     });
 

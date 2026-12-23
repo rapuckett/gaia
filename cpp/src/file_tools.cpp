@@ -1001,6 +1001,18 @@ json FileIOTools::doFileRead(const json& args) {
         bool shownEndsWithCrlfBreak = false;
         LineBreaks breaks;
         std::uint64_t totalBytes = 0;
+        // A lone \r (old Mac files) ends a line too. A full read keeps it as the file's own byte, so
+        // file_edit matches what was shown; a line range shows its lines joined by '\n' like any other.
+        const bool ranged = startLine > 0 || endLine > 0;
+        bool crShown = false;      // the last byte added to content is a \r that may end a line
+        bool crIsSeparator = false;  // a full read's lone \r already separates the next line
+        auto endLoneCrLine = [&]() {
+            if (ranged && crShown) content.pop_back();
+            if (!ranged && crShown) crIsSeparator = true;
+            crShown = false;
+            lineOpen = false;
+            ++lineNumber;
+        };
 
         while (file.good()) {
             file.read(buffer.data(), static_cast<std::streamsize>(kChunkBytes));
@@ -1014,6 +1026,7 @@ json FileIOTools::doFileRead(const json& args) {
             for (std::streamsize i = 0; i < got; ++i) {
                 const char c = buffer[static_cast<size_t>(i)];
                 const bool afterCr = breaks.previous == '\r';
+                if (afterCr && c != '\n') endLoneCrLine();
                 breaks.add(c);
                 lastByteWasNewline = (c == '\n');
 
@@ -1021,10 +1034,11 @@ json FileIOTools::doFileRead(const json& args) {
                     (startLine <= 0 || lineNumber >= startLine) &&
                     (endLine <= 0 || lineNumber <= endLine);
 
+                bool shownCr = false;
                 if (inRange && !truncated) {
                     if (!lineOpen) {
                         // Included lines are joined by '\n', no trailing one.
-                        if (emittedLines > 0) content.push_back('\n');
+                        if (emittedLines > 0 && !crIsSeparator) content.push_back('\n');
                         ++emittedLines;
                         lineOpen = true;
                         shownEndsWithCrlfBreak = false;
@@ -1033,11 +1047,14 @@ json FileIOTools::doFileRead(const json& args) {
                     if (c != '\n') {
                         if (content.size() < kMaxReadBytes) {
                             content.push_back(c);
+                            shownCr = c == '\r';
                         } else {
                             truncated = true;
                         }
                     }
                 }
+                crShown = shownCr;
+                crIsSeparator = false;
 
                 if (c == '\n') {
                     lineOpen = false;
@@ -1050,6 +1067,10 @@ json FileIOTools::doFileRead(const json& args) {
             return json{{"error", "Read failed part way through: " + path}};
         }
 
+        if (breaks.previous == '\r') {
+            endLoneCrLine();
+            lastByteWasNewline = true;
+        }
         // Trailing '\n' handling: "a\nb\n" is 2 lines, "a\nb" is also 2.
         int totalLines = lineNumber - 1;
         if (totalBytes > 0 && !lastByteWasNewline) ++totalLines;
@@ -1186,14 +1207,47 @@ json FileIOTools::doFileRead(const json& args) {
         // Rows that are not data, and labels that differ only by case or spacing, are what a
         // small model's script totals wrongly.
         if ((ext == ".csv" || ext == ".tsv") && !truncated && startLine <= 0 && endLine <= 0) {
+            // Rows end at \r\n, \n or a lone \r (old Mac files); a line end inside a quoted cell stays in it.
             std::vector<std::string> rows;
-            {
-                std::istringstream in(content);
-                for (std::string line; std::getline(in, line);) {
-                    if (!line.empty() && line.back() == '\r') line.pop_back();
-                    rows.push_back(line);
+            std::vector<size_t> rowLine;
+            auto splitRows = [&](bool honourQuotes) {
+                rows.clear();
+                rowLine.clear();
+                std::string row;
+                size_t line = 1, start = 1;
+                bool quoted = false;
+                for (size_t i = 0; i < content.size(); ++i) {
+                    const char c = content[i];
+                    if (honourQuotes && c == '"') {
+                        const bool cellStart = row.empty() || row.back() == ',' || row.back() == ';' || row.back() == '\t';
+                        if (!quoted && cellStart) quoted = true;
+                        else if (quoted && i + 1 < content.size() && content[i + 1] == '"') row.push_back(content[i++]);
+                        else if (quoted) quoted = false;
+                    }
+                    if (c != '\r' && c != '\n') {
+                        row.push_back(c);
+                        continue;
+                    }
+                    const size_t width = c == '\r' && i + 1 < content.size() && content[i + 1] == '\n' ? 2 : 1;
+                    ++line;
+                    if (quoted) {
+                        row.append(content, i, width);
+                    } else {
+                        rows.push_back(std::move(row));
+                        rowLine.push_back(start);
+                        row.clear();
+                        start = line;
+                    }
+                    i += width - 1;
                 }
-            }
+                if (!row.empty()) {
+                    rows.push_back(std::move(row));
+                    rowLine.push_back(start);
+                }
+                return !quoted;
+            };
+            // An unclosed quote would swallow every later row, so split as plain lines then.
+            if (!splitRows(true)) splitRows(false);
             auto blank = [](const std::string& r) {
                 return std::all_of(r.begin(), r.end(), [](unsigned char c) { return std::isspace(c) || c == ',' || c == ';'; });
             };
@@ -1231,7 +1285,7 @@ json FileIOTools::doFileRead(const json& args) {
                         if (i + 1 < rows.size()) ++blanks;
                         continue;
                     }
-                    const std::string line = std::to_string(i + 1);
+                    const std::string line = std::to_string(rowLine[i]);
                     if (rows[i] == header) {
                         found.push_back("line " + line + " repeats the header");
                         continue;
@@ -1769,19 +1823,17 @@ ToolInfo FileIOTools::fileWrite() {
     ToolInfo info;
     info.name = "file_write";
     info.description =
-        "Write content to a file. Creates parent directories if they do not "
-        "exist. Overwrites the file if it already exists, unless append is true: "
-        "then the content is added at its end, so a long file can be written in "
-        "parts. Rejected if the file changed on disk after the last file_read — "
-        "re-read it first.";
+        "Write content to a file, creating parent directories. Replaces the file "
+        "unless append is true, which adds to its end so a long file can go in "
+        "parts. Rejected if the file changed since the last file_read: re-read it first.";
     info.policy = ToolPolicy::CONFIRM;
     info.parameters = {
-        {"path", ToolParamType::STRING, /*required=*/true,
-         "Absolute or relative path to the file to write"},
-        {"content", ToolParamType::STRING, /*required=*/true,
-         "The text content to write to the file"},
+        {"path", ToolParamType::STRING, /*required=*/true, "Path of the file to write"},
+        {"content", ToolParamType::STRING, /*required=*/true, "The text to write"},
         {"append", ToolParamType::BOOLEAN, /*required=*/false,
-         "Add the content at the end of the file instead of replacing it (default false)"},
+         "Add to the end instead of replacing (default false)"},
+        {"new_line", ToolParamType::BOOLEAN, /*required=*/false,
+         "With append, to add a line: start it on a new line. Not for parts of one file"},
     };
     info.callback = doFileWrite;
     info.grantScope = [](const json& args) { return changeScope(args.value("path", "")); };
@@ -1792,6 +1844,33 @@ ToolInfo FileIOTools::fileWrite() {
         return path.empty() ? path : absoluteResultPath(path);
     };
     return info;
+}
+
+std::string FileIOTools::breakBeforeAppend(const std::string& existing, const std::string& content) {
+    if (existing.empty() || content.empty()) return "";
+    const char last = existing.back();
+    if (last == '\n' || last == '\r' || content.front() == '\n' || content.front() == '\r') return "";
+    return lineBreaksOf(existing).crlfFile() ? "\r\n" : "\n";
+}
+
+FileIOTools::AppendLanding FileIOTools::appendLanding(const std::string& path, const std::string& content,
+                                                      bool newLine) {
+    AppendLanding landing;
+    const std::string expanded = paths::expandUser(path);
+    std::error_code ec;
+    if (expanded.empty() || !fs::is_regular_file(fs::u8path(expanded), ec) || ec) return landing;
+    std::string existing;
+    if (!readWholeFile(expanded, existing) || existing.empty()) return landing;
+    landing.fileHasText = true;
+    std::string body = existing;
+    if (!body.empty() && body.back() == '\n') body.pop_back();
+    if (!body.empty() && body.back() == '\r') body.pop_back();
+    const size_t cut = body.find_last_of('\n');
+    landing.lastLine = cut == std::string::npos ? body : body.substr(cut + 1);
+    const bool endsInBreak = existing.back() == '\n' || existing.back() == '\r';
+    const bool startsWithBreak = !content.empty() && (content.front() == '\n' || content.front() == '\r');
+    landing.newLine = endsInBreak || startsWithBreak || (newLine && !breakBeforeAppend(existing, content).empty());
+    return landing;
 }
 
 json FileIOTools::doFileWrite(const json& args) {
@@ -1871,6 +1950,9 @@ json FileIOTools::doFileWrite(const json& args) {
         if (append && fs::exists(filePath, readEc) && !readEc && !readWholeFile(path, whole)) {
             return json{{"error", "Cannot read " + path + " to add to its end. Nothing was written."}};
         }
+        const bool newLine = append && args.value("new_line", false);
+        const std::string lineBreak = newLine ? breakBeforeAppend(whole, content) : std::string();
+        whole += lineBreak;
         whole += content;
         const std::string writeError = replaceFileContents(path, whole);
         if (!writeError.empty()) return json{{"error", writeError}};
@@ -1880,10 +1962,11 @@ json FileIOTools::doFileWrite(const json& args) {
         json result{
             {"success", true},
             {"path", absoluteResultPath(path)},
-            {"bytes_written", static_cast<int>(content.size())},
+            {"bytes_written", static_cast<int>(lineBreak.size() + content.size())},
             {"content_hash", shortHash(FileStateTracker::hashContent(whole))},
         };
         if (append) result["file_bytes"] = static_cast<int>(whole.size());
+        if (!lineBreak.empty()) result["line_break_added"] = true;
         if (keepCrlf) result["line_endings"] = "crlf";
         if (recreated) result["recreated"] = true;
         return result;
@@ -2090,7 +2173,8 @@ ToolInfo FileIOTools::fileSearch(std::chrono::milliseconds timeLimit) {
     info.parameters = {
         {"pattern", ToolParamType::STRING, /*required=*/true,
          "Glob pattern to match file names or relative paths "
-         "(e.g. '*.cpp', 'test_*', 'src/**/*.h')"},
+         "(e.g. '*.cpp', 'test_*', 'src/**/*.h'), or a full path such as "
+         "'C:\\work\\notes.txt' or '/home/me/*.txt', which searches that folder"},
         {"path", ToolParamType::STRING, /*required=*/false,
          "Root directory to search in (default: current directory)"},
         {"content_pattern", ToolParamType::STRING, /*required=*/false,
@@ -2100,6 +2184,51 @@ ToolInfo FileIOTools::fileSearch(std::chrono::milliseconds timeLimit) {
     };
     info.callback = [timeLimit](const json& args) { return doFileSearch(args, timeLimit); };
     return info;
+}
+
+FileSearchScope fileSearchScope(const std::string& path, std::string pattern) {
+    FileSearchScope scope;
+#ifdef _WIN32
+    // On Windows `\` separates folders; the glob escape it would be elsewhere has no use here.
+    std::replace(pattern.begin(), pattern.end(), '\\', '/');
+#endif
+    scope.absolutePattern = !pattern.empty() && fs::u8path(pattern).is_absolute();
+    if (!scope.absolutePattern) {
+        scope.target = paths::expandUser(path);
+        scope.pattern = pattern;
+        return scope;
+    }
+    // The folders before the first wildcard are the root; the rest is matched under it.
+    std::string dir;
+    std::string rest;
+    bool wild = false;
+    for (const fs::path& part : fs::u8path(pattern)) {
+        const std::string piece = part.generic_u8string();
+        if (piece.empty()) continue;
+        if (piece == "/") {
+            if (dir.empty() || dir.back() != '/') dir += '/';
+            continue;
+        }
+        wild = wild || piece.find_first_of("*?[") != std::string::npos;
+        std::string& side = wild ? rest : dir;
+        if (!side.empty() && side.back() != '/') side += '/';
+        side += piece;
+    }
+    if (!wild) {
+        std::error_code dirEc;
+        if (fs::is_directory(fs::u8path(dir), dirEc)) {
+            scope.target = dir;
+            scope.error = "pattern " + pattern +
+                          " names a folder. Pass it as path and a pattern such as * to list what is in it.";
+            return scope;
+        }
+        scope.target = dir;
+        scope.singleFile = true;
+        return scope;
+    }
+    scope.target = dir;
+    scope.pattern = rest;
+    return scope;
 }
 
 json FileIOTools::doFileSearch(const json& args, std::chrono::milliseconds timeLimit) {
@@ -2122,10 +2251,98 @@ json FileIOTools::doFileSearch(const json& args, std::chrono::milliseconds timeL
                              "pass content_pattern for a substring search."}};
         }
 
-        const std::string searchPath = paths::expandUser(args.value("path", "."));
+        const FileSearchScope scope = fileSearchScope(args.value("path", "."), pattern);
+        if (!scope.error.empty()) return json{{"error", scope.error}};
+        const bool absolutePattern = scope.absolutePattern;
+        const std::string searchPath = scope.singleFile ? std::string() : scope.target;
+        pattern = scope.pattern;
         std::string contentPattern = args.value("content_pattern", "");
         int maxResults = args.value("max_results", 50);
         if (maxResults <= 0) maxResults = 50;
+
+        json matches = json::array();
+        int total = 0;
+        int ignoredSkipped = 0;
+        int credentialSkipped = 0;
+        int tooLargeSkipped = 0;
+        bool stopped = false;
+        bool outOfTime = false;
+        const auto ended = [&] {
+            if (!stopped && !outOfTime) {
+                stopped = CommandCancelScope::requested();
+                outOfTime = !stopped && std::chrono::steady_clock::now() >= deadline;
+            }
+            return stopped || outOfTime;
+        };
+        // getline reads a file with no line breaks into one string.
+        constexpr std::uintmax_t kMaxSearchedFileBytes = 64u * 1024u * 1024u;
+
+        // Records a file whose name matched: as one hit, or as its lines holding content_pattern.
+        const auto consider = [&](const fs::path& file, const std::string& filename, const std::string& shown) {
+            if (contentPattern.empty()) {
+                ++total;
+                if (static_cast<int>(matches.size()) < maxResults) matches.push_back(json{{"path", shown}});
+                return;
+            }
+            // A match line would hand over what file_read refuses to show.
+            if (isCredentialFileName(filename)) {
+                ++credentialSkipped;
+                return;
+            }
+            std::error_code sizeEc;
+            if (fs::file_size(file, sizeEc) > kMaxSearchedFileBytes && !sizeEc) {
+                ++tooLargeSkipped;
+                return;
+            }
+            std::ifstream in(file);
+            if (!in.is_open()) return;
+            std::string line;
+            int lineNum = 0;
+            while (std::getline(in, line)) {
+                ++lineNum;
+                if (lineNum % 4096 == 0 && ended()) break;
+                if (line.find(contentPattern) == std::string::npos) continue;
+                ++total;
+                if (static_cast<int>(matches.size()) < maxResults) {
+                    std::string context = line;
+                    if (context.size() > 200) context = context.substr(0, 200) + "...";
+                    matches.push_back(json{{"path", shown}, {"line", lineNum}, {"context", context}});
+                }
+            }
+        };
+        const auto finish = [&] {
+            json result{
+                {"matches", matches},
+                {"total", total},
+                {"ignored_skipped", ignoredSkipped},
+            };
+            if (credentialSkipped > 0) result["credential_files_skipped"] = credentialSkipped;
+            if (tooLargeSkipped > 0) result["files_over_64mb_skipped"] = tooLargeSkipped;
+            if (stopped) {
+                result["incomplete"] = true;
+                result["note"] = "The search was stopped before it finished, so there may be more matches.";
+            } else if (outOfTime) {
+                result["incomplete"] = true;
+                result["note"] =
+                    "The search reached its " +
+                    std::to_string(std::chrono::duration_cast<std::chrono::seconds>(timeLimit).count()) +
+                    "-second time limit before every folder was read, so there may be more matches. "
+                    "Search a smaller folder with path.";
+            }
+            return result;
+        };
+
+        // A full path to one file is that file: no walk of the folder it sits in.
+        if (scope.singleFile) {
+            const fs::path file = fs::u8path(scope.target);
+            std::error_code fileEc;
+            if (fs::is_regular_file(file, fileEc)) {
+                consider(file, file.filename().u8string(), file.generic_u8string());
+            }
+            json result = finish();
+            if (total == 0 && contentPattern.empty()) result["note"] = "No file at " + scope.target + ".";
+            return result;
+        }
 
         const fs::path searchDir = fs::u8path(searchPath);
         if (!fs::exists(searchDir)) {
@@ -2167,27 +2384,10 @@ json FileIOTools::doFileSearch(const json& args, std::chrono::milliseconds timeL
             return !fromRoot.empty() && *fromRoot.begin() != fs::path("..");
         };
 
-        // A pattern with a separator addresses a path; otherwise a file name.
-        const bool pathPattern = pattern.find('/') != std::string::npos;
+        // A pattern with a separator, or one that began as a full path, addresses a path; otherwise a file name.
+        const bool pathPattern = absolutePattern || pattern.find('/') != std::string::npos;
         const GlobOptions globOpts{/*pathMode=*/pathPattern,
                                    /*caseInsensitive=*/false};
-
-        json matches = json::array();
-        int total = 0;
-        int ignoredSkipped = 0;
-        int credentialSkipped = 0;
-        int tooLargeSkipped = 0;
-        bool stopped = false;
-        bool outOfTime = false;
-        const auto ended = [&] {
-            if (!stopped && !outOfTime) {
-                stopped = CommandCancelScope::requested();
-                outOfTime = !stopped && std::chrono::steady_clock::now() >= deadline;
-            }
-            return stopped || outOfTime;
-        };
-        // getline reads a file with no line breaks into one string.
-        constexpr std::uintmax_t kMaxSearchedFileBytes = 64u * 1024u * 1024u;
 
         WorkingFolderHandoff::release();
         std::error_code ec;
@@ -2256,71 +2456,10 @@ json FileIOTools::doFileSearch(const json& args, std::chrono::milliseconds timeL
             }
             if (!nameMatches) continue;
 
-            // If content_pattern is specified, search within file
-            if (!contentPattern.empty()) {
-                // A match line would hand over what file_read refuses to show.
-                if (isCredentialFileName(filename)) {
-                    ++credentialSkipped;
-                    continue;
-                }
-                std::error_code sizeEc;
-                if (fs::file_size(entryPath, sizeEc) > kMaxSearchedFileBytes && !sizeEc) {
-                    ++tooLargeSkipped;
-                    continue;
-                }
-                std::ifstream file(entryPath);
-                if (!file.is_open()) continue;
-
-                std::string line;
-                int lineNum = 0;
-                while (std::getline(file, line)) {
-                    ++lineNum;
-                    if (lineNum % 4096 == 0 && ended()) break;
-                    if (line.find(contentPattern) != std::string::npos) {
-                        ++total;
-                        if (static_cast<int>(matches.size()) < maxResults) {
-                            json match;
-                            match["path"] = shownPath(entryPath);
-                            match["line"] = lineNum;
-                            // Trim context to reasonable length
-                            std::string context = line;
-                            if (context.size() > 200) {
-                                context = context.substr(0, 200) + "...";
-                            }
-                            match["context"] = context;
-                            matches.push_back(std::move(match));
-                        }
-                    }
-                }
-            } else {
-                // Name match only
-                ++total;
-                if (static_cast<int>(matches.size()) < maxResults) {
-                    json match;
-                    match["path"] = shownPath(entryPath);
-                    matches.push_back(std::move(match));
-                }
-            }
+            consider(entryPath, filename, shownPath(entryPath));
         }
 
-        json result{
-            {"matches", matches},
-            {"total", total},
-            {"ignored_skipped", ignoredSkipped},
-        };
-        if (credentialSkipped > 0) result["credential_files_skipped"] = credentialSkipped;
-        if (tooLargeSkipped > 0) result["files_over_64mb_skipped"] = tooLargeSkipped;
-        if (stopped) {
-            result["incomplete"] = true;
-            result["note"] = "The search was stopped before it finished, so there may be more matches.";
-        } else if (outOfTime) {
-            result["incomplete"] = true;
-            result["note"] = "The search reached its " +
-                             std::to_string(std::chrono::duration_cast<std::chrono::seconds>(timeLimit).count()) +
-                             "-second time limit before every folder was read, so there may be more matches. "
-                             "Search a smaller folder with path.";
-        }
-        return result;
+        return finish();
     } catch (const std::exception& e) {
         return json{{"error", std::string("file_search failed: ") + e.what()}};
     }

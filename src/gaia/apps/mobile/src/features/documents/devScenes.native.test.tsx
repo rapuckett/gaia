@@ -37,7 +37,7 @@ const mount = async (state: string) => {
     it.each(Object.keys(DOCUMENTS_SCENES))('renders the %s scene', async (name) => {
         await mount(name);
         expect(screen.queryByText(/^No documents scene/)).toBeNull();
-        expect((await screen.findAllByText(/Add documents|Couldn.t load your documents|turned off under Settings › Features/, {}, { timeout: 3000 })).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText(/Add documents|Couldn.t load your documents|turned off under Settings › (Abilities › )?Features/, {}, { timeout: 3000 })).length).toBeGreaterThan(0);
     });
 
     it('offers no way to add or attach while document search is off under Features', async () => {

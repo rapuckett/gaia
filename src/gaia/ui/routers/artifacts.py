@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -21,7 +21,7 @@ from ..database import ChatDatabase
 from ..dependencies import get_db, get_document_locks, require_session
 from ..devices.changes import name_label, record_device_change
 from ..run_manager import run_manager
-from ..security import open_to_devices, require_pc_or_allowed_device
+from ..security import is_local_pc, open_to_devices, require_pc_or_allowed_device
 
 logger = get_logger(__name__)
 
@@ -57,6 +57,16 @@ class ArtifactContent(BaseModel):
     read_only_reason: Optional[str] = Field(
         None, description="'encoding' or 'hard_link' when the pane may not save it."
     )
+
+
+class ArtifactPreview(BaseModel):
+    path: str
+    status: str = Field(..., description="'ok', or why there is no text.")
+    text: str = Field("", description="The file's first lines.")
+
+
+class ArtifactPreviews(BaseModel):
+    items: List[ArtifactPreview]
 
 
 class ArtifactSave(BaseModel):
@@ -101,13 +111,16 @@ async def _run(call, *args, failure: str = "Could not complete this request") ->
     response_model=ArtifactList,
     dependencies=[Depends(open_to_devices)],
 )
-async def list_artifacts(session_id: str, db: ChatDatabase = Depends(get_db)):
+async def list_artifacts(
+    session_id: str, request: Request, db: ChatDatabase = Depends(get_db)
+):
     """The documents this chat wrote that the pane can show."""
     require_session(db, session_id)
     items = await _run(
         artifacts.list_artifacts,
         db,
         session_id,
+        not is_local_pc(request),
         failure="Could not list this chat's documents",
     )
     return {"session_id": session_id, "items": items}
@@ -118,7 +131,9 @@ async def list_artifacts(session_id: str, db: ChatDatabase = Depends(get_db)):
     response_model=ArtifactContent,
     dependencies=[Depends(open_to_devices)],
 )
-async def read_artifact(session_id: str, path: str, db: ChatDatabase = Depends(get_db)):
+async def read_artifact(
+    session_id: str, path: str, request: Request, db: ChatDatabase = Depends(get_db)
+):
     """One of the chat's documents in full."""
     require_session(db, session_id)
     return await _run(
@@ -126,8 +141,31 @@ async def read_artifact(session_id: str, path: str, db: ChatDatabase = Depends(g
         db,
         session_id,
         path,
+        not is_local_pc(request),
         failure="Could not open this document",
     )
+
+
+@router.get(
+    "/api/sessions/{session_id}/artifacts/previews", response_model=ArtifactPreviews
+)
+async def preview_artifacts(
+    session_id: str,
+    request: Request,
+    path: List[str] = Query(...),
+    db: ChatDatabase = Depends(get_db),
+):
+    """The first lines of several of the chat's documents."""
+    require_session(db, session_id)
+    items = await _run(
+        artifacts.preview_artifacts,
+        db,
+        session_id,
+        path,
+        not is_local_pc(request),
+        failure="Could not read these documents",
+    )
+    return {"items": items}
 
 
 @router.put(
@@ -161,6 +199,7 @@ async def save_artifact(
             body.path,
             body.content,
             body.base_version,
+            not is_local_pc(request),
             failure="Could not save this document",
         )
         # A turn can start while the write runs in its worker thread. Decide
@@ -202,7 +241,12 @@ async def watch_artifact(
     """
     require_session(db, session_id)
     resolved = await _run(
-        artifacts.locate, db, session_id, path, failure="Could not open this document"
+        artifacts.locate,
+        db,
+        session_id,
+        path,
+        not is_local_pc(request),
+        failure="Could not open this document",
     )
 
     async def generate():

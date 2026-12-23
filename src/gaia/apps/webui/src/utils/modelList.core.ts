@@ -16,7 +16,7 @@ export function sameModelId(a: string | null | undefined, b: string | null | und
 
 /** Why a pick's load failed: the backend's own reason, or a translated one when GAIA lost track. */
 export interface PickLoadError {
-    key?: 'banner.pickLoad.noReason' | 'banner.pickLoad.lostTrack' | 'banner.pickLoad.startFailed';
+    key?: 'banner.pickLoad.noReason' | 'banner.pickLoad.lostTrack' | 'banner.pickLoad.startFailed' | 'banner.pickLoad.serverStopped';
     reason: string;
 }
 

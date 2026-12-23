@@ -25,7 +25,7 @@ from gaia.llm.lemonade_client import cloud_model_provider
 from gaia.llm.surface_hints import AGENT_UI_SETUP_HINT
 from gaia.voice.spoken import without_tags
 
-from .. import answer_retry, followups
+from .. import answer_retry, chat_icons, followups
 from .. import permissions as session_permissions
 from .. import session_environment
 from .._chat_helpers import (
@@ -442,10 +442,12 @@ async def create_session(
 async def session_events(request: Request):
     """SSE stream for system-level session events (activation etc.).
 
-    Frontend subscribes on mount; events are emitted by activate_session().
-    Event shape: {"type": "set_active_session", "session_id": "<id>"}. The
-    PC also gets the events :func:`emit_pc_event` sends, and the PC and the
-    device it names the ones :func:`emit_device_prompt` sends.
+    Frontend subscribes on mount. activate_session() emits
+    {"type": "set_active_session", "session_id": "<id>"}; remove_session()
+    emits {"type": "session_deleted", "session_id": "<id>"} so a window with
+    that chat open leaves it. The PC also gets the events :func:`emit_pc_event`
+    sends, and the PC and the device it names the ones :func:`emit_device_prompt`
+    sends.
     """
     from fastapi.responses import StreamingResponse
 
@@ -546,6 +548,23 @@ async def get_session(session_id: str, db: ChatDatabase = Depends(get_db)):
     return await _session_response(db, session)
 
 
+def _check_icon(request: UpdateSessionRequest) -> None:
+    """400 for an icon or hue the chat list can't draw."""
+    if request.icon_hue is not None and request.icon in (None, "auto"):
+        raise HTTPException(
+            status_code=400, detail="icon_hue needs the icon it colours: send icon too."
+        )
+    for value, field, known in (
+        (request.icon, "icon", ("auto", *chat_icons.ICONS)),
+        (request.icon_hue, "icon_hue", chat_icons.HUES),
+    ):
+        if value is not None and value not in known:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unknown {field} '{value}'. Use one of: {', '.join(known)}.",
+            )
+
+
 @router.put(
     "/api/sessions/{session_id}",
     response_model=SessionResponse,
@@ -559,6 +578,7 @@ async def update_session(
 ):
     """Update session title, system prompt, or linked documents."""
     _reject_unknown_agent_type(request.agent_type)
+    _check_icon(request)
     if (
         request.agent_type is not None
         or request.device is not None
@@ -612,6 +632,8 @@ async def update_session(
         session_id,
         title=request.title,
         title_is_custom=title_is_custom,
+        icon=request.icon,
+        icon_hue=request.icon_hue,
         system_prompt=request.system_prompt,
         document_ids=request.document_ids,
         private=request.private,
@@ -713,6 +735,10 @@ async def remove_session(app, db: ChatDatabase, session: dict) -> bool:
         uploads = db.session_upload_hashes(session_id)
         if not db.delete_session(session_id):
             return False
+        # Every window closes the chat if it has it open, instead of waiting on its list poll.
+        await _system_emitter.emit(
+            {"type": "session_deleted", "session_id": session_id}
+        )
         session_locks.pop(session_id, None)
         app.state.document_locks.pop(session_id, None)
         evict_session_agent(session_id)
@@ -1024,8 +1050,14 @@ async def export_session(
             {**m, "agent_steps": steps_for_device(m.get("agent_steps"))}
             for m in messages
         ]
+    icon = chat_icons.icon_of(session)
     return {
-        "session": {**session, "effective_model": effective_model},
+        "session": {
+            **session,
+            "effective_model": effective_model,
+            "icon": icon.name,
+            "icon_hue": icon.hue,
+        },
         "messages": messages,
         "format": "json",
     }

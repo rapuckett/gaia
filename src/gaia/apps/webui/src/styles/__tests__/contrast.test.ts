@@ -201,6 +201,10 @@ const CASES: Case[] = [
     ['--text-primary', '--bg-recessed', 'text'],
     ['--text-secondary', '--bg-recessed', 'text'],
 
+    // The first lines of a document on its small page.
+    ['--paper-ink', '--paper-bg', 'text'],
+    ['--paper-ink-soft', '--paper-bg', 'text'],
+
     // Filled pairs. Each covers its own background, so it is judged against
     // itself. --text-inverse flips with the theme so it can ride a semantic
     // token, which flips too.
@@ -329,6 +333,9 @@ const SHARED_WITH_LIGHT = new Set([
     '--code-success',
     '--code-warning',
     '--code-danger',
+    '--paper-ink',
+    '--paper-ink-soft',
+    '--paper-edge',
     '--slide-paper',
     '--slide-ink',
     '--slide-ink-dim',
@@ -461,8 +468,8 @@ describe('keyboard focus stays visible', () => {
      * so is named here with where it went.
      */
     const RING_ELSEWHERE: Record<string, { ring: string; why: string }> = {
-        '.composer-input': { ring: '.composer:focus-within', why: 'rings the whole composer' },
-        '.composer-input:focus-visible': { ring: '.composer:focus-within', why: 'rings the whole composer' },
+        '.composer-input': { ring: '.composer:focus-within::before', why: 'rings the whole composer' },
+        '.composer-input:focus-visible': { ring: '.composer:focus-within::before', why: 'rings the whole composer' },
         '.sb-search input': { ring: '.sb-search:focus-within', why: 'rings the search box' },
         '.sb-search input:focus-visible': { ring: '.sb-search:focus-within', why: 'rings the search box' },
         '.msg-edit-input:focus-visible': { ring: '.msg-user .msg-inner:has(.msg-edit-input:focus-visible)', why: 'rings the message being edited' },
@@ -678,8 +685,8 @@ describe('the Electron windows mirror the dark theme rather than inventing one',
      * through.
      */
     const MIRRORED: Array<{ path: string; literal: string; token: string; why: string }> = [
-        { path: '/services/window-frame.cjs', literal: '#1A1917', token: '--bg-primary', why: 'titleBarOverlay colors are main-process options drawn by the OS, not CSS -- the window controls use these until the renderer sends the live tokens' },
-        { path: '/services/window-frame.cjs', literal: '#EFECE6', token: '--text-primary', why: 'titleBarOverlay colors are main-process options drawn by the OS, not CSS -- the window controls use these until the renderer sends the live tokens' },
+        { path: '/services/window-frame.cjs', literal: '#1D2024', token: '--bg-primary', why: 'titleBarOverlay colors are main-process options drawn by the OS, not CSS -- the window controls use these until the renderer sends the live tokens' },
+        { path: '/services/window-frame.cjs', literal: '#F0F1F3', token: '--text-primary', why: 'titleBarOverlay colors are main-process options drawn by the OS, not CSS -- the window controls use these until the renderer sends the live tokens' },
     ];
 
     it('reads the Electron sources, not an empty set', () => {
@@ -808,10 +815,10 @@ describe('code surfaces stay on the code roles', () => {
      * Selector prefixes that only ever paint inside a pane whose canvas is
      * `--bg-code` — dark in both themes. Chrome *around* such a pane (the
      * terminal's header, toolbar and tabs; the file browser's preview header)
-     * sits on the page and is deliberately absent.
+     * sits on the page and is deliberately absent, and so is a step's command
+     * output, which sits on the page in the steps card.
      */
     const CODE_SURFACES = [
-        '.cmd-',
         '.code-block',
         '.code-header',
         '.code-lang',
@@ -987,7 +994,7 @@ describe('status hues stay on status', () => {
      * decoration, which is a repaint across 18 stylesheets rather than a test
      * change; it is listed as a scheduled gap in the design-language spec.
      */
-    const STATUS_ROLE_NAMES = ['--danger'];
+    const STATUS_ROLE_NAMES = ['--danger', '--status-failed'];
     const STATUS_ROLES = new RegExp(
         String.raw`var\(\s*(${STATUS_ROLE_NAMES.join('|')})\s*\)`,
         'g',
@@ -1012,16 +1019,20 @@ describe('status hues stay on status', () => {
 
     /** Status by meaning, not by name. Each entry says which status. */
     const ALSO_STATUS: Record<string, string> = {
+        ':root': 'names --status-failed',
         '.btn-retry:hover': 'the retry inside an error banner',
         '.mem-cat-badge.reminder': 'a reminder is the attention category',
         '.mem-priority-high': 'highest priority, ranked against the other tints',
         '.mem-success-rate.low': 'a failing success rate',
         // Dictation: red is the live-microphone light, the one convention a person reads at a glance.
-        '.composer.is-recording': 'the microphone is live',
+        '.composer.is-recording::before, .composer.is-recording:focus-within::before': 'the microphone is live',
         '.composer-livebox-cursor': 'the microphone is live',
         '.composer-mic.is-recording': 'the microphone is live',
         '.composer-mic.is-recording:hover:not(:disabled)': 'the microphone is live',
         '.composer-rec-time': 'the microphone is live',
+        '.cmd-exit-code': 'a command that exited with an error',
+        '.cmd-stderr': 'what a command wrote to its error stream',
+        '.flow-io-reason': 'why a step failed',
     };
 
     // A `[data-theme]` override is the same control in the other theme, so it
