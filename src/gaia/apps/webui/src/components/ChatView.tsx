@@ -69,7 +69,7 @@ import { SessionDocsBar } from './SessionDocsBar';
 import { ResourceMonitor, lastAnswerPlace } from './ResourceMonitor';
 import { OfflineNotice } from './session-panel/OfflineNotice';
 import { ExportErrorBar } from './ExportErrorBar';
-import { Presence } from './motion';
+import { Presence, Swap } from './motion';
 import { useSessionPanelStore } from '../stores/sessionPanelStore';
 import { useResourceMonitorStore } from '../stores/resourceMonitorStore';
 import { useLiveSpeedStore } from '../stores/liveSpeedStore';
@@ -2104,7 +2104,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
 
             <div className="messages-scroll" ref={messagesScrollRef} {...followListProps}>
                 <div className="messages-column" ref={messagesColumnRef}>
-                    {isLoadingMessages && !openingShown && (
+                    <Swap keyed={isLoadingMessages && !openingShown} className="skeleton-swap">
+                    {isLoadingMessages && !openingShown ? (
                         <div className="skeleton-messages" aria-label={t('chat.loadingMessages')}>
                             {[0, 1, 2].map((i) => (
                                 <div key={i} className="skeleton-msg">
@@ -2116,7 +2117,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
                                 </div>
                             ))}
                         </div>
-                    )}
+                    ) : null}
+                    </Swap>
 
                     {historyLoaded && rows.length === 0 && !isStreaming && !openingShown && !pendingPrompt && (
                         <div className="chat-empty">
@@ -2244,11 +2246,11 @@ export function ChatView({ sessionId }: ChatViewProps) {
             {voiceOpen && <VoiceScreen phone={phone} prompt={<PermissionPrompt sessionId={sessionId} />} />}
 
             <div className="input-area" ref={inputAreaRef}>
-                {showScrollBtn && (
+                <Presence show={showScrollBtn}>
                     <button className="scroll-bottom-btn" onClick={scrollToBottom} title={t('chat.scrollBottom')} aria-label={t('chat.scrollBottom')}>
                         <ArrowDown size={16} />
                     </button>
-                )}
+                </Presence>
                 <div className="input-column">
                     <ExportErrorBar message={exportError} onDismiss={clearExportError} dismissLabel={t('chat.dismissExportError')} />
                     <ExportErrorBar message={actionError} onDismiss={() => setActionError(null)} dismissLabel={t('chat.dismissError')} />

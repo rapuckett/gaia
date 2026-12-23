@@ -11,6 +11,7 @@ import { useAnnounce } from '../LiveAnnouncer';
 import { requestErrorText } from '../../utils/requestErrors';
 import { SkillDescription } from './SkillDescription';
 import { Presence } from '../motion';
+import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 import type { FeaturedLibrary, LinkAddResult, LinkPreview, LinkSkill } from '../../types';
 
 /** A link with nothing behind it in the user's language, naming the link they pasted; other errors as sent. */
@@ -52,6 +53,7 @@ export function AddSkillsFromLink({ onAdded }: { onAdded: () => void }) {
     const [allowCode, setAllowCode] = useState(false);
     const [result, setResult] = useState<LinkAddResult | null>(null);
     useAnnounce(result ? (result.added.length > 0 ? summarize(result, t) : t('settings.skills.link.notAdded', { n: Object.keys(result.failed).length })) : null);
+    const needs = useFormNeeds();
     const [featured, setFeatured] = useState<FeaturedLibrary[]>([]);
 
     useEffect(() => {
@@ -80,7 +82,9 @@ export function AddSkillsFromLink({ onAdded }: { onAdded: () => void }) {
     };
 
     const add = async () => {
-        if (!preview || picked.size === 0) return;
+        if (!preview) return;
+        const first = preview.skills.find((s) => addable(s, allowCode));
+        if (!needs.check([{ id: first ? 'skill-link-first' : 'skill-link-add', missing: picked.size === 0, message: t('formNeed.pickSkill') }])) return;
         setBusy('add');
         setError(null);
         try {
@@ -112,6 +116,7 @@ export function AddSkillsFromLink({ onAdded }: { onAdded: () => void }) {
 
     const selectable = preview?.skills.filter((s) => addable(s, allowCode)) ?? [];
     const allPicked = selectable.length > 0 && selectable.every((s) => picked.has(s.name));
+    const pickNeed = needs.line('skill-link-first', picked.size === 0) ?? needs.line('skill-link-add', picked.size === 0);
     const hasCode = preview?.skills.some((s) => s.has_code && !s.error) ?? false;
 
     return (
@@ -137,8 +142,12 @@ export function AddSkillsFromLink({ onAdded }: { onAdded: () => void }) {
                     );
                 })}
             </div>
-            <form className="skill-link-form" onSubmit={(e) => { e.preventDefault(); void read(url); }}>
+            <form className="skill-link-form" onSubmit={(e) => {
+                e.preventDefault();
+                if (busy === null && needs.check([{ id: 'skill-link-url', missing: !url.trim(), message: t('formNeed.skillsLink') }])) void read(url);
+            }}>
                 <input
+                    id="skill-link-url"
                     className="settings-input"
                     type="text"
                     inputMode="url"
@@ -160,11 +169,13 @@ export function AddSkillsFromLink({ onAdded }: { onAdded: () => void }) {
                     aria-label={t('settings.skills.link.aria')}
                     readOnly={busy !== null}
                     aria-busy={busy === 'preview'}
+                    {...needProps('skill-link-url', needs.line('skill-link-url', !url.trim()))}
                 />
-                <button type="submit" className="btn-secondary" disabled={!url.trim() || busy !== null}>
+                <button type="submit" className="btn-secondary" disabled={busy !== null}>
                     {busy === 'preview' ? <><Loader2 size={13} className="spin" /> {t('settings.skills.link.reading')}</> : t('settings.skills.link.read')}
                 </button>
             </form>
+            <NeedLine id="skill-link-url" message={needs.line('skill-link-url', !url.trim())} />
             <Presence show={!!error} kind="height">{error ? <p className="settings-error" role="alert">{error}</p> : null}</Presence>
 
             <Presence show={!!preview} kind="height">
@@ -206,6 +217,8 @@ export function AddSkillsFromLink({ onAdded }: { onAdded: () => void }) {
                                         <label className="skill-link-pick">
                                             <input
                                                 type="checkbox"
+                                                id={can && s.path === selectable[0]?.path ? 'skill-link-first' : undefined}
+                                                aria-invalid={can && s.path === selectable[0]?.path && pickNeed ? true : undefined}
                                                 checked={can && picked.has(s.name)}
                                                 disabled={!can}
                                                 onChange={() => toggle(s.name)}
@@ -249,6 +262,7 @@ export function AddSkillsFromLink({ onAdded }: { onAdded: () => void }) {
                                 );
                             })}
                         </ul>
+                        <NeedLine id="skill-link-add" message={pickNeed} />
                         <div className="skill-link-actions">
                             {hasCode && (
                                 <label className="skill-link-code" title={t('settings.skills.link.codeHint')}>
@@ -259,7 +273,7 @@ export function AddSkillsFromLink({ onAdded }: { onAdded: () => void }) {
                             <button type="button" className="btn-secondary" onClick={() => setPreview(null)} disabled={busy !== null}>
                                 {t('settings.skills.link.cancel')}
                             </button>
-                            <button type="button" className="btn-primary" onClick={() => void add()} disabled={picked.size === 0 || busy !== null}>
+                            <button type="button" id="skill-link-add" className="btn-primary" onClick={() => void add()} disabled={busy !== null}>
                                 {busy === 'add' ? <><Loader2 size={13} className="spin" /> {t('settings.skills.link.adding')}</> : t('settings.skills.link.add', { n: picked.size })}
                             </button>
                         </div>

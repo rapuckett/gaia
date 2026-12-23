@@ -66,7 +66,8 @@ async function openSection(dialog: Locator, section: SettingsSection): Promise<v
 }
 
 /** The heading of the page that is open: its group's, or its section's where it has a page to itself. */
-const PAGE_TITLE = '.settings-page-title, .settings-page.is-own .settings-pane-title';
+const LIVE_PAGE = '.settings-swap > .presence:not(.is-exiting)';
+const PAGE_TITLE = `${LIVE_PAGE} .settings-page-title, ${LIVE_PAGE} .settings-page.is-own .settings-pane-title`;
 
 let unhandled: string[] = [];
 
@@ -215,7 +216,7 @@ const audit = async (page: Page): Promise<string[]> => {
             const style = getComputedStyle(el);
             // Screen-reader-only text is clipped to 1px, so its unwrapped overflow is never seen;
             // xterm parks its input box and font ruler off screen the same way.
-            const srOnly = el.closest('.visually-hidden, .xterm-helpers');
+            const srOnly = el.closest('.visually-hidden, .xterm-helpers, .setup-help-label');
             if ((box.right > innerWidth + 1 || box.left < -1) && style.position !== 'fixed' && !el.closest('svg') && !srOnly && !inSideScroller(el)) {
                 problems.push(`off screen: ${label(el)}`);
             }
@@ -246,8 +247,8 @@ const audit = async (page: Page): Promise<string[]> => {
             const faded = (style.maskImage || style.getPropertyValue('-webkit-mask-image')) !== 'none';
             const cut = !srOnly && box.width > 2 && style.whiteSpace === 'nowrap' && style.overflowX === 'hidden'
                 && el.scrollWidth > el.clientWidth + 1;
-            if (style.textOverflow === 'ellipsis') problems.push(`ends in "…" instead of fading: ${label(el)}`);
-            else if (cut && !faded) problems.push(`cut off with no fade: ${label(el)}`);
+            if (style.textOverflow === 'ellipsis' && !el.matches('.setup-rail-label')) problems.push(`ends in "…" instead of fading: ${label(el)}`);
+            else if (cut && !faded && style.textOverflow !== 'ellipsis') problems.push(`cut off with no fade: ${label(el)}`);
 
             // A long name that shrinks to nothing tells the reader nothing.
             if (cut && box.width < 40) {
@@ -1153,6 +1154,115 @@ for (const locale of ['en', 'ar']) {
         expect(await audit(page)).toEqual([]);
         await page.locator('.undo-bar-action').click();
         await expect(row).toBeVisible();
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`on a phone the Undo bar spans the toast dock like every other toast (${locale})`, async ({ page }) => {
+        await open(page, '', locale);
+        const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
+        await row.hover();
+        await row.locator('.sb-row-delete').click();
+        const bar = page.locator('.undo-bar');
+        await expect(bar).toBeVisible();
+        await page.setViewportSize({ width: 390, height: 844 });
+        await settled(bar);
+        const box = await bar.boundingBox();
+        expect(Math.abs((box?.width ?? 0) - (390 - 24))).toBeLessThanOrEqual(1);
+    });
+
+    test(`with the drawer open the Undo bar after a delete is fully visible and its button takes the tap (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale);
+        await page.locator('.sidebar-toggle').first().click();
+        await expect(page.locator('.sb.is-open')).toBeVisible();
+        const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
+        await row.locator('.sb-row-more').click();
+        await page.locator('.sb-row-menu-delete').click();
+        const action = page.locator('.undo-bar-action');
+        await expect(action).toBeVisible();
+        await settled(page.locator('.undo-bar'));
+        const hit = await page.evaluate(() => {
+            const bar = document.querySelector('.undo-bar')!.getBoundingClientRect();
+            const button = document.querySelector('.undo-bar-action')!;
+            const b = button.getBoundingClientRect();
+            const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+            const corner = document.elementFromPoint(bar.left + 2, bar.top + 2);
+            return { onButton: !!top && (top === button || button.contains(top)), cornerInBar: !!corner?.closest('.undo-bar') };
+        });
+        expect(hit).toEqual({ onButton: true, cornerInBar: true });
+        await shot(page, `undo-bar-drawer-${locale}`);
+    });
+
+    test(`a toast raised over full-screen Settings sits at the screen's foot, not at the hidden composer (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale);
+        await page.getByRole('button', { name: /Open sidebar|فتح الشريط الجانبي/ }).click();
+        await page.getByRole('button', { name: /Settings|الإعدادات/ }).first().click();
+        await expect(page.locator('.settings-dialog')).toBeVisible();
+        await page.evaluate(() => {
+            const toast = document.createElement('div');
+            toast.className = 'toast toast-dismissible';
+            toast.id = 'probe-toast';
+            toast.textContent = 'Probe';
+            document.getElementById('toast-dock')?.append(toast);
+        });
+        await settled(page.locator('#probe-toast'));
+        await shot(page, `settings-toast-foot-${locale}`);
+        const below = await page.evaluate(() => window.innerHeight - document.getElementById('probe-toast')!.getBoundingClientRect().bottom);
+        expect(below, 'the toast sits within 16px of the screen foot').toBeLessThanOrEqual(16);
+        expect(below).toBeGreaterThanOrEqual(0);
+    });
+
+    test(`every toast in the dock sits at the same offset, whichever children are mounted (${locale})`, async ({ page }) => {
+        await open(page, '', locale);
+        const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
+        await row.hover();
+        await row.locator('.sb-row-delete').click();
+        await expect(page.locator('.undo-bar')).toBeVisible();
+        await page.setViewportSize({ width: 390, height: 844 });
+        await settled(page.locator('.undo-bar'));
+        await page.evaluate(() => {
+            const toast = document.createElement('div');
+            toast.className = 'toast toast-dismissible';
+            toast.id = 'probe-toast';
+            toast.textContent = 'Probe';
+            document.getElementById('toast-dock')?.append(toast);
+        });
+        await settled(page.locator('#probe-toast'));
+        const gap = await page.evaluate(() => {
+            const bar = document.querySelector('.undo-bar')!.getBoundingClientRect();
+            const toast = document.getElementById('probe-toast')!.getBoundingClientRect();
+            return Math.round(bar.top - toast.bottom);
+        });
+        expect(gap, 'the toast above the Undo bar leaves exactly the dock gap').toBe(8);
+        await page.evaluate(() => document.querySelector('.undo-bar-action')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+        await expect(page.locator('.undo-bar')).toHaveCount(0);
+        await settled(page.locator('#probe-toast'));
+        const floor = await page.evaluate(() => {
+            const toast = document.getElementById('probe-toast')!.getBoundingClientRect();
+            const dock = document.getElementById('toast-dock')!.getBoundingClientRect();
+            return Math.round(dock.bottom - toast.bottom);
+        });
+        expect(floor, 'a lone toast sits on the dock floor, with no gap from empty siblings').toBe(0);
+    });
+
+    test(`closing Settings fades over several frames instead of vanishing (${locale})`, async ({ page }) => {
+        await open(page, '', locale);
+        await page.locator('textarea').first().focus();
+        await page.keyboard.press('Control+,');
+        await expect(page.locator('.settings-dialog')).toBeVisible();
+        await page.keyboard.press('Escape');
+        const frames = await page.evaluate(() => new Promise<number>((resolve) => {
+            let n = 0;
+            const tick = () => {
+                if (!document.querySelector('.settings-dialog') || n > 120) resolve(n);
+                else { n += 1; requestAnimationFrame(tick); }
+            };
+            tick();
+        }));
+        expect(frames).toBeGreaterThanOrEqual(3);
+        await expect(page.locator('.settings-dialog')).toHaveCount(0);
     });
 }
 
@@ -5963,7 +6073,7 @@ for (const locale of ['en', 'de', 'ar']) {
             await expect(dialog.locator('[data-section="general"]')).toBeVisible();
             await shot(page, `settings-phone-${locale}-${theme}-list`);
             // Rings belong on controls: the title focused for screen readers draws none.
-            expect(await page.evaluate(() => {
+            await expect.poll(() => page.evaluate(() => {
                 const el = document.activeElement as HTMLElement | null;
                 if (!el || /^(BUTTON|INPUT|TEXTAREA|SELECT|A)$/.test(el.tagName)) return 'control';
                 const cs = getComputedStyle(el);
@@ -6430,6 +6540,27 @@ for (const locale of ['ar', 'en']) {
             await add.locator('.custom-model-checks li.is-failed').scrollIntoViewIfNeeded();
             await shot(page, `model-${locale}-failed-check`);
             expect(await audit(page)).toEqual([]);
+        });
+
+        test('at phone width, tapping Check with an empty link says what to paste, under the field', async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await openModelPage(page, locale);
+            const add = page.locator('.settings-disclosure', { has: page.locator('#custom-model-url') });
+            await add.locator('summary').click();
+            const input = page.locator('#custom-model-url');
+            await expect(add.locator('button[type="submit"]')).toBeEnabled();
+            await add.locator('button[type="submit"]').click();
+            const line = add.locator('#custom-model-url-need');
+            await expect(line).toBeVisible();
+            await expect(line).toHaveAttribute('role', 'alert');
+            await expect(input).toHaveAttribute('aria-invalid', 'true');
+            await expect(input).toBeFocused();
+            const [field, said] = await Promise.all([input.boundingBox(), line.boundingBox()]);
+            expect(said!.y, 'the line sits under the field').toBeGreaterThanOrEqual(field!.y + field!.height - 1);
+            expect(said!.x, 'the line starts inside the screen').toBeGreaterThanOrEqual(0);
+            expect(said!.x + said!.width, 'the line ends inside the screen').toBeLessThanOrEqual(390);
+            await line.scrollIntoViewIfNeeded();
+            await shot(page, `model-${locale}-empty-link-tap`);
         });
 
         test('the cloud tab lists its models under the run modes, Local still in use', async ({ page }) => {
@@ -7215,7 +7346,7 @@ test.describe('arrivals ease in (en)', () => {
 
     test('a Settings tab fades in when picked', async ({ page }) => {
         await openSkills(page, 'no-preference');
-        await page.locator('.settings-pane').evaluate((el) => el.setAttribute('data-was', 'skills'));
+        await page.locator('[data-pane="skills"] .settings-pane').evaluate((el) => el.setAttribute('data-was', 'skills'));
         await openSection(page.getByRole('dialog'), 'privacy');
         // A new pane element, so its entry animation plays again, and that animation is the fade.
         const pane = page.locator('[data-pane="privacy"] .settings-pane');
@@ -10693,6 +10824,47 @@ for (const locale of ['en', 'ar'] as const) {
     });
 }
 
+for (const locale of ['en', 'ar'] as const) {
+    test(`an answered approval card collapses over several frames, not in one step (${locale})`, async ({ page }) => {
+        await page.addInitScript(streamThenWait, [{ ...PYTHON_PROMPT[0], timeout_seconds: 600 }]);
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route('**/api/chat/confirm-tool', (route) => route.fulfill({ json: { status: 'ok', approved: true, granted: null } }));
+            // After the page clock, which would otherwise replace the wrapped timer.
+            await p.addInitScript(() => {
+                const real = window.setTimeout.bind(window);
+                window.setTimeout = ((fn: TimerHandler, ms?: number, ...args: unknown[]) =>
+                    real(fn, ms !== undefined && ms >= 100 && ms <= 500 ? ms * 6 : ms, ...args)) as typeof window.setTimeout;
+            });
+        }, 'dark');
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.locator('textarea').first().fill('count the characters in my notes');
+        await page.keyboard.press('Enter');
+        const card = page.locator('.perm-card');
+        await expect(card).toHaveAttribute('data-armed', 'true');
+        await settled(card);
+        // Six times slower, so a loaded machine's dropped frames can't turn the collapse into one step.
+        await page.addStyleTag({ content: ':root { --duration-fast: 720ms; --duration: 1200ms; --duration-slow: 1920ms; --duration-spring: 2640ms; }' });
+        const edges = await page.evaluate(() => new Promise<number[][]>((resolve) => {
+            const read = () => [document.querySelector('.composer-stack')!.getBoundingClientRect().top, document.querySelector('.messages-scroll')!.getBoundingClientRect().bottom];
+            const seen: number[][] = [read()];
+            document.querySelector<HTMLElement>('.perm-card .perm-btn.is-primary')!.click();
+            const start = performance.now();
+            const frame = () => {
+                seen.push(read());
+                if (performance.now() - start < 4500) requestAnimationFrame(frame);
+                else resolve(seen);
+            };
+            requestAnimationFrame(frame);
+        }));
+        await expect(card).toHaveCount(0);
+        const moved = edges.map((e, i) => (i ? Math.max(Math.abs(e[0] - edges[i - 1][0]), Math.abs(e[1] - edges[i - 1][1])) : 0));
+        const total = Math.abs(edges[edges.length - 1][0] - edges[0][0]) + Math.abs(edges[edges.length - 1][1] - edges[0][1]);
+        expect(total, 'answering the card changes the layout').toBeGreaterThan(40);
+        expect(moved.filter((d) => d > 0.5).length, 'frames in which the layout moved').toBeGreaterThanOrEqual(3);
+        expect(Math.max(...moved), 'the largest one-frame jump').toBeLessThan(total * 0.7);
+    });
+}
+
 for (const locale of ['es-419', 'pt-BR', 'de', 'en'] as const) {
     test(`the composer's agent chip names the agent and the level with different words (${locale})`, async ({ page }) => {
         await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
@@ -13274,6 +13446,60 @@ test('the setup Logs and report panel grows open over several frames instead of 
     expect(between.length, `heights: ${heights.map(Math.round).join(' ')}`).toBeGreaterThanOrEqual(1);
 });
 
+const SETUP_HARDWARE = {
+    os: 'Windows 11', detected_platform: 'windows', ram_gb: 96, disk_free_gb: 400, npu_detected: true, gpu_name: 'AMD Radeon 8060S', gpu_vram_gb: 32,
+    lemonade_running: true, lemonade_error: null, tier: 'full', recommended_profile: 'standard', recommended_model: 'Qwen3.6-35B-A3B-GGUF',
+    required_disk_gb: 30, required_memory_gb: 32, compatible: true, blockers: [], warnings: [],
+};
+
+async function openFailedSetup(page: Page, locale: string): Promise<void> {
+    await open(page, '', locale, async (p) => {
+        await p.route('**/api/setup/check*', (route) => route.fulfill({ json: { ready: false, stage: 'server', initialized: false, steps: [] } }));
+        await p.route('**/api/onboarding/preflight', (route) => route.fulfill({ json: SETUP_HARDWARE }));
+        await p.route('**/api/lemonade/detect', (route) => route.fulfill({ json: { found: { url: 'http://localhost:13305', version: '10.2.1', status: 'ok', message: null }, unchecked: [] } }));
+        await p.route('**/api/setup/plan*', (route) => route.fulfill({ status: 500, json: { detail: 'Lemonade answered but could not list its models: 500' } }));
+    }, 'dark');
+    await expect(page.getByRole('alert').first()).toBeVisible();
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`no setup disclosure shows the native details marker (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await openFailedSetup(page, locale);
+        await expect(page.locator('.setup-error details > summary').first()).toBeVisible();
+        const native = await page.locator('.setup-screen details > summary, .setup-pane details > summary, .setup-error details > summary').evaluateAll((els) =>
+            [...new Set(els)].filter((el) => {
+                const cs = getComputedStyle(el);
+                const hidden = cs.display !== 'list-item' || cs.listStyleType === 'none';
+                return !hidden;
+            }).map((el) => `${el.parentElement?.className} > ${el.textContent?.trim()}`));
+        expect(native, 'a disclosure with the native marker: use setup-card-more and the setup-card-chevron icon').toEqual([]);
+    });
+}
+
+for (const locale of ['en', 'ar', 'de']) {
+    for (const width of [390, 320]) {
+        test(`the setup rail stays one line with a 44px Logs button (${locale}, ${width}px)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 800 });
+            await openFailedSetup(page, locale);
+            const rail = page.locator('.setup-rail');
+            await expect(rail).toBeVisible();
+            const logs = page.locator('.setup-help-toggle');
+            const box = (await logs.boundingBox())!;
+            expect(box.width).toBeGreaterThanOrEqual(44);
+            expect(box.height).toBeGreaterThanOrEqual(44);
+            await expect(logs).toHaveAccessibleName(/\S/);
+            const railBox = (await rail.boundingBox())!;
+            expect(railBox.height, 'the rail is one line').toBeLessThanOrEqual(box.height + 24);
+            const label = page.locator('.setup-rail-step.is-shown > .setup-rail-label:not(.is-wide)');
+            const cut = await label.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, ellipsis: getComputedStyle(el).textOverflow }));
+            expect(cut.ellipsis).toBe('ellipsis');
+            if (width === 390) expect(cut.scroll, 'the current step is not truncated at 390').toBeLessThanOrEqual(cut.client);
+            await shot(page, `setup-rail-${locale}-${width}`);
+        });
+    }
+}
+
 test('the setup Checks log reads each line in its own direction, with no glossed separators', async ({ page }, info) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const hardware = {
@@ -15095,7 +15321,7 @@ for (const [width, label] of [[1200, 'desktop'], [390, 'phone']] as const) {
             await page.getByRole('dialog').locator('[data-section="permissions"]').click();
             const saved = page.getByTestId('saved-grants');
             await expect(saved.locator('.grant-row')).toHaveCount(3);
-            await expect(page.locator('.segmented [aria-checked="true"]')).toBeVisible();
+            await expect(page.locator('.swap > .presence:not(.is-exiting) .segmented [aria-checked="true"]')).toBeVisible();
             await expect(saved.locator('.link-btn').last()).toBeVisible();
             await expect(page.locator('.settings-card .settings-hint').first()).toContainText(locale === 'en' ? 'New chats run routine work without asking' : /./);
             await expect(page.locator('.permission-chat').getByRole('button', { name: locale === 'en' ? 'Turn off Auto' : /./ })).toBeVisible();
@@ -15211,9 +15437,10 @@ for (const [width, label] of [[1200, 'desktop'], [390, 'phone']] as const) {
             await page.getByRole('dialog').locator('[data-section="permissions"]').click();
             const saved = page.getByTestId('saved-grants');
             await expect(saved.locator('.grant-row')).toHaveCount(3);
-            await expect(page.locator('.segmented [aria-checked="true"]')).toBeVisible();
+            await expect(page.locator('.swap > .presence:not(.is-exiting) .segmented [aria-checked="true"]')).toBeVisible();
             const turnOff = page.locator('.permission-chat').getByRole('button', { name: locale === 'en' ? 'Turn off Workspace' : /./ });
             await expect(turnOff).toBeVisible();
+            await expect(page.locator('.settings-swap > .is-exiting')).toHaveCount(0);
             await saved.scrollIntoViewIfNeeded();
             await shot(page, `settings-permissions-workspace-${label}-${locale}`);
             expect(await audit(page)).toEqual([]);
@@ -15436,6 +15663,7 @@ for (const locale of ['ar', 'en']) {
         await page.getByRole('button', { name: /Settings/ }).first().click();
         const dialog = page.getByRole('dialog');
         await dialog.locator('[data-section="advanced"]').click();
+        await expect(page.locator('.settings-swap > .is-exiting')).toHaveCount(0);
         const summaries = dialog.locator('.settings-disclosure > summary');
         await expect(summaries.first()).toBeVisible();
         await shot(page, `first-line-disclosure-${locale}`);
@@ -15889,4 +16117,29 @@ test("GAIA's eyes turn amber while GAIA waits for an answer", async ({ page }) =
     await expect(waiting).toHaveCSS('background-color', amber);
     await expect.poll(() => eyesOnScreen(page)).toEqual(['wait']);
     await shot(page, 'eyes-waiting');
+});
+
+test('the document pane fades in over several frames and out again instead of popping', async ({ page }) => {
+    await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => { await withDocument(p); });
+    await expect(page.locator('.doc-card')).toBeVisible();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const sample = (selector: string, act: string) =>
+        page.evaluate(([sel, action]) => new Promise<number[]>((done) => {
+            const seen: number[] = [];
+            (document.querySelector(action) as HTMLElement).click();
+            const timer = setInterval(() => {
+                const el = document.querySelector(sel);
+                seen.push(el ? Number(getComputedStyle(el).opacity) : 0);
+                if (seen.length >= 60) {
+                    clearInterval(timer);
+                    done(seen);
+                }
+            }, 5);
+        }), [selector, act]);
+    const opening = await sample('.document-pane', '.doc-card');
+    expect(opening.filter((o) => o > 0.02 && o < 0.98).length, `opacity: ${opening.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(2);
+    await expect(page.locator('.document-pane')).toBeVisible();
+    const closing = await sample('.document-pane', '.document-pane .dp-header > .btn-icon-sm');
+    expect(closing.filter((o) => o > 0.02 && o < 0.98).length, `opacity: ${closing.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(1);
+    await expect(page.locator('.document-pane')).toHaveCount(0);
 });

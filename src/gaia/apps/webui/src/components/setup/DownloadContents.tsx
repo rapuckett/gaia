@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { ChevronRight } from 'lucide-react';
 import { useT, type Translate } from '../../i18n/useT';
 import type { SetupCatalogEntry, SetupComponent, SetupPlan, SetupRunStatus } from '../../types';
 import { StatusRing } from '../StatusRing';
@@ -45,8 +46,8 @@ function FailedReason({ id, error, transient, onRetry, disabled }: { id: SetupCo
         <div className="setup-content-failure" role="alert">
             <p>{t(transient ? 'setup.contents.failedNetwork' : 'setup.contents.failedOther', { name })}</p>
             {error && (
-                <details className="dl-details">
-                    <summary>{t('setup.progress.details')}</summary>
+                <details className="dl-details setup-card-more">
+                    <summary><ChevronRight size={14} className="setup-card-chevron" aria-hidden="true" />{t('setup.progress.details')}</summary>
                     <CopyPre text={error} />
                 </details>
             )}

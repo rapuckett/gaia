@@ -319,6 +319,11 @@ export function Composer({
     // The second click of a double-click on Send lands on what is Stop by then.
     const stop = (e: React.MouseEvent) => { if (e.detail <= 1) onStop?.(); };
 
+    const statusLine = status === undefined ? null : (
+        <div className="composer-status">
+            <Swap keyed={status ? 'on' : 'off'}>{status}</Swap>
+        </div>
+    );
     return (
         <div className="composer-stack">
         <div
@@ -455,7 +460,7 @@ export function Composer({
                         </span>
                     )}
                     <MicButton dictation={dictation} onStart={startDictation} disabled={disabled} />
-                    {queues && (
+                    <Presence show={!!queues} className="composer-stop-slot">
                         <button
                             key="main"
                             type="button"
@@ -468,7 +473,7 @@ export function Composer({
                             <Square size={10} fill="currentColor" aria-hidden="true" />
                             <span>{stopWord}</span>
                         </button>
-                    )}
+                    </Presence>
                     {/* Same key in every state: the button stays put, and keeps its focus. Voice and the action word cross-fade as the box fills or empties. */}
                     <Swap keyed={showVoice ? 'voice' : 'action'}>
                     {queues ? (
@@ -527,7 +532,7 @@ export function Composer({
                 </div>
             </div>
         </div>
-        {status && <div className="composer-status">{status}</div>}
+        {statusLine}
         </div>
     );
 }

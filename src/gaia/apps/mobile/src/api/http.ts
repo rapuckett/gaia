@@ -51,6 +51,7 @@ import type {
     AllPermissions,
     ConnectorGrants,
     DeviceChangeList,
+    DeviceTestPushResult,
     ConnectorList,
     ConnectorAccount,
     ConnectorRow,
@@ -1077,6 +1078,10 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
 
         listDeviceChanges(deviceId, limit, options) {
             return getJson<DeviceChangeList>(deviceChangesPath(deviceId, limit), options?.signal);
+        },
+
+        sendTestPush(options) {
+            return postJson<DeviceTestPushResult>(ENDPOINTS.deviceTestPush, undefined, options?.signal);
         },
 
         listConnectorGrants(connectorId, options) {

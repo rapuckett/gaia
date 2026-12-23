@@ -33,6 +33,8 @@ import { useT, type Translate } from '../../i18n/useT';
 import type { MessageKey, Param } from '../../i18n/registry';
 import type { DocumentContent } from '../../types/artifact';
 import { StatusEyes } from '../StatusEyes';
+import { Presence, exitFor, useReducedMotion } from '../motion';
+import { EXIT_MARGIN } from '../motion/spec';
 import './ArtifactPane.css';
 
 /** How long after the last keystroke an edit is saved. */
@@ -78,6 +80,7 @@ function useDocument(
     path: string,
     editorRef: RefObject<HTMLTextAreaElement | null>,
     writing: boolean,
+    leaving: boolean,
 ) {
     const refresh = useArtifactStore((s) => s.refresh);
     const flush = useArtifactStore((s) => s.flush);
@@ -275,7 +278,10 @@ function useDocument(
     }, [flush, save]);
 
     // Leaving with unsaved text: save it if that is allowed now, and keep it for the next open either way.
-    useEffect(() => () => {
+    const left = useRef(false);
+    const leave = useCallback(() => {
+        if (left.current) return;
+        left.current = true;
         mounted.current = false;
         const text = draftRef.current;
         const cur = loadedRef.current;
@@ -283,6 +289,11 @@ function useDocument(
         keepUnsavedDocument(chat, path, { text, base: cur.doc.version });
         save();
     }, [chat, path, save]);
+    useEffect(() => {
+        if (leaving) leave();
+        else { left.current = false; mounted.current = true; }
+    }, [leaving, leave]);
+    useEffect(() => leave, [leave]);
 
     return {
         loaded,
@@ -326,7 +337,7 @@ function Body({ kind, text: latest, streaming }: { kind: 'markdown' | 'text'; te
     return <RenderedContent content={text} showCursor={streaming} isStreaming={streaming} file />;
 }
 
-function OpenDocument({ chat, path, overlay }: { chat: string; path: string; overlay: boolean }) {
+function OpenDocument({ chat, path, overlay, leaving }: { chat: string; path: string; overlay: boolean; leaving: boolean }) {
     const t = useT();
     const live = useArtifactStore((s) => {
         const cur = s.live[chat];
@@ -334,7 +345,7 @@ function OpenDocument({ chat, path, overlay }: { chat: string; path: string; ove
     });
     const editorRef = useRef<HTMLTextAreaElement>(null);
     const writing = live?.status === 'writing';
-    const doc = useDocument(chat, path, editorRef, writing);
+    const doc = useDocument(chat, path, editorRef, writing, leaving);
     const [view, setView] = useState<View>('preview');
     const [copyState, copy] = useCopyFeedback();
     const [actionError, setActionError] = useState<string | null>(null);
@@ -432,29 +443,45 @@ function OpenDocument({ chat, path, overlay }: { chat: string; path: string; ove
                 </button>
             </div>
 
-            {doc.conflict && (
-                <div className="dp-notice is-warn" role="alert">
-                    <span>{t('docPane.conflict.message')}</span>
-                    <span className="dp-notice-actions">
-                        <button type="button" className="btn-secondary dp-notice-btn" onClick={doc.keepMine}>{t('docPane.conflict.keepMine')}</button>
-                        <button type="button" className="btn-secondary dp-notice-btn" onClick={doc.useTheirs}>{t('docPane.conflict.useTheirs')}</button>
-                    </span>
-                </div>
-            )}
-            {doc.saving === 'failed' && (
-                <div className="dp-notice is-warn" role="alert">
-                    <span>{refusalText(t, doc.saveError)}</span>
-                    <span className="dp-notice-actions">
-                        <button type="button" className="btn-secondary dp-notice-btn" onClick={doc.saveNow}>{t('docPane.saveAgain')}</button>
-                    </span>
-                </div>
-            )}
-            {writing && view === 'edit' && <p className="dp-notice" role="status">{t('docPane.paused')}</p>}
-            {live?.status === 'stopped' && <p className="dp-notice is-warn" role="status">{t('docPane.stoppedNote')}</p>}
-            {live?.status === 'declined' && <p className="dp-notice" role="status">{t('docPane.declinedNote')}</p>}
-            {doc.loaded.state === 'deleted' && <p className="dp-notice is-warn" role="status">{t('docPane.deletedNote')}</p>}
-            {readOnlyReason && view === 'preview' && <p className="dp-notice" role="status">{t(`docPane.readOnly.${readOnlyReason}`)}</p>}
-            {actionError && <p className="dp-notice is-warn" role="alert">{actionError}</p>}
+            <Presence show={!!doc.conflict} kind="height">
+                {doc.conflict && (
+                    <div className="dp-notice is-warn" role="alert">
+                        <span>{t('docPane.conflict.message')}</span>
+                        <span className="dp-notice-actions">
+                            <button type="button" className="btn-secondary dp-notice-btn" onClick={doc.keepMine}>{t('docPane.conflict.keepMine')}</button>
+                            <button type="button" className="btn-secondary dp-notice-btn" onClick={doc.useTheirs}>{t('docPane.conflict.useTheirs')}</button>
+                        </span>
+                    </div>
+                )}
+            </Presence>
+            <Presence show={doc.saving === 'failed'} kind="height">
+                {doc.saving === 'failed' && (
+                    <div className="dp-notice is-warn" role="alert">
+                        <span>{refusalText(t, doc.saveError)}</span>
+                        <span className="dp-notice-actions">
+                            <button type="button" className="btn-secondary dp-notice-btn" onClick={doc.saveNow}>{t('docPane.saveAgain')}</button>
+                        </span>
+                    </div>
+                )}
+            </Presence>
+            <Presence show={writing && view === 'edit'} kind="height">
+                {writing && view === 'edit' && <p className="dp-notice" role="status">{t('docPane.paused')}</p>}
+            </Presence>
+            <Presence show={live?.status === 'stopped'} kind="height">
+                {live?.status === 'stopped' && <p className="dp-notice is-warn" role="status">{t('docPane.stoppedNote')}</p>}
+            </Presence>
+            <Presence show={live?.status === 'declined'} kind="height">
+                {live?.status === 'declined' && <p className="dp-notice" role="status">{t('docPane.declinedNote')}</p>}
+            </Presence>
+            <Presence show={doc.loaded.state === 'deleted'} kind="height">
+                {doc.loaded.state === 'deleted' && <p className="dp-notice is-warn" role="status">{t('docPane.deletedNote')}</p>}
+            </Presence>
+            <Presence show={!!readOnlyReason && view === 'preview'} kind="height">
+                {readOnlyReason && view === 'preview' && <p className="dp-notice" role="status">{t(`docPane.readOnly.${readOnlyReason}`)}</p>}
+            </Presence>
+            <Presence show={!!actionError} kind="height">
+                {actionError && <p className="dp-notice is-warn" role="alert">{actionError}</p>}
+            </Presence>
 
             <div className="dp-scroll" ref={scrollRef} onScroll={onScroll}>
                 {failed ? (
@@ -562,21 +589,42 @@ export function ArtifactPane() {
         return () => observer.disconnect();
     }, [open, docs.active, docs.tabs.length]);
 
+    const reduced = useReducedMotion();
+    const target = chat && open && docs.active !== null ? { chat, active: docs.active, overlay } : null;
+    const [held, setHeld] = useState(target);
+    if (target && (held?.chat !== target.chat || held.active !== target.active || held.overlay !== target.overlay)) setHeld(target);
+    const closing = !target && held !== null;
+    const [wasClosing, setWasClosing] = useState(closing);
+    const [epoch, setEpoch] = useState(0);
+    if (wasClosing !== closing) {
+        setWasClosing(closing);
+        if (wasClosing) setEpoch(epoch + 1);
+    }
+    useEffect(() => {
+        if (!closing) return;
+        const timer = setTimeout(() => setHeld(null), exitFor('fade', reduced).duration + EXIT_MARGIN);
+        return () => clearTimeout(timer);
+    }, [closing, reduced]);
+
+    const shownPane = target ?? held;
     if (!chat) return null;
-    if (!open || docs.active === null) return <Announcer chat={chat} />;
-    const active = docs.active;
+    if (!shownPane) return <Announcer chat={chat} />;
+    const active = shownPane.active;
+    const shownOverlay = shownPane.overlay;
     return (
         <>
-            {overlay && <div className="dp-backdrop" onClick={close} aria-hidden="true" />}
+            {shownOverlay && <div className={`dp-backdrop${closing ? ' is-leaving' : ''}`} onClick={close} aria-hidden="true" />}
             <aside
                 ref={paneRef}
-                className={`document-pane ${overlay ? 'is-overlay' : 'is-docked'}`}
-                style={overlay ? undefined : { width: resize.width }}
+                className={`document-pane ${shownOverlay ? 'is-overlay' : 'is-docked'}${closing ? ' is-leaving' : ''}`}
+                style={shownOverlay ? undefined : { width: resize.width }}
                 aria-label={t('docPane.label')}
-                role={overlay ? 'dialog' : 'complementary'}
-                aria-modal={overlay ? true : undefined}
+                role={shownOverlay ? 'dialog' : 'complementary'}
+                aria-modal={shownOverlay ? true : undefined}
+                aria-hidden={closing ? true : undefined}
+                inert={closing}
             >
-                {!overlay && <div className={`dp-resize${resize.dragging ? ' is-dragging' : ''}`} aria-label={t('docPane.resize')} {...resize.separatorProps} />}
+                {!shownOverlay && <div className={`dp-resize${resize.dragging ? ' is-dragging' : ''}`} aria-label={t('docPane.resize')} {...resize.separatorProps} />}
                 <header className="dp-header">
                     <div ref={tabsRef} className="dp-tabs" role="group" aria-label={t('docPane.tabs')}>
                         {docs.tabs.map((path) => {
@@ -607,7 +655,7 @@ export function ArtifactPane() {
                         <X size={16} />
                     </button>
                 </header>
-                <OpenDocument key={`${chat}:${active}`} chat={chat} path={active} overlay={overlay} />
+                <OpenDocument key={`${shownPane.chat}:${active}:${epoch}`} chat={shownPane.chat} path={active} overlay={shownOverlay} leaving={closing} />
                 <Announcer chat={chat} />
             </aside>
         </>

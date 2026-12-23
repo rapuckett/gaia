@@ -10,6 +10,7 @@
 import { useMemo, useRef } from 'react';
 import { isDocumentPath, useArtifactStore, useChatDocuments, type TurnDocument } from '../../stores/artifactStore';
 import { useChatStore } from '../../stores/chatStore';
+import { AnimatedRows } from '../motion';
 import { DocumentCard, useShownDocuments } from './DocumentCard';
 import { DocumentGroup, GROUP_FROM } from './DocumentGroup';
 import './ArtifactPane.css';
@@ -49,7 +50,13 @@ function FewDocuments({ chat, cards, shown }: { chat: string; cards: readonly Tu
     const docs = useShownDocuments(chat, cards, shown, root);
     return (
         <div ref={root} className="doc-cards">
-            <div className="doc-group-grid">{docs.map((d) => <DocumentCard key={d.path} chat={chat} doc={d} />)}</div>
+            <AnimatedRows
+                className="doc-group-grid"
+                items={docs}
+                getKey={(d) => d.path}
+                kind="fade"
+                render={(d) => <DocumentCard chat={chat} doc={d} />}
+            />
         </div>
     );
 }

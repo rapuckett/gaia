@@ -3,7 +3,7 @@
 
 /** The Settings nav marks one section: focus follows the tab you pick (#5260). */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsDialog } from '../SettingsDialog';
 import { useChatStore } from '../../../stores/chatStore';
@@ -63,13 +63,13 @@ describe('SettingsDialog nav', () => {
         expect(general).toHaveFocus();
     });
 
-    it('keeps the menu entry of a page one step down marked, and offers the way back to the row', () => {
+    it('keeps the menu entry of a page one step down marked, and offers the way back to the row', async () => {
         useChatStore.setState({ settingsSection: 'agent', settingsJump: null });
         render(<SettingsDialog onUseSkill={vi.fn()} />);
         fireEvent.click(screen.getByRole('button', { name: /^Model provider/ }));
 
         expect(screen.getByText('model pane')).toBeInTheDocument();
-        expect(screen.queryByText('agent pane')).toBeNull();
+        await waitFor(() => expect(screen.queryByText('agent pane')).toBeNull());
         expect(screen.getByRole('button', { name: 'Models' })).toHaveAttribute('aria-current', 'page');
 
         fireEvent.click(screen.getByRole('button', { name: 'Back to Models' }));

@@ -36,6 +36,7 @@ import { useDeviceStore } from '../stores/deviceStore';
 import { useChatStore } from '../stores/chatStore';
 import { log } from '../utils/logger';
 import './NotificationCenter.css';
+import { AnimatedRows, Presence } from './motion';
 import { noticeText, visibleStrict } from './CalendarApproval';
 
 interface NotificationCenterProps {
@@ -239,13 +240,17 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
 
       {/* Notification list */}
       <div className="notification-list">
-        {notifications.length === 0 ? (
+        <Presence show={notifications.length === 0}>
           <div className="notification-empty">
             <Bell size={40} strokeWidth={1.2} />
             <span>{t('notifications.empty')}</span>
           </div>
-        ) : (
-          notifications.map((n) => {
+        </Presence>
+        <AnimatedRows
+          items={notifications}
+          getKey={(n) => n.id}
+          className="notification-rows"
+          render={(n) => {
             const meta = NOTIFICATION_META[n.type];
             // A prompt reads as its card does, not as its stored English text.
             const prompt = n.type === 'permission_request' && n.tool ? permissionPromptText(n, t, (s) => markLtr(visibleStrict(s))) : null;
@@ -253,7 +258,6 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
               <div
                 className={`notification-item ${!n.read ? 'unread' : ''} ${meta.colorClass}`}
                 id={n.type === 'policy_alert' && n.receiptId ? `policy-receipt-${encodeURIComponent(n.receiptId)}` : undefined}
-                key={n.id}
                 onClick={() => handleClick(n)}
                 role="button"
                 tabIndex={0}
@@ -414,12 +418,12 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
                 </button>
               </div>
             );
-          })
-        )}
+          }}
+        />
       </div>
 
       {/* Footer */}
-      {notifications.length > 0 && (
+      <Presence show={notifications.length > 0}>
         <div className="notification-center-footer">
           <button
             className="notification-footer-btn"
@@ -434,7 +438,7 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
             {t('notifications.clear')}
           </button>
         </div>
-      )}
+      </Presence>
     </div>
   );
 }

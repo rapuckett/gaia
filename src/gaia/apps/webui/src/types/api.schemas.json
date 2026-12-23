@@ -4948,6 +4948,42 @@
     "title": "DeviceRoutes",
     "type": "object"
   },
+  "DeviceTestPushResult": {
+    "description": "What a test banner to this device came to: never the relay URL or a token.",
+    "properties": {
+      "reason": {
+        "title": "Reason",
+        "type": "string"
+      },
+      "reason_code": {
+        "anyOf": [
+          {
+            "const": "relay_rejected",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Reason Code"
+      },
+      "status": {
+        "enum": [
+          "sent",
+          "not_set_up",
+          "relay_error"
+        ],
+        "title": "Status",
+        "type": "string"
+      }
+    },
+    "required": [
+      "status",
+      "reason"
+    ],
+    "title": "DeviceTestPushResult",
+    "type": "object"
+  },
   "DeviceUsage": {
     "properties": {
       "history": {

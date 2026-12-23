@@ -14,6 +14,7 @@ import { LOG_SOURCES, useLogsStore, type LogSource } from '../stores/logsStore';
 import type { LogFileInfo, LogLineInfo, LogReadResponse } from '../types/api.gen';
 import { formatBytes } from './setup/format';
 import { useSaveReport } from './TroubleshootingReport';
+import { Presence } from './motion';
 import { formatSize } from '../utils/format';
 import { setVisibleInterval } from '../utils/visibleInterval';
 import './LogsDialog.css';
@@ -299,9 +300,9 @@ export function LogsDialog() {
     }, [open]);
     useEffect(() => { setFile(null); }, [source]);
 
-    if (!open) return null;
     const sourceFiles = files[source] ?? [];
     return createPortal(
+        <Presence show={open} className="presence--exit-only">
         <div className="log-viewer-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) hide(); }}>
             <div ref={panel} className="log-viewer" role="dialog" aria-modal="true" aria-labelledby="log-viewer-title">
                 <div className="log-viewer-head">
@@ -343,7 +344,8 @@ export function LogsDialog() {
                 <p className="log-viewer-hint">{t('logs.privacy')}</p>
                 <SaveAllLogs />
             </div>
-        </div>,
+        </div>
+        </Presence>,
         document.body,
     );
 }

@@ -212,6 +212,7 @@ DEVICE = {
     "GET /api/devices/me/routes",
     "GET /api/devices/me/push",
     "PUT /api/devices/me/push",
+    "POST /api/devices/me/test-push",
 }
 
 DEVICE_SELF = {"DELETE /api/devices/me"}

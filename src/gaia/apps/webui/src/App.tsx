@@ -1140,13 +1140,13 @@ function App() {
             {paneApi && <BrowserPane api={paneApi} />}
             {!showMemoryDashboard && !showSchedules && <ArtifactPane />}
 
-            {showSchedules && <Suspense fallback={null}><ScheduleManager /></Suspense>}
-            {showDocLibrary && <Suspense fallback={null}><DocumentLibrary /></Suspense>}
-            {showFileBrowser && <Suspense fallback={null}><FileBrowser onStartChat={startChatOrHold} /></Suspense>}
+            <Presence show={showSchedules} className="presence--exit-only"><Suspense fallback={null}><ScheduleManager /></Suspense></Presence>
+            <Presence show={showDocLibrary} className="presence--exit-only"><Suspense fallback={null}><DocumentLibrary /></Suspense></Presence>
+            <Presence show={showFileBrowser} className="presence--exit-only"><Suspense fallback={null}><FileBrowser onStartChat={startChatOrHold} /></Suspense></Presence>
             <Presence show={showNotificationPanel} kind="slideUp" className="notification-center-popover">
                 <NotificationCenter onClose={() => setShowNotificationPanel(false)} onOpenChat={openChatFromNotification} />
             </Presence>
-            {showMobileAccess && (
+            <Presence show={showMobileAccess} className="presence--exit-only">
                 <Suspense fallback={null}>
                     <MobileAccessModal
                         isOpen={showMobileAccess}
@@ -1159,27 +1159,25 @@ function App() {
                         onStart={() => void startMobileAccess()}
                     />
                 </Suspense>
-            )}
-            {settingsSection && <SettingsDialog onUseSkill={useSkill} />}
+            </Presence>
+            <Presence show={!!settingsSection} className="presence--exit-only"><SettingsDialog onUseSkill={useSkill} /></Presence>
             <ModelNeededDialog />
             <LogsDialog />
-            {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+            <Presence show={showShortcuts} className="presence--exit-only"><ShortcutsDialog onClose={() => setShowShortcuts(false)} /></Presence>
             <UpdateIndicator />
-            {createError && (
-                <InToastDock>
-                    <div className="toast toast-dismissible" role="alert">
-                        <span>{createError}</span>
-                        <button
-                            type="button"
-                            className="toast-dismiss"
-                            onClick={() => setCreateError(null)}
-                            aria-label={t('banner.dismiss')}
-                        >
-                            <X size={14} aria-hidden="true" />
-                        </button>
-                    </div>
-                </InToastDock>
-            )}
+            <InToastDock>
+                <Presence show={!!createError} className="toast toast-dismissible" appear={false}>
+                    <span role="alert">{createError}</span>
+                    <button
+                        type="button"
+                        className="toast-dismiss"
+                        onClick={() => setCreateError(null)}
+                        aria-label={t('banner.dismiss')}
+                    >
+                        <X size={14} aria-hidden="true" />
+                    </button>
+                </Presence>
+            </InToastDock>
         </div>
     );
 }

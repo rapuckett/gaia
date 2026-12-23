@@ -24,7 +24,7 @@ import * as api from '../services/api';
 import { SAFE_DISALLOWED_ELEMENTS, safeUrlTransform } from '../utils/markdown';
 import { useChatStore } from '../stores/chatStore';
 import { useConnectorsSSE } from '../hooks/useConnectorsSSE';
-import { ref } from '../i18n/registry';
+import { isolateUnit, ref } from '../i18n/registry';
 import { translator, useT, type Translate } from '../i18n/useT';
 import type { AgentMcpServer, ConnectorListEntry, ConnectorRow, UnavailableConnectorRow } from '../types';
 import { ConnectorGuide, hasConnectorGuide, showsFieldHint } from './ConnectorGuide';
@@ -42,6 +42,7 @@ import { ltrIn } from './setup/format';
 import { useAnnounce } from './LiveAnnouncer';
 import './ConnectorsSection.css';
 import { Presence } from './motion';
+import { NeedLine, needProps, useFormNeeds } from './FormNeed';
 
 export { connectScopes };
 
@@ -865,6 +866,7 @@ function OAuthConfigureBody({
                         <label key={field.key} className="oauth-setup-field">
                             <span className="oauth-setup-label">{fieldLabel(t, connector.id, field)}</span>
                             <input
+                                id={`oauth-client-${connector.id}-${field.key}`}
                                 type={field.kind === 'secret' ? 'password' : 'text'}
                                 className="oauth-setup-input"
                                 placeholder={field.placeholder}
@@ -1080,6 +1082,7 @@ function OAuthClientEditor({
     const [busy, setBusy] = useState(false);
     const [saved, setSaved] = useState(false);
     const [err, setErr] = useState<string | null>(null);
+    const needs = useFormNeeds();
 
     const fields = connector.oauth_setup_fields ?? [];
     if (fields.length === 0) return null;
@@ -1094,10 +1097,8 @@ function OAuthClientEditor({
 
     const handleSave = async () => {
         const clientId = values['client_id']?.trim();
-        if (!clientId) {
-            setErr(t('settings.connectors.clientRequired'));
-            return;
-        }
+        if (!needs.check([{ id: `oauth-client-${connector.id}-client_id`, missing: !clientId, message: t('formNeed.clientId') }])) return;
+        setErr(null);
         setBusy(true);
         setErr(null);
         setSaved(false);
@@ -1156,7 +1157,11 @@ function OAuthClientEditor({
                                 }
                                 autoComplete="off"
                                 spellCheck={false}
+                                {...(field.key === 'client_id' ? needProps(`oauth-client-${connector.id}-client_id`, needs.line(`oauth-client-${connector.id}-client_id`, !values['client_id']?.trim())) : {})}
                             />
+                            {field.key === 'client_id' && (
+                                <NeedLine id={`oauth-client-${connector.id}-client_id`} message={needs.line(`oauth-client-${connector.id}-client_id`, !values['client_id']?.trim())} />
+                            )}
                             {field.help_md && (
                                 <span className="oauth-setup-help"><bdi>{fieldHelp(t, connector.id, field)}</bdi></span>
                             )}
@@ -1170,7 +1175,7 @@ function OAuthClientEditor({
                     <div className="configure-actions">
                         <button
                             className="btn-primary"
-                            disabled={busy || !values['client_id']?.trim()}
+                            disabled={busy}
                             onClick={() => void handleSave()}
                         >
                             {busy ? (
@@ -1218,6 +1223,7 @@ function MCPServerConfigureBody({
     const [copied, setCopied] = useState(false);
     // A key GAIA generated has no other copy, so removing it asks first.
     const [disconnectAsk, setDisconnectAsk] = useState(false);
+    const needs = useFormNeeds();
 
     // Reset inputs when the key set changes (e.g. after a server-side update).
     useEffect(() => {
@@ -1227,6 +1233,7 @@ function MCPServerConfigureBody({
     // Servers like Git and Memory take no keys: connecting just registers them.
     const keyless = connector.mcp_env_keys.length === 0;
     const mcpGuided = !connector.configured && !keyless && hasConnectorGuide(connector.id);
+    const firstKeyId = `mcp-key-${connector.id}-${connector.mcp_env_keys[0]}`;
     const nothingTyped = Object.values(values).every((v) => v.trim() === '');
     // GAIA can create the key itself; only offered before one is stored, since
     // minting again would switch to a new owner.
@@ -1256,7 +1263,7 @@ function MCPServerConfigureBody({
                 .map(([k, v]) => [k, v.trim()])
                 .filter(([, v]) => v !== ''),
         );
-        if (!keyless && Object.keys(filled).length === 0) return;
+        if (!keyless && !needs.check([{ id: firstKeyId, missing: Object.keys(filled).length === 0, message: t('formNeed.connectorKey', { name: isolateUnit(connector.display_name) }) }])) return;
         const wrong = connector.config_fields?.find(
             (f) => f.prefix && f.key in filled && !filled[f.key].startsWith(f.prefix),
         );
@@ -1415,6 +1422,7 @@ function MCPServerConfigureBody({
                             }
                             spellCheck={false}
                             autoComplete="off"
+                            {...(key === connector.mcp_env_keys[0] ? needProps(firstKeyId, needs.line(firstKeyId, nothingTyped)) : {})}
                         />
                         {field?.help_md && !connector.configured && (!mcpGuided || showsFieldHint(connector.id, field.key)) && (
                             <div className="mcp-key-help" dir="auto">
@@ -1432,6 +1440,9 @@ function MCPServerConfigureBody({
                                     {fieldHelp(t, connector.id, field)}
                                 </ReactMarkdown>
                             </div>
+                        )}
+                        {key === connector.mcp_env_keys[0] && (
+                            <NeedLine id={firstKeyId} message={needs.line(firstKeyId, nothingTyped)} />
                         )}
                     </div>
                 );
@@ -1479,7 +1490,7 @@ function MCPServerConfigureBody({
                 {!(keyless && connector.configured) && !connector.custom && (
                     <button
                         className="btn-primary"
-                        disabled={busy || (!keyless && nothingTyped)}
+                        disabled={busy || (!keyless && nothingTyped && !!connector.configured)}
                         onClick={() => void handleSave()}
                     >
                         {busy ? (

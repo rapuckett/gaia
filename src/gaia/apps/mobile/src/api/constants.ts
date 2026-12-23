@@ -205,6 +205,7 @@ export const ENDPOINTS = {
     systemLoadModel: '/api/system/load-model',
     connectorsEvents: '/api/connectors/events',
     deviceChanges: '/api/devices/{device_id}/changes',
+    deviceTestPush: '/api/devices/me/test-push',
     systemResources: '/api/system/resources',
     systemStatus: '/api/system/status',
     systemWarmUp: '/api/system/warm-up',
