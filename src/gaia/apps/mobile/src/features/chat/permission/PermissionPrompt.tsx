@@ -50,10 +50,12 @@ import {
     unseenCode,
     unseenCommand,
     unseenStrict,
+    unseenWith,
     visibleCode,
     visibleCommand,
     visibleStrict,
     visibleText,
+    visibleWith,
 } from '@webui/utils/calendarApproval.core';
 import { fileChange, fileText, fileUnseen } from '@webui/utils/permissionChange.core';
 
@@ -169,6 +171,14 @@ const shownCode = (tool: string, text: string): string => (CODE_TOOLS.has(tool) 
 const noteLines = (note: string): string[] => note.replace(/\r\n/g, '\n').split('\n');
 const shownNote = (note: string): string => countBlanks(noteLines(note).map(visibleStrict).join('\n'));
 const shownProse = (text: string, multiline = true): string => countBlanks(visibleText(text, multiline));
+/** What text that isn't prose keeps as written: a direction mark in it would draw what follows out of order. */
+const EXACT_KEPT: ReadonlySet<string> = new Set(['\t', '\n', '\u200C', '\u200D']);
+const shownExact = (text: string, multiline = true): string => countBlanks(visibleWith(EXACT_KEPT, text, multiline));
+/** Whether any text in `value`, its keys too, has a character `shownExact` shows as a code. */
+function unseenExact(value: unknown): boolean {
+    if (typeof value !== 'object' || value === null) return unseenWith(EXACT_KEPT, value);
+    return Object.entries(value).some(([key, item]) => unseenExact(key) || unseenExact(item));
+}
 
 type CodeTone = 'primary' | 'secondary' | 'success' | 'danger';
 
@@ -408,7 +418,11 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
             <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
                 {label}
             </Text>
-            <ProseText text={when(value)} role="label" maxScale={NOTE_MAX_SCALE} />
+            {value.kind === 'text' && value.dir === 'ltr' ? (
+                <LtrText text={shownPath(value.text)} role="label" maxScale={NOTE_MAX_SCALE} />
+            ) : (
+                <ProseText text={when(value)} role="label" maxScale={NOTE_MAX_SCALE} />
+            )}
         </Stack>
     );
     const told = (
@@ -417,7 +431,7 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
                 {peopleLabel}
             </Text>
             {people.map((person) => (
-                <LtrText key={person} text={countBlanks(person)} role="label" maxScale={NOTE_MAX_SCALE} />
+                <LtrText key={person} text={shownPath(person)} role="label" maxScale={NOTE_MAX_SCALE} />
             ))}
         </Stack>
     );
@@ -428,6 +442,9 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
         </Stack>
     );
 }
+
+/** What an event says in sentences; a direction mark there is part of the writing. */
+const CALENDAR_PROSE = new Set(['title', 'location', 'description', 'expected_title', 'new_title', 'new_location', 'new_description']);
 
 const AUTOMATION_WRITE_TOOLS = new Set(['create_automation', 'edit_automation']);
 const AUTOMATION_FACT_KEYS = ['ref', 'name', 'every', 'at', 'days', 'quiet', 'check', 'say', 'prompt'] as const;
@@ -652,7 +669,8 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     // A forwarding note's two addresses stay LTR, with their hidden characters shown as codes.
     const forwarded = isForwardedNote(riskNote);
     const markedNote = shownNote(riskNote);
-    const riskShown = !riskNote ? '' : forwarded ? riskNoteText(riskNote, t, markName) : riskNoteText(markedNote, t);
+    const heldNote = heldWords(markedNote);
+    const riskShown = !riskNote ? '' : forwarded ? riskNoteText(riskNote, t, markName) : riskNoteText(heldNote, t);
     const outsidePath = outsideFolderPath(riskNote);
     // A web read runs in no folder, so its card names none.
     const folder = tool !== 'fetch_page' && typeof args.working_directory === 'string' ? args.working_directory : '';
@@ -673,7 +691,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const calendar = CALENDAR_WRITE_TOOLS.has(tool);
     const relayed = !hasArgs && COMMAND_SUMMARY_TOOLS.has(tool) ? splitCommandSummary(prompt.summary ?? '') : null;
     // Characters that don't show are shown as [U+XXXX]: the card is approved as it reads.
-    const { shown, coded: detailCoded } = shownField(field.key, detail);
+    const { shown, coded: detailCoded } = field.key === 'query' ? { shown: visibleWith(EXACT_KEPT, detail, true), coded: unseenExact(detail) } : shownField(field.key, detail);
     const shownDetail = countBlanks(shown);
     const detailIsPath = field.key === 'file_path' || field.key === 'path';
     const command = typeof args.command === 'string' ? args.command : relayed?.command ?? '';
@@ -698,31 +716,38 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         ...(tool === PATH_ACCESS_TOOL ? ['kind', 'removed', ...(paths.length ? ['paths'] : [])] : []),
     ]);
     const others = asked || exactText || calendar ? null : unshownArgs(args, known);
-    const othersText = others ? shownProse(argsText(others)) : '';
+    const othersText = others ? shownExact(argsText(others)) : '';
+    const mail = exactText ? splitMailHeader(exactText) : null;
+    // The summary, when it is all there is to show.
+    const summaryAlone = !detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts ? (prompt.summary ?? '') : '';
     const automationHidden =
         automationFacts &&
         ([args.name, args.ref, args.say, args.prompt, args.days, args.at].some(unseen) ||
             [args.every, args.quiet].some(unseenStrict) ||
             unseenCommand(args.check));
+    const calendarUnseen = calendar && hasArgs ? calendarFacts(tool, args, t).unseenNote : '';
+    // The event's guests, account and other names; a note that explains the codes already covers them.
+    const calendarHidden = calendar && !calendarUnseen && !riskNote.includes('[U+XXXX]') && Object.entries(args).some(([key, value]) => !CALENDAR_PROSE.has(key) && unseenExact(value));
     const hidden =
         detailCoded ||
         automationHidden ||
-        [relayed?.extras, exactText, calendar && !hasArgs ? prompt.summary : '', others ? argsText(others) : ''].some(unseen) ||
+        calendarHidden ||
+        [mail ? exactText : '', calendar && !hasArgs ? prompt.summary : ''].some(unseen) ||
+        [relayed?.extras, mail ? '' : exactText, prompt.rerunQuestion, summaryAlone, others, others ? argsText(others) : ''].some(unseenExact) ||
+        mail?.fields.some(([label, value]) => MAIL_ADDRESS_FIELDS.has(label) && unseenStrict(value)) ||
         (CODE_TOOLS.has(tool) ? unseenCode(code) : unseenCommand(code)) ||
         [command, decoded].some(unseenCommand) ||
         [...noteLines(riskNote), ...noteLines(relayed?.note ?? ''), args.path, folder, relayed?.folder, asked?.folder, ...(asked?.files.map((f) => f.path) ?? []), ...paths, ...grants].some(unseenStrict);
-    const mail = exactText ? splitMailHeader(exactText) : null;
     const changeUnseen = change
         ? change.kind === 'edit'
             ? fileUnseen(args.old_content) || fileUnseen(args.new_content)
             : fileUnseen(change.text)
         : false;
-    const calendarUnseen = calendar && hasArgs ? calendarFacts(tool, args, t).unseenNote : '';
     // Notes the person must read before approving, in the order the body showed them.
     const warnings: CallWarning[] = [];
     if (cut) warnings.push({ key: 'cut', testID: 'perm-cut-short', text: t('prompt.cutShort') });
     if (riskNote) {
-        warnings.push(outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }), path: true } : { key: 'risk', testID: 'perm-risk-note', text: riskShown, pc: riskShown === markedNote });
+        warnings.push(outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }), path: true } : { key: 'risk', testID: 'perm-risk-note', ...(riskShown === heldNote ? { text: markedNote, pc: true } : { text: riskShown }) });
     }
     if (script?.hiddenLines) {
         warnings.push({
@@ -736,7 +761,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     }
     if (codeNote) warnings.push({ key: 'code-risk', testID: 'perm-code-risk', text: codeNote });
     if (hidden) warnings.push({ key: 'hidden', testID: 'perm-hidden-note', text: t('prompt.hiddenChars') });
-    if (relayed?.note) warnings.push({ key: 'relayed', text: shownNote(relayed.note) });
+    if (relayed?.note) warnings.push({ key: 'relayed', text: shownNote(relayed.note), pc: true });
     if (calendarUnseen) warnings.push({ key: 'calendar-unseen', testID: 'perm-calendar-unseen', text: calendarUnseen });
     if (changeUnseen || (asked && asked.files.length > 1 && askedFilesUnseen(asked))) {
         warnings.push({ key: 'change-unseen', testID: 'perm-change-unseen', text: t('prompt.unseenChars') });
@@ -744,7 +769,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
 
     return {
         tool, args, asked, paths, chatOnly, detail, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText,
-        shownDetail, detailIsPath, command, decoded, reading, mail, warnings, cut, summary: prompt.summary, rerunQuestion: prompt.rerunQuestion,
+        shownDetail, detailIsPath, command, decoded, reading, mail, warnings, cut, summary: prompt.summary, summaryAlone, rerunQuestion: prompt.rerunQuestion,
     };
 }
 
@@ -766,16 +791,16 @@ const valuesIn = (value: unknown): string[] =>
 function drawnWhole(facts: CallFacts): string[] {
     const { tool, args, asked, automationFacts, calendar, code, command, decoded, detailIsPath, exactText, grants, hasArgs, othersText, paths, reading, relayed, rerunQuestion, shownDetail, summary, warnings } = facts;
     return [
-        shownProse(rerunQuestion ?? ''),
+        shownExact(rerunQuestion ?? ''),
         detailIsPath ? '' : shownDetail,
         code && shownCode(tool, code),
-        shownProse(exactText),
+        shownExact(exactText),
         relayed ? shownCommand(relayed.command) : '',
-        shownProse(relayed?.extras ?? ''),
+        shownExact(relayed?.extras ?? ''),
         shownCommand(decoded),
         reading && reading !== command ? shownCommand(reading) : '',
         ...((calendar && hasArgs) || automationFacts ? valuesIn(args) : []),
-        exactText || relayed ? '' : shownProse(summary ?? ''),
+        exactText || relayed ? '' : shownExact(summary ?? ''),
         paths.join('\n'),
         asked && asked.files.length > 1 ? asked.files.map((file) => shownPath(file.path)).join('\n') : '',
         grants.join('\n'),
@@ -827,20 +852,18 @@ function CallWarnings({ warnings, sheet, maxScale = NOTE_MAX_SCALE }: { warnings
     if (!warnings.length) return null;
     return (
         <Stack gap="xs" testID={sheet ? 'perm-sheet-warnings' : 'perm-warnings'}>
-            {warnings.map(({ key, testID, text, pc, path }) => (
-                <Text
-                    key={key}
-                    role="caption"
-                    tone="warning"
-                    testID={testID && sheet ? `${testID}-sheet` : testID}
-                    accessibilityRole={key === 'risk' ? 'text' : undefined}
-                    path={path}
-                    maxScale={maxScale}
-                    {...(pc ? { dir: 'ltr' as const, align: 'ltr' as const } : null)}
-                >
-                    {text}
-                </Text>
-            ))}
+            {warnings.map(({ key, testID, text, pc, path }) => {
+                const look = { role: 'caption', tone: 'warning', testID: testID && sheet ? `${testID}-sheet` : testID, accessibilityRole: key === 'risk' ? 'text' : undefined, maxScale } as const;
+                return pc ? (
+                    <LeftToRight key={key}>
+                        <LtrText {...look} text={text} align="ltr" />
+                    </LeftToRight>
+                ) : (
+                    <Text key={key} {...look} path={path}>
+                        {text}
+                    </Text>
+                );
+            })}
         </Stack>
     );
 }
@@ -875,11 +898,17 @@ function leadPart(facts: CallFacts): LeadPart {
 /** What the call does: whole and wrapped where it runs or is sent, both ends of what it saves. `sheet` boxes each part and shows every line. */
 const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sheet?: boolean }) {
     const t = useT();
-    const { tool, args, asked, paths, detail, automationFacts, folder, script, code, exactText, hasArgs, calendar, relayed, shownDetail, detailIsPath, command, decoded, reading, mail, summary, grants, othersText } = facts;
+    const { tool, args, asked, paths, detail, automationFacts, folder, script, code, exactText, hasArgs, calendar, relayed, shownDetail, detailIsPath, command, decoded, reading, mail, summary, summaryAlone, grants, othersText } = facts;
     const caption = (text: string, testID?: string) => (
         <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} testID={testID}>
             {text}
         </Text>
+    );
+    // What the PC says of the call may quote it, so it keeps the order it is written in.
+    const exactCaption = (text: string) => (
+        <LeftToRight>
+            <LtrText text={text} role="caption" tone="secondary" align="ltr" maxScale={NOTE_MAX_SCALE} />
+        </LeftToRight>
     );
     const pathLine = (path: string, testID?: string) => (
         <LeftToRight key={path}>
@@ -908,9 +937,9 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
     return (
         <Stack gap="sm">
             {rerunQuestion ? (
-                <Text role="label" dir="auto" testID="perm-rerun-question" maxScale={NOTE_MAX_SCALE}>
-                    {shownProse(rerunQuestion)}
-                </Text>
+                <LeftToRight>
+                    <LtrText text={shownExact(rerunQuestion)} role="label" align="ltr" testID="perm-rerun-question" maxScale={NOTE_MAX_SCALE} />
+                </LeftToRight>
             ) : null}
             {part('detail', !shownDetail ? null : detailIsPath ? pathLine(detail) : <Exact text={shownDetail} boxed={sheet} code={!!command} />)}
             {folder ? inFolder(folder) : null}
@@ -924,17 +953,17 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
             {script?.text != null && !script.text.trim() ? caption(t('prompt.scriptEmpty'), 'perm-script-empty') : null}
             {mail?.before ? <Exact prose text={shownProse(mail.before)} boxed={sheet} /> : null}
             {part('mail', mail ? <MailFacts header={mail} /> : null)}
-            {part('exact', exactText ? <Exact prose={!!mail} text={shownProse(mail ? mail.body : exactText)} boxed={sheet} testID="perm-exact-text" /> : null)}
+            {part('exact', exactText ? <Exact prose={!!mail} text={mail ? shownProse(mail.body) : shownExact(exactText)} boxed={sheet} testID="perm-exact-text" /> : null)}
             {part('relayed', relayed ? <Exact text={shownCommand(relayed.command)} boxed={sheet} code /> : null)}
             {decoded ? caption(t('prompt.decodedCommand')) : null}
             {decoded ? <Exact text={shownCommand(decoded)} boxed={sheet} code testID="perm-decoded" /> : null}
             {reading && reading !== command ? caption(t('prompt.cmdReading')) : null}
             {reading && reading !== command ? <Exact text={shownCommand(reading)} boxed={sheet} code testID="perm-cmd-reading" /> : null}
             {relayed?.folder ? inFolder(relayed.folder) : null}
-            {relayed?.extras ? caption(shownProse(relayed.extras, false)) : null}
+            {relayed?.extras ? exactCaption(shownExact(relayed.extras, false)) : null}
             {part('calendar', !calendar ? null : hasArgs ? <CalendarDetails tool={tool} args={args} /> : summary ? <Exact prose text={shownProse(summary)} boxed={sheet} /> : null)}
             {part('automation', automationFacts ? <AutomationFacts tool={tool} args={args} /> : null)}
-            {part('summary', !detail && !asked && !paths.length && !code && !exactText && !relayed && !calendar && !automationFacts && summary ? caption(shownProse(summary)) : null)}
+            {part('summary', summaryAlone ? exactCaption(shownExact(summaryAlone)) : null)}
             {part(
                 'paths',
                 paths.length ? (
@@ -986,7 +1015,7 @@ function CallNotes({ facts, question, autoReason }: { facts: CallFacts; question
                     onToggle={() => setShowArgs((v) => !v)}
                     testID="perm-details"
                 >
-                    <Collapsible text={shownProse(argsText(detailArgs))} />
+                    <Collapsible text={shownExact(argsText(detailArgs))} />
                 </Disclosure>
             ) : null}
         </Stack>
@@ -1244,14 +1273,16 @@ export function PermissionPrompt({
     const shortCmd = (cmd: string) => mark(shortCommand(countBlanks(cmd)));
     // The button is one line, so a shell command's line breaks read as a return arrow there; the card shows them whole.
     const buttonScope = shellScope ? { ...prompt, alwaysScope: visibleStrict(prompt.alwaysScope!.replace(/\r?\n/g, ' \u21B5 ')) } : shownScope;
-    const scopeIn = (say: Say, button = false, whole = false) =>
+    // A scope with no wording of its own is shown as the PC wrote it.
+    const asWritten = (text: string) => (heldWords(text) === text ? text : mark(text));
+    const scopeIn = (say: Say, button = false, whole = false, short = (text: string) => text) =>
         alwaysScopeWith(
             button ? buttonScope : shownScope,
             say,
             shellScope
-                ? (cmd) => `\u2066${button ? shortCommand(countBlanks(cmd)) : countBlanks(cmd)}\u2069`
-                : (name) => `\u2068${whole ? countBlanks(name) : shortScope(` ${countBlanks(name)}`).trim()}\u2069`,
-        ) ?? visibleStrict(prompt.alwaysLabel ?? scope ?? '');
+                ? (cmd) => mark(button ? shortCommand(countBlanks(cmd)) : countBlanks(cmd))
+                : (name) => `\u2068${heldWords(whole ? countBlanks(name) : shortScope(` ${countBlanks(name)}`).trim())}\u2069`,
+        ) ?? asWritten(short(visibleStrict(prompt.alwaysLabel ?? scope ?? '')));
     // A multi-line command grant that is the card's own command reads "running this exact command".
     const thisCommand = exactCommandRef(prompt);
     const suggestAlways = !!scope && repeats > 0;
@@ -1318,7 +1349,7 @@ export function PermissionPrompt({
         return t.compose(
             (say) =>
                 alwaysSentence(buttonScope, everywhere, thisCommand, shellScope ? shortCmd : whole ? wholeName : shortName, say) ??
-                say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : whole ? scopeIn(say, false, true) : shortScope(scopeIn(say)) }),
+                say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: shellScope ? scopeIn(say, true) : whole ? scopeIn(say, false, true) : scopeIn(say, false, false, shortScope) }),
         );
     };
     const changesLabel = (whole: boolean): string =>
@@ -1326,7 +1357,7 @@ export function PermissionPrompt({
             ? t.compose(
                   (say) =>
                       alwaysSentence({ ...changes, alwaysScope: visibleStrict(changes.alwaysScope) }, everywhere, null, whole ? wholeName : shortName, say) ??
-                      say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: visibleStrict(changes.alwaysScope) }),
+                      say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: asWritten(visibleStrict(changes.alwaysScope)) }),
               )
             : '';
     const labels: Record<PermissionChoice, string> = {

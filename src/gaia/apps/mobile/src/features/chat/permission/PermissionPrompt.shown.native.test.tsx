@@ -47,13 +47,13 @@ const COMMAND = Array.from({ length: 30 }, (_, i) => `echo "step ${i + 1}"`).joi
 
 type Allowable = { current: (() => string | null) | null };
 
-function Card({ p, maxHeight, keyboard = false, allowableRef }: { p: GaiaNotification; maxHeight?: number; keyboard?: boolean; allowableRef?: Allowable }) {
+function Card({ p, maxHeight, keyboard = false, repeats, allowableRef }: { p: GaiaNotification; maxHeight?: number; keyboard?: boolean; repeats?: number; allowableRef?: Allowable }) {
     return (
         <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
             <ThemeProvider>
                 <KeyboardUpOverride.Provider value={keyboard}>
                     <SheetHost>
-                        <PermissionPrompt prompt={p} maxHeight={maxHeight} keepClear={56} onAnswer={noAnswer} allowableRef={allowableRef} />
+                        <PermissionPrompt prompt={p} maxHeight={maxHeight} repeats={repeats} keepClear={56} onAnswer={noAnswer} allowableRef={allowableRef} />
                     </SheetHost>
                 </KeyboardUpOverride.Provider>
             </ThemeProvider>
@@ -61,7 +61,7 @@ function Card({ p, maxHeight, keyboard = false, allowableRef }: { p: GaiaNotific
     );
 }
 const noAnswer = jest.fn();
-const mount = (p: GaiaNotification, options: { maxHeight?: number; keyboard?: boolean; allowableRef?: Allowable } = {}) => render(<Card p={p} {...options} />);
+const mount = (p: GaiaNotification, options: { maxHeight?: number; keyboard?: boolean; repeats?: number; allowableRef?: Allowable } = {}) => render(<Card p={p} {...options} />);
 
 const layout = (id: string, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height } } });
 
@@ -287,6 +287,53 @@ describeNative('the approval card shows direction marks as codes', () => {
         await mount(shell('ls', { _risk_note: `Reads a${char} file.` }));
         expect(screen.getByTestId('perm-risk-note')).toHaveTextContent(`Reads a${codeOf(char)} file.`);
         expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
+    });
+});
+
+describeNative('the approval card shows a direction mark outside prose as a code', () => {
+    const MARKS = ['\u200e', '\u200f', '\u061c'];
+    const codeOf = (char: string) => `[U+${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}]`;
+    const places: [string, (text: string) => GaiaNotification][] = [
+        ["an unknown tool's argument", (text) => prompt({ tool: 'mcp_job', toolArgs: { note: text } })],
+        ["a name in an unknown tool's arguments", (text) => prompt({ tool: 'mcp_job', toolArgs: { size: 1, target: text } })],
+        ['a search', (text) => prompt({ tool: 'web_search', toolArgs: { query: text } })],
+        ['the exact text of something other than an email', (text) => prompt({ tool: 'send_note', toolArgs: { _exact_text: text } })],
+        ['a summary by itself', (text) => prompt({ tool: 'mcp_job', summary: text })],
+        ['what comes with a relayed command', (text) => prompt({ tool: 'run_shell_command', summary: `ls\nin /srv\n(${text})\nReads files.` })],
+        ['the question of a re-run', (text) => prompt({ tool: 'run_shell_command', toolArgs: { command: 'ls' }, rerunQuestion: `Run it?\n\n${text}` })],
+        ['an address of an email', (text) => prompt({ tool: 'send_email', toolArgs: { _exact_text: `To: ${text}\nSubject: Hi\n\nHello` } })],
+        ['a guest of an event', (text) => prompt({ tool: 'calendar/create_calendar_event', toolArgs: { title: 'Plan', start: '2026-12-24T10:00', end: '2026-12-24T11:00', notify_attendees: [text] } })],
+    ];
+
+    it.each(places.flatMap(([place, make]) => MARKS.map((char) => [place, char, make] as const)))('in %s: %j', async (_, char, make) => {
+        await mount(make(`x ${char}10 - 3`), { maxHeight: 560 });
+        expect(tree()).toContain(`x ${codeOf(char)}10 - 3`);
+        expect(tree()).not.toContain(`x ${char}10`);
+        // An event has a note of its own for most of them.
+        expect(screen.queryByTestId('perm-hidden-note') ?? screen.queryByTestId('perm-calendar-unseen')).toBeTruthy();
+    });
+
+    it.each(MARKS)('in the raw arguments: %j', async (char) => {
+        await mount(prompt({ tool: 'mcp_job', toolArgs: { note: `x ${char}10 - 3` } }));
+        const before = tree().split(codeOf(char)).length;
+        await fireEvent.press(screen.getByLabelText(translator('en')('prompt.details')));
+        expect(tree().split(codeOf(char)).length).toBe(before + 1);
+        expect(tree()).not.toContain(`x ${char}10`);
+    });
+
+    it.each(['\u2028', '\u2029'])('and a line separator: %j', async (char) => {
+        await mount(prompt({ tool: 'mcp_job', toolArgs: { note: `one${char}two` } }), { maxHeight: 560 });
+        expect(tree()).toContain(`one${codeOf(char)}two`);
+        expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
+    });
+
+    it('while prose keeps it, and words keep the joiners that shape them', async () => {
+        await mount(prompt({ tool: 'send_email', toolArgs: { _exact_text: 'To: ana@example.com\nSubject: Hi\u200f\n\nHello\u200f' } }), { maxHeight: 560 });
+        expect(tree()).not.toContain('[U+');
+        expect(screen.queryByTestId('perm-hidden-note')).toBeNull();
+        await screen.rerender(<Card p={prompt({ id: 'p2', tool: 'web_search', toolArgs: { query: '\u0645\u06CC\u200c\u062E\u0648\u0627\u0647\u0645' } })} maxHeight={560} />);
+        expect(tree()).not.toContain('[U+');
+        expect(screen.queryByTestId('perm-hidden-note')).toBeNull();
     });
 });
 
@@ -1149,6 +1196,38 @@ describeNative('where a line of a command or code starts', () => {
         expect(drawn.props.accessibilityLabel).toBe(line);
         expect(drawn.props.selectable).toBeFalsy();
         expect(screen.queryByTestId('perm-hidden-note')).toBeNull();
+    });
+
+    const PAIR = 'cp \u05D0 \u05D1';
+    it.each([
+        ['a summary by itself', prompt({ tool: 'mcp_job', summary: PAIR }), PAIR],
+        ['what comes with a relayed command', prompt({ tool: 'run_shell_command', summary: `ls\nin /srv\n(${PAIR})\nReads files.` }), `(${PAIR})`],
+        ['the note of a relayed command', prompt({ tool: 'run_shell_command', summary: `ls\nin /srv\n${PAIR} writes files.` }), `${PAIR} writes files.`],
+        ['a risk note', shell('ls', { _risk_note: `${PAIR} writes files.` }), `${PAIR} writes files.`],
+    ])('keeps a command in the order it is written in %s', async (_, p, line) => {
+        await mount(p, { maxHeight: 560 });
+        const drawn = screen.getByText(held(line));
+        expect(drawn.props.accessibilityLabel).toBe(line);
+        expect(pinned(drawn)).toBe(true);
+    });
+
+    it('keeps a command in the order it is written in the question of a re-run, each line by itself', async () => {
+        const question = `You declined \`${PAIR}\` earlier.\n\n${PAIR}\n\nAllow it once?`;
+        await mount(prompt({ tool: 'run_shell_command', toolArgs: { command: PAIR }, rerunQuestion: question }), { maxHeight: 560 });
+        const drawn = screen.getByTestId('perm-rerun-question');
+        expect(drawn.props.children).toBe(`${held(`You declined \`${PAIR}\` earlier.`)}\n\n${held(PAIR)}\n\nAllow it once?`);
+        expect(drawn.props.accessibilityLabel).toBe(question);
+        expect(pinned(drawn)).toBe(true);
+    });
+
+    it.each([
+        ['a command', { ...shell(PAIR), alwaysScope: `bash_execute:cmd:${PAIR}` }],
+        ['a scope in its own words', prompt({ tool: 'mcp_job', toolArgs: { size: 1 }, alwaysScope: PAIR, alwaysLabel: PAIR })],
+        ['a folder', prompt({ tool: 'edit_file', toolLabel: 'editing file', toolArgs: { file_path: '/srv/a.md' }, alwaysScope: 'edit_file on files in /srv/\u05D0 \u05D1' })],
+    ])('keeps it so in what Always allow covers: %s', async (_, p) => {
+        await mount(p, { repeats: 1 });
+        const hint = /Always allow stops asking about[^"]*/.exec(tree())?.[0] ?? '';
+        expect(hint).toContain('\u2068\u05D0\u2069 \u2068\u05D1\u2069');
     });
 
     it('keeps two Arabic folders in the order they are nested, each still a place to wrap', async () => {

@@ -47,18 +47,22 @@ export function heldWords(text: string, prose = false): string {
 /** `text` as one left-to-right run, for drawing only. It opens with a mark of its own, so a text in brackets doesn't pass for a translation's gloss. */
 export const heldLtr = (text: string, prose = false): string => `\u200E\u2066${heldWords(text, prose)}\u2069`;
 
+const needsHold = (line: string): boolean => line.trim() !== '' && (RIGHT_TO_LEFT.test(line) || !LETTER.test(line));
+
 type Look = Omit<TextProps, 'children' | 'dir'> & { text: string };
 
 /**
  * Text that reads left to right, in the order it is written. Android ignores `dir` and guesses from the first letter, so a
- * text that could run the other way is held; its label stays as given, and it can't be selected, so no mark is copied.
+ * line that could run the other way is held; its label stays as given, and it can't be selected, so no mark is copied.
  */
 export function LtrText({ text, prose, path, selectable, accessibilityLabel, ...look }: Look & { prose?: boolean }) {
-    const held = text.trim() !== '' && (RIGHT_TO_LEFT.test(text) || !LETTER.test(text));
+    const lines = text.split('\n');
+    const held = lines.some(needsHold);
     const shown = path ? breakPath(text) : text;
     return (
         <Text {...look} dir="ltr" selectable={selectable && !held} accessibilityLabel={accessibilityLabel ?? (held || shown !== text ? text : undefined)}>
-            {held ? heldLtr(shown, prose) : shown}
+            {/* A line break ends whatever holds the text, so each line is held on its own. */}
+            {held ? shown.split('\n').map((line, i) => (needsHold(lines[i]) ? heldLtr(line, prose) : line)).join('\n') : shown}
         </Text>
     );
 }
