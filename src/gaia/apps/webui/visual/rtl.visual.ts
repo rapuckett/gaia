@@ -5944,6 +5944,11 @@ for (const locale of ['en', 'ar']) {
             return hit === el || el.contains(hit);
         });
         expect(first, 'the first item is covered by something else').toBe(true);
+        const drawer = (await page.locator('.sb').boundingBox())!;
+        const id = (await menu.locator('.sb-row-menu-id').boundingBox())!;
+        expect(box.x, 'the menu starts outside the drawer').toBeGreaterThanOrEqual(drawer.x);
+        expect(box.x + box.width, 'the menu ends outside the drawer').toBeLessThanOrEqual(drawer.x + drawer.width);
+        expect(id.x + id.width, 'the session ID runs past the menu').toBeLessThanOrEqual(box.x + box.width);
     });
 }
 
@@ -15534,6 +15539,7 @@ for (const [theme, palette, locale] of [['light', 'default', 'en'], ['dark', 'de
         await box.press('Enter');
         await expect(page.locator('.flow-live-row')).toContainText('weather.gov');
         await expect(page.locator('.sb .status-ring.is-needs')).toHaveCount(1);
+        await page.waitForTimeout(400);
         await shot(page, `status-${theme}-${palette}-${locale}`);
         expect(await audit(page)).toEqual([]);
         expect(await faint(page, ['.sb', '.session-panel', '.agent-activity', '.composer'])).toEqual([]);

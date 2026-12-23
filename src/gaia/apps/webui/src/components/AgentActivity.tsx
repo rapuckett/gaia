@@ -1454,8 +1454,8 @@ function StepsActivity({ steps, isActive, running = isActive, awaitingUser = fal
             {[
                 ...(foldsEarlier || earlierInCard ? timeline.slice(foldEnd) : timeline).map(renderItem),
                 // Before the first step, or after the model's words, the line the next run will grow from.
-                running && modelWorking && liveLine && lastItem?.kind !== 'steps' && (
-                    <Presence key="live-group" show appear={false}>
+                lastItem?.kind !== 'steps' && (
+                    <Presence key={stepGroups.length === 0 ? 'live-group' : 'pre-live'} show={!!(running && modelWorking && liveLine)} appear={false}>
                         <div className="flow-group">
                             <LiveRow rows={[]} now={now} awaitingUser={awaitingUser} status={toolStatus} open={false} controls="" host={false} between={liveLine} pausing pausePhase={livePhase} startedAt={startedAt} onToggle={() => {}} />
                         </div>
