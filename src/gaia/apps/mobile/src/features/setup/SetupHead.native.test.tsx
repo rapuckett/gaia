@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { act, render, screen } from '@testing-library/react-native';
-import { Keyboard, Platform, Text as RNText } from 'react-native';
+import { AccessibilityInfo, Keyboard, Platform, Text as RNText } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
 import { ThemeProvider } from '@/ui';
@@ -22,7 +22,9 @@ jest.mock('@/features/chat/eyes/GaiaEyes', () => {
 const wrap = ({ children }: { children: React.ReactNode }) => <ThemeProvider>{children}</ThemeProvider>;
 
 let handlers: Record<string, () => void>;
+let announce: jest.SpyInstance;
 beforeEach(() => {
+    announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
     handlers = {};
     jest.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, fn: (e: unknown) => void) => {
         handlers[name] = () => fn({ endCoordinates: { height: 300 } });
@@ -65,6 +67,25 @@ describeNative('SetupHead', () => {
         expect(focusNode).toHaveBeenCalledTimes(1);
         await rerender(<SetupHead key="plan" title="Your setup" eyes={{ mood: 'happy' }} />);
         expect(focusNode).toHaveBeenCalledTimes(2);
+    });
+
+    it('announces a title that changes within a step once, and leaves focus alone', async () => {
+        const { rerender } = await render(<SetupHead key="test" title="Trying everything" eyes={{ phase: 'think' }} />, { wrapper: wrap });
+        await act(async () => undefined);
+        announce.mockClear();
+        await rerender(<SetupHead key="test" title="Everything works" eyes={{ mood: 'happy' }} />);
+        expect(announce).toHaveBeenCalledTimes(1);
+        expect(announce).toHaveBeenCalledWith('Everything works');
+        expect(focusNode).toHaveBeenCalledTimes(1);
+        await rerender(<SetupHead key="ready" title="Hello" eyes={{ mood: 'greet' }} />);
+        expect(focusNode).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows the new title after it changes', async () => {
+        const { rerender } = await render(<SetupHead title="Checking" eyes={{ phase: 'read' }} />, { wrapper: wrap });
+        await rerender(<SetupHead title="Checked" eyes={{ mood: 'happy' }} />);
+        expect(screen.getByText('Checked')).toBeTruthy();
+        expect(screen.queryByText('Checking')).toBeNull();
     });
 
     it('holds the eyes still under Reduce Motion', async () => {

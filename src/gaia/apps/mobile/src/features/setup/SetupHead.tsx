@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import type { EyesMood, EyesPhase } from '@webui/utils/gaiaEyes';
-import { useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
-import type { Text as RNText } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { AccessibilityInfo, type Text as RNText } from 'react-native';
 
 import { useT } from '@/i18n/useT';
 import { GaiaEyes } from '@/features/chat/eyes/GaiaEyes';
@@ -29,10 +29,20 @@ export function SetupHead({ title, eyes, children }: { title: string; eyes: Head
     const titleRef = useRef<ComponentRef<typeof RNText>>(null);
     const { reduced } = useMotion();
     const state = 'phase' in eyes ? eyes.phase : eyes.mood;
+    // The tallest the title has been, so a title that grows to a second line doesn't push the lede down.
+    const [reserved, setReserved] = useState(0);
+    const announced = useRef(title);
 
     useEffect(() => {
         focusNode(titleRef.current);
     }, []);
+
+    // A title that changes within a step is announced once, politely; focus stays where the reader is.
+    useEffect(() => {
+        if (announced.current === title) return;
+        announced.current = title;
+        AccessibilityInfo.announceForAccessibility(title);
+    }, [title]);
 
     return (
         <Stack gap="sm">
@@ -41,7 +51,21 @@ export function SetupHead({ title, eyes, children }: { title: string; eyes: Head
                     <GaiaEyes state={state} still={reduced} scale={EYES_SCALE} tone={state === 'wait' ? 'waiting' : 'idle'} />
                 </Swap>
             </Presence>
-            <Text ref={titleRef} role="title" weight="semibold" accessibilityRole="header" testID="setup-title">{title}</Text>
+            <Swap keyed={title} style={{ minHeight: reserved }}>
+                <Text
+                    ref={titleRef}
+                    role="title"
+                    weight="semibold"
+                    accessibilityRole="header"
+                    testID="setup-title"
+                    onTextLayout={(e) => {
+                        const h = e.nativeEvent.lines.reduce((sum, l) => sum + l.height, 0);
+                        setReserved((r) => Math.max(r, Math.ceil(h)));
+                    }}
+                >
+                    {title}
+                </Text>
+            </Swap>
             {children}
         </Stack>
     );
@@ -52,7 +76,11 @@ export function StepHead({ head }: { head: Head }) {
     const t = useT();
     return (
         <SetupHead title={t(head.title, head.params)} eyes={head.eyes}>
-            {head.lede ? <Text tone="secondary">{t(head.lede)}</Text> : null}
+            <Presence show={!!head.lede} kind="height">
+                <Swap keyed={head.lede ?? ''}>
+                    <Text tone="secondary">{head.lede ? t(head.lede) : ''}</Text>
+                </Swap>
+            </Presence>
         </SetupHead>
     );
 }
