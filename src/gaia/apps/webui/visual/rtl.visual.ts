@@ -16178,6 +16178,8 @@ for (const locale of ['en', 'ar']) {
         await page.locator('textarea').first().fill('summarize my sales data');
         await page.keyboard.press('Enter');
         await expect(page.locator('.perm-card-title')).toBeVisible();
+        const sidebar = page.getByRole('button', { name: /Open sidebar/ });
+        if (await sidebar.isVisible()) await sidebar.click();
         await page.locator('.sb-bottom-actions .sb-icon-btn').first().click();
         const panel = page.locator('.notification-center');
         const item = panel.locator('.notification-item.notif-type-permission').last();
