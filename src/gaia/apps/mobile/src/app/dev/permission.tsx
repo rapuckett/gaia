@@ -297,6 +297,16 @@ function useFixtures(now: number): Fixture[] {
                     }),
                 },
             },
+            {
+                id: 'mail-bcc',
+                label: 'Email with only a Bcc',
+                props: {
+                    prompt: prompt('mail-bcc', {
+                        tool: 'send_now',
+                        toolArgs: { _exact_text: 'From: alex@example.com\nTo: \nCc: \nBcc: ada@example.com\nSubject: Q3 numbers\n\nHi Ada, the numbers are attached.' },
+                    }),
+                },
+            },
             { id: 'files-one', label: 'Files: one new file', props: { prompt: filesCard('files-one', { alwaysScope: undefined }) } },
             {
                 id: 'files-many',
