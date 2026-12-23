@@ -43,6 +43,10 @@ function Chat() {
     );
 }
 // Tabs stand in for the drawer, which needs native reanimated.
+function Documents() {
+    const { chat } = useLocalSearchParams<{ chat?: string }>();
+    return <Text>{`documents:${chat}`}</Text>;
+}
 function Root() {
     return (
         <QueryClientProvider client={new QueryClient()}>
@@ -53,6 +57,7 @@ function Root() {
                         <Tabs.Screen name="index" />
                         <Tabs.Screen name="chat/[id]" />
                         <Tabs.Screen name="settings" />
+                        <Tabs.Screen name="documents" />
                     </Tabs>
                 </ThemeProvider>
             </GaiaClientProvider>
@@ -61,10 +66,10 @@ function Root() {
 }
 
 type View = Awaited<ReturnType<typeof mount>>;
-async function mount() {
+async function mount(initialUrl = '/chat/c1') {
     return renderRouter(
-        { _layout: Root, index: Home, 'chat/[id]': Chat, 'settings/_layout': SettingsLayout, 'settings/index': SettingsIndex, 'settings/[section]': SettingsSection },
-        { initialUrl: '/chat/c1' },
+        { _layout: Root, index: Home, 'chat/[id]': Chat, 'settings/_layout': SettingsLayout, 'settings/index': SettingsIndex, 'settings/[section]': SettingsSection, documents: Documents },
+        { initialUrl },
     );
 }
 
@@ -107,5 +112,14 @@ describeNative('Settings opened from a chat', () => {
         await act(async () => systemBack());
         await settle();
         expectChat(view);
+    });
+
+    it('returns to a screen with its query intact', async () => {
+        const view = await mount('/documents?chat=c1');
+        await act(async () => openSettings('about'));
+        await press(view, 'Back');
+        await press(view, 'Close settings');
+        await settle();
+        expect(view.getByText('documents:c1')).toBeTruthy();
     });
 });
