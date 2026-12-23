@@ -1401,11 +1401,12 @@ for (const locale of ['en', 'ar']) {
             await expect.poll(async () => (await group.boundingBox())?.height ?? 0).toBe(0);
             await page.mouse.move(width - 10, 700);
             const seen = () => toggle.evaluate((el) => {
-                const strip = el.querySelector('.sb-pages-icons')!.getBoundingClientRect();
+                // In the drawer the folded pages are their own buttons beside the row.
+                const strip = el.parentElement!.querySelector('.sb-pages-icons, .sb-pages-targets')!.getBoundingClientRect();
                 const label = el.querySelector('.sb-pages-label')!;
-                const whole = [...el.querySelectorAll('.sb-pages-icons > *')].map((icon) => icon.getBoundingClientRect())
+                const whole = [...el.parentElement!.querySelectorAll('.sb-pages-icons > *, .sb-pages-targets > *')].map((icon) => icon.getBoundingClientRect())
                     .filter((r) => r.top < strip.bottom && r.bottom > strip.top);
-                const eyes = el.querySelector('.status-eyes')?.getBoundingClientRect();
+                const eyes = el.parentElement!.querySelector('.sb-pages-icons .status-eyes, .sb-pages-targets .status-eyes')?.getBoundingClientRect();
                 return {
                     cut: whole.filter((r) => r.left < strip.left - 1 || r.right > strip.right + 1).length,
                     icons: whole.length,
@@ -1420,9 +1421,9 @@ for (const locale of ['en', 'ar']) {
             expect(folded.labelCut, 'the label is cut').toBeLessThanOrEqual(0);
             await shot(page, `sidebar-pages-folded-${width}-${sidebar}-${locale}`);
             expect(await problems()).toEqual([]);
-            // Tab goes past the folded pages, straight to the chats.
+            // Tab goes past the folded pages, straight to the chats; in the drawer, to the first page's button.
             await page.keyboard.press('Tab');
-            await expect(page.locator('.sb-list :focus')).toHaveCount(1);
+            await expect(page.locator(width === 390 ? '.sb-pages-targets :focus' : '.sb-list :focus')).toHaveCount(1);
 
             await toggle.click();
             await group.locator('.sb-nav-item').nth(1).click();
@@ -16523,6 +16524,127 @@ for (const locale of ['en', 'ar']) {
             }).toBe(true);
             expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
             await shot(page, `silent-tap-${control}-replying-${locale}`);
+        });
+    }
+}
+
+// The sidebar's Pages row (AMD #11375), with the fork's motion, drawer targets and running mark.
+const SIDEBAR_PAGE_KEYS = ['sidebar.memory', 'sidebar.usage', 'sidebar.schedules', 'settings.section.connectors', 'sidebar.documents', 'settings.section.skills'] as const;
+
+/** Clicks the Pages row and records the group's height and opacity on every frame for 600 ms. */
+const foldFrames = (page: Page) => page.evaluate(() => new Promise<string[]>((done) => {
+    const group = document.getElementById('sb-pages')!;
+    const seen: string[] = [];
+    (document.querySelector('.sb-pages-toggle') as HTMLButtonElement).click();
+    const start = performance.now();
+    const frame = () => {
+        seen.push(`${Math.round(group.getBoundingClientRect().height)}/${Number(getComputedStyle(group).opacity).toFixed(2)}`);
+        if (performance.now() - start < 600) requestAnimationFrame(frame); else done(seen);
+    };
+    requestAnimationFrame(frame);
+}));
+/** How many in-between states a fold passed through: neither the first nor the last. */
+const between = (frames: string[]) => new Set(frames.filter((f) => f !== frames[0] && f !== frames[frames.length - 1])).size;
+
+for (const locale of ['en', 'ar']) {
+    const names = SIDEBAR_PAGE_KEYS.map((key) => translateBare(locale, key));
+    const runningWord = translateBare(locale, 'schedules.card.running');
+
+    for (const width of [1440, 390, 320]) {
+        test(`sidebar pages: the fold moves, folded pages stay reachable and nothing scrolls sideways (${locale}, ${width}px)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            if (width < 769) await page.locator('.sidebar-toggle').click();
+            const toggle = page.locator('.sb-pages-toggle');
+            const group = page.locator('#sb-pages');
+            await expect(group.locator('.sb-nav-item')).toHaveCount(6);
+            if (width !== 320) await shot(page, `pages-open-${width}-dark-${locale}`);
+
+            if (width === 1440) {
+                await page.emulateMedia({ reducedMotion: 'no-preference' });
+                const fold = await foldFrames(page);
+                expect(fold[fold.length - 1], 'folded, the group is gone').toMatch(/^0\//);
+                expect(between(fold), `folding jumped: ${fold.join(' ')}`).toBeGreaterThanOrEqual(3);
+                const unfold = await foldFrames(page);
+                expect(between(unfold), `unfolding jumped: ${unfold.join(' ')}`).toBeGreaterThanOrEqual(3);
+                // Reduce Motion: a short fade, never an instant change.
+                await page.emulateMedia({ reducedMotion: 'reduce' });
+                const quiet = await foldFrames(page);
+                const fades = new Set(quiet.map((f) => f.split('/')[1]).filter((o) => o !== '1.00' && o !== '0.00'));
+                expect(fades.size, `with Reduce Motion the fold popped: ${quiet.join(' ')}`).toBeGreaterThanOrEqual(2);
+                await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+            } else {
+                await toggle.click();
+                await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+            }
+            await expect.poll(async () => (await group.boundingBox())?.height ?? 0).toBe(0);
+
+            if (width === 1440) {
+                // The folded icons keep each page's own hue.
+                const hues = await toggle.locator('.sb-pages-icons svg').evaluateAll((icons) => icons.map((i) => i.getAttribute('data-hue')));
+                expect(hues).toEqual(['violet', 'teal', 'sky', 'moss', 'coral', 'rose']);
+            } else {
+                const targets = page.locator('.sb-pages-targets .sb-pages-target');
+                await expect(targets).toHaveCount(6);
+                for (const [i, name] of names.entries()) {
+                    const target = page.locator('.sb-pages-targets').getByRole('button', { name, exact: true });
+                    await expect(target).toBeVisible();
+                    const box = (await targets.nth(i).boundingBox())!;
+                    expect(box.width, `${name} is narrower than 44 px`).toBeGreaterThanOrEqual(43.5);
+                    expect(box.height, `${name} is shorter than 44 px`).toBeGreaterThanOrEqual(43.5);
+                }
+                const sideways = await page.evaluate(() => {
+                    const sb = document.querySelector('.sb')!;
+                    const edge = sb.getBoundingClientRect();
+                    const row = document.querySelector('.sb-pages-row')!;
+                    const outside = [...document.querySelectorAll('.sb-pages-target')]
+                        .map((t) => t.getBoundingClientRect()).filter((r) => r.left < edge.left - 1 || r.right > edge.right + 1).length;
+                    return {
+                        page: document.documentElement.scrollWidth - window.innerWidth,
+                        drawer: sb.scrollWidth - sb.clientWidth,
+                        row: row.scrollWidth - row.clientWidth,
+                        outside,
+                    };
+                });
+                expect(sideways, 'the folded row scrolls sideways').toEqual({ page: 0, drawer: 0, row: 0, outside: 0 });
+            }
+            await shot(page, `pages-folded-${width}-dark-${locale}`);
+            expect(await audit(page)).toEqual([]);
+        });
+    }
+
+    for (const width of [1440, 390]) {
+        test(`sidebar pages: a running scheduled task shows the chat rows' eyes and the word, open or folded (${locale}, ${width}px)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => withSchedules(p, SCHEDULE_ROWS.map((s, i) => ({ ...(s as object), running: i === 0 }))), 'dark');
+            if (width < 769) await page.locator('.sidebar-toggle').click();
+            const busy = page.locator('#sb-pages .sb-pages-busy');
+            await expect(busy).toContainText(runningWord);
+            const eyes = busy.locator('.status-eyes');
+            await expect(eyes).toHaveAttribute('aria-hidden', 'true');
+            const look = await eyes.evaluate((el) => ({ w: el.getBoundingClientRect().width, color: getComputedStyle(el).backgroundColor }));
+            const working = await page.evaluate(() => {
+                const probe = document.createElement('span');
+                probe.style.color = 'var(--status-working)';
+                document.body.append(probe);
+                const c = getComputedStyle(probe).color;
+                probe.remove();
+                return c;
+            });
+            expect(look).toEqual({ w: 16, color: working });
+            await shot(page, `pages-open-running-${width}-dark-${locale}`);
+
+            const toggle = page.locator('.sb-pages-toggle');
+            await toggle.click();
+            await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+            if (width === 1440) {
+                await expect(toggle.locator('.sb-pages-icons .status-eyes')).toBeVisible();
+            } else {
+                const scheduled = page.locator('.sb-pages-targets').getByRole('button', { name: `${names[2]}, ${runningWord}`, exact: true });
+                await expect(scheduled.locator('.status-eyes')).toBeVisible();
+            }
+            await shot(page, `pages-folded-running-${width}-dark-${locale}`);
+            expect(await audit(page)).toEqual([]);
         });
     }
 }

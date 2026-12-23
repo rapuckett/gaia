@@ -2140,8 +2140,10 @@ constexpr SectionEntry kSections[] = {
          "remembers your choice.\n"
          "\n"
          "- Folded, the row shows the name of the page you have open.\n"
-         "- While a scheduled task runs, GAIA's eyes show beside **Scheduled**, and on the\n"
-         "  folded row too.\n"
+         "- While a scheduled task runs, GAIA's eyes and the word **Running\342\200\246** show beside\n"
+         "  **Scheduled**, and the eyes show on the folded row too.\n"
+         "- In a narrow window, where the sidebar slides in, the folded row keeps a button for\n"
+         "  each page, so you can open one without unfolding them.\n"
          "- **New chat** and search never fold.\n"
          "- With the whole sidebar collapsed to icons (`Ctrl+B`, `\342\214\230B` on macOS), each page\n"
          "  keeps its own icon.",

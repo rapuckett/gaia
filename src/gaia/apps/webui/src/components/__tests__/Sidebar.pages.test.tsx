@@ -98,3 +98,54 @@ describe('Sidebar pages', () => {
         expect(screen.queryByRole('button', { name: /^Pages/ })).not.toBeInTheDocument();
     });
 });
+
+function setDrawer(on: boolean) {
+    Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        value: (query: string) => ({
+            matches: on && query === '(max-width: 768px)',
+            media: query,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+        }),
+    });
+}
+
+describe('Sidebar pages in the drawer', () => {
+    afterEach(() => {
+        delete (window as { matchMedia?: unknown }).matchMedia;
+    });
+
+    it('keep a named button for each page when folded, and open one without unfolding', async () => {
+        setDrawer(true);
+        useScheduleStore.setState({ schedules: [running] });
+        render(<Sidebar onNewChat={vi.fn()} />);
+        await userEvent.click(toggle());
+        const targets = document.querySelector('.sb-pages-targets')!;
+        expect([...targets.querySelectorAll('button')].map((b) => b.getAttribute('aria-label')))
+            .toEqual(['Memory', 'Usage', 'Scheduled, Running…', 'Connectors', 'Documents', 'Skills']);
+        expect(targets.querySelector('[aria-label="Scheduled, Running…"] .status-eyes')).toBeInTheDocument();
+        // The row's own icons would repeat them, so the drawer has only the buttons.
+        expect(toggle().querySelector('.sb-pages-icons')).toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: 'Usage' }));
+        expect(useChatStore.getState().showUsageDashboard).toBe(true);
+        expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('show no page buttons while the pages are open', () => {
+        setDrawer(true);
+        render(<Sidebar onNewChat={vi.fn()} />);
+        expect(document.querySelector('.sb-pages-targets')).toBeNull();
+    });
+});
+
+describe('Sidebar pages at work', () => {
+    it('say the word beside the eyes on the open row', () => {
+        useScheduleStore.setState({ schedules: [running] });
+        render(<Sidebar onNewChat={vi.fn()} />);
+        const busy = screen.getByRole('button', { name: 'Scheduled, Running…' }).querySelector('.sb-pages-busy')!;
+        expect(busy).toHaveTextContent('Running…');
+        expect(busy.querySelector('.status-eyes')).toHaveAttribute('aria-hidden', 'true');
+    });
+});
+

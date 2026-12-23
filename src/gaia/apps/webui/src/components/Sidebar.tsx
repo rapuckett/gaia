@@ -739,9 +739,16 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
         >
             {isCollapsed && busy ? <StatusEyes act="tool" /> : <Icon size={18} className="duo" data-hue={hue} aria-hidden="true" />}
             {!isCollapsed && <span className="sb-nav-label">{label}</span>}
-            {!isCollapsed && busy && <StatusEyes act="tool" />}
+            {!isCollapsed && (
+                <Presence show={!!busy} as="span" className="sb-pages-busy">
+                    <StatusEyes act="tool" />
+                    <span aria-hidden="true">{busy}</span>
+                </Presence>
+            )}
         </button>
     ));
+    // In the drawer each folded page is its own 44 px button, named for touch and screen readers.
+    const foldedTargets = phone && pagesFolded;
 
     return (
         <aside
@@ -803,30 +810,45 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
                 </button>
                 {isCollapsed ? pages : (
                     <>
-                        <button
-                            type="button"
-                            className={`sb-pages-toggle${pagesFolded ? ' is-folded' : ''}${pagesFolded && currentPage ? ' is-active' : ''}`}
-                            onClick={togglePages}
-                            aria-expanded={!pagesFolded}
-                            aria-controls="sb-pages"
-                            aria-label={[
-                                t('sidebar.pages'),
-                                ...(pagesFolded ? [currentPage?.label, ...nav.filter((page) => page.busy).map((page) => `${page.label}: ${page.busy}`)] : []),
-                            ].filter(Boolean).join(', ')}
-                            aria-current={pagesFolded && currentPage ? 'page' : undefined}
-                            title={pagesFolded ? nav.map((page) => page.label).join(', ') : undefined}
-                        >
-                            <ChevronDown size={14} className="sb-pages-chevron" aria-hidden="true" />
-                            {/* Folded, the page you are on takes the label's place. */}
-                            <span className="sb-pages-label">{(pagesFolded && currentPage?.label) || t('sidebar.pages')}</span>
-                            {pagesFolded && (
-                                <span className="sb-pages-icons" aria-hidden="true">
+                        <div className={`sb-pages-row${foldedTargets ? ' has-targets' : ''}`}>
+                            <button
+                                type="button"
+                                className={`sb-pages-toggle${pagesFolded ? ' is-folded' : ''}${pagesFolded && currentPage ? ' is-active' : ''}`}
+                                onClick={togglePages}
+                                aria-expanded={!pagesFolded}
+                                aria-controls="sb-pages"
+                                aria-label={[
+                                    t('sidebar.pages'),
+                                    ...(pagesFolded ? [currentPage?.label, ...nav.filter((page) => page.busy).map((page) => `${page.label}: ${page.busy}`)] : []),
+                                ].filter(Boolean).join(', ')}
+                                aria-current={pagesFolded && currentPage ? 'page' : undefined}
+                                title={pagesFolded ? nav.map((page) => page.label).join(', ') : undefined}
+                            >
+                                <ChevronDown size={14} className="sb-pages-chevron" aria-hidden="true" />
+                                {/* Folded, the page you are on takes the label's place. */}
+                                <span className="sb-pages-label">{(pagesFolded && currentPage?.label) || t('sidebar.pages')}</span>
+                                <Presence show={pagesFolded && !phone} as="span" className="sb-pages-icons">
                                     {nav.map(({ key, hue, icon: Icon, busy }) => (busy
                                         ? <StatusEyes key={key} act="tool" />
-                                        : <Icon key={key} size={14} className="duo" data-hue={hue} />))}
-                                </span>
-                            )}
-                        </button>
+                                        : <Icon key={key} size={14} className="duo" data-hue={hue} aria-hidden="true" />))}
+                                </Presence>
+                            </button>
+                            <Presence show={foldedTargets} className="sb-pages-targets">
+                                {nav.map(({ key, hue, label, icon: Icon, on, busy, onClick }) => (
+                                    <button
+                                        key={key}
+                                        type="button"
+                                        className={`sb-pages-target${on ? ' is-active' : ''}`}
+                                        onClick={onClick}
+                                        aria-current={on ? 'page' : undefined}
+                                        aria-label={busy ? `${label}, ${busy}` : label}
+                                        title={label}
+                                    >
+                                        {busy ? <StatusEyes act="tool" /> : <Icon size={18} className="duo" data-hue={hue} aria-hidden="true" />}
+                                    </button>
+                                ))}
+                            </Presence>
+                        </div>
                         <div id="sb-pages" className={`sb-pages${pagesFolded ? ' is-folded' : ''}`} inert={pagesFolded}>
                             <div className="sb-pages-inner">{pages}</div>
                         </div>

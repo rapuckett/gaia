@@ -933,7 +933,7 @@ SECTIONS = (
     (
         "agent_ui",
         "Documents, files and history › Your chats › Fold the pages away",
-        "**Pages**, under **New chat**, folds **Memory**, **Usage**, **Scheduled**,\n**Connectors**, **Documents** and **Skills** into one row with their icons, so your\nchats get the room. Click it again to unfold them. They start unfolded, and GAIA\nremembers your choice.\n\n- Folded, the row shows the name of the page you have open.\n- While a scheduled task runs, GAIA's eyes show beside **Scheduled**, and on the\n  folded row too.\n- **New chat** and search never fold.\n- With the whole sidebar collapsed to icons (`Ctrl+B`, `⌘B` on macOS), each page\n  keeps its own icon.",
+        "**Pages**, under **New chat**, folds **Memory**, **Usage**, **Scheduled**,\n**Connectors**, **Documents** and **Skills** into one row with their icons, so your\nchats get the room. Click it again to unfold them. They start unfolded, and GAIA\nremembers your choice.\n\n- Folded, the row shows the name of the page you have open.\n- While a scheduled task runs, GAIA's eyes and the word **Running…** show beside\n  **Scheduled**, and the eyes show on the folded row too.\n- In a narrow window, where the sidebar slides in, the folded row keeps a button for\n  each page, so you can open one without unfolding them.\n- **New chat** and search never fold.\n- With the whole sidebar collapsed to icons (`Ctrl+B`, `⌘B` on macOS), each page\n  keeps its own icon.",
     ),
     (
         "agent_ui",
