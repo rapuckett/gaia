@@ -749,6 +749,8 @@ button.setup-rail-step:hover,
 /* Every setup title's English gloss reads as the lede does. */
 .setup :is(.setup-title, .setup-first-title, .setup-hero-title, .setup-help-title) .i18n-gloss.i18n-gloss {
     color: var(--text-secondary);
+}
+.setup :is(.setup-title, .setup-first-title, .setup-hero-title) .i18n-gloss.i18n-gloss {
     font-size: var(--fs-body);
 }
 
