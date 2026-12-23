@@ -10437,6 +10437,39 @@ for (const [locale, left] of [['en', /^10:00 left$|^9:5\d left$/], ['de', /^noch
     });
 }
 
+interface CardLayout { allow: number[]; card: number[] }
+interface EarlyTap { before: CardLayout; after: CardLayout; lineShown: boolean; pressed: boolean }
+/** Taps Allow just after it appears, inside the arm wait; reports the layout (transforms aside) before and a frame after. */
+async function tapAllowAtOnce(page: Page): Promise<EarlyTap> {
+    return page.evaluate(() => new Promise<EarlyTap>((resolve) => {
+        const layout = (): CardLayout => {
+            const a = document.querySelector<HTMLElement>('.perm-card .perm-btn.is-primary')!;
+            const b = document.querySelector('.perm-card')!.getBoundingClientRect();
+            return { allow: [a.offsetTop, a.offsetLeft, a.offsetWidth, a.offsetHeight], card: [b.top, b.left, b.width, b.height].map((n) => Math.round(n * 10) / 10) };
+        };
+        const frames = (n: number, then: () => void) => (n ? requestAnimationFrame(() => frames(n - 1, then)) : then());
+        const tap = () => {
+            const allow = document.querySelector('.perm-card .perm-btn.is-primary');
+            if (!allow) return false;
+            // The tap lands the moment the card exists, well inside the 400 ms wait even on a loaded machine.
+            frames(0, () => {
+                const before = layout();
+                allow.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+                frames(1, () => resolve({
+                    before,
+                    after: layout(),
+                    lineShown: !!document.querySelector('.perm-card-wait.is-shown'),
+                    pressed: allow.classList.contains('is-pressed'),
+                }));
+            });
+            return true;
+        };
+        if (tap()) return;
+        const watch = new MutationObserver(() => { if (tap()) watch.disconnect(); });
+        watch.observe(document.body, { childList: true, subtree: true });
+    }));
+}
+
 for (const locale of ['en', 'ar'] as const) {
     test(`an early tap on an approval card says to read first and is never answered later (${locale})`, async ({ page }) => {
         const answers: string[] = [];
@@ -10452,15 +10485,12 @@ for (const locale of ['en', 'ar'] as const) {
         await page.keyboard.press('Enter');
         const card = page.locator('.perm-card');
         const allow = card.locator('.perm-btn.is-primary');
-        await expect(allow).toBeVisible();
-        await card.evaluate((el) => el.removeAttribute('data-armed'));
-        // A real mouse press inside the wait.
-        const box = (await allow.boundingBox())!;
-        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        // A click the moment the card appears, inside the wait.
+        const tapped = await tapAllowAtOnce(page);
         const line = card.locator('.perm-card-wait');
         await expect(line).toContainText(locale === 'ar' ? 'اقرأ أولًا. ستعمل الأزرار بعد لحظة.' : 'Read it first. The buttons work in a moment.');
-        await expect(line).toBeVisible();
-        await expect(allow).toHaveClass(/is-pressed/);
+        expect(tapped.lineShown).toBe(true);
+        expect(tapped.pressed).toBe(true);
         await settled(card);
         await shot(page, `approval-early-tap-${locale}`);
         await expect(card).toHaveAttribute('data-armed', 'true');
@@ -10468,6 +10498,27 @@ for (const locale of ['en', 'ar'] as const) {
         await expect(allow).not.toHaveClass(/is-pressed/);
         await page.waitForTimeout(500);
         expect(answers, 'the early tap must never be answered later').toEqual([]);
+    });
+}
+
+for (const locale of ['en', 'ar'] as const) {
+    test(`an early tap leaves the approval card's buttons where they were, and it still arms in time (${locale}, 390px)`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.addInitScript(streamThenWait, [{ ...PYTHON_PROMPT[0], timeout_seconds: 600 }]);
+        await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.locator('textarea').first().fill('count the characters in my notes');
+        await page.keyboard.press('Enter');
+        const card = page.locator('.perm-card');
+        const { before, after, lineShown } = await tapAllowAtOnce(page);
+        expect(lineShown).toBe(true);
+        expect(after, 'the early tap moved nothing').toEqual(before);
+        // Armed at about the arm delay, and the card never moved on the way.
+        await expect(card).toHaveAttribute('data-armed', 'true');
+        await expect(card.locator('.perm-card-wait')).toHaveCSS('opacity', '0');
+        await settled(card);
+        const end = await page.evaluate(() => { const a = document.querySelector<HTMLElement>('.perm-card .perm-btn.is-primary')!; const b = document.querySelector('.perm-card')!.getBoundingClientRect(); return { allow: [a.offsetTop, a.offsetLeft, a.offsetWidth, a.offsetHeight], card: [b.top, b.left, b.width, b.height].map((n) => Math.round(n * 10) / 10) }; });
+        expect(end, 'arming moved nothing').toEqual(after);
     });
 }
 
