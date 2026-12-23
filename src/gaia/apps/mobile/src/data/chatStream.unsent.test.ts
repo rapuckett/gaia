@@ -1,0 +1,133 @@
+// Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
+
+import type { Message, MessageList, StreamEvent } from '@/api/client.types';
+import { GaiaApiError, GaiaNetworkError, type GaiaError } from '@/api/errors';
+import { createFakeClient } from '@/api/fake';
+import { readTurn } from '@/state/chatStreams';
+
+import { dropAllTurns, retryLastTurn, sendTurn } from './chatStream';
+import { queryKeys } from './queries';
+
+const TEXT = 'And the second file?';
+
+function message(id: number, role: Message['role'], content: string): Message {
+    return { id, session_id: 'c', role, content, created_at: '2026-12-23T00:00:00Z', rag_sources: null };
+}
+
+async function settle(): Promise<void> {
+    for (let i = 0; i < 20; i++) await jest.advanceTimersByTimeAsync(1);
+}
+
+/** A chat with one exchange (answered unless `exchange` says otherwise) whose next send fails before any event. */
+async function chat(failure: GaiaError, { saves = false, exchange = [message(1, 'user', 'First?'), message(2, 'assistant', 'One.')] } = {}) {
+    const saved = [...exchange];
+    let reachable = true;
+    const deleted: number[] = [];
+    const sent: string[] = [];
+    const client = {
+        ...createFakeClient(),
+        async getMessages(): Promise<MessageList> {
+            if (!reachable) throw new GaiaNetworkError('http://pc', new Error('offline'));
+            return { messages: [...saved], total: saved.length };
+        },
+        async deleteMessagesFrom(_sessionId: string, id: number) {
+            deleted.push(id);
+            return { deleted: 1 };
+        },
+        // eslint-disable-next-line require-yield
+        async *sendMessage(_sessionId: string, text: string): AsyncGenerator<StreamEvent> {
+            sent.push(text);
+            if (saves) saved.push(message(3, 'user', text));
+            throw failure;
+        },
+        async *attachToRun(): AsyncGenerator<StreamEvent> {},
+    };
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = queryKeys.messages('c');
+    const unmount = new QueryObserver(queryClient, { queryKey: key, queryFn: () => client.getMessages() }).subscribe(() => {});
+    await settle();
+    const kept: string[] = [];
+    const deps = { client, queryClient };
+    return {
+        deps,
+        kept,
+        sent,
+        deleted,
+        unmount,
+        setReachable: (on: boolean) => {
+            reachable = on;
+        },
+        send: () => sendTurn(deps, 'c', TEXT, { keep: (text) => kept.push(text) }),
+        reread: () => queryClient.refetchQueries({ queryKey: key }),
+        /** Every place the text can be seen: the transcript and the kept (Not sent or waiting) line. */
+        shown: () => [...(queryClient.getQueryData<MessageList>(key)?.messages ?? []).map((m) => m.content), ...kept].filter((t) => t === TEXT).length,
+    };
+}
+
+const refusals = [409, 429, 500].map((status) => new GaiaApiError(status, 'No.'));
+const lost = new GaiaNetworkError('http://pc', new Error('reset'));
+
+describe('a message GAIA did not save', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => {
+        dropAllTurns();
+        jest.useRealTimers();
+    });
+
+    it.each([...refusals, lost])('is kept once when the send fails with %s', async (failure) => {
+        const c = await chat(failure);
+        c.send();
+        await settle();
+        expect(c.shown()).toBe(1);
+        expect(c.kept).toEqual([TEXT]);
+        expect(readTurn('c').error).toBeNull();
+        expect(c.sent).toEqual([TEXT]);
+        c.unmount();
+    });
+
+    it.each(refusals.slice(0, 2))('is kept once on %s when the transcript read fails too', async (failure) => {
+        const c = await chat(failure);
+        c.setReachable(false);
+        c.send();
+        await settle();
+        expect(c.shown()).toBe(1);
+        expect(c.kept).toEqual([TEXT]);
+        c.setReachable(true);
+        await c.reread();
+        await settle();
+        expect(c.shown()).toBe(1);
+        c.unmount();
+    });
+
+    it.each([refusals[2]!, lost])('stays on screen after %s until the transcript can say', async (failure) => {
+        // An unanswered earlier question, which a careless Try again would delete and send again.
+        const c = await chat(failure, { exchange: [message(1, 'user', 'First?')] });
+        c.setReachable(false);
+        c.send();
+        await settle();
+        expect(c.shown()).toBe(1);
+        expect(c.kept).toEqual([]);
+        expect(readTurn('c').error).toBe(failure);
+        c.setReachable(true);
+        await expect(retryLastTurn(c.deps, 'c', null, () => {})).resolves.toBe(false);
+        await settle();
+        expect(c.deleted).toEqual([]);
+        expect(c.sent).toEqual([TEXT]);
+        expect(c.shown()).toBe(1);
+        expect(c.kept).toEqual([TEXT]);
+        c.unmount();
+    });
+
+    it.each([refusals[2]!, lost])('is left to Try again when GAIA saved it before %s', async (failure) => {
+        const c = await chat(failure, { saves: true });
+        c.send();
+        await settle();
+        expect(c.shown()).toBe(1);
+        expect(c.kept).toEqual([]);
+        expect(readTurn('c').error).toBe(failure);
+        c.unmount();
+    });
+});
