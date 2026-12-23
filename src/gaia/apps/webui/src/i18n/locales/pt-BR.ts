@@ -871,6 +871,7 @@ const messages: Messages = {
     'media.showSmaller': 'Mostrar menor',
     'media.audioUnplayable': 'Este áudio não pode ser reproduzido. O arquivo pode ter sido movido ou excluído.',
     'media.audioPlay': 'Reproduzir',
+    'activity.working': 'Trabalhando',
     'media.savedTo': 'Salvo em',
     'media.listeningScript': 'Roteiro salvo em',
     'cards.try': 'Experimente',

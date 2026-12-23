@@ -21,7 +21,6 @@ import { AnswerFooter, answerStatsLine } from '../activity/AnswerFooter';
 import { savedActivity } from '../activity/savedActivity';
 import { AnswerCards } from '../cards/RenderCard';
 import { SavedDocumentCards } from '../documents/DocumentCards';
-import { IndexFailureNotices, indexFailuresOf } from '../IndexFailures';
 import { LibraryNotices, libraryNoticesOf } from '../LibraryNotices';
 import { GrantNote, isAgentNotGranted } from '../GrantNote';
 import { CutOffNote, StoppedNote } from '../EndingNotes';
@@ -124,7 +123,6 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
             <AnswerCards cards={cards} />
             {sessionId && !streaming && !cancelled ? <SavedDocumentCards sessionId={sessionId} files={writtenFiles} /> : null}
             {textBelowNotice ? null : answerText}
-            {!streaming && !cancelled ? <IndexFailureNotices failures={indexFailuresOf(message)} /> : null}
             {!streaming && !cancelled ? <AnswerFooter latencyMs={latencyMs} stats={message.stats} ended={activity.ended} showStats={showAllStats || statsOpen} /> : null}
             {cutOff ? <CutOffNote cutOff={cutOff} continueShown={continueShown} /> : null}
             {cancelled ? <StoppedNote stop={{ state: 'stopped' }} /> : null}

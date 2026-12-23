@@ -945,6 +945,7 @@ const messages: Messages = {
     'cards.system.metric': 'Metrisch',
     'cards.yearsShort': 'J.',
     'activity.thinking': 'Denkt nach',
+    'activity.working': 'Arbeitet',
     'eyes.glyph.heart': 'GAIA ist gerührt',
     'eyes.glyph.question': 'GAIA hat dir eine Frage gestellt',
     'eyes.glyph.exclaim': 'GAIA ist überrascht',

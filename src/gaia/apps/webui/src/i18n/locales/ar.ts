@@ -982,6 +982,7 @@ const messages: Messages = {
 
     // Agent activity while GAIA works
     'activity.thinking': 'جارٍ التفكير',
+    'activity.working': 'جارٍ العمل',
     'activity.writing': 'جارٍ الكتابة',
     // What GAIA's eyes settled on for a reply, said in words.
     'eyes.glyph.heart': 'تأثّرت GAIA',

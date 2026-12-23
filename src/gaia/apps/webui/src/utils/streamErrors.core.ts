@@ -78,6 +78,13 @@ export function failureRecordId(text: string): string | null {
  * do next. Never the raw error text, which goes to the console log instead,
  * except the name of the problem report the server saved for it.
  */
+/** `detail` is the backend's own text, kept off the sentence so a screen can show it on its own line. */
+export interface ChatErrorInfo {
+    kind: ChatErrorKind;
+    text: string;
+    detail?: string;
+}
+
 export function classifyChatError(err: Error, t: Translate): { kind: ChatErrorKind; text: string } {
     const cause = chatErrorCause(err, t);
     const record = failureRecordId(err.message || '');

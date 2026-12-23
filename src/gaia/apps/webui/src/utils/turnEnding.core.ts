@@ -3,8 +3,10 @@
 
 /** How a turn ends short of an answer. Pure, so the phone app can import it. */
 
-import type { MessageKey } from '../i18n/registry';
+import type { MessageKey, MessageRef } from '../i18n/registry';
 import type { Message } from '../types';
+import { toolActionLabel } from './agentActivity.core';
+import { isErrorContent } from './answerErrors.core';
 import { CUT_OFF_NOTICE_TEXT } from './constants';
 
 /** How a turn that never finished its answer ended. */
@@ -58,4 +60,25 @@ export function turnEnding(content: string, stopState: Message['stopState'], fai
     if (stopState) return 'stopped';
     if (splitCutOff(content)) return 'interrupted';
     return failed ? 'failed' : undefined;
+}
+
+/** Map comma-separated internal tool IDs from restart_recovery into localized action labels. */
+export function formatCutOffTools(
+    rawTools: string,
+    say: (key: MessageKey, params?: MessageRef['params']) => string,
+): string {
+    const labels = rawTools
+        .split(',')
+        .map((name) => toolActionLabel(name, say))
+        .filter(Boolean);
+    return Array.from(new Set(labels)).join(', ');
+}
+
+/** Whether the latest assistant answer offers Try again (ask its question afresh): it finished, and no turn, comparison or retired agent is in the way. */
+export function canRegenerate(
+    message: Pick<Message, 'role' | 'content' | 'stopState' | 'failed'>,
+    state: { latest: boolean; busy: boolean; comparing: boolean; retiredAgent: boolean },
+): boolean {
+    return message.role === 'assistant' && state.latest && !state.busy && !state.comparing && !state.retiredAgent
+        && !turnEnding(message.content, message.stopState, message.failed === true) && !isErrorContent(message.content);
 }

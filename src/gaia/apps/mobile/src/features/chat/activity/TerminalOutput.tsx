@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: MIT
 
 import type { CommandOutput } from '@webui/types';
-import { isolate } from '@webui/i18n/registry';
-import { lineCount, countLines } from '@webui/utils/longContent';
+import { countLines } from '@webui/utils/longContent';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
 
 import { useT } from '@/i18n/useT';
 import { HScroll, Icon, Pressable, Row, Stack, Surface, Text } from '@/ui';
-import { Check, Copy, Terminal } from '@/ui/icons';
+import { Check, Copy } from '@/ui/icons';
 
+import { expandLabel } from '../markdown/expandLabel';
 import { terminalWindow } from './terminalText';
 
 const COPIED_MS = 2000;
@@ -19,6 +19,7 @@ const COPIED_MS = 2000;
 export function TerminalOutput({ output }: { output: CommandOutput }) {
     const t = useT();
     const [copied, setCopied] = useState(false);
+    const [copyFailed, setCopyFailed] = useState(false);
     const [expanded, setExpanded] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     useEffect(
@@ -36,40 +37,32 @@ export function TerminalOutput({ output }: { output: CommandOutput }) {
     const copy = () => {
         Clipboard.setStringAsync(text).then(
             () => {
+                setCopyFailed(false);
                 setCopied(true);
                 if (timer.current) clearTimeout(timer.current);
                 timer.current = setTimeout(() => setCopied(false), COPIED_MS);
             },
-            (error: unknown) => console.error('Copying the command output to the clipboard failed', error),
+            (error: unknown) => {
+                console.error('Copying the command output to the clipboard failed', error);
+                setCopied(false);
+                setCopyFailed(true);
+                if (timer.current) clearTimeout(timer.current);
+                timer.current = setTimeout(() => setCopyFailed(false), COPIED_MS);
+            },
         );
     };
 
     return (
         <Surface tone="recessed" radius="md" border>
             <Stack dir="ltr" gap="xs" testID="terminal-output">
-                <Row dir="ltr" gap="sm" justify="between">
-                    <Row dir="ltr" gap="xs" flex={1}>
-                        <Stack paddingX="md">
-                            <Row dir="ltr" gap="xs">
-                                <Icon icon={Terminal} size="sm" tone="muted" />
-                                <Text role="caption" tone="muted" weight="medium">
-                                    {t('activity.terminal')}
-                                </Text>
-                            </Row>
-                        </Stack>
-                        {output.returnCode !== 0 ? (
-                            <Text role="caption" tone={isError ? 'danger' : 'muted'}>
-                                {isolate(t('activity.exit', { code: output.returnCode }), 'ltr')}
-                            </Text>
-                        ) : null}
-                    </Row>
+                <Row dir="ltr" gap="sm" justify="end">
                     {hasOutput ? (
-                        <Pressable onPress={copy} accessibilityLabel={copied ? t('msg.copiedAria') : t('activity.copyOutputAria')}>
+                        <Pressable onPress={copy} accessibilityLabel={copyFailed ? t('msg.copyFailed') : copied ? t('msg.copiedAria') : t('activity.copyOutputAria')}>
                             <Stack paddingX="md">
                                 <Row gap="xs" dir="ltr">
                                     <Icon icon={copied ? Check : Copy} size="sm" tone="secondary" />
                                     <Text role="caption" tone="secondary">
-                                        {copied ? t('msg.copied') : t('activity.copyOutput')}
+                                        {copyFailed ? t('msg.copyFailed') : copied ? t('msg.copied') : t('activity.copyOutput')}
                                     </Text>
                                 </Row>
                             </Stack>
@@ -79,12 +72,12 @@ export function TerminalOutput({ output }: { output: CommandOutput }) {
                 <HScroll dir="ltr">
                     <Stack paddingX="md" paddingY="sm" gap="xs">
                         {output.command ? (
-                            <Text role="label" mono selectable dir="ltr">
+                            <Text role="label" mono selectable dir="ltr" align="ltr">
                                 {`$ ${output.command}`}
                             </Text>
                         ) : null}
                         {hasOutput ? (
-                            <Text role="label" mono selectable dir="ltr" tone={isError && !output.stdout ? 'danger' : 'secondary'} testID="terminal-text">
+                            <Text role="label" mono selectable dir="ltr" align="ltr" tone={isError && !output.stdout ? 'danger' : 'secondary'} testID="terminal-text">
                                 {view.text}
                             </Text>
                         ) : (
@@ -98,11 +91,11 @@ export function TerminalOutput({ output }: { output: CommandOutput }) {
                     <Pressable
                         onPress={() => setExpanded((v) => !v)}
                         aria-expanded={expanded}
-                        accessibilityLabel={expanded ? t('code.collapse') : t('code.expand', { size: lineCount(t, countLines(text)) })}
+                        accessibilityLabel={expanded ? t('code.collapse') : expandLabel(t, countLines(text))}
                     >
                         <Stack paddingX="md" paddingY="xs">
                             <Text role="caption" tone="secondary">
-                                {expanded ? t('code.collapse') : t('code.expand', { size: lineCount(t, countLines(text)) })}
+                                {expanded ? t('code.collapse') : expandLabel(t, countLines(text))}
                             </Text>
                         </Stack>
                     </Pressable>

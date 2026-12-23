@@ -16,7 +16,6 @@ import { FileText } from '@/ui/icons';
 import { splitAttachmentLinks, type SentAttachment } from './attachedLinks';
 import { AttachmentPreview } from './AttachmentPreview';
 import { ImageThumbs } from './ImageThumbs';
-import { UserText } from './SkillMention';
 import { sameRowProps } from './sameRow';
 import { useMessageActions, type MessageContext, type StartOpen } from './useMessageActions';
 
@@ -58,7 +57,9 @@ export const UserBubble = memo(function UserBubble({ message, onCollapse, contex
                     <Stack gap="sm">
                         {actions.editor ?? (text || attached.length === 0 ? (
                             <Pressable onLongPress={actions.openSheet} accessibilityRole="text" minSize={0} {...actions.a11y}>
-                                <UserText text={text} dir={contentDir(text, uiDir)} numberOfLines={collapsed ? USER_COLLAPSE_LINES : undefined} />
+                                <Text role="body" dir={contentDir(text, uiDir)} align={contentDir(text, uiDir)} numberOfLines={collapsed ? USER_COLLAPSE_LINES : undefined}>
+                                    {text}
+                                </Text>
                             </Pressable>
                         ) : null)}
                         {!actions.editor ? <ImageThumbs images={images} /> : null}

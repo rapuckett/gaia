@@ -119,3 +119,8 @@ export function failedTurnDetails(content: string): string {
     const text = content.trim();
     return text.startsWith(START_PREFIX) ? text.slice(START_PREFIX.length).trim() : text;
 }
+
+/** The catalog key for a failed card's lead: an unclassified failure that cannot be retried must not say "try again". */
+export function failedTurnBodyKey(kind: FailedTurnKind, retryable: boolean): MessageKey {
+    return kind === 'unknown' && !retryable ? 'failedTurn.unknown.noRetryBody' : (`failedTurn.${kind}.body` as MessageKey);
+}

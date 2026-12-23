@@ -1,11 +1,12 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState, useSyncExternalStore } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 
 import { useQuery, useQueryClient, type Query, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
+import type { LibraryDoc } from '@webui/utils/citations';
 
-import type { GaiaClient, MessageList, Session, SessionList, SystemStatus } from '@/api/client.types';
+import type { DocumentListResponse, GaiaClient, MessageList, Session, SessionList, SystemStatus } from '@/api/client.types';
 import { STATUS_IDLE_POLL_MS, STATUS_POLL_MS, STATUS_REQUEST_TIMEOUT_MS } from '@/api/constants';
 import { GaiaConfigError } from '@/api/errors';
 
@@ -35,6 +36,7 @@ export const queryKeys = {
     session: (sessionId: string) => ['session', sessionId] as const,
     messages: (sessionId: string) => ['messages', sessionId] as const,
     systemStatus: ['systemStatus'] as const,
+    documents: ['documents'] as const,
 };
 
 export function requireClient(client: GaiaClient | null): GaiaClient {
@@ -183,4 +185,18 @@ export async function fetchStatus(client: GaiaClient, signal: AbortSignal, track
         clearTimeout(timer);
         signal.removeEventListener('abort', cancel);
     }
+}
+
+const LIBRARY_DOCS_STALE_MS = 60_000;
+
+/** The library as chat answers cite it; shares the documents query's cache and doesn't refetch per bubble. */
+export function useLibraryDocs(): LibraryDoc[] {
+    const client = useGaiaClient();
+    const { data } = useQuery<DocumentListResponse>({
+        queryKey: queryKeys.documents,
+        enabled: client !== null,
+        staleTime: LIBRARY_DOCS_STALE_MS,
+        queryFn: ({ signal }) => requireClient(client).listDocuments({ signal }),
+    });
+    return useMemo(() => (data?.documents ?? []).map((d) => ({ id: d.id, filename: d.filename, filepath: d.filepath })), [data]);
 }

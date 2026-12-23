@@ -983,6 +983,7 @@ export const enMessages = {
 
     // Agent activity while GAIA works
     'activity.thinking': 'Thinking',
+    'activity.working': 'Working',
     'activity.writing': 'Writing',
     // What GAIA's eyes settled on for a reply, said in words.
     'eyes.glyph.heart': 'GAIA is touched',

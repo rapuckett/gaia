@@ -113,6 +113,10 @@ export function ChatScreen({ sessionId }: { sessionId: string }) {
     });
     useEffect(() => registerOpenChat((text) => void sendRef.current(text)), []);
 
+    const tryAgain = () => {
+        setActionError(null);
+        stream.retry(tail?.replyId ?? null).catch((err: unknown) => setActionError(err));
+    };
     const continueReply = () => {
         setActionError(null);
         stream.send(t('msg.continuePrompt'));
@@ -186,6 +190,7 @@ export function ChatScreen({ sessionId }: { sessionId: string }) {
                                     tail={tail}
                                     line={line}
                                     awaitingUser={!!stream.pendingPermission || !!stream.pendingQuestion}
+                                    onTryAgain={tryAgain}
                                     onContinue={continueReply}
                                 />
                             ) : null}

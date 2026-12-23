@@ -403,8 +403,6 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
 }
 
 export interface SendTurnOptions {
-    /** `voice` asks for a reply that opens with a `<spoken>` block. */
-    replyStyle?: 'voice';
     /** Sees every event of this turn, once each, after the chat's own state has applied it. */
     tap?: (event: StreamEvent) => void;
     /** For a queued message: told once whether GAIA took it. One it never took leaves the chat as it was. */
@@ -431,7 +429,7 @@ export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string, 
         const shownId = await showSentMessage(deps.queryClient, sessionId, message);
         if (run.queued) run.queued.shownId = shownId;
         if (!isCurrent(sessionId, run)) return;
-        await follow(deps, sessionId, run, deps.client.sendMessage(sessionId, message, { signal: run.view.signal, replyStyle: options.replyStyle }));
+        await follow(deps, sessionId, run, deps.client.sendMessage(sessionId, message, { signal: run.view.signal }));
     })();
     return true;
 }
