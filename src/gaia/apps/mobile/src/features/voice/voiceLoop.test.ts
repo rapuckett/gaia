@@ -68,6 +68,8 @@ function rig(over: { settings?: Partial<VoiceSettings>; deps?: Partial<VoiceLoop
                 r.answers.push(allow);
                 return true;
             },
+            allowable: () => (permissionOpen ? 'c1' : null),
+            notAllowed: () => (permissionOpen ? 'voice.needsYou' : false),
         },
         readSettings: jest.fn(async () => ({ ...SETTINGS, ...over.settings }) as VoiceSettings),
         saveSettings: jest.fn(async (change) => ({ ...SETTINGS, ...over.settings, ...change }) as VoiceSettings),
@@ -426,6 +428,26 @@ describe('the voice loop on the phone', () => {
             await hear(n, 'no');
             expect(n.answers).toEqual([false]);
             expect(state().log.at(-1)).toMatchObject({ kind: 'note', text: en('voice.denied') });
+        });
+
+        it('push to talk: a yes counts from the press, whatever is heard while it is held', async () => {
+            const r = make({ settings: { turn_taking: 'push_to_talk' } });
+            await started(r);
+            const hold = async (text: string, during?: () => void) => {
+                r.loop.holdStart();
+                await settle();
+                during?.();
+                r.speech.emitPartial(text);
+                r.loop.holdEnd();
+                await settle();
+            };
+            await hold('delete the old logs');
+            const ask = () => r.feed({ type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1' } as unknown as StreamEvent);
+            await hold('yes', ask);
+            expect(r.answers).toEqual([]);
+            expect(spoken(r).at(-1)).toBe(line('voice.needsYou'));
+            await hold('yes');
+            expect(r.answers).toEqual([true]);
         });
 
         it('a question card is answered on screen, with voice.needsYou', async () => {

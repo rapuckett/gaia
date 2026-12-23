@@ -91,6 +91,8 @@ export function offlineHost(): VoiceHost {
         },
         // The offline engine runs no tools, so it never asks.
         answerPermission: () => false,
+        allowable: () => null,
+        notAllowed: () => false,
     };
 }
 
@@ -242,8 +244,16 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
     useEffect(() => {
         permissionRef.current = permission;
     });
-    const canAllowRef = useRef<(() => boolean) | null>(null);
+    const allowableRef = useRef<(() => string | null) | null>(null);
     const rearmRef = useRef<(() => void) | null>(null);
+    // What hides the card: a sheet of voice mode's own, or another app or a system alert over this one.
+    const covers = useRef({ sheet: false, away: false });
+    const cover = useCallback((by: 'sheet' | 'away', on: boolean) => {
+        const was = covers.current[by];
+        covers.current[by] = on;
+        if (was && !on) rearmRef.current?.();
+    }, []);
+    const onSheet = useCallback((open: boolean) => cover('sheet', open), [cover]);
     const question = useChatStreamStore((s) => s.turns[chatId]?.pendingQuestion ?? null);
     const chatStatus = useChatStreamStore((s) => s.turns[chatId]?.status ?? 'idle');
     const offlinePhase = useOfflineStore((s) => s.phase);
@@ -288,12 +298,11 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
             answerPermission(allow) {
                 const open = permissionRef.current;
                 if (!open) return false;
-                // A spoken yes covers only what the card shows.
-                if (allow && open.prompt.argsTruncated) return 'prompt.cutShort';
-                if (allow && !canAllowRef.current?.()) return 'voice.needsYou';
                 open.onAnswer(allow ? 'once' : 'deny');
                 return true;
             },
+            allowable: () => (covers.current.sheet || covers.current.away ? null : (allowableRef.current?.() ?? null)),
+            notAllowed: () => (!permissionRef.current ? false : permissionRef.current.prompt.argsTruncated ? 'prompt.cutShort' : 'voice.needsYou'),
         };
         const onPc = target === 'pc' && client;
         return createVoiceLoop({
@@ -324,10 +333,11 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
 
     useEffect(() => {
         const sub = AppState.addEventListener('change', (state) => {
+            cover('away', state !== 'active');
             if (state === 'background') loop.pauseFor('background');
         });
         return () => sub.remove();
-    }, [loop]);
+    }, [loop, cover]);
 
     // A typed turn ended, or the offline model finished loading: what was said meanwhile goes now.
     useEffect(() => {
@@ -342,10 +352,10 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
     }
 
     const prompt = permission ? (
-        ({ maxHeight, fit }: PromptRoom) => <PermissionPrompt key={permission.prompt.id} {...permission} maxHeight={maxHeight} fit={fit} rearmRef={rearmRef} canAllowRef={canAllowRef} />
+        ({ maxHeight, fit }: PromptRoom) => <PermissionPrompt key={permission.prompt.id} {...permission} maxHeight={maxHeight} fit={fit} rearmRef={rearmRef} allowableRef={allowableRef} />
     ) : question && !question.sensitive ? (
         <ChatPrompts sessionId={chatId} question={question} />
     ) : null;
 
-    return <VoiceScreen actions={actions} prompt={target === 'pc' ? prompt : null} onBackToChat={onBackToChat} onClose={onClose} backStepRef={backStepRef} onRelayout={() => rearmRef.current?.()} />;
+    return <VoiceScreen actions={actions} prompt={target === 'pc' ? prompt : null} onBackToChat={onBackToChat} onClose={onClose} backStepRef={backStepRef} onRelayout={() => rearmRef.current?.()} onSheet={onSheet} />;
 }

@@ -43,13 +43,15 @@ const prompt = (fields: Partial<GaiaNotification>): GaiaNotification => ({
 const shell = (command: string, more: Record<string, unknown> = {}) => prompt({ tool: 'run_shell_command', toolArgs: { command, ...more } });
 const COMMAND = Array.from({ length: 30 }, (_, i) => `echo "step ${i + 1}"`).join('\n');
 
-function Card({ p, maxHeight, keyboard = false }: { p: GaiaNotification; maxHeight?: number; keyboard?: boolean }) {
+type Allowable = { current: (() => string | null) | null };
+
+function Card({ p, maxHeight, keyboard = false, allowableRef }: { p: GaiaNotification; maxHeight?: number; keyboard?: boolean; allowableRef?: Allowable }) {
     return (
         <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
             <ThemeProvider>
                 <KeyboardUpOverride.Provider value={keyboard}>
                     <SheetHost>
-                        <PermissionPrompt prompt={p} maxHeight={maxHeight} keepClear={56} onAnswer={noAnswer} />
+                        <PermissionPrompt prompt={p} maxHeight={maxHeight} keepClear={56} onAnswer={noAnswer} allowableRef={allowableRef} />
                     </SheetHost>
                 </KeyboardUpOverride.Provider>
             </ThemeProvider>
@@ -57,7 +59,7 @@ function Card({ p, maxHeight, keyboard = false }: { p: GaiaNotification; maxHeig
     );
 }
 const noAnswer = jest.fn();
-const mount = (p: GaiaNotification, options: { maxHeight?: number; keyboard?: boolean } = {}) => render(<Card p={p} {...options} />);
+const mount = (p: GaiaNotification, options: { maxHeight?: number; keyboard?: boolean; allowableRef?: Allowable } = {}) => render(<Card p={p} {...options} />);
 
 const layout = (id: string, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height } } });
 
@@ -343,6 +345,30 @@ describeNative('a request whose content changes', () => {
         await screen.rerender(<Card p={shell('ls')} maxHeight={560} />);
         await fireEvent.press(screen.getByTestId('perm-allow'));
         expect(noAnswer.mock.calls).toEqual([['once']]);
+    });
+});
+
+describeNative('what a spoken yes may allow', () => {
+    it('is the request in view: nothing before its wait, nor while its details cover it', async () => {
+        const allowableRef: Allowable = { current: null };
+        await mount(shell(COMMAND), { maxHeight: 420, allowableRef });
+        await layout('perm-head', 24);
+        await layout('perm-answers', 230);
+        await previewHolds(60);
+        expect(allowableRef.current?.()).toBeNull();
+        await still();
+        const seen = allowableRef.current?.();
+        expect(seen).toContain('step 30');
+        await fireEvent.press(screen.getByTestId('perm-show-details'));
+        await still();
+        expect(allowableRef.current?.()).toBeNull();
+        await fireEvent.press(screen.getByTestId('perm-details-sheet-close'));
+        expect(allowableRef.current?.()).toBeNull();
+        await still();
+        expect(allowableRef.current?.()).toBe(seen);
+        await screen.rerender(<Card p={shell('ls')} maxHeight={420} allowableRef={allowableRef} />);
+        await still();
+        expect(allowableRef.current?.()).not.toBe(seen);
     });
 });
 

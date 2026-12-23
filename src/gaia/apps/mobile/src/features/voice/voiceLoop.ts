@@ -51,8 +51,12 @@ export interface VoiceHost {
     sendTurn(text: string, tap: VoiceTurnTap): boolean;
     /** Stop the running turn, as the Stop button does. */
     stopTurn(): void;
-    /** Answer this chat's open permission prompt. False when there is none; a line to say when an allow can't be taken from here, with the prompt still open. */
-    answerPermission(allow: boolean): boolean | MessageKey;
+    /** Answer this chat's open permission prompt. False when there is none. */
+    answerPermission(allow: boolean): boolean;
+    /** The open prompt while its card is in view with Allow live, named by its id and content; null otherwise. */
+    allowable(): string | null;
+    /** What to say when a spoken yes can't be taken for the open prompt; false when there is none. */
+    notAllowed(): MessageKey | false;
 }
 
 export interface VoiceLoopDeps {
@@ -154,6 +158,9 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     let pending: string[] = [];
     let replacing = false;
     let asking = false;
+    /** What a yes could allow when the words being heard were begun: at the first partial, or at the press in push to talk. */
+    let begunOn: string | null = null;
+    let begun = false;
     /** The recognizer is on, from a listen call until its final, error or cancel. */
     let listening = false;
     let endpoint: ReturnType<typeof setTimeout> | null = null;
@@ -250,6 +257,10 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         if (pushToTalk() && !get().holding) return;
         const id = current;
         listening = true;
+        if (!pushToTalk()) {
+            begun = false;
+            begunOn = null;
+        }
         speech.listen({ tag: deps.tag, partials: true }).catch((err: unknown) => {
             if (current !== id) return;
             listening = false;
@@ -277,8 +288,14 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         });
     }
 
+    function begin(): void {
+        begun = true;
+        begunOn = host.allowable();
+    }
+
     function onPartial(text: string): void {
         if (!listening) return;
+        if (!begun && text.trim()) begin();
         set({ heard: text, heardPartial: true });
         if (speaking() && words(text) >= BARGE_IN_WORDS) {
             bargeIn();
@@ -547,7 +564,9 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         if (get().turnRunning && asking) {
             addRow({ kind: 'user', text });
             const answer = yesOrNo(text);
-            const taken = answer === null ? 'voice.yesOrNo' : host.answerPermission(answer);
+            // A yes answers only what was in view, ready to allow, from its first word to its last.
+            const seen = answer !== true || (begunOn !== null && begunOn === host.allowable());
+            const taken = answer === null ? 'voice.yesOrNo' : seen ? host.answerPermission(answer) : host.notAllowed();
             if (typeof taken === 'string') {
                 sayLine(taken);
                 return;
@@ -826,6 +845,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
 
         holdStart(): void {
             if (!pushToTalk() || get().holding || get().error) return;
+            begin();
             if (queued.length > ended) bargeIn();
             userPaused = false;
             deps.haptic();

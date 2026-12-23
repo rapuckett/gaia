@@ -169,6 +169,8 @@ function sceneLoop(name: string, scene: VoiceScene, t: Translate) {
             },
             stopTurn: () => undefined,
             answerPermission: () => true,
+            allowable: () => 'c1',
+            notAllowed: () => 'voice.needsYou',
         },
         readSettings: scene.offline
             ? null

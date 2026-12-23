@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable as NativePressable, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -49,6 +49,8 @@ export interface VoiceScreenProps {
     prompt?: ReactNode | ((room: PromptRoom) => ReactNode);
     /** Something here changed size, which can move the prompt. */
     onRelayout?(): void;
+    /** A sheet of this screen's opened over it, or closed. */
+    onSheet?(open: boolean): void;
     onBackToChat(): void;
     onClose(): void;
     /** A sheet open from the start (the gallery). */
@@ -102,7 +104,7 @@ function BigIcon({ shown }: { shown: VoicePhase }) {
 }
 
 /** Voice mode: the shape and its state word, captions, and "What GAIA did" in a sheet. Kept minimal on purpose. */
-export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialSheet, backStepRef, onRelayout }: VoiceScreenProps) {
+export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialSheet, backStepRef, onRelayout, onSheet }: VoiceScreenProps) {
     const t = useT();
     const { colors, space } = useTheme();
     const insets = useSafeAreaInsets();
@@ -125,6 +127,8 @@ export function VoiceScreen({ actions, prompt, onBackToChat, onClose, initialShe
     const languages = usePhoneLanguages(useSpeech().speech);
     const [sheet, setSheet] = useState<'work' | 'settings' | null>(initialSheet ?? null);
     const level = useSharedValue(0);
+    const sheetUp = sheet !== null;
+    useLayoutEffect(() => onSheet?.(sheetUp), [onSheet, sheetUp]);
 
     useEffect(() => {
         if (!backStepRef) return;

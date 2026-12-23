@@ -3,7 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { AppState, type AppStateStatus, Platform } from 'react-native';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
@@ -223,9 +223,9 @@ describeNative('voice mode on the phone', () => {
     });
 
     it.each([
-        ['was cut short', request('c-3', 'ls', { args_truncated: true }), 'prompt.cutShort' as const],
-        ['is still being drawn', request('c-3', Array.from({ length: 500 }, (_, i) => `echo ${i}`).join('\n')), 'voice.needsYou' as const],
-    ])('a spoken yes to a request that %s is not taken, and a spoken no is', async (_, ask, line) => {
+        ['was cut short', request('c-3', 'ls', { args_truncated: true }), 'prompt.cutShort' as const, 'c-3'],
+        ['is still being drawn', request('c-5', Array.from({ length: 500 }, (_, i) => `echo ${i}`).join('\n')), 'voice.needsYou' as const, 'c-5'],
+    ])('a spoken yes to a request that %s is not taken, and a spoken no is', async (_, ask, line, id) => {
         const reply = scriptedReplies([ask], [event({ type: 'done' })]);
         const speech = new FakeSpeech();
         const m = await mount(speech, reply.replies);
@@ -236,9 +236,139 @@ describeNative('voice mode on the phone', () => {
         expect(m.client.confirmations).toEqual([]);
         expect(speech.spoken.map((s) => s.text)).toContain(translator('en').bare(line));
         await say(speech, 'no');
-        expect(m.client.confirmations).toEqual([expect.objectContaining({ approved: false, confirm_id: 'c-3' })]);
+        expect(m.client.confirmations).toEqual([expect.objectContaining({ approved: false, confirm_id: id })]);
         await act(async () => reply.next());
         await flush();
+    });
+
+    describe('a spoken yes counts only for the request on screen since it was begun', () => {
+        const onScreen = translator('en').bare('voice.needsYou');
+        const spokenLines = (speech: FakeSpeech) => speech.spoken.map((s) => s.text);
+        const end = async (speech: FakeSpeech, text: string) => {
+            await act(async () => speech.emitFinal(text));
+            await flush();
+        };
+        /** A turn whose first request is `id`; `next` holds what the reply sends after it. */
+        async function asked(id: string, next: StreamEvent[] = []) {
+            const reply = scriptedReplies([], [request(id, 'ls')], ...(next.length ? [next] : []), [event({ type: 'done' })]);
+            const speech = new FakeSpeech();
+            const m = await mount(speech, reply.replies);
+            await granted(m);
+            await say(speech, 'List the files');
+            const step = async () => {
+                await act(async () => reply.next());
+                await flush();
+            };
+            return { m, speech, step };
+        }
+        /** Closes the open sheet the way a tap outside it does. */
+        const closeSheet = () => act(async () => Object.values(sheetStore.getState().entries).forEach((e) => e.open && e.onClose()));
+        const approvals = (m: Awaited<ReturnType<typeof mount>>) => m.client.confirmations.map((c) => [c.confirm_id, c.approved]);
+
+        it('not one begun before the card came', async () => {
+            const { m, speech, step } = await asked('y-1');
+            await act(async () => speech.emitPartial('well'));
+            await step();
+            await still();
+            await end(speech, 'yes');
+            expect(approvals(m)).toEqual([]);
+            expect(spokenLines(speech)).toContain(onScreen);
+            await say(speech, 'yes');
+            expect(approvals(m)).toEqual([['y-1', true]]);
+            await step();
+        });
+
+        it('not one begun while another request was on screen', async () => {
+            const { m, speech, step } = await asked('y-2', [request('y-3', 'ls -la')]);
+            await step();
+            await still();
+            await act(async () => speech.emitPartial('well'));
+            await step();
+            expect(screen.getByText('ls -la')).toBeTruthy();
+            await still();
+            await end(speech, 'yes');
+            expect(approvals(m)).toEqual([]);
+            expect(spokenLines(speech)).toContain(onScreen);
+            await say(speech, 'yes');
+            expect(approvals(m)).toEqual([['y-3', true]]);
+            await step();
+        });
+
+        it('not one whose beginning was never reported', async () => {
+            const { m, speech, step } = await asked('y-4');
+            await step();
+            await still();
+            await end(speech, 'yes');
+            expect(approvals(m)).toEqual([]);
+            expect(spokenLines(speech)).toContain(onScreen);
+            await step();
+        });
+
+        it.each([
+            ['what GAIA did', 'voice-work-open'],
+            ['the voice settings', 'voice-quick-open'],
+        ])('not one said over %s, open or closed since', async (_, button) => {
+            const id = `y-${button}`;
+            const { m, speech, step } = await asked(id);
+            await step();
+            await still();
+            await fireEvent.press(screen.getByTestId(button));
+            await still();
+            await say(speech, 'yes');
+            expect(approvals(m)).toEqual([]);
+            expect(spokenLines(speech)).toContain(onScreen);
+
+            await act(async () => speech.emitPartial('well'));
+            await closeSheet();
+            await still();
+            await end(speech, 'yes');
+            expect(approvals(m)).toEqual([]);
+
+            await say(speech, 'no');
+            expect(approvals(m)).toEqual([[id, false]]);
+            await step();
+        });
+
+        it('waits again after a sheet closes, for a tap too', async () => {
+            const { m, speech, step } = await asked('y-6');
+            await step();
+            await still();
+            await fireEvent.press(screen.getByTestId('voice-quick-open'));
+            await still();
+            await closeSheet();
+            await fireEvent.press(screen.getByTestId('perm-allow', { includeHiddenElements: true }));
+            await say(speech, 'yes');
+            expect(approvals(m)).toEqual([]);
+            await still();
+            await say(speech, 'yes');
+            expect(approvals(m)).toEqual([['y-6', true]]);
+            await step();
+        });
+
+        it('not one said while the app is out of view', async () => {
+            const listeners: ((state: AppStateStatus) => void)[] = [];
+            const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, listener: (state: AppStateStatus) => void) => {
+                listeners.push(listener);
+                return { remove: () => undefined };
+            }) as typeof AppState.addEventListener);
+            try {
+                const { m, speech, step } = await asked('y-7');
+                await step();
+                await still();
+                await act(async () => listeners.forEach((l) => l('inactive')));
+                await say(speech, 'yes');
+                expect(approvals(m)).toEqual([]);
+                await act(async () => listeners.forEach((l) => l('active')));
+                await say(speech, 'yes');
+                expect(approvals(m)).toEqual([]);
+                await still();
+                await say(speech, 'yes');
+                expect(approvals(m)).toEqual([['y-7', true]]);
+                await step();
+            } finally {
+                spy.mockRestore();
+            }
+        });
     });
 
     it('an approval too tall for the room above the controls opens full screen, Deny fixed below it', async () => {

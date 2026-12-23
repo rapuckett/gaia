@@ -102,8 +102,8 @@ export interface PermissionPromptProps {
     onExpired?(): void;
     /** Set to the card's restart of its arm wait, for a parent whose layout can move the card (the chat's footer). */
     rearmRef?: { current: (() => void) | null };
-    /** Set to whether an allow given another way (spoken) may count now: all of the request is drawn and has had its wait. */
-    canAllowRef?: { current: (() => boolean) | null };
+    /** Set to what an allow given another way (spoken) would allow now, its id and content: null until all of it is drawn, in view and has had its wait. */
+    allowableRef?: { current: (() => string | null) | null };
     /** The card's tallest size, for the chat footer: the heading and answers stay fixed and only the details scroll. Unset, the card sizes itself. */
     maxHeight?: number;
     /** Points of maxHeight the card leaves free when its details still get MIN_BODY_HEIGHT without them (the transcript's waiting row). */
@@ -921,7 +921,7 @@ export function PermissionPrompt({
     onAnswer,
     onExpired,
     rearmRef,
-    canAllowRef,
+    allowableRef,
     maxHeight,
     keepClear = 0,
     fit = 'measured',
@@ -975,13 +975,6 @@ export function PermissionPrompt({
         arm.rearm();
     }, [content, arm]);
     const allowable = !prompt.argsTruncated && !expired && !busy;
-    useLayoutEffect(() => {
-        if (!canAllowRef) return undefined;
-        canAllowRef.current = () => allowable && arm.armed();
-        return () => {
-            canAllowRef.current = null;
-        };
-    }, [canAllowRef, allowable, arm]);
     const expiredFired = useRef(false);
     useEffect(() => {
         if (!expired || expiredFired.current) return;
@@ -1159,6 +1152,14 @@ export function PermissionPrompt({
         return () => clearTimeout(timer);
     }, [overflows]);
     const page = fullScreen && !expired;
+    const detailsUp = sheetOpen && (page || inSheet);
+    useLayoutEffect(() => {
+        if (!allowableRef) return undefined;
+        allowableRef.current = () => (allowable && !detailsUp && arm.armed() ? `${prompt.id} ${content}` : null);
+        return () => {
+            allowableRef.current = null;
+        };
+    }, [allowableRef, allowable, detailsUp, arm, prompt.id, content]);
 
     // Announced once, as the card or the page it turns out to be: the page's heading takes VoiceOver's focus as it opens.
     const announced = useRef(false);
@@ -1374,7 +1375,7 @@ export function PermissionPrompt({
     const rearm = arm.rearm;
     useEffect(() => {
         rearm();
-    }, [rearm, typing, oneRow, inSheet, answersHidden, page]);
+    }, [rearm, typing, oneRow, inSheet, answersHidden, page, detailsUp]);
 
     const showDetails = (look: Pick<ButtonProps, 'onPress' | 'onAccessibilityTap' | 'accessibilityActions' | 'onAccessibilityAction'>) => (
         <Button label={t('mobileApp.permission.showDetails')} iconEnd={ChevronRight} full maxScale={CARD_MAX_SCALE} {...look} testID="perm-show-details" />
