@@ -122,4 +122,21 @@ describe('a request the PC cut short', () => {
         await expect(useNotificationStore.getState().respondToPermission('p-1', 'allow')).rejects.toThrow(/too long to show/);
         expect(useNotificationStore.getState().notifications[0].response).toBeUndefined();
     });
+
+    it('treats a script past the shown cap as cut, with the same sentence', async () => {
+        const n = request({ tool: 'execute_python_file', toolArgs: { file_path: '/x/big.py', _script: { text: 'a = 1', hidden_lines: 40 } } });
+        const { allow, deny } = shown(n);
+        expect(allow).toBeNull();
+        expect(deny).toBeTruthy();
+        expect(screen.getByTestId('notif-cut-short')).toHaveTextContent('too long to show');
+        await expect(useNotificationStore.getState().respondToPermission('p-1', 'allow')).rejects.toThrow(/too long to show/);
+    });
+
+    it('says why an unreadable script is shown nowhere, and keeps only Deny', async () => {
+        const n = request({ tool: 'execute_python_file', toolArgs: { file_path: '/x/gone.py', _script: { unreadable: 'missing' } } });
+        const { allow } = shown(n);
+        expect(allow).toBeNull();
+        expect(screen.getByTestId('notif-cut-short')).toHaveTextContent("This file doesn't exist");
+        await expect(useNotificationStore.getState().respondToPermission('p-1', 'allow')).rejects.toThrow(/doesn't exist/);
+    });
 });

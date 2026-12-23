@@ -41,7 +41,7 @@ import time
 import uuid
 from typing import Any, Callable, ContextManager, Dict, List, Optional
 
-from gaia.agents.base.call_risk import RISK_NOTE_ARG, SCRIPT_ARG
+from gaia.agents.base.call_risk import RISK_NOTE_ARG, SCRIPT_ARG, script_cut
 from gaia.agents.base.live_output import COMMAND_OUTPUT_PHASE
 from gaia.agents.base.tool_grants import (
     PATH_ACCESS_PROMPT_TOOL,
@@ -545,6 +545,10 @@ def _dispatch_one(
                 request["args"] = args
                 if event.get("args_truncated"):
                     request["args_truncated"] = True
+            # Part of the call isn't on the card, so it can be denied and nothing else.
+            deny_only = bool(event.get("args_truncated")) or script_cut(args)
+            if deny_only:
+                handler.mark_relay_deny_only(confirm_id)
             # Auto: answer what the check clears; say why on the prompt otherwise.
             auto_verdict = getattr(handler, "auto_verdict", None)
             if auto_verdict is not None and "needs_person" not in request:
@@ -552,7 +556,7 @@ def _dispatch_one(
                     shown_tool,
                     args,
                     request.get("risk"),
-                    truncated=bool(event.get("args_truncated")),
+                    truncated=deny_only,
                 )
                 if verdict is not None and verdict.allow:
                     if handler.resolve_relay_confirmation(True, confirm_id):

@@ -2349,7 +2349,7 @@ const messages: Messages = {
     'prompt.coveredFirst': 'Erlauben geht nur, solange diese Anfrage zu sehen ist. Schließe zuerst, was sie verdeckt.',
     'prompt.linesBelow.one': 'Noch 1 Zeile darunter. Scrolle, um sie zu lesen.',
     'prompt.linesBelow.other': 'Noch {n} Zeilen darunter. Scrolle, um sie zu lesen.',
-    'prompt.moreBelow': 'Weiter unten steht noch mehr von dieser Anfrage. Scrolle, um alles zu lesen.',
+    'prompt.scrollFirst': 'Scrolle, um zu sehen, was passiert.',
     'prompt.details': 'Details',
     'prompt.technicalDetails': 'Technische Details',
     'prompt.willWrite': 'Was gespeichert wird',

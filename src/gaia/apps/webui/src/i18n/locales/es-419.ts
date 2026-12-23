@@ -2371,7 +2371,7 @@ const messages: Messages = {
     'prompt.coveredFirst': 'Permitir solo funciona mientras esta solicitud está en pantalla. Cierra primero lo que la tapa.',
     'prompt.linesBelow.one': 'Hay 1 línea más abajo. Desplázate para leerla.',
     'prompt.linesBelow.other': 'Hay {n} líneas más abajo. Desplázate para leerlas.',
-    'prompt.moreBelow': 'Hay más de esta solicitud abajo. Desplázate para leerla completa.',
+    'prompt.scrollFirst': 'Desplázate para ver qué hará.',
     'prompt.details': 'Detalles',
     'prompt.technicalDetails': 'Detalles técnicos',
     'prompt.willWrite': 'Lo que se guardará',

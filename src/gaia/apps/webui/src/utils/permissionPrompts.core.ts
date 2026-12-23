@@ -97,9 +97,21 @@ export function allowButtonKey(tool: string | undefined): 'prompt.trust.allow' |
 /** Longest path a notification row shows whole; a longer one is answered from the chat card. */
 export const ROW_TARGET_CHARS = 512;
 
-/** The PC cut part of this request to send it, so nothing can show all of it: it may only be denied. */
-export function cutShort(n: Pick<GaiaNotification, 'argsTruncated'>): boolean {
-  return n.argsTruncated === true;
+/**
+ * Nothing can show all of this request, so it may only be denied: the PC cut part of
+ * it to send it, or the script it runs is past the shown cap or couldn't be read.
+ */
+export function cutShort(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs'>): boolean {
+  if (n.argsTruncated === true) return true;
+  const script = shownScript(n.tool, n.toolArgs ?? {});
+  return !!script && (script.hiddenLines > 0 || script.unreadable !== null);
+}
+
+/** What a deny-only request says about itself: why its script isn't shown, else that it is too long. */
+export function cutNoteKey(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs'>): MessageKey | null {
+  if (!cutShort(n)) return null;
+  const unreadable = n.argsTruncated === true ? null : shownScript(n.tool, n.toolArgs ?? {})?.unreadable;
+  return unreadable ? SCRIPT_UNREADABLE[unreadable] : 'prompt.cutShort';
 }
 
 /**

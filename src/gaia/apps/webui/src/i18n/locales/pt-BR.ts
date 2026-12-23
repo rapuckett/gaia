@@ -2371,7 +2371,7 @@ const messages: Messages = {
     'prompt.coveredFirst': 'Permitir só funciona enquanto este pedido está na tela. Feche primeiro o que está por cima dele.',
     'prompt.linesBelow.one': 'Há mais 1 linha abaixo. Role para lê-la.',
     'prompt.linesBelow.other': 'Há mais {n} linhas abaixo. Role para lê-las.',
-    'prompt.moreBelow': 'Há mais deste pedido abaixo. Role para ler tudo.',
+    'prompt.scrollFirst': 'Role para ver o que isso faz.',
     'prompt.details': 'Detalhes',
     'prompt.technicalDetails': 'Detalhes técnicos',
     'prompt.willWrite': 'O que será salvo',

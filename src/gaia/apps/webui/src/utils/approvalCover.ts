@@ -12,13 +12,42 @@ function hiddenByAncestor(el: Element): boolean {
     return !!el.closest('[aria-hidden="true"], [inert], [hidden]');
 }
 
-/** Points a card must own on screen: the middle of what it asks and of its buttons. */
+/** How far inside an edge a corner is sampled, so a border or rounding never decides it. */
+const CORNER_INSET = 3;
+
+type Box = { left: number; top: number; right: number; bottom: number };
+
+function clip(box: Box, within: Box): Box | null {
+    const out = {
+        left: Math.max(box.left, within.left),
+        top: Math.max(box.top, within.top),
+        right: Math.min(box.right, within.right),
+        bottom: Math.min(box.bottom, within.bottom),
+    };
+    return out.right - out.left > 0 && out.bottom - out.top > 0 ? out : null;
+}
+
+/** A box's middle and its four corners, just inside its edges. */
+function boxPoints(box: Box): Array<[number, number]> {
+    const inset = Math.min(CORNER_INSET, (box.right - box.left) / 2, (box.bottom - box.top) / 2);
+    const [l, r, t, b] = [box.left + inset, box.right - inset, box.top + inset, box.bottom - inset];
+    return [[(box.left + box.right) / 2, (box.top + box.bottom) / 2], [l, t], [r, t], [l, b], [r, b]];
+}
+
+/**
+ * Points a card must own on screen: the middle and corners of what it asks, of its
+ * buttons, and of each box showing what runs, where that box shows inside the card.
+ */
 function samplePoints(card: Element): Array<[number, number]> {
-    return [card.querySelector('.perm-card-head'), card.querySelector('.perm-card-actions') ?? card]
-        .filter((el): el is Element => !!el)
-        .map((el) => el.getBoundingClientRect())
-        .filter((box) => box.width > 0 && box.height > 0)
-        .map((box) => [box.left + box.width / 2, box.top + box.height / 2]);
+    const head = card.querySelector('.perm-card-head');
+    const headBox = head?.getBoundingClientRect();
+    const boxes: Box[] = [headBox, (card.querySelector('.perm-card-actions') ?? card).getBoundingClientRect()]
+        .filter((box): box is DOMRect => !!box && box.width > 0 && box.height > 0);
+    for (const run of card.querySelectorAll('.perm-card-run')) {
+        const shown = headBox ? clip(run.getBoundingClientRect(), headBox) : null;
+        if (shown) boxes.push(shown);
+    }
+    return boxes.flatMap(boxPoints);
 }
 
 /** True when the card is hidden, off screen, or something (a dialog, Settings, a drawer, a sheet) sits over it. */

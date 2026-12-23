@@ -450,6 +450,24 @@ async def confirm_tool(request: ToolConfirmRequest, http_request: Request):
     return answer
 
 
+#: An allow that names no prompt could land on whichever one is live by then.
+APPROVAL_NEEDS_ID = {
+    "code": "approval_needs_id",
+    "message": (
+        "An approval must name the request it answers. Open the chat and answer "
+        "the request shown there."
+    ),
+}
+#: The prompt shows only part of what it would run, so it is never allowed.
+REQUEST_CUT_SHORT = {
+    "code": "request_cut_short",
+    "message": (
+        "This request was too long to show in full, so it can only be denied. "
+        "Deny it and ask GAIA to do it in smaller steps."
+    ),
+}
+
+
 async def _answer_tool_prompt(request: ToolConfirmRequest, http_request: Request):
     from .._chat_helpers import _active_sse_handlers
 
@@ -463,14 +481,13 @@ async def _answer_tool_prompt(request: ToolConfirmRequest, http_request: Request
     if request.everywhere and request.always and request.approved:
         # A rule for every chat outlives this chat: the PC or an allowed device only.
         require_pc_or_allowed_device(http_request)
-        if not request.confirm_id:
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    "Allowing a call in every chat needs the prompt's confirm_id, "
-                    "so a late click can't allow a newer prompt."
-                ),
-            )
+    if request.approved and not request.confirm_id:
+        raise HTTPException(status_code=422, detail=APPROVAL_NEEDS_ID)
+    if request.approved and (
+        handler.relay_deny_only(request.confirm_id)
+        or handler.confirm_deny_only(request.confirm_id)
+    ):
+        raise HTTPException(status_code=409, detail=REQUEST_CUT_SHORT)
     if handler.relay_confirmation_pending():
         return await _confirm_relayed_tool(handler, request, stale, http_request)
     if request.changes:

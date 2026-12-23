@@ -11048,14 +11048,17 @@ for (const locale of ['ar', 'en']) {
                 type: 'permission_request', tool: 'execute_python_file', tool_label: 'running python file', confirm_id: 'c-script',
                 args: { file_path: SCRIPT_PATH, _script: script, _scratch_dir: 'C:\\Users\\you\\AppData\\Local\\Temp\\gaia-scratch-e521a62e2608' },
             }]);
-            await open(page, `#${ANSWER_SESSION}`, locale);
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
             await page.locator('textarea').first().fill('build the reconciliation workbook');
             await page.keyboard.press('Enter');
-            const note = page.getByTestId(state === 'capped' ? 'perm-script-more' : 'perm-script-unreadable');
+            const note = page.getByTestId('perm-cut-short');
             await expect(note).toBeVisible();
+            // Only part of the script shows, so the card offers Deny alone.
+            await expect(page.locator('.perm-card-actions .perm-btn')).toHaveCount(1);
+            await expect(page.locator('.perm-btn.is-primary')).toHaveCount(0);
             if (state === 'capped') {
                 await expect(page.getByTestId('perm-code')).toContainText('rows.append(build_row(0))');
-                await expect(note).toContainText('260');
+                await expect(note).not.toContainText('260');
             } else {
                 await expect(page.getByTestId('perm-code')).toHaveCount(0);
             }
@@ -17166,9 +17169,16 @@ async function cardShowsAll(page: Page): Promise<void> {
     // A body taller than the card says so, and its end can be scrolled to.
     const head = card.getByTestId('perm-card-head');
     if (await head.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop > 1)) {
-        await expect(card.getByTestId('perm-more-below')).toBeVisible();
+        const caption = card.getByTestId('perm-more-below');
+        await expect(caption).toHaveClass(/is-shown/);
+        const slot = await caption.boundingBox();
+        // The question stays in view at the top while the body scrolls.
+        await expect(card.locator('.perm-card-title')).toBeInViewport();
         await head.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-        await expect(card.getByTestId('perm-more-below')).toHaveCount(0);
+        await expect(caption).not.toHaveClass(/is-shown/);
+        expect(await caption.boundingBox(), 'the caption slot moved').toEqual(slot);
+        const [title, body] = [(await card.locator('.perm-card-title').boundingBox())!, (await head.boundingBox())!];
+        expect(Math.abs(title.y - body.y), 'the question scrolled away').toBeLessThanOrEqual(1);
         const last = card.locator('.perm-card-people > :last-child, .perm-card-exact').last();
         if (await last.count()) await expect(last).toBeInViewport();
     }

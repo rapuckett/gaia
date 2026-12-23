@@ -2574,7 +2574,7 @@ export const enMessages = {
     'prompt.coveredFirst': "Allow works only while this request is on screen. Close what's covering it first.",
     'prompt.linesBelow.one': '1 more line below. Scroll to read it.',
     'prompt.linesBelow.other': '{n} more lines below. Scroll to read them.',
-    'prompt.moreBelow': 'More of this request is below. Scroll to read all of it.',
+    'prompt.scrollFirst': 'Scroll to see what this does.',
     'prompt.details': 'Details',
     'prompt.technicalDetails': 'Technical details',
     'prompt.willWrite': 'What will be saved',

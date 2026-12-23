@@ -334,7 +334,55 @@
     font-size: 12px;
 }
 
-/* The card's body scrolls when it outgrows the card: a fade and a line say more is below. */
+/* The card's body scrolls when it outgrows the card: a fade and a caption say more is below. */
 .perm-card-head.has-more {
     mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+
+/* The question stays at the top while the body scrolls under it; the buttons sit below the body. */
+.perm-card-title {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg-card);
+}
+
+.perm-card-icon,
+.perm-card-timer {
+    position: sticky;
+    top: 0;
+}
+
+.perm-card-scroll {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+    opacity: 0;
+    transition: opacity var(--duration) var(--ease);
+}
+
+.perm-card-scroll.is-shown {
+    opacity: 1;
+}
+
+/* The PC's note of how much it cut: not part of the call, so no "›" and the muted tone. */
+.perm-run-line.is-cut-mark {
+    padding-inline-start: 0;
+}
+
+.perm-run-line.is-cut-mark::before {
+    content: none;
+}
+
+.perm-run-cut {
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+/* Why a request can only be denied: the warning tone, not an error. */
+.perm-card-cut {
+    margin-top: 6px;
+    color: var(--status-needs);
+    font-size: 13px;
+    overflow-wrap: anywhere;
 }

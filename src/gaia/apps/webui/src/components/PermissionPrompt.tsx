@@ -14,6 +14,7 @@ import {
     alwaysCommandScopeRef,
     alwaysScopeRef,
     alwaysScopeText,
+    cutNoteKey,
     cutShort,
     type PermissionDecision,
 } from '../stores/notificationStore';
@@ -38,7 +39,6 @@ import {
     MAIL_FIELDS,
     PROMPT_CODE_PREVIEW_LINES,
     SCOPE_COMMAND_CHARS,
-    SCRIPT_UNREADABLE,
     chatOnlyScope,
     exactCommandRef,
     formatCountdown,
@@ -235,11 +235,19 @@ function useMoreBelow(ref: RefObject<HTMLElement | null>, deps: unknown[]): bool
  * What a call runs, never collapsed: every line in a box that scrolls, each real line
  * marked so a wrapped one can't pass for a new one, and a count of the lines still below.
  */
-export function RunnableText({ text, testId, isolateRuns = false, className = '' }: { text: string; testId?: string; isolateRuns?: boolean; className?: string }) {
+export function RunnableText({ text, testId, isolateRuns = false, className = '', cut = false }: {
+    text: string;
+    testId?: string;
+    isolateRuns?: boolean;
+    className?: string;
+    /** The PC cut this text: its last line may be the PC's own note of how much, not part of the call. */
+    cut?: boolean;
+}) {
     const t = useT();
     const boxRef = useRef<HTMLPreElement>(null);
     const [below, setBelow] = useState(0);
     const lines = text.replace(/^\n+|\n+$/g, '').split('\n');
+    const cutMark = cut ? CUT_MARK.exec(lines[lines.length - 1]) : null;
     useEffect(() => {
         const box = boxRef.current;
         if (!box) return;
@@ -266,12 +274,17 @@ export function RunnableText({ text, testId, isolateRuns = false, className = ''
     return (
         <>
             <pre ref={boxRef} dir="ltr" className={`perm-card-pre perm-card-run${className ? ` ${className}` : ''}${below ? ' has-more' : ''}`} data-testid={testId}>
-                {lines.map((line, i) => (
-                    <span key={i} className="perm-run-line">
-                        {isolateRuns ? <IsolatedRuns text={line} /> : line}
-                        {i < lines.length - 1 ? '\n' : ''}
-                    </span>
-                ))}
+                {lines.map((line, i) => {
+                    const mark = i === lines.length - 1 ? cutMark : null;
+                    const own = mark ? line.slice(0, mark.index) : line;
+                    return (
+                        <span key={i} className={`perm-run-line${mark && !own ? ' is-cut-mark' : ''}`}>
+                            {isolateRuns ? <IsolatedRuns text={own} /> : own}
+                            {mark && <span className="perm-run-cut" data-testid="perm-cut-mark">{mark[0]}</span>}
+                            {i < lines.length - 1 ? '\n' : ''}
+                        </span>
+                    );
+                })}
             </pre>
             <Presence show={below > 0} kind="height">
                 <p className="perm-card-detail perm-card-below" data-testid="perm-lines-below">
@@ -281,6 +294,9 @@ export function RunnableText({ text, testId, isolateRuns = false, className = ''
         </>
     );
 }
+
+/** The PC's note where it cut a value short (``bounded_prompt_args`` in sse_translation.py). */
+const CUT_MARK = /…\s?\[\+[\d,]+ more characters not shown\]$/;
 
 /** Arguments that run something but have no place of their own on the card. */
 const RUN_ONLY_ARGS = ['cmd', 'argv', 'script', 'check'] as const;
@@ -333,6 +349,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const headMore = useMoreBelow(headRef, [notification]);
     // The PC cut part of the call to send it: what shows isn't all of it, so it can only be denied.
     const cut = cutShort(notification);
+    const cutNote = cutNoteKey(notification);
     const freshConsent = requiresFreshConsent(notification.tool);
     const scope = cut ? undefined : offeredScope(notification);
     // Opens a folder outside the chat's own, so it ends with the chat: "Keep for every chat" isn't offered on it.
@@ -421,7 +438,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         .flatMap((key): Array<[string, string]> => {
             const value = args[key];
             if (typeof value === 'string' && value.trim()) return [[key, value]];
-            if (Array.isArray(value) && value.length && value.every((v) => typeof v === 'string')) return [[key, value.join(' ')]];
+            // One quoted element a line: ["rm", "-rf /x"] must not read as ["rm", "-rf", "/x"].
+            if (Array.isArray(value) && value.length && value.every((v) => typeof v === 'string')) return [[key, value.map((v) => JSON.stringify(v)).join('\n')]];
             return [];
         });
     const command = typeof args.command === 'string' ? args.command : relayed?.command ?? '';
@@ -592,13 +610,13 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             )}
                         </p>
                     )}
-                    {detail && runsDetail && <RunnableText text={shownDetail} testId="perm-command" className={riskNote ? 'perm-card-exact' : 'perm-card-command'} />}
+                    {detail && runsDetail && <RunnableText text={shownDetail} testId="perm-command" className={riskNote ? 'perm-card-exact' : 'perm-card-command'} cut={cut} />}
                     {detail && !runsDetail && riskNote && <pre dir="ltr" className="perm-card-pre perm-card-exact">{shownDetail}</pre>}
                     {detail && !runsDetail && !riskNote && <p className="perm-card-detail"><code dir="ltr" className="perm-card-command">{shownDetail}</code></p>}
                     {runOnly.map(([key, value]) => (
                         <Fragment key={key}>
                             <p className="perm-card-detail"><bdi dir="ltr">{key}</bdi></p>
-                            <RunnableText text={visibleCommand(value)} testId={`perm-run-${key}`} />
+                            <RunnableText text={visibleCommand(value)} testId={`perm-run-${key}`} cut={cut} />
                         </Fragment>
                     ))}
                     {recipients.length > 0 && (
@@ -617,25 +635,15 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             <bdi>{forwarded ? <MarkedText text={riskNote} /> : riskNote}</bdi>
                         </p>
                     )}
-                    {code && <RunnableText text={visibleText(code, true)} testId="perm-code" isolateRuns className="perm-card-code" />}
+                    {code && <RunnableText text={visibleText(code, true)} testId="perm-code" isolateRuns className="perm-card-code" cut={cut} />}
                     {script?.text != null && !script.text.trim() && (
                         <p className="perm-card-detail" data-testid="perm-script-empty">{t('prompt.scriptEmpty')}</p>
-                    )}
-                    {!!script?.hiddenLines && (
-                        <p className="perm-card-risk" role="note" data-testid="perm-script-more">
-                            <bdi>{t.plural('prompt.scriptMoreLines', script.hiddenLines, { n: script.hiddenLines })}</bdi>
-                        </p>
-                    )}
-                    {script?.unreadable && (
-                        <p className="perm-card-risk" role="note" data-testid="perm-script-unreadable">
-                            <bdi>{t(SCRIPT_UNREADABLE[script.unreadable])}</bdi>
-                        </p>
                     )}
                     {codeNote && <p className="perm-card-risk" role="note" data-testid="perm-code-risk"><bdi>{codeNote}</bdi></p>}
                     {mail?.before && <pre dir="ltr" className="perm-card-pre perm-card-exact">{mail.before}</pre>}
                     {mail && <MailFacts header={mail} />}
                     {exactText && <pre dir="ltr" className="perm-card-pre perm-card-exact" data-testid="perm-exact-text">{mail ? mail.body : exactText}</pre>}
-                    {relayed && <RunnableText text={visibleCommand(relayed.command)} testId="perm-relayed-command" className="perm-card-exact" />}
+                    {relayed && <RunnableText text={visibleCommand(relayed.command)} testId="perm-relayed-command" className="perm-card-exact" cut={cut} />}
                     {decoded && <p className="perm-card-detail">{t('prompt.decodedCommand')}</p>}
                     {decoded && <RunnableText text={visibleCommand(decoded)} testId="perm-decoded" className="perm-card-exact" />}
                     {reading && reading !== command && <p className="perm-card-detail">{t('prompt.cmdReading')}</p>}
@@ -649,7 +657,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {showAutomationFacts && <AutomationFacts tool={notification.tool!} args={args} />}
                     {!detail && !asked && !paths.length && !code && !exactText && !calendar && !showAutomationFacts && notification.summary && !relayed && <p className="perm-card-detail"><bdi>{visibleText(notification.summary, true)}</bdi></p>}
                     {freshConsent && <p className="perm-card-detail perm-card-question"><MarkedText text={question} /></p>}
-                    {cut && <p className="perm-card-risk" role="note" data-testid="perm-cut-short"><bdi>{t('prompt.cutShort')}</bdi></p>}
+                    {cutNote && <p className="perm-card-cut" role="note" data-testid="perm-cut-short"><bdi>{t(cutNote)}</bdi></p>}
                     {paths.length > 0 && <PathList paths={paths} />}
                     {asked ? (
                         <FilesApproval asked={asked}>
@@ -663,9 +671,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     ) : null}
                 </Presence>
             </div>
-            <Presence show={headMore} kind="height">
-                <p className="perm-card-detail perm-card-below" data-testid="perm-more-below">{headMore ? t('prompt.moreBelow') : ''}</p>
-            </Presence>
+            {/* A fixed slot: the caption fades in and out, so nothing below it moves. */}
+            <p className={`perm-card-scroll${headMore ? ' is-shown' : ''}`} data-testid="perm-more-below" aria-hidden={headMore ? undefined : true}>
+                {t('prompt.scrollFirst')}
+            </p>
             {(asked || chatOnly) && !expired && <FilesCover asked={asked} folder={chatOnly ? visibleStrict(shortPath(chatOnly.folder)) : undefined} />}
             {hasArgs && !exactText && (
                 <div className="perm-card-args">

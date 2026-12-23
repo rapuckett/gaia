@@ -2572,7 +2572,7 @@ const messages: Messages = {
     'prompt.coveredFirst': 'يعمل السماح فقط عندما يكون هذا الطلب ظاهرًا على الشاشة. أغلق أولًا ما يغطيه.',
     'prompt.linesBelow.one': 'يوجد سطر آخر في الأسفل. مرّر لقراءته.',
     'prompt.linesBelow.other': 'عدد الأسطر الأخرى في الأسفل: {n}. مرّر لقراءتها.',
-    'prompt.moreBelow': 'يوجد المزيد من هذا الطلب في الأسفل. مرّر لقراءته كله.',
+    'prompt.scrollFirst': 'مرّر لترى ما سيحدث.',
     'prompt.details': 'التفاصيل',
     'prompt.technicalDetails': 'التفاصيل التقنية',
     'prompt.willWrite': 'ما سيُحفظ',

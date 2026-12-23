@@ -24,7 +24,7 @@ import {
   selectPresentTypes,
   permissionPromptText,
   allowButtonKey,
-  cutShort,
+  cutNoteKey,
   rowShowsWholeRequest,
 } from '../stores/notificationStore';
 import type { GaiaNotification, NotificationType } from '../types/agent';
@@ -277,7 +277,7 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
             const prompt = n.type === 'permission_request' && n.tool ? permissionPromptText(n, t, (s) => markLtr(visibleStrict(s))) : null;
             // Allow only where the row shows all it allows; anything else is answered on its card.
             const whole = n.type === 'permission_request' && rowShowsWholeRequest(n);
-            const cut = n.type === 'permission_request' && cutShort(n);
+            const cutNote = n.type === 'permission_request' ? cutNoteKey(n) : null;
             const openable = !whole && !!n.sessionId && !!onOpenChat;
             return (
               <div
@@ -363,8 +363,8 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
                   )}
 
                   {/* Permission actions */}
-                  {cut && !n.response && (
-                    <span className="notification-cut-short" role="note" data-testid="notif-cut-short">{t('prompt.cutShort')}</span>
+                  {cutNote && !n.response && (
+                    <span className="notification-cut-short" role="note" data-testid="notif-cut-short">{t(cutNote)}</span>
                   )}
                   {n.type === 'permission_request' && !n.response && (
                     <div className="notification-actions">

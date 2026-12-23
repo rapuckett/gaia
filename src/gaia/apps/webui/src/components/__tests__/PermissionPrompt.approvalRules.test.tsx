@@ -56,6 +56,32 @@ describe('a request the PC cut short', () => {
     });
 });
 
+describe("the PC's cut note", () => {
+    it('is set apart from the command: no line mark, the muted tone', () => {
+        raise(request({ argsTruncated: true, toolArgs: { command: 'echo aaaa\n… [+12,000 more characters not shown]' } }));
+        render(<PermissionPrompt sessionId="s" />);
+        const mark = screen.getByTestId('perm-cut-mark');
+        expect(mark).toHaveTextContent('… [+12,000 more characters not shown]');
+        expect(mark.closest('.perm-run-line')).toHaveClass('is-cut-mark');
+        expect(css).toMatch(/\.perm-run-line\.is-cut-mark::before \{[^}]*content: none/);
+        expect(css).toMatch(/\.perm-run-cut \{[^}]*color: var\(--text-muted\)/);
+    });
+
+    it('is only the PC\'s on a request it cut: the same text in a whole command is part of it', () => {
+        raise(request({ toolArgs: { command: 'echo hi\n… [+3 more characters not shown]' } }));
+        render(<PermissionPrompt sessionId="s" />);
+        expect(screen.queryByTestId('perm-cut-mark')).toBeNull();
+        expect(screen.getByTestId('perm-command').querySelectorAll('.perm-run-line:not(.is-cut-mark)')).toHaveLength(2);
+    });
+
+    it('says why in the warning tone, not as an error', () => {
+        raise(request({ argsTruncated: true }));
+        render(<PermissionPrompt sessionId="s" />);
+        expect(screen.getByTestId('perm-cut-short')).toHaveClass('perm-card-cut');
+        expect(css).toMatch(/\.perm-card-cut \{[^}]*color: var\(--status-needs\)/);
+    });
+});
+
 describe('what runs is on the card whole', () => {
     it('a 60-line command is never collapsed behind a toggle', () => {
         const command = Array.from({ length: 60 }, (_, i) => `echo line-${i + 1}`).join('\n');
@@ -78,8 +104,19 @@ describe('what runs is on the card whole', () => {
     it('an argument that runs but has no field of its own shows in the body', () => {
         raise(request({ tool: 'mcp__runner__exec', toolLabel: undefined, toolArgs: { argv: ['rm', '-rf', '/tmp/x'], cmd: 'make clean' }, alwaysScope: undefined }));
         render(<PermissionPrompt sessionId="s" />);
-        expect(screen.getByTestId('perm-run-argv')).toHaveTextContent('rm -rf /tmp/x');
+        expect(screen.getByTestId('perm-run-argv').textContent).toBe('"rm"\n"-rf"\n"/tmp/x"');
         expect(screen.getByTestId('perm-run-cmd')).toHaveTextContent('make clean');
+    });
+
+    it('shows each argv element on its own, so where one ends can be seen', () => {
+        raise(request({ tool: 'mcp__runner__exec', toolLabel: undefined, toolArgs: { argv: ['rm', '-rf /x'] }, alwaysScope: undefined }));
+        const { unmount } = render(<PermissionPrompt sessionId="s" />);
+        const joined = screen.getByTestId('perm-run-argv').textContent;
+        unmount();
+        raise(request({ tool: 'mcp__runner__exec', toolLabel: undefined, toolArgs: { argv: ['rm', '-rf', '/x'] }, alwaysScope: undefined }));
+        render(<PermissionPrompt sessionId="s" />);
+        expect(joined).toBe('"rm"\n"-rf /x"');
+        expect(screen.getByTestId('perm-run-argv').textContent).not.toBe(joined);
     });
 
     it('wraps long lines inside the box and marks where each real line starts', () => {
@@ -185,13 +222,18 @@ describe('a card body taller than the card', () => {
         Object.defineProperty(head, 'scrollHeight', { configurable: true, get: () => 600 });
         Object.defineProperty(head, 'clientHeight', { configurable: true, get: () => 200 });
         Object.defineProperty(head, 'scrollTop', { configurable: true, get: () => top, set: (v) => { top = v; } });
+        const caption = screen.getByTestId('perm-more-below');
         act(() => { head.dispatchEvent(new Event('scroll')); });
-        expect(screen.getByTestId('perm-more-below')).toHaveTextContent('More of this request is below. Scroll to read all of it.');
+        expect(caption).toHaveTextContent('Scroll to see what this does.');
+        expect(caption).toHaveClass('is-shown');
+        expect(caption).not.toHaveAttribute('aria-hidden');
         expect(head).toHaveClass('has-more');
         top = 400;
         act(() => { head.dispatchEvent(new Event('scroll')); });
         expect(head).not.toHaveClass('has-more');
-        act(() => { vi.advanceTimersByTime(1000); });
-        expect(screen.queryByTestId('perm-more-below')).toBeNull();
+        // The same slot stays, faded out, so nothing below it moves.
+        expect(screen.getByTestId('perm-more-below')).toBe(caption);
+        expect(caption).not.toHaveClass('is-shown');
+        expect(caption).toHaveAttribute('aria-hidden', 'true');
     });
 });
