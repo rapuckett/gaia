@@ -220,7 +220,7 @@ export function PermissionPrompt({ sessionId }: { sessionId: string }) {
     const selector = useMemo(() => selectSessionPermissionPrompt(sessionId), [sessionId]);
     const prompt = useNotificationStore(selector);
     return (
-        <Presence show={!!prompt}>
+        <Presence show={!!prompt} className="perm-slot">
             {prompt ? <PromptCard key={prompt.id} notification={prompt} /> : null}
         </Presence>
     );

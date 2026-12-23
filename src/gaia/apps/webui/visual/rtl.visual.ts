@@ -10666,6 +10666,39 @@ for (const locale of ['en', 'ar'] as const) {
     });
 }
 
+for (const locale of ['en', 'ar'] as const) {
+    test(`an answered approval card collapses over several frames, not in one step (${locale})`, async ({ page }) => {
+        await page.addInitScript(streamThenWait, [{ ...PYTHON_PROMPT[0], timeout_seconds: 600 }]);
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route('**/api/chat/confirm-tool', (route) => route.fulfill({ json: { status: 'ok', approved: true, granted: null } }));
+        }, 'dark');
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.locator('textarea').first().fill('count the characters in my notes');
+        await page.keyboard.press('Enter');
+        const card = page.locator('.perm-card');
+        await expect(card).toHaveAttribute('data-armed', 'true');
+        await settled(card);
+        const edges = await page.evaluate(() => new Promise<number[][]>((resolve) => {
+            const read = () => [document.querySelector('.composer-stack')!.getBoundingClientRect().top, document.querySelector('.messages-scroll')!.getBoundingClientRect().bottom];
+            const seen: number[][] = [read()];
+            document.querySelector<HTMLElement>('.perm-card .perm-btn.is-primary')!.click();
+            const start = performance.now();
+            const frame = () => {
+                seen.push(read());
+                if (performance.now() - start < 900) requestAnimationFrame(frame);
+                else resolve(seen);
+            };
+            requestAnimationFrame(frame);
+        }));
+        await expect(card).toHaveCount(0);
+        const moved = edges.map((e, i) => (i ? Math.max(Math.abs(e[0] - edges[i - 1][0]), Math.abs(e[1] - edges[i - 1][1])) : 0));
+        const total = Math.abs(edges[edges.length - 1][0] - edges[0][0]) + Math.abs(edges[edges.length - 1][1] - edges[0][1]);
+        expect(total, 'answering the card changes the layout').toBeGreaterThan(40);
+        expect(moved.filter((d) => d > 0.5).length, 'frames in which the layout moved').toBeGreaterThanOrEqual(3);
+        expect(Math.max(...moved), 'the largest one-frame jump').toBeLessThan(total * 0.7);
+    });
+}
+
 for (const locale of ['es-419', 'pt-BR', 'de', 'en'] as const) {
     test(`the composer's agent chip names the agent and the level with different words (${locale})`, async ({ page }) => {
         await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
