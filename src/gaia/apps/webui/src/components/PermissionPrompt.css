@@ -1,6 +1,20 @@
 /* Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved. */
 /* SPDX-License-Identifier: MIT */
 
+.perm-slot { display: grid; }
+.perm-slot.presence.is-exiting {
+    animation-name: permSlotOut;
+    animation-duration: var(--duration);
+}
+.perm-slot.is-exiting > .perm-card { min-block-size: 0; overflow: hidden; }
+
+/* Opacity first, then the card collapses so the transcript and composer slide instead of jumping. */
+@keyframes permSlotOut {
+    0% { grid-template-rows: 1fr; opacity: 1; }
+    40% { grid-template-rows: 1fr; opacity: 0; }
+    100% { grid-template-rows: 0fr; opacity: 0; }
+}
+
 .perm-card {
     display: flex;
     flex-direction: column;
