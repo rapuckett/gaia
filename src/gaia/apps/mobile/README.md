@@ -9,11 +9,32 @@ PC, then talks to the PC's `/api/*` routes and SSE chat stream, the same ones th
 uses, over TLS pinned to that PC's certificate. It works on your home network. Away from home
 over Tailscale is built but experimental: it is off by default and not yet in the user guide.
 
-The phone shows your chats and lets you continue them, approve permission requests and check on
-scheduled tasks. Models, files, memory and keys stay on the PC, and anything that changes the PC
-itself is done there. For pairing steps, what stays on the PC and user-facing troubleshooting, see
+The phone aims to do what the desktop app does: chats, documents, memory, scheduled tasks,
+connectors and settings. Models, files, memory and keys live on the PC; the phone works with them
+through it, and the few differences are listed below. For pairing steps, what stays on the PC and user-facing troubleshooting, see
 the [Phone App guide](https://amd-gaia.ai/docs/guides/mobile). This page is for building and
 changing the app.
+
+## Where the phone differs from desktop, on purpose
+
+**These differences are deliberate.** Don't change one to match the desktop Agent UI without a decision from the app's owner, and add a row here in the same change whenever the phone deliberately differs.
+
+| Area | On the phone | Why |
+| --- | --- | --- |
+| Chat | Answer stats (time, place, first word, steps) are hidden under each reply. Turn them on in Settings › General › Show answer stats, or open one reply's ⋯ menu. | Small screens: the line costs space under every answer. |
+| Chat | The session panel opens only when you open it. It never slides open by itself when a chat first makes a file; a file card in the thread is the cue. | A sheet opening mid-chat would cover the answer you're reading. |
+| Chat | Tapping a generated image opens a full-screen preview with Close and Share, not an inline show-bigger toggle. | A full-screen view with the share sheet is the phone's natural way to look at and send an image. |
+| Chat | Cards offer Copy and Share. There is no Print. | The share sheet covers it, and Print would need a new native dependency. |
+| Memory | A due date is typed as a plain date and time (such as `2026-11-20 09:00`), not ISO 8601. Delete asks in place, in a confirm panel, not on a second click. | There is no double-click on a phone, and nobody types ISO text on a keyboard that small. |
+| Files | Opening a file previews it on the phone or shares it. Nothing ever opens on the PC (no "Open" or "Show in folder" on the PC), and the data folder shows as a read-only path. | Opening a window on a PC you aren't sitting at looks like nothing happened. |
+| Voice | Dictation, read-aloud and voice mode use the phone's own on-device speech. No audio goes to the PC, and there is no cloud or PC fallback. If on-device speech is missing, the app says why and how to fix it. | The "your voice never leaves this phone" promise has to stay true. |
+| Voice | Settings › Voice lists the phone's languages and voices, with a preview, not the PC's speech models and Kokoro voices. | The phone speaks and listens with its own engine, so the PC's models don't apply. |
+| Voice | Dictation sends by itself when you pause, after a visible cue you can cancel. Settings › Voice switches it to pressing Send. Empty text is never sent. | Hands-free is the natural phone flow, and Send stays available for people who want to edit first. |
+| Voice | A message you spoke gets its reply read aloud. A typed message never does. A Settings › Voice switch turns it off. | Speaking in means you're likely not looking at the screen. |
+| Setup | Opening a pairing code, allowing a new device and turning the home listener on or off are done on the PC only. The phone can list devices but can't approve a new one. | The PC is the trust anchor: a phone can't vouch for another phone. |
+| Layout | The chat drawer is always one column, on every screen size. There is no drag-to-resize sidebar or session-panel edge. | Pointer-only features, and a narrower layout is the point of a phone. |
+| Layout | Content never touches the screen's sides: one 16 pt gutter comes from the shared layout primitives. | Edge-to-edge text and buttons are hard to read and tap on a phone. |
+| Layout | Wording says "your PC" where the desktop says "this PC". | GAIA runs on the PC; "this phone" is only the phone itself. |
 
 ## Quick start
 
