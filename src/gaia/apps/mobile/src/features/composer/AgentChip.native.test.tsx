@@ -109,7 +109,7 @@ describeNative('the Fast and light chip', () => {
     it('on the new chat shows the label itself for gaiacpp and opens the same menu', async () => {
         await show('gaiacpp', true);
         const line = await screen.findByTestId('agent-line');
-        expect(screen.getByText(t('composer.agentFast'))).toBeTruthy();
+        expect(screen.getByText(t('setup.agent.gaiacpp'))).toBeTruthy();
         await fireEvent.press(line);
         expect(await screen.findByText(t('agentMenu.label'), opts)).toBeTruthy();
     });

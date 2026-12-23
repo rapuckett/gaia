@@ -93,7 +93,7 @@ export function AttachButton({ attach, options, initialOpen = false, showPaste =
         setOpen(false);
         if (onPick && onError) act(onPick, onError);
     };
-    const { research, internet, runsOn } = options ?? {};
+    const { research, internet, runsOn, private: priv } = options ?? {};
     const toggled = (label: string, on: boolean) => announce(`${label}: ${t(on ? 'env.on' : 'env.off')}`);
     const chatRows: ReactNode[] = [];
     if (research) {
@@ -136,6 +136,23 @@ export function AttachButton({ attach, options, initialOpen = false, showPaste =
                     setOpen(false);
                     chat.onDetails();
                 }}
+            />,
+        );
+    }
+    if (priv) {
+        chatRows.push(
+            <Switch
+                key="private"
+                value={priv.on}
+                disabled={priv.disabled}
+                dimSwitchOnly
+                onValueChange={(on) => {
+                    priv.onChange(on);
+                    toggled(t('composer.privateChat'), on);
+                }}
+                label={t('composer.privateChat')}
+                description={priv.note ?? t('composer.privateChatNote')}
+                testID="composer-menu-private"
             />,
         );
     }

@@ -499,10 +499,6 @@ export const enMessages = {
     'composer.privateOn': 'Turn on private chat',
     'composer.privateOnTitle': "Turn on private chat. It won't be saved to memory.",
     'composer.privateOff': 'Turn off private chat',
-    'composer.agentFast': 'Fast and light',
-    'composer.memoryMenu': 'Memory for this chat',
-    'composer.remember': 'Remember this chat',
-    'composer.rememberNote': 'GAIA can learn from this chat and use it in later ones.',
 
     // Notice when the GAIA agent is missing
     'agentNotice.missing': "The GAIA agent isn't installed, so new chats can't start yet.",

@@ -498,10 +498,6 @@ const messages: Messages = {
     'composer.privateOn': 'تفعيل المحادثة الخاصة',
     'composer.privateOnTitle': 'تفعيل المحادثة الخاصة. لن تُحفظ في الذاكرة.',
     'composer.privateOff': 'إيقاف المحادثة الخاصة',
-    'composer.agentFast': 'سريع وخفيف',
-    'composer.memoryMenu': 'الذاكرة لهذه المحادثة',
-    'composer.remember': 'تذكّر هذه المحادثة',
-    'composer.rememberNote': 'يمكن لـ GAIA أن يتعلم من هذه المحادثة ويستخدمها في محادثات لاحقة.',
 
     // Notice when the GAIA agent is missing
     'agentNotice.missing': 'وكيل GAIA غير مثبّت، لذا لا يمكن بدء محادثات جديدة بعد.',
