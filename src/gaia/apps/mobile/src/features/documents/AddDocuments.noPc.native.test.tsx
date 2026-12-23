@@ -28,6 +28,31 @@ function Host({ pcChatId }: { pcChatId: string | null }) {
 
 afterEach(() => act(() => sheetStore.reset()));
 
+(Platform.OS === 'web' ? describe.skip : describe)('Add a path with nothing typed', () => {
+    it('says to type a folder path and sends nothing', async () => {
+        const client = createFakeClient();
+        const index = jest.spyOn(client, 'uploadDocumentByPath');
+        await render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={client}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <SheetHost>
+                                <Host pcChatId="pc-1" />
+                            </SheetHost>
+                        </ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        await fireEvent.press(await screen.findByTestId('docs-add-path'));
+        expect(await screen.findByTestId('docs-path-add')).toBeEnabled();
+        await fireEvent.press(screen.getByTestId('docs-path-add'));
+        expect(await screen.findByText(t('formNeed.folderPath'))).toBeTruthy();
+        expect(index).not.toHaveBeenCalled();
+    });
+});
+
 (Platform.OS === 'web' ? describe.skip : describe)('Add a path when the chat is no longer linked to the PC', () => {
     it('says so and how to pair again, and sends nothing', async () => {
         const client = createFakeClient();

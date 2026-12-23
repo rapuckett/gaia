@@ -86,7 +86,7 @@ export function NewGoalSheet({ open, onClose }: NewGoalSheetProps) {
                     accessibilityLabel={t('mem.goals.titlePlaceholder')}
                     autoFocus
                     inputRef={titleRef}
-                    error={tried && !title.trim() ? t('mobileApp.mem.goalTitleNeeded') : undefined}
+                    error={tried && !title.trim() ? t('formNeed.goalTitle') : undefined}
                     testID="goals-create-title"
                 />
                 <TextField

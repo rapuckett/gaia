@@ -31,8 +31,8 @@ export function AddMemory({ notify }: Pick<MemoryPaneProps, 'notify'>) {
     const due = reminder ? parseWhen(when) : null;
     const whenWrong = reminder && when.trim() !== '' && due === null;
     const ready = text.trim() !== '' && (!reminder || due !== null);
-    const textFirst = useTypeFirst(text);
-    const whenFirst = useTypeFirst(when, t('mobileApp.mem.whenHint'));
+    const textFirst = useTypeFirst(text, t('formNeed.aboutText'));
+    const whenFirst = useTypeFirst(when, t('formNeed.reminderDue'));
     const textField = useRef<ComponentRef<typeof TextInput>>(null);
     const whenField = useRef<ComponentRef<typeof TextInput>>(null);
 

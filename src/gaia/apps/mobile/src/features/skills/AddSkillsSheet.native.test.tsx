@@ -15,14 +15,17 @@ import { useDeviceRefused } from '@/api/routeAccess';
 import { GaiaClientProvider } from '@/data';
 import { glossParts, isolate, translate } from '@webui/i18n/registry';
 import { tEn, translator } from '@webui/i18n/translator';
-import { ThemeProvider } from '@/ui';
+import { sheetDrafts, ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { AddSkillsSheet, linkFailure } from './AddSkillsSheet';
 
 jest.mock('@/api/routeAccess', () => ({ ...jest.requireActual('@/api/routeAccess'), useDeviceRefused: jest.fn(() => false) }));
 const refused = useDeviceRefused as jest.Mock;
-beforeEach(() => refused.mockReturnValue(false));
+beforeEach(() => {
+    refused.mockReturnValue(false);
+    sheetDrafts.reset();
+});
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
@@ -68,6 +71,31 @@ describeNative('AddSkillsSheet', () => {
         expect(screen.getByText('Add these on your PC')).toBeTruthy();
         expect(screen.getByText('Share the link')).toBeTruthy();
         expect(screen.queryByText(/^Add \d/)).toBeNull();
+    });
+
+    it('Read with no link says to paste one, and reads nothing', async () => {
+        const preview = jest.fn(() => PREVIEW);
+        const client = createFakeClient({ linkPreview: preview });
+        await render(<AddSkillsSheet open onClose={() => {}} />, { wrapper: wrapper(client) });
+        fireEvent.press(await screen.findByText('Read'));
+        expect(await screen.findByText(tEn('formNeed.skillsLink'))).toBeTruthy();
+        expect(preview).not.toHaveBeenCalled();
+    });
+
+    it('Add with nothing picked keeps its count, says to pick one above the list, and the line goes on the first pick', async () => {
+        const adds: unknown[] = [];
+        const preview = { ...PREVIEW, skills: [{ ...(PREVIEW.skills[0] as object), name: 'notes', path: 'notes', has_code: false, verdict: 'ALLOW' }] as unknown as LinkPreview['skills'] };
+        const client = createFakeClient({ linkPreview: () => preview, linkAdd: (r) => { adds.push(r); return { added: [], failed: {} }; } });
+        await render(<AddSkillsSheet open onClose={() => {}} />, { wrapper: wrapper(client) });
+        await readLink(PREVIEW.link);
+        await screen.findByText('notes');
+        fireEvent.press(screen.getByTestId('skills-link-pick-notes'));
+        await waitFor(() => expect(screen.getByText('Add 0')).toBeTruthy());
+        fireEvent.press(screen.getByText('Add 0'));
+        expect(await screen.findByText(tEn('formNeed.pickSkill'))).toBeTruthy();
+        expect(adds).toEqual([]);
+        fireEvent.press(screen.getByTestId('skills-link-pick-notes'));
+        await waitFor(() => expect(screen.queryByText(tEn('formNeed.pickSkill'))).toBeNull());
     });
 
     it('keeps a code skill unpickable until the opt-in is ticked, and sends allow_code only then', async () => {
