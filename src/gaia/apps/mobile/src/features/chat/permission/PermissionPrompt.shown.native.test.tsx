@@ -229,9 +229,18 @@ describeNative('the approval card marks characters that do not show', () => {
         await mount(prompt({ tool: 'write_files', toolArgs: { folder: FOLDER, files: [file('a\u202eb.md'), file('c.md')], _risk_note: NOTE }, alwaysScope: `new files in ${FOLDER}` }));
         expect(tree()).toContain('/Users/Shared/re[U+202E]ports');
         expect(tree()).toContain('a[U+202E]b.md');
+        expect(screen.getAllByTestId('perm-file')[0].props.accessibilityLabel).toBe('/Users/Shared/re[U+202E]ports/a[U+202E]b.md');
         expect(spokenLabel('perm-always')).toContain('re[U+202E]ports');
         expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
         none();
+    });
+
+    it('and does not count the marks that help a path wrap', async () => {
+        const at = (name: string) => ({ path: `/Users/Shared/${name}`, content: 'x' });
+        await mount(prompt({ tool: 'write_files', toolArgs: { folder: '/Users/Shared', files: [at('a.md'), at('b.md')] } }));
+        expect(JSON.stringify(screen.toJSON())).toContain('\u200b');
+        expect(screen.queryByTestId('perm-hidden-note')).toBeNull();
+        for (const row of screen.getAllByTestId('perm-file')) expect(row.props.accessibilityLabel).not.toMatch(/[\u200b\u2066-\u2069]/);
     });
 
     it.each([
@@ -471,7 +480,7 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
             ['the Bcc of an email', mail('From: me@example.com\nTo: ana@example.com\nBcc: cy@example.com'), [[40, 40], [200, 40]]],
             ['every address of a long To', mail(`From: me@example.com\nTo: ${Array.from({ length: 12 }, (_, i) => `person${i}@example.com`).join(', ')}`), [[40, 200]]],
             ['the last of several paths', prompt({ tool: 'allow_path_access', toolArgs: { kind: 'files', paths: ['/Users/Shared/a', '/Users/Shared/b', '/Users/Shared/c'] } }), [[40, 200]]],
-            ['the last of several files', prompt({ tool: 'write_files', toolArgs: { folder: '/Users/Shared', files } }), [[40, 200]]],
+            ['the last of several files', prompt({ tool: 'write_files', toolArgs: { folder: '/Users/Shared', files } }), [[40, 40], [90, 40], [200, 40]]],
         ])('%s', async (_, p, rows) => {
             const allowableRef: Allowable = { current: null };
             await mount(p, { maxHeight: 560, allowableRef });
@@ -493,6 +502,34 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
             expect(allowableRef.current?.()).not.toBeNull();
             expect(screen.queryByTestId('perm-scroll-first')).toBeNull();
         });
+    });
+
+    it('and lists every file by its whole path, needing each before a tap or a spoken yes, with contents folded', async () => {
+        const allowableRef: Allowable = { current: null };
+        const names = ['one.md', 'two.md', 'three.md', 'last file.md'];
+        await mount(prompt({ tool: 'write_files', toolArgs: { folder: '/Users/Shared', files: names.map((name) => ({ path: `/Users/Shared/${name}`, content: `in ${name}` })) } }), { maxHeight: 560, allowableRef });
+        const rows = () => screen.getAllByTestId('perm-lead-row');
+        expect(screen.getAllByTestId('perm-file').map((row) => row.props.accessibilityLabel)).toEqual(names.map((name) => `/Users/Shared/${name}`));
+        expect(tree()).toContain('last\u00a0file.md');
+        expect(tree()).not.toContain('in one.md');
+        expect(rows()).toHaveLength(4);
+        // Each path is placed in the list itself, whose other rows count.
+        const list = screen.getByTestId('perm-files');
+        for (const row of rows()) expect((row as unknown as Node).parent).toBe(list);
+        await at('perm-lead-part', 0, 260);
+        for (const [i, y] of [40, 90, 140, 200].entries()) await fireEvent(rows()[i], 'layout', { nativeEvent: { layout: { x: 0, y, width: 342, height: 40 } } });
+        await at('perm-preview-scroll', 0, 140);
+        await previewHolds(290);
+        for (const y of [0, 75]) {
+            if (y) await scrollTo(y);
+            expect(await allow()).toBe(false);
+            expect(allowableRef.current?.()).toBeNull();
+        }
+        await scrollTo(150);
+        expect(await allow()).toBe(true);
+        expect(allowableRef.current?.()).not.toBeNull();
+        await fireEvent.press(screen.getAllByTestId('perm-file')[0]);
+        expect(tree()).toContain('in one.md');
     });
 
     it('again when the request changes under the same id, however far the last one was scrolled', async () => {

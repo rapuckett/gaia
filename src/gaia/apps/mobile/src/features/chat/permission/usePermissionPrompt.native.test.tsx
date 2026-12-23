@@ -186,9 +186,10 @@ describeNative('an answer the PC refuses', () => {
         await waitFor(() => expect(screen.getByText(ENDED)).toBeTruthy());
         expect(said).toEqual([{ line: 'mobileApp.error.httpNoDetail', open: true }]);
         expect(pending()).not.toBeNull();
-        // Told, the person can still close it.
-        await answer('deny');
-        expect(pending()).toBeNull();
+        // Told, the person can still close it, and the allow is not forgotten.
+        await act(async () => state!.onAnswer('deny', (r) => said.push(r)));
+        await waitFor(() => expect(pending()).toBeNull());
+        expect(said.at(-1)).toEqual({ line: 'mobileApp.error.httpNoDetail', open: false });
     });
 
     it('keeps the card when the PC could not be reached, however often Deny is tapped', async () => {
@@ -214,6 +215,8 @@ describeNative('a request too long to draw', () => {
         ['code', shell({ code: lines(501) }, 'run_python')],
         ...(['check', 'prompt', 'say'] as const).map((field): [string, StreamEvent] => [`an automation's ${field}`, shell({ name: 'Tidy', every: '1h', [field]: lines(501, 1) }, 'create_automation')]),
         ["an event's description", shell({ title: 'Lunch', start: '2026-12-24T12:00:00Z', end: '2026-12-24T13:00:00Z', description: lines(501, 1) }, 'calendar/create_calendar_event')],
+        ['a list of files', shell({ folder: '/srv', files: Array.from({ length: 501 }, (_, i) => ({ path: `/srv/${i}.md`, content: 'x' })) }, 'write_files')],
+        ['files whose paths wrap to over 1,000 rows', shell({ folder: '/srv', files: Array.from({ length: 400 }, (_, i) => ({ path: `/srv/${'x'.repeat(110)}${i}.md`, content: 'x' })) }, 'write_files')],
         ['the arguments of a tool the app does not know', shell({ rows: Array.from({ length: 501 }, (_, i) => i) }, 'mcp_board_update')],
     ])('shows its beginning and offers only Deny, which works at once: %s', async (_, asked) => {
         const { bodies } = await mount(undefined, asked);
@@ -222,6 +225,12 @@ describeNative('a request too long to draw', () => {
         expect(screen.queryByTestId('perm-always')).toBeNull();
         expect(screen.queryByTestId('perm-loading')).toBeNull();
         expect(screen.queryAllByTestId('perm-code-line').length).toBeLessThanOrEqual(40);
+        // The lines of the beginning are not the lines left of the request.
+        const box = screen.getByTestId('perm-preview-scroll');
+        await fireEvent(box, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 100 } } });
+        await fireEvent(box, 'contentSizeChange', 342, 9000);
+        expect(screen.queryByTestId('perm-preview-more')).toBeNull();
+        expect(screen.queryByTestId('perm-allow')).toBeNull();
         await armed();
         await fireEvent.press(screen.getByTestId('perm-deny'));
         await waitFor(() => expect(pending()).toBeNull());

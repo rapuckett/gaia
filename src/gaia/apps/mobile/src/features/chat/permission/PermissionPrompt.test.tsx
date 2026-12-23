@@ -669,6 +669,14 @@ describe('PermissionPrompt keeps an Always allow for every chat', () => {
         expect(shown()).toMatch(/stops asking about [^"]* in this chat\./);
     });
 
+    it('names the whole site a lasting answer opens in GAIA Browser, on the button and in the hint', async () => {
+        const site = prompt({ tool: 'browser_click', alwaysScope: 'browser_site:site:https://shop.example.com', alwaysLabel: 'Use GAIA Browser on https://shop.example.com' });
+        const shown = await show(site, { everywhere: false, repeats: 1 });
+        expect(alwaysLabel()).toBe('Always allow using GAIA Browser on \u2066https://shop.example.com\u2069 in this chat');
+        expect(shown()).toContain('Always allow stops asking about using GAIA Browser on \u2066https://shop.example.com\u2069 in this chat.');
+        expect(shown()).not.toMatch(/browser_site|about Use/);
+    });
+
     it.each<[string, Partial<GaiaNotification>]>([
         ['a call that needs a person each time', { tool: 'share_engineering_context', toolArgs: { name: 'notes' }, alwaysScope: 'share_engineering_context' }],
         ['a forwarded web read', { tool: 'fetch_page', toolArgs: { url: 'https://r.example.com/?u=https://in.example.org/x', _risk_note: 'This sends https://in.example.org/x to r.example.com, another site.' }, alwaysScope: 'fetch_page' }],

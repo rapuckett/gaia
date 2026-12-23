@@ -12,6 +12,7 @@ import { cmdReading, decodedPowerShell } from '@webui/components/shownText';
 import { bracketParts, isolate, pluralKey, type MessageKey, type Say } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
 import {
+    alwaysBrowserSite,
     alwaysScopeRef,
     alwaysScopeWith,
     APPROVAL_ARM_MS,
@@ -57,14 +58,14 @@ import {
 import { fileChange, fileText, fileUnseen } from '@webui/utils/permissionChange.core';
 
 import { automationArgsPhrase } from '@webui/utils/automationSchedule.core';
-import { askedFiles, askedFilesText, askedFilesUnseen, askedPaths, FILES_SHOWN, type AskedFile, type AskedFiles } from '@webui/utils/permissionFiles.core';
+import { askedFiles, askedFilesText, askedFilesUnseen, askedPaths, type AskedFile, type AskedFiles } from '@webui/utils/permissionFiles.core';
 import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useDirection, useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
 import { COMPACT_HEIGHT } from '@/platform/layout';
 import { useScreenReader } from '@/platform/useScreenReader';
 import { Button, Disclosure, FirstLine, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Swap, Text, useTheme, VScrollFade, breakPath, type ButtonProps } from '@/ui';
-import { ChevronRight, Circle, CircleCheck, ShieldAlert, ShieldQuestion } from '@/ui/icons';
+import { ChevronDown, ChevronRight, Circle, CircleCheck, ShieldAlert, ShieldQuestion } from '@/ui/icons';
 import { EnterView } from '@/ui/motion/EnterView';
 import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 
@@ -156,6 +157,9 @@ const ANSWER_IDS: Record<PermissionChoice, string> = { once: 'perm-allow', alway
 const mark = (text: string): string => isolate(text, 'ltr');
 // Code first, then isolate: the isolate's own marks would otherwise show as codes.
 const markName = (text: string): string => mark(countBlanks(visibleStrict(text)));
+const shownPath = (path: string): string => countBlanks(visibleStrict(path));
+/** A shown path with its names' spaces unbreakable, so it wraps only between folders. */
+const keepNames = (path: string): string => path.replace(/ /g, '\u00A0');
 const shownCommand = (text: string): string => countBlanks(visibleCommand(text));
 // Only Python keeps an emoji's joining marks; anything else may reach a shell, which reads them.
 const shownCode = (tool: string, text: string): string => (CODE_TOOLS.has(tool) ? countBlanks(visibleCode(text)) : shownCommand(text));
@@ -521,39 +525,51 @@ function MailFacts({ header }: { header: MailHeader }) {
     );
 }
 
-/** One file of a list, its content behind its name. */
+/** One file of a list: its whole path, with its content behind it. Its two parts are rows of the list itself, which is what the path's place is measured in. */
 function FileRow({ file, whole }: { file: AskedFile; whole?: boolean }) {
     const t = useT();
+    const { space } = useTheme();
     const [open, setOpen] = useState(false);
+    const path = shownPath(file.path);
+    const nameAt = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1;
     return (
-        <Disclosure title={markName(file.name)} open={open} maxScale={CARD_MAX_SCALE} onToggle={() => setOpen((v) => !v)} testID="perm-file">
-            {file.append ? (
-                <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
-                    {t('prompt.files.added')}
-                </Text>
+        <>
+            <Lead row whole>
+                <Pressable onPress={() => setOpen((v) => !v)} accessibilityLabel={path} aria-expanded={open} testID="perm-file">
+                    <Row gap="sm" align="start">
+                        <FirstLine role="caption" maxScale={NOTE_MAX_SCALE}>
+                            <Icon icon={open ? ChevronDown : ChevronRight} size="sm" tone="secondary" />
+                        </FirstLine>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text role="caption" mono unjoined dir="ltr" align="ltr" maxScale={NOTE_MAX_SCALE}>
+                                {nameAt > 0 ? (
+                                    <Text mono unjoined tone="muted" maxScale={NOTE_MAX_SCALE}>
+                                        {`${mark(breakPath(keepNames(path.slice(0, nameAt))))}\u200B`}
+                                    </Text>
+                                ) : null}
+                                {mark(keepNames(path.slice(nameAt)))}
+                            </Text>
+                        </View>
+                    </Row>
+                </Pressable>
+            </Lead>
+            {open ? (
+                <View style={{ paddingStart: space.xl }}>
+                    {file.append ? (
+                        <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
+                            {t('prompt.files.added')}
+                        </Text>
+                    ) : null}
+                    {file.content ? (
+                        <Written lines={writtenLines(file.content)} whole={whole} />
+                    ) : (
+                        <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
+                            {t('prompt.emptyFile')}
+                        </Text>
+                    )}
+                </View>
             ) : null}
-            {file.content ? (
-                <Written lines={writtenLines(file.content)} whole={whole} />
-            ) : (
-                <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
-                    {t('prompt.emptyFile')}
-                </Text>
-            )}
-        </Disclosure>
-    );
-}
-
-/** A list whose first few rows show, with the rest one tap away and counted. */
-function FoldedList<T>({ items, row, testID }: { items: T[]; row: (item: T, i: number) => ReactNode; testID: string }) {
-    const t = useT();
-    const [all, setAll] = useState(false);
-    const long = items.length > FILES_SHOWN;
-    const label = all ? t('prompt.showLess') : t('prompt.files.showAll', { n: items.length });
-    return (
-        <Stack gap="xs" testID={testID}>
-            {(long && !all ? items.slice(0, FILES_SHOWN) : items).map(row)}
-            {long ? <Button variant="secondary" size="sm" label={label} onPress={() => setAll((v) => !v)} testID="perm-files-all" /> : null}
-        </Stack>
+        </>
     );
 }
 
@@ -571,14 +587,14 @@ function FilesDetails({ asked, args, whole }: { asked: AskedFiles; args: Record<
                     {t(asked.files[0].append ? 'prompt.files.existsAdd' : 'prompt.files.exists')}
                 </Text>
             ) : null}
-            {/* Every file named is a change of its own. */}
-            <Lead row whole={many}>
-                {many ? (
-                    <FoldedList items={asked.files} row={(file, i) => <FileRow key={i} file={file} whole={whole} />} testID="perm-file-list" />
-                ) : (
+            {many ? (
+                // Every file named is a change of its own.
+                asked.files.map((file, i) => <FileRow key={i} file={file} whole={whole} />)
+            ) : (
+                <Lead row>
                     <ChangePreview args={args} whole={whole} />
-                )}
-            </Lead>
+                </Lead>
+            )}
         </Stack>
     );
 }
@@ -687,7 +703,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
         [relayed?.extras, exactText, calendar && !hasArgs ? prompt.summary : '', others ? argsText(others) : ''].some(unseen) ||
         (CODE_TOOLS.has(tool) ? unseenCode(code) : unseenCommand(code)) ||
         [command, decoded].some(unseenCommand) ||
-        [...noteLines(riskNote), ...noteLines(relayed?.note ?? ''), args.path, folder, relayed?.folder, asked?.folder, ...(asked?.files.map((f) => f.name) ?? []), ...paths, ...grants].some(unseenStrict);
+        [...noteLines(riskNote), ...noteLines(relayed?.note ?? ''), args.path, folder, relayed?.folder, asked?.folder, ...(asked?.files.map((f) => f.path) ?? []), ...paths, ...grants].some(unseenStrict);
     const mail = exactText ? splitMailHeader(exactText) : null;
     const changeUnseen = change
         ? change.kind === 'edit'
@@ -741,7 +757,7 @@ const valuesIn = (value: unknown): string[] =>
 
 /** The texts the card draws whole, as it draws them. Saved text shows both its ends instead. */
 function drawnWhole(facts: CallFacts): string[] {
-    const { tool, args, automationFacts, calendar, code, command, decoded, detailIsPath, exactText, grants, hasArgs, othersText, paths, reading, relayed, rerunQuestion, shownDetail, summary, warnings } = facts;
+    const { tool, args, asked, automationFacts, calendar, code, command, decoded, detailIsPath, exactText, grants, hasArgs, othersText, paths, reading, relayed, rerunQuestion, shownDetail, summary, warnings } = facts;
     return [
         shownProse(rerunQuestion ?? ''),
         detailIsPath ? '' : shownDetail,
@@ -754,6 +770,7 @@ function drawnWhole(facts: CallFacts): string[] {
         ...((calendar && hasArgs) || automationFacts ? valuesIn(args) : []),
         exactText || relayed ? '' : shownProse(summary ?? ''),
         paths.join('\n'),
+        asked && asked.files.length > 1 ? asked.files.map((file) => shownPath(file.path)).join('\n') : '',
         grants.join('\n'),
         othersText,
         ...warnings.map(({ text }) => text),
@@ -821,9 +838,6 @@ function CallWarnings({ warnings, sheet, maxScale = NOTE_MAX_SCALE }: { warnings
     );
 }
 
-/** A shown path with its names' spaces unbreakable, so it wraps only between folders. */
-const keepNames = (path: string): string => path.replace(/ /g, '\u00A0');
-
 /** Whether the call holds a run of blanks the card counts instead of drawing. */
 function countsBlanks(value: unknown): boolean {
     if (typeof value === 'string') return countBlanks(value.replace(/\r\n/g, '\n')) !== value.replace(/\r\n/g, '\n');
@@ -861,8 +875,8 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
         </Text>
     );
     const pathLine = (path: string, testID?: string) => (
-        <Text key={path} role="caption" mono unjoined dir="ltr" align="ltr" maxScale={NOTE_MAX_SCALE} path testID={testID} accessibilityLabel={countBlanks(visibleStrict(path))}>
-            {keepNames(countBlanks(visibleStrict(path)))}
+        <Text key={path} role="caption" mono unjoined dir="ltr" align="ltr" maxScale={NOTE_MAX_SCALE} path testID={testID} accessibilityLabel={shownPath(path)}>
+            {keepNames(shownPath(path))}
         </Text>
     );
     const inFolder = (path: string) => (
@@ -1234,6 +1248,7 @@ export function PermissionPrompt({
     // A multi-line command grant that is the card's own command reads "running this exact command".
     const thisCommand = exactCommandRef(prompt);
     const suggestAlways = !!scope && repeats > 0;
+    const site = alwaysBrowserSite(prompt);
     const allowLabel = asked ? askedFilesText(asked, t, markName).save : t(allowButtonKey(prompt.tool));
     const wide = width >= SIDE_BY_SIDE_MIN_WIDTH;
     // Keeps the every-chat choice inside the details on an SE.
@@ -1456,7 +1471,7 @@ export function PermissionPrompt({
     const preview = (cap: number, onContent?: (h: number) => void) =>
         showMain ? (
             // New content under the same id starts at its top.
-            <PreviewBox key={content} maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} drawing={undrawn.lines} onContent={onContent} onLeadView={setLeadView}>
+            <PreviewBox key={content} maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} drawing={undrawn.lines} cut={facts.cut} onContent={onContent} onLeadView={setLeadView}>
                 <DrawingContext.Provider value={reportDrawing}>
                     <CallMain facts={facts} />
                 </DrawingContext.Provider>
@@ -1479,7 +1494,11 @@ export function PermissionPrompt({
                     <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE}>
                         {t.compose(
                             (say) =>
-                                `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${say(everywhere ? 'prompt.alwaysHintEverywhere' : 'prompt.alwaysHint', { scope: scopeIn(say) })}`,
+                                `${say(pluralKey('prompt.repeated', repeats), { n: repeats })} ${
+                                    site
+                                        ? say(everywhere ? 'prompt.alwaysHintSentenceEvery.browser' : 'prompt.alwaysHintSentence.browser', { site: markName(site) })
+                                        : say(everywhere ? 'prompt.alwaysHintEverywhere' : 'prompt.alwaysHint', { scope: scopeIn(say) })
+                                }`,
                         )}
                     </Text>
                 </Presence>

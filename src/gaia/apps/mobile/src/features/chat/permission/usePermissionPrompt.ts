@@ -80,6 +80,8 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
 
     // The request the PC called cut short: only a deny is left, even after a later answer fails some other way.
     const [cutShort, setCutShort] = useState<string | null>(null);
+    // The request an answer may have reached with its reply lost, until the request closes.
+    const [unsure, setUnsure] = useState<string | null>(null);
     const prompt = useMemo(() => {
         if (!event || settled) return null;
         const whole = drawablePrompt(permissionRequestNotification(event, sessionId, [...history], t), t, windowsPc);
@@ -116,11 +118,12 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
                 },
                 onError: (error) => {
                     if (isCutShort(error)) setCutShort(prompt.id);
+                    if (!isRefused(error)) setUnsure(prompt.id);
                     // A request still waiting always takes a deny. The first refusal is shown, since it may have been answered elsewhere,
                     // or here by an answer whose reply was lost; after it, Deny closes the card.
                     const over = choice === 'deny' && refusedBefore && isRefused(error);
                     if (over) onExpired();
-                    done?.({ line: refusalLine(error, failed && !refusedBefore), open: !over });
+                    done?.({ line: refusalLine(error, unsure === prompt.id), open: !over });
                 },
             },
         );

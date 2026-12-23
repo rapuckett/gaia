@@ -132,10 +132,11 @@ export function usePreviewSizes(maxScale: number): { line: number; min: number; 
 /**
  * What the call does, wrapped, scrolling inside `maxHeight` with a count of the lines still below. The count has its own
  * strip under the text, kept while the text overflows, so reaching the end moves nothing. While a text is still being drawn, `drawing` is all its lines.
+ * With `cut` the text is only a beginning, whose lines would be the wrong count, so there is none.
  * `onLeadView` is told whether the first lines of what runs are in view, or were read or dragged past; a scroll nobody made
  * doesn't count. Null once the box is gone.
  */
-export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, onContent, onLeadView, children }: { maxHeight: number; line: number; maxScale: number; drawing?: number; onContent?(height: number): void; onLeadView?(view: LeadView | null): void; children: ReactNode }) {
+export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, cut = false, onContent, onLeadView, children }: { maxHeight: number; line: number; maxScale: number; drawing?: number; cut?: boolean; onContent?(height: number): void; onLeadView?(view: LeadView | null): void; children: ReactNode }) {
     const t = useT();
     const { colors, space } = useTheme();
     const { row: leadRow } = usePreviewSizes(maxScale);
@@ -228,7 +229,7 @@ export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, onContent, 
     }, [onLeadView, view]);
     useLayoutEffect(() => () => onLeadView?.(null), [onLeadView]);
     const inner = maxHeight - 2;
-    const overflows = drawing > 0 || win.content > inner + 1;
+    const overflows = !cut && (drawing > 0 || win.content > inner + 1);
     const strip = Math.ceil(line) + space.xs;
     // The bottom padding isn't a line, nor is what the fade leaves of one.
     // While parts still arrive, counted from what has passed: what is below grows with each part.
