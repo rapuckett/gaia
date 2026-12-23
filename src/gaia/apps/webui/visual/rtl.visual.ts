@@ -13273,6 +13273,48 @@ for (const locale of ['en', 'ar'] as const) {
     });
 }
 
+/** Words that a line break splits: the label text's words, each measured as a range, that sit on more than one line. */
+const splitWords = (page: Page, labels: string): Promise<string[]> =>
+    page.locator(labels).evaluateAll((els) => {
+        const split: string[] = [];
+        for (const el of els) {
+            if (!el.checkVisibility()) continue;
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                for (const match of (node.textContent ?? '').matchAll(/\S+/g)) {
+                    const range = document.createRange();
+                    range.setStart(node, match.index!);
+                    range.setEnd(node, match.index! + match[0].length);
+                    const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+                    if (lines.size > 1) split.push(match[0]);
+                }
+            }
+        }
+        return split;
+    });
+
+for (const locale of ['de', 'en', 'ar'] as const) {
+    for (const width of [1400, 1024]) {
+        test(`no Settings menu label breaks inside a word (${locale}, ${width})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await open(page, '', locale, async (p) => { await withSettingsPanes(p); await withConnectors(p); }, 'dark');
+            await page.keyboard.press('Control+,');
+            const dialog = page.getByRole('dialog');
+            await expect(dialog.locator('[data-section="general"]')).toBeVisible();
+            await nextFrames(page);
+            expect(await splitWords(page, '.settings-nav .settings-nav-label')).toEqual([]);
+            const nav = await dialog.locator('.settings-nav').boundingBox();
+            expect(nav!.width, 'the menu column stays between 200 and 260px').toBeGreaterThanOrEqual(200);
+            expect(nav!.width).toBeLessThanOrEqual(260);
+            await shot(page, `settings-nav-${locale}-${width}`);
+            // A platform font that runs wider must widen the column, not split a word.
+            await page.addStyleTag({ content: '.settings-nav, .settings-nav * { letter-spacing: 0.1em; }' });
+            await nextFrames(page);
+            expect(await splitWords(page, '.settings-nav .settings-nav-label'), 'with a wider font').toEqual([]);
+        });
+    }
+}
+
 const HEADER_TITLES = { latin: 'My own typed question Give me a banana bread recipe with walnuts and brown butter', ar: 'ملخص اجتماع التخطيط الربع سنوي مع فريق المبيعات والتسويق في الرياض', en: 'Quarterly planning meeting summary with the sales and marketing teams in Riyadh' } as const;
 
 for (const [locale, script] of [['ar', 'ar'], ['ar', 'latin'], ['en', 'en']] as const) {
