@@ -46,8 +46,8 @@ interface ComposerProps {
     answering?: boolean;
     /** Blocks typing and sending, with the reason shown as the placeholder. */
     disabledReason?: string | null;
-    /** A send was refused because GAIA is still starting; the typed text is kept. */
-    notReady?: boolean;
+    /** GAIA is starting: typing and sending work (the message waits), and only the plus menu is off. */
+    starting?: boolean;
     attachments: UseAttachments;
     placeholder?: string;
     autoFocus?: boolean;
@@ -83,7 +83,7 @@ interface LargePaste {
 export { MAX_MESSAGE_CHARS };
 
 export function Composer({
-    value, onChange, onSubmit, onStop, streaming = false, stopping = false, queueWhileStreaming = false, answering = false, disabledReason, notReady = false, attachments,
+    value, onChange, onSubmit, onStop, streaming = false, stopping = false, queueWhileStreaming = false, answering = false, disabledReason, starting = false, attachments,
     placeholder, autoFocus, inputRef, preparing = false, addItems, addSwitches, chips, status, centredIn, onEditLast, onVoice,
 }: ComposerProps) {
     const t = useT();
@@ -98,7 +98,7 @@ export function Composer({
     // What is sent: the text plus a link for each attached file.
     const sentLength = attachments.compose(value.trim()).length;
     const tooLong = sentLength > MAX_MESSAGE_CHARS;
-    const chipsBlock = useElementChipsBlock(streaming);
+    const chipsBlock = useElementChipsBlock(streaming || starting);
     // A refused file would silently vanish on send, so it must be removed first.
     const refused = attachments.attachments.filter((a) => a.error);
     const refusedNames = refused.map((a) => a.name).join(', ');
@@ -140,7 +140,7 @@ export function Composer({
         textareaRef.current?.focus();
     };
 
-    const shownPlaceholder = disabledReason || placeholder || t('composer.placeholder');
+    const shownPlaceholder = disabledReason || (starting && t('composer.startingPlaceholder')) || placeholder || t('composer.placeholder');
     // The caret, or null while a range is selected: the `/` menu follows the word it is in.
     const [caret, setCaret] = useState<number | null>(null);
     const readCaret = useCallback((el: HTMLTextAreaElement) => {
@@ -450,12 +450,9 @@ export function Composer({
             <Presence show={!!refusedNames && hasContent} kind="height">
                 <p className="composer-limit-error" role="alert">{t.plural('composer.removeRefused', refused.length, { names: refusedNames })}</p>
             </Presence>
-            <Presence show={notReady && hasContent} kind="height">
-                <p className="composer-limit-error" role="alert">{t('composer.notReadyYet')}</p>
-            </Presence>
             <div className="composer-row">
                 <div className="composer-row-left">
-                    <AddMenu groups={[[attach, ...(addItems ?? []), useSkill], addSwitches ?? []]} disabled={disabled} onPicked={focusBox} />
+                    <AddMenu groups={[[attach, ...(addItems ?? []), useSkill], addSwitches ?? []]} disabled={disabled || starting} disabledReason={disabledReason ?? t('composer.starting')} onPicked={focusBox} />
                     <input
                         ref={fileRef}
                         type="file"
