@@ -8,7 +8,7 @@ import type { SystemStatus } from '@webui/types';
 import { gpuNames } from '@webui/utils/modelLabels';
 import { shortModelName } from '@webui/utils/modelList.core';
 
-import { useModelActions, useQueryFailure, useSystemStatus } from '@/data';
+import { useLocalModels, useModelActions, useModelDisplayName, useQueryFailure, useSystemStatus } from '@/data';
 import { technicalDetail, useT } from '@/i18n/useT';
 import { Button, Card, Disclosure, Divider, LabelValueRow, Ltr, Notice, ProgressLine, Row, Rules, Spinner, Stack, Text, FirstLine } from '@/ui';
 import { useAccessibilityText } from '@/ui/theme/a11y';
@@ -108,6 +108,8 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
     onToggleDetails: () => void;
 }) {
     const t = useT();
+    useLocalModels(true);
+    const displayName = useModelDisplayName();
     const { cloud, wrongModel, smallContext, notDownloaded } = statusFlags(status);
     const needsLoad = (wrongModel || smallContext) && modelName !== null;
     const setupNeeded = needsLocalSetup(status);
@@ -143,7 +145,7 @@ function StatusBody({ status, modelName, actions, detailsOpen, onToggleDetails }
                 {setupNeeded ? <SetUpLocalButton /> : null}
                 <StatusRow
                     label={t('settings.section.model')}
-                    value={cloud && modelName ? <Ltr>{shortModelName(modelName)}</Ltr> : status.model_loaded ? <Ltr>{status.model_loaded}</Ltr> : t.bare('settings.advanced.noneLoaded')}
+                    value={cloud && modelName ? <Ltr>{shortModelName(modelName)}</Ltr> : status.model_loaded ? <Ltr>{displayName(status.model_loaded)}</Ltr> : t.bare('settings.advanced.noneLoaded')}
                     ok={cloud ? !!modelName : !!status.model_loaded && status.expected_model_loaded !== false}
                     hint={
                         cloud
