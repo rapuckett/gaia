@@ -6747,7 +6747,7 @@ const messages: Messages = {
     'mobileApp.pairing.cameraAllow': 'السماح بالكاميرا',
     'mobileApp.pairing.cameraOff': 'الوصول إلى الكاميرا متوقف لـ GAIA. شغّله من الإعدادات، أو الصق الرمز بدلًا من ذلك.',
     'mobileApp.settings.privacy.localOnlyHint': 'أبقِ كل طلبات GAIA للذكاء الاصطناعي على الكمبيوتر لديك. يؤدي تفعيل هذا الخيار إلى مسح اختيارات النماذج السحابية المحفوظة وإزالة مفاتيح السحابة من خادم النماذج الذي يديره GAIA.',
-    'mobileApp.settings.privacy.stays': 'تبقى المحادثات والمستندات والذاكرة على الكمبيوتر لديك.',
+    'mobileApp.settings.privacy.stays': 'محفوظ على الكمبيوتر لديك: المحادثات والمستندات والذاكرة.',
     'mobileApp.settings.privacy.local': 'تُنشأ الإجابات الآن على الكمبيوتر لديك أيضًا.',
     'mobileApp.readAloud.unsupported': 'تحتاج القراءة بصوت عالٍ إلى إصدار أحدث من GAIA على الكمبيوتر لديك. حدّثه ثم حاول مرة أخرى.',
     'mobileApp.readAloud.dismissError': 'إغلاق خطأ القراءة بصوت عالٍ',
