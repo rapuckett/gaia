@@ -379,8 +379,6 @@ export const enMessages = {
     'composer.queueNext': 'Queue your next message',
     'composer.starting': 'GAIA is starting…',
     'composer.startingPlaceholder': 'Type your message. It sends when GAIA is ready.',
-    'composer.heldLabel': 'Message waiting to send',
-    'composer.heldUntilStarted': 'Sends once GAIA has started.',
     'composer.message': 'Message',
     'composer.attached': 'Attached files',
     'composer.pasteLines': 'Pasted text · {n} lines',
@@ -454,7 +452,6 @@ export const enMessages = {
     'queue.editTitle': 'Take it out of the line and back into the message box',
     'queue.removeAria': 'Remove queued message: {text}',
     'composer.stop': 'Stop',
-    'composer.notReadyYet': "GAIA is still starting. Your message is kept; send it again in a moment.",
     'composer.stopping': 'Stopping…',
 
     // Keyboard shortcuts sheet

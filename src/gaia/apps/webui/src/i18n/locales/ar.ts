@@ -378,8 +378,6 @@ const messages: Messages = {
     'composer.queueNext': 'أضف رسالتك التالية إلى قائمة الانتظار',
     'composer.starting': 'جارٍ تشغيل GAIA…',
     'composer.startingPlaceholder': 'اكتب رسالتك. ستُرسل عندما يصبح GAIA جاهزًا.',
-    'composer.heldLabel': 'رسالة بانتظار الإرسال',
-    'composer.heldUntilStarted': 'ستُرسل بعد اكتمال تشغيل GAIA.',
     'composer.message': 'الرسالة',
     'composer.attached': 'الملفات المرفقة',
     'composer.pasteLines': 'نص ملصق · عدد الأسطر: {n}',
@@ -453,7 +451,6 @@ const messages: Messages = {
     'queue.editTitle': 'إخراجها من الانتظار وإعادتها إلى مربع الرسالة',
     'queue.removeAria': 'إزالة الرسالة المنتظرة: {text}',
     'composer.stop': 'إيقاف',
-    'composer.notReadyYet': "لا يزال GAIA قيد البدء. رسالتك محفوظة؛ أعد إرسالها بعد قليل.",
     'composer.stopping': 'جارٍ الإيقاف…',
 
     // قائمة اختصارات لوحة المفاتيح
