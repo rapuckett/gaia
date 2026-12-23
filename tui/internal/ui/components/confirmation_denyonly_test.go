@@ -4,6 +4,11 @@
 package components
 
 import (
+	"fmt"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -42,17 +47,15 @@ func TestTruncatedNoteSitsUnderTheTitleAboveTheBody(t *testing.T) {
 }
 
 func TestAllowKeysOnADenyOnlyPromptVisiblyRespond(t *testing.T) {
+	withColour(t)
 	for _, k := range []string{"y", "Y", "a", "A"} {
 		before := denyOnlyModel(true)
 		after, _ := before.Update(keyRunes(k))
 		if before.View() == after.View() {
 			t.Fatalf("%q changed nothing on screen", k)
 		}
-		if !strings.Contains(ansi.Strip(after.View()), "▸ Part of this request") {
-			t.Fatalf("%q did not flash the note:\n%s", k, ansi.Strip(after.View()))
-		}
 		again, _ := after.Update(tea.KeyMsg{Type: tea.KeyTab})
-		if strings.Contains(ansi.Strip(again.View()), "▸ Part of") {
+		if again.notePressed {
 			t.Fatalf("flash did not clear on the next key")
 		}
 	}
@@ -101,5 +104,102 @@ func TestUntruncatedRequestIsUnchanged(t *testing.T) {
 	m, cmd := denyOnlyModel(false).Update(keyRunes("y"))
 	if m.State() != ConfirmationApproved || !cmd().(ConfirmationDecidedMsg).Approved {
 		t.Fatalf("y no longer approves")
+	}
+}
+
+// withColour turns styling on for the test: the default profile in `go test`
+// has no colour, so bold and underline would never reach the string.
+func withColour(t *testing.T) {
+	t.Helper()
+	prev := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(prev) })
+}
+
+func denyPolishModel(width, rows int, body string, truncated bool) ConfirmationModel {
+	m := NewConfirmationModel("r1", "run_shell_command", body, "").
+		WithLiveChannel("c1", "").WithArgsTruncated(truncated).WithFullSummary(body + "\nend")
+	m.SetWidth(width)
+	if rows > 0 {
+		m.SetMaxRows(rows)
+	}
+	return m
+}
+
+func TestFlashedNoteKeepsWordsOnTheSameLines(t *testing.T) {
+	withColour(t)
+	for _, w := range []int{40, 80} {
+		plain := denyPolishModel(w, 0, "rm big", true)
+		flashed, _ := plain.Update(keyRunes("y"))
+		if plain.View() == flashed.View() {
+			t.Fatalf("width %d: flash changed nothing on screen", w)
+		}
+		if a, b := ansi.Strip(plain.View()), ansi.Strip(flashed.View()); a != b {
+			t.Fatalf("width %d: flash moved text:\n%s\n--- vs ---\n%s", w, a, b)
+		}
+	}
+}
+
+func TestDenyOnlyHidesTheRiskNoteButNormalPromptsKeepIt(t *testing.T) {
+	const risk = "A shell command can read"
+	for _, rows := range []int{0, 14} {
+		body := "rm big"
+		if rows > 0 {
+			body = strings.Repeat("rm line\n", 30)
+		}
+		if v := ansi.Strip(denyPolishModel(80, rows, body, true).View()); strings.Contains(v, risk) || strings.Contains(v, "reversible") {
+			t.Fatalf("rows=%d: deny-only shows a risk note:\n%s", rows, v)
+		}
+		if v := ansi.Strip(denyPolishModel(80, rows, body, false).View()); !strings.Contains(v, risk) {
+			t.Fatalf("rows=%d: normal destructive prompt lost its risk note:\n%s", rows, v)
+		}
+	}
+}
+
+func TestDenyOnlyHasNoReadToTheEndAndCountsLinesOnlyWhenScrolling(t *testing.T) {
+	short := ansi.Strip(denyPolishModel(80, 0, "rm big", true).View())
+	roomy := ansi.Strip(denyPolishModel(80, 40, "rm big", true).View())
+	for _, v := range []string{short, roomy} {
+		if strings.Contains(v, "read to the end") || strings.Contains(v, "lines ") {
+			t.Fatalf("body fits, yet a reading status shows:\n%s", v)
+		}
+	}
+	m := denyPolishModel(80, 12, strings.Repeat("rm line\n", 30), true)
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "lines 1-") {
+		t.Fatalf("scrolling body lost its line count:\n%s", v)
+	}
+	for i := 0; i < 60; i++ {
+		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	}
+	v := ansi.Strip(m.View())
+	if strings.Contains(v, "read to the end") || !strings.Contains(v, "lines ") {
+		t.Fatalf("at the end of a scrolling deny-only body:\n%s", v)
+	}
+	normal := denyPolishModel(80, 12, strings.Repeat("rm line\n", 30), false)
+	for i := 0; i < 60; i++ {
+		normal, _ = normal.Update(tea.KeyMsg{Type: tea.KeyDown})
+	}
+	if v := ansi.Strip(normal.View()); !strings.Contains(v, "read to the end") {
+		t.Fatalf("normal prompt lost its reading status:\n%s", v)
+	}
+}
+
+func TestWriteDenyOnlyShots(t *testing.T) {
+	dir := os.Getenv("DENY_SHOTS_DIR")
+	if dir == "" {
+		t.Skip("DENY_SHOTS_DIR not set")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []int{80, 40} {
+		before := denyPolishModel(w, 0, "rm -rf ~/big-folder && echo done", true)
+		after, _ := before.Update(keyRunes("y"))
+		for name, m := range map[string]ConfirmationModel{"before": before, "after": after} {
+			f := filepath.Join(dir, fmt.Sprintf("denyonly_%d_%s.txt", w, name))
+			if err := os.WriteFile(f, []byte(ansi.Strip(m.View())+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
