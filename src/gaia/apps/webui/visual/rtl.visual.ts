@@ -13414,7 +13414,7 @@ for (const locale of ['en', 'ar', 'de']) {
             await expect(logs).toHaveAccessibleName(/\S/);
             const railBox = (await rail.boundingBox())!;
             expect(railBox.height, 'the rail is one line').toBeLessThanOrEqual(box.height + 24);
-            const label = page.locator('.setup-rail-step.is-shown > .setup-rail-label.is-narrow');
+            const label = page.locator('.setup-rail-step.is-shown > .setup-rail-label:not(.is-wide)');
             const cut = await label.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, ellipsis: getComputedStyle(el).textOverflow }));
             expect(cut.ellipsis).toBe('ellipsis');
             if (width === 390) expect(cut.scroll, 'the current step is not truncated at 390').toBeLessThanOrEqual(cut.client);
