@@ -17613,6 +17613,20 @@ for (const locale of ['en', 'ar'] as const) {
         await page.getByRole('button', { name: /Browse files|استعراض الملفات/ }).click();
         const last = page.locator('.fb-crumb').last();
         await expect(last).toHaveText('attachments-and-exports');
+        // A path reads left to right in every language: the current folder is last in reading order, whole, with nothing past it.
+        const crumbs = await page.locator('.fb-breadcrumb').evaluate((bar) => {
+            const edge = bar.getBoundingClientRect();
+            const boxes = [...bar.querySelectorAll('.fb-crumb')].map((el) => ({ text: el.textContent ?? '', ...el.getBoundingClientRect().toJSON() }));
+            const chevrons = [...bar.querySelectorAll('.fb-crumb-sep')].map((el) => getComputedStyle(el).transform);
+            return { dir: getComputedStyle(bar).direction, edge: { left: edge.left, right: edge.right }, boxes, chevrons, atEnd: bar.scrollLeft + bar.clientWidth >= bar.scrollWidth - 1 };
+        });
+        expect(crumbs.dir, 'the path runs right to left').toBe('ltr');
+        expect(crumbs.atEnd, 'the bar did not open scrolled to the open folder').toBe(true);
+        expect(crumbs.boxes.map((b) => b.left), 'crumbs are out of reading order').toEqual([...crumbs.boxes.map((b) => b.left)].sort((x, y) => x - y));
+        expect(crumbs.boxes.at(-1)!.text).toBe('attachments-and-exports');
+        expect(crumbs.boxes.at(-1)!.right, 'the open folder is clipped').toBeLessThanOrEqual(crumbs.edge.right + 1);
+        expect(crumbs.boxes.at(-1)!.left, 'the open folder is clipped').toBeGreaterThanOrEqual(crumbs.edge.left - 1);
+        expect(crumbs.chevrons.every((t) => t === 'none'), 'a separator is mirrored').toBe(true);
         // Whole: nothing of the open folder's name is cut by the bar's edge.
         await expect(last).toBeInViewport({ ratio: 0.99 });
         expect(await last.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the open folder name is cut').toBe(true);
