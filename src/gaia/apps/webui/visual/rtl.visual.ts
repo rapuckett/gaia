@@ -66,7 +66,8 @@ async function openSection(dialog: Locator, section: SettingsSection): Promise<v
 }
 
 /** The heading of the page that is open: its group's, or its section's where it has a page to itself. */
-const PAGE_TITLE = '.settings-page-title, .settings-page.is-own .settings-pane-title';
+const LIVE_PAGE = '.settings-swap > .presence:not(.is-exiting)';
+const PAGE_TITLE = `${LIVE_PAGE} .settings-page-title, ${LIVE_PAGE} .settings-page.is-own .settings-pane-title`;
 
 let unhandled: string[] = [];
 
@@ -1153,6 +1154,73 @@ for (const locale of ['en', 'ar']) {
         expect(await audit(page)).toEqual([]);
         await page.locator('.undo-bar-action').click();
         await expect(row).toBeVisible();
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`on a phone the Undo bar spans the toast dock like every other toast (${locale})`, async ({ page }) => {
+        await open(page, '', locale);
+        const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
+        await row.hover();
+        await row.locator('.sb-row-delete').click();
+        const bar = page.locator('.undo-bar');
+        await expect(bar).toBeVisible();
+        await page.setViewportSize({ width: 390, height: 844 });
+        await settled(bar);
+        const box = await bar.boundingBox();
+        expect(Math.abs((box?.width ?? 0) - (390 - 24))).toBeLessThanOrEqual(1);
+    });
+
+    for (const width of [320, 390]) {
+        test(`an open sidebar drawer keeps the toast dock off its rows (${locale}, ${width}px)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await open(page, '', locale);
+            await page.locator('.sidebar-toggle').first().click();
+            await page.evaluate(() => {
+                const dock = document.getElementById('toast-dock');
+                for (const text of ['First toast', 'Second toast']) {
+                    const toast = document.createElement('div');
+                    toast.className = 'toast toast-dismissible';
+                    toast.textContent = text;
+                    dock?.append(toast);
+                }
+            });
+            await expect(page.locator('.sb.is-open')).toBeVisible();
+            await settled(page.locator('.sb.is-open'));
+            const clash = await page.evaluate(() => {
+                const toasts = [...document.querySelectorAll('#toast-dock .toast')];
+                const hit = (el: Element) => {
+                    const r = el.getBoundingClientRect();
+                    return document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2)[0];
+                };
+                const rows = [...document.querySelectorAll('.sb button')].filter((b) => b.getBoundingClientRect().width > 0);
+                return toasts.flatMap((toast) => rows.filter((row) => {
+                    const a = toast.getBoundingClientRect();
+                    const b = row.getBoundingClientRect();
+                    const overlap = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+                    return overlap && (hit(row) === toast || toast.contains(hit(row)));
+                }).map((row) => row.className));
+            });
+            expect(clash).toEqual([]);
+        });
+    }
+
+    test(`closing Settings fades over several frames instead of vanishing (${locale})`, async ({ page }) => {
+        await open(page, '', locale);
+        await page.locator('textarea').first().focus();
+        await page.keyboard.press('Control+,');
+        await expect(page.locator('.settings-dialog')).toBeVisible();
+        await page.keyboard.press('Escape');
+        const frames = await page.evaluate(() => new Promise<number>((resolve) => {
+            let n = 0;
+            const tick = () => {
+                if (!document.querySelector('.settings-dialog') || n > 120) resolve(n);
+                else { n += 1; requestAnimationFrame(tick); }
+            };
+            tick();
+        }));
+        expect(frames).toBeGreaterThanOrEqual(3);
+        await expect(page.locator('.settings-dialog')).toHaveCount(0);
     });
 }
 
@@ -7188,7 +7256,7 @@ test.describe('arrivals ease in (en)', () => {
 
     test('a Settings tab fades in when picked', async ({ page }) => {
         await openSkills(page, 'no-preference');
-        await page.locator('.settings-pane').evaluate((el) => el.setAttribute('data-was', 'skills'));
+        await page.locator('[data-pane="skills"] .settings-pane').evaluate((el) => el.setAttribute('data-was', 'skills'));
         await openSection(page.getByRole('dialog'), 'privacy');
         // A new pane element, so its entry animation plays again, and that animation is the fade.
         const pane = page.locator('[data-pane="privacy"] .settings-pane');
@@ -15187,6 +15255,7 @@ for (const [width, label] of [[1200, 'desktop'], [390, 'phone']] as const) {
             await expect(page.locator('.segmented [aria-checked="true"]')).toBeVisible();
             const turnOff = page.locator('.permission-chat').getByRole('button', { name: locale === 'en' ? 'Turn off Workspace' : /./ });
             await expect(turnOff).toBeVisible();
+            await expect(page.locator('.settings-swap > .is-exiting')).toHaveCount(0);
             await saved.scrollIntoViewIfNeeded();
             await shot(page, `settings-permissions-workspace-${label}-${locale}`);
             expect(await audit(page)).toEqual([]);

@@ -816,6 +816,7 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
         gap: 8px;
         pointer-events: none;
     }
+    body:has(.sb.is-open) .toast-dock { z-index: 50; }
     :root .toast-dock > .toast,
     :root[dir="rtl"] .toast-dock > .toast {
         position: static;
