@@ -91,7 +91,11 @@ async function mount(only: string) {
     await act(async () => {
         r.render(<PermissionGalleryRoute />);
     });
-    return { shown: () => JSON.stringify(r.container.toJSON()) };
+    const layOut = () =>
+        act(() => {
+            r.container.queryAll((n) => n.props.testID === 'perm-starts-on-layout').forEach((n) => n.props.onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 200 } } }));
+        });
+    return { shown: () => JSON.stringify(r.container.toJSON()), layOut };
 }
 const press = (label: string) => act(() => mockButtons[label].onPress());
 const wait = (ms: number) =>
@@ -126,12 +130,18 @@ describeNative('/dev/permission scenes', () => {
         expect(shown()).toContain('Last answer: shell: once');
     });
 
-    it('the 10-second card is live on mount and again after Show it again', async () => {
-        const { shown } = await mount('ten');
+    it('the 10-second card starts its clock at first layout, and again after Show it again', async () => {
+        const { shown, layOut } = await mount('ten');
         const timedOut = t('prompt.expired');
+        await wait(20_000);
         expect(shown()).not.toContain(timedOut);
+        layOut();
         await wait(8000);
+        expect(shown()).not.toContain(timedOut);
         press('Show it again');
+        await wait(20_000);
+        expect(shown()).not.toContain(timedOut);
+        layOut();
         await wait(8000);
         expect(shown()).not.toContain(timedOut);
         await wait(3000);
