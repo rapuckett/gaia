@@ -51,8 +51,8 @@ export interface VoiceHost {
     sendTurn(text: string, tap: VoiceTurnTap): boolean;
     /** Stop the running turn, as the Stop button does. */
     stopTurn(): void;
-    /** Answer this chat's open permission prompt. False when there is none. */
-    answerPermission(allow: boolean): boolean;
+    /** Answer this chat's open permission prompt. False when there is none; a line to say when an allow can't be taken from here, with the prompt still open. */
+    answerPermission(allow: boolean): boolean | MessageKey;
 }
 
 export interface VoiceLoopDeps {
@@ -547,9 +547,13 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         if (get().turnRunning && asking) {
             addRow({ kind: 'user', text });
             const answer = yesOrNo(text);
-            if (answer === null || !host.answerPermission(answer)) {
-                if (answer === null) sayLine('voice.yesOrNo');
-                else setAsking(false);
+            const taken = answer === null ? 'voice.yesOrNo' : host.answerPermission(answer);
+            if (typeof taken === 'string') {
+                sayLine(taken);
+                return;
+            }
+            if (!taken) {
+                setAsking(false);
                 return;
             }
             setAsking(false);

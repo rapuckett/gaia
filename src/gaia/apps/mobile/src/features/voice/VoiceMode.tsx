@@ -31,7 +31,7 @@ import { createVoiceLoop, feedTap, type VoiceHost } from './voiceLoop';
 import { timedStep, VoiceNotInBuild, voiceStep } from './voiceSteps';
 import { VoiceNoTarget, useOfflineChoice } from './VoiceNoTarget';
 import { useVoicePrefs } from './voicePrefs';
-import { VoiceScreen } from './VoiceScreen';
+import { VoiceScreen, type PromptRoom } from './VoiceScreen';
 
 const AWAKE_TAG = 'gaia-voice';
 
@@ -242,6 +242,8 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
     useEffect(() => {
         permissionRef.current = permission;
     });
+    const canAllowRef = useRef<(() => boolean) | null>(null);
+    const rearmRef = useRef<(() => void) | null>(null);
     const question = useChatStreamStore((s) => s.turns[chatId]?.pendingQuestion ?? null);
     const chatStatus = useChatStreamStore((s) => s.turns[chatId]?.status ?? 'idle');
     const offlinePhase = useOfflineStore((s) => s.phase);
@@ -286,6 +288,9 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
             answerPermission(allow) {
                 const open = permissionRef.current;
                 if (!open) return false;
+                // A spoken yes covers only what the card shows.
+                if (allow && open.prompt.argsTruncated) return 'prompt.cutShort';
+                if (allow && !canAllowRef.current?.()) return 'voice.needsYou';
                 open.onAnswer(allow ? 'once' : 'deny');
                 return true;
             },
@@ -337,10 +342,10 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
     }
 
     const prompt = permission ? (
-        <PermissionPrompt {...permission} />
+        ({ maxHeight, fit }: PromptRoom) => <PermissionPrompt key={permission.prompt.id} {...permission} maxHeight={maxHeight} fit={fit} rearmRef={rearmRef} canAllowRef={canAllowRef} />
     ) : question && !question.sensitive ? (
         <ChatPrompts sessionId={chatId} question={question} />
     ) : null;
 
-    return <VoiceScreen actions={actions} prompt={target === 'pc' ? prompt : null} onBackToChat={onBackToChat} onClose={onClose} backStepRef={backStepRef} />;
+    return <VoiceScreen actions={actions} prompt={target === 'pc' ? prompt : null} onBackToChat={onBackToChat} onClose={onClose} backStepRef={backStepRef} onRelayout={() => rearmRef.current?.()} />;
 }

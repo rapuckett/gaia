@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
+import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
+
 import type { StreamEvent, VoiceSettings } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
@@ -98,6 +100,10 @@ async function granted(m: Awaited<ReturnType<typeof mount>>) {
     await flush();
 }
 
+const still = async () => {
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50)); });
+};
+
 const say = async (speech: FakeSpeech, text: string) => {
     await act(async () => speech.emitPartial(text));
     await act(async () => speech.emitFinal(text));
@@ -185,9 +191,69 @@ describeNative('voice mode on the phone', () => {
         await say(speech, 'Delete the old build logs');
         expect(speech.spoken.map((s) => s.text)).toContain(translator('en').bare('voice.askYesNo'));
 
+        await still();
         await say(speech, 'yes, go ahead');
         expect(m.client.confirmations).toEqual([expect.objectContaining({ session_id: 'c1', approved: true, always: false, confirm_id: 'c-77' })]);
         expect(m.pcVoiceCalls).toEqual([]);
+        await act(async () => reply.next());
+        await flush();
+    });
+
+    const request = (id: string, command: string, more: object = {}) =>
+        event({ type: 'permission_request', tool: 'run_shell_command', args: { command }, confirm_id: id, timeout_seconds: 600, ...more });
+
+    it('a second approval gets a card of its own, whose wait starts over', async () => {
+        const reply = scriptedReplies([request('c-1', 'ls')], [request('c-2', 'ls -la')], [event({ type: 'done' })]);
+        const speech = new FakeSpeech();
+        const m = await mount(speech, reply.replies);
+        await granted(m);
+        await say(speech, 'List the files');
+        await still();
+        await act(async () => reply.next());
+        await flush();
+        expect(screen.getByText('ls -la')).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        expect(m.client.confirmations).toEqual([]);
+        await still();
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        await flush();
+        expect(m.client.confirmations).toEqual([expect.objectContaining({ approved: true, confirm_id: 'c-2' })]);
+        await act(async () => reply.next());
+        await flush();
+    });
+
+    it.each([
+        ['was cut short', request('c-3', 'ls', { args_truncated: true }), 'prompt.cutShort' as const],
+        ['is still being drawn', request('c-3', Array.from({ length: 500 }, (_, i) => `echo ${i}`).join('\n')), 'voice.needsYou' as const],
+    ])('a spoken yes to a request that %s is not taken, and a spoken no is', async (_, ask, line) => {
+        const reply = scriptedReplies([ask], [event({ type: 'done' })]);
+        const speech = new FakeSpeech();
+        const m = await mount(speech, reply.replies);
+        await granted(m);
+        await say(speech, 'Do it');
+        await still();
+        await say(speech, 'yes');
+        expect(m.client.confirmations).toEqual([]);
+        expect(speech.spoken.map((s) => s.text)).toContain(translator('en').bare(line));
+        await say(speech, 'no');
+        expect(m.client.confirmations).toEqual([expect.objectContaining({ approved: false, confirm_id: 'c-3' })]);
+        await act(async () => reply.next());
+        await flush();
+    });
+
+    it('an approval too tall for the room above the controls opens full screen, Deny fixed below it', async () => {
+        const reply = scriptedReplies([request('c-4', 'ls')], [event({ type: 'done' })]);
+        const speech = new FakeSpeech();
+        const m = await mount(speech, reply.replies);
+        await granted(m);
+        await say(speech, 'List the files');
+        const layout = (id: string, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 288, height } } });
+        await layout('voice-body', 220);
+        await layout('perm-head', 60);
+        await layout('perm-answers', 300);
+        await still();
+        expect(screen.getByTestId('perm-modal-bar')).toBeTruthy();
+        expect(screen.getByTestId('perm-deny')).toBeTruthy();
         await act(async () => reply.next());
         await flush();
     });
