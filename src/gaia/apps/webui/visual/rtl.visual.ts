@@ -13,7 +13,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { ANSWER_SESSION, AUTOMATIONS, CHAT_PERFORMANCE, CONNECTORS, DEVICE_STATES, DISCORD_STATES, MESSAGES, MODEL_LIST, NOW, RESOURCES, SESSIONS, SETTINGS, SYSTEM_STATUS, TOOL_STATUS, VOICE_STATUS, USAGE_REPORT, holdOnToolStatus, mockApi, shownText, useLocale, useTheme, withAutomations, withConnectors, withCrashedBackend, withDesktopBridges, withDevicePrompt, withDevices, withDiscord, withMemory, withModelPage, runModes, withSettingsPanes, withoutFlagship, withAgentPrograms, withResourceStrip, harness, withHarness, AUTO_LIGHT_16GB, AGENT_DOWNLOADING, AGENT_DOWNLOAD_FAILED, type AgentProgramsAnswers, type MemoryState, CHAT_CONTEXT_FIT, answersLike } from './fixtures';
-import { ARABIC_DOCUMENT_TEXT, DOCUMENT_PATH, DOCUMENT_TEXT, GROUP_DOCUMENTS, WRAPPED_DOCUMENT_TEXT, holdOnDraft, withDocument, withDocumentGroup, declineDraft } from './document-scenes';
+import { ARABIC_DOCUMENT_TEXT, DOCUMENT_PATH, DOCUMENT_TEXT, GROUP_DOCUMENTS, GROUP_ICONS, GROUP_MIXED, WRAPPED_DOCUMENT_TEXT, holdOnDraft, withDocument, withDocumentGroup, declineDraft } from './document-scenes';
 import { ENGINE_FAILED, NARROW_SCENES, PLAN_COLD, SETUP_SCENES, expectSnugTags, scene, withSetup, agentRow } from './setup-scenes';
 import { CHAT_ICONS, type ChatIconName } from '../src/utils/chatIcons';
 import * as R from './reading-scenes';
@@ -4292,10 +4292,22 @@ for (const locale of ['en', 'de', 'ar'] as const) {
                     cut: tiles.filter((li) => [...li.querySelectorAll('.resource-value, .resource-detail')].some((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline')).map((li) => li.dataset.kind),
                     rows: new Set(tiles.map((li) => Math.round(li.getBoundingClientRect().top))).size,
                     graphs: tiles.filter((li) => li.querySelector('.resource-spark')!.getClientRects().length > 0).length,
+                    gap: Math.min(...tiles.flatMap((li, i) => {
+                        const next = tiles[i + 1];
+                        if (!next || Math.abs(next.getBoundingClientRect().top - li.getBoundingClientRect().top) > 1) return [];
+                        const drawn = (el: HTMLElement) => {
+                            const range = document.createRange();
+                            range.selectNodeContents(el.querySelector('.resource-reading')!);
+                            return range.getBoundingClientRect();
+                        };
+                        const [a, b] = [drawn(li), drawn(next)];
+                        return [Math.max(b.left - a.right, a.left - b.right)];
+                    })),
                 };
             });
             expect(seen.outside, 'readings past the strip').toEqual([]);
             expect(seen.cut, 'readings cut short').toEqual([]);
+            expect(seen.gap, 'two readings nearly touch').toBeGreaterThanOrEqual(10);
             // Arabic labels carry the English too, so a small window takes one row more.
             expect(seen.rows).toBeLessThanOrEqual(width < 500 || (width === 800 && locale === 'ar') ? 3 : width >= 1800 ? 1 : 2);
             expect(seen.graphs).toBe(width >= 1200 ? 10 : 0);
@@ -12203,6 +12215,19 @@ for (const [shown, missing, prep] of [
     }
 }
 
+// Hidden at 540px, it left about 90px empty beside the chips.
+test('the customize button stays while the row has room for it', async ({ page }) => {
+    await page.setViewportSize({ width: 560, height: 844 });
+    await open(page, `#${ANSWER_SESSION}`, 'en');
+    const button = page.locator('.composer-status .run-mode-customize');
+    await expect(button).toBeInViewport({ ratio: 1 });
+    const tops = await page.locator('.composer-status .composer-chip').evaluateAll((els) =>
+        els.map((el) => Math.round(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2)));
+    expect(Math.max(...tops) - Math.min(...tops), 'it pushed the chips onto a second line').toBeLessThan(4);
+    await shot(page, 'composer-customize-560');
+    expect(await composerOverlaps(page)).toEqual([]);
+});
+
 /** Composer controls that sit on top of one another, as readable lines. */
 async function composerOverlaps(page: Page): Promise<string[]> {
     return page.locator('.composer-status > *, .composer-status .run-mode-customize').evaluateAll((els) => {
@@ -14126,6 +14151,103 @@ for (const locale of ['en', 'ar'] as const) {
         expect(await groupAudit(page)).toEqual([]);
     });
 }
+
+for (const [locale, count] of [['en', '8 images'], ['de', '8 Bilder'], ['ar', 'الصور: 8']] as const) {
+    for (const [where, width, height] of [['desktop', 1440, 900], ['phone', 390, 844]] as const) {
+        test(`eight pictures fold into one group and open as pictures (${locale}, ${where})`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await open(page, `#${ANSWER_SESSION}`, locale, async (p) => { await withDocumentGroup(p, GROUP_ICONS, ['fog.svg']); });
+            const head = page.locator('.doc-group-head');
+            await expect(head).toContainText(count);
+            await expect(page.locator('.doc-stack .doc-page-picture')).toHaveCount(3);
+            await head.scrollIntoViewIfNeeded();
+            await shot(page, `picture-group-closed-${where}-${locale}`);
+            expect(await groupAudit(page)).toEqual([]);
+            await head.press('Enter');
+            await expect(page.locator('.doc-card .doc-page-picture')).toHaveCount(7);
+            await expect(page.locator('.doc-card.is-gone')).toBeDisabled();
+            // The pictures load lazily, a moment after their cards; one that fails is taken off its card.
+            const drawn = () => page.locator('.doc-card .doc-page-picture').evaluateAll((all) => all.filter((img) => (img as HTMLImageElement).naturalWidth > 0).length);
+            await expect.poll(drawn, 'pictures that loaded').toBe(7);
+            expect(await gridProblems(page)).toEqual([]);
+            await shot(page, `picture-group-open-${where}-${locale}`);
+            expect(await groupAudit(page)).toEqual([]);
+            if (locale === 'ar') expect(await untranslated(page, '.doc-group', '.doc-page, .doc-card-name')).toEqual([]);
+            await page.locator('.doc-card').first().click();
+            await expect(page.getByRole('dialog').locator('.image-viewer-img')).toBeVisible();
+            await shot(page, `picture-viewer-${where}-${locale}`);
+        });
+
+        test(`every kind of file has its card, and one the app can't show offers its actions (${locale}, ${where})`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await open(page, `#${ANSWER_SESSION}`, locale, async (p) => { await withDocumentGroup(p, GROUP_MIXED); });
+            await page.locator('.doc-group-head').press('Enter');
+            await expect(page.locator('.doc-card')).toHaveCount(GROUP_MIXED.length);
+            await expect(page.locator('.doc-card').first()).toContainText('47');
+            expect(await gridProblems(page)).toEqual([]);
+            // A scroll closes the menu, so the card is brought into view before it is pressed.
+            await page.locator('.doc-card').first().scrollIntoViewIfNeeded();
+            await page.waitForTimeout(400);
+            await page.locator('.doc-card').first().click();
+            const menu = page.locator('.floating-menu');
+            await expect(menu.getByRole('menuitem')).toHaveCount(2);
+            await expect(menu.getByRole('menuitem').first()).toBeFocused();
+            const box = (await menu.boundingBox())!;
+            expect(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= height, 'the menu is inside the window').toBe(true);
+            await shot(page, `file-group-menu-${where}-${locale}`);
+            expect(await groupAudit(page)).toEqual([]);
+            if (locale === 'ar') {
+                expect((await untranslated(page, '.doc-group', '.doc-page, .doc-card-name')).filter((text) => text !== 'PDF')).toEqual([]);
+                expect(await untranslated(page, '.floating-menu')).toEqual([]);
+            }
+            await page.keyboard.press('Escape');
+            await expect(menu).toHaveCount(0);
+            await expect(page.locator('.doc-card').first()).toBeFocused();
+        });
+    }
+}
+
+/** Each type icon's drawn colour, and its contrast with the page it sits on. */
+const typeIcons = (page: Page) =>
+    page.locator('.doc-card .doc-page-icon').evaluateAll((icons) => {
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+        const rgb = (colour: string) => {
+            ctx.fillStyle = colour;
+            ctx.fillRect(0, 0, 1, 1);
+            return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+        };
+        const light = (c: number[]) => {
+            const [r, g, b] = c.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+        };
+        return icons.map((icon) => {
+            const colour = rgb(getComputedStyle(icon).color);
+            const [a, b] = [light(colour), light(rgb(getComputedStyle(icon.closest('.doc-page')!).backgroundColor))];
+            return { name: icon.closest('.doc-card')!.querySelector('.doc-card-name')!.textContent!, colour: colour.join(), ratio: Math.max(a, b) / Math.min(a, b) };
+        });
+    });
+
+for (const theme of ['light', 'dark'] as const) test(`pictures and file icons read on the ${theme} theme, tinted by family`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1440, height: 1200 });
+    await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => { await withDocumentGroup(p, GROUP_MIXED, ['berths.json']); }, theme);
+    await page.locator('.doc-group-head').press('Enter');
+    await expect(page.locator('.doc-card').first()).toContainText('47');
+    await expect(page.locator('.doc-card.is-gone')).toContainText('No longer on disk');
+    await page.locator('.doc-group').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await shot(page, `file-group-${theme}-en`);
+    const icons = await typeIcons(page);
+    expect(icons.filter((i) => i.ratio < 4.5), 'type icons too faint for their page').toEqual([]);
+    const tint = (name: string) => icons.find((i) => i.name === name)!.colour;
+    expect(tint('berths.json'), 'data goes with spreadsheets').toBe(tint('harbour-budget-2027.xlsx'));
+    expect(tint('berth-plan.pdf'), 'PDF goes with documents').toBe(tint('board-letter.docx'));
+    expect(new Set(['approach.mp4', 'charts.zip', 'foghorn.mp3'].map(tint)).size, 'media and archives are one family').toBe(1);
+    expect(new Set(icons.map((i) => i.colour)).size, 'five families, and an unknown type stays neutral').toBe(6);
+    expect(await gridProblems(page)).toEqual([]);
+    expect(await groupAudit(page)).toEqual([]);
+    await page.locator('.doc-card .doc-page-picture').click();
+    await shot(page, `picture-viewer-${theme}-en`);
+});
 
 test('fifty documents scroll inside the group instead of filling the chat', async ({ page }) => {
     const fifty = Array.from({ length: 50 }, (_, i) => [`minutes-${String(i + 1).padStart(2, '0')}.md`, `# Minutes ${i + 1}\n\nAgreed.\n`] as const);
@@ -16466,4 +16588,103 @@ for (const locale of ['en', 'ar']) {
             await shot(page, `silent-tap-${control}-replying-${locale}`);
         });
     }
+}
+
+/** Opacity of the first element *selector* finds, every 5 ms for 300 ms once *act* has run and it exists (or it was there). */
+const sampleOpacity = (page: Page, selector: string, act: string) =>
+    page.evaluate(([sel, action]) => new Promise<number[]>((done) => {
+        const seen: number[] = [];
+        const was = !!document.querySelector(sel);
+        let waited = 0;
+        new Function(action)();
+        const timer = setInterval(() => {
+            const el = document.querySelector(sel);
+            if (!el && !was && seen.length === 0 && waited++ < 400) return;
+            seen.push(el ? Number(getComputedStyle(el).opacity) : 0);
+            if (seen.length >= 60) {
+                clearInterval(timer);
+                done(seen);
+            }
+        }, 5);
+    }), [selector, act] as const);
+const between = (seen: number[]) => seen.filter((o) => o > 0.02 && o < 0.98).length;
+
+test('picture cards under an answer fade in over several frames instead of popping', async ({ page }) => {
+    await open(page, '', 'en', async (p) => { await withDocumentGroup(p, GROUP_ICONS.slice(0, 2)); });
+    await expect(page.locator('.doc-card')).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const seen = await sampleOpacity(page, '.doc-cards .presence', `location.hash = '#${ANSWER_SESSION}'`);
+    await expect(page.locator('.doc-cards .doc-card')).toHaveCount(2);
+    expect(between(seen), `opacity: ${seen.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(2);
+});
+
+test('the picture viewer opens and closes over several frames, and Escape gives focus back to its card', async ({ page }) => {
+    await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => { await withDocumentGroup(p, GROUP_ICONS.slice(0, 2)); });
+    const first = page.locator('.doc-cards .doc-card').first();
+    await expect(first.locator('.doc-page-picture')).toBeVisible();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const opening = await sampleOpacity(page, '.image-viewer-layer', `document.querySelector('.doc-cards .doc-card').click()`);
+    expect(between(opening), `opacity: ${opening.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(2);
+    await expect(page.getByRole('dialog').locator('.image-viewer-img')).toBeVisible();
+    const closing = await sampleOpacity(page, '.image-viewer-layer', `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    expect(between(closing), `opacity: ${closing.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(1);
+    await expect(page.locator('.image-viewer-layer')).toHaveCount(0);
+    await expect(first).toBeFocused();
+});
+
+for (const locale of ['en', 'ar'] as const) {
+    test(`on a phone the picture viewer's arrows are 44 px buttons with names (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => { await withDocumentGroup(p, GROUP_ICONS); });
+        await page.locator('.doc-group-head').press('Enter');
+        await expect(page.locator('.doc-card .doc-page-picture')).toHaveCount(8);
+        await page.locator('.doc-card').first().click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog.locator('.image-viewer-img')).toBeVisible();
+        for (const arrow of ['.image-viewer-prev', '.image-viewer-next', '.image-viewer-close']) {
+            const button = dialog.locator(arrow);
+            const box = (await button.boundingBox())!;
+            expect([Math.round(box.width), Math.round(box.height)], arrow).toEqual([44, 44]);
+            expect(box.x >= 0 && box.x + box.width <= 390, `${arrow} is on screen`).toBe(true);
+            expect((await button.getAttribute('aria-label'))?.trim(), `${arrow} has a name`).toBeTruthy();
+            await expect(button).toHaveJSProperty('tagName', 'BUTTON');
+        }
+        const before = await dialog.locator('.image-viewer-img').getAttribute('src');
+        await dialog.locator('.image-viewer-next').click();
+        await expect(dialog.locator('.image-viewer-img')).not.toHaveAttribute('src', before!);
+        if (locale === 'ar') expect(await untranslated(page, '.image-viewer')).toEqual([]);
+    });
+}
+
+const LONG_FILE_NAME = 'harbour-approach-chart-with-every-buoy-light-and-mooring-2027.xlsx';
+
+for (const locale of ['en', 'ar'] as const) {
+    test(`a long file name on a card is cut in its middle and keeps its extension (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await withDocumentGroup(p, [[LONG_FILE_NAME, 'x'.repeat(48_230)], GROUP_ICONS[0]]);
+        }, 'dark');
+        const card = page.locator('.doc-cards .doc-card').filter({ has: page.locator('.doc-card-name-tail') });
+        await expect(card).toHaveCount(1);
+        await expect(card).toHaveAttribute('aria-label', LONG_FILE_NAME);
+        const name = await card.locator('.doc-card-name').evaluate((el) => {
+            const head = el.querySelector('.doc-card-name-head') as HTMLElement;
+            const tail = el.querySelector('.doc-card-name-tail') as HTMLElement;
+            const box = el.closest('.doc-card')!.getBoundingClientRect();
+            const t = tail.getBoundingClientRect();
+            return {
+                tail: tail.textContent,
+                cut: head.scrollWidth > head.clientWidth,
+                widths: `${head.scrollWidth}/${head.clientWidth} in ${Math.round(box.width)}`,
+                tailInside: t.left >= box.left - 1 && t.right <= box.right + 1 && t.width > 0,
+                tailLast: t.left >= head.getBoundingClientRect().right - 1,
+            };
+        });
+        expect(name.tail!.endsWith('.xlsx')).toBe(true);
+        expect(name.cut, `the name is cut, not wrapped or overflowing (${name.widths})`).toBe(true);
+        expect(name.tailInside, 'the extension is on the card').toBe(true);
+        expect(name.tailLast, 'the extension stays last in either language').toBe(true);
+        await card.scrollIntoViewIfNeeded();
+        await shot(page, `file-card-long-name-${locale}`);
+    });
 }
