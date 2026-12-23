@@ -5964,8 +5964,6 @@ const messages: Messages = {
     'mobileApp.composer.internetChange': 'In den Chat-Details ändern',
     'mobileApp.composer.chip.research': 'Recherche',
     'mobileApp.composer.chip.researchAria': 'Recherche ist an. Ausschalten',
-    'mobileApp.composer.chip.noInternet': 'Kein Internet',
-    'mobileApp.composer.chip.noInternetAria': 'Internet ist für diesen Chat aus. Einschalten',
     'mobileApp.composer.runsOn': 'Läuft auf: {place}',
     'mobileApp.composer.runsOnPlace': 'dein PC · {mode}',
     'mobileApp.composer.runsOnHint': 'Öffnet die Modelle: auf deinem PC, in der Cloud oder auf diesem Telefon',
@@ -7338,7 +7336,6 @@ const messages: Messages = {
     'resources.hint': 'Live-Werte erscheinen hier, wenn es Aktivität gibt. Schließe alle, die du nicht willst.',
     'resources.gotIt': 'Verstanden',
     'resources.turnOff': 'Ausschalten',
-    'images.settings.downloadHint': 'Es wird heruntergeladen, sobald du das erste Mal ein Bild anforderst, oder du kannst es jetzt herunterladen.',
 };
 
 export const de: Locale = {

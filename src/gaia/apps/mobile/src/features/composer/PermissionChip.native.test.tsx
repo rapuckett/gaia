@@ -32,6 +32,11 @@ describeNative('PermissionChip', () => {
         return screen.getByTestId('permission-chip');
     };
 
+    it('is found by the desktop\'s accessible name', async () => {
+        await chipOf({ mode: 'ask' });
+        expect(screen.getByRole('button', { name: /^Permission mode: .+/ })).toBeTruthy();
+    });
+
     it('says it is checking while the saved mode is unread, not Ask', async () => {
         const chip = await chipOf({ mode: null });
         expect(screen.getByText('Checking…')).toBeTruthy();
