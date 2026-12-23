@@ -5900,6 +5900,7 @@ const messages: Messages = {
     'mobileApp.pairing.pcs.use': 'Diesen PC verwenden',
     'mobileApp.pairing.pcs.add': 'Weiteren PC koppeln',
     'mobileApp.pairing.pcs.pairedOn': 'Gekoppelt {date}',
+    'mobileApp.pairing.pcs.lastReached': 'Zuletzt erreicht {when}',
     'mobileApp.pairing.pcs.more': 'Aktionen für {name}',
     'mobileApp.pairing.pcs.forget': 'Entfernen',
     'mobileApp.pairing.pcs.forgetTitle': '{name} entfernen?',

@@ -6456,6 +6456,7 @@ const messages: Messages = {
     'mobileApp.licenses.none': 'Ningún paquete coincide con “{query}”.',
     'mobileApp.licenses.missing': 'Este paquete no está en esta versión.',
     'mobileApp.pairing.pcs.pairedOn': 'Vinculado {date}',
+    'mobileApp.pairing.pcs.lastReached': 'Última conexión {when}',
     'mobileApp.pairing.pcs.connectorSetup': 'Un celular vinculado puede configurar conectores, incluidas sus claves.',
     'mobileApp.pairing.route.home': 'En casa',
     'mobileApp.pairing.route.tailnet': 'Mediante Tailscale',
