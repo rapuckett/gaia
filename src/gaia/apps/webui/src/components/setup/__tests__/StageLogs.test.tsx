@@ -26,6 +26,21 @@ describe('setup logs', () => {
         expect(container).toBeEmptyDOMElement();
     });
 
+    it('stays for the fade when closed, inert and hidden, then goes', () => {
+        vi.useFakeTimers();
+        try {
+            const { container, rerender } = render(<StageLogs run={RUN} open />);
+            rerender(<StageLogs run={RUN} open={false} />);
+            const wrap = container.querySelector('.reveal');
+            expect(wrap).toHaveAttribute('aria-hidden', 'true');
+            expect(wrap).toHaveAttribute('inert');
+            act(() => { vi.advanceTimersByTime(400); });
+            expect(container).toBeEmptyDOMElement();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('shows the logs and the report once open', () => {
         render(<StageLogs run={RUN} open />);
         expect(screen.getByRole('region', { name: 'Setup logs' })).toHaveAttribute('id', 'setup-help');

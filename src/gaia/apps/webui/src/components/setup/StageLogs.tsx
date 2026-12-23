@@ -6,6 +6,7 @@ import { ChevronRight } from 'lucide-react';
 import { useT } from '../../i18n/useT';
 import type { SetupLogStage, SetupRunStatus } from '../../types';
 import { TroubleshootingReport, type ReportClasses } from '../TroubleshootingReport';
+import { Reveal } from './Reveal';
 import { FollowLog } from './FollowLog';
 import { CopyButton } from './CopyButton';
 
@@ -50,12 +51,12 @@ export function StageLogs({ run, before = {}, open }: { run: SetupRunStatus | nu
         if (next.has(stage)) next.delete(stage); else next.add(stage);
         return next;
     });
-    if (!open) return null;
 
     // What the screen saw before the run, then what the run printed.
     const linesOf = (stage: SetupLogStage) => collapseProgress([...(before[stage] ?? []), ...(run?.logs?.[stage] ?? [])]);
     const stages = STAGES.filter((s) => linesOf(s).length > 0);
     return (
+        <Reveal open={open}>
         <section id="setup-help" className="setup-logs" aria-label={t('setup.logs.title')}>
             <h2 id="setup-help-title" className="setup-help-title" tabIndex={-1}>{t('setup.logs.entry')}</h2>
             {stages.map((stage) => {
@@ -75,5 +76,6 @@ export function StageLogs({ run, before = {}, open }: { run: SetupRunStatus | nu
             })}
             <TroubleshootingReport classes={REPORT_CLASSES} note={t('setup.logs.reportNote')} />
         </section>
+        </Reveal>
     );
 }
