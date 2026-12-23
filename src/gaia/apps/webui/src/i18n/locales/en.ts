@@ -6738,7 +6738,7 @@ export const enMessages = {
     'mobileApp.pairing.cameraAllow': 'Allow camera',
     'mobileApp.pairing.cameraOff': 'Camera access is off for GAIA. Turn it on in Settings, or paste the code instead.',
     'mobileApp.settings.privacy.localOnlyHint': 'Keep every GAIA AI request on your PC. Turning this on clears saved cloud model choices and removes cloud keys from GAIA’s running model server.',
-    'mobileApp.settings.privacy.stays': 'Chats, documents and memory stay on your PC.',
+    'mobileApp.settings.privacy.stays': 'Stored on your PC: chats, documents, memory.',
     'mobileApp.settings.privacy.local': 'Right now answers are generated on your PC too.',
     'mobileApp.readAloud.unsupported': 'Reading aloud needs a newer GAIA on your PC. Update it, then try again.',
     'mobileApp.readAloud.dismissError': 'Close the read-aloud error',

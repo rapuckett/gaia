@@ -6338,7 +6338,7 @@ const messages: Messages = {
     'mobileApp.pairing.cameraAllow': 'Kamera erlauben',
     'mobileApp.pairing.cameraOff': 'Der Kamerazugriff ist für GAIA ausgeschaltet. Schalte ihn in den Einstellungen ein oder füge stattdessen den Code ein.',
     'mobileApp.settings.privacy.localOnlyHint': 'Alle KI-Anfragen von GAIA bleiben auf deinem PC. Wenn du das einschaltest, werden gespeicherte Cloud-Modellauswahlen gelöscht und Cloud-Schlüssel aus dem laufenden Modellserver von GAIA entfernt.',
-    'mobileApp.settings.privacy.stays': 'Chats, Dokumente und Gedächtnis bleiben auf deinem PC.',
+    'mobileApp.settings.privacy.stays': 'Auf deinem PC gespeichert: Chats, Dokumente, Gedächtnis.',
     'mobileApp.settings.privacy.local': 'Antworten werden im Moment ebenfalls auf deinem PC erzeugt.',
     'mobileApp.readAloud.unsupported': 'Vorlesen braucht ein neueres GAIA auf deinem PC. Aktualisiere es und versuche es dann erneut.',
     'mobileApp.readAloud.dismissError': 'Vorlesefehler schließen',
