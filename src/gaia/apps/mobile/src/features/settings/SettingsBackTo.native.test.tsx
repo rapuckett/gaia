@@ -81,7 +81,7 @@ beforeEach(() => jest.clearAllMocks());
     it('SET-NAV-04: openSettings pushes the section, target and from the screen reads', () => {
         const nav = { push: jest.fn() };
         openSettings('privacy', 'report', 'about', nav);
-        expect(nav.push).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'privacy', target: 'report', from: 'about' } });
+        expect(nav.push).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'privacy', target: 'report', from: 'about' } }, { withAnchor: true });
     });
     it.each([
         ['vram', 'model', 'models'],

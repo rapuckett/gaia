@@ -84,13 +84,13 @@ describe('failed reply names its cause', () => {
     it('Open Settings opens Agent & model for a model failure', async () => {
         await mount('Failed to start the query run: Failed to load model Gemma: llama-server exited with code 1.');
         await fireEvent.press(screen.getByTestId('open-settings-model'));
-        expect(mockPush).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'model' } });
+        expect(mockPush).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'model' } }, { withAnchor: true });
     });
 
     it('a remedy naming Advanced › Custom model ID lands on that card', async () => {
         await mount("Failed to start the query run: Failed to preload model: Lemonade has no model called 'x'. Check Settings › Advanced › Custom model ID.");
         await fireEvent.press(screen.getByTestId('open-settings-advanced'));
-        expect(mockPush).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'advanced', target: 'custom-model' } });
+        expect(mockPush).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'advanced', target: 'custom-model' } }, { withAnchor: true });
     });
 
     it('an agent crash offers the agent log, opened on the agent source, not the server log', async () => {
