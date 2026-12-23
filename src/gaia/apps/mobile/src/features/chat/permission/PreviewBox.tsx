@@ -23,9 +23,9 @@ export function usePreviewSizes(maxScale: number): { line: number; min: number }
 
 /**
  * What the call does, wrapped, scrolling inside `maxHeight` with a count of the lines still below. The count has its own
- * strip under the text, kept while the text overflows, so reaching the end moves nothing.
+ * strip under the text, kept while the text overflows, so reaching the end moves nothing. `undrawn` lines count as below.
  */
-export function PreviewBox({ maxHeight, line, maxScale, onContent, children }: { maxHeight: number; line: number; maxScale: number; onContent?(height: number): void; children: ReactNode }) {
+export function PreviewBox({ maxHeight, line, maxScale, undrawn = 0, onContent, children }: { maxHeight: number; line: number; maxScale: number; undrawn?: number; onContent?(height: number): void; children: ReactNode }) {
     const t = useT();
     const { colors, space } = useTheme();
     const [seen, setSeen] = useState({ content: 0, below: 0 });
@@ -37,10 +37,10 @@ export function PreviewBox({ maxHeight, line, maxScale, onContent, children }: {
         [onContent],
     );
     const inner = maxHeight - 2;
-    const overflows = seen.content > inner + 1;
+    const overflows = undrawn > 0 || seen.content > inner + 1;
     const strip = Math.ceil(line) + space.xs;
     // The bottom padding isn't a line.
-    const lines = overflows ? Math.ceil((seen.below - space.sm) / line) : 0;
+    const lines = overflows ? Math.max(0, Math.ceil((seen.below - space.sm) / line)) + undrawn : 0;
     return (
         <Surface tone="recessed" radius="sm" border testID="perm-preview-box">
             <VScrollFade maxHeight={overflows ? inner - strip : inner} background={colors.bgRecessed} onHidden={onHidden} testID="perm-preview">

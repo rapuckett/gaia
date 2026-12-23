@@ -33,6 +33,8 @@ export interface GaiaNotification {
   /** For permission_request type. */
   tool?: string;
   toolArgs?: Record<string, unknown>;
+  /** Part of `toolArgs` was too long to send, so what is shown is not the whole request. */
+  argsTruncated?: boolean;
   /** Chat session that raised the request; "always allow" grants are scoped to it. */
   sessionId?: string;
   /** Echoed back on the answer so a late click cannot answer a newer prompt. */

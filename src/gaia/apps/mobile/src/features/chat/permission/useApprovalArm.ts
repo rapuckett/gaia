@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardEvents } from 'react-native-keyboard-controller';
 import { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
@@ -33,10 +33,11 @@ export interface ApprovalArm {
 /**
  * Holds an approval's taps until its buttons have sat still for APPROVAL_ARM_MS since they mounted, so a tap aimed at
  * what was there before can't answer. With `keyboard`, for a card in the chat's footer, each keyboard event starts the
- * wait again, since the keyboard moves that footer. A ref, not state: a press in the same frame as a move reads it disarmed.
+ * wait again, since the keyboard moves that footer. While `hold` is set no allow's wait runs: it starts when `hold` clears. A ref, not state: a press in the same frame as a move reads it disarmed.
  */
-export function useApprovalArm({ keyboard = false }: { keyboard?: boolean } = {}): ApprovalArm {
+export function useApprovalArm({ keyboard = false, hold = false }: { keyboard?: boolean; hold?: boolean } = {}): ApprovalArm {
     const ready = useRef(false);
+    const holding = useRef(hold);
     const [shown, setShown] = useState(false);
     const opacity = useSharedValue(0);
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -51,10 +52,12 @@ export function useApprovalArm({ keyboard = false }: { keyboard?: boolean } = {}
         ready.current = false;
         opacity.set(withSequence(withTiming(0.45, { duration: 100 }), withTiming(1, { duration: APPROVAL_ARM_MS })));
         clearTimeout(timer.current);
-        timer.current = setTimeout(() => {
-            ready.current = true;
-            setShown(true);
-        }, APPROVAL_ARM_MS);
+        if (!holding.current) {
+            timer.current = setTimeout(() => {
+                ready.current = true;
+                setShown(true);
+            }, APPROVAL_ARM_MS);
+        }
         if (denyKept) return;
         setDenyShown(false);
         if (denyReady.current) denyHeldSince.current = Date.now();
@@ -69,6 +72,16 @@ export function useApprovalArm({ keyboard = false }: { keyboard?: boolean } = {}
         setShown(false);
         start();
     }, [start]);
+    // Before paint, so no tap lands between the hold and its effect.
+    useLayoutEffect(() => {
+        if (holding.current === hold) return;
+        holding.current = hold;
+        if (hold) {
+            ready.current = false;
+            clearTimeout(timer.current);
+            setShown(false);
+        } else start();
+    }, [hold, start]);
     const seen = useRef(new Map<string, ButtonsBox>());
     const buttonsLaidOut = useCallback(
         (key: string, ref: { current: Measurable | null }) => {

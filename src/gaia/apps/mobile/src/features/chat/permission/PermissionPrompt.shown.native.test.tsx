@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: MIT
 
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import * as React from 'react';
 import type { ReactNode } from 'react';
 import { Dimensions, Keyboard, Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { translator } from '@webui/i18n/translator';
 import type { GaiaNotification } from '@webui/types/agent';
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
+import { permissionRequestNotification } from '@webui/utils/toolEvents.core';
 
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
@@ -58,6 +61,13 @@ const noAnswer = jest.fn();
 const mount = (p: GaiaNotification, options: { maxHeight?: number; keyboard?: boolean } = {}) => render(<Card p={p} {...options} />);
 
 const layout = (id: string, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height } } });
+
+/** Lays out what is drawn so far, as the phone does before the next lines are drawn. */
+const layOutDrawn = () => fireEvent(screen.getAllByTestId('perm-code-chunk').at(-1)!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 100 } } });
+const drawAll = async () => {
+    for (let i = 0; i < 40 && screen.queryByTestId('perm-loading'); i++) await layOutDrawn();
+};
+const still = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50)); });
 
 const previewHolds = (height: number) => fireEvent(screen.getByTestId('perm-preview-scroll'), 'contentSizeChange', 342, height);
 
@@ -227,6 +237,135 @@ describeNative('the approval card marks characters that do not show', () => {
     });
 });
 
+describeNative('the approval card shows direction marks as codes', () => {
+    const MARKS = ['\u200e', '\u200f', '\u061c', '\u202a', '\u2066', '\u2067', '\u2069'];
+    const codeOf = (char: string) => `[U+${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}]`;
+
+    it.each(MARKS)('in code: %j', async (char) => {
+        await mount(prompt({ tool: 'execute_python_file', toolArgs: { code: `a = 1${char}\n\tb = 2` } }), { maxHeight: 560 });
+        expect(screen.getByText(`a = 1${codeOf(char)}`)).toBeTruthy();
+        expect(screen.getByText('\tb = 2')).toBeTruthy();
+        expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
+    });
+
+    it.each(MARKS)('in a risk note: %j', async (char) => {
+        await mount(shell('ls', { _risk_note: `Reads a${char} file.` }));
+        expect(screen.getByTestId('perm-risk-note')).toHaveTextContent(`Reads a${codeOf(char)} file.`);
+        expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
+    });
+});
+
+describeNative('Allow waits until every line is drawn', () => {
+    const LONG = Array.from({ length: 500 }, (_, i) => `echo ${i + 1}`).join('\n');
+    // Holds the card at its first lines, where act() would otherwise draw the rest at once.
+    beforeEach(() => jest.spyOn(React, 'useDeferredValue').mockImplementation(((value: unknown, first?: unknown) => first ?? value) as never));
+    afterEach(() => jest.restoreAllMocks());
+    beforeEach(() => noAnswer.mockClear());
+
+    it('ignores a tap on Allow while lines are missing, says so, and keeps Deny live', async () => {
+        await mount(shell(LONG), { maxHeight: 560 });
+        expect(screen.queryByText('echo 500')).toBeNull();
+        await still();
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        expect(noAnswer).not.toHaveBeenCalled();
+        expect(screen.getByTestId('perm-loading')).toHaveTextContent('Loading the full command\u2026');
+        await fireEvent.press(screen.getByTestId('perm-deny'));
+        expect(noAnswer.mock.calls).toEqual([['deny']]);
+    });
+
+    it("ignores a screen reader's Allow too", async () => {
+        await mount(shell(LONG), { maxHeight: 560 });
+        await still();
+        const { onAccessibilityTap, onAccessibilityAction } = screen.getByTestId('perm-allow').props;
+        await act(async () => (Platform.OS === 'ios' ? onAccessibilityTap() : onAccessibilityAction({ nativeEvent: { actionName: 'activate' } })));
+        expect(noAnswer).not.toHaveBeenCalled();
+    });
+
+    it('starts the wait once the last line is laid out', async () => {
+        await mount(shell(LONG), { maxHeight: 560 });
+        await still();
+        await drawAll();
+        expect(screen.getByText('echo 500')).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        expect(noAnswer).not.toHaveBeenCalled();
+        await still();
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        expect(noAnswer.mock.calls).toEqual([['once']]);
+    });
+
+    it('counts the lines still to draw among those below', async () => {
+        await mount(shell(LONG), { maxHeight: 560 });
+        const scroll = screen.getByTestId('perm-preview-scroll');
+        await fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 180 } } });
+        await fireEvent(scroll, 'contentSizeChange', 342, 1400);
+        expect(Number(/(\d+) more line/.exec(tree().replace(/","/g, ''))?.[1] ?? 0)).toBeGreaterThan(450);
+    });
+});
+
+describeNative('a request whose content changes', () => {
+    it('starts the wait again under the same id', async () => {
+        noAnswer.mockClear();
+        await mount(shell('ls'), { maxHeight: 560 });
+        await still();
+        await screen.rerender(<Card p={shell('ls -la')} maxHeight={560} />);
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        expect(noAnswer).not.toHaveBeenCalled();
+        await still();
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        expect(noAnswer.mock.calls).toEqual([['once']]);
+    });
+
+    it('but not when only its text is drawn again', async () => {
+        noAnswer.mockClear();
+        await mount(shell('ls'), { maxHeight: 560 });
+        await still();
+        await screen.rerender(<Card p={shell('ls')} maxHeight={560} />);
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        expect(noAnswer.mock.calls).toEqual([['once']]);
+    });
+});
+
+describeNative('a request the PC cut short', () => {
+    const event = { type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c1', args: { command: 'echo one' }, always_scope: 'bash_execute:cmd:echo', changes_scope: 'changes to files in /Users/Shared' };
+    const cut = (more: object) => permissionRequestNotification({ ...event, ...more } as never, 's1', [], translator('en'));
+
+    it('says so and can only be denied', async () => {
+        noAnswer.mockClear();
+        await mount(cut({ args_truncated: true }), { maxHeight: 560 });
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent("Part of this request is too long to show, so it can't be allowed. Deny it and ask GAIA to do it in smaller steps.");
+        expect(within(screen.getByTestId('perm-cut-short'), 'perm-preview')).toBe(false);
+        for (const id of ['perm-allow', 'perm-always', 'perm-more', 'perm-everywhere']) expect(screen.queryByTestId(id)).toBeNull();
+        await still();
+        await fireEvent.press(screen.getByTestId('perm-deny'));
+        expect(noAnswer.mock.calls).toEqual([['deny']]);
+    });
+
+    it('is told apart from a whole one', async () => {
+        await mount(cut({}), { maxHeight: 560 });
+        expect(screen.queryByTestId('perm-cut-short')).toBeNull();
+        expect(screen.getByTestId('perm-allow')).toBeTruthy();
+        expect(screen.getByTestId('perm-always')).toBeTruthy();
+    });
+});
+
+describeNative('an automation field sent empty', () => {
+    const cleared = () => screen.queryAllByText('Will be cleared').length;
+
+    it('is named as cleared when it is edited', async () => {
+        await mount(prompt({ tool: 'edit_automation', toolArgs: { ref: 'Tidy', quiet: '', days: ' ' } }), { maxHeight: 560 });
+        expect(screen.getByText('Quiet hours')).toBeTruthy();
+        expect(screen.getByText('Days')).toBeTruthy();
+        expect(cleared()).toBe(2);
+    });
+
+    it('is not when the automation is new, or when the edit leaves it out', async () => {
+        await mount(prompt({ tool: 'create_automation', toolArgs: { name: 'Tidy', every: '1d', quiet: '', days: '' } }), { maxHeight: 560 });
+        expect(cleared()).toBe(0);
+        await screen.rerender(<Card p={prompt({ id: 'p2', tool: 'edit_automation', toolArgs: { ref: 'Tidy', name: 'Clean' } })} maxHeight={560} />);
+        expect(cleared()).toBe(0);
+    });
+});
+
 describeNative('where a line of a command or code starts', () => {
     const marks = () => screen.queryAllByTestId('perm-line-mark', { includeHiddenElements: true }).length;
 
@@ -251,7 +390,11 @@ describeNative('where a line of a command or code starts', () => {
 
     it('keeps every character its own glyph, so none hangs into the gutter where the line wraps', async () => {
         await mount(shell('run --all'), { maxHeight: 560 });
-        expect(StyleSheet.flatten(screen.getByText('run --all').props.style).fontVariant).toContain('no-contextual');
+        const font = (node: Node) => StyleSheet.flatten(node.props.style).fontFamily;
+        const system = Platform.OS === 'ios' ? 'Menlo' : 'monospace';
+        expect(font(screen.getByText('run --all'))).toBe(system);
+        // The mark is drawn in the same font, so it stays level with its line.
+        expect(font(screen.getByText('\u203A', { includeHiddenElements: true }))).toBe(system);
     });
 
     it("is marked in an automation's command and drawn the same in the details sheet", async () => {
@@ -264,7 +407,7 @@ describeNative('where a line of a command or code starts', () => {
         await fireEvent.press(screen.getByTestId('perm-show-details'));
         const drawn = screen.getAllByText('x = 1 --1');
         expect(drawn.length).toBeGreaterThan(1);
-        for (const line of drawn) expect(StyleSheet.flatten(line.props.style).fontVariant).toContain('no-contextual');
+        for (const line of drawn) expect(StyleSheet.flatten(line.props.style).fontFamily).toBe(Platform.OS === 'ios' ? 'Menlo' : 'monospace');
     });
 
     it('is not marked in a file being saved', async () => {
@@ -274,6 +417,7 @@ describeNative('where a line of a command or code starts', () => {
 
     it('shows every line of a command of hundreds', async () => {
         await mount(shell(Array.from({ length: 600 }, (_, i) => `echo ${i + 1}`).join('\n')), { maxHeight: 560 });
+        await drawAll();
         expect(marks()).toBe(600);
         expect(screen.getByText('echo 600')).toBeTruthy();
     });

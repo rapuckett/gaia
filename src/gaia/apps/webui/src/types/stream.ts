@@ -162,6 +162,8 @@ export interface StreamEvent {
     };
     /** Confirmation ID (for permission_request events). */
     confirm_id?: string;
+    /** The backend cut an argument it was too long to send (for permission_request events). */
+    args_truncated?: boolean;
     /** What "always allow" would grant for this call; absent means it is not offered. */
     always_scope?: string;
     /** `always_scope` in plain words, e.g. "editing notes.txt" (for permission_request events). */

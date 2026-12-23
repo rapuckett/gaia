@@ -52,6 +52,7 @@ export function permissionRequestNotification(
         priority: 'high',
         tool: toolName,
         toolArgs: event.args as Record<string, unknown> | undefined,
+        argsTruncated: event.args_truncated === true || undefined,
         confirmId: event.confirm_id,
         alwaysScope: typeof scope === 'string' ? scope : undefined,
         // Nor is the label for a scope that is not on offer.

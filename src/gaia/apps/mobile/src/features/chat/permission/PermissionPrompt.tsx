@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { memo, useDeferredValue, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, findNodeHandle, Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View, type AccessibilityActionEvent } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
@@ -100,6 +100,8 @@ export interface PermissionPromptProps {
     onExpired?(): void;
     /** Set to the card's restart of its arm wait, for a parent whose layout can move the card (the chat's footer). */
     rearmRef?: { current: (() => void) | null };
+    /** Set to whether an allow given another way (spoken) may count now: all of the request is drawn and has had its wait. */
+    canAllowRef?: { current: (() => boolean) | null };
     /** The card's tallest size, for the chat footer: the heading and answers stay fixed and only the details scroll. Unset, the card sizes itself. */
     maxHeight?: number;
     /** Points of maxHeight the card leaves free when its details still get MIN_BODY_HEIGHT without them (the transcript's waiting row). */
@@ -147,6 +149,9 @@ const mark = (text: string): string => isolate(text, 'ltr');
 // Code first, then isolate: the isolate's own marks would otherwise show as codes.
 const markName = (text: string): string => mark(countBlanks(visibleStrict(text)));
 const shownCommand = (text: string): string => countBlanks(visibleCommand(text));
+// A note keeps its line breaks; everything else in it follows the rule for names.
+const noteLines = (note: string): string[] => note.replace(/\r\n/g, '\n').split('\n');
+const shownNote = (note: string): string => countBlanks(noteLines(note).map(visibleStrict).join('\n'));
 const shownProse = (text: string, multiline = true): string => countBlanks(visibleText(text, multiline));
 
 type CodeTone = 'primary' | 'secondary' | 'success' | 'danger';
@@ -173,7 +178,7 @@ const ShownLine = memo(function ShownLine({ text, tone, gutter }: CodeLine & { g
         // The gutter stays on the left in a right-to-left UI, as the text does.
         <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: space.xs }} testID="perm-code-line">
             <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={UNSELECTABLE} testID="perm-line-mark">
-                <Text role="caption" mono tone="muted" maxScale={NOTE_MAX_SCALE}>
+                <Text role="caption" mono unjoined tone="muted" maxScale={NOTE_MAX_SCALE}>
                     {'\u203A'}
                 </Text>
             </View>
@@ -182,16 +187,69 @@ const ShownLine = memo(function ShownLine({ text, tone, gutter }: CodeLine & { g
     );
 });
 
-/** Lines drawn at once; the rest of a longer text follows without holding up the card. */
+/** The most lines drawn in one go; a longer text is drawn in parts, each after the last is laid out, so Deny stays usable. */
 const FIRST_LINES = 80;
+const MOST_LINES = 320;
+
+/** Where each part of a text of `count` lines ends. */
+function partEnds(count: number): number[] {
+    const ends: number[] = [];
+    let end = 0;
+    for (let size = FIRST_LINES; end < count; size = Math.min(MOST_LINES, size * 2)) ends.push((end = Math.min(count, end + size)));
+    return ends;
+}
+
+/** What a preview still has to draw: `more` lines, and whether the last part is still to be laid out. */
+interface Undrawn {
+    more: number;
+    pending: boolean;
+}
+const NOTHING_UNDRAWN: Undrawn = { more: 0, pending: false };
+
+/** Collects what the texts of a card's preview still have to draw; unset in the details sheet, which no answer waits for. */
+const DrawingContext = createContext<((id: string, left: Undrawn | null) => void) | null>(null);
+
+function useDrawing() {
+    const parts = useRef(new Map<string, Undrawn>());
+    const [undrawn, setUndrawn] = useState(NOTHING_UNDRAWN);
+    const report = useCallback((id: string, left: Undrawn | null) => {
+        if (left?.pending) parts.current.set(id, left);
+        else if (!parts.current.delete(id)) return;
+        const all = [...parts.current.values()];
+        setUndrawn(all.length ? { more: all.reduce((n, part) => n + part.more, 0), pending: true } : NOTHING_UNDRAWN);
+    }, []);
+    return { undrawn, report };
+}
+
+const CodePart = memo(function CodePart({ lines, from, to, gutter, index, onLaidOut }: { lines: CodeLine[]; from: number; to: number; gutter: boolean; index: number; onLaidOut(index: number): void }) {
+    return (
+        <View onLayout={() => onLaidOut(index)} testID="perm-code-chunk">
+            {lines.slice(from, to).map((line, i) => (
+                <ShownLine key={i} text={line.text} tone={line.tone} gutter={gutter} />
+            ))}
+        </View>
+    );
+});
 
 /** Text that wraps, left to right in any UI language, with every line of it in view. */
 function WrappedCode({ lines, gutter = false, testID }: { lines: CodeLine[]; gutter?: boolean; testID?: string }) {
-    const drawn = useDeferredValue(lines.length, Math.min(lines.length, FIRST_LINES));
+    const count = lines.length;
+    const ends = useMemo(() => partEnds(count), [count]);
+    const [drawn, setDrawn] = useState({ count, parts: 0 });
+    // A text that got longer lays out its new parts from the first again.
+    if (drawn.count !== count) setDrawn({ count, parts: Math.min(drawn.parts, 1) });
+    const onLaidOut = useCallback((index: number) => setDrawn((d) => (d.parts > index ? d : { ...d, parts: index + 1 })), []);
+    const shown = Math.min(drawn.parts + 1, ends.length);
+    const pending = ends.length > 1 && drawn.parts < ends.length;
+    const more = pending ? count - (ends[shown - 1] ?? 0) : 0;
+    const report = useContext(DrawingContext);
+    const id = useId();
+    useLayoutEffect(() => report?.(id, { more, pending }), [report, id, more, pending]);
+    useLayoutEffect(() => () => report?.(id, null), [report, id]);
     return (
         <View testID={testID}>
-            {lines.slice(0, drawn).map((line, i) => (
-                <ShownLine key={i} text={line.text} tone={line.tone} gutter={gutter} />
+            {ends.slice(0, shown).map((to, i) => (
+                <CodePart key={i} lines={lines} from={ends[i - 1] ?? 0} to={to} gutter={gutter} index={i} onLaidOut={onLaidOut} />
             ))}
         </View>
     );
@@ -225,7 +283,7 @@ const linesOf = (text: string): string[] => text.replace(/^\n+|\n+$/g, '').split
 
 /** A command, code, an email or raw arguments: approved as it reads, so whole and wrapped; a box of its own in the sheet, none in the preview. `code` marks where each line starts, blank ones too. */
 function Exact({ text, boxed, code, testID }: { text: string; boxed?: boolean; code?: boolean; testID?: string }) {
-    const lines = (code ? text.replace(/\n$/, '').split('\n') : linesOf(text)).map((line) => ({ text: line }));
+    const lines = useMemo(() => (code ? text.replace(/\n$/, '').split('\n') : linesOf(text)).map((line) => ({ text: line })), [text, code]);
     return boxed ? <CodeBox lines={lines} wrap gutter={code} testID={testID} /> : <WrappedCode lines={lines} gutter={code} testID={testID} />;
 }
 
@@ -349,8 +407,13 @@ const AUTOMATION_FACT_KEYS = ['ref', 'name', 'every', 'at', 'days', 'quiet', 'ch
 
 const argText = (args: Record<string, unknown>, key: string): string => (typeof args[key] === 'string' ? (args[key] as string).trim() : '');
 
-function hasAutomationFacts(args: Record<string, unknown>): boolean {
-    return args.alert === true || AUTOMATION_FACT_KEYS.some((key) => argText(args, key) !== '');
+/** The settings an edit clears when it sends them empty; the PC ignores or refuses any other empty field. */
+const CLEARABLE = { days: 'permission.automation.days', quiet: 'permission.automation.quiet', say: 'permission.automation.say', prompt: 'permission.automation.prompt' } as const satisfies Record<string, MessageKey>;
+const clearedFields = (tool: string, args: Record<string, unknown>) =>
+    tool === 'edit_automation' ? (Object.keys(CLEARABLE) as (keyof typeof CLEARABLE)[]).filter((key) => typeof args[key] === 'string' && !argText(args, key)) : [];
+
+function hasAutomationFacts(tool: string, args: Record<string, unknown>): boolean {
+    return args.alert === true || clearedFields(tool, args).length > 0 || AUTOMATION_FACT_KEYS.some((key) => argText(args, key) !== '');
 }
 
 /** The name, schedule and action of an automation change, so the card says what will run before it is approved. */
@@ -381,6 +444,7 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     if (check) rows.push({ label: t('permission.automation.check'), text: shownCommand(check), dir: 'ltr', command: true });
     push('permission.automation.say', argText(args, 'say'), 'auto', true);
     push('permission.automation.prompt', argText(args, 'prompt'), 'auto', true);
+    for (const key of clearedFields(tool, args)) rows.push({ label: t(CLEARABLE[key]), text: t('mobileApp.approval.cleared'), dir: 'auto' });
     if (!rows.length) return null;
     return (
         <Stack gap="xs" testID="perm-automation">
@@ -523,7 +587,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const asked = askedFiles(prompt);
     const paths = askedPaths(args);
     const chatOnly = chatOnlyScope(offeredScope(prompt));
-    const automationFacts = AUTOMATION_WRITE_TOOLS.has(tool) && hasAutomationFacts(args);
+    const automationFacts = AUTOMATION_WRITE_TOOLS.has(tool) && hasAutomationFacts(tool, args);
     const field = AUTOMATION_WRITE_TOOLS.has(tool) || asked ? { key: '', text: '' } : summarizeField(prompt);
     const detail = field.text;
     // A file list says where the files go itself, so the outside-the-folders note doesn't repeat it.
@@ -531,7 +595,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     // Fast and light words an unchecked command's note in English; the common ones read in the UI language.
     // A forwarding note's two addresses stay LTR, with their hidden characters shown as codes.
     const forwarded = isForwardedNote(riskNote);
-    const markedNote = shownProse(riskNote);
+    const markedNote = shownNote(riskNote);
     const riskShown = !riskNote ? '' : forwarded ? riskNoteText(riskNote, t, markName) : riskNoteText(markedNote, t);
     const outsidePath = outsideFolderPath(riskNote);
     // A web read runs in no folder, so its card names none.
@@ -561,7 +625,9 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const decoded = command ? decodedPowerShell(command) : '';
     const reading = windowsPc && command.includes('^') ? cmdReading(command) : '';
     const change = fileChange(args);
-    const lasting = lastingScope(prompt, forwarded);
+    // A request that isn't all here can only be denied.
+    const cut = !!prompt.argsTruncated;
+    const lasting = cut ? undefined : lastingScope(prompt, forwarded);
     const grants = [...new Set([lasting, lasting && prompt.changesScope].map((scope) => grantFolder(prompt, scope)))].filter((place): place is string => !!place && place !== asked?.folder);
     const known = new Set([
         field.key,
@@ -585,9 +651,9 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const hidden =
         detailCoded ||
         automationHidden ||
-        [code, relayed?.extras, exactText, riskNote, relayed?.note, calendar && !hasArgs ? prompt.summary : '', others ? argsText(others) : ''].some(unseen) ||
-        [command, decoded].some(unseenCommand) ||
-        [args.path, folder, relayed?.folder, asked?.folder, ...(asked?.files.map((f) => f.name) ?? []), ...paths, ...grants].some(unseenStrict);
+        [relayed?.extras, exactText, calendar && !hasArgs ? prompt.summary : '', others ? argsText(others) : ''].some(unseen) ||
+        [code, command, decoded].some(unseenCommand) ||
+        [...noteLines(riskNote), ...noteLines(relayed?.note ?? ''), args.path, folder, relayed?.folder, asked?.folder, ...(asked?.files.map((f) => f.name) ?? []), ...paths, ...grants].some(unseenStrict);
     const mail = exactText ? splitMailHeader(exactText) : null;
     const changeUnseen = change
         ? change.kind === 'edit'
@@ -597,6 +663,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     const calendarUnseen = calendar && hasArgs ? calendarFacts(tool, args, t).unseenNote : '';
     // Notes the person must read before approving, in the order the body showed them.
     const warnings: CallWarning[] = [];
+    if (cut) warnings.push({ key: 'cut', testID: 'perm-cut-short', text: t('prompt.cutShort') });
     if (riskNote) {
         warnings.push(outsidePath ? { key: 'risk', text: t('prompt.outsideFolders', { path: markName(outsidePath) }), path: true } : { key: 'risk', testID: 'perm-risk-note', text: riskShown, pc: riskShown === markedNote });
     }
@@ -612,7 +679,7 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
     }
     if (codeNote) warnings.push({ key: 'code-risk', testID: 'perm-code-risk', text: codeNote });
     if (hidden) warnings.push({ key: 'hidden', testID: 'perm-hidden-note', text: t('prompt.hiddenChars') });
-    if (relayed?.note) warnings.push({ key: 'relayed', text: shownProse(relayed.note) });
+    if (relayed?.note) warnings.push({ key: 'relayed', text: shownNote(relayed.note) });
     if (calendarUnseen) warnings.push({ key: 'calendar-unseen', testID: 'perm-calendar-unseen', text: calendarUnseen });
     if (changeUnseen || (asked && asked.files.length > 1 && askedFilesUnseen(asked))) {
         warnings.push({ key: 'change-unseen', testID: 'perm-change-unseen', text: t('prompt.unseenChars') });
@@ -620,14 +687,14 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
 
     return {
         tool, args, asked, paths, chatOnly, detail, riskNote, forwarded, automationFacts, folder, script, code, detailArgs, exactText, hasArgs, calendar, relayed, grants, othersText,
-        shownDetail, detailIsPath, command, decoded, reading, mail, warnings, summary: prompt.summary, rerunQuestion: prompt.rerunQuestion,
+        shownDetail, detailIsPath, command, decoded, reading, mail, warnings, cut, summary: prompt.summary, rerunQuestion: prompt.rerunQuestion,
     };
 }
 
 type CallFacts = ReturnType<typeof describeCall>;
 
 /** The warnings, pinned just above the buttons so a long card can't scroll them out of view. */
-function CallWarnings({ warnings, sheet }: { warnings: CallWarning[]; sheet?: boolean }) {
+function CallWarnings({ warnings, sheet, maxScale = NOTE_MAX_SCALE }: { warnings: CallWarning[]; sheet?: boolean; maxScale?: number }) {
     if (!warnings.length) return null;
     return (
         <Stack gap="xs" testID={sheet ? 'perm-sheet-warnings' : 'perm-warnings'}>
@@ -639,7 +706,7 @@ function CallWarnings({ warnings, sheet }: { warnings: CallWarning[]; sheet?: bo
                     testID={testID && sheet ? `${testID}-sheet` : testID}
                     accessibilityRole={key === 'risk' ? 'text' : undefined}
                     path={path}
-                    maxScale={NOTE_MAX_SCALE}
+                    maxScale={maxScale}
                     {...(pc ? { dir: 'ltr' as const, align: 'ltr' as const } : null)}
                 >
                     {text}
@@ -699,7 +766,7 @@ function CallMain({ facts, sheet }: { facts: CallFacts; sheet?: boolean }) {
                     {pathLine(place, 'perm-grant-folder')}
                 </Stack>
             ))}
-            {!code ? null : sheet ? <CodeBox lines={linesOf(shownProse(code)).map((text) => ({ text }))} /> : <Exact text={shownProse(code)} code />}
+            {!code ? null : sheet ? <CodeBox lines={linesOf(shownCommand(code)).map((text) => ({ text }))} /> : <Exact text={shownCommand(code)} code />}
             {script?.text != null && !script.text.trim() ? caption(t('prompt.scriptEmpty'), 'perm-script-empty') : null}
             {mail?.before ? <Exact text={shownProse(mail.before)} boxed={sheet} /> : null}
             {mail ? <MailFacts header={mail} /> : null}
@@ -850,6 +917,7 @@ export function PermissionPrompt({
     onAnswer,
     onExpired,
     rearmRef,
+    canAllowRef,
     maxHeight,
     keepClear = 0,
     fit = 'measured',
@@ -875,14 +943,16 @@ export function PermissionPrompt({
     const headingRef = useRef<ComponentRef<typeof View>>(null);
     const reduced = useReducedMotion();
     const left = useCountdown(prompt.expiresAt, prompt.timeoutSeconds);
-    const arm = useApprovalArm({ keyboard: true });
+    const { undrawn, report: reportDrawing } = useDrawing();
+    const loading = undrawn.pending;
+    const arm = useApprovalArm({ keyboard: true, hold: loading });
     // An early tap: that button looks pressed and the "read first" line shows until the card arms. The tap itself is never kept.
-    const [early, setEarly] = useState<{ choice?: PermissionChoice } | null>(null);
+    const [early, setEarly] = useState<{ choice?: PermissionChoice; loading: boolean } | null>(null);
     const cardButtonsRef = useRef<ComponentRef<typeof View>>(null);
     const pageButtonsRef = useRef<ComponentRef<typeof View>>(null);
     const pageBarRef = useRef<ComponentRef<typeof View>>(null);
     const waitAnnounced = useRef(false);
-    if (early && (early.choice === 'deny' ? arm.denyReady : arm.ready)) setEarly(null);
+    if (early && (early.choice === 'deny' || !early.choice ? arm.denyReady : early.loading ? !loading : arm.ready)) setEarly(null);
     useEffect(() => {
         if (!rearmRef) return undefined;
         rearmRef.current = arm.rearm;
@@ -891,6 +961,23 @@ export function PermissionPrompt({
         };
     }, [rearmRef, arm.rearm]);
     const expired = left !== null && left <= 0;
+
+    // The PC may send new content under the same id: it is read, and waited for, from the start.
+    const content = useMemo(() => JSON.stringify([prompt.tool, prompt.toolArgs, prompt.summary, prompt.rerunQuestion, prompt.alwaysScope, prompt.changesScope, prompt.argsTruncated]), [prompt]);
+    const waitedFor = useRef(content);
+    useLayoutEffect(() => {
+        if (waitedFor.current === content) return;
+        waitedFor.current = content;
+        arm.rearm();
+    }, [content, arm]);
+    const allowable = !prompt.argsTruncated && !expired && !busy;
+    useLayoutEffect(() => {
+        if (!canAllowRef) return undefined;
+        canAllowRef.current = () => allowable && arm.armed();
+        return () => {
+            canAllowRef.current = null;
+        };
+    }, [canAllowRef, allowable, arm]);
 
     const expiredFired = useRef(false);
     useEffect(() => {
@@ -909,7 +996,7 @@ export function PermissionPrompt({
     // Coded before it goes into the sentence, whose own direction marks would otherwise show as codes.
     const autoReason = autoKey ? t(autoKey, { detail: shownProse(prompt.autoReasonDetail ?? '', false) }) : prompt.autoReason && shownProse(prompt.autoReason, false);
 
-    const scope = lastingScope(prompt, facts.forwarded);
+    const scope = facts.cut ? undefined : lastingScope(prompt, facts.forwarded);
     const { asked, chatOnly } = facts;
     // A second standing answer, for the changes a step makes: offered behind More choices.
     const changes = scope && prompt.changesScope ? { ...prompt, alwaysScope: prompt.changesScope } : null;
@@ -941,27 +1028,44 @@ export function PermissionPrompt({
     // A tap that lands before the card settles was aimed at whatever was there before; the buttons show disabled until then.
     // A screen reader's activation is aimed by focus, so it acts at once: VoiceOver (and Full Keyboard Access)
     // through onAccessibilityTap, TalkBack through the standard activate action, which adds no custom action.
-    const guarded = (act: () => void, choice?: PermissionChoice) => ({
-        onPress: () => {
-            if (choice === 'deny' ? arm.denyArmed() : arm.armed()) {
-                act();
+    const loadingText = t(facts.command || facts.code ? 'mobileApp.approval.loadingCommand' : 'mobileApp.approval.loadingRequest');
+    const guarded = (answer: () => void, choice?: PermissionChoice) => {
+        const allows = !!choice && choice !== 'deny';
+        // Nothing allows what isn't drawn yet, whoever aims it.
+        const act = () => {
+            if (!allows || !loading) {
+                answer();
                 return;
             }
-            setEarly({ choice });
-            if (waitAnnounced.current) return;
-            waitAnnounced.current = true;
-            AccessibilityInfo.announceForAccessibility(t('prompt.armingWait'));
-        },
-        ...(Platform.OS === 'ios' ? { onAccessibilityTap: act } : {}),
-        ...(Platform.OS === 'android'
-            ? {
-                  accessibilityActions: TALKBACK_ACTIVATE,
-                  onAccessibilityAction: (e: AccessibilityActionEvent) => {
-                      if (e.nativeEvent.actionName === 'activate') act();
-                  },
-              }
-            : {}),
-    });
+            setEarly({ choice, loading });
+            AccessibilityInfo.announceForAccessibility(loadingText);
+        };
+        return {
+            onPress: () => {
+                if (allows ? arm.armed() : arm.denyArmed()) {
+                    act();
+                    return;
+                }
+                if (allows && loading) {
+                    act();
+                    return;
+                }
+                setEarly({ choice, loading: false });
+                if (waitAnnounced.current) return;
+                waitAnnounced.current = true;
+                AccessibilityInfo.announceForAccessibility(t('prompt.armingWait'));
+            },
+            ...(Platform.OS === 'ios' ? { onAccessibilityTap: act } : {}),
+            ...(Platform.OS === 'android'
+                ? {
+                      accessibilityActions: TALKBACK_ACTIVATE,
+                      onAccessibilityAction: (e: AccessibilityActionEvent) => {
+                          if (e.nativeEvent.actionName === 'activate') act();
+                      },
+                  }
+                : {}),
+        };
+    };
     const answerBy = (choice: PermissionChoice) => ({
         disabled: busy,
         held: choice === 'deny' ? !arm.denyReady : !arm.ready,
@@ -972,7 +1076,7 @@ export function PermissionPrompt({
     });
 
     // Allow once, Always allow, Deny: the desktop's order.
-    const choices: PermissionChoice[] = scope ? ['once', 'always', 'deny'] : ['once', 'deny'];
+    const choices: PermissionChoice[] = facts.cut ? ['deny'] : scope ? ['once', 'always', 'deny'] : ['once', 'deny'];
     // A button names a folder by its last part; `whole` words the same answer with the full path, for a screen reader.
     const lastingLabel = (whole: boolean): string => {
         if (!scope) return '';
@@ -1113,8 +1217,10 @@ export function PermissionPrompt({
 
     const preview = (cap: number, onContent?: (h: number) => void) =>
         showMain ? (
-            <PreviewBox maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} onContent={onContent}>
-                <CallMain facts={facts} />
+            <PreviewBox maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} undrawn={undrawn.more} onContent={onContent}>
+                <DrawingContext.Provider value={reportDrawing}>
+                    <CallMain key={content} facts={facts} />
+                </DrawingContext.Provider>
             </PreviewBox>
         ) : null;
     const details = (whole?: boolean) => (
@@ -1151,9 +1257,16 @@ export function PermissionPrompt({
                 </Text>
             </View>
             <View pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
-                <Presence show={early !== null} kind="fade">
+                <Presence show={early !== null && !early.loading && !loading} kind="fade">
                     <Text role="caption" tone="secondary" maxScale={CARD_MAX_SCALE} testID="perm-arming-wait">
                         {t('prompt.armingWait')}
+                    </Text>
+                </Presence>
+            </View>
+            <View pointerEvents="none" style={{ position: 'absolute', top: 0, start: 0, end: 0 }}>
+                <Presence show={loading && !facts.cut} kind="fade">
+                    <Text role="caption" tone="secondary" maxScale={CARD_MAX_SCALE} testID="perm-loading">
+                        {loadingText}
                     </Text>
                 </Presence>
             </View>
@@ -1316,6 +1429,8 @@ export function PermissionPrompt({
                                 onEscape={focusDeny}
                                 bar={
                                     <Stack gap="sm">
+                                        {/* Why there is no Allow stays beside Deny, however far the page is scrolled. */}
+                                        <CallWarnings warnings={facts.warnings.filter((w) => w.key === 'cut')} maxScale={CARD_MAX_SCALE} />
                                         {armingWait}
                                         <View ref={pageBarRef} onLayout={() => arm.buttonsLaidOut('bar', pageBarRef)}>
                                             {answerButton('deny', { full: true, wrap: true, ref: denyRef })}
@@ -1329,7 +1444,7 @@ export function PermissionPrompt({
                                         <View ref={headingRef} accessible accessibilityRole="header" tabIndex={-1} style={Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : undefined} testID="perm-page-heading">
                                             {headingRow(undefined, true)}
                                         </View>
-                                        <CallWarnings warnings={facts.warnings} />
+                                        <CallWarnings warnings={facts.warnings.filter((w) => w.key !== 'cut')} />
                                     </Stack>
                                 }
                             >
