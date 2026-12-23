@@ -89,7 +89,7 @@ describeNative('the drawer footer and header', () => {
         const model = within(footer).getByTestId('model-status-pill');
         expect(within(model).getAllByText(/./).some((n) => n.props.numberOfLines === 1)).toBe(true);
 
-        const list = screen.getByLabelText('Recent');
+        const list = screen.getByLabelText('Recent chats');
         expect(within(list).getByTestId('drawer-nav-documents')).toBeTruthy();
         expect(within(list).getByTestId('drawer-nav-skills')).toBeTruthy();
         expect(within(list).getByTestId('drawer-runs')).toBeTruthy();
