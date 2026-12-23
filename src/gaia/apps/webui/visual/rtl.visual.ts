@@ -16173,6 +16173,7 @@ for (const locale of ['en', 'ar']) {
         await page.addInitScript(streamThenWait, PANEL_EVENTS);
         await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
             await p.route('**/api/chat/confirm-tool', (route) => route.fulfill({ status: 404, json: { detail: 'That permission prompt is no longer waiting for an answer.' } }));
+            await p.route('**/api/chat/attach*', (route) => route.fulfill({ status: 404, json: { detail: 'No run to attach to.' } }));
         });
         await page.locator('textarea').first().fill('summarize my sales data');
         await page.keyboard.press('Enter');
