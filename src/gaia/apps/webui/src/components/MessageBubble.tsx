@@ -3,7 +3,7 @@
 
 import React, { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState, useEffect, useMemo } from 'react';
 import type { Components, Options as MarkdownOptions } from 'react-markdown';
-import { Copy, Check, AlertCircle, AlertTriangle, Trash2, RefreshCw, RotateCw, Play, Pencil, FolderOpen, Square, FileText, ScrollText, Settings, SquareTerminal, Brain, Image as ImageIcon } from 'lucide-react';
+import { Copy, Check, AlertCircle, AlertTriangle, Trash2, RefreshCw, RotateCw, Play, Pencil, FolderOpen, Square, Loader2, FileText, ScrollText, Settings, SquareTerminal, Brain, Image as ImageIcon } from 'lucide-react';
 import { useTerminalStore } from '../stores/terminalStore';
 import { offerCommand } from '../terminal/terminalActions';
 import { runnableCommand } from '../utils/shellCommand';
@@ -99,6 +99,12 @@ interface MessageBubbleProps {
     onDelete?: (messageId: number) => void;
     /** Called when user clicks the resend button (user messages only). */
     onResend?: (message: Message) => void;
+    /** A reply is running: Delete and Resend say so instead of acting. */
+    replying?: boolean;
+    /** Stops the running reply; offered beside the line that asks to wait. */
+    onStopReply?: () => void;
+    /** This message's Resend is running, or another one is. */
+    resendState?: 'running' | 'locked';
     /** More message actions, before Copy (e.g. Retry with…). */
     extraActions?: React.ReactNode;
     /** Shows a labelled Try again under a failed, cut-off or stopped reply, which asks the user to press it. */
@@ -317,7 +323,7 @@ function MessageEditor({ original, draft, onDraft, onSend, onCancel, confirming 
     );
 }
 
-export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActive, cards, onDelete, onResend, extraActions, onTryAgain, onContinue, onRegenerate, onEditStart, editing = false, editDraft = null, onEditDraft, onEdit, onEditCancel, laterCount = 0, latest = false, latencyMs, fixShownBelow = false, liveStatus, toolStatus, awaitingUser, turnStartedAt }: MessageBubbleProps) {
+export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActive, cards, onDelete, onResend, replying, onStopReply, resendState, extraActions, onTryAgain, onContinue, onRegenerate, onEditStart, editing = false, editDraft = null, onEditDraft, onEdit, onEditCancel, laterCount = 0, latest = false, latencyMs, fixShownBelow = false, liveStatus, toolStatus, awaitingUser, turnStartedAt }: MessageBubbleProps) {
     const t = useT();
     useModelNames();
     const echo = useMemo(() => {
@@ -443,7 +449,21 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
         copy(message.role === 'assistant' ? plainAnswerText(hasAnswerText ? readText : stoppedNotes) : message.content);
     }, [copy, readText, hasAnswerText, stoppedNotes, message.content, message.role]);
 
+    const [replyingHint, setReplyingHint] = useState<'delete' | 'resend' | null>(null);
+    const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const showReplyingHint = useCallback((which: 'delete' | 'resend') => {
+        setReplyingHint(which);
+        if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+        hintTimerRef.current = setTimeout(() => setReplyingHint(null), 5000);
+    }, []);
+    useEffect(() => () => { if (hintTimerRef.current) clearTimeout(hintTimerRef.current); }, []);
+    useEffect(() => { if (!replying) setReplyingHint(null); }, [replying]);
+
     const handleDelete = useCallback(() => {
+        if (replying) {
+            showReplyingHint('delete');
+            return;
+        }
         if (!confirmDelete) {
             setConfirmDelete(true);
             if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
@@ -454,7 +474,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
         setConfirmDelete(false);
         if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
         onDelete?.(message.id);
-    }, [confirmDelete, message.id, onDelete]);
+    }, [replying, showReplyingHint, confirmDelete, message.id, onDelete]);
 
     const [pendingDrop, setPendingDrop] = useState<(() => void) | null>(null);
     const askBeforeDropping = useCallback((go: () => void) => {
@@ -463,8 +483,12 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
     }, [laterCount]);
 
     const handleResend = useCallback(() => {
+        if (replying) {
+            showReplyingHint('resend');
+            return;
+        }
         askBeforeDropping(() => onResend?.(message));
-    }, [message, onResend, askBeforeDropping]);
+    }, [replying, showReplyingHint, message, onResend, askBeforeDropping]);
 
     // Tooltip shown on hover anywhere over the bubble — full absolute
     // timestamp (e.g. "Apr 25, 2026, 11:02:04 PM"). Both user and assistant
@@ -543,10 +567,12 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                                 <button
                                     className="msg-action-btn"
                                     onClick={handleResend}
+                                    disabled={!!resendState}
+                                    aria-busy={resendState === 'running' || undefined}
                                     title={t('msg.resend')}
                                     aria-label={t('msg.resend')}
                                 >
-                                    <RefreshCw size={12} />
+                                    {resendState === 'running' ? <Loader2 size={12} className="spin" /> : <RefreshCw size={12} />}
                                 </button>
                             )}
                             {message.role === 'assistant' && onRegenerate && (
@@ -812,6 +838,14 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                     {message.role === 'assistant' && <ReadAloudError messageId={readAloudId} />}
                 </div>
             </div>
+            <Presence show={!!replyingHint && !!replying} kind="height" className="msg-busy-hint-slot">
+                <div className="msg-busy-hint" role="alert">
+                    <span>{t(replyingHint === 'resend' ? 'msg.resendWhileReplying' : 'msg.deleteWhileReplying')}</span>
+                    {onStopReply && (
+                        <button type="button" className="msg-busy-stop" onClick={onStopReply}>{t('composer.stop')}</button>
+                    )}
+                </div>
+            </Presence>
         </div>
     );
 }

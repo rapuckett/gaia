@@ -1115,6 +1115,15 @@ constexpr SectionEntry kSections[] = {
      "",
      ""},
     {"agent_ui",
+     "Chatting with GAIA \342\200\272 Type while GAIA works \342\200\272 How the queue behaves",
+     "While a reply is running, a message's **Delete** and **Resend** don't act.\n"
+         "Tapping either shows a line under the message asking you to wait for the reply\n"
+         "or stop it, with a **Stop** button beside it. If you press send in the moment\n"
+         "GAIA is still starting, your message stays in the box and a line says so; send\n"
+         "it again once GAIA is ready.",
+     "",
+     ""},
+    {"agent_ui",
      "Chatting with GAIA \342\200\272 Type while GAIA works \342\200\272 Stopped answers: Continue and Try again",
      "A stopped answer keeps what it wrote so far. **Continue** asks GAIA to carry on\n"
          "from there, and **Try again** asks the question afresh.\n"
@@ -4080,7 +4089,10 @@ constexpr SectionEntry kSections[] = {
      "Warnings are yellow and errors red; **Warnings and errors only** hides the\n"
          "rest. With **Follow new lines** on, new lines appear every two seconds and the\n"
          "view stays on the newest unless you scroll up. **Copy** and **Save to file**\n"
-         "take the lines shown. **Save all logs** writes every log, with this PC's\n"
+         "take the lines shown. After **Save to file**, GAIA says where the file went: in\n"
+         "a browser, that it was downloaded; in the desktop app, the folder you chose\n"
+         "(nothing appears if you cancel the save dialog), and if the save fails, a line\n"
+         "says so and **Copy** is still there. **Save all logs** writes every log, with this PC's\n"
          "details, into one file to attach to a bug report (the same bundle as\n"
          "`gaia diagnostics`).",
      "",

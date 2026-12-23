@@ -562,6 +562,11 @@ SECTIONS = (
     ),
     (
         "agent_ui",
+        "Chatting with GAIA › Type while GAIA works › How the queue behaves",
+        "While a reply is running, a message's **Delete** and **Resend** don't act.\nTapping either shows a line under the message asking you to wait for the reply\nor stop it, with a **Stop** button beside it. If you press send in the moment\nGAIA is still starting, your message stays in the box and a line says so; send\nit again once GAIA is ready.",
+    ),
+    (
+        "agent_ui",
         "Chatting with GAIA › Type while GAIA works › Stopped answers: Continue and Try again",
         "A stopped answer keeps what it wrote so far. **Continue** asks GAIA to carry on\nfrom there, and **Try again** asks the question afresh.\n\nIf the model server stops while GAIA is answering, the reply also keeps what it\nwrote, with a line under it saying the model server stopped. Send your message\nagain, or press **Try again**. If the server is still down, press **Start the\nmodel server** first.\n\nIf a cloud provider drops the connection before any of the answer has arrived,\nGAIA asks it again a few times. If that doesn't help, or part of the answer\nwas already there, the reply says which provider it was, such as \"Fireworks AI\nclosed the connection before it finished.\" Your key is fine: press **Try again**.\nIt also says when the provider took too long to answer, when your PC looks\noffline, or when a secure connection couldn't be made. Any other network\nfault is shown in the connection's own words.",
     ),
@@ -1758,7 +1763,7 @@ SECTIONS = (
     (
         "agent_ui",
         "Settings and troubleshooting › Logs › Filtering, copying and saving",
-        "Warnings are yellow and errors red; **Warnings and errors only** hides the\nrest. With **Follow new lines** on, new lines appear every two seconds and the\nview stays on the newest unless you scroll up. **Copy** and **Save to file**\ntake the lines shown. **Save all logs** writes every log, with this PC's\ndetails, into one file to attach to a bug report (the same bundle as\n`gaia diagnostics`).",
+        "Warnings are yellow and errors red; **Warnings and errors only** hides the\nrest. With **Follow new lines** on, new lines appear every two seconds and the\nview stays on the newest unless you scroll up. **Copy** and **Save to file**\ntake the lines shown. After **Save to file**, GAIA says where the file went: in\na browser, that it was downloaded; in the desktop app, the folder you chose\n(nothing appears if you cancel the save dialog), and if the save fails, a line\nsays so and **Copy** is still there. **Save all logs** writes every log, with this PC's\ndetails, into one file to attach to a bug report (the same bundle as\n`gaia diagnostics`).",
     ),
     (
         "agent_ui",

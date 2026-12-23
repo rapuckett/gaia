@@ -46,6 +46,8 @@ interface ComposerProps {
     answering?: boolean;
     /** Blocks typing and sending, with the reason shown as the placeholder. */
     disabledReason?: string | null;
+    /** A send was refused because GAIA is still starting; the typed text is kept. */
+    notReady?: boolean;
     attachments: UseAttachments;
     placeholder?: string;
     autoFocus?: boolean;
@@ -81,7 +83,7 @@ interface LargePaste {
 export { MAX_MESSAGE_CHARS };
 
 export function Composer({
-    value, onChange, onSubmit, onStop, streaming = false, stopping = false, queueWhileStreaming = false, answering = false, disabledReason, attachments,
+    value, onChange, onSubmit, onStop, streaming = false, stopping = false, queueWhileStreaming = false, answering = false, disabledReason, notReady = false, attachments,
     placeholder, autoFocus, inputRef, preparing = false, addItems, addSwitches, chips, status, centredIn, onEditLast, onVoice,
 }: ComposerProps) {
     const t = useT();
@@ -447,6 +449,9 @@ export function Composer({
             </Presence>
             <Presence show={!!refusedNames && hasContent} kind="height">
                 <p className="composer-limit-error" role="alert">{t.plural('composer.removeRefused', refused.length, { names: refusedNames })}</p>
+            </Presence>
+            <Presence show={notReady && hasContent} kind="height">
+                <p className="composer-limit-error" role="alert">{t('composer.notReadyYet')}</p>
             </Presence>
             <div className="composer-row">
                 <div className="composer-row-left">

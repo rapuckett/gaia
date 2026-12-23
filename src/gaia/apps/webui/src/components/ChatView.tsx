@@ -223,6 +223,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
     const { exportChat, exportError, clearExportError } = useChatExport(sessionId, session?.title);
     // Why the last rename, private toggle, drop or detach failed.
     const [actionError, setActionError] = useState<string | null>(null);
+    const [notReadyYet, setNotReadyYet] = useState(false);
     useEffect(() => setActionError(null), [sessionId]);
     const handleDetachFailed = useCallback((name: string, err: unknown) => {
         setActionError(t('chat.detachFailed', { name, error: requestErrorParam(err) }));
@@ -413,6 +414,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
 
     const mountedRef = useRef(true);
     const initializing = isStarting(systemStatus);
+    useEffect(() => { if (!initializing) setNotReadyYet(false); }, [initializing]);
     useEffect(() => {
         mountedRef.current = true;
         return () => { mountedRef.current = false; };
@@ -768,6 +770,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
             return true;
         } else if ((!text && !hasAttachments) || isStreaming || isInitializing) {
             notTaken({ kind: 'busy' });
+            if (isInitializing && fromComposer && (text || hasAttachments)) setNotReadyYet(true);
             if (!text && !hasAttachments) log.chat.debug('Send blocked: empty message');
             if (isStreaming) log.chat.debug('Send blocked: already streaming');
             if (isInitializing) log.chat.debug('Send blocked: system initializing');
@@ -1619,6 +1622,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
 
     // Resend a user message, or its edited text: delete it and everything below, then send.
     const resendingRef = useRef(false);
+    const [resendingId, setResendingId] = useState<number | null>(null);
     // True once the text went out or waits in the queue; false when nothing was sent and nothing deleted.
     const handleResendMessage = useCallback(async (message: Message, failedReply?: Message, editedText?: string): Promise<boolean> => {
         if (isStreaming || message.role !== 'user') return false;
@@ -1627,6 +1631,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
             return false;
         }
         resendingRef.current = true;
+        setResendingId(message.id);
         const text = editedText ?? message.content;
         log.chat.info(`Resending message ${message.id} from session=${sessionId}`, { preview: text.slice(0, 80) });
 
@@ -1703,6 +1708,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
             return false;
         } finally {
             resendingRef.current = false;
+            setResendingId(null);
         }
 
         removeMessagesFrom(message.id);
@@ -2150,6 +2156,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
                                 editDraft={editingId === msg.id ? editDraftRef.current : null}
                                 onDelete={handleDeleteMessage}
                                 onResend={handleResendMessage}
+                                onStopReply={isStreaming && !stopping ? handleStop : undefined}
+                                resendState={resendingId === null ? undefined : resendingId === msg.id ? 'running' : 'locked'}
                                 onEditStart={startEdit}
                                 onEditDraft={handleEditDraft}
                                 onEdit={handleEdit}
@@ -2287,6 +2295,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                         answering={!!answeringId}
                         onVoice={retiredAgent ? undefined : openVoiceMode}
                         onStop={handleStop}
+                        notReady={notReadyYet}
                         streaming={isStreaming}
                         stopping={stopping}
                         queueWhileStreaming
