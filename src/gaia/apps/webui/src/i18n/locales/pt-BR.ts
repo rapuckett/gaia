@@ -6791,6 +6791,7 @@ const messages: Messages = {
     'mobileApp.notify.testLocal.help': "Verifica se este telefone consegue mostrar os banners do GAIA. Não testa os alertas enviados do seu PC.",
     'mobileApp.notify.testBody': "Este é um banner de teste.",
     'mobileApp.notify.testSent': "Enviado. Sem banner? Verifique Foco ou Não perturbe.",
+    'mobileApp.notify.testFailed': "Não foi possível mostrar o banner de teste: {error}",
     'mobileApp.notify.testOff': "As notificações do GAIA estão desativadas neste telefone.",
     'mobileApp.notify.openPhoneSettings': "Abrir os ajustes do telefone",
     'mobileApp.settings.showStats.help': "Mostra, sob cada resposta, quanto tempo ela levou e quando chegou a primeira palavra.",

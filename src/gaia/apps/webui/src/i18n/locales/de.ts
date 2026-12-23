@@ -6249,6 +6249,7 @@ const messages: Messages = {
     'mobileApp.notify.testLocal.help': "Prüft, ob dieses Handy die Banner von GAIA anzeigen kann. Alarme von deinem PC werden damit nicht getestet.",
     'mobileApp.notify.testBody': "Das ist ein Testbanner.",
     'mobileApp.notify.testSent': "Gesendet. Kein Banner? Prüfe Fokus oder „Bitte nicht stören“.",
+    'mobileApp.notify.testFailed': "Das Testbanner konnte nicht angezeigt werden: {error}",
     'mobileApp.notify.testOff': "Benachrichtigungen sind für GAIA auf diesem Handy ausgeschaltet.",
     'mobileApp.notify.openPhoneSettings': "Handy-Einstellungen öffnen",
     'mobileApp.settings.showStats.help': "Zeigt unter jeder Antwort, wie lange sie gedauert hat und wann das erste Wort kam.",

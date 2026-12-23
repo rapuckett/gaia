@@ -6649,6 +6649,7 @@ export const enMessages = {
     'mobileApp.notify.testLocal.help': "Checks that this phone can show GAIA's banners. It doesn't test alerts sent from your PC.",
     'mobileApp.notify.testBody': "This is a test banner.",
     'mobileApp.notify.testSent': "Sent. No banner? Check Focus or Do Not Disturb.",
+    'mobileApp.notify.testFailed': "Couldn't show the test banner: {error}",
     'mobileApp.notify.testOff': "Notifications are off for GAIA on this phone.",
     'mobileApp.notify.openPhoneSettings': "Open phone settings",
     'mobileApp.settings.showStats.help': "Shows how long each answer took and when its first word arrived, under every reply.",
