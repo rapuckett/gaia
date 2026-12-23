@@ -60,7 +60,7 @@ describeNative('locked controls', () => {
         const control = screen.getByTestId(id);
         expect(control.props['aria-disabled']).toBe(true);
         expect(control.props.accessibilityHint).toBe(REASON);
-        const hidden = control.findAll((n) => n.props.importantForAccessibility === 'no-hide-descendants' && n.props.accessible === false);
+        const hidden = control.queryAll((n) => n.props.importantForAccessibility === 'no-hide-descendants' && n.props.accessible === false);
         expect(hidden.length).toBeGreaterThan(0);
     });
 
