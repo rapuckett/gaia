@@ -14,7 +14,9 @@ import { shortModelName } from '@/features/new-chat/warmUp';
 import { describeHttpFailure, useLocaleCode, useT } from '@/i18n/useT';
 import { Button, Card, Icon, Notice, Row, Stack, Text, Presence } from '@/ui';
 
+import { READY_HEAD } from '../heads';
 import { SetupFooter } from '../SetupFooter';
+import { StepHead } from '../SetupHead';
 import type { SetupStepContext } from '../SetupScreen';
 import { readyView, starterCards, summaryRows, type SummaryRow } from './readyView';
 
@@ -48,10 +50,14 @@ export function ReadyStep({ ctx }: { ctx: SetupStepContext }) {
     const select = useSelectModel();
     const gpu = useGpuMemory().data;
     const agent = useSettings().data?.flagship_agent;
-    const cards = starterCards(useStartScreen().data?.cards, ctx.again);
+    
     const [error, setError] = useState<{ text: string; detail?: string } | null>(null);
     const view = readyView(ctx.run, ctx.plan);
     const names = new Map((ctx.plan?.catalog ?? []).map((e) => [e.id, e.name]));
+    const startCards = useStartScreen().data?.cards;
+    // Mail tools need the Python agent and a full-tier model.
+    const noMail = agent === 'gaiacpp' || (!view.cloud && ctx.plan?.catalog?.find((e) => e.id === view.answering)?.feature_tier === 'compact');
+    const cards = starterCards(startCards, ctx.again, noMail);
     const model = view.answering ? (view.cloud ? shortModelName(view.answering) : names.get(view.answering) ?? shortModelName(view.answering)) : null;
 
     // Chat opens on the model setup set up and tested, not an older pick; a cloud setup keeps its model.
@@ -69,11 +75,30 @@ export function ReadyStep({ ctx }: { ctx: SetupStepContext }) {
 
     return (
         <Stack gap="md">
-            <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.ready.heading')}</Text>
+            <StepHead head={READY_HEAD} />
             {model ? (
                 <Text accessibilityRole="summary">
                     {t(view.cloud ? 'setup.ready.answersCloud' : 'setup.ready.answersLocal', { model })}
                 </Text>
+            ) : null}
+            {cards.length > 0 ? (
+                <Stack gap="sm">
+                    <Text weight="semibold" accessibilityRole="header">{t('setup.ready.first')}</Text>
+                    {cards.map((card) => {
+                        const { title, note } = cardText(card, t);
+                        return (
+                            <Card key={card.skill} onPress={() => void finish(card)} accessibilityLabel={`${title}. ${note}`}>
+                                <Stack gap="xs">
+                                    <Row gap="xs" align="center" justify="between">
+                                        <Text weight="semibold">{title}</Text>
+                                        <Icon icon={ArrowUpRight} size="sm" fixed />
+                                    </Row>
+                                    <Text role="caption" tone="secondary">{note}</Text>
+                                </Stack>
+                            </Card>
+                        );
+                    })}
+                </Stack>
             ) : null}
             {!view.cloud ? (
                 <Stack gap="md">
@@ -100,25 +125,6 @@ export function ReadyStep({ ctx }: { ctx: SetupStepContext }) {
             {view.localMissing ? <Text role="caption" tone="secondary" testID="ready-local-missing">{t('setup.ready.localMissing')}</Text> : null}
             {view.notDownloaded.length > 0 ? (
                 <Presence show kind="height"><Notice tone="warning" message={t('setup.ready.extraNotFetched', { names: view.notDownloaded.join(', ') })} /></Presence>
-            ) : null}
-            {cards.length > 0 ? (
-                <Stack gap="sm">
-                    <Text tone="secondary" accessibilityLabel={t('newChat.cardsLabel')}>{t('setup.ready.tasks')}</Text>
-                    {cards.map((card) => {
-                        const { title, note } = cardText(card, t);
-                        return (
-                            <Card key={card.skill} onPress={() => void finish(card)} accessibilityLabel={`${title}. ${note}`}>
-                                <Stack gap="xs">
-                                    <Row gap="xs" align="center" justify="between">
-                                        <Text weight="semibold">{title}</Text>
-                                        <Icon icon={ArrowUpRight} size="sm" fixed />
-                                    </Row>
-                                    <Text role="caption" tone="secondary">{note}</Text>
-                                </Stack>
-                            </Card>
-                        );
-                    })}
-                </Stack>
             ) : null}
             <SetupFooter>
                 <Button label={t('setup.ready.start')} variant="primary" full busy={select.isPending} onPress={() => void finish()} />

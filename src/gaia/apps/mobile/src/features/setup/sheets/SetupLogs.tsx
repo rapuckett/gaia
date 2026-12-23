@@ -1,13 +1,14 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import * as Clipboard from 'expo-clipboard';
 import { useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { useT } from '@/i18n/useT';
 import { SaveReportAction } from '@/features/logs/SaveReportAction';
-import { Disclosure, Stack, Text, useTheme } from '@/ui';
-import { Archive } from '@/ui/icons';
+import { Button, Disclosure, Notice, Presence, Row, Sheet, Stack, Swap, Text, useTheme } from '@/ui';
+import { Archive, Check, Copy, ScrollText } from '@/ui/icons';
 import type { SetupLogStage, SetupRunStatus } from '@webui/types';
 
 import { logsByStage } from './logLines';
@@ -42,11 +43,38 @@ function FollowLog({ lines }: { lines: string[] }) {
     );
 }
 
+/** One stage's log with its Copy button, which says when it worked or why it didn't. */
+function StageLog({ stage, lines }: { stage: SetupLogStage; lines: string[] }) {
+    const t = useT();
+    const [open, setOpen] = useState(false);
+    const [copied, setCopied] = useState<'ok' | 'failed' | null>(null);
+    const copy = () => Clipboard.setStringAsync(lines.join('\n')).then(() => setCopied('ok'), () => setCopied('failed'));
+    return (
+        <Disclosure title={t(`setup.logs.${stage}`)} open={open} onToggle={() => setOpen((o) => !o)}>
+            <Stack gap="sm">
+                <FollowLog lines={lines} />
+                <Row justify="end">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={copied === 'ok' ? Check : Copy}
+                        label={t(copied === 'ok' ? 'msg.copied' : 'setup.logs.copy')}
+                        onPress={() => void copy()}
+                        testID={`setup-log-copy-${stage}`}
+                    />
+                </Row>
+                {copied === 'failed' ? <Presence show kind="height"><Notice tone="danger" message={t('settings.messaging.copyFailed')} /></Presence> : null}
+            </Stack>
+        </Disclosure>
+    );
+}
+
 /**
- * "Having trouble?": each stage's log, behind one quiet toggle that opens itself when a step fails.
- * The troubleshooting report is the PC's to save, so a phone only says so and never asks for it.
+ * "Logs and report": a real button under the step rail that opens each stage's log, with Copy, and the troubleshooting report.
+ * A failed step turns the button danger-toned (a cross-fade); it never opens the sheet by itself.
+ * The report is the PC's to save, so a phone only says so when the PC refuses it.
  */
-export function SetupLogs({
+export function SetupLogsEntry({
     run,
     before,
     failed = false,
@@ -56,31 +84,24 @@ export function SetupLogs({
     failed?: boolean;
 }) {
     const t = useT();
-    const [help, setHelp] = useState(failed);
-    const [open, setOpen] = useState<ReadonlySet<SetupLogStage>>(() => new Set());
-    // A step that fails opens the help by itself, once.
-    const [sawFailed, setSawFailed] = useState(failed);
-    if (failed !== sawFailed) {
-        setSawFailed(failed);
-        if (failed) setHelp(true);
-    }
-
-    const toggle = (stage: SetupLogStage) =>
-        setOpen((s) => {
-            const next = new Set(s);
-            if (next.has(stage)) next.delete(stage);
-            else next.add(stage);
-            return next;
-        });
-
+    const [open, setOpen] = useState(false);
     return (
-        <View accessibilityLabel={t('setup.logs.title')} testID="setup-logs">
-            <Disclosure title={t('setup.logs.help')} open={help} onToggle={() => setHelp((h) => !h)}>
-                <Stack gap="sm">
+        <>
+            <Row justify="end">
+                <Swap keyed={failed}>
+                    <Button
+                        label={t('setup.logs.entry')}
+                        icon={ScrollText}
+                        variant={failed ? 'danger' : 'secondary'}
+                        onPress={() => setOpen(true)}
+                        testID="setup-logs-entry"
+                    />
+                </Swap>
+            </Row>
+            <Sheet open={open} onClose={() => setOpen(false)} title={t('setup.logs.entry')}>
+                <Stack gap="sm" testID="setup-logs">
                     {logsByStage(run, before).map(({ stage, lines }) => (
-                        <Disclosure key={stage} title={t(`setup.logs.${stage}`)} open={open.has(stage)} onToggle={() => toggle(stage)}>
-                            <FollowLog lines={lines} />
-                        </Disclosure>
+                        <StageLog key={stage} stage={stage} lines={lines} />
                     ))}
                     <Text role="caption" tone="muted">
                         {t('setup.logs.reportNote')}
@@ -93,7 +114,7 @@ export function SetupLogs({
                         testID="setup-report-pc-only"
                     />
                 </Stack>
-            </Disclosure>
-        </View>
+            </Sheet>
+        </>
     );
 }

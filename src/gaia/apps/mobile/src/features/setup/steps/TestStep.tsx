@@ -3,6 +3,7 @@
 
 import { useState, type ReactNode } from 'react';
 
+import { testHeading } from '@webui/components/setup/testHeading.core';
 import { isolate } from '@webui/i18n/registry';
 import type { SetupTest } from '@webui/types';
 
@@ -14,10 +15,11 @@ import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
 import { Button, Card, Disclosure, Icon, Ltr, Notice, ProgressLine, Row, Spinner, Stack, Text, TextField, Presence } from '@/ui';
 import { Check, Clock, Minus, X } from '@/ui/icons';
 
+import { testHead } from '../heads';
 import { SetupFooter } from '../SetupFooter';
+import { StepHead } from '../SetupHead';
 import type { SetupStepContext } from '../SetupScreen';
 import { useConfirmSheet } from '../sheets/ConfirmSheet';
-import { SetupLogs } from '../sheets/SetupLogs';
 import { serverKeyFailure, useSaveServerKey } from './serverKey';
 import { onNative, redownloadBody, rerunOptions, testView, whyKey } from './testView';
 
@@ -119,7 +121,7 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
     const saveKey = useSaveServerKey();
     const [keyError, setKeyError] = useState<unknown>(null);
 
-    if (!run) return <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.test.title')}</Text>;
+    if (!run) return <StepHead head={testHead(null, null)} />;
 
     const canRedownload = ctx.plan?.lemonade.mode !== 'external';
     const cloud = !!run.skip_chat_model;
@@ -213,8 +215,7 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
 
     return (
         <Stack gap="md">
-            <Text role="title" weight="semibold" accessibilityRole="header">{t('setup.test.title')}</Text>
-            <Text tone="secondary">{t('setup.test.lede')}</Text>
+            <StepHead head={testHead(run, testHeading(run, catalog))} />
             <Card>
                 <Stack gap="md" accessibilityRole="summary">
                     <ProgressLine
@@ -268,7 +269,6 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
                 <Details text={run.error} open={errorOpen} onToggle={() => setErrorOpen((o) => !o)} />
             ) : null}
             {actionError ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(actionError, t).text} detail={describeHttpFailure(actionError, t).detail} /></Presence> : null}
-            {view.stopped ? <SetupLogs run={run} failed={run.state === 'failed'} /> : null}
             {footer ? <SetupFooter>{footer}</SetupFooter> : null}
             {sheet}
         </Stack>
