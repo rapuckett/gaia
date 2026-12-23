@@ -6888,7 +6888,7 @@ const messages: Messages = {
     'mobileApp.pairing.cameraAllow': 'Permitir câmera',
     'mobileApp.pairing.cameraOff': 'O acesso à câmera está desativado para o GAIA. Ative-o nos Ajustes ou cole o código.',
     'mobileApp.settings.privacy.localOnlyHint': 'Mantenha toda solicitação de IA do GAIA no seu PC. Ativar isto limpa as escolhas de modelos na nuvem salvas e remove as chaves da nuvem do servidor de modelos em execução do GAIA.',
-    'mobileApp.settings.privacy.stays': 'Conversas, documentos e memória ficam no seu PC.',
+    'mobileApp.settings.privacy.stays': 'Armazenados no seu PC: conversas, documentos, memória.',
     'mobileApp.settings.privacy.local': 'No momento, as respostas também são geradas no seu PC.',
     'mobileApp.readAloud.unsupported': 'A leitura em voz alta precisa de um GAIA mais novo no seu PC. Atualize-o e tente de novo.',
     'mobileApp.readAloud.dismissError': 'Fechar o erro de leitura em voz alta',

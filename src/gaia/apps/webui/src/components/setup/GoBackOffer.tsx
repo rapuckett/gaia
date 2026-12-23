@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { ChevronRight, Loader2 } from 'lucide-react';
 import { getUpdaterBridge, useUpdateStatus } from '../../hooks/useUpdateStatus';
 import { updateErrorText } from '../../hooks/updateError';
 import { dateLocale, useT } from '../../i18n/useT';
@@ -79,8 +79,8 @@ export function GoBackOffer({ className }: { className?: string }) {
                 </div>
             )}
             <Presence show={!!error} kind="height">{error ? <p className="setup-error" role="alert">{error}</p> : null}</Presence>
-            <details className="dl-details">
-                <summary>{t('setup.progress.details')}</summary>
+            <details className="dl-details setup-card-more">
+                <summary><ChevronRight size={14} className="setup-card-chevron" aria-hidden="true" />{t('setup.progress.details')}</summary>
                 <p className="setup-hint">{t('setup.goBack.note', { version: last.version, current: update.currentVersion ?? '' })}</p>
             </details>
         </section>

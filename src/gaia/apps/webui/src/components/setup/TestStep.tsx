@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useState } from 'react';
-import { Loader2, Minus } from 'lucide-react';
+import { ChevronRight, Loader2, Minus } from 'lucide-react';
 import { useT, type Translate } from '../../i18n/useT';
 import { ref, type Param } from '../../i18n/registry';
 import { StatusRing } from '../StatusRing';
@@ -156,8 +156,8 @@ export function TestStep({ run, expected, names, catalog, onRetry, onChooseAnoth
                                     {onNative(r) && r.agent_error && !r.agent_problem && (
                                         <p className="setup-result-error-said">{t('setup.test.agentSaid', { name: NATIVE })} <bdi dir="ltr">{r.agent_error}</bdi></p>
                                     )}
-                                    <details className="dl-details">
-                                        <summary>{t('setup.progress.details')}</summary>
+                                    <details className="dl-details setup-card-more">
+                                        <summary><ChevronRight size={14} className="setup-card-chevron" aria-hidden="true" />{t('setup.progress.details')}</summary>
                                         <CopyPre text={r.error} />
                                     </details>
                                 </div>
