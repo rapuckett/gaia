@@ -7,8 +7,6 @@ import type { QueueError } from '@webui/utils/messageQueue';
 import { createFakeClient } from '@/api/fake';
 import { translator } from '@/i18n/useT';
 
-import { GaiaApiError } from '@/api/errors';
-import { IDLE_TURN, type ChatTurn } from '@/state/chatStreams';
 
 import { DOCS_SHOWN, foldDocuments, splitDocuments } from './attachedDocs';
 import { setupError } from './setupFailed';
@@ -20,8 +18,6 @@ import { agentProblem, assistantProblem } from './useNewChat';
 import { warmUpLine, warmUpProgress } from './warmUp';
 
 const t = translator('en');
-
-const turn = (patch: Partial<ChatTurn>): ChatTurn => ({ ...IDLE_TURN, ...patch });
 
 function setup(overrides: { createSession?: () => Promise<{ id: string }>; deliver?: (id: string, text: string) => Promise<boolean | void> } = {}) {
     const fake = createFakeClient();
@@ -50,11 +46,7 @@ describe('first send', () => {
         const { fake, flushed, flow, submit } = setup();
         await submit('hello');
         expect(fake.sent).toEqual([{ sessionId: 's1', message: 'hello' }]);
-        expect(flow.getState()).toMatchObject({ text: '', sending: true, opening: 'hello', waiting: 's1', open: null });
-        flow.observe(turn({ status: 'connecting' }));
-        expect(flow.getState().open).toBeNull();
-        flow.observe(turn({ status: 'streaming' }));
-        expect(flow.getState()).toMatchObject({ sending: false, open: 's1', waiting: null });
+        expect(flow.getState()).toMatchObject({ text: '', sending: false, opening: 'hello', unplaced: null, open: 's1' });
         expect(flushed).toEqual(['s1']);
     });
 
@@ -93,13 +85,11 @@ describe('first send', () => {
         expect(held).toEqual([]);
     });
 
-    it('puts everything back when the first turn fails before it starts', async () => {
-        const { held, flushed, flow, submit } = setup();
+    it('puts everything back when the PC refuses the first message', async () => {
+        const { held, flushed, flow, submit } = setup({ deliver: async () => Promise.reject(new Error('refused')) });
         held.push('second');
         await submit('first');
-        flow.observe(turn({ status: 'idle', error: new GaiaApiError(500, 'boom') }));
-        expect(flow.getState()).toMatchObject({ text: 'first\n\nsecond', sending: false, open: null, waiting: null });
-        expect(flow.getState().error).toContain('mobileApp.error.httpNoDetail');
+        expect(flow.getState()).toMatchObject({ text: 'first\n\nsecond', sending: false, open: null, unplaced: null, error: 'refused' });
         expect(flushed).toEqual([]);
     });
 });

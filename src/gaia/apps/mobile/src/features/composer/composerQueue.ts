@@ -375,9 +375,8 @@ export interface ComposerQueue {
     /** Puts in items that already failed to send. */
     queueHeld(sessionId: string, items: HeldMessage[]): void;
     /** Sends as the chat's next turn: true once GAIA took it, false when a turn is already running; rejects when GAIA never took it. */
+    /** Sends a new chat's first message. One GAIA never answered counts as taken: the chat finds out, and shows it as Not sent there. */
     deliver(sessionId: string, text: string): Promise<boolean | void>;
-    /** As `deliver`, but a message GAIA never answered counts as taken: the chat finds out, and shows it as Not sent there. */
-    deliverWaiting(sessionId: string, text: string): Promise<boolean | void>;
     /** Sends the held items in order once the chat exists. */
     flush(sessionId: string): Promise<void>;
 }
@@ -404,14 +403,14 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
     const queueHeld = useCallback((chat: string, items: HeldMessage[]) => change(chat, (list) => [...list, ...items]), []);
 
     const start = useCallback(
-        async (chat: string, text: string, waitWhenUndecided: boolean, replaceFrom?: number, newChat?: boolean) => {
+        async (chat: string, text: string, { replaceFrom, newChat }: { replaceFrom?: number; newChat?: boolean }) => {
             if (!client) throw new GaiaConfigError('mobileApp.error.noConnection');
             // Only once GAIA took it does it leave the queue; one it never took shows as Not sent.
             return new Promise<boolean>((resolve, reject) => {
                 const started = sendTurn({ client, queryClient }, chat, text, {
                     // Covers a send counted as taken on a dropped line that GAIA never saved.
                     keep: (unsent, error, from) => queueUnsent(chat, unsent, error, from),
-                    waitWhenUndecided,
+                    waitWhenUndecided: true,
                     replaceFrom,
                     newChat,
                     onQueuedOutcome: (outcome) => (outcome.taken ? resolve(true) : reject(outcome.error)),
@@ -422,17 +421,14 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
         [client, queryClient],
     );
 
-    // A first send that fails goes back to the new-chat box, so it is never left undecided.
-    const deliver = useCallback((chat: string, text: string) => start(chat, text, false), [start]);
-
-    const deliverWaiting = useCallback((chat: string, text: string) => start(chat, text, true, undefined, true), [start]);
+    const deliver = useCallback((chat: string, text: string) => start(chat, text, { newChat: true }), [start]);
 
     const flush = useCallback(
         async (chat: string) => {
             if (client) await settleOffered(client, chat);
             await flushHeld(
                 chat,
-                (id, text, replaceFrom) => start(id, text, true, replaceFrom),
+                (id, text, replaceFrom) => start(id, text, { replaceFrom }),
                 async (id, questionId) => {
                     if (!client) throw new GaiaConfigError('mobileApp.error.noConnection');
                     return stillReplaces({ client, queryClient }, id, questionId);
@@ -493,7 +489,7 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
         return waiting;
     }, []);
 
-    return { held, hold, holdForStart, remove: dropItem, edit, reinsert, retry, steer, draft, setDraft, returning, busyRetry, markStopped, restore, takeHeld, queueHeld, deliver, deliverWaiting, flush };
+    return { held, hold, holdForStart, remove: dropItem, edit, reinsert, retry, steer, draft, setDraft, returning, busyRetry, markStopped, restore, takeHeld, queueHeld, deliver, flush };
 }
 
 /** Keeps the chat's queue in step with the running reply's follow-up events. */

@@ -9,6 +9,7 @@ import { Platform } from 'react-native';
 import type { Session } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { ChatScreen } from '@/features/chat/ChatScreen';
+import { pickDocuments } from '@/features/composer/pickFiles';
 import { translator } from '@/i18n/useT';
 import { undecidedOf } from '@/state/undecidedSends';
 import { useConnectionStore } from '@/state/connection';
@@ -19,6 +20,7 @@ import { NewChatScreen } from './NewChatScreen';
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 jest.mock('@/features/nav/ScreenHeader', () => ({ ScreenHeader: () => null }));
 jest.mock('@/features/chat/header', () => ({ ChatHeader: () => null }));
+jest.mock('@/features/composer/pickFiles', () => ({ ...jest.requireActual('@/features/composer/pickFiles'), pickDocuments: jest.fn() }));
 jest.mock('@/ui/controls/DotGrid', () => ({ DotGrid: () => null }));
 
 const t = translator('en');
@@ -36,7 +38,8 @@ function Screens({ onOpen }: { onOpen(id: string): void }) {
     return <NewChatScreen onOpen={(id) => { onOpen(id); setChat(id); }} onChooseDocuments={jest.fn()} />;
 }
 
-describeNative('messages for a new chat while GAIA is starting', () => {
+/** Runs each test with its own clock and an empty phone, paired with one PC. */
+function onThePhone() {
     beforeEach(async () => {
         jest.useFakeTimers();
         await AsyncStorage.clear();
@@ -46,21 +49,27 @@ describeNative('messages for a new chat while GAIA is starting', () => {
         await quit();
         jest.useRealTimers();
     });
+}
 
-    /** `made` counts the chats created; `refuse` fails the next ones. */
-    async function open() {
-        const pc = Object.assign(fakePc(), { made: 0, refuse: null as Error | null });
-        pc.status = STARTING;
-        pc.client.createSession = async () => {
-            if (pc.refuse) throw pc.refuse;
-            pc.made += 1;
-            return { id: CHAT, title: 'A chat', document_ids: [] } as unknown as Session;
-        };
-        const opened = jest.fn();
-        const show = () => mountChat(pc.client, <Screens onOpen={opened} />);
-        await show();
-        return { pc, opened, show };
-    }
+/** `made` counts the chats created; `refuse` fails the next ones. */
+async function open(status = STARTING) {
+    const pc = Object.assign(fakePc(), { made: 0, refuse: null as Error | null });
+    pc.status = status;
+    pc.client.createSession = async () => {
+        if (pc.refuse) throw pc.refuse;
+        pc.made += 1;
+        return { id: CHAT, title: 'A chat', document_ids: [] } as unknown as Session;
+    };
+    const opened = jest.fn();
+    const show = () => mountChat(pc.client, <Screens onOpen={opened} />);
+    await show();
+    return { pc, opened, show };
+}
+
+const asked = (pc: FakePc) => pc.saved.filter((row) => row.role === 'user').map((row) => row.content);
+
+describeNative('messages for a new chat while GAIA is starting', () => {
+    onThePhone();
 
     it('wait in one line and make one chat, the first message first, once each', async () => {
         const { pc, opened } = await open();
@@ -140,8 +149,6 @@ describeNative('messages for a new chat while GAIA is starting', () => {
             await advance(NEXT_STATUS_MS);
             return pc;
         }
-        const asked = (pc: FakePc) => pc.saved.filter((row) => row.role === 'user').map((row) => row.content);
-
         it('and the PC has the message: the chat shows it once and the second follows', async () => {
             const pc = await drop(true);
             await advance(NEXT_STATUS_MS);
@@ -256,5 +263,134 @@ describeNative('messages for a new chat while GAIA is starting', () => {
         await type('And this');
         await advance(NEXT_STATUS_MS);
         expect(sent(pc)).toEqual(['For this chat', 'And this']);
+    });
+});
+
+describeNative('the first message of a new chat', () => {
+    onThePhone();
+
+    /** Sends the texts while the chat is being made; then the line drops, and comes back after a while. */
+    async function drop(taken: boolean, texts: string[], typed = '', before?: () => Promise<void>) {
+        const { pc, opened } = await open(READY);
+        await advance(1000);
+        pc.saved.splice(0);
+        await before?.();
+        const make = pc.client.createSession;
+        let release = () => {};
+        pc.client.createSession = async (...args) => {
+            await new Promise<void>((done) => (release = done));
+            const session = await make(...args);
+            pc.up = false;
+            pc.takesSilently = taken;
+            return session;
+        };
+        for (const text of texts) await type(text);
+        if (typed) await fireEvent.changeText(screen.getByTestId('composer-input'), typed);
+        release();
+        await advance(2000);
+        expect(pc.made).toBe(1);
+        expect(opened).toHaveBeenCalledWith(CHAT);
+        expect(sent(pc)).toHaveLength(1);
+        pc.up = true;
+        pc.takesSilently = false;
+        await advance(NEXT_STATUS_MS);
+        await advance(NEXT_STATUS_MS);
+        return pc;
+    }
+
+    it('is shown once when the line dropped but the PC has it', async () => {
+        const pc = await drop(true, ['First'], 'Still typing');
+        expect(sent(pc)).toEqual(['First']);
+        expect(asked(pc)).toEqual(['First']);
+        expect(screen.getAllByText('First')).toHaveLength(1);
+        expect(screen.queryByText(t('queue.notSentBare'))).toBeNull();
+        expect(box()).toBe('Still typing');
+    });
+
+    it('is Not sent in its own chat when the PC does not have it, and Send again makes no other chat', async () => {
+        const pc = await drop(false, ['First'], 'Still typing');
+        expect(screen.getAllByText(t('queue.notSentBare'))).toHaveLength(1);
+        expect(box()).toBe('Still typing');
+        await fireEvent.press(rowAction('queue.sendAgainAria', 'First'));
+        await advance(5000);
+        expect(pc.made).toBe(1);
+        expect(asked(pc)).toEqual(['First']);
+    });
+
+    it('goes before a second one held meanwhile, when the PC has it', async () => {
+        const pc = await drop(true, ['First', 'Second']);
+        expect(sent(pc)).toEqual(['First', 'Second']);
+        expect(asked(pc)).toEqual(['First', 'Second']);
+    });
+
+    it('holds back a second one held meanwhile until it is sent again, when the PC does not have it', async () => {
+        const pc = await drop(false, ['First', 'Second']);
+        expect(sent(pc)).toEqual(['First']);
+        expect(screen.getAllByText(/^(First|Second)$/).map((row) => row.props.children)).toEqual(['First', 'Second']);
+        await fireEvent.press(rowAction('queue.sendAgainAria', 'First'));
+        await advance(5000);
+        expect(pc.made).toBe(1);
+        expect(asked(pc)).toEqual(['First', 'Second']);
+    });
+
+    it('keeps its attached file when it is Not sent, and Send again sends the file too', async () => {
+        jest.mocked(pickDocuments).mockResolvedValue([{ uri: 'blob:costs', name: 'costs.pdf', blob: new Blob(['x']) }]);
+        const pc = await drop(false, ['First'], '', async () => {
+            await fireEvent.press(screen.getByTestId('composer-attach'));
+            await advance(1000);
+            await fireEvent.press(screen.getByTestId('composer-menu-file'));
+            await advance(2000);
+        });
+        const [first] = sent(pc);
+        expect(first).toContain('costs.pdf');
+        expect(screen.getAllByText(/costs\.pdf/).length).toBeGreaterThan(0);
+        await fireEvent.press(screen.getByLabelText(new RegExp(`^${t('queue.sendAgain')}.*First`)));
+        await advance(5000);
+        expect(asked(pc)).toEqual([first]);
+    });
+
+    it('comes back in its chat only when the app closes before the PC answers', async () => {
+        const { pc, show } = await open(READY);
+        await advance(1000);
+        pc.client.sendMessage = async function* () {
+            await new Promise(() => {});
+        };
+        await type('First');
+        await advance(1000);
+        await quit();
+        await show();
+        await advance(1000);
+        expect(box()).toBe('');
+        expect(screen.queryByText('First')).toBeNull();
+        expect(undecidedOf(CHAT).map((s) => s.text)).toEqual(['First']);
+    });
+
+    it('comes back in the box when the app closes while its chat is being made', async () => {
+        const { pc, show } = await open(READY);
+        await advance(1000);
+        pc.client.createSession = () => new Promise<Session>(() => {});
+        await type('First');
+        await type('Second');
+        await quit();
+        await show();
+        await advance(1000);
+        expect(box()).toBe('First');
+        expect(rowAction('queue.sendAgainAria', 'Second')).toBeTruthy();
+        expect(undecidedOf(CHAT)).toEqual([]);
+    });
+
+    it.each([
+        ['the PC refuses it', (pc: FakePc) => void (pc.refuseWith = new GaiaApiError(400, 'The message was refused.')), 1],
+        ['the chat cannot be made', (pc: FakePc & { refuse: Error | null }) => void (pc.refuse = new GaiaApiError(500, 'database is locked')), 0],
+    ])('goes back in the box when %s', async (_why, fail, made) => {
+        const { pc, opened } = await open(READY);
+        await advance(1000);
+        fail(pc);
+        await type('First');
+        await advance(2000);
+        expect(pc.made).toBe(made);
+        expect(box()).toBe('First');
+        expect(opened).not.toHaveBeenCalled();
+        expect(undecidedOf(CHAT)).toEqual([]);
     });
 });

@@ -9,7 +9,6 @@ import type { AgentProblem, StartScreen } from '@webui/types';
 import { useStartScreen } from '@/data';
 import { folderRefusalNotice } from '@/features/files/folderRefusal';
 import { describeDetail, describeHttpFailure, useT } from '@/i18n/useT';
-import { useChatStreamStore } from '@/state/chatStreams';
 import type { Translate } from '@/i18n/useT';
 
 import { createFirstSend, type FirstSendDeps } from './firstSend';
@@ -17,7 +16,7 @@ import { createFirstSend, type FirstSendDeps } from './firstSend';
 // How often the start screen is asked for again while the assistant is unavailable.
 export const START_RETRY_MS = 15_000;
 
-export type NewChatDeps = Pick<FirstSendDeps, 'carryDraft' | 'createSession' | 'deliver' | 'deliverWaiting' | 'flush' | 'queueHeld' | 'takeHeld'>;
+export type NewChatDeps = Pick<FirstSendDeps, 'carryDraft' | 'createSession' | 'deliver' | 'flush' | 'queueHeld' | 'takeHeld'>;
 
 export function useFirstSend(deps: NewChatDeps, initialText: string) {
     const t = useT();
@@ -33,11 +32,6 @@ export function useFirstSend(deps: NewChatDeps, initialText: string) {
         send.setDeps(flowDeps());
     });
     const state = useSyncExternalStore(send.subscribe, send.getState);
-    const waiting = state.waiting;
-    const turn = useChatStreamStore((s) => (waiting ? s.turns[waiting] : undefined));
-    useEffect(() => {
-        if (waiting) send.observe(turn);
-    }, [waiting, turn, send]);
     return { state, setText: send.setText, submit: send.submit, sendWaiting: send.sendWaiting };
 }
 

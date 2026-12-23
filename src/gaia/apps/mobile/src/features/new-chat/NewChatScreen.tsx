@@ -15,7 +15,7 @@ import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { FeaturesChangedNotice, HarnessNotice } from '@/features/banners/HarnessNotice';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { AgentChip, Composer, FolderChip, PermissionChip, useAttachments, useComposerQueue, useNextChatFolder, useResearch, useRunsOn, type ComposerOptions } from '@/features/composer';
-import { adoptWaiting, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
+import { adoptWaiting, draftWithEdited, takeFirst, useComposerQueueStore } from '@/features/composer/composerQueue';
 import { useNextChatDocs } from '@/features/documents';
 import { QueuedMessages } from '@/features/composer/QueuedMessages';
 import { OnPhoneChip } from '@/features/composer/OnPhoneChip';
@@ -150,10 +150,6 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
             deliver: (sessionId, text) => {
                 useResearchStore.getState().adoptDraft(sessionId, text);
                 return queue.deliver(sessionId, text);
-            },
-            deliverWaiting: (sessionId, text) => {
-                useResearchStore.getState().adoptDraft(sessionId, text);
-                return queue.deliverWaiting(sessionId, text);
             },
             flush: (sessionId) => {
                 adoptWaiting(sessionId);
@@ -302,7 +298,8 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
             live = false;
         };
     }, [keepDraft, pcId, setText]);
-    const draftText = state.text;
+    // A message whose chat is still being made is in no other place yet, so quitting now must bring it back.
+    const draftText = state.unplaced === null ? state.text : draftWithEdited(state.unplaced, state.text);
     useEffect(() => {
         if (keepDraft && draftRead.current) writeNewChatDraft(pcId, draftText);
     }, [keepDraft, pcId, draftText]);
