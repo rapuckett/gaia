@@ -1343,3 +1343,29 @@ button.flow-stage-head:focus-visible .flow-stage-text {
     font-size: 12px;
     word-break: break-all;
 }
+
+/* Step rows, their Details toggle and a command's Copy are real touch targets on a phone-width window. */
+@media (max-width: 480px) {
+    .flow-tool-header,
+    .flow-details-toggle {
+        min-height: 44px;
+    }
+    .cmd-output {
+        min-height: 44px;
+        padding-inline-end: 44px;
+    }
+    .cmd-copy {
+        inset-block-start: 0;
+        inset-inline-end: 0;
+        min-width: 44px;
+        min-height: 44px;
+        justify-content: center;
+    }
+    /* Columns stay aligned and a long line scrolls inside its block, not the page. */
+    .cmd-stdout,
+    .cmd-stderr {
+        white-space: pre;
+        word-break: normal;
+        overflow-x: auto;
+    }
+}

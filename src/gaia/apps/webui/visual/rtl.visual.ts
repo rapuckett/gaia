@@ -17346,3 +17346,69 @@ for (const locale of ['en', 'ar'] as const) {
         });
     }
 }
+
+// ── Phone width (390 px), dark: coverage for where content was lost off screen ──
+
+const C390_LONG_LINE = `build-output-${'x'.repeat(186)}END`;
+const C390_TABLE = [
+    'NAME                 NAMESPACE      READY   STATUS      RESTARTS   AGE     IP               NODE',
+    'billing-api-7d9f8    production     2/2     Running     0          14d     10.42.17.203     worker-node-eu-central-1a',
+    'billing-worker-5c6b  production     1/1     Running     3          14d     10.42.17.204     worker-node-eu-central-1b',
+].join('\n');
+
+/** Tap targets in the matched elements that are under 44 px, as readable lines. */
+/** The audit with the closed phone drawer hidden: it parks its rows off screen by design. */
+const c390Audit = async (page: Page): Promise<string[]> => {
+    await page.addStyleTag({ content: '.sb { display: none !important; }' });
+    return audit(page);
+};
+
+const c390Small = (page: Page, selector: string): Promise<string[]> => smallTargets(page, selector);
+
+const c390Shell = (stdout: string, stderr = '') => ({
+    messages: [MESSAGES.messages[0], {
+        ...MESSAGES.messages[1],
+        agent_steps: [{
+            id: 1, type: 'tool', label: 'Using tool', tool: 'run_shell', detail: 'kubectl get pods -o wide', result: 'Ran command', active: false, success: true, latencyMs: 210,
+            commandOutput: { command: 'kubectl get pods -o wide', stdout, stderr, returnCode: 0, cwd: '/home/you/projects/demo', durationSeconds: 0.2 },
+        }],
+    }],
+    total: 2,
+});
+
+for (const locale of ['en', 'ar']) {
+    for (const [name, stdout] of [['long-line', C390_LONG_LINE], ['wide-table', C390_TABLE]] as const) {
+        test(`390 px: a terminal box with a ${name} stays inside the screen and keeps Copy reachable (${locale}, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({ json: c390Shell(stdout) })), 'dark');
+            const answer = page.locator('.msg-assistant').last();
+            const header = answer.locator('.flow-tool-header');
+            await expect(header).toBeVisible();
+            expect(await c390Small(page, '.msg-assistant .flow-tool-header')).toEqual([]);
+            await header.click();
+            const box = answer.locator('.cmd-output');
+            await expect(box).toBeVisible();
+            // The block holds its text itself: wrapped inside it, or scrolled inside it, never pushing the page.
+            const fits = await box.evaluate((el) => {
+                const r = el.getBoundingClientRect();
+                const pre = el.querySelector('.cmd-stdout')!.getBoundingClientRect();
+                return { inside: r.left >= -1 && r.right <= innerWidth + 1, preInside: pre.left >= -1 && pre.right <= r.right + 1, page: document.documentElement.scrollWidth <= innerWidth };
+            });
+            expect(fits, 'the box or its text leaves the screen').toEqual({ inside: true, preInside: true, page: true });
+            const copy = box.locator('.cmd-copy');
+            await copy.scrollIntoViewIfNeeded();
+            await expect(copy).toBeInViewport({ ratio: 1 });
+            expect(await copy.evaluate((el) => {
+                const b = el.getBoundingClientRect();
+                const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+                return hit === el || el.contains(hit);
+            }), 'Copy is covered by something else').toBe(true);
+            // Its corner never sits on the output's first characters.
+            const [pre, button] = await Promise.all([box.locator('.cmd-stdout').boundingBox(), copy.boundingBox()]);
+            expect(button!.x >= pre!.x + pre!.width - 1 || button!.x + button!.width <= pre!.x + 1, 'Copy sits on the output').toBe(true);
+            expect(await c390Small(page, '.cmd-copy')).toEqual([]);
+            await shot(page, `cover390/terminal-${name}-${locale}`);
+            expect(await c390Audit(page)).toEqual([]);
+        });
+    }
+}
