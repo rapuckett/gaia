@@ -380,6 +380,22 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         expect(screen.queryByTestId('perm-scroll-first')).toBeNull();
     });
 
+    const event = (tool: string, args: object) => prompt({ tool: `calendar/${tool}`, toolArgs: { ...args } });
+    const people = { notify_attendees: ['ana@example.com', 'ben@example.com'] };
+    const mail = (header: string) => prompt({ tool: 'send_email', toolArgs: { _exact_text: `${header}\nSubject: Hi\n\nHello` } });
+    it.each([
+        ['who a new event is sent to', event('create_calendar_event', { title: 'Lunch', start: '2026-12-24T12:00:00Z', end: '2026-12-24T13:00:00Z', ...people }), 'ana@example.com'],
+        ['who a changed event is sent to', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', ...people }), 'ana@example.com'],
+        ['what changes in an event nobody is told about', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', notify_attendees: [] }), 'Late lunch'],
+        ['the To of an email', mail('From: me@example.com\nTo: ana@example.com\nCc: ben@example.com'), 'ana@example.com'],
+        ['the Cc of an email with no To', mail('From: me@example.com\nTo: \nCc: ben@example.com'), 'ben@example.com'],
+        ['the Bcc of an email with only that', mail('From: me@example.com\nTo: \nBcc: cy@example.com'), 'cy@example.com'],
+    ])('starting at %s', async (_, p, first) => {
+        await mount(p, { maxHeight: 560 });
+        expect(within(screen.getByText(first), 'perm-lead-row')).toBe(true);
+        expect(screen.getAllByTestId('perm-lead-row')).toHaveLength(1);
+    });
+
     it('again when the request changes under the same id, however far the last one was scrolled', async () => {
         await mount(shell(COMMAND), { maxHeight: 560 });
         const lay = async () => {

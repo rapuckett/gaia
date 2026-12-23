@@ -4,7 +4,7 @@
 /** The voice loop's text rules: wake word, quiet, stop words, yes/no and backchannels. No DOM, no stores. */
 
 const NO = /\b(no|nope|don'?t|do not|stop|cancel|deny|never ?mind)\b/i;
-const YES = /\b(?:yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|go for it|(?:allow|approve)(?: it)?)\b/gi;
+const YES = /\b(?:yes|yeah|yep|yup|sure(?: thing)?|of course|all ?right|ok|o k|okay|go ahead|do it|go for it|(?:allow|approve)(?: it)?)\b/gi;
 /** What may come with a yes and change nothing: a filler, a courtesy, GAIA's name. */
 const BESIDE_YES = /\b(?:u+m+|u+h+|er+m*|hey|please|thanks|thank you|gaia|gaya|gaea|gaiya|gaija|kaia|kaya|guya|gyah?)\b/gi;
 
@@ -18,7 +18,7 @@ export function yesOrNo(text: string): boolean | null {
 
 /** Words that mean yes or no in each UI language. `yesOrNo` reads only English so far; GAIA's spoken approval lines avoid all of these. */
 export const ANSWER_WORDS: Record<'en' | 'de' | 'es-419' | 'pt-BR' | 'ar', { yes: readonly string[]; no: readonly string[] }> = {
-    en: { yes: ['yes', 'yeah', 'yep', 'yup', 'sure', 'ok', 'okay', 'right', 'fine', 'go ahead', 'go on', 'go for it', 'do it', 'allow', 'approve'], no: ['no', 'nope', 'not', "don't", 'do not', 'stop', 'cancel', 'deny', 'never', 'wait', 'hold on'] },
+    en: { yes: ['yes', 'yeah', 'yep', 'yup', 'sure', 'of course', 'alright', 'ok', 'okay', 'right', 'fine', 'go ahead', 'go on', 'go for it', 'do it', 'allow', 'approve'], no: ['no', 'nope', 'not', "don't", 'do not', 'stop', 'cancel', 'deny', 'never', 'wait', 'hold on'] },
     de: { yes: ['ja', 'jo', 'jawohl', 'ok', 'okay', 'klar', 'sicher', 'gern', 'gerne', 'genau', 'einverstanden', 'mach das', 'mach weiter', 'weitermachen', 'erlauben', 'erlaube'], no: ['nein', 'nee', 'nö', 'nicht', 'kein', 'keine', 'nie', 'niemals', 'stopp', 'stop', 'halt', 'warte', 'abbrechen', 'ablehnen'] },
     'es-419': { yes: ['sí', 'si', 'ok', 'okay', 'claro', 'dale', 'vale', 'bueno', 'adelante', 'hazlo', 'continúa', 'de acuerdo', 'permitir', 'permite'], no: ['no', 'nunca', 'tampoco', 'alto', 'detente', 'espera', 'cancela', 'cancelar', 'rechaza', 'rechazar'] },
     'pt-BR': { yes: ['sim', 'ok', 'okay', 'claro', 'certo', 'beleza', 'pode', 'isso mesmo', 'tudo bem', 'vá em frente', 'continue', 'permitir', 'permita'], no: ['não', 'nao', 'nunca', 'jamais', 'pare', 'espere', 'espera', 'cancela', 'cancelar', 'negar', 'recusar'] },

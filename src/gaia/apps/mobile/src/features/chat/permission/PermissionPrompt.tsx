@@ -385,9 +385,9 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
     const { rows, peopleLabel, people } = calendarFacts(tool, args, t);
     const when = (v: (typeof rows)[number]['value']) =>
         v.kind === 'text' ? countBlanks(v.text) : v.when.raw ?? (v.when.allDay ? `${v.when.text} (${t.bare('permission.calendar.allDay')})` : v.when.text);
-    // A change to an event leads with what changes, under the event it is about.
+    // Whoever is told about it, being emailed; with nobody, a change leads with what changes, under the event it is about.
     const news = new Set(CALENDAR_CHANGES.map((key) => t(key)));
-    const changed = rows.find((r) => news.has(r.label));
+    const changed = people.length ? undefined : rows.find((r) => news.has(r.label));
     const row = ({ label, value }: (typeof rows)[number]) => (
         <Stack key={label} gap="xs">
             <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
@@ -398,9 +398,8 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
             </Text>
         </Stack>
     );
-    return (
-        <Stack gap="xs" testID="perm-calendar">
-            {rows.map((r) => (r === changed ? <Lead key={r.label} row>{row(r)}</Lead> : row(r)))}
+    const told = (
+        <Stack gap="xs">
             <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
                 {peopleLabel}
             </Text>
@@ -409,6 +408,12 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
                     {countBlanks(person)}
                 </Text>
             ))}
+        </Stack>
+    );
+    return (
+        <Stack gap="xs" testID="perm-calendar">
+            {rows.map((r) => (r === changed ? <Lead key={r.label} row>{row(r)}</Lead> : row(r)))}
+            {people.length ? <Lead row>{told}</Lead> : told}
         </Stack>
     );
 }
@@ -482,12 +487,14 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     );
 }
 
+const RECIPIENT_FIELDS: ReadonlySet<string> = new Set(['To', 'Cc', 'Bcc']);
+
 /** An email's header lines under translated labels; every value reads as it will be sent, with what doesn't show marked. */
 function MailFacts({ header }: { header: MailHeader }) {
     const t = useT();
     const labels = new Map(MAIL_FIELDS);
-    // Who it goes to, whatever comes before it.
-    const to = header.fields.findIndex(([label]) => label === 'To');
+    // Who it goes to, whatever comes before it; the PC writes an empty To when there is only a Cc or Bcc.
+    const to = header.fields.findIndex(([label, value]) => RECIPIENT_FIELDS.has(label) && value.trim() !== '');
     return (
         <Stack gap="xs" testID="perm-mail-header">
             {header.fields.map(([label, value], i) => {

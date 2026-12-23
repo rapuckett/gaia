@@ -18,12 +18,12 @@ describe('yesOrNo', () => {
 });
 
 describe('a yes is the whole answer', () => {
-    it.each(['yes', 'Yes.', 'yes please', 'please, go ahead', 'ok go ahead', 'GAIA, yes', 'um, okay, thanks', 'sure, do it', 'approve it'])('%s', (text) => {
+    it.each(['yes', 'Yes.', 'yes please', 'please, go ahead', 'ok go ahead', 'GAIA, yes', 'um, okay, thanks', 'sure, do it', 'approve it', 'O.K.', 'Sure thing!', 'of course', 'alright', 'all right, thanks'])('%s', (text) => {
         expect(yesOrNo(text)).toBe(true);
     });
     it.each([
         'show me that first please', 'please', 'thanks', 'GAIA', 'ok wait', 'okay, hold on', 'yes but not that folder', 'not yet', 'ok not yet', 'sure, what does it do?', 'is that okay',
-        'yes to the first one', 'don\u2019t allow it', 'okay 2', '',
+        'yes to the first one', 'don\u2019t allow it', 'okay 2', '', 'of course not', 'sure thing, but which folder?', 'the right one',
     ])('not %s', (text) => {
         expect(yesOrNo(text)).not.toBe(true);
     });
