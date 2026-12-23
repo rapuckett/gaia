@@ -16667,7 +16667,7 @@ const sampleOpacity = (page: Page, selector: string, act: string) =>
             }
         }, 5);
     }), [selector, act] as const);
-const between = (seen: number[]) => seen.filter((o) => o > 0.02 && o < 0.98).length;
+const fadeSteps = (seen: number[]) => seen.filter((o) => o > 0.02 && o < 0.98).length;
 
 test('picture cards under an answer fade in over several frames instead of popping', async ({ page }) => {
     await open(page, '', 'en', async (p) => { await withDocumentGroup(p, GROUP_ICONS.slice(0, 2)); });
@@ -16675,7 +16675,7 @@ test('picture cards under an answer fade in over several frames instead of poppi
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const seen = await sampleOpacity(page, '.doc-cards .presence', `location.hash = '#${ANSWER_SESSION}'`);
     await expect(page.locator('.doc-cards .doc-card')).toHaveCount(2);
-    expect(between(seen), `opacity: ${seen.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(2);
+    expect(fadeSteps(seen), `opacity: ${seen.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(2);
 });
 
 test('the picture viewer opens and closes over several frames, and Escape gives focus back to its card', async ({ page }) => {
@@ -16684,10 +16684,10 @@ test('the picture viewer opens and closes over several frames, and Escape gives 
     await expect(first.locator('.doc-page-picture')).toBeVisible();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const opening = await sampleOpacity(page, '.image-viewer-layer', `document.querySelector('.doc-cards .doc-card').click()`);
-    expect(between(opening), `opacity: ${opening.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(2);
+    expect(fadeSteps(opening), `opacity: ${opening.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(2);
     await expect(page.getByRole('dialog').locator('.image-viewer-img')).toBeVisible();
     const closing = await sampleOpacity(page, '.image-viewer-layer', `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-    expect(between(closing), `opacity: ${closing.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(1);
+    expect(fadeSteps(closing), `opacity: ${closing.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(1);
     await expect(page.locator('.image-viewer-layer')).toHaveCount(0);
     await expect(first).toBeFocused();
 });
