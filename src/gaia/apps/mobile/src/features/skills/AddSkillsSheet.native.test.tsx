@@ -15,14 +15,17 @@ import { useDeviceRefused } from '@/api/routeAccess';
 import { GaiaClientProvider } from '@/data';
 import { glossParts, isolate, translate } from '@webui/i18n/registry';
 import { tEn, translator } from '@webui/i18n/translator';
-import { ThemeProvider } from '@/ui';
+import { sheetDrafts, ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { AddSkillsSheet, linkFailure } from './AddSkillsSheet';
 
 jest.mock('@/api/routeAccess', () => ({ ...jest.requireActual('@/api/routeAccess'), useDeviceRefused: jest.fn(() => false) }));
 const refused = useDeviceRefused as jest.Mock;
-beforeEach(() => refused.mockReturnValue(false));
+beforeEach(() => {
+    refused.mockReturnValue(false);
+    sheetDrafts.reset();
+});
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
