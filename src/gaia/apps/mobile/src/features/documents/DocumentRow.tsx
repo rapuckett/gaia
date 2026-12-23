@@ -5,7 +5,7 @@ import { useState } from 'react';
 
 import { isolate } from '@webui/i18n/registry';
 import {
-    documentUsage,
+    documentMeta,
     elapsed,
     failureHint,
     formatFullTimestamp,
@@ -35,6 +35,8 @@ interface DocumentRowProps {
     /** Where the document already is: the chat the library opened from, and the next new chat. */
     inChat?: boolean;
     inNextChat?: boolean;
+    /** False when the library adds to the next new chat. */
+    hasChat?: boolean;
     /** Set for a complete document not yet in the target: its chat's quoted title, null for the next chat. */
     attach?: { chatName: string | null; onAttach: (docId: string) => void };
     /** Set when the document can be previewed or shared from the phone; the phone never opens anything on the PC. */
@@ -45,7 +47,7 @@ interface DocumentRowProps {
 }
 
 // Name (extension kept), then the state: size and when it was indexed, how far indexing has got, or why it failed.
-export function DocumentRow({ document: doc, progress, startedAt, now, retrying, inChat = false, inNextChat = false, attach, onPreview, onCancel, onRetry, onRemove }: DocumentRowProps) {
+export function DocumentRow({ document: doc, progress, startedAt, now, retrying, inChat = false, inNextChat = false, hasChat = false, attach, onPreview, onCancel, onRetry, onRemove }: DocumentRowProps) {
     const t = useT();
     const largeText = useLargeText();
     const [reasonOpen, setReasonOpen] = useState(false);
@@ -64,7 +66,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
     const pct = progress ? progressPercent(progress) : null;
     const indexingText = startedAt ? t.hint(t('docs.indexingLabel'), elapsed(startedAt, now)) : t('docs.indexing');
 
-    const usage = documentUsage(t, doc, { inThisChat: inChat, inNextChat });
+    const meta = documentMeta(t, doc, { inThisChat: inChat, inNextChat, hasChat });
 
     const badge =
         status === 'failed' ? (
@@ -81,7 +83,7 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
             <Badge tone="warning" label={t('docs.missing')} />
         ) : null;
 
-    const rowLabel = [doc.filename, ...(running || badge ? [] : [size, ...(full ? [t('docs.indexedAt', { time: full })] : [])]), ...(usage ? [usage.label] : [])].join(', ');
+    const rowLabel = [doc.filename, ...(running || badge ? [] : [size, ...(full ? [t('docs.indexedAt', { time: full })] : [])]), ...(meta ? [meta] : [])].join(', ');
 
     const retryButton = (
         <Button
@@ -123,8 +125,8 @@ export function DocumentRow({ document: doc, progress, startedAt, now, retrying,
             <ListRow
                 title={isolate(middleTruncate(doc.filename), 'ltr')}
                 subtitle={running || badge ? undefined : indexed ? `${size} · ${indexed}` : size}
-                detail={usage?.label}
-                detailTone={usage?.here ? 'accent' : 'muted'}
+                detail={meta || undefined}
+                detailTone="muted"
                 leading={<Icon icon={FileText} size="md" tone="secondary" />}
                 titleLines={2}
                 titleLargeLines={2}

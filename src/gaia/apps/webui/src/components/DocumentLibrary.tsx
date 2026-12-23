@@ -14,7 +14,7 @@ import { requestErrorParam } from '../utils/requestErrors';
 import { formatSize } from '../utils/format';
 import { examplePath } from '../utils/platform';
 import { cleanPastedPath } from '../utils/pastedPath';
-import { FILTER_AFTER, INDEX_POLL_MS, REMOVE_UNDO_MS, countText, describeFolderResult, elapsed, failureHint, filterNeedle, formatFullTimestamp, formatTimestamp, isIndexing, matchesName, splitFailureReason } from '../utils/documentLibrary.core';
+import { FILTER_AFTER, INDEX_POLL_MS, REMOVE_UNDO_MS, countText, describeFolderResult, documentMeta, elapsed, failureHint, filterNeedle, formatFullTimestamp, formatTimestamp, isIndexing, matchesName, splitFailureReason } from '../utils/documentLibrary.core';
 
 export { INDEX_POLL_MS, REMOVE_UNDO_MS };
 import { UploadErrorToast } from './UnsupportedFeature';
@@ -914,14 +914,11 @@ export function DocumentLibrary() {
         : draftDocumentIds.includes(doc.id));
 
     /** Which other chats a readable document is in; its group already says whether it's in this one. */
-    const usageText = (doc: Document): string => {
-        const here = !!currentSession?.document_ids?.includes(doc.id);
-        const others = Math.max((doc.sessions_using ?? 0) - (here ? 1 : 0), 0);
-        if (here) return others > 0 ? t.plural('docs.meta.alsoIn', others) : '';
-        if (others > 0) return t.plural('docs.meta.inChats', others);
-        if (draftDocumentIds.includes(doc.id)) return currentSession ? t('docs.meta.next') : '';
-        return t('docs.meta.none');
-    };
+    const usageText = (doc: Document): string => documentMeta(t, doc, {
+        inThisChat: !!currentSession?.document_ids?.includes(doc.id),
+        inNextChat: draftDocumentIds.includes(doc.id),
+        hasChat: !!currentSession,
+    });
 
     // What this chat searches first, then the rest of the library.
     const hereDocs = shownDocs.filter(inThisChat);

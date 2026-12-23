@@ -112,19 +112,21 @@ export function matchesName(filename: string, needle: string): boolean {
     return !needle || filename.toLowerCase().includes(needle);
 }
 
-/** Which chats a readable document is in; null while it is still indexing or failed. */
-export function documentUsage(
+/**
+ * The meta line under a readable document: which other chats it is in. Empty while it is still indexing or
+ * failed, and when its group already says all there is. `hasChat` is false for the next new chat.
+ */
+export function documentMeta(
     t: Translate,
     doc: { indexing_status?: string; sessions_using?: number },
-    where: { inThisChat: boolean; inNextChat: boolean },
-): { label: string; here: boolean } | null {
-    if (doc.indexing_status && doc.indexing_status !== 'complete') return null;
+    where: { inThisChat: boolean; inNextChat: boolean; hasChat: boolean },
+): string {
+    if (doc.indexing_status && doc.indexing_status !== 'complete') return '';
     const others = Math.max((doc.sessions_using ?? 0) - (where.inThisChat ? 1 : 0), 0);
-    if (where.inThisChat) {
-        return { here: true, label: others > 0 ? t.plural('docs.usage.hereAndOthers', others) : t('docs.usage.here') };
-    }
-    if (where.inNextChat) return { here: false, label: t('docs.usage.next') };
-    return { here: false, label: others > 0 ? t.plural('docs.usage.chats', others) : t('docs.usage.none') };
+    if (where.inThisChat) return others > 0 ? t.plural('docs.meta.alsoIn', others) : '';
+    if (others > 0) return t.plural('docs.meta.inChats', others);
+    if (where.inNextChat) return where.hasChat ? t('docs.meta.next') : '';
+    return t('docs.meta.none');
 }
 
 /** Format an ISO timestamp as a relative or absolute local time string. */

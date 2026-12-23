@@ -10,7 +10,7 @@ import { useAddDocument, useAddPcPath, useSetupPreflight } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { describeError, describeHttpFailure, plainOr, useT } from '@/i18n/useT';
 import { pickDocuments, pickPhotos, type PickedFile } from '@/platform/pickers';
-import { ActionSheet, Button, Notice, ProgressLine, Row, Sheet, Stack, Text, TextField, useSheetDraft, type SheetCloseReason } from '@/ui';
+import { ActionSheet, Button, Notice, ProgressLine, Row, Sheet, Stack, Switch, Text, TextField, useSheetDraft, type SheetCloseReason } from '@/ui';
 import { FileText, FolderOpen, Image as ImageIcon, Pencil, Plus } from '@/ui/icons';
 import { isolateUnit, type MessageKey, type Params } from '@webui/i18n/registry';
 import type { Translate } from '@webui/i18n/translator';
@@ -81,11 +81,11 @@ function failedAdd(t: Translate, input: UploadErrorInput, fromPc: boolean): AddL
 }
 
 // The PC's English reason for the first unreadable file goes in `detail`, never inside the translated sentence; its stand-in sentence gives way to nothing when the notice names the cause, else the kind's hint.
-function folderLine(t: Translate, name: string, result: IndexFolderResponse): AddLine {
+function folderLine(t: Translate, name: string, result: IndexFolderResponse, recursive = false): AddLine {
     const first = result.failed > 0 ? result.errors[0]?.split('\n')[0] : undefined;
     const kind = result.failures?.[0]?.kind;
     const reason = isStandInFailure(first) ? (folderNamesCause(kind) ? undefined : failureHint(t, kind)) : first;
-    return { kind: 'folder', message: describeFolderResult(t, isolateUnit(name), { ...result, errors: [] }), added: result.indexed > 0, detail: reason };
+    return { kind: 'folder', message: describeFolderResult(t, isolateUnit(name), { ...result, errors: [] }, recursive), added: result.indexed > 0, detail: reason };
 }
 
 function refusalFailure(t: Translate, cause: unknown): { message: string; detail?: string } {
@@ -134,6 +134,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
     const [line, setLine] = useState<AddLine | null>(() => (initialLine ? resolveStart(t, initialLine) : null));
     const [path, setPath, clearPath] = useSheetDraft('documents-add:path', initialPath ?? '');
     const [pathOpen, setPathOpen] = useState(false);
+    const [includeSubfolders, setIncludeSubfolders, clearSubfolders] = useSheetDraft('documents-add:subfolders', false);
     const busy = line?.kind === 'busy';
     const pcOs = preflight.data?.os;
     // The example follows the PC's way of writing paths; darwin is a Mac too.
@@ -195,11 +196,11 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
         let next: AddLine;
         let added = false;
         try {
-            const out = await addPath.mutateAsync({ path: typed, readChatId: pcChatId, chatId, onFolder: () => setLine({ kind: 'busy', name, folder: true }) });
+            const out = await addPath.mutateAsync({ path: typed, readChatId: pcChatId, chatId, onFolder: () => setLine({ kind: 'busy', name, folder: true }), recursive: includeSubfolders });
             if (out.kind === 'folder') {
                 const ids = out.result.documents.map((d) => d.id);
                 if (!chatId && ids.length > 0) holdForNextChat(ids);
-                next = out.attachError ? attachFailed(name, out.attachError) : folderLine(t, name, out.result);
+                next = out.attachError ? attachFailed(name, out.attachError) : folderLine(t, name, out.result, includeSubfolders);
                 added = true;
             } else {
                 next = indexedLine(out.document, name, out.attachError);
@@ -210,7 +211,10 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
         }
         setLine(next);
         // A failed add keeps the typed path, so trying again is one tap.
-        if (added) clearPath();
+        if (added) {
+            clearPath();
+            clearSubfolders();
+        }
     }
 
     async function run(pick: () => Promise<PickedFile[]>) {
@@ -247,7 +251,10 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
                 open={pathOpen}
                 onClose={(reason?: SheetCloseReason) => {
                     // A blur-close keeps the typed path; the user's own close drops it.
-                    if (reason !== 'blur') clearPath();
+                    if (reason !== 'blur') {
+                        clearPath();
+                        clearSubfolders();
+                    }
                     setPathOpen(false);
                 }}
                 title={t('mobileApp.docs.add.path')}
@@ -259,7 +266,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
                                 value={path}
                                 onChangeText={setPath}
                                 placeholder={pathExample}
-                                accessibilityLabel={t('docs.pathAria')}
+                                accessibilityLabel={t('docs.pathLabel')}
                                 url
                                 returnKeyType="go"
                                 onSubmitEditing={() => void submitPath()}
@@ -268,9 +275,7 @@ export function AddDocuments({ chatId, chatName, onStart, onBrowse, pcChatId, in
                         </Stack>
                         <Button label={t('docs.index')} variant="secondary" disabled={!path.trim() || busy} onPress={() => void submitPath()} testID="docs-path-add" />
                     </Row>
-                    <Text role="caption" tone="secondary">
-                        {t('docs.pathSubfolders')}
-                    </Text>
+                    <Switch value={includeSubfolders} onValueChange={setIncludeSubfolders} label={t('docs.includeSubfolders')} disabled={busy} testID="docs-path-subfolders" />
                 </Stack>
             </Sheet>
             {line?.kind === 'busy' ? (

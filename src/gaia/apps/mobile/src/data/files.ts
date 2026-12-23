@@ -86,6 +86,8 @@ export interface AddPcPathRequest {
     chatId: string | null;
     /** Called when the PC answers that the path is a folder, before its documents are indexed. */
     onFolder?: () => void;
+    /** For a folder: also its subfolders. Off by default, since a typed home folder would index everything below it. */
+    recursive?: boolean;
 }
 
 /** Attaches each document, carrying on past a refusal; the first refusal is returned. */
@@ -107,7 +109,7 @@ export function useAddPcPath() {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
     return useMutation<AddPcPathResult, Error, AddPcPathRequest>({
-        mutationFn: async ({ path: typed, readChatId, chatId, onFolder }) => {
+        mutationFn: async ({ path: typed, readChatId, chatId, onFolder, recursive = false }) => {
             const api = requireClient(client);
             const path = cleanPastedPath(typed);
             let document: DocumentResponse;
@@ -116,8 +118,7 @@ export function useAddPcPath() {
             } catch (err) {
                 if (!(err instanceof GaiaApiError && err.body?.status === 'is_folder')) throw err;
                 onFolder?.();
-                // Top level only: a typed home folder would otherwise index everything below it.
-                const result = await api.indexFolder(path, false, readChatId);
+                const result = await api.indexFolder(path, recursive, readChatId);
                 return { kind: 'folder', result, attachError: await attachEach(api, chatId, result.documents.map((d) => d.id)) };
             }
             // A file GAIA couldn't read has a library row with its reason; a chat must not be promised it.

@@ -52,7 +52,7 @@ describeNative('DocumentRow accessibility', () => {
     it('the row label includes the usage line shown under it', async () => {
         await mount(doc({ indexed_at: '2026-11-14T10:00:00Z' }));
         const row = walk().find((n) => n.props.accessible === true && /notes\.pdf, /.test(String(n.props.accessibilityLabel)));
-        expect(String(row!.props.accessibilityLabel)).toMatch(/^notes\.pdf, .*Indexed.*, Not in any chat$/);
+        expect(String(row!.props.accessibilityLabel)).toMatch(/^notes\.pdf, .*Indexed.*, not in a chat$/);
     });
 
     it('a failed document names its Retry and says why, in that order', async () => {
