@@ -8,6 +8,7 @@ import type { ActiveRunActivity, ActiveRunAsk, ActiveRunStep, AutomationOrigin, 
 export type { IndexFailure };
 import type { PageElementWire } from '../../services/browser-pane/contract';
 import type { SetupNpuProblem } from './setup';
+import type { LibraryNotice } from '../utils/libraryNotices.core';
 import type { AgentStep } from './steps';
 
 export type { AutomationOrigin } from './api.gen';
@@ -589,7 +590,7 @@ export interface Message {
     /** Elements the user picked in the browser pane and sent with this message. */
     page_elements?: PageElementWire[] | null;
     /** Notices from adding indexed files to the document library. */
-    libraryNotices?: string[];
+    libraryNotices?: LibraryNotice[];
     /** Attached documents the turn couldn't index (`index_failures`). */
     indexFailures?: IndexFailure[];
     /** Set when an automation posted this message, rather than a turn. */

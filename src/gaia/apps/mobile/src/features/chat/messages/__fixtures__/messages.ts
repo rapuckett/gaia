@@ -312,9 +312,9 @@ const LIBRARY_NOTICES = [
     {
         ...msg('assistant', 'I added notes.md to your documents. The other two need a look.', 1),
         library_notices: [
-            "notes.md is outside the folders your documents are read from, so your documents hold a copy of it. Changes to /Users/Shared/GAIA demo/Desktop/notes.md won't reach the copy.",
-            "run.exe couldn't be added to your documents (.exe files are not supported).",
-            'budget.xlsx has the same content as /Users/Shared/GAIA demo/Documents/budget-2026.xlsx, which is already in your documents, so this chat uses that file.',
+            { key: 'library.copied', params: { name: 'notes.md', path: '/Users/Shared/GAIA demo/Desktop/notes.md' } },
+            { key: 'library.notAdded', params: { name: 'run.exe', reason: { ref: 'library.reason.unsupportedType', params: { ext: '.exe' } } } },
+            { key: 'library.sameContent', params: { name: 'budget.xlsx', existing: 'budget-2026.xlsx' } },
         ],
     } as Message,
 ];
