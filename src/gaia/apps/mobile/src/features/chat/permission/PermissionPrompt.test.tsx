@@ -10,7 +10,9 @@ import { createRoot } from 'test-renderer';
 import type { GaiaNotification } from '@webui/types/agent';
 import { APPROVAL_ARM_MS, buttonsMoved } from '@webui/utils/permissionPrompts.core';
 
-import { PermissionPrompt, type PermissionPromptProps } from './PermissionPrompt';
+import { useLocaleStore } from '@/state/locale';
+
+import { glossOnOwnLine, PermissionPrompt, type PermissionPromptProps } from './PermissionPrompt';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -289,6 +291,22 @@ describe('PermissionPrompt entrance', () => {
         mockMotion.entering.length = 0;
         await mount(prompt({}));
         expect(mockMotion.entering.every((e) => e === undefined)).toBe(true);
+    });
+});
+
+describe('PermissionPrompt Always label in Arabic', () => {
+    afterEach(() => useLocaleStore.getState().setLocale(null));
+
+    it('starts the isolated English gloss on its own line', async () => {
+        useLocaleStore.getState().setLocale('ar');
+        await mount(prompt({}));
+        const label = Object.keys(buttons).find((l) => l.includes('Always allow'))!;
+        expect(label).toMatch(/\u2069\n\u2066\(Always allow.*\)\u2069$/);
+        expect(label.match(/\n/g)).toHaveLength(1);
+    });
+
+    it('leaves a label with no gloss alone', () => {
+        expect(glossOnOwnLine('Always allow it')).toBe('Always allow it');
     });
 });
 

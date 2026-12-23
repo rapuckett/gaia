@@ -1,9 +1,9 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { DeviceChangeList } from '@/api/client.types';
+import type { DeviceChangeList, DeviceTestPushResult } from '@/api/client.types';
 
 import { useGaiaClient } from './GaiaClientProvider';
 import { requireClient } from './queries';
@@ -19,5 +19,15 @@ export function useDeviceChanges(deviceId: string | undefined, limit: number, en
         enabled: enabled && client !== null && !!deviceId,
         queryFn: ({ signal }) => requireClient(client).listDeviceChanges(deviceId!, limit, { signal }),
         retry: false,
+    });
+}
+
+/** Asks the connected PC to send this phone a test banner through its push relay; the PC logs it as a change. */
+export function useSendTestPush() {
+    const client = useGaiaClient();
+    const queryClient = useQueryClient();
+    return useMutation<DeviceTestPushResult>({
+        mutationFn: () => requireClient(client).sendTestPush(),
+        onSettled: () => queryClient.invalidateQueries({ queryKey: ['deviceChanges'] }),
     });
 }

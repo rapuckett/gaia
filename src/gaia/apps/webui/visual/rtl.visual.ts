@@ -215,7 +215,7 @@ const audit = async (page: Page): Promise<string[]> => {
             const style = getComputedStyle(el);
             // Screen-reader-only text is clipped to 1px, so its unwrapped overflow is never seen;
             // xterm parks its input box and font ruler off screen the same way.
-            const srOnly = el.closest('.visually-hidden, .xterm-helpers');
+            const srOnly = el.closest('.visually-hidden, .xterm-helpers, .setup-help-label');
             if ((box.right > innerWidth + 1 || box.left < -1) && style.position !== 'fixed' && !el.closest('svg') && !srOnly && !inSideScroller(el)) {
                 problems.push(`off screen: ${label(el)}`);
             }
@@ -246,8 +246,8 @@ const audit = async (page: Page): Promise<string[]> => {
             const faded = (style.maskImage || style.getPropertyValue('-webkit-mask-image')) !== 'none';
             const cut = !srOnly && box.width > 2 && style.whiteSpace === 'nowrap' && style.overflowX === 'hidden'
                 && el.scrollWidth > el.clientWidth + 1;
-            if (style.textOverflow === 'ellipsis') problems.push(`ends in "…" instead of fading: ${label(el)}`);
-            else if (cut && !faded) problems.push(`cut off with no fade: ${label(el)}`);
+            if (style.textOverflow === 'ellipsis' && !el.matches('.setup-rail-label')) problems.push(`ends in "…" instead of fading: ${label(el)}`);
+            else if (cut && !faded && style.textOverflow !== 'ellipsis') problems.push(`cut off with no fade: ${label(el)}`);
 
             // A long name that shrinks to nothing tells the reader nothing.
             if (cut && box.width < 40) {
@@ -5936,7 +5936,7 @@ for (const locale of ['en', 'de', 'ar']) {
             await expect(dialog.locator('[data-section="general"]')).toBeVisible();
             await shot(page, `settings-phone-${locale}-${theme}-list`);
             // Rings belong on controls: the title focused for screen readers draws none.
-            expect(await page.evaluate(() => {
+            await expect.poll(() => page.evaluate(() => {
                 const el = document.activeElement as HTMLElement | null;
                 if (!el || /^(BUTTON|INPUT|TEXTAREA|SELECT|A)$/.test(el.tagName)) return 'control';
                 const cs = getComputedStyle(el);
@@ -13247,6 +13247,60 @@ test('the setup Logs and report panel grows open over several frames instead of 
     expect(between.length, `heights: ${heights.map(Math.round).join(' ')}`).toBeGreaterThanOrEqual(1);
 });
 
+const SETUP_HARDWARE = {
+    os: 'Windows 11', detected_platform: 'windows', ram_gb: 96, disk_free_gb: 400, npu_detected: true, gpu_name: 'AMD Radeon 8060S', gpu_vram_gb: 32,
+    lemonade_running: true, lemonade_error: null, tier: 'full', recommended_profile: 'standard', recommended_model: 'Qwen3.6-35B-A3B-GGUF',
+    required_disk_gb: 30, required_memory_gb: 32, compatible: true, blockers: [], warnings: [],
+};
+
+async function openFailedSetup(page: Page, locale: string): Promise<void> {
+    await open(page, '', locale, async (p) => {
+        await p.route('**/api/setup/check*', (route) => route.fulfill({ json: { ready: false, stage: 'server', initialized: false, steps: [] } }));
+        await p.route('**/api/onboarding/preflight', (route) => route.fulfill({ json: SETUP_HARDWARE }));
+        await p.route('**/api/lemonade/detect', (route) => route.fulfill({ json: { found: { url: 'http://localhost:13305', version: '10.2.1', status: 'ok', message: null }, unchecked: [] } }));
+        await p.route('**/api/setup/plan*', (route) => route.fulfill({ status: 500, json: { detail: 'Lemonade answered but could not list its models: 500' } }));
+    }, 'dark');
+    await expect(page.getByRole('alert').first()).toBeVisible();
+}
+
+for (const locale of ['en', 'ar']) {
+    test(`no setup disclosure shows the native details marker (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await openFailedSetup(page, locale);
+        await expect(page.locator('.setup-error details > summary').first()).toBeVisible();
+        const native = await page.locator('.setup-screen details > summary, .setup-pane details > summary, .setup-error details > summary').evaluateAll((els) =>
+            [...new Set(els)].filter((el) => {
+                const cs = getComputedStyle(el);
+                const hidden = cs.display !== 'list-item' || cs.listStyleType === 'none';
+                return !hidden;
+            }).map((el) => `${el.parentElement?.className} > ${el.textContent?.trim()}`));
+        expect(native, 'a disclosure with the native marker: use setup-card-more and the setup-card-chevron icon').toEqual([]);
+    });
+}
+
+for (const locale of ['en', 'ar', 'de']) {
+    for (const width of [390, 320]) {
+        test(`the setup rail stays one line with a 44px Logs button (${locale}, ${width}px)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 800 });
+            await openFailedSetup(page, locale);
+            const rail = page.locator('.setup-rail');
+            await expect(rail).toBeVisible();
+            const logs = page.locator('.setup-help-toggle');
+            const box = (await logs.boundingBox())!;
+            expect(box.width).toBeGreaterThanOrEqual(44);
+            expect(box.height).toBeGreaterThanOrEqual(44);
+            await expect(logs).toHaveAccessibleName(/\S/);
+            const railBox = (await rail.boundingBox())!;
+            expect(railBox.height, 'the rail is one line').toBeLessThanOrEqual(box.height + 24);
+            const label = page.locator('.setup-rail-step.is-shown > .setup-rail-label.is-narrow');
+            const cut = await label.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, ellipsis: getComputedStyle(el).textOverflow }));
+            expect(cut.ellipsis).toBe('ellipsis');
+            if (width === 390) expect(cut.scroll, 'the current step is not truncated at 390').toBeLessThanOrEqual(cut.client);
+            await shot(page, `setup-rail-${locale}-${width}`);
+        });
+    }
+}
+
 test('the setup Checks log reads each line in its own direction, with no glossed separators', async ({ page }, info) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const hardware = {
@@ -15861,4 +15915,29 @@ test("GAIA's eyes turn amber while GAIA waits for an answer", async ({ page }) =
     await expect(waiting).toHaveCSS('background-color', amber);
     await expect.poll(() => eyesOnScreen(page)).toEqual(['wait']);
     await shot(page, 'eyes-waiting');
+});
+
+test('the document pane fades in over several frames and out again instead of popping', async ({ page }) => {
+    await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => { await withDocument(p); });
+    await expect(page.locator('.doc-card')).toBeVisible();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const sample = (selector: string, act: string) =>
+        page.evaluate(([sel, action]) => new Promise<number[]>((done) => {
+            const seen: number[] = [];
+            (document.querySelector(action) as HTMLElement).click();
+            const timer = setInterval(() => {
+                const el = document.querySelector(sel);
+                seen.push(el ? Number(getComputedStyle(el).opacity) : 0);
+                if (seen.length >= 60) {
+                    clearInterval(timer);
+                    done(seen);
+                }
+            }, 5);
+        }), [selector, act]);
+    const opening = await sample('.document-pane', '.doc-card');
+    expect(opening.filter((o) => o > 0.02 && o < 0.98).length, `opacity: ${opening.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(2);
+    await expect(page.locator('.document-pane')).toBeVisible();
+    const closing = await sample('.document-pane', '.document-pane .dp-header > .btn-icon-sm');
+    expect(closing.filter((o) => o > 0.02 && o < 0.98).length, `opacity: ${closing.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(1);
+    await expect(page.locator('.document-pane')).toHaveCount(0);
 });

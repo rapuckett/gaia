@@ -18,6 +18,10 @@ describe('the test banner', () => {
         expect(presentation(note(call.content.data)).shouldShowBanner).toBe(true);
     });
 
+    it('shows a test banner from the PC in the foreground too', () => {
+        expect(presentation(note({ route: '/', gaiaPcTest: true })).shouldShowBanner).toBe(true);
+    });
+
     it('leaves every other notification out of the foreground banner', () => {
         expect(presentation(note({})).shouldShowBanner).toBe(false);
         expect(presentation(note(undefined)).shouldShowBanner).toBe(false);

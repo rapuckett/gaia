@@ -24,7 +24,7 @@ struct PushPayload {
   /// When the PC sent it, unix milliseconds; for display only.
   let ts: Int64?
 
-  static let kinds: Set<String> = ["approval", "finished", "failed", "needs_you", "badge"]
+  static let kinds: Set<String> = ["approval", "finished", "failed", "needs_you", "badge", "test"]
 
   init(json data: Data) throws {
     // The PC pads the JSON with trailing spaces to a size bucket.
@@ -135,6 +135,9 @@ enum PushText {
       title = say("mobileApp.push.title.needsYou")
       tap = "needsYou"
       detail = p.label.map(isolate)
+    case "test":
+      // A test banner the phone asked its PC for: fixed words, no chat.
+      return (say("mobileApp.push.generic.title"), say("mobileApp.push.body.test"))
     default:
       return nil
     }
