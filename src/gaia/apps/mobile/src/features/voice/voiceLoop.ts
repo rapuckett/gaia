@@ -12,7 +12,8 @@ import { Platform } from 'react-native';
 
 import type { MessageKey } from '@webui/i18n/registry';
 import { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, yesOrNo } from '@webui/voice/conversationRules.core';
-import { VoiceTurnTap, type StepBuilder, type TurnOutcome } from '@webui/voice/turnTap.core';
+import { failureLine, VoiceTurnTap, type StepBuilder, type TurnOutcome } from '@webui/voice/turnTap.core';
+import { classifyChatError } from '@webui/utils/streamErrors.core';
 import { toolRowText } from '@webui/utils/agentActivity.core';
 import { VoiceReplyInvalidError } from '@webui/utils/voiceReply.core';
 
@@ -83,10 +84,10 @@ export interface VoiceLoopDeps {
 }
 
 /** Feeds a chat stream event to the voice tap the way the desktop's stream callbacks do. */
-export function feedTap(tap: VoiceTurnTap, event: StreamEvent): void {
+export function feedTap(tap: VoiceTurnTap, event: StreamEvent, t: Translate): void {
     if (event.type === 'chunk' || event.type === 'answer') tap.chunk(event);
     else if (event.type === 'done') tap.done(event);
-    else if (event.type === 'error') tap.error();
+    else if (event.type === 'error') tap.error(classifyChatError(new Error(event.content || 'Unknown error'), t).text);
     else tap.agentEvent(event);
 }
 
@@ -503,8 +504,10 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         set({ turnRunning: false });
         replyComplete = true;
         if (outcome.failed) {
-            note('voice.turnFailed');
             bargeIn();
+            const text = outcome.reason ? failureLine(t, outcome.reason) : t('voice.turnFailed');
+            addRow({ kind: 'note', text });
+            set({ caption: { kind: 'status', text, lit: Infinity } });
         } else if (outcome.stopped) {
             // Stopped by the user's own new words: that turn follows, so no notice.
             if (!replacing) note('voice.stopped');

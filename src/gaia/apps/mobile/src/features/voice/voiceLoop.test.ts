@@ -88,7 +88,7 @@ function rig(over: { settings?: Partial<VoiceSettings>; deps?: Partial<VoiceLoop
         for (const e of events) {
             if (e.type === 'permission_request') permissionOpen = true;
             if (e.type === 'tool_result' || e.type === 'done') permissionOpen = false;
-            feedTap(tap, e);
+            feedTap(tap, e, deps.t);
         }
     };
     return r;
@@ -462,8 +462,27 @@ describe('the voice loop on the phone', () => {
             await started(r);
             await hear(r, 'hello');
             r.feed({ type: 'error', content: 'boom' } as StreamEvent);
-            expect(state().log.at(-1)).toMatchObject({ kind: 'note', text: en('voice.turnFailed') });
+            expect(state().log.at(-1)).toMatchObject({ kind: 'note', text: en('chatError.unknown') });
             expect(state().turnRunning).toBe(false);
+        });
+
+        it('shows why a turn was refused, and never says it is done', async () => {
+            const r = make();
+            await started(r);
+            await hear(r, 'hello');
+            const reason = 'Voice mode needs a newer GAIA agent. Update GAIA to the latest version, then try again.';
+            r.feed({ type: 'agent_error', content: reason } as StreamEvent, done({ message_id: 1, content: '', failed: true }));
+            expect(state().log.at(-1)).toMatchObject({ kind: 'note', text: reason });
+            expect(state().caption).toEqual({ kind: 'status', text: reason, lit: Infinity });
+            expect(spoken(r)).toEqual([]);
+        });
+
+        it('keeps the generic line for a failed turn that gives no reason', async () => {
+            const r = make();
+            await started(r);
+            await hear(r, 'hello');
+            r.feed(done({ message_id: 1, content: '', failed: true }));
+            expect(state().caption).toMatchObject({ text: en('voice.turnFailed') });
         });
 
         it('talk while a typed turn runs waits for it', async () => {

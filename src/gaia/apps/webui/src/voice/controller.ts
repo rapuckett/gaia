@@ -23,7 +23,7 @@ import { createVoiceContext, MicCapture, micErrorCode, micSupported, SpeechPlaye
 import { isVoiceErrorCode, type ServerEvent, type SpeakKind, type VoiceFailure } from './protocol';
 import { VoiceSocket } from './socket';
 import { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, yesOrNo } from './conversationRules.core';
-import { VoiceTurnTap, type TurnOutcome } from './turnTap';
+import { failureLine, VoiceTurnTap, type TurnOutcome } from './turnTap';
 
 export { afterName, afterStopWord, asksForQuiet, FOLLOW_UP_MS, imageIn, isBackchannel, yesOrNo };
 
@@ -304,8 +304,10 @@ function endTurn(outcome: TurnOutcome): void {
     refreshSettings();
     set({ turnRunning: false });
     if (outcome.failed) {
-        note('voice.turnFailed');
         bargeIn();
+        const text = outcome.reason ? failureLine(getT(), outcome.reason) : getT()('voice.turnFailed');
+        addRow({ kind: 'note', text });
+        set({ caption: { kind: 'status', text, lit: Infinity } });
     } else if (outcome.stopped) {
         // Stopped by the user's own new words: that turn follows, so no notice.
         if (!live.replacing) note('voice.stopped');
