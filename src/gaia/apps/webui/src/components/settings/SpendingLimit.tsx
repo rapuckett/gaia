@@ -7,6 +7,7 @@ import * as api from '../../services/api';
 import { useT } from '../../i18n/useT';
 import { readLimitDraft } from '../../utils/spendingLimit.core';
 import { formatTotal } from './cloudPrice';
+import { NeedLine, useFormNeeds } from '../FormNeed';
 import type { SpendingReport } from '../../types';
 
 /** This month's cloud spending at list price, and an optional monthly limit. */
@@ -16,6 +17,7 @@ export function SpendingLimit() {
     const [error, setError] = useState<string | null>(null);
     const [draft, setDraft] = useState('');
     const [busy, setBusy] = useState(false);
+    const needs = useFormNeeds();
 
     const apply = useCallback(async (call: () => Promise<SpendingReport>) => {
         setBusy(true);
@@ -44,7 +46,15 @@ export function SpendingLimit() {
     // Over mobile access the limit can only go down; the desktop raises it.
     const mayRaise = report.may_raise;
     const lowers = parsed === null ? limit === null : limit === null || parsed <= limit;
-    const mayApply = draftValid && dirty && (mayRaise || lowers);
+    const refused = draftValid && dirty && !mayRaise && !lowers;
+    const limitNeed = needs.line('spend-limit', !draftValid || refused);
+    const trySave = () => {
+        if (!draftValid || refused) {
+            needs.check([{ id: 'spend-limit', missing: true, message: draftValid ? t('spend.raiseOnPc') : t('formNeed.spendAmount') }]);
+            return;
+        }
+        if (dirty) void apply(() => api.setSpendingLimit(parsed));
+    };
 
     return (
         <section className="settings-field spending" aria-label={t('settings.spend.aria')}>
@@ -86,7 +96,8 @@ export function SpendingLimit() {
             )}
             <form
                 className="settings-row"
-                onSubmit={(e) => { e.preventDefault(); if (mayApply) void apply(() => api.setSpendingLimit(parsed)); }}
+                noValidate
+                onSubmit={(e) => { e.preventDefault(); if (!busy) trySave(); }}
             >
                 <label className="spending-limit-label" htmlFor="spend-limit">{t('settings.spend.limit')}</label>
                 <input
@@ -99,9 +110,10 @@ export function SpendingLimit() {
                     placeholder={t.bare('settings.spend.noLimit')}
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
-                    aria-invalid={!draftValid}
+                    aria-invalid={!draftValid || !!limitNeed}
+                    aria-describedby={limitNeed ? 'spend-limit-need' : undefined}
                 />
-                <button type="submit" className="btn-secondary" disabled={busy || !mayApply}>
+                <button type="submit" className="btn-secondary" disabled={busy || (draftValid && !dirty)}>
                     {busy ? <Loader2 size={13} className="spin" /> : null} {t('settings.advanced.save')}
                 </button>
                 {mayRaise && limit != null && (
@@ -110,6 +122,7 @@ export function SpendingLimit() {
                     </button>
                 )}
             </form>
+            <NeedLine id="spend-limit" message={limitNeed} />
             {!mayRaise && (
                 <p className="settings-hint" role="note">{t('settings.spend.phoneLowerOnly')}</p>
             )}

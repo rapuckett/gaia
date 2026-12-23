@@ -126,9 +126,9 @@ describe('the chat-create error', () => {
         const message = await screen.findByText(/The chat was created, but/);
         expect(message).toHaveTextContent('mode refused');
 
-        await userEvent.click(within(message.closest('[role="alert"]') as HTMLElement).getByRole('button', { name: 'Dismiss' }));
+        await userEvent.click(within(message.closest('.toast') as HTMLElement).getByRole('button', { name: 'Dismiss' }));
 
-        expect(screen.queryByText(/The chat was created, but/)).not.toBeInTheDocument();
+        await waitFor(() => expect(screen.queryByText(/The chat was created, but/)).not.toBeInTheDocument());
     });
 });
 

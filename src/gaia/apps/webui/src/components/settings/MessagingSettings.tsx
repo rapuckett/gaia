@@ -20,6 +20,7 @@ import {
 import { setVisibleInterval } from '../../utils/visibleInterval';
 import { ConfirmSheet } from '../setup/ConfirmSheet';
 import { useAnnounce } from '../LiveAnnouncer';
+import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 
 const POLL_MS = 3000;
 /** States the bridge can leave by itself (a crash included), so the card watches them. */
@@ -83,6 +84,7 @@ export function MessagingSettings() {
     const [busy, setBusy] = useState<Action | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
     const [token, setToken] = useState('');
+    const needs = useFormNeeds();
     const [botPublic, setBotPublic] = useState(false);
     const [justPaired, setJustPaired] = useState(false);
     // Keyed by code so a new pairing code drops the old result.
@@ -187,7 +189,11 @@ export function MessagingSettings() {
             <Step n={2} title={t('settings.messaging.step2.title')}>
                 <form
                     className="settings-row"
-                    onSubmit={(e) => { e.preventDefault(); if (token.trim() && !busy) void connect(); }}
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (busy) return;
+                        if (needs.check([{ id: 'discord-token', missing: !token.trim(), message: t('formNeed.botToken') }])) void connect();
+                    }}
                 >
                     <input
                         type="password"
@@ -199,12 +205,15 @@ export function MessagingSettings() {
                         value={token}
                         onChange={(e) => setToken(e.target.value)}
                         disabled={busy !== null}
+                        id="discord-token"
+                        {...needProps('discord-token', needs.line('discord-token', !token.trim()))}
                     />
-                    <button type="submit" className="btn-primary" disabled={!token.trim() || busy !== null}>
+                    <button type="submit" className="btn-primary" disabled={busy !== null}>
                         {spinner('connect')}
                         {busy === 'connect' ? t('settings.messaging.connecting') : t('settings.messaging.connect')}
                     </button>
                 </form>
+                <NeedLine id="discord-token" message={needs.line('discord-token', !token.trim())} />
                 {busy === 'connect' && <p className="settings-hint">{t('settings.messaging.connectingHint')}</p>}
             </Step>
         </ol>

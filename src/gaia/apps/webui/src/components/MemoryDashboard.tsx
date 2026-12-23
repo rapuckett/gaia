@@ -24,6 +24,7 @@ import {
 } from '../utils/memoryFormat.core';
 import { MEMORY_SOURCE_KEYS, MemoryDashboardAboutYou } from './MemoryDashboardAboutYou';
 import { ConfirmSheet } from './setup/ConfirmSheet';
+import { NeedLine, needProps, useFormNeeds } from './FormNeed';
 import { InToastDock } from './ToastDock';
 import './MemoryDashboard.css';
 
@@ -259,6 +260,7 @@ export function MemoryDashboard() {
     const [expandedGoalId, setExpandedGoalId] = useState<string | null>(null);
     const [confirmGoalDeleteId, setConfirmGoalDeleteId] = useState<string | null>(null);
     const [showAddGoalForm, setShowAddGoalForm] = useState(false);
+    const memNeeds = useFormNeeds();
     const [goalForm, setGoalForm] = useState({ title: '', description: '', priority: 'medium' as memoryApi.Priority });
 
     // The server refused a PC-only call (scan, save, refresh, reset): this window isn't on the PC.
@@ -538,7 +540,7 @@ export function MemoryDashboard() {
     }, [loadGoals, showToast, t]);
 
     const createGoal = useCallback(async () => {
-        if (!goalForm.title.trim()) return;
+        if (!memNeeds.check([{ id: 'mem-goal-title', missing: !goalForm.title.trim(), message: t('formNeed.goalTitle') }])) return;
         setGoalFormError(null);
         try {
             await memoryApi.createGoal(goalForm);
@@ -551,7 +553,7 @@ export function MemoryDashboard() {
         setGoalForm({ title: '', description: '', priority: 'medium' });
         setShowAddGoalForm(false);
         loadGoals();
-    }, [goalForm, loadGoals, t]);
+    }, [goalForm, loadGoals, memNeeds, t]);
 
     // A goal list that reads again makes a "list is damaged" form error stale.
     useEffect(() => {
@@ -1055,7 +1057,7 @@ export function MemoryDashboard() {
 
     const saveDiscoveryItems = useCallback(async () => {
         const selected = discItems.filter(i => i._checked);
-        if (selected.length === 0) return;
+        if (!memNeeds.check([{ id: 'mem-disc-first', missing: selected.length === 0, message: t('formNeed.pickItem') }])) return;
         setDiscPhase('saving');
         try {
             // Strip the local _checked field before sending
@@ -1071,7 +1073,7 @@ export function MemoryDashboard() {
             else showToast(t('mem.disc.saveFailed', { error: errorText(err) }), 'error');
             setDiscPhase('review');
         }
-    }, [discItems, refreshKnowledgeViews, showToast, t]);
+    }, [discItems, memNeeds, refreshKnowledgeViews, showToast, t]);
 
     // ── Profile Setup: Inference ───────────────────────────────────────
 
@@ -1132,7 +1134,7 @@ export function MemoryDashboard() {
 
     const saveInferenceItems = useCallback(async () => {
         const selected = infItems.filter(i => i._checked);
-        if (selected.length === 0) return;
+        if (!memNeeds.check([{ id: 'mem-inf-first', missing: selected.length === 0, message: t('formNeed.pickItem') }])) return;
         setInfPhase('saving');
         try {
             const payload = selected.map(({ _checked, ...rest }) => rest);
@@ -1147,7 +1149,7 @@ export function MemoryDashboard() {
             else showToast(t('mem.inf.saveFailed', { error: errorText(err) }), 'error');
             setInfPhase('review');
         }
-    }, [infItems, refreshKnowledgeViews, showToast, t]);
+    }, [infItems, memNeeds, refreshKnowledgeViews, showToast, t]);
 
     // Auto-scroll log containers
     useEffect(() => {
@@ -2439,6 +2441,8 @@ export function MemoryDashboard() {
                                                 <label key={i} className="mem-review-item">
                                                     <input
                                                         type="checkbox"
+                                                        id={i === 0 ? 'mem-disc-first' : undefined}
+                                                        {...(i === 0 ? needProps('mem-disc-first', memNeeds.line('mem-disc-first', discItems.every(it => !it._checked))) : {})}
                                                         checked={item._checked}
                                                         disabled={discPhase === 'saving' || discPhase === 'done'}
                                                         onChange={() => {
@@ -2472,10 +2476,11 @@ export function MemoryDashboard() {
                                                 </label>
                                             ))}
                                         </div>
+                                        <NeedLine id="mem-disc-first" className="mem-form-error" message={memNeeds.line('mem-disc-first', discItems.every(it => !it._checked))} />
                                         <div className="mem-review-actions">
                                             <button
                                                 className="btn-primary"
-                                                disabled={pcOnly || discPhase === 'saving' || discPhase === 'done' || discItems.filter(i => i._checked).length === 0}
+                                                disabled={pcOnly || discPhase === 'saving' || discPhase === 'done'}
                                                 onClick={saveDiscoveryItems}
                                             >
                                                 {discPhase === 'saving' ? (
@@ -2554,6 +2559,8 @@ export function MemoryDashboard() {
                                                 <label key={i} className="mem-review-item">
                                                     <input
                                                         type="checkbox"
+                                                        id={i === 0 ? 'mem-inf-first' : undefined}
+                                                        {...(i === 0 ? needProps('mem-inf-first', memNeeds.line('mem-inf-first', infItems.every(it => !it._checked))) : {})}
                                                         checked={item._checked}
                                                         disabled={infPhase === 'saving' || infPhase === 'done'}
                                                         onChange={() => {
@@ -2570,10 +2577,11 @@ export function MemoryDashboard() {
                                                 </label>
                                             ))}
                                         </div>
+                                        <NeedLine id="mem-inf-first" className="mem-form-error" message={memNeeds.line('mem-inf-first', infItems.every(it => !it._checked))} />
                                         <div className="mem-review-actions">
                                             <button
                                                 className="btn-primary"
-                                                disabled={pcOnly || infPhase === 'saving' || infPhase === 'done' || infItems.filter(i => i._checked).length === 0}
+                                                disabled={pcOnly || infPhase === 'saving' || infPhase === 'done'}
                                                 onClick={saveInferenceItems}
                                             >
                                                 {infPhase === 'saving' ? (
@@ -2673,12 +2681,15 @@ export function MemoryDashboard() {
                             {showAddGoalForm && (
                                 <div className="mem-goals-add-form">
                                     <input
+                                        id="mem-goal-title"
                                         className="mem-input"
+                                        {...needProps('mem-goal-title', memNeeds.line('mem-goal-title', !goalForm.title.trim()))}
                                         placeholder={t('mem.goals.titlePlaceholder')}
                                         aria-label={t('mem.goals.titlePlaceholder')}
                                         value={goalForm.title}
                                         onChange={e => setGoalForm(f => ({ ...f, title: e.target.value }))}
                                     />
+                                    <NeedLine id="mem-goal-title" className="mem-form-error" message={memNeeds.line('mem-goal-title', !goalForm.title.trim())} />
                                     <textarea
                                         className="mem-input"
                                         placeholder={t('mem.goals.descPlaceholder')}
@@ -2698,7 +2709,7 @@ export function MemoryDashboard() {
                                             <option value="medium">{t.bare('mem.goals.priorityMedium')}</option>
                                             <option value="high">{t.bare('mem.goals.priorityHigh')}</option>
                                         </select>
-                                        <button className="btn-primary" disabled={!goalForm.title.trim()} onClick={createGoal}>{t('mem.goals.create')}</button>
+                                        <button className="btn-primary" onClick={createGoal}>{t('mem.goals.create')}</button>
                                         <button className="btn-secondary" onClick={() => { setGoalFormError(null); setShowAddGoalForm(false); }}>{t('mem.cancel')}</button>
                                     </div>
                                     {goalFormError && <p className="mem-form-error" role="alert"><bdi>{goalFormError}</bdi></p>}

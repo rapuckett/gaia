@@ -6,6 +6,7 @@
 import { ChevronDown } from 'lucide-react';
 import { useT } from '../../i18n/useT';
 import type { AddProviderBody } from '../../types';
+import { NeedLine, needProps } from '../FormNeed';
 
 /** Providers offered by name: only ones GAIA has run its agent benchmark on. */
 export const PROVIDER_PRESETS = [
@@ -50,11 +51,14 @@ export function customReady(preset: ProviderPreset | null, fields: CustomFields,
 }
 
 /** Name, address and key header of a provider GAIA has no preset for. */
-export function CustomProviderFields({ fields, onChange, busy, idPrefix }: {
+export function CustomProviderFields({ fields, onChange, busy, idPrefix, nameNeed = null, urlNeed = null }: {
     fields: CustomFields;
     onChange: (fields: CustomFields) => void;
     busy: boolean;
     idPrefix: string;
+    /** The "this is empty" lines a tap with the field empty shows. */
+    nameNeed?: string | null;
+    urlNeed?: string | null;
 }) {
     const t = useT();
     const set = (part: Partial<CustomFields>) => onChange({ ...fields, ...part });
@@ -70,7 +74,9 @@ export function CustomProviderFields({ fields, onChange, busy, idPrefix }: {
                 value={fields.name}
                 readOnly={busy}
                 onChange={(e) => set({ name: e.target.value })}
+                {...needProps(`${idPrefix}-name`, nameNeed)}
             />
+            <NeedLine id={`${idPrefix}-name`} message={nameNeed} />
             <label className="settings-label" htmlFor={`${idPrefix}-url`}>{t('settings.providers.baseUrl')}</label>
             <input
                 id={`${idPrefix}-url`}
@@ -84,7 +90,9 @@ export function CustomProviderFields({ fields, onChange, busy, idPrefix }: {
                 readOnly={busy}
                 onChange={(e) => set({ baseUrl: e.target.value })}
                 placeholder={EXAMPLE_URL}
+                {...needProps(`${idPrefix}-url`, urlNeed)}
             />
+            <NeedLine id={`${idPrefix}-url`} message={urlNeed} />
             <details className="settings-more">
                 <summary><ChevronDown size={13} className="settings-disclosure-chevron" aria-hidden="true" /> {t('settings.providers.advanced')}</summary>
                 <p className="settings-hint">{t('settings.providers.advancedHint')}</p>
