@@ -73,7 +73,7 @@ export const TranscriptRow = memo(function TranscriptRow({
     const serverDown = msg.failure === 'model_server_down' && isLast && !busy;
     const canChange = !busy && !unsent && msg.role === 'user' && !readOnly;
     // The message the running reply answers may not be saved yet, so only earlier ones offer these.
-    const saved = !busy || laterCount > 0 || msg.role !== 'user';
+    const saved = !busy || !isLast;
     const canResend = !unsent && saved && msg.role === 'user' && !readOnly;
     const model = msg.stats?.model ?? answeredBy;
     // The model server or the model itself failed: switching agents wouldn't help.
