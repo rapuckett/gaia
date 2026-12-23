@@ -1,12 +1,12 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FileDown, Loader2 } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import { useAnnounce } from './LiveAnnouncer';
 import * as api from '../services/api';
-import { formatBytes } from './setup/format';
+import { watchDownload, type DownloadNotice } from '../utils/watchDownload';
 import { failureRecordId } from '../utils/streamErrors';
 
 export function namesFailureRecord(text: string): boolean {
@@ -32,14 +32,17 @@ export interface ReportClasses {
 export function useSaveReport(failedKey: 'setup.logs.reportFailed' | 'logs.saveAllFailed') {
     const t = useT();
     const [saving, setSaving] = useState(false);
-    const [saved, setSaved] = useState<api.SetupReport | null>(null);
-    useAnnounce(saved ? t('setup.logs.reportSaved', { size: formatBytes(saved.size_bytes) }) : null);
+    const [notice, setNotice] = useState<DownloadNotice | null>(null);
+    useAnnounce(notice?.text ?? null);
+    const stopWatching = useRef<(() => void) | null>(null);
+    useEffect(() => () => stopWatching.current?.(), []);
     const [error, setError] = useState<string | null>(null);
 
     const save = useCallback(async () => {
         setSaving(true);
         setError(null);
-        setSaved(null);
+        setNotice(null);
+        stopWatching.current?.();
         try {
             const report = await api.createSetupReport();
             const blob = await api.fetchSetupReport(report.name);
@@ -50,7 +53,7 @@ export function useSaveReport(failedKey: 'setup.logs.reportFailed' | 'logs.saveA
             a.click();
             // Later, not now: the desktop app's save dialog reads the URL after the click.
             setTimeout(() => URL.revokeObjectURL(url), 60_000);
-            setSaved(report);
+            stopWatching.current = watchDownload(report.name, t, setNotice);
         } catch (err) {
             setError(t(failedKey, { error: errorText(err) }));
         } finally {
@@ -58,7 +61,7 @@ export function useSaveReport(failedKey: 'setup.logs.reportFailed' | 'logs.saveA
         }
     }, [t, failedKey]);
 
-    return { saving, saved, error, save };
+    return { saving, notice, error, save };
 }
 
 /**
@@ -68,7 +71,7 @@ export function useSaveReport(failedKey: 'setup.logs.reportFailed' | 'logs.saveA
  */
 export function TroubleshootingReport({ classes, note }: { classes: ReportClasses; note?: string }) {
     const t = useT();
-    const { saving, saved, error, save } = useSaveReport('setup.logs.reportFailed');
+    const { saving, notice, error, save } = useSaveReport('setup.logs.reportFailed');
 
     return (
         <div className={classes.root}>
@@ -77,11 +80,7 @@ export function TroubleshootingReport({ classes, note }: { classes: ReportClasse
                 <span>{t('setup.logs.report')}</span>
             </button>
             {note && <span className={classes.hint}>{note}</span>}
-            {saved && (
-                <p className={classes.hint}>
-                    {t('setup.logs.reportSaved', { size: formatBytes(saved.size_bytes) })} <bdi dir="ltr">{saved.path}</bdi>
-                </p>
-            )}
+            {notice && <p className={notice.ok ? classes.hint : classes.error} role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>}
             {error && <p className={classes.error} role="alert">{error}</p>}
         </div>
     );

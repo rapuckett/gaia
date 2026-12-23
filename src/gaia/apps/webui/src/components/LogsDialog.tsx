@@ -12,8 +12,8 @@ import { isolate, type MessageKey } from '../i18n/registry';
 import * as api from '../services/api';
 import { LOG_SOURCES, useLogsStore, type LogSource } from '../stores/logsStore';
 import type { LogFileInfo, LogLineInfo, LogReadResponse } from '../types/api.gen';
-import { formatBytes } from './setup/format';
 import { useSaveReport } from './TroubleshootingReport';
+import { watchDownload } from '../utils/watchDownload';
 import { Presence } from './motion';
 import { formatSize } from '../utils/format';
 import { setVisibleInterval } from '../utils/visibleInterval';
@@ -170,22 +170,7 @@ export function LogView({ source, file }: { source: LogSource; file: string | nu
             setNotice({ ok: false, text: t('logs.saveFailed') });
             return;
         }
-        const downloads = window.gaiaAPI?.downloads;
-        if (!downloads) {
-            setNotice({ ok: true, text: t('logs.downloaded', { file: isolate(file, 'ltr') }) });
-            return;
-        }
-        // The desktop app asks where to put it: say where it went, and nothing if the user cancelled.
-        setNotice(null);
-        const stop = () => { off(); clearTimeout(giveUp); stopWatchingSave.current = null; };
-        const off = downloads.onDone((done) => {
-            if (done.filename !== file) return;
-            stop();
-            if (done.state === 'completed' && done.path) setNotice({ ok: true, text: t('logs.savedTo', { path: isolate(done.path, 'ltr') }) });
-            else if (done.state !== 'cancelled') setNotice({ ok: false, text: t('logs.saveFailed') });
-        });
-        const giveUp = setTimeout(stop, 10 * 60_000);
-        stopWatchingSave.current = stop;
+        stopWatchingSave.current = watchDownload(file, t, setNotice);
     }, [source, text, t]);
 
     const isServer = source === 'model_server';
@@ -286,7 +271,7 @@ export function LogView({ source, file }: { source: LogSource; file: string | nu
 /** "Save all logs": every GAIA log, redacted, with this PC's details, as one file to attach. */
 export function SaveAllLogs() {
     const t = useT();
-    const { saving, saved, error, save } = useSaveReport('logs.saveAllFailed');
+    const { saving, notice, error, save } = useSaveReport('logs.saveAllFailed');
 
     return (
         <div className="log-viewer-save-all">
@@ -295,11 +280,7 @@ export function SaveAllLogs() {
                 {t('logs.saveAll')}
             </button>
             <span className="log-viewer-hint">{t('setup.logs.reportNote')}</span>
-            {saved && (
-                <p className="log-viewer-hint" role="status">
-                    {t('logs.savedAll', { size: formatBytes(saved.size_bytes) })} <bdi dir="ltr">{saved.path}</bdi>
-                </p>
-            )}
+            {notice && <p className={notice.ok ? 'log-viewer-hint' : 'log-viewer-warning'} role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>}
             {error && <p className="log-viewer-warning" role="alert">{error}</p>}
         </div>
     );
