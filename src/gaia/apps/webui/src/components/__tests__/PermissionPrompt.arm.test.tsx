@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PermissionPrompt } from '../PermissionPrompt';
 import { useNotificationStore } from '../../stores/notificationStore';
-import { APPROVAL_ARM_MS } from '../../utils/permissionPrompts.core';
+import { APPROVAL_ARM_CAP_MS, APPROVAL_ARM_MS, APPROVAL_MOVE_PX } from '../../utils/permissionPrompts.core';
 
 const originalRespond = useNotificationStore.getState().respondToPermission;
 const respond = vi.fn().mockResolvedValue(undefined);
@@ -39,6 +39,23 @@ afterEach(() => {
     vi.unstubAllGlobals();
     useNotificationStore.setState({ notifications: [], respondToPermission: originalRespond });
 });
+
+// Drives the buttons' top through a stubbed ResizeObserver; returns a mover.
+function movable() {
+    let resized: () => void = () => {};
+    vi.stubGlobal('ResizeObserver', class {
+        constructor(cb: () => void) { resized = cb; }
+        observe() {}
+        disconnect() {}
+    });
+    let top = 100;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const at = this.classList?.contains('perm-card-actions') ? top : 0;
+        return { top: at, left: 0, width: 200, height: 32, right: 200, bottom: at + 32, x: 0, y: at, toJSON: () => ({}) };
+    });
+    return (to: number) => { top = to; act(() => resized()); };
+}
+const armed = () => screen.getByRole('alertdialog').hasAttribute('data-armed');
 
 describe('PermissionPrompt arm wait', () => {
     it('ignores every mouse click until the card has been still for the arm wait, then answers', () => {
@@ -146,5 +163,85 @@ describe('PermissionPrompt arm wait', () => {
         render(<PermissionPrompt sessionId="s" />);
         fireEvent.keyDown(window, { key: 'Escape' });
         expect(respond.mock.calls).toEqual([['perm-1', 'deny']]);
+    });
+
+    it('keeps the wait when the buttons drift by no more than the threshold', () => {
+        const move = movable();
+        raise();
+        render(<PermissionPrompt sessionId="s" />);
+        wait(APPROVAL_ARM_MS);
+        expect(armed()).toBe(true);
+        move(100 + APPROVAL_MOVE_PX - 1);
+        expect(armed()).toBe(true);
+        move(100 + APPROVAL_MOVE_PX);
+        expect(armed()).toBe(true);
+        tap(screen.getByRole('button', { name: 'Deny' }));
+        expect(respond.mock.calls).toEqual([['perm-1', 'deny']]);
+    });
+
+    it('does not restart an early wait for a small move', () => {
+        const move = movable();
+        raise();
+        render(<PermissionPrompt sessionId="s" />);
+        wait(APPROVAL_ARM_MS - 100);
+        move(103);
+        wait(100);
+        expect(armed()).toBe(true);
+    });
+
+    it('restarts the wait when the buttons move by more than the threshold', () => {
+        const move = movable();
+        raise();
+        render(<PermissionPrompt sessionId="s" />);
+        wait(APPROVAL_ARM_MS);
+        move(100 + APPROVAL_MOVE_PX + 1);
+        expect(armed()).toBe(false);
+        tap(screen.getByRole('button', { name: 'Deny' }));
+        expect(respond).not.toHaveBeenCalled();
+        wait(APPROVAL_ARM_MS - 1);
+        expect(armed()).toBe(false);
+        wait(1);
+        expect(armed()).toBe(true);
+    });
+
+    it('arms by the cap after first paint even when the buttons keep moving', () => {
+        const move = movable();
+        raise();
+        render(<PermissionPrompt sessionId="s" />);
+        for (let i = 1; i <= 8; i++) {
+            wait(APPROVAL_ARM_MS / 2);
+            if (i * (APPROVAL_ARM_MS / 2) < APPROVAL_ARM_CAP_MS) {
+                move(100 + i * 20);
+                expect(armed()).toBe(false);
+            }
+        }
+        wait(0);
+        expect(armed()).toBe(true);
+    });
+
+    it('never arms before the arm wait since the last qualifying move, short of the cap', () => {
+        const move = movable();
+        raise();
+        render(<PermissionPrompt sessionId="s" />);
+        wait(300);
+        move(200);
+        wait(APPROVAL_ARM_MS - 1);
+        expect(armed()).toBe(false);
+        wait(1);
+        expect(armed()).toBe(true);
+    });
+
+    it('lets a move after the card armed restart the full wait', () => {
+        const move = movable();
+        raise();
+        render(<PermissionPrompt sessionId="s" />);
+        wait(APPROVAL_ARM_CAP_MS + 500);
+        expect(armed()).toBe(true);
+        move(300);
+        expect(armed()).toBe(false);
+        wait(APPROVAL_ARM_MS - 1);
+        expect(armed()).toBe(false);
+        wait(1);
+        expect(armed()).toBe(true);
     });
 });

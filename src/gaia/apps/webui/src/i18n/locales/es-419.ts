@@ -7405,7 +7405,6 @@ const messages: Messages = {
     'mobileApp.pairing.pcs.inUseNote': "Este es el PC que estás usando ahora. Para cambiar, elige otro PC de la lista.",
     'mobileApp.connectors.keyStore.unread': "GAIA todavía no puede leer el inicio de sesión guardado de {name}. Desbloquea el almacén de claves de tu PC y toca «Intentar de nuevo» en la parte superior de esta pantalla.",
     'mobileApp.mem.noteNeeded': "Escribe primero la nota.",
-    'mobileApp.mem.goalTitleNeeded': "Ponle un título a la meta.",
     'mobileApp.mem.aboutNeeded': "Escribe lo que GAIA debe recordar.",
     'mobileApp.schedules.needTime': "Agrega una hora.",
     'mobileApp.schedules.needName': "Agrega un nombre.",
