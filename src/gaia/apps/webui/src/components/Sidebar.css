@@ -245,6 +245,13 @@
     color: var(--text-muted);
     font-size: var(--fs-label);
     white-space: nowrap;
+    flex: 0 1 auto;
+    overflow: hidden;
+}
+
+/* The row has no room for the English in brackets; the button's name keeps it. */
+.sb-nav-item .sb-pages-busy .i18n-gloss {
+    display: none;
 }
 
 .sb-pages-toggle .status-eyes,

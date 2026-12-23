@@ -16586,9 +16586,11 @@ for (const locale of ['en', 'ar']) {
             } else {
                 const targets = page.locator('.sb-pages-targets .sb-pages-target');
                 await expect(targets).toHaveCount(6);
+                // Arabic names carry the English in brackets after them.
+                const labels = (await targets.evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') ?? ''))).map(stripIsolates);
                 for (const [i, name] of names.entries()) {
-                    const target = page.locator('.sb-pages-targets').getByRole('button', { name, exact: true });
-                    await expect(target).toBeVisible();
+                    expect(labels[i].startsWith(name), `the page button is named "${labels[i]}", not ${name}`).toBe(true);
+                    await expect(targets.nth(i)).toBeVisible();
                     const box = (await targets.nth(i).boundingBox())!;
                     expect(box.width, `${name} is narrower than 44 px`).toBeGreaterThanOrEqual(43.5);
                     expect(box.height, `${name} is shorter than 44 px`).toBeGreaterThanOrEqual(43.5);
@@ -16637,10 +16639,12 @@ for (const locale of ['en', 'ar']) {
             const toggle = page.locator('.sb-pages-toggle');
             await toggle.click();
             await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+            await expect.poll(async () => (await page.locator('#sb-pages').boundingBox())?.height ?? 0).toBe(0);
             if (width === 1440) {
                 await expect(toggle.locator('.sb-pages-icons .status-eyes')).toBeVisible();
             } else {
-                const scheduled = page.locator('.sb-pages-targets').getByRole('button', { name: `${names[2]}, ${runningWord}`, exact: true });
+                const scheduled = page.locator('.sb-pages-targets .sb-pages-target').nth(2);
+                expect(stripIsolates((await scheduled.getAttribute('aria-label')) ?? '')).toContain(`, ${runningWord}`);
                 await expect(scheduled.locator('.status-eyes')).toBeVisible();
             }
             await shot(page, `pages-folded-running-${width}-dark-${locale}`);
