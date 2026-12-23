@@ -102,6 +102,25 @@ describe('answer file paths', () => {
     });
 });
 
+describe('a path chip breaks only between names', () => {
+    const parts = () => Array.from(document.querySelectorAll('.file-path-part')).map((p) => p.textContent);
+
+    it('puts each folder and the file name in a part of its own, with the exact path as text', () => {
+        const path = 'C:\\Users\\me\\Documents\\action-items-for-the-volunteer-board.md';
+        renderAnswer(`Saved to \`${path}\`.`);
+        expect(parts()).toEqual(['C:\\', 'Users\\', 'me\\', 'Documents\\', 'action-items-for-the-volunteer-board.md']);
+        expect(links()[0].textContent).toBe(path);
+    });
+
+    it('keeps a single name longer than any line as one part, so it can wrap inside itself', () => {
+        const name = `${'a-very-long-name-'.repeat(20)}end.md`;
+        const path = `/home/me/${name}`;
+        renderAnswer(`Saved to \`${path}\`.`);
+        expect(parts()).toEqual(['/', 'home/', 'me/', name]);
+        expect(links()[0].textContent).toBe(path);
+    });
+});
+
 describe('paths with spaces', () => {
     const SPACED = 'C:\\Users\\test\\Documents\\Q3 report.txt';
 
