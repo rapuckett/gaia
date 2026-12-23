@@ -1452,7 +1452,7 @@ class ChatDatabase:
         inference_stats: Dict | None = None,
         model_messages: List[Dict] | None = None,
         turn_summary: Dict | None = None,
-        library_notices: List[str] | None = None,
+        library_notices: List[Dict] | None = None,
         index_failures: List[Dict] | None = None,
         ends_turn: bool = False,
         stopped: bool = False,
@@ -1529,7 +1529,7 @@ class ChatDatabase:
         inference_stats: Dict | None = None,
         model_messages: List[Dict] | None = None,
         turn_summary: Dict | None = None,
-        library_notices: List[str] | None = None,
+        library_notices: List[Dict] | None = None,
         index_failures: List[Dict] | None = None,
         ends_turn: bool = False,
         stopped: bool = False,
@@ -1658,9 +1658,16 @@ class ChatDatabase:
                     )
                     msg["page_elements"] = None
             if msg.get("library_notices"):
+                # Items are LibraryNotice dicts; a plain string is a row from
+                # before notices had keys, returned as saved.
                 try:
                     msg["library_notices"] = json.loads(msg["library_notices"])
-                except (json.JSONDecodeError, TypeError):
+                except (json.JSONDecodeError, TypeError) as exc:
+                    logger.warning(
+                        "Message %s has unreadable library notices: %s",
+                        msg.get("id"),
+                        exc,
+                    )
                     msg["library_notices"] = None
             if msg.get("index_failures"):
                 try:

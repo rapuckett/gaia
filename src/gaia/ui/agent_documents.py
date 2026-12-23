@@ -12,6 +12,7 @@ same way, so the user can see and remove what the chat reads.
 
 from __future__ import annotations
 
+import errno
 import functools
 import hashlib
 import os
@@ -32,6 +33,7 @@ from gaia.upload_names import (
 from gaia.utils.image_formats import IMAGE_EXTENSIONS
 
 from .database import ChatDatabase
+from .models import LibraryNotice, LibraryNoticeReason
 from .routers.documents import _sanitize_stem
 from .utils import (
     ALLOWED_EXTENSIONS,
@@ -53,13 +55,8 @@ class LibraryAdditions:
 
     #: Library rows now attached to the chat.
     documents: List[Dict[str, Any]] = field(default_factory=list)
-    #: Sentences for the user: a file that went in as a copy, or did not go in.
-    notices: List[str] = field(default_factory=list)
-
-
-def _isolated(name: str) -> str:
-    """Wrap *name* so a right-to-left name can't reorder the text around it."""
-    return f"\u2068{name}\u2069"
+    #: ``LibraryNotice`` dicts: a file that went in as a copy, or did not go in.
+    notices: List[Dict[str, Any]] = field(default_factory=list)
 
 
 def _detail(exc: HTTPException) -> str:
@@ -67,6 +64,39 @@ def _detail(exc: HTTPException) -> str:
     if isinstance(detail, dict):
         return str(detail.get("message") or detail)
     return str(detail)
+
+
+def _notice(key: str, **params: Any) -> Dict[str, Any]:
+    return LibraryNotice(key=key, params=params).model_dump()
+
+
+def _reason(ref: str, **params: str) -> LibraryNoticeReason:
+    return LibraryNoticeReason(ref=ref, params=params)
+
+
+def _http_reason(exc: HTTPException, path: Path) -> LibraryNoticeReason:
+    """Why ``safe_open_document`` or a copy refused *path*, as a reason key."""
+    detail = exc.detail
+    if isinstance(detail, dict) and detail.get("status") == "is_folder":
+        return _reason("library.reason.isFolder")
+    if exc.status_code == 404:
+        return _reason("library.reason.notFound")
+    if exc.status_code == 403:
+        return _reason("library.reason.notAllowed")
+    suffix = path.suffix.lower()
+    if exc.status_code == 400 and suffix not in ALLOWED_EXTENSIONS:
+        if not suffix:
+            return _reason("library.reason.noExtension")
+        return _reason("library.reason.unsupportedType", ext=suffix)
+    if exc.status_code == 400:
+        return _reason("library.reason.unreadable")
+    return _reason("library.reason.fileError")
+
+
+def _os_reason(exc: OSError) -> LibraryNoticeReason:
+    if exc.errno == errno.ENOSPC:
+        return _reason("library.reason.diskFull")
+    return _reason("library.reason.fileError")
 
 
 def _free_display_name(db: ChatDatabase, name: str, filepath: str) -> str:
@@ -186,7 +216,10 @@ def add_indexed_documents(
             db.attach_document(session_id, doc["id"])
             result.documents.append(db.get_document(doc["id"]))
         except HTTPException as exc:
-            reason = _detail(exc)
+            logger.warning(
+                "Agent-indexed %s not added to the library: %s", path, _detail(exc)
+            )
+            reason = _http_reason(exc, path)
         except (OSError, sqlite3.Error) as exc:
             logger.error(
                 "Could not add agent-indexed %s to the Document library: %s",
@@ -194,25 +227,27 @@ def add_indexed_documents(
                 exc,
                 exc_info=True,
             )
-            reason = str(exc)
+            reason = (
+                _os_reason(exc)
+                if isinstance(exc, OSError)
+                else _reason("library.reason.databaseError")
+            )
         else:
             if copied:
                 result.notices.append(
-                    f"{path.name} is outside the folders your documents are read "
-                    f"from, so your documents hold a copy of it. Changes to "
-                    f"{path} won't reach the copy."
+                    _notice("library.copied", name=path.name, path=str(path))
                 )
             elif _is_other_file(doc, path):
                 result.notices.append(
-                    f"Your file {_isolated(attachment_label(str(path)))} has the "
-                    f"same content as {_isolated(doc['filename'])}, which is "
-                    f"already in your documents, so this chat uses that file."
+                    _notice(
+                        "library.sameContent",
+                        name=attachment_label(str(path)),
+                        existing=doc["filename"],
+                    )
                 )
             continue
-        logger.warning("Agent-indexed %s not added to the library: %s", path, reason)
         result.notices.append(
-            f"{path.name} was indexed for this answer, but couldn't be added to "
-            f"your documents, so later chats won't find it: {reason}"
+            _notice("library.notAdded", name=path.name, reason=reason)
         )
     return result
 
