@@ -123,6 +123,7 @@ describeNative('Settings › Features', () => {
                 parts: { ...harnessIn('balanced').parts, email: true, web: true },
             }));
             open();
+            await screen.findByTestId('features-part-pictures');
             const model = 'Gemma 4 E4B';
             const note = (part: string) => within(screen.getByTestId(`features-part-${part}`));
             expect(note('pictures').getByText(new RegExp(`${t('features.notOffered.all', { model })}.*${t('features.unreliable.failed_tests', { model })}`))).toBeTruthy();
