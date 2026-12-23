@@ -143,6 +143,8 @@
 }
 
 /* Scroll here, not on .settings-body, so the close button stays pinned. */
+.settings-swap { grid-template-columns: minmax(0, 1fr); }
+
 .settings-scroll {
     flex: 1;
     min-width: 0;
