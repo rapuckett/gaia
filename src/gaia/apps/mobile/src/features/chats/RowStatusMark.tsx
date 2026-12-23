@@ -7,30 +7,14 @@ import {
   wasSeenAtWork,
 } from "@webui/utils/seenAtWork.core";
 import { useCallback, useEffect, useState } from "react";
-import { View } from "react-native";
 
 import { StatusRing, Swap } from "@/ui";
 
 import { RING, type RowStatus } from "./chatList";
-import { STATUS_EYES_SIZE, StatusEyes, type StatusEyesAct } from "./StatusEyes";
+import { StatusEyes, type StatusEyesAct } from "./StatusEyes";
 
-// The eyes are wider than the row's 16 pt icon slot; they overhang it evenly so nothing shifts.
-const OVERHANG = (16 - STATUS_EYES_SIZE) / 2;
-
-function Eyes({
-  id,
-  act,
-  onDone,
-}: {
-  id: string;
-  act: StatusEyesAct;
-  onDone?: () => void;
-}) {
-  return (
-    <View style={{ margin: OVERHANG }}>
-      <StatusEyes id={id} act={act} onDone={onDone} />
-    </View>
-  );
+function Eyes({ id, act, onDone }: { id: string; act: StatusEyesAct; onDone?: () => void }) {
+  return <StatusEyes id={id} act={act} onDone={onDone} />;
 }
 
 /** The eyes smile once at a job done that was seen at work, then cross-fade to the ready ring. */

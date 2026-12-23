@@ -28,9 +28,8 @@ import { a11yVisibility } from "@/ui/theme/a11y";
 /** What a row's eyes act out; `sleepy` waits and never moves, `happy` plays once. */
 export type StatusEyesAct = "think" | "read" | "tool" | "sleepy" | "happy";
 
-/** Each sheet pixel drawn 1.25 pt wide: the 16-cell frame fills 20 pt. */
-export const STATUS_EYES_SCALE = 1.25;
-export const STATUS_EYES_SIZE = EYES_CELL * STATUS_EYES_SCALE;
+/** One sheet pixel per point: the 16-cell frame fills the ring's 16 pt slot. */
+export const STATUS_EYES_SIZE = EYES_CELL;
 
 /** Whether the drawer is open and which rows are on screen; null ids = not measured yet, so all count. */
 export interface EyesGate {
