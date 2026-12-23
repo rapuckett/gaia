@@ -230,16 +230,16 @@
     opacity: 1;
 }
 
-/* With no countdown line, the early-tap caption sits in the bottom padding, one small line tall,
-   just under the buttons; a wrapped caption overlays the padding instead of growing the card. */
+/* With no countdown line, the early-tap caption sits in the bottom padding, just under the buttons.
+   The padding is as tall as the caption at the card's width (--perm-caption-h, measured on resize). */
 .perm-card.has-caption-room {
-    padding-block-end: calc(13px * 1.4 + 8px);
+    padding-block-end: calc(var(--perm-caption-h, 13px * 1.4) + 8px);
 }
 
 .perm-card-wait.is-floating {
     position: absolute;
     inset-inline: 14px;
-    top: calc(100% - 13px * 1.4 - 6px);
+    bottom: 6px;
     line-height: 1.4;
     pointer-events: none;
 }

@@ -17340,7 +17340,7 @@ for (const locale of ['en', 'ar'] as const) {
         await expect(card.getByTestId('perm-more-below')).toHaveCount(0);
         const [boxEdge, next] = [(await box.boundingBox())!, (await card.locator('.perm-card-args').boundingBox())!];
         expect(next.y - (boxEdge.y + boxEdge.height), 'an empty band under the command').toBeLessThan(28);
-        // With no countdown, no line box under the buttons either: the early-tap caption is laid over the padding.
+        // With no countdown, no line box under the buttons either: the early-tap caption sits in the padding.
         const [actions, cardBox] = [(await card.locator('.perm-card-actions').boundingBox())!, (await card.boundingBox())!];
         expect(cardBox.y + cardBox.height - (actions.y + actions.height), 'an empty line under the buttons').toBeLessThan(30);
         await expect(card.locator('.perm-card-wait')).toHaveCSS('position', 'absolute');
@@ -17349,23 +17349,36 @@ for (const locale of ['en', 'ar'] as const) {
         await shot(page, `permission-command-rtl-words-${locale}`);
     });
 
-    test(`an early tap on a fitting card with no countdown says to read first without moving anything (${locale})`, async ({ page }) => {
-        await page.setViewportSize({ width: 390, height: 844 });
-        await page.addInitScript(streamThenWait, commandRequest('git status --short'));
-        await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
-        await page.emulateMedia({ reducedMotion: 'no-preference' });
-        await page.locator('textarea').first().fill('check it');
-        await page.keyboard.press('Enter');
-        const card = page.locator('.perm-card');
-        const { before, after, lineShown, pressed } = await tapAllowAtOnce(page);
-        expect(lineShown).toBe(true);
-        expect(pressed).toBe(true);
-        expect(after, 'the early tap moved nothing').toEqual(before);
-        await settled(card);
-        await shot(page, `permission-early-tap-no-countdown-${locale}`);
-        await expect(card).toHaveAttribute('data-armed', 'true');
-        await expect(card.locator('.perm-card-wait.is-shown')).toHaveCount(0);
-    });
+    for (const width of [390, 1440]) {
+        test(`an early tap on a fitting card with no countdown says to read first without moving anything, inside the card (${locale}, ${width}px)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+            await page.addInitScript(streamThenWait, commandRequest('git status --short'));
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            await page.emulateMedia({ reducedMotion: 'no-preference' });
+            await page.locator('textarea').first().fill('check it');
+            await page.keyboard.press('Enter');
+            const card = page.locator('.perm-card');
+            const { before, after, lineShown, pressed } = await tapAllowAtOnce(page);
+            expect(lineShown).toBe(true);
+            expect(pressed).toBe(true);
+            expect(after, 'the early tap moved nothing').toEqual(before);
+            // The caption, gloss and all, stays inside the card's border box however it wraps.
+            const [caption, border] = await page.evaluate(() => ['.perm-card-wait.is-floating', '.perm-card'].map((sel) => {
+                const r = document.querySelector(sel)!.getBoundingClientRect();
+                return { top: r.top, left: r.left, bottom: r.bottom, right: r.right };
+            }));
+            expect(caption.top, 'caption above the card').toBeGreaterThanOrEqual(border.top);
+            expect(caption.left, 'caption left of the card').toBeGreaterThanOrEqual(border.left);
+            expect(caption.bottom, 'caption below the card').toBeLessThanOrEqual(border.bottom - 1);
+            expect(caption.right, 'caption right of the card').toBeLessThanOrEqual(border.right);
+            const actions = (await card.locator('.perm-card-actions').boundingBox())!;
+            expect(caption.top, 'caption over the buttons').toBeGreaterThanOrEqual(actions.y + actions.height);
+            await settled(card);
+            await shot(page, `permission-early-tap-no-countdown-${width === 390 ? '' : '1440-'}${locale}`);
+            await expect(card).toHaveAttribute('data-armed', 'true');
+            await expect(card.locator('.perm-card-wait.is-shown')).toHaveCount(0);
+        });
+    }
 
     test(`a command request in the notification panel offers Open chat, never Allow (${locale})`, async ({ page }) => {
         await page.addInitScript(streamThenWait, commandRequest('rm -rf ~/build && make release'));

@@ -641,6 +641,20 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const countdown = remaining !== null
         ? <span className="perm-card-timer" title={t('prompt.timer')}><MarkedText text={t('countdown.left', { time: markLtr(formatCountdown(remaining)) })} /></span>
         : null;
+    // The padding under the buttons is as tall as the early-tap caption at this width, so the caption never leaves the card.
+    // Its text is fixed, so only a width change can change that height; a tap only fades it in.
+    const captionRef = useRef<HTMLParagraphElement>(null);
+    useLayoutEffect(() => {
+        const caption = captionRef.current;
+        const card = cardRef.current;
+        if (!caption || !card) return;
+        const fit = () => card.style.setProperty('--perm-caption-h', `${caption.offsetHeight}px`);
+        fit();
+        if (typeof ResizeObserver === 'undefined') return;
+        const ro = new ResizeObserver(fit);
+        ro.observe(caption);
+        return () => { ro.disconnect(); card.style.removeProperty('--perm-caption-h'); };
+    }, [lineTimer]);
     const everywhereBox = (
         <label className="perm-card-everywhere">
             <input
@@ -844,7 +858,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 </div>
             )}
             </Swap>
-            {/* An early tap's caption never changes the card's height: it swaps with the countdown, or lies over the padding. */}
+            {/* An early tap's caption never changes the card's height: it swaps with the countdown, or sits in the padding. */}
             {lineTimer ? (
                 // Sized by an unseen copy of the caption, so swapping it with the countdown moves nothing.
                 // Only the caption is announced; the countdown is not.
@@ -855,8 +869,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     </Swap>
                 </div>
             ) : (
-                // Laid over the card's bottom padding, so showing it never grows the card under the finger.
-                <p className={`perm-card-wait is-floating${waitShown ? ' is-shown' : ''}`} role="status" aria-live="polite" aria-hidden={waitShown ? undefined : true}>
+                // Sits in the card's bottom padding, sized to it, so showing it never grows the card under the finger.
+                <p ref={captionRef} className={`perm-card-wait is-floating${waitShown ? ' is-shown' : ''}`} role="status" aria-live="polite" aria-hidden={waitShown ? undefined : true}>
                     {t('prompt.armingWait')}
                 </p>
             )}
