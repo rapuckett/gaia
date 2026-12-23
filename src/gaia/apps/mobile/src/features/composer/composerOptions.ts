@@ -1,6 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import type { MessageRef } from '@webui/i18n/registry';
+
 /** The chat options the + menu offers; a missing one is not offered in this box. */
 export interface ComposerOptions {
     research?: {
@@ -14,5 +16,5 @@ export interface ComposerOptions {
     /** A new chat can be private: not saved to memory, not even its first message. A disabled row says why in `note`. */
     private?: { on: boolean; onChange(on: boolean): void; disabled?: boolean; note?: string; memory?: 'on' | 'off' | 'unknown' };
     /** Where the chat runs, for the "Runs on" row; pressing it opens Settings › Run mode. */
-    runsOn?: { place: string; onOpen(): void };
+    runsOn?: { place: string | MessageRef; onOpen(): void };
 }
