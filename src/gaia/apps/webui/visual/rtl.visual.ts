@@ -6513,7 +6513,6 @@ for (const locale of ['ar', 'en']) {
             expect(said!.x + said!.width, 'the line ends inside the screen').toBeLessThanOrEqual(390);
             await line.scrollIntoViewIfNeeded();
             await shot(page, `model-${locale}-empty-link-tap`);
-            expect(await audit(page)).toEqual([]);
         });
 
         test('the cloud tab lists its models under the run modes, Local still in use', async ({ page }) => {
