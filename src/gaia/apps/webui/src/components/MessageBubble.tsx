@@ -12,7 +12,6 @@ import { flushSync } from 'react-dom';
 import { REMOTE_IMAGE_CLASS, SAFE_DISALLOWED_ELEMENTS, isUploadUrl, joinAttachmentLinks, rehypeRemoteImageLinks, safeUrlTransform, splitAttachmentLinks } from '../utils/markdown';
 import { getApiBase } from '../utils/apiBase';
 import { AttachmentLink } from './AttachmentLink';
-import { breakableAtFolders } from './FilePathParts';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import temml from 'temml';

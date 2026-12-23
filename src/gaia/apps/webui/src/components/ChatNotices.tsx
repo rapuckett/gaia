@@ -5,7 +5,7 @@ import { useT } from '../i18n/useT';
 import type { IndexFailure } from '../types';
 import { indexFailureText } from '../utils/documentLibrary.core';
 import { libraryNoticeId, libraryNoticeText, type LibraryNotice } from '../utils/libraryNotices.core';
-import { breakableAtFolders } from './FilePathParts';
+import { breakableAtFolders } from '../utils/breakableAtFolders';
 import { MarkedText, markLtr } from './MarkedText';
 
 /** One quiet line saying older turns left the model's view. */

@@ -16679,7 +16679,7 @@ for (const locale of ['en', 'ar']) {
     }
 }
 
-for (const locale of ['en']) {
+for (const locale of ['en', 'ar']) {
     test(`Save all logs: the Saved-to line takes the row's full width (${locale})`, async ({ page }) => {
         const where = 'C:\\Users\\you\\Documents\\GAIA support reports\\a-long-folder-name\\gaia-report-2026-12-23.zip';
         await open(page, '', locale, async (p) => {
@@ -16704,13 +16704,27 @@ for (const locale of ['en']) {
         await dialog.getByRole('button', { name: 'Save all logs' }).click();
         // The app starts listening once the report is fetched.
         await expect.poll(() => page.evaluate((w) => (window as unknown as { gaiaAPI: { finishDownload: (f: string, p: string) => boolean } }).gaiaAPI.finishDownload('gaia-report.zip', w), where)).toBe(true);
-        const saved = dialog.locator('.log-viewer-save-all').getByText(/Saved to/);
+        const saved = dialog.locator('.log-viewer-save-all p[role="status"]');
         await expect(saved).toBeVisible();
         const [row, line] = await Promise.all([dialog.locator('.log-viewer-save-all').boundingBox(), saved.boundingBox()]);
         expect(line!.width).toBeGreaterThanOrEqual(row!.width * 0.9);
         const split = await saved.locator('.file-path-part').evaluateAll((parts) => parts.filter((p) => p.getClientRects().length !== 1).length);
         expect(split).toBe(0);
-        await expect(saved.locator('bdi')).toHaveAttribute('dir', 'ltr');
+        const path = saved.locator('bdi').first();
+        await expect(path).toHaveAttribute('dir', 'ltr');
+        await expect(path).toHaveText(where);
+        // The sentence's own half, in text order: the path is its own island and the full stop follows it.
+        const own = await saved.evaluate((p) => {
+            const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+            let text = '';
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                if (n.parentElement?.closest('.i18n-gloss')) continue;
+                text += n.parentElement?.closest('bdi') ? '\u0001' : n.textContent;
+            }
+            return text.replace(/[\u2066-\u2069]/g, '').replace(/\u0001+/g, '\u0001');
+        });
+        expect(own).toMatch(/\u0001\.\s*$/);
+        if (locale === 'ar') expect(own.replace('\u0001', ''), own).not.toMatch(/[A-Za-z]/);
         await shot(page, `log-viewer-${locale}-save-all-saved`);
     });
 }
