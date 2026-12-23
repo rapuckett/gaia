@@ -7,6 +7,7 @@ import { isMessageKey, isolateUnit, ref, type MessageKey, type MessageRef } from
 import { tEn, type Translate } from '../i18n/translator';
 import type { AgentStep } from '../types';
 import { markStrayDirection, visibleName } from './calendarApproval.core';
+import { commandArg } from './commandArg';
 import { localizeNarration } from './liveStatus';
 import { spokenDuration, type Mark, type Variant } from './spokenDuration.core';
 
@@ -698,4 +699,25 @@ export function argRows(detail: string): ArgRow[] {
 /** Whether `argRows` found a list of pairs worth a grid, rather than one plain value. */
 export function argsAreRows(detail: string, rows: ArgRow[]): boolean {
     return rows.length > 1 || (detail.includes('\n') && rows[0]?.key !== undefined);
+}
+
+/** What a step was asked, in plain text: the command, or its arguments' values. */
+export function stepInput(step: ActivityRow): string | undefined {
+    if (step.commandOutput?.command) return step.commandOutput.command;
+    if (!step.detail) return undefined;
+    const isCommand = COMMAND_TOOLS.has((step.tool ?? '').slice((step.tool ?? '').lastIndexOf('/') + 1));
+    // One line of args can't be split at every ", word:" without cutting a command that holds one.
+    if (isCommand && !step.detail.includes('\n')) {
+        const command = commandArg(step.detail);
+        if (command) return command;
+    }
+    // The model's short reason is the row's title, never part of what ran.
+    const all = argRows(step.detail);
+    const rows = all.filter((r) => r.key !== 'description');
+    const command = rows.find((r) => r.key === 'command' || (!r.key && rows.length === 1));
+    if (command && isCommand) return command.value;
+    if (rows.length === 0) return undefined;
+    if (rows.length === 1) return rows[0].value;
+    if (rows.length === all.length) return step.detail;
+    return rows.map((r) => (r.key ? `${r.key}: ${r.value}` : r.value)).join(step.detail.includes('\n') ? '\n' : ', ');
 }

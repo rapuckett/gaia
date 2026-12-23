@@ -66,21 +66,24 @@ describeNative('a gated call GAIA turned down unasked', () => {
 describeNative('a failed shell step in Arabic', () => {
     afterEach(() => useLocaleStore.getState().setLocale(null));
 
-    it('translates the exit line above the terminal card', async () => {
+    it('translates the exit line under Details', async () => {
         useLocaleStore.getState().setLocale('ar');
         const steps = [call(1, { success: false, result: 'exit 2', commandOutput: { command: 'ls', stdout: '', stderr: 'x', returnCode: 2 } as never })];
         await render(<ActivityTimeline steps={steps} />, { wrapper: ThemeProvider });
         await fireEvent.press(screen.getAllByRole('button')[0]);
+        await fireEvent.press(screen.getByText(translator('ar')('activity.details')));
         expect(screen.queryByText('exit 2')).toBeNull();
         expect(screen.getAllByText(/رمز الخروج/).length).toBeGreaterThan(0);
     });
 });
 
 describeNative('an open failed shell step', () => {
-    it('says its exit code once, in the terminal card', async () => {
+    it('says its exit code once, under Details', async () => {
         const steps = [call(1, { success: false, result: 'exit 2', commandOutput: { command: 'ls', stdout: '', stderr: 'x', returnCode: 2 } as never })];
         await render(<ActivityTimeline steps={steps} />, { wrapper: ThemeProvider });
         await fireEvent.press(screen.getAllByRole('button')[0]);
+        expect(screen.queryAllByText(/exit/i)).toHaveLength(0);
+        await fireEvent.press(screen.getByText(translator('en')('activity.details')));
         expect(screen.getAllByText(/exit/i)).toHaveLength(1);
     });
 });
