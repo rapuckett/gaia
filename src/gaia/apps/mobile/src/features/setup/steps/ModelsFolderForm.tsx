@@ -77,7 +77,7 @@ export function ModelsFolderForm({ folder }: { folder: string | null }) {
                     <>
                         <Stack gap="xs">
                             <Text role="caption" tone="secondary">{t('setup.modelsFolder.using')}</Text>
-                            <Ltr>{folder}</Ltr>
+                            <Ltr path>{folder}</Ltr>
                         </Stack>
                         <Button label={t('setup.modelsFolder.reset')} busy={busy} disabled={busy} onPress={() => apply(null)} testID="models-folder-reset" />
                     </>

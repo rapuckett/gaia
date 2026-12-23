@@ -6,10 +6,10 @@ import { isolate } from '@webui/i18n/registry';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from './Text';
 
-/** `chip` is the desktop's `.setting-path`: one mono line on a tertiary chip, cut in the middle. */
-export function Ltr({ children, chip }: { children: string; chip?: boolean }) {
+/** `chip` is the desktop's `.setting-path`: one mono line on a tertiary chip, cut in the middle. `path` is Text's: the path wraps between folders. */
+export function Ltr({ children, chip, path }: { children: string; chip?: boolean; path?: boolean }) {
     const { colors, radius } = useTheme();
-    if (!chip) return <Text>{isolate(children, 'ltr')}</Text>;
+    if (!chip) return <Text path={path}>{isolate(children, 'ltr')}</Text>;
     return (
         <View
             style={{

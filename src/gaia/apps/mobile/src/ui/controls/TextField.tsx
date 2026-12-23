@@ -47,7 +47,7 @@ export interface TextFieldProps {
     secret?: boolean;
     /** For one-time codes and keys the keyboard must not learn. */
     unlearned?: boolean;
-    /** A value typed exactly: an id, address or path. */
+    /** A value typed exactly: an id, address or path. Always left to right, its placeholder too. */
     literal?: boolean;
     /** Decoration inside the field's start edge (a search icon). */
     leading?: ReactNode;
@@ -109,7 +109,7 @@ export function TextField({
     const rtl = secureTextEntry || secret ? uiRtl : !literal && contentDir(value, uiRtl ? 'rtl' : 'ltr') === 'rtl';
     const unlearned = unlearnedProp || secret;
     const exact = url || literal || unlearned;
-    const valueRtl = url && !value ? uiRtl : false;
+    const valueRtl = url && !literal && !value ? uiRtl : false;
     const [focused, setFocused] = useState(false);
     const inner = useRef<ComponentRef<typeof TextInput> | null>(null);
     const setRef = (node: ComponentRef<typeof TextInput> | null) => {
@@ -171,8 +171,8 @@ export function TextField({
                     alignItems: 'stretch',
                     gap: 8,
                     opacity: disabled ? 0.45 : 1,
-                    paddingStart: bare ? 4 : LEADING_INSET - 1,
-                    paddingEnd: end ? 0 : bare ? 4 : 11,
+                    paddingStart: bare ? 0 : LEADING_INSET - 1,
+                    paddingEnd: end || bare ? 0 : 11,
                     borderRadius: radius.md,
                     borderWidth: bare ? 0 : 1,
                     borderColor,
@@ -224,11 +224,13 @@ export function TextField({
                 testID={testID}
                 style={{
                     flex: 1,
+                    minWidth: 0,
                     minHeight: (multiline ? Math.max(bare ? 40 : 48, wantHeight) : bare ? 40 : 48) - (bare ? 0 : 2),
                     ...(multiline
                         ? { maxHeight, textAlignVertical: 'top' as const }
                         : null),
-                    paddingHorizontal: 0,
+                    // Inside the input, which clips a letter that overhangs its edge.
+                    paddingHorizontal: bare ? 4 : 0,
                     paddingVertical: paddingV - (bare ? 0 : 1),
                     color: colors.textPrimary,
                     fontFamily: fontFamily({ weight: 'regular', mono: false, display: false }),

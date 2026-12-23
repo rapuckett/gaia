@@ -5,14 +5,15 @@ import * as Clipboard from 'expo-clipboard';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
 import { Image, ScrollView, View, type ImageSourcePropType, type SectionList as RNSectionList } from 'react-native';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { APP_NAME } from '@webui/utils/constants';
+import { anyScheduleRunning } from '@webui/utils/scheduleRun.core';
 import { runStepView, withoutGloss } from '@webui/utils/runStep';
 import { hiddenAutomatedCount } from '@webui/utils/sessionGrouping';
 import { CHAT_DELETE_UNDO_MS } from '@webui/utils/undo';
 
-import { useDeleteSession, useLoadGate, useMarkRead, useRenameSession, useSessions, useSessionSearch, useSetChatIcon, useSetPinned } from '@/data';
+import { useDeleteSession, useLoadGate, useMarkRead, useRenameSession, useSchedules, useSessions, useSessionSearch, useSetChatIcon, useSetPinned } from '@/data';
 import { ModelStatusPill } from '@/features/model';
 import { openSettings } from '@/features/settings/openSettings';
 import { useGateUnreachable } from '@/features/setup/gateUnreachable';
@@ -46,6 +47,7 @@ import {
     Swap,
     Text,
     useMotion,
+    hueColor,
     useTheme,
 } from '@/ui';
 import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
@@ -57,7 +59,7 @@ import { UndoBar, useUndo } from '@/features/undo';
 import { ChatRowSheets, type RowSheet } from './ChatRowSheets';
 import { declaredNavEntries, type NavEntry } from './navEntries';
 import { RowStatusMark } from './RowStatusMark';
-import { EyesGateContext, type EyesGate } from './StatusEyes';
+import { EyesGateContext, StatusEyes, type EyesGate } from './StatusEyes';
 import { SearchResultRow } from './SearchResultRow';
 import { useShowAutomated } from './showAutomated';
 import { useMarkReadWhenSeen } from './useMarkReadWhenSeen';
@@ -120,6 +122,9 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     const [showAutomated, toggleAutomated] = useShowAutomated();
     const search = useSessionSearch(text, showAutomated);
     const entries = useMemo(() => declaredNavEntries(routeNames), [routeNames]);
+    // No poll of its own: AppPolls re-reads this query as often as the desktop does. A failed read leaves the row plain.
+    const schedules = useSchedules({ focused: false });
+    const scheduleRunning = !schedules.isError && anyScheduleRunning(schedules.data?.schedules ?? []);
     const q = text.trim();
     const open = useCallback((route: string) => {
         setText('');
@@ -281,7 +286,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                 />
             </View>
             {entries.filter((e) => !e.footer).map((e) => (
-                <NavRow key={e.key} entry={e} active={activeRoute === e.route} onOpen={open} />
+                <NavRow key={e.key} entry={e} active={activeRoute === e.route} running={e.key === 'schedules' ? scheduleRunning : undefined} onOpen={open} />
             ))}
         </>
     );
@@ -521,15 +526,35 @@ function Header({ onClose, onPcs }: { onClose?: () => void; onPcs?: () => void }
     );
 }
 
-function NavRow({ entry, active, onOpen }: { entry: NavEntry; active: boolean; onOpen: (route: string) => void }) {
+/** `running` is set only for a page that can have something going on; it then shows GAIA's eyes and the word. */
+function NavRow({ entry, active, running, onOpen }: { entry: NavEntry; active: boolean; running?: boolean; onOpen: (route: string) => void }) {
     const t = useT();
+    const { colors } = useTheme();
+    const { awake } = useContext(EyesGateContext);
+    // The chat list's on-screen ids don't cover this row, so only the drawer being open gates its eyes.
+    const gate = useMemo<EyesGate>(() => ({ awake, visible: null }), [awake]);
+    const title = t(entry.labelKey);
+    const word = t.bare('schedules.card.running');
     return (
         <View style={{ flexShrink: 0 }}>
             <ListRow
-                title={t(entry.labelKey)}
+                title={title}
                 titleMaxScale={TITLE_MAX_FONT_SCALE}
                 selected={active}
-                leading={<Icon icon={entry.icon} size="sm" tone="secondary" />}
+                leading={<Icon icon={entry.icon} size="sm" tone="secondary" color={entry.hue && hueColor(colors, entry.hue)} duo />}
+                accessory={
+                    running === undefined ? undefined : (
+                        <Presence show={running}>
+                            <EyesGateContext.Provider value={gate}>
+                                <Row gap="xs">
+                                    <StatusEyes id={entry.key} act="tool" />
+                                    <Text role="caption" tone="muted" numberOfLines={1} maxScale={TITLE_MAX_FONT_SCALE}>{word}</Text>
+                                </Row>
+                            </EyesGateContext.Provider>
+                        </Presence>
+                    )
+                }
+                accessibilityLabel={running ? `${title}, ${word}` : undefined}
                 onPress={() => onOpen(entry.route)}
                 testID={`drawer-nav-${entry.key}`}
             />

@@ -1,6 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { ref } from '@webui/i18n/registry';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -195,7 +196,7 @@ function OptionsScene({ state }: { state: ComposerMenuState }) {
         research: { on: research, onChange: setResearch },
         internet: state === 'options-open-chat' ? { kind: 'chat', sessionId: 'dev', onDetails: () => undefined } : { kind: 'switch', on: internet, onChange: setInternet },
         private: state.startsWith('private-') ? { on: priv, onChange: setPriv, disabled: state === 'private-memoryOff', note: state === 'private-memoryOff' ? t('composer.memoryOffTitle') : undefined } : undefined,
-        runsOn: { place: t('mobileApp.composer.runsOnPlace', { mode: t('runMode.local') }), onOpen: () => router.push({ pathname: '/dev/settings', params: { state: 'mode-local' } }) },
+        runsOn: { place: ref('mobileApp.composer.runsOnPlace', { mode: ref('runMode.local') }), onOpen: () => router.push({ pathname: '/dev/settings', params: { state: 'mode-local' } }) },
     };
     return (
         <Stack gap="md">

@@ -26,12 +26,14 @@ export interface IconProps {
     tone?: Tone;
     /** A color that replaces the tone's, e.g. a place hue. */
     color?: string;
+    /** With `color`: a faint fill of the same color inside the outline, as the chat icons have. */
+    duo?: boolean;
     label?: string;
     /** Points the way it is drawn, in every language (a left-to-right path). */
     fixed?: boolean;
 }
 
-export function Icon({ icon: Glyph, size = 'md', tone = 'secondary', color, label, fixed }: IconProps) {
+export function Icon({ icon: Glyph, size = 'md', tone = 'secondary', color, duo, label, fixed }: IconProps) {
     const { colors } = useTheme();
     const rtl = useDirection() === 'rtl';
     const mirror = rtl && !fixed && DIRECTIONAL.has(Glyph.displayName ?? '');
@@ -40,6 +42,7 @@ export function Icon({ icon: Glyph, size = 'md', tone = 'secondary', color, labe
         <Glyph
             size={px}
             color={color ?? toneColor(colors, tone)}
+            {...(duo && color ? { fill: `${color}1F` } : null)}
             accessibilityLabel={label}
             {...a11yVisibility({ accessible: !!label, importantForAccessibility: label ? 'yes' : 'no-hide-descendants' })}
             style={mirror ? { transform: [{ scaleX: -1 }] } : undefined}

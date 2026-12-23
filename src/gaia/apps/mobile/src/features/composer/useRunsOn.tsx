@@ -3,12 +3,11 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 
-import { isolate } from '@webui/i18n/registry';
+import { isolate, ref } from '@webui/i18n/registry';
 
 import { useActiveModel } from '@/data';
 import { OFFLINE_MODELS, type OfflineModelKey } from '@/features/offline/modelFiles';
 import { useNextChatPlace, usePlaceSwitch } from '@/features/offline/placeSwitch';
-import { useT } from '@/i18n/useT';
 
 import type { ComposerOptions } from './composerOptions';
 import { useRunModeSheet } from './RunModeChip';
@@ -32,7 +31,6 @@ export interface RunsOn {
  * places asks first and starts a new chat (New chat only sets its place); the chat being left stays where it is.
  */
 export function useRunsOn({ place = { where: 'pc' }, sessionId, turnRunning }: { place?: RunsOnWhere; sessionId?: string; turnRunning?: boolean } = {}): RunsOn {
-    const t = useT();
     // A chat on this phone reads nothing from the PC until the sheet opens.
     const active = useActiveModel({ enabled: place.where !== 'phone' }).data;
     const cross = usePlaceSwitch();
@@ -76,10 +74,11 @@ export function useRunsOn({ place = { where: 'pc' }, sessionId, turnRunning }: {
     const openSheet = setOpen;
     const option = useMemo(
         () => ({
-            place: model ? t('mobileApp.composer.runsOnPhone', { model: isolate(OFFLINE_MODELS[model].name, 'ltr') }) : mode ? t('mobileApp.composer.runsOnPlace', { mode: t(`runMode.${mode}`) }) : t('env.notKnownYet'),
+            // A reference, so the English half of an Arabic line words the place in English too.
+            place: model ? ref('mobileApp.composer.runsOnPhone', { model: isolate(OFFLINE_MODELS[model].name, 'ltr') }) : mode ? ref('mobileApp.composer.runsOnPlace', { mode: ref(`runMode.${mode}`) }) : ref('env.notKnownYet'),
             onOpen: () => openSheet(true),
         }),
-        [model, mode, t, openSheet],
+        [model, mode, openSheet],
     );
     return {
         option,

@@ -76,12 +76,12 @@ function StepDetails({ step, t }: { step: AgentStep; t: ReturnType<typeof useT> 
                     </Stack>
                 ) : null}
                 {cmd && (cmd.cwd || cmd.durationSeconds != null || cmd.returnCode !== 0) ? (
-                    <Row gap="sm" wrap dir="ltr">
-                        {cmd.cwd ? <Text role="caption" tone="muted" mono dir="ltr">{cmd.cwd}</Text> : null}
+                    <Row gap="sm" wrap>
+                        {cmd.cwd ? <Text role="caption" tone="muted" mono dir="ltr" path>{cmd.cwd}</Text> : null}
                         {cmd.durationSeconds != null ? <Text role="caption" tone="muted" mono dir="ltr">{`${cmd.durationSeconds.toFixed(1)}s`}</Text> : null}
                         {cmd.returnCode !== 0 ? (
-                            <Text role="caption" tone={cmd.expectedExit ? 'muted' : 'danger'} dir="ltr" testID="step-exit">
-                                {isolate(t.bare('activity.exit', { code: cmd.returnCode }), 'ltr')}
+                            <Text role="caption" tone={cmd.expectedExit ? 'muted' : 'danger'} testID="step-exit">
+                                {t.bare('activity.exit', { code: cmd.returnCode })}
                             </Text>
                         ) : null}
                     </Row>

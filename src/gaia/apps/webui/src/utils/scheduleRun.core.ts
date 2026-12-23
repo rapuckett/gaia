@@ -10,3 +10,8 @@ export function parseScheduleRunMarker(content: string): ScheduleRunMarker | nul
     const match = SCHEDULE_RUN_MARKER.exec(content);
     return match ? { n: match[1], time: match[2] } : null;
 }
+
+/** What makes the Scheduled entry show GAIA working, in the Agent UI's sidebar and the phone's drawer. */
+export function anyScheduleRunning(schedules: readonly { running?: boolean }[]): boolean {
+    return schedules.some((task) => task.running);
+}
