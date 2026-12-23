@@ -8,8 +8,9 @@ import { ApiError } from '../../services/apiErrors';
 import { useT } from '../../i18n/useT';
 import { ErrorNotice } from './ErrorNotice';
 import { Presence } from '../motion';
+import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
 import { ConfirmSheet } from '../setup/ConfirmSheet';
-import { CustomProviderFields, NO_CUSTOM_FIELDS, PROVIDER_PRESETS, addProviderBody, customReady, type CustomFields } from '../providers/customProvider';
+import { CustomProviderFields, NO_CUSTOM_FIELDS, PROVIDER_PRESETS, addProviderBody, type CustomFields } from '../providers/customProvider';
 
 const OTHER = 'other';
 
@@ -45,14 +46,26 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
         }
     }, [fields, key, onAdded, preset]);
 
-    const ready = customReady(preset, fields, key);
     const name = preset ? preset.name : fields.name.trim();
+    const needs = useFormNeeds();
+    const noName = !preset && !fields.name.trim();
+    const noUrl = !preset && !fields.baseUrl.trim();
+    const noKey = !key.trim();
+    const submit = () => {
+        const ok = needs.check([
+            { id: 'add-provider-name', missing: noName, message: t('formNeed.providerName') },
+            { id: 'add-provider-url', missing: noUrl, message: t('formNeed.providerUrl') },
+            { id: 'add-provider-key', missing: noKey, message: t('formNeed.apiKey', { name: name || t('formNeed.theProvider') }) },
+        ]);
+        if (ok) void add();
+    };
+    const keyNeed = needs.line('add-provider-key', noKey);
 
     return (
         <form
             className="settings-field add-cloud-provider"
             data-settings-target="add-provider"
-            onSubmit={(e) => { e.preventDefault(); if (ready) void add(); }}
+            onSubmit={(e) => { e.preventDefault(); submit(); }}
         >
             <span className="settings-label">{t('settings.providers.addTitle')}</span>
             <p className="settings-hint">{t('settings.providers.addHint')}</p>
@@ -72,7 +85,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                     {t('settings.providers.address')}: <bdi dir="ltr">{preset.baseUrl}</bdi>
                 </p>
             ) : (
-                <CustomProviderFields fields={fields} onChange={setFields} busy={busy} idPrefix="add-provider" />
+                <CustomProviderFields fields={fields} onChange={setFields} busy={busy} idPrefix="add-provider" nameNeed={needs.line('add-provider-name', noName)} urlNeed={needs.line('add-provider-url', noUrl)} />
             )}
             <label className="settings-label" htmlFor="add-provider-key">{t('settings.providers.key')}</label>
             <input
@@ -86,9 +99,11 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                 readOnly={busy}
                 onChange={(e) => setKey(e.target.value)}
                 placeholder={t('settings.key.paste')}
+                {...needProps('add-provider-key', keyNeed)}
             />
+            <NeedLine id="add-provider-key" message={keyNeed} />
             <div className="settings-row">
-                <button type="submit" className="btn-primary" disabled={busy || !ready}>
+                <button type="submit" className="btn-primary" disabled={busy}>
                     {busy ? <Loader2 size={13} className="spin" /> : null} {t('settings.providers.connect')}
                 </button>
             </div>
