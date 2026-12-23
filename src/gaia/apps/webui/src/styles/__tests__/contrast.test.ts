@@ -461,6 +461,12 @@ describe('keyboard focus stays visible', () => {
         ).toBe(true);
     });
 
+    it('draws no ring on a heading focused for screen readers (tabindex -1)', () => {
+        const rule = RULES.find((r) => /\[tabindex="-1"\]:focus-visible/.test(r.selector) && /\bh1\b/.test(r.selector));
+        expect(rule, 'a tabindex -1 heading shows the amber ring when Settings opens').toBeTruthy();
+        expect(rule!.body).toMatch(/outline-color:\s*transparent/);
+    });
+
     /**
      * A focus rule may drop the UA outline, but only if it paints something in
      * its place. Most do it with a border or a box-shadow in the same rule; one

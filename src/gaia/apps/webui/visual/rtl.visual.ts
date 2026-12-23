@@ -5780,6 +5780,13 @@ for (const locale of ['en', 'de', 'ar']) {
             const dialog = page.getByRole('dialog');
             await expect(dialog.locator('[data-section="general"]')).toBeVisible();
             await shot(page, `settings-phone-${locale}-${theme}-list`);
+            // Rings belong on controls: the title focused for screen readers draws none.
+            expect(await page.evaluate(() => {
+                const el = document.activeElement as HTMLElement | null;
+                if (!el || /^(BUTTON|INPUT|TEXTAREA|SELECT|A)$/.test(el.tagName)) return 'control';
+                const cs = getComputedStyle(el);
+                return cs.outlineStyle === 'none' || cs.outlineWidth === '0px' || cs.outlineColor === 'rgba(0, 0, 0, 0)' ? 'no ring' : `${el.tagName}.${el.className} rings ${cs.outlineColor}`;
+            })).not.toMatch(/rings/);
             // The closed sidebar drawer waits off screen at this width; judge the settings window.
             const problems = async () => (await audit(page)).filter((p) => /settings|scrolls sideways/.test(p));
             expect(await problems()).toEqual([]);
