@@ -196,7 +196,7 @@ function Usage({ usage, perf, t }: { usage: ContextUsage; perf: ChatPerformance 
 
             <Text role="caption" tone="muted">
                 {usage.measured
-                    ? t('ctx.measured', {
+                    ? t(usage.measured.source === 'provider' ? 'ctx.measuredProvider' : 'ctx.measured', {
                           prompt: isolate(exact(usage.measured.prompt_tokens), 'ltr'),
                           written: isolate(exact(usage.measured.completion_tokens), 'ltr'),
                       })
@@ -261,7 +261,7 @@ function Usage({ usage, perf, t }: { usage: ContextUsage; perf: ChatPerformance 
 }
 
 function Cost({ cost, t }: { cost: TurnPerformance['cost']; t: Translate }) {
-    if (cost.kind === 'local') return <Reveal short={t('mobileApp.ctx.costLocal')} full={t('mobileApp.ctx.costLocalTitle')} note />;
+    if (cost.kind === 'local') return <Reveal short={t('ctx.costLocal')} full={t('ctx.costLocalTitle')} note />;
     if (cost.kind === 'unreported') return <Text tone="muted">{t('ctx.costUnreported')}</Text>;
     if (cost.kind === 'estimate' && cost.usd != null) {
         const usd = cost.usd < 0.01 ? cost.usd.toFixed(4) : cost.usd.toFixed(2);
@@ -391,14 +391,22 @@ function TurnStats({ turn, t }: { turn: TurnPerformance; t: Translate }) {
                     </>
                 )}
             </Line>
-            <Line label={t('rail.cost')}>
+            <Line label={t(turn.cost.kind === 'local' ? 'ctx.where' : 'rail.cost')}>
                 <Cost cost={turn.cost} t={t} />
             </Line>
         </Stack>
     );
 }
 
-function ChatTotals({ totals, t }: { totals: ChatPerformance['totals']; t: Translate }) {
+/** The whole chat ran on this PC, so there is no money to show; a failed turn with no reply costs nothing. */
+function allLocal({ turns, totals }: ChatPerformance): boolean {
+    return totals.usd === 0 && totals.unpriced_turns === 0
+        && turns.some((x) => x.cost.kind === 'local') && turns.every((x) => x.cost.kind === 'local' || x.cost.kind === 'no_reply');
+}
+
+function ChatTotals({ perf, t }: { perf: ChatPerformance; t: Translate }) {
+    const { totals } = perf;
+    const local = allLocal(perf);
     return (
         <Stack gap="sm">
             <Line label={t('ctx.turns')}>
@@ -433,13 +441,15 @@ function ChatTotals({ totals, t }: { totals: ChatPerformance['totals']; t: Trans
                     </>
                 )}
             </Line>
-            <Line label={t('rail.cost')}>
-                {totals.usd == null ? (
+            <Line label={t(local ? 'ctx.where' : 'rail.cost')}>
+                {local ? (
+                    <Text>{t('ctx.costLocal')}</Text>
+                ) : totals.usd == null ? (
                     <Text tone="muted">{t('ctx.unknown')}</Text>
                 ) : totals.unpriced_turns > 0 ? (
                     <Reveal short={t('ctx.unpriced', { usd: totals.usd.toFixed(2), n: totals.unpriced_turns })} full={t('ctx.unpricedTitle', { n: totals.unpriced_turns })} note />
                 ) : totals.usd === 0 ? (
-                    <Text>$0</Text>
+                    <Text>{t('ctx.costZero')}</Text>
                 ) : (
                     <Text>{t('ctx.about', { usd: totals.usd.toFixed(2) })}</Text>
                 )}
@@ -477,7 +487,7 @@ function UnderTheHood({ perf, error }: { perf: ChatPerformance | undefined; erro
                     <Text tone="muted">{`${t.bare('ctx.latestAnswer')} ${t('ctx.unknown')}. ${t.bare('ctx.notMeasured')}`}</Text>
                 )
             ) : null}
-            {perf && scope === 'chat' ? <ChatTotals totals={perf.totals} t={t} /> : null}
+            {perf && scope === 'chat' ? <ChatTotals perf={perf} t={t} /> : null}
         </Stack>
     );
 }

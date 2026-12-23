@@ -125,6 +125,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
         on: makePrivate,
         onChange: setPrivate,
         disabled: memoryOff,
+        memory: memoryOff ? 'off' : memory.isError ? 'unknown' : memory.data ? 'on' : undefined,
         note: memoryOff ? t('composer.memoryOffTitle') : memory.isError ? t('composer.memoryUnknownTitle') : undefined,
     };
     const [mode, setMode] = useState<PermissionMode>('ask');

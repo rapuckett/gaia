@@ -148,4 +148,27 @@ describe("the panel-from-meter scene's fixture", () => {
         expect(fit.local ? fit.history_tokens : -1).toBe(56000);
         expect(SessionPanelGalleryData.usage.used).toBe(26820);
     });
+
+    it('says a local turn ran "On your PC", not "On this PC"', async () => {
+        useSessionPanelStore.getState().setSection('context', true);
+        useSessionPanelStore.getState().setContextScope('turn');
+        const perf = SessionPanelGalleryData.performance;
+        const turns = perf.turns.map((x) => ({ ...x, cost: { kind: 'local' as const, usd: null } }));
+        const client = createFakeClient({ chatPerformance: { ...perf, turns } });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await render(
+            <QueryClientProvider client={queryClient}>
+                <GaiaClientProvider client={client}>
+                    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                        <ThemeProvider>
+                            <ContextSection sessionId="s1" live={false} />
+                        </ThemeProvider>
+                    </SafeAreaProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+        expect(await screen.findByText('Where it ran')).toBeTruthy();
+        expect(screen.getByText(/On your PC/)).toBeTruthy();
+        expect(screen.queryByText(/On this PC/)).toBeNull();
+    });
 });

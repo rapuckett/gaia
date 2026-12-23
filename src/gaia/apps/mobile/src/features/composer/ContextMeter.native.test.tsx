@@ -44,13 +44,18 @@ const shown = (u: ContextUsage | null, extra: Partial<ContextMeterProps> = {}) =
         </SafeAreaProvider>,
     );
 
-describeNative('ContextMeter threshold', () => {
-    it('is hidden at 49% and at 50%', async () => {
-        await shown(usage(49));
-        expect(screen.queryByTestId('context-meter', opts)).toBeNull();
+describeNative('ContextMeter', () => {
+    it('shows at any fill, even 0%', async () => {
+        await shown(usage(0));
+        expect(screen.getByTestId('context-meter', opts)).toBeTruthy();
         await screen.unmount();
-        await shown(usage(50));
-        expect(screen.queryByTestId('context-meter', opts)).toBeNull();
+        await shown(usage(10));
+        expect(screen.getByTestId('context-meter', opts)).toBeTruthy();
+    });
+
+    it('names the online provider when it counted the total', async () => {
+        await shown(usage(10, { measured: { source: 'provider', prompt_tokens: 8, completion_tokens: 2 } }), { initialOpen: true });
+        expect(screen.getByText(/counted by the online provider/, opts)).toBeTruthy();
     });
 
     it('is not rendered when nothing is measured yet', async () => {

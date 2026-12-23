@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { pluralKey } from '@webui/i18n/registry';
-import { contextPct, meterVisible } from '@webui/utils/contextMeter.core';
+import { contextPct } from '@webui/utils/contextMeter.core';
 import { formatTokens } from '@webui/utils/format';
 
 import type { ContextUsage } from '@/api/client.types';
@@ -48,7 +48,6 @@ export function ContextMeter({ usage, onDetails, onChangeSize, initialOpen = fal
 
     const pct = contextPct(usage);
     const warn = usage.at_risk.length > 0;
-    const visible = meterVisible(pct, warn, open);
     const partColor = {
         system: colors.accentBlue,
         tools: colors.accentPurple,
@@ -101,7 +100,7 @@ export function ContextMeter({ usage, onDetails, onChangeSize, initialOpen = fal
         <>
             <ChipMeasure id="meter">{reading(false)}</ChipMeasure>
             <ChipMeasure id="meterWord">{reading(true)}</ChipMeasure>
-            <Presence show={visible}>
+            <Presence show>
             <Pressable
                 onPress={() => setOpen(true)}
                 accessibilityLabel={aria}
@@ -226,7 +225,7 @@ function Breakdown({ usage, colors: partColor, onDetails, onChangeSize }: { usag
                               })
                             : '',
                         '. ',
-                        say(usage.measured ? 'ctx.meter.measured' : usage.tokenizer?.exact ? 'ctx.meter.exact' : 'ctx.meter.estimates'),
+                        say(usage.measured?.source === 'provider' ? 'ctx.meter.measuredProvider' : usage.measured ? 'ctx.meter.measured' : usage.tokenizer?.exact ? 'ctx.meter.exact' : 'ctx.meter.estimates'),
                         ' ',
                         say('ctx.meter.saved'),
                     ].join(''),
