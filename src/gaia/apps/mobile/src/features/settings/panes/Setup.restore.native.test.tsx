@@ -36,6 +36,6 @@ describeNative('Settings > Setup after a failed model restore', () => {
         await screen.findByText(t('settings.setup.chatUnusable'));
         await fireEvent.press(await screen.findByTestId('setup-pick-model'));
         expect(screen.getByText(t('model.restore.pick'))).toBeTruthy();
-        expect(mockPush).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'model', from: 'setup' } });
+        expect(mockPush).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'model', from: 'setup' } }, { withAnchor: true });
     });
 });
