@@ -136,7 +136,7 @@ describe('a request the PC cut short', () => {
         const n = request({ tool: 'execute_python_file', toolArgs: { file_path: '/x/gone.py', _script: { unreadable: 'missing' } } });
         const { allow } = shown(n);
         expect(allow).toBeNull();
-        expect(screen.getByTestId('notif-cut-short')).toHaveTextContent("This file doesn't exist");
-        await expect(useNotificationStore.getState().respondToPermission('p-1', 'allow')).rejects.toThrow(/doesn't exist/);
+        expect(screen.getByTestId('notif-cut-short')).toHaveTextContent("This script can't be read");
+        await expect(useNotificationStore.getState().respondToPermission('p-1', 'allow')).rejects.toThrow(/can't be read/);
     });
 });

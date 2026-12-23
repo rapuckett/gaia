@@ -11053,6 +11053,8 @@ for (const locale of ['ar', 'en']) {
             await page.keyboard.press('Enter');
             const note = page.getByTestId('perm-cut-short');
             await expect(note).toBeVisible();
+            await expect(note).toBeInViewport();
+            await expect(page.getByTestId('perm-more-below')).toHaveCount(0);
             // Only part of the script shows, so the card offers Deny alone.
             await expect(page.locator('.perm-card-actions .perm-btn')).toHaveCount(1);
             await expect(page.locator('.perm-btn.is-primary')).toHaveCount(0);
@@ -17135,6 +17137,14 @@ for (const locale of ['en', 'ar'] as const) {
         const card = page.locator('.perm-card');
         await expect(card).toBeVisible();
         await expect(card.getByTestId('perm-cut-short')).toBeVisible();
+        await expect(card.getByTestId('perm-more-below')).toHaveCount(0);
+        const below = await card.evaluate((c) => {
+            const note = c.querySelector('[data-testid="perm-cut-short"]')!.getBoundingClientRect();
+            const run = c.querySelector('.perm-card-run')!.getBoundingClientRect();
+            const title = c.querySelector('.perm-card-title')!.getBoundingClientRect();
+            return { underTitle: note.top >= title.bottom - 1, abovePreview: note.bottom <= run.top + 1 };
+        });
+        expect(below, 'the reason sits under the title, above the preview').toEqual({ underTitle: true, abovePreview: true });
         await expect(card.locator('.perm-card-actions .perm-btn')).toHaveCount(1);
         await expect(card.locator('.perm-btn.is-primary')).toHaveCount(0);
         await expect(card.getByTestId('perm-always')).toHaveCount(0);

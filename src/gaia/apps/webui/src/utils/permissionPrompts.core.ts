@@ -107,11 +107,10 @@ export function cutShort(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 't
   return !!script && (script.hiddenLines > 0 || script.unreadable !== null);
 }
 
-/** What a deny-only request says about itself: why its script isn't shown, else that it is too long. */
+/** What a deny-only request says about itself: that its script can't be read, else that it is too long. */
 export function cutNoteKey(n: Pick<GaiaNotification, 'argsTruncated' | 'tool' | 'toolArgs'>): MessageKey | null {
   if (!cutShort(n)) return null;
-  const unreadable = n.argsTruncated === true ? null : shownScript(n.tool, n.toolArgs ?? {})?.unreadable;
-  return unreadable ? SCRIPT_UNREADABLE[unreadable] : 'prompt.cutShort';
+  return shownScript(n.tool, n.toolArgs ?? {})?.unreadable ? 'prompt.scriptCantRead' : 'prompt.cutShort';
 }
 
 /**

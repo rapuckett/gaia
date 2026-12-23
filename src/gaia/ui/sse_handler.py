@@ -2678,6 +2678,9 @@ class SSEOutputHandler(OutputHandler):
         }
         if call_args is not None and call_args != tool_args:
             request["call_args"] = call_args
+        if script_cut(tool_args):
+            # Clients that know only this flag offer Deny alone from the start.
+            request["args_truncated"] = True
         if rerun_question is not None:
             # The card says what was declined and what is stopped, and that the
             # answer is a person's: a grant or Full access cannot give it.

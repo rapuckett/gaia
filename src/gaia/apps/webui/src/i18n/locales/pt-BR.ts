@@ -2368,6 +2368,7 @@ const messages: Messages = {
     'prompt.files.added': 'Adicionado ao final',
     'prompt.deny': 'Negar',
     'prompt.cutShort': 'Parte deste pedido é longa demais para ser mostrada, então ele não pode ser permitido. Negue e peça ao GAIA para fazer isso em etapas menores.',
+    'prompt.scriptCantRead': 'Este script não pode ser lido, então ele não pode ser permitido. Negue e peça ao GAIA para verificar o arquivo.',
     'prompt.coveredFirst': 'Permitir só funciona enquanto este pedido está na tela. Feche primeiro o que está por cima dele.',
     'prompt.linesBelow.one': 'Há mais 1 linha abaixo. Role para lê-la.',
     'prompt.linesBelow.other': 'Há mais {n} linhas abaixo. Role para lê-las.',

@@ -548,6 +548,7 @@ def _dispatch_one(
             # Part of the call isn't on the card, so it can be denied and nothing else.
             deny_only = bool(event.get("args_truncated")) or script_cut(args)
             if deny_only:
+                request["args_truncated"] = True
                 handler.mark_relay_deny_only(confirm_id)
             # Auto: answer what the check clears; say why on the prompt otherwise.
             auto_verdict = getattr(handler, "auto_verdict", None)

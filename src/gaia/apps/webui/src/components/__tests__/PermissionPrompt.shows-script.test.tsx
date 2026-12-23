@@ -15,11 +15,11 @@ import type { GaiaNotification } from '../../types/agent';
 const originalRespond = useNotificationStore.getState().respondToPermission;
 const PATH = 'C:\\Users\\me\\AppData\\Local\\Temp\\gaia-scratch-e521\\build_recon.py';
 
-function show(script: unknown, tool = 'execute_python_file') {
+function show(script: unknown, tool = 'execute_python_file', argsTruncated?: boolean) {
     const request: GaiaNotification = {
         id: 'perm-1', type: 'permission_request', agentId: 'chat-1', sessionId: 'chat-1',
         agentName: 'GAIA', title: 'Allow running python file?', message: '', timestamp: 1,
-        read: false, dismissed: false, priority: 'high', tool,
+        read: false, dismissed: false, priority: 'high', tool, argsTruncated,
         toolArgs: script === undefined ? { file_path: PATH } : { file_path: PATH, _script: script },
     };
     useNotificationStore.getState().addNotification(request);
@@ -62,6 +62,14 @@ describe('the card that asks to run a Python file', () => {
         expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
     });
 
+    it('says why right under the title, before the script, with no scroll caption', () => {
+        const card = show({ text: 'a = 1\nb = 2', hidden_lines: 250 }, 'execute_python_file', true);
+        const note = screen.getByTestId('perm-cut-short');
+        expect(card.querySelector('.perm-card-title')?.nextElementSibling).toBe(note);
+        expect(note.compareDocumentPosition(screen.getByTestId('perm-code')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.queryByTestId('perm-more-below')).toBeNull();
+    });
+
     it('shows a hidden character in the script as a code, with the note', () => {
         show({ text: 'run("rm\u202E -rf")', hidden_lines: 0 });
         const code = screen.getByTestId('perm-code').textContent ?? '';
@@ -71,14 +79,14 @@ describe('the card that asks to run a Python file', () => {
     });
 
     it.each([
-        ['missing', "This file doesn't exist, so there is no code to show."],
-        ['not_text', "This file isn't text, so its code can't be shown."],
-        ['too_large', 'This file is too large to show here. Open it to read what will run.'],
-        ['unreadable', "GAIA couldn't read this file, so its code isn't shown."],
-        ['a reason this build has not heard of', "GAIA couldn't read this file, so its code isn't shown."],
-    ])('says why when the script is %s, and offers only Deny', (unreadable, said) => {
-        show({ unreadable });
-        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent(said);
+        ['missing', false], ['not_text', false], ['too_large', false], ['unreadable', false],
+        ['a reason this build has not heard of', false], ['missing', true],
+    ])('says a %s script can\'t be read (flagged cut: %s), and offers only Deny', (unreadable, flagged) => {
+        show({ unreadable }, 'execute_python_file', flagged || undefined);
+        expect(screen.getByTestId('perm-cut-short')).toHaveTextContent(
+            "This script can't be read, so it can't be allowed. Deny it and ask GAIA to check the file.",
+        );
+        expect(screen.queryByTestId('perm-more-below')).toBeNull();
         expect(screen.queryByTestId('perm-code')).toBeNull();
         expect(screen.queryByRole('button', { name: /Allow|Always/ })).toBeNull();
         expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();

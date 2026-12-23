@@ -592,6 +592,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     <h2 id={`perm-${notification.id}`} className="perm-card-title">
                         <MarkedText text={heading} />
                     </h2>
+                    {/* Deny-only: why, before the part of the call it can't show. */}
+                    {cutNote && <p className="perm-card-cut" role="note" data-testid="perm-cut-short"><bdi>{t(cutNote)}</bdi></p>}
                     {/* Said first: why this call is unusual, before what it would run.
                         Its blank lines are kept: the backend sets the call off that
                         way, and run together it reads as the tail of the sentence
@@ -657,7 +659,6 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     {showAutomationFacts && <AutomationFacts tool={notification.tool!} args={args} />}
                     {!detail && !asked && !paths.length && !code && !exactText && !calendar && !showAutomationFacts && notification.summary && !relayed && <p className="perm-card-detail"><bdi>{visibleText(notification.summary, true)}</bdi></p>}
                     {freshConsent && <p className="perm-card-detail perm-card-question"><MarkedText text={question} /></p>}
-                    {cutNote && <p className="perm-card-cut" role="note" data-testid="perm-cut-short"><bdi>{t(cutNote)}</bdi></p>}
                     {paths.length > 0 && <PathList paths={paths} />}
                     {asked ? (
                         <FilesApproval asked={asked}>
@@ -671,10 +672,13 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     ) : null}
                 </Presence>
             </div>
-            {/* A fixed slot: the caption fades in and out, so nothing below it moves. */}
-            <p className={`perm-card-scroll${headMore ? ' is-shown' : ''}`} data-testid="perm-more-below" aria-hidden={headMore ? undefined : true}>
-                {t('prompt.scrollFirst')}
-            </p>
+            {/* A fixed slot: the caption fades in and out, so nothing below it moves.
+                A deny-only card has nothing to scroll for, so it has no slot. */}
+            {!cut && (
+                <p className={`perm-card-scroll${headMore ? ' is-shown' : ''}`} data-testid="perm-more-below" aria-hidden={headMore ? undefined : true}>
+                    {t('prompt.scrollFirst')}
+                </p>
+            )}
             {(asked || chatOnly) && !expired && <FilesCover asked={asked} folder={chatOnly ? visibleStrict(shortPath(chatOnly.folder)) : undefined} />}
             {hasArgs && !exactText && (
                 <div className="perm-card-args">

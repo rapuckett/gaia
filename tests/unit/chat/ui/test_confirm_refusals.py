@@ -197,6 +197,56 @@ class TestInProcessCutScript:
         assert waiting.result is False
 
 
+def _prompt_event(handler, confirm_id):
+    """The request the PC sent the apps for *confirm_id*."""
+    deadline = time.time() + 5
+    while time.time() < deadline:
+        while not handler.event_queue.empty():
+            event = handler.event_queue.get_nowait()
+            if event and event.get("confirm_id") == confirm_id:
+                return event
+        time.sleep(0.02)
+    raise AssertionError(f"no prompt was sent for {confirm_id}")
+
+
+class TestCutScriptIsFlaggedToTheApps:
+    """A client that knows only ``args_truncated`` still offers Deny alone."""
+
+    @pytest.mark.parametrize(
+        "args", [OVER_CAP, UNREADABLE], ids=["over cap", "unreadable"]
+    )
+    def test_in_process(self, args):
+        waiting = _Waiting("execute_python_file", args)
+        try:
+            event = _prompt_event(waiting.handler, waiting.confirm_id)
+        finally:
+            waiting.finish()
+        assert event["type"] == "permission_request"
+        assert event["args_truncated"] is True
+
+    @pytest.mark.parametrize(
+        "script",
+        [OVER_CAP[SCRIPT_ARG], UNREADABLE[SCRIPT_ARG]],
+        ids=["over cap", "unreadable"],
+    )
+    def test_relayed(self, script):
+        handler, _ = _relayed({"prompt_context": {"script": script}})
+        assert _prompt_event(handler, "c-1")["args_truncated"] is True
+
+    def test_a_whole_script_is_not_flagged(self):
+        waiting = _Waiting(
+            "execute_python_file",
+            {"file_path": "ok.py", SCRIPT_ARG: {"text": "a = 1", "hidden_lines": 0}},
+        )
+        try:
+            event = _prompt_event(waiting.handler, waiting.confirm_id)
+        finally:
+            waiting.finish()
+        assert "args_truncated" not in event
+        handler, _ = _relayed({})
+        assert "args_truncated" not in _prompt_event(handler, "c-1")
+
+
 class TestApprovalNeedsId:
     def test_an_allow_without_an_id_is_a_422(self, client, registered):
         waiting = _Waiting("run_shell_command", {"command": "ls"})
