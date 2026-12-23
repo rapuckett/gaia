@@ -7442,7 +7442,6 @@ const messages: Messages = {
     'mobileApp.pairing.pcs.inUseNote': "هذا هو الكمبيوتر الذي تستخدمه الآن. للتبديل، اختر كمبيوترًا آخر من القائمة.",
     'mobileApp.connectors.keyStore.unread': "لا يستطيع GAIA قراءة تسجيل الدخول المحفوظ لـ {name} بعد. افتح قفل مخزن المفاتيح في الكمبيوتر، ثم اضغط «حاول مرة أخرى» أعلى هذه الشاشة.",
     'mobileApp.mem.noteNeeded': "اكتب الملاحظة أولًا.",
-    'mobileApp.mem.goalTitleNeeded': "أعطِ الهدف عنوانًا.",
     'mobileApp.mem.aboutNeeded': "اكتب ما يجب أن يتذكره GAIA.",
     'mobileApp.schedules.needTime': "أضف وقتًا.",
     'mobileApp.schedules.needName': "أضف اسمًا.",

@@ -25,6 +25,7 @@ import {
 import { cmdReading, decodedPowerShell } from './shownText';
 import {
     APPROVAL_ARM_MS,
+    armDelay,
     argsText,
     buttonsMoved,
     type ButtonsBox,
@@ -356,6 +357,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     useEffect(() => {
         let timer: ReturnType<typeof setTimeout> | undefined;
         let where: ButtonsBox | null = null;
+        const firstPaint = Date.now();
+        let armedOnce = false;
         const place = (): ButtonsBox | null => {
             const box = (actionsRef.current ?? cardRef.current)?.getBoundingClientRect();
             return box ? { top: box.top, left: box.left, width: box.width, height: box.height } : null;
@@ -367,9 +370,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             where = place();
             timer = setTimeout(() => {
                 ready.current = true;
+                armedOnce = true;
                 setArmed(true);
                 setEarly(null);
-            }, APPROVAL_ARM_MS);
+            }, armedOnce ? APPROVAL_ARM_MS : armDelay(Date.now() - firstPaint));
         };
         // The composer pins the card from below, so the card or anything in its column (the composer, a notice, a
         // queued message) changing size can move the buttons; only an actual move restarts the wait.

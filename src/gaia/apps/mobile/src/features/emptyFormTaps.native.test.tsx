@@ -56,16 +56,16 @@ describeNative('Create and Save with a field left empty', () => {
         );
         await render(<NewScheduleSheet open onClose={() => undefined} />, { wrapper: withClient });
         await fireEvent.press(await screen.findByText(t('schedules.create')));
-        expect(await screen.findByText(t('mobileApp.schedules.needTime'))).toBeTruthy();
-        expect(screen.getByText(t('mobileApp.schedules.needName'))).toBeTruthy();
-        expect(screen.getByText(t('mobileApp.schedules.needPrompt'))).toBeTruthy();
+        expect(await screen.findByText(t('formNeed.scheduleWhen'))).toBeTruthy();
+        expect(screen.getByText(t('formNeed.scheduleName'))).toBeTruthy();
+        expect(screen.getByText(t('formNeed.schedulePrompt'))).toBeTruthy();
         expect(create).not.toHaveBeenCalled();
     });
 
     it('Create goal says the goal needs a title', async () => {
         await render(<NewGoalSheet open onClose={() => undefined} />, { wrapper: wrap });
         await fireEvent.press(await screen.findByTestId('goals-create-submit'));
-        expect(await screen.findByText(t('mobileApp.mem.goalTitleNeeded'))).toBeTruthy();
+        expect(await screen.findByText(t('formNeed.goalTitle'))).toBeTruthy();
     });
 
     it('Save note says to write the note first and calls neither save', async () => {
@@ -101,10 +101,10 @@ describeNative('Add memory with nothing typed', () => {
         );
         await render(<AddMemory notify={() => undefined} />, { wrapper: withClient });
         await fireEvent.press(await screen.findByTestId('memory-about-add-submit'));
-        expect(await screen.findByText(t('mobileApp.field.typeFirst'))).toBeTruthy();
+        expect(await screen.findByText(t('formNeed.aboutText'))).toBeTruthy();
         expect(add).not.toHaveBeenCalled();
         await fireEvent.changeText(screen.getByTestId('memory-about-add-text'), 'Likes tea');
-        expect(screen.queryByText(t('mobileApp.field.typeFirst'))).toBeNull();
+        expect(screen.queryByText(t('formNeed.aboutText'))).toBeNull();
         await fireEvent.press(screen.getByTestId('memory-about-add-submit'));
         expect(add).toHaveBeenCalledWith({ content: 'Likes tea', category: 'fact' });
     });

@@ -138,7 +138,7 @@ describeNative('Messaging pane', () => {
         expect(field.props).toMatchObject({ secureTextEntry: true, autoCorrect: false, spellCheck: false, autoComplete: 'off', textContentType: 'none', importantForAutofill: 'no', placeholder: 'Paste the bot token', accessibilityLabel: 'Bot token' });
         // Connect stays tappable with nothing typed: it says so and sends nothing.
         await fireEvent.press(screen.getByTestId('messaging-connect'));
-        expect(await screen.findByText(translator('en')('mobileApp.field.typeFirst'))).toBeTruthy();
+        expect(await screen.findByText(translator('en')('formNeed.botToken'))).toBeTruthy();
         expect(connect).not.toHaveBeenCalled();
 
         await fireEvent.changeText(field, `  ${TOKEN} `);

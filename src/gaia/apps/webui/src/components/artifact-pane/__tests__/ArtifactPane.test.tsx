@@ -74,6 +74,20 @@ describe('ArtifactPane', () => {
         expect(read).toHaveBeenCalledWith(CHAT, PLAN);
     });
 
+    it('keys the content container by its state, so a change fades in instead of popping', async () => {
+        let resolve: (d: DocumentContent) => void = () => undefined;
+        read.mockReturnValueOnce(new Promise<DocumentContent>((r) => { resolve = r; }));
+        const { container } = render(<ArtifactPane />);
+        act(() => useArtifactStore.getState().show(CHAT, PLAN));
+        await waitFor(() => expect(container.querySelector('.dp-fade')?.getAttribute('data-state')).toBe('loading'));
+        const loading = container.querySelector('.dp-fade');
+        await act(async () => { resolve(content()); });
+        await screen.findByRole('heading', { name: 'Plan' });
+        const ready = container.querySelector('.dp-fade');
+        expect(ready?.getAttribute('data-state')).toBe('ready');
+        expect(ready).not.toBe(loading);
+    });
+
     it('saves an edit by itself once typing pauses, naming the version it started from', async () => {
         await openPlan();
         vi.useFakeTimers();

@@ -71,6 +71,16 @@ describeNative('Use my own server', () => {
         queryClient.clear();
     });
 
+    it('Use with no address says to type one, and opens no sheet', async () => {
+        const { client, queryClient, wrap } = setup();
+        await render(<LemonadeTarget />, { wrapper: wrap });
+        await fireEvent.press(await screen.findByTestId('own-server-use'));
+        expect(await screen.findByText(/^Type the model server.s address, like /)).toBeTruthy();
+        expect(screen.queryByText(t('mobileApp.server.confirm.title'))).toBeNull();
+        expect(client.targetSets).toEqual([]);
+        queryClient.clear();
+    });
+
     it('Cancel on the sheet sends nothing, and the key stays typed for another go', async () => {
         const { client, queryClient, wrap } = setup();
         await render(<LemonadeTarget />, { wrapper: wrap });

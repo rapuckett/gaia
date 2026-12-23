@@ -19,12 +19,23 @@ export const PROJECT_TRUST_TOOL = 'trust_project_folder';
 /** How long an approval card ignores taps and clicks once it has settled, so a press meant for something else can't grant. */
 export const APPROVAL_ARM_MS = 400;
 
+/** The buttons must move or resize by more than this many pixels to restart the wait; smaller drift is layout noise. */
+export const APPROVAL_MOVE_PX = 4;
+
+/** The longest an approval card stays unarmed, counted from its first paint, whatever moves. */
+export const APPROVAL_ARM_CAP_MS = 1000;
+
 /** Where the answer buttons sit on screen. */
 export interface ButtonsBox { top: number; left: number; width: number; height: number }
 
-/** The wait restarts only when the buttons themselves moved or resized; a size change elsewhere (a streaming reply, a re-wrapped heading) leaves a tap's target where it was. */
+/** The wait restarts only when the buttons themselves moved or resized by more than APPROVAL_MOVE_PX; a change elsewhere (a streaming reply, a re-wrapped heading) leaves a tap's target where it was. */
 export function buttonsMoved(was: ButtonsBox | null, now: ButtonsBox): boolean {
-  return !was || ['top', 'left', 'width', 'height'].some((k) => Math.abs(was[k as keyof ButtonsBox] - now[k as keyof ButtonsBox]) >= 1);
+  return !was || ['top', 'left', 'width', 'height'].some((k) => Math.abs(was[k as keyof ButtonsBox] - now[k as keyof ButtonsBox]) > APPROVAL_MOVE_PX);
+}
+
+/** How long to wait from now before arming: the full APPROVAL_ARM_MS, cut short only so the card is armed by APPROVAL_ARM_CAP_MS after its first paint. */
+export function armDelay(sinceFirstPaintMs: number): number {
+  return Math.max(0, Math.min(APPROVAL_ARM_MS, APPROVAL_ARM_CAP_MS - sinceFirstPaintMs));
 }
 
 function pathAccessArgs(args: unknown): { target: string | null; kind: unknown; removed: boolean } {
