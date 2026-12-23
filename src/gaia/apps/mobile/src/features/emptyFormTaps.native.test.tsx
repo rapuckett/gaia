@@ -56,16 +56,16 @@ describeNative('Create and Save with a field left empty', () => {
         );
         await render(<NewScheduleSheet open onClose={() => undefined} />, { wrapper: withClient });
         await fireEvent.press(await screen.findByText(t('schedules.create')));
-        expect(await screen.findByText(t('mobileApp.schedules.needTime'))).toBeTruthy();
-        expect(screen.getByText(t('mobileApp.schedules.needName'))).toBeTruthy();
-        expect(screen.getByText(t('mobileApp.schedules.needPrompt'))).toBeTruthy();
+        expect(await screen.findByText(t('formNeed.scheduleWhen'))).toBeTruthy();
+        expect(screen.getByText(t('formNeed.scheduleName'))).toBeTruthy();
+        expect(screen.getByText(t('formNeed.schedulePrompt'))).toBeTruthy();
         expect(create).not.toHaveBeenCalled();
     });
 
     it('Create goal says the goal needs a title', async () => {
         await render(<NewGoalSheet open onClose={() => undefined} />, { wrapper: wrap });
         await fireEvent.press(await screen.findByTestId('goals-create-submit'));
-        expect(await screen.findByText(t('mobileApp.mem.goalTitleNeeded'))).toBeTruthy();
+        expect(await screen.findByText(t('formNeed.goalTitle'))).toBeTruthy();
     });
 
     it('Save note says to write the note first and calls neither save', async () => {

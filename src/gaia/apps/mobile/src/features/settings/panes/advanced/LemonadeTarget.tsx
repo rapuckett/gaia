@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { router } from 'expo-router';
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
 import { isolate } from '@webui/i18n/registry';
 
 import type { LemonadeTarget as Target } from '@/api/client.types';
@@ -11,6 +12,7 @@ import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useLemonadeTarget, useSetLemonadeTarget, useSwitchToYourServer } from '@/data';
 import { reopenSetup } from '@/features/setup/SetupGate';
+import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { technicalDetail, useT } from '@/i18n/useT';
 import { Button, Notice, Spinner, Stack, Text, TextField } from '@/ui';
 
@@ -37,6 +39,8 @@ function OwnServerForm({ target }: { target: Target }) {
     const sendSwitch = useSwitchToYourServer();
     const [url, setUrl] = useState(seed?.url ?? target.saved_base_url ?? target.base_url ?? '');
     const [key, setKey] = useState(seed?.key ?? '');
+    const typeFirst = useTypeFirst(url, t('formNeed.serverUrl', { example: isolate('http://192.168.1.20:13305', 'ltr') }));
+    const urlField = useRef<ComponentRef<typeof TextInput>>(null);
     const [confirming, setConfirming] = useState(!!seed?.confirming);
     const [error, setError] = useState<unknown>(null);
     const busy = sendSwitch.isPending;
@@ -62,6 +66,8 @@ function OwnServerForm({ target }: { target: Target }) {
                 literal
                 url
                 disabled={busy}
+                inputRef={urlField}
+                error={typeFirst.error}
                 testID="own-server-url"
             />
             <TextField
@@ -79,8 +85,15 @@ function OwnServerForm({ target }: { target: Target }) {
                 variant="primary"
                 full
                 busy={busy}
-                disabled={busy || !url.trim()}
-                onPress={() => setConfirming(true)}
+                disabled={busy}
+                onPress={() => {
+                    if (!url.trim()) {
+                        typeFirst.flag();
+                        urlField.current?.focus();
+                        return;
+                    }
+                    setConfirming(true);
+                }}
                 testID="own-server-use"
             />
             {error ? <SwitchError error={error} /> : null}

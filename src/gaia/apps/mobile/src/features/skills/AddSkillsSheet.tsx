@@ -4,8 +4,8 @@
 import { isolate } from '@webui/i18n/registry';
 import { tEn } from '@webui/i18n/translator';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { Share, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
+import { Share, View, type TextInput } from 'react-native';
 
 import type { LinkAddResult, LinkPreview, LinkSkill } from '@/api/client.types';
 import { ENDPOINTS } from '@/api/constants';
@@ -14,8 +14,10 @@ import { GaiaApiError } from '@/api/errors';
 import { useGaiaClient } from '@/data';
 import { queryKeys } from '@/data/queries';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
-import { Badge, Button, Disclosure, Divider, Ltr, Notice, Row, Sheet, Stack, Switch, TextField, Text, useSheetDraft, type SheetCloseReason } from '@/ui';
+import { Badge, Button, Disclosure, Divider, Ltr, Notice, Presence, Row, Sheet, Stack, Switch, TextField, Text, useSheetDraft, type SheetCloseReason } from '@/ui';
 
+import { useTypeFirst } from '../states/useTypeFirst';
+import { focusNode } from '../setup/setupScroll';
 import { SkillDescription } from './SkillDescription';
 import { useConfirmSheet } from '../setup/sheets/ConfirmSheet';
 
@@ -75,12 +77,17 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<{ text: string; detail?: string } | null>(null);
     const [preview, setPreview] = useState<LinkPreview | null>(null);
+    const typeFirst = useTypeFirst(url, t('formNeed.skillsLink'));
+    const urlField = useRef<ComponentRef<typeof TextInput>>(null);
+    const firstPick = useRef<ComponentRef<typeof View>>(null);
+    const [pickFlag, setPickFlag] = useState(false);
 
     const read = async (link: string, withCode = false): Promise<LinkPreview | null> => {
         const trimmed = link.trim();
         if (!trimmed || !client) return null;
         setBusy(true);
         setError(null);
+        setPickFlag(false);
         setPreview(null);
         setResult(null);
         try {
@@ -153,13 +160,33 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
         onClose();
     };
 
-    const toggle = (name: string) =>
+    const readLink = () => {
+        if (!url.trim()) {
+            typeFirst.flag();
+            urlField.current?.focus();
+            return;
+        }
+        void read(url);
+    };
+
+    const addPicked = (from: LinkPreview) => {
+        if (picked.size === 0) {
+            setPickFlag(true);
+            focusNode(firstPick.current);
+            return;
+        }
+        void submit(from, [...picked], allowCode);
+    };
+
+    const toggle = (name: string) => {
+        setPickFlag(false);
         setPicked((prev) => {
             const next = new Set(prev);
             if (next.has(name)) next.delete(name);
             else next.add(name);
             return next;
         });
+    };
 
     const toggleCode = (on: boolean) => {
         setAllowCode(on);
@@ -184,8 +211,8 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
                     <Button
                         label={t('settings.skills.link.add', { n: picked.size })}
                         full
-                        disabled={picked.size === 0 || adding}
-                        onPress={() => void submit(preview, [...picked], allowCode)}
+                        disabled={adding}
+                        onPress={() => addPicked(preview)}
                         testID="skills-link-add"
                     />
                 ) : !refused && result ? (
@@ -220,15 +247,17 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
                         zip: isolate('.zip', 'ltr'),
                     })}
                     returnKeyType="go"
-                    onSubmitEditing={() => void read(url)}
+                    onSubmitEditing={readLink}
+                    inputRef={urlField}
+                    error={typeFirst.error}
                     disabled={busy || adding}
                 />
                 <Button
                     label={t(busy ? 'settings.skills.link.reading' : 'settings.skills.link.read')}
                     variant="secondary"
                     full
-                    disabled={!url.trim() || busy || adding}
-                    onPress={() => void read(url)}
+                    disabled={busy || adding}
+                    onPress={readLink}
                 />
                 {error ? <Notice tone="danger" message={error.text} detail={error.detail} /> : null}
                 {preview ? (
@@ -237,6 +266,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
                         <Text role="ui" tone="secondary">
                             {t('settings.skills.link.found', { n: preview.skills.length, source: preview.source })}
                         </Text>
+                        {pickFlag ? <Presence show kind="height"><Notice tone="danger" message={t('formNeed.pickSkill')} testID="skills-link-pick-needed" /></Presence> : null}
                         <View>
                             {preview.skills.map((s, i) => (
                                 <View key={s.path}>
@@ -246,6 +276,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
                                         refused={refused}
                                         allowCode={allowCode}
                                         picked={picked.has(s.name)}
+                                        focusRef={i === 0 ? firstPick : undefined}
                                         onToggle={() => toggle(s.name)}
                                     />
                                 </View>
@@ -304,12 +335,14 @@ function PreviewRow({
     allowCode,
     picked,
     onToggle,
+    focusRef,
 }: {
     skill: LinkSkill;
     refused: boolean;
     allowCode: boolean;
     picked: boolean;
     onToggle: () => void;
+    focusRef?: Ref<View>;
 }) {
     const t = useT();
     const tag = s.error
@@ -335,6 +368,7 @@ function PreviewRow({
                 </Row>
                 {s.description ? <SkillDescription text={s.description} /> : null}
                 {!refused ? (
+                    <View ref={focusRef}>
                     <Switch
                         value={can && picked}
                         onValueChange={onToggle}
@@ -342,6 +376,7 @@ function PreviewRow({
                         disabled={!can}
                         testID={`skills-link-pick-${s.name}`}
                     />
+                    </View>
                 ) : null}
                 {s.permissions.length > 0 ? (
                     <Stack gap="xs" accessibilityRole="list">
