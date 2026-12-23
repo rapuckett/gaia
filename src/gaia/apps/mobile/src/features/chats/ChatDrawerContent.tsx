@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import * as Clipboard from 'expo-clipboard';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
 import { Image, ScrollView, View, type ImageSourcePropType, type SectionList as RNSectionList } from 'react-native';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -180,7 +181,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
             listRef.current?.scrollToLocation({ sectionIndex: chip.at.sectionIndex, itemIndex: chip.at.itemIndex, viewPosition: 0.05, animated: !motion.reduced });
             setFlash(chip.at.id);
             if (flashTimer.current) clearTimeout(flashTimer.current);
-            flashTimer.current = setTimeout(() => setFlash(null), 1600);
+            flashTimer.current = setTimeout(() => setFlash(null), 1200);
         },
         [motion.reduced],
     );
@@ -413,14 +414,34 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     );
 }
 
-/** Fades a row's background in for a moment, so a tap on a summary chip shows where it landed; Reduce Motion holds it without the fade. */
+/** Fades a row's background in, holds it while `on`, then fades it out and unmounts; Reduce Motion uses a short cross-fade. */
 function Flash({ on, children }: { on: boolean; children: ReactNode }) {
     const { colors } = useTheme();
     const motion = useMotion();
-    const wash = <View pointerEvents="none" testID="row-highlight" style={{ position: 'absolute', top: 0, bottom: 0, start: 0, end: 0, backgroundColor: colors.accentDim }} />;
+    const opacity = useSharedValue(0);
+    const [mounted, setMounted] = useState(false);
+    const inMs = motion.reduced ? motion.duration.fast : motion.duration.standard;
+    const outMs = motion.reduced ? motion.duration.fast : motion.duration.slow;
+    useEffect(() => {
+        if (on) {
+            setMounted(true);
+            opacity.value = withTiming(1, { duration: inMs });
+            return;
+        }
+        opacity.value = withTiming(0, { duration: outMs });
+        const gone = setTimeout(() => setMounted(false), outMs + 50);
+        return () => clearTimeout(gone);
+    }, [on, inMs, outMs, opacity]);
+    const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
     return (
         <View>
-            {motion.reduced ? (on ? wash : null) : <Presence show={on}>{wash}</Presence>}
+            {mounted ? (
+                <Animated.View
+                    pointerEvents="none"
+                    testID="row-highlight"
+                    style={[{ position: 'absolute', top: 0, bottom: 0, start: 0, end: 0, backgroundColor: colors.accentDim }, style]}
+                />
+            ) : null}
             {children}
         </View>
     );
