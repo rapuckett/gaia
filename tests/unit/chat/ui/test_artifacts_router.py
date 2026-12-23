@@ -1453,6 +1453,54 @@ def _tunnel(client):
     )
 
 
+def test_over_the_tunnel_a_picture_outside_the_folders_gaia_shows_is_refused(
+    client, session_id, home, outside
+):
+    inside, away_pic = home / "inside.png", outside / "away.png"
+    _wrote(client, session_id, inside, raw=_picture_bytes())
+    _wrote(client, session_id, away_pic, raw=_picture_bytes())
+    tunnel = _tunnel(client)
+
+    assert _image(client, session_id, away_pic).status_code == 200
+    assert _image(tunnel, session_id, inside).status_code == 200
+    assert _status(_image(tunnel, session_id, away_pic)) == (403, "outside")
+
+
+@pytest.mark.parametrize("caller", ["device", "tunnel"])
+def test_away_from_the_pc_the_list_names_only_the_documents(
+    client, session_id, home, caller
+):
+    from .device_scope import ALLOWED, PC, on_listener
+
+    _wrote(client, session_id, home / "plan.md")
+    _wrote(client, session_id, home / "sun.png", raw=_picture_bytes())
+    _wrote(client, session_id, home / "sales.xlsx", raw=b"PK")
+    away = (
+        TestClient(on_listener(client.app, ALLOWED), client=PC)
+        if caller == "device"
+        else _tunnel(client)
+    )
+
+    listed = away.get(_url(session_id)).json()
+
+    assert [i["name"] for i in listed["items"]] == ["plan.md"]
+    assert listed["files"] == []
+    assert {f["name"] for f in client.get(_url(session_id)).json()["files"]} == {
+        "sun.png",
+        "sales.xlsx",
+    }
+
+
+def test_over_the_tunnel_a_preview_names_only_the_documents(client, session_id, home):
+    _wrote(client, session_id, home / "plan.md")
+    _wrote(client, session_id, home / "sun.png", raw=_picture_bytes())
+
+    got = _previews(_tunnel(client), session_id, home / "plan.md", home / "sun.png")
+
+    assert got[str(home / "plan.md")][0] == "ok"
+    assert got[str(home / "sun.png")][0] == "not_in_chat"
+
+
 def test_show_in_folder_is_offered_only_on_the_pc(client, session_id, home):
     plan = home / "plan.md"
     _wrote(client, session_id, plan)

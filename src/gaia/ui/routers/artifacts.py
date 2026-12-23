@@ -137,7 +137,8 @@ async def _run(call, *args, failure: str = "Could not complete this request") ->
 async def list_artifacts(
     session_id: str, request: Request, db: ChatDatabase = Depends(get_db)
 ):
-    """The documents this chat wrote that the pane can show, and its other files."""
+    """The documents this chat wrote that the pane can show, and on the PC its
+    other files."""
     require_session(db, session_id)
     found = await _run(
         artifacts.list_artifacts,
@@ -204,7 +205,9 @@ _IMAGE_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src da
     response_class=Response,
     responses={200: {"content": {"image/*": {}}, "description": "The picture."}},
 )
-async def read_image(session_id: str, path: str, db: ChatDatabase = Depends(get_db)):
+async def read_image(
+    session_id: str, path: str, request: Request, db: ChatDatabase = Depends(get_db)
+):
     """One of the pictures this chat made, for an ``<img>`` in the page."""
     require_session(db, session_id)
     data, media_type = await _run(
@@ -212,6 +215,7 @@ async def read_image(session_id: str, path: str, db: ChatDatabase = Depends(get_
         db,
         session_id,
         path,
+        not is_local_pc(request),
         failure="Could not open this picture",
     )
     response = harden_served_file(Response(data, media_type=media_type), path)

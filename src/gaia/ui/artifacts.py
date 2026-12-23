@@ -248,14 +248,15 @@ def list_artifacts(
     db: ChatDatabase, session_id: str, away: bool = False
 ) -> List[Dict[str, Any]]:
     """Every file the chat wrote, newest first; ``kind`` is None for one the
-    pane doesn't show.
+    pane doesn't show. Away from the PC, only the documents.
 
     A file the pane would refuse is left out, so it is never opened by itself
     only to say it can't be shown.
     """
     folders = _granted_folders(db, session_id)
+    recorded = _recorded_documents if away else _recorded_files
     items = []
-    for item in _recorded_files(db, session_id):
+    for item in recorded(db, session_id):
         try:
             _checked(Path(item["path"]), folders, away)
         except ArtifactError as e:
@@ -418,9 +419,11 @@ def _check_picture(resolved: Path, data: bytes, media_type: str) -> None:
         )
 
 
-def read_image(db: ChatDatabase, session_id: str, path: str) -> Tuple[bytes, str]:
+def read_image(
+    db: ChatDatabase, session_id: str, path: str, away: bool = False
+) -> Tuple[bytes, str]:
     """One of the pictures the chat wrote, as its bytes and media type."""
-    resolved = _locate(db, session_id, path, recorded=_recorded_files)
+    resolved = _locate(db, session_id, path, away, _recorded_files)
     limit = _image_limit(str(resolved))
     if not limit:
         raise ArtifactError(415, "not_image", f"{resolved.name} is not a picture.")
@@ -463,7 +466,8 @@ def preview_artifacts(
         raise ArtifactError(
             400, "bad_path", f"Ask for at most {MAX_PREVIEWS} files at a time."
         )
-    known = {_key(a["path"]): a["path"] for a in _recorded_files(db, session_id)}
+    recorded_files = _recorded_documents if away else _recorded_files
+    known = {_key(a["path"]): a["path"] for a in recorded_files(db, session_id)}
     written = _written_keys(db, session_id)
     folders = _granted_folders(db, session_id)
     items = []

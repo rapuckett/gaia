@@ -2006,8 +2006,9 @@ constexpr SectionEntry kSections[] = {
          "  it was saved.\n"
          "- **A picture or track GAIA generated** is already shown in the answer, so it\n"
          "  isn't repeated as a card.\n"
-         "- **Show in folder** is offered only on the PC running GAIA, never over mobile\n"
-         "  access.",
+         "- **Over mobile access**, only documents open from their cards. Other files'\n"
+         "  cards show just their type, and **Show in folder** is offered only on the PC\n"
+         "  running GAIA.",
      "",
      ""},
     {"agent_ui",

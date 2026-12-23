@@ -2137,7 +2137,8 @@ agent at once, so they take effect on its next step.
     same rules. `kind` is `markdown` or `text`. `message_id` is null while the turn that is
     writing the file is still running. Only a path in `items` is served by the
     content routes below; any other path is a **404** with `detail.status`
-    `not_in_chat`.
+    `not_in_chat`. Away from the PC (a paired device or mobile access), `files`
+    is always empty and only the chat's folders and the document roots count.
   </Accordion>
 
   <Accordion title="GET /api/sessions/{session_id}/artifacts/content">
@@ -2184,7 +2185,8 @@ agent at once, so they take effect on its next step.
     Show in folder may reveal it, which is never true away from the PC. A file
     that can't be shown has an empty `text` and, in `status`, `gone`,
     `not_in_chat`, or the reason `artifacts/content` would give; it never fails
-    the others.
+    the others. Over mobile access only documents are previewed; any other file
+    is `not_in_chat`.
   </Accordion>
 
   <Accordion title="GET /api/sessions/{session_id}/artifacts/image">
@@ -2196,6 +2198,8 @@ agent at once, so they take effect on its next step.
     Refusals carry `detail.status` as `artifacts/content` does: `too_large`
     (**413**, over 20 MB, 2 MB for an SVG, or 50 megapixels) and `not_image`
     (**415**, another type, or a file that isn't the picture its name says).
+    Paired devices can't reach this route. Over mobile access a picture outside
+    the document roots and the chat's folders is `outside` (**403**).
   </Accordion>
 
   <Accordion title="PUT /api/sessions/{session_id}/artifacts/content">
