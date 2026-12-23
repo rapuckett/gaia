@@ -6631,8 +6631,6 @@ export const enMessages = {
     'mobileApp.settings.messaging.credentials': "GAIA couldn't read the saved bot token on your PC.",
     'mobileApp.settings.messaging.howTo': 'How to set it up on your PC',
     'mobileApp.settings.messaging.pitch': 'Message GAIA from Discord on your phone. It answers from your PC.',
-    'mobileApp.ctx.costLocal': '$0 · on your PC',
-    'mobileApp.ctx.costLocalTitle': 'Runs on your PC',
     'mobileApp.gpu.body': 'Your PC shares {total} between the processor (CPU) and graphics (GPU). The GPU has {gpu} now. AI models run on the GPU, so more here means bigger models.',
     'mobileApp.mem.beta.discovery.audit': 'Your PC lists this under Changes made from this phone.',
     'mobileApp.mem.beta.discovery.local': 'All data stays local on your PC',

@@ -6231,8 +6231,6 @@ const messages: Messages = {
     'mobileApp.settings.messaging.credentials': 'GAIA konnte das gespeicherte Bot-Token auf deinem PC nicht lesen.',
     'mobileApp.settings.messaging.howTo': 'So richtest du es auf deinem PC ein',
     'mobileApp.settings.messaging.pitch': 'Schreib GAIA von deinem Handy aus über Discord. Es antwortet von deinem PC.',
-    'mobileApp.ctx.costLocal': '0 $ · auf deinem PC',
-    'mobileApp.ctx.costLocalTitle': 'Läuft auf deinem PC',
     'mobileApp.gpu.body': 'Dein PC teilt {total} zwischen Prozessor (CPU) und Grafik (GPU). Die GPU hat jetzt {gpu}. KI-Modelle laufen auf der GPU, mehr davon bedeutet also größere Modelle.',
     'mobileApp.mem.beta.discovery.audit': 'Dein PC listet das unter „Von diesem Handy aus vorgenommene Änderungen“.',
     'mobileApp.mem.beta.discovery.local': 'Alle Daten bleiben lokal auf deinem PC',
