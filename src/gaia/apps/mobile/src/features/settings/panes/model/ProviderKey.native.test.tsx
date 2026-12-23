@@ -69,7 +69,11 @@ describeNative('Provider key', () => {
         // A secret field: masked with no reveal, and nothing offered to suggestions, autofill or password managers.
         expect(field.props).toMatchObject({ secureTextEntry: true, autoCorrect: false, spellCheck: false, autoComplete: 'off', textContentType: 'none', importantForAutofill: 'no', autoCapitalize: 'none' });
         expect(screen.queryByLabelText('Show key')).toBeNull();
-        expect(screen.getByTestId('provider-key-connect')).toBeDisabled();
+        // Empty, the button still answers: it says what to paste and sends nothing.
+        expect(screen.getByTestId('provider-key-connect')).toBeEnabled();
+        await fireEvent.press(screen.getByTestId('provider-key-connect'));
+        expect(await screen.findByText(/^Paste your .* API key\.$/)).toBeTruthy();
+        expect(client.keyedConnects).toEqual([]);
         expect(screen.queryByText(/Gateway URL|Auth header/)).toBeNull();
 
         await fireEvent.changeText(field, TYPED_KEY);
@@ -402,7 +406,9 @@ describeNative('Provider key', () => {
 
             // An address with no key can't be sent.
             await fireEvent.changeText(url, ` ${URL} `);
-            expect(screen.getByTestId('provider-key-connect')).toBeDisabled();
+            await fireEvent.press(screen.getByTestId('provider-key-connect'));
+            expect(await screen.findByText(/^Paste your .* API key\.$/)).toBeTruthy();
+            expect(send).not.toHaveBeenCalled();
 
             await fireEvent.changeText(screen.getByTestId('provider-key-field'), GW_KEY);
             await fireEvent.press(screen.getByTestId('provider-key-connect'));

@@ -11,6 +11,7 @@ import type { AddProviderRequest, GaiaClient } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
+import { translator } from '@/i18n/useT';
 import { ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 import { sheetStore } from '@/ui/overlays/sheetStore';
@@ -83,6 +84,21 @@ describeNative('Add a cloud provider', () => {
             expect(JSON.stringify(spy.mock.calls)).not.toContain(FAKE_KEY);
             spy.mockRestore();
         }
+    });
+
+    it('Connect with every field empty marks each one, sends nothing, and typing clears its line', async () => {
+        const addProvider = jest.fn();
+        const { queryClient, wrap } = setup(addProvider);
+        await render(<AddCloudProvider taken={[]} onAdded={jest.fn()} />, { wrapper: wrap });
+        expect(screen.getByTestId('add-provider-connect')).toBeEnabled();
+        await fireEvent.press(screen.getByTestId('add-provider-connect'));
+        expect(await screen.findByText(translator('en')('formNeed.providerName'))).toBeTruthy();
+        expect(screen.getByText(/^Type the provider.s API address, like /)).toBeTruthy();
+        expect(screen.getByText(translator('en')('formNeed.apiKeyAny'))).toBeTruthy();
+        expect(addProvider).not.toHaveBeenCalled();
+        await fireEvent.changeText(screen.getByTestId('add-provider-name'), 'Example AI');
+        expect(screen.queryByText(translator('en')('formNeed.providerName'))).toBeNull();
+        queryClient.clear();
     });
 
     it('sends the typed key only in the request body, and it is nowhere on screen, in a label or in a cache after', async () => {

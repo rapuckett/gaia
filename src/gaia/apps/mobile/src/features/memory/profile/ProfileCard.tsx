@@ -9,10 +9,11 @@ import { isolate } from '@webui/i18n/registry';
 import { ENDPOINTS } from '@/api/constants';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useT } from '@/i18n/useT';
-import { Button, Card, ChoiceList, Disclosure, Icon, Ltr, Notice, Row, ScrollBox, Stack, Switch, Text, FirstLine } from '@/ui';
+import { Button, Card, ChoiceList, Disclosure, Icon, Ltr, Notice, Presence, Row, ScrollBox, Stack, Switch, Text, FirstLine } from '@/ui';
 import { CircleCheck, Cpu, Sparkles, Square } from '@/ui/icons';
 
 import { PcOnlyNotice } from '../../settings/PcOnlyNotice';
+import { focusNode } from '../../setup/setupScroll';
 import { useRevealOnMount } from '../revealNotice';
 import { SensitiveReveal, sensitiveName } from '../SensitiveReveal';
 import type { MemoryPaneProps } from '../tabs';
@@ -58,6 +59,8 @@ export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: Memor
     const autoRevealed = useRef(false);
     const { begin, save, reveal } = run;
     const savedRef = useRef<ComponentRef<typeof View>>(null);
+    const listRef = useRef<ComponentRef<typeof View>>(null);
+    const [pickFlag, setPickFlag] = useState(false);
     useRevealOnMount(savedRef, phase === 'done' && savedCount !== null);
     useEffect(() => {
         if (!auto.current) return;
@@ -78,6 +81,16 @@ export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: Memor
     }, [dev, kind, phase, items, reveal]);
     const busy = phase === 'running' || phase === 'saving';
     const kept = items.filter((item) => item.checked).length;
+    const needPick = pickFlag && kept === 0;
+    const saveSelected = () => {
+        if (kept === 0) {
+            setPickFlag(true);
+            focusNode(listRef.current);
+            return;
+        }
+        setPickFlag(false);
+        void run.save();
+    };
     const reviewing = phase === 'review' || phase === 'saving' || phase === 'done';
     const locked = phase === 'saving' || phase === 'done';
 
@@ -134,6 +147,8 @@ export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: Memor
                         <Text role="label" weight="semibold" accessibilityRole="header">
                             {t('mem.review.title')}
                         </Text>
+                        {needPick ? <Presence show kind="height"><Notice tone="danger" message={t('formNeed.pickItem')} testID={`profile-${kind}-pick-needed`} /></Presence> : null}
+                        <View ref={listRef} collapsable={false}>
                         <ChoiceList
                             multiple
                             value={items.flatMap((item, i) => (item.checked ? [String(i)] : []))}
@@ -156,6 +171,7 @@ export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: Memor
                             accessibilityLabel={t('mem.review.title')}
                             testID={`profile-${kind}-items`}
                         />
+                        </View>
                         <Row gap="md" wrap stack>
                             <Button
                                 label={t.bare('mem.review.selectAll')}
@@ -179,8 +195,8 @@ export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: Memor
                                 variant="primary"
                                 full
                                 busy={phase === 'saving'}
-                                disabled={locked || kept === 0}
-                                onPress={() => void run.save()}
+                                disabled={locked}
+                                onPress={saveSelected}
                                 testID={`profile-${kind}-save`}
                             />
                         )}
