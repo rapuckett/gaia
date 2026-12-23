@@ -83,6 +83,7 @@ export function Presence({ show, kind = 'fade', as = 'div', className, appear = 
             className: classes,
             ref: node,
             'aria-hidden': show ? undefined : true,
+            inert: show ? undefined : true,
         },
         kind === 'height' ? createElement('div', { className: 'presence-inner' }, body) : body,
     );
