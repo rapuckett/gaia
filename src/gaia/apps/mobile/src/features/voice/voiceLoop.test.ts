@@ -65,9 +65,10 @@ function rig(over: { settings?: Partial<VoiceSettings>; deps?: Partial<VoiceLoop
             stopTurn: () => {
                 r.stops += 1;
             },
-            answerPermission: (allow) => {
+            answerPermission: (allow, settled) => {
                 if (!permissionOpen) return false;
                 r.answers.push(allow);
+                settled(null);
                 return true;
             },
             allowable: () => (permissionOpen ? 'c1' : null),

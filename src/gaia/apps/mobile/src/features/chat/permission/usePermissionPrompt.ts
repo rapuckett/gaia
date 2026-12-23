@@ -3,11 +3,13 @@
 
 import { useMemo } from 'react';
 
+import type { MessageKey } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
 import { chatOnlyScope, repeatedAllowCount } from '@webui/utils/permissionPrompts.core';
 import { permissionRequestNotification } from '@webui/utils/toolEvents.core';
 
 import { ENDPOINTS } from '@/api/constants';
+import { GaiaApiError, GaiaNetworkError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useConfirmTool, useSystemStatus } from '@/data';
 import { isPcRefusal } from '@/features/settings/PcOnlyNotice';
@@ -17,6 +19,19 @@ import { deadlineFor, recordAnsweredPrompt, useAnsweredPrompts } from '@/state/p
 import { markPromptResolved, permissionAnswered, updateTurn, useChatStreamStore } from '@/state/chatStreams';
 
 export type PermissionChoice = 'once' | 'always' | 'always_changes' | 'deny';
+
+/** Why an answer didn't go through, as a line to say, and whether the request still waits for one. */
+export interface Refusal {
+    line: MessageKey;
+    open: boolean;
+}
+
+/** The PC has no such request waiting, or won't take this answer to it. */
+const isRefused = (error: unknown) => error instanceof GaiaApiError && (error.status === 404 || error.status === 409);
+/** The PC sent an object with no message in it: nothing a person can read. */
+const wordless = (error: unknown) => error instanceof GaiaApiError && !!error.body && typeof error.body.message !== 'string';
+const refusalLine = (error: unknown): MessageKey =>
+    error instanceof GaiaNetworkError ? 'mobileApp.error.network' : error instanceof GaiaApiError && error.status === 404 ? 'notifications.answerExpired' : 'mobileApp.error.httpNoDetail';
 
 export interface PermissionPromptState {
     prompt: GaiaNotification;
@@ -32,7 +47,8 @@ export interface PermissionPromptState {
     onEverywhere?(on: boolean): void;
     /** False only once the PC is known not to be Windows: until then the card says how cmd reads `^` escapes. */
     windowsPc: boolean;
-    onAnswer(choice: PermissionChoice): void;
+    /** `done` is told once the PC took the answer (null) or refused it. */
+    onAnswer(choice: PermissionChoice, done?: (refusal: Refusal | null) => void): void;
     onExpired(): void;
 }
 
@@ -71,21 +87,32 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
     const offerEverywhere = !everywhereRefused && !!prompt.confirmId;
     const everywhere = savedOn && offerEverywhere;
 
-    const onAnswer = (choice: PermissionChoice) => {
-        const always = choice.startsWith('always');
-        // The PC also refuses it for an answer that only covers this chat; the one for changes to files may still carry it.
-        const forEvery = everywhere && (choice === 'always_changes' || (choice === 'always' && !chatOnlyScope(prompt.alwaysScope)));
-        confirm.mutate(
-            { session_id: sessionId, approved: choice !== 'deny', always, ...(forEvery ? { everywhere: true } : {}), ...(choice === 'always_changes' ? { changes: true } : {}), confirm_id: prompt.confirmId },
-            { onSuccess: () => recordAnsweredPrompt(sessionId, prompt, choice === 'deny' ? 'deny' : 'allow') },
-        );
-    };
+    const failed = confirm.isError && confirm.variables?.confirm_id === prompt.confirmId;
     // The backend already denied it; nothing to send.
     const onExpired = () => {
         markPromptResolved(sessionId, prompt.id, { state: 'expired' });
         updateTurn(sessionId, (turn) => permissionAnswered(turn, prompt.confirmId));
     };
-    const failed = confirm.isError && confirm.variables?.confirm_id === prompt.confirmId;
+    const onAnswer = (choice: PermissionChoice, done?: (refusal: Refusal | null) => void) => {
+        const always = choice.startsWith('always');
+        // The PC also refuses it for an answer that only covers this chat; the one for changes to files may still carry it.
+        const forEvery = everywhere && (choice === 'always_changes' || (choice === 'always' && !chatOnlyScope(prompt.alwaysScope)));
+        confirm.mutate(
+            { session_id: sessionId, approved: choice !== 'deny', always, ...(forEvery ? { everywhere: true } : {}), ...(choice === 'always_changes' ? { changes: true } : {}), confirm_id: prompt.confirmId },
+            {
+                onSuccess: () => {
+                    recordAnsweredPrompt(sessionId, prompt, choice === 'deny' ? 'deny' : 'allow');
+                    done?.(null);
+                },
+                onError: (error) => {
+                    // A request still waiting always takes a deny. The first refusal is shown, since it may have been answered elsewhere; after it, Deny closes the card.
+                    const over = choice === 'deny' && failed && isRefused(error);
+                    if (over) onExpired();
+                    done?.({ line: refusalLine(error), open: !over });
+                },
+            },
+        );
+    };
     const pcOnly = failed && !!confirm.variables?.everywhere && isPcRefusal(confirm.error);
 
     return {
@@ -93,7 +120,7 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
         repeats: repeatedAllowCount([...history], prompt),
         busy: confirm.isPending,
         error: failed && !pcOnly ? describeHttpFailure(confirm.error, t).text : null,
-        errorDetail: failed && !pcOnly ? (describeHttpFailure(confirm.error, t).detail ?? null) : null,
+        errorDetail: failed && !pcOnly && !wordless(confirm.error) ? (describeHttpFailure(confirm.error, t).detail ?? null) : null,
         errorPcOnly: pcOnly,
         everywhere,
         ...(offerEverywhere ? { onEverywhere: setSaved } : {}),

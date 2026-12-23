@@ -8,6 +8,7 @@ import { AccessibilityInfo, AppState, type AppStateStatus, Platform } from 'reac
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
 import type { StreamEvent, VoiceSettings } from '@/api/client.types';
+import { GaiaApiError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { soundSince } from '@/features/audio/appSound';
@@ -237,6 +238,34 @@ describeNative('voice mode on the phone', () => {
         await fireEvent.press(screen.getByTestId('perm-allow'));
         await flush();
         expect(m.client.confirmations).toEqual([expect.objectContaining({ approved: true, confirm_id: 'c-2' })]);
+        await act(async () => reply.next());
+        await flush();
+    });
+
+    it.each([
+        ['once', 'yes', 'voice.allowed' as const],
+        ['deny', 'no', 'voice.denied' as const],
+    ])('a spoken answer the PC refuses is said to have failed, not confirmed, and can be given again: %s', async (_, word, confirmed) => {
+        const reply = scriptedReplies([request('c-9', 'ls')], [event({ type: 'done' })]);
+        const speech = new FakeSpeech();
+        const m = await mount(speech, reply.replies);
+        const confirmTool = m.client.confirmTool;
+        m.client.confirmTool = async () => {
+            throw new GaiaApiError(409, 'Not this one.');
+        };
+        await granted(m);
+        await say(speech, 'List the files');
+        await still();
+        await say(speech, word);
+        const notes = () => useVoiceStore.getState().log.filter((row) => row.kind === 'note').map((row) => row.text);
+        expect(notes()).not.toContain(translator('en')(confirmed));
+        expect(speech.spoken.map((s) => s.text)).toContain(translator('en').bare('mobileApp.error.httpNoDetail'));
+        expect(screen.getByText('Not this one.')).toBeTruthy();
+        m.client.confirmTool = confirmTool;
+        await still();
+        await say(speech, 'no');
+        expect(m.client.confirmations).toEqual([expect.objectContaining({ approved: false, confirm_id: 'c-9' })]);
+        expect(notes()).toContain(translator('en')('voice.denied'));
         await act(async () => reply.next());
         await flush();
     });

@@ -306,10 +306,10 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
             stopTurn() {
                 if (client) stopTurn({ client, queryClient }, chatId);
             },
-            answerPermission(allow) {
+            answerPermission(allow, settled) {
                 const open = permissionRef.current;
                 if (!open) return false;
-                open.onAnswer(allow ? 'once' : 'deny');
+                open.onAnswer(allow ? 'once' : 'deny', settled);
                 return true;
             },
             allowable: () => (covers.current.sheet || covers.current.away ? null : (allowableRef.current?.() ?? null)),

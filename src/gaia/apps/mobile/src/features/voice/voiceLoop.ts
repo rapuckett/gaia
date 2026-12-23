@@ -58,8 +58,8 @@ export interface VoiceHost {
     sendTurn(text: string, tap: VoiceTurnTap): boolean;
     /** Stop the running turn, as the Stop button does. */
     stopTurn(): void;
-    /** Answer this chat's open permission prompt. False when there is none. */
-    answerPermission(allow: boolean): boolean;
+    /** Answer this chat's open permission prompt; false when there is none. `settled` is told once the PC took the answer (null), or why not and whether the prompt still waits. */
+    answerPermission(allow: boolean, settled: (refusal: { line: MessageKey; open: boolean } | null) => void): boolean;
     /** The open prompt while its card is in view with Allow live, named by its id and content; null otherwise. */
     allowable(): string | null;
     /** A screen reader is running: hands-free, its voice reading the card could pass for a yes. */
@@ -611,18 +611,22 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
             const seen = answer !== true || (!readAloud() && begunOn !== null && begunOn === host.allowable());
             // Neither, over GAIA's own voice: most likely that voice, and asking again would answer itself.
             if (answer === null && overVoice && !pushToTalk()) return;
-            const taken = answer === null ? 'voice.yesOrNo' : seen ? host.answerPermission(answer) : whyNot();
-            if (typeof taken === 'string') {
-                sayLine(taken);
-                return;
-            }
-            if (!taken) {
-                setAsking(false);
+            if (answer === null || !seen) {
+                const why = answer === null ? 'voice.yesOrNo' : whyNot();
+                if (why) sayLine(why);
+                else setAsking(false);
                 return;
             }
             setAsking(false);
-            note(answer ? 'voice.allowed' : 'voice.denied');
-            set({ phase: 'thinking' });
+            const sent = host.answerPermission(
+                answer,
+                own((refusal) => {
+                    if (!refusal) return note(answer ? 'voice.allowed' : 'voice.denied');
+                    if (refusal.open) setAsking(true);
+                    sayLine(refusal.line);
+                }),
+            );
+            if (sent) set({ phase: 'thinking' });
             return;
         }
         if (get().turnRunning) {

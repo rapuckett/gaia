@@ -168,7 +168,10 @@ function sceneLoop(name: string, scene: VoiceScene, t: Translate) {
                 return true;
             },
             stopTurn: () => undefined,
-            answerPermission: () => true,
+            answerPermission: (_allow, settled) => {
+                settled(null);
+                return true;
+            },
             allowable: () => 'c1',
             screenReader: () => false,
         notAllowed: () => 'mobileApp.voice.notYet',
