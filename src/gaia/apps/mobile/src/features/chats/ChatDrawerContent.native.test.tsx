@@ -75,7 +75,7 @@ async function mountList(props: Partial<ComponentProps<typeof ChatDrawerContent>
         <ChatDrawerContent onSelect={() => {}} onClose={() => {}} routeNames={['documents', 'skills', 'settings']} live={live} {...props} />,
         { wrapper: Wrapped },
     );
-    await screen.findByText('Trip plan');
+    try { await screen.findByText('Trip plan'); } catch (e) { require('fs').appendFileSync('/tmp/dbg.txt', JSON.stringify(screen.toJSON(), (k, v) => (k === 'style' ? undefined : v)).slice(0, 3000) + '\n\n'); throw e; }
 }
 
 describeNative('the drawer footer and header', () => {
