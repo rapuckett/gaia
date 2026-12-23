@@ -5523,6 +5523,7 @@ const messages: Messages = {
     'mem.toast.sensitiveFailed': 'No se pudo cambiar la marca de confidencial: {error}',
     'mem.toast.idCopied': 'ID copiado al portapapeles',
     'mem.toast.copyFailed': 'No se pudo copiar el ID: {error}',
+    'mem.toast.copyBlocked': 'No se pudo copiar el ID: el navegador bloqueó el portapapeles.',
     'mem.toast.consolidated': 'Se consolidaron {sessions} sesiones y se extrajeron {items} elementos',
     'mem.toast.consolidateFailed': 'No se pudieron consolidar las sesiones: {error}',
     'mem.toast.backfilled': 'Se completaron {n} embeddings',

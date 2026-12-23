@@ -49,3 +49,6 @@
     .presence.is-entering { animation-name: presenceFadeIn !important; }
     .presence.is-exiting { animation-name: presenceFadeOut !important; }
 }
+
+/* An overlay that already animates in on its own wants only the exit from its Presence. */
+.presence--exit-only.is-entering { animation: none; }

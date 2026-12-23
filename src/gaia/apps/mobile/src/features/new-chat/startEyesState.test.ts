@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { eyesFit, startEyesState } from './startEyes';
+import { eyesFit, startEyesState } from './startEyesState';
 
 describe('start eyes', () => {
     it('greets, reads while the user types, and waits in amber', () => {

@@ -28,7 +28,7 @@ export function openLayerCount(): number {
  * keep working beside those.
  */
 export function isModalOpen(): boolean {
-    return document.querySelector('[aria-modal="true"]') !== null;
+    return [...document.querySelectorAll('[aria-modal="true"]')].some((el) => !el.closest('[aria-hidden="true"]'));
 }
 
 function closeTopLayer(e: KeyboardEvent): void {

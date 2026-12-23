@@ -826,7 +826,8 @@ export function MemoryDashboard() {
             () => showToast(t('mem.toast.idCopied'), 'info'),
             (err) => {
                 log.ui.warn(`Couldn't copy knowledge ID ${id}`, err);
-                showToast(t('mem.toast.copyFailed', { error: errorText(err) }), 'error');
+                const blocked = err instanceof DOMException && err.name === 'NotAllowedError';
+                showToast(blocked ? t('mem.toast.copyBlocked') : t('mem.toast.copyFailed', { error: errorText(err) }), 'error');
             },
         );
     }, [showToast, t]);

@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type MutableRefObject } from 'react';
+import type { TextInput } from 'react-native';
 
 import type { ConnectorRow } from '@/api/client.types';
 import { useConfigureConnector } from '@/data';
@@ -10,7 +11,7 @@ import { describeHttpFailure, useT } from '@/i18n/useT';
 import { isolate } from '@webui/i18n/registry';
 import { hasConnectorGuide, showsFieldHint } from '@webui/utils/connectorGuide.core';
 import { openLinkFromPress } from '@/platform/openLink';
-import { Button, Notice, Sheet, Stack, Text, TextField, sheetDrafts, type SheetCloseReason } from '@/ui';
+import { Button, Notice, Presence, Sheet, Stack, Text, TextField, sheetDrafts, type TextFieldProps, type SheetCloseReason } from '@/ui';
 import { Check, ExternalLink } from '@/ui/icons';
 
 import { canSaveSetup, connectorDescription, fieldHelp, fieldLabel, setupFields, setupPayload, setupProblem, type SetupField, type SetupForm } from './connectorList';
@@ -89,6 +90,9 @@ function SetupBody({
     const [problem, setProblem] = useState<string | null>(null);
     const [failure, setFailure] = useState<{ text: string; detail?: string } | null>(null);
     const [pcOnly, setPcOnly] = useState(false);
+    // The field Save was pressed on while nothing usable was typed; its line goes once anything is.
+    const [flaggedKey, setFlaggedKey] = useState<string | null>(null);
+    const inputs = useRef<Record<string, ComponentRef<typeof TextInput> | null>>({});
 
     useEffect(() => {
         clearRef.current = () => setValues({});
@@ -104,6 +108,14 @@ function SetupBody({
     }, [saved]);
 
     async function save() {
+        if (!canSaveSetup(form, values)) {
+            const first = form === 'oauthClient' ? 'client_id' : setupFields(connector, form)[0]?.key;
+            if (first) {
+                setFlaggedKey(first);
+                inputs.current[first]?.focus();
+            }
+            return;
+        }
         const why = setupProblem(t, connector, form, values);
         setProblem(why);
         if (why) return;
@@ -178,6 +190,10 @@ function SetupBody({
                     placeholder={placeholder(field)}
                     value={values[field.key] ?? ''}
                     disabled={busy}
+                    inputRef={(node) => {
+                        inputs.current[field.key] = node;
+                    }}
+                    error={flaggedKey === field.key && !canSaveSetup(form, values) ? t(form === 'oauthClient' ? 'settings.connectors.clientRequired' : 'mobileApp.field.typeFirst') : undefined}
                     onChangeText={(text) => {
                         setSaved(false);
                         if (plainFieldKeys(connector, form).includes(field.key)) sheetDrafts.set(draftKey(connector, form, field.key), text);
@@ -186,7 +202,7 @@ function SetupBody({
                     testID={`connector-setup-${field.key}`}
                 />
             ))}
-            {problem ? <Notice tone="danger" message={problem} /> : null}
+            {problem ? <Presence show kind="height"><Notice tone="danger" message={problem} /></Presence> : null}
             {failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} /> : null}
             {pcOnly ? <PcOnlyNotice testID="connector-setup-pc-only" /> : null}
             <Button
@@ -196,7 +212,7 @@ function SetupBody({
                 label={saveLabel}
                 icon={saved ? Check : undefined}
                 busy={busy}
-                disabled={busy || !canSaveSetup(form, values)}
+                disabled={busy}
                 onPress={() => void save()}
                 testID="connector-setup-save"
             />
@@ -223,6 +239,8 @@ function SetupInput({
     placeholder,
     value,
     disabled,
+    inputRef,
+    error,
     onChangeText,
     testID,
 }: {
@@ -232,6 +250,8 @@ function SetupInput({
     placeholder: string;
     value: string;
     disabled: boolean;
+    inputRef: TextFieldProps['inputRef'];
+    error: string | undefined;
     onChangeText: (text: string) => void;
     testID: string;
 }) {
@@ -243,6 +263,8 @@ function SetupInput({
                 onChangeText={onChangeText}
                 placeholder={placeholder}
                 disabled={disabled}
+                inputRef={inputRef}
+                error={error}
                 secret={secret}
                 literal={!secret}
                 testID={testID}

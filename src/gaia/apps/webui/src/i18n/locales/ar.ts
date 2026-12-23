@@ -5967,6 +5967,7 @@ const messages: Messages = {
     'mem.toast.sensitiveFailed': 'تعذّر تغيير علامة «حساسة»: {error}',
     'mem.toast.idCopied': 'نُسخ المعرّف إلى الحافظة',
     'mem.toast.copyFailed': 'تعذّر نسخ المعرّف: {error}',
+    'mem.toast.copyBlocked': 'تعذّر نسخ المعرّف: منع المتصفح الوصول إلى الحافظة.',
     'mem.toast.consolidated': 'الجلسات المدمجة: {sessions}، والعناصر المستخرجة: {items}',
     'mem.toast.consolidateFailed': 'تعذّر دمج الجلسات: {error}',
     'mem.toast.backfilled': 'التضمينات المضافة: {n}',

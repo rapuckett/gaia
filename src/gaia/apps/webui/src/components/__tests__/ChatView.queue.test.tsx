@@ -228,7 +228,7 @@ describe('messages typed during a reply', () => {
         await type('never mind this');
 
         await act(async () => {
-            fireEvent.click(screen.getByLabelText('Stop'));
+            fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
         });
         await act(async () => {
             current().onDone({ type: 'done', content: 'partial', message_id: 2, cancelled: true } as StreamEvent);

@@ -23,6 +23,16 @@
     color: var(--text-primary);
 }
 
+.document-pane { animation: dp-pane-in var(--duration) var(--ease); }
+.document-pane.is-leaving,
+.dp-backdrop.is-leaving { animation: dp-pane-out var(--duration-fast) var(--ease) forwards; pointer-events: none; }
+@keyframes dp-pane-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dp-pane-out { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+    .document-pane,
+    .dp-backdrop { animation-duration: var(--duration-fast) !important; }
+}
+
 .document-pane.is-docked {
     /* Gives way when the window narrows, so the chat column keeps its minimum. */
     flex: 0 1 auto;
@@ -42,6 +52,7 @@
 }
 
 .dp-backdrop {
+    animation: dp-pane-in var(--duration) var(--ease);
     position: fixed;
     inset: 0;
     background: var(--bg-modal-overlay);
