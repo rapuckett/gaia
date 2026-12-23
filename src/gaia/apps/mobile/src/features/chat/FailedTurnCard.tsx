@@ -8,7 +8,7 @@ import { describeFailedTurn, failedTurnBodyKey, failedTurnDetails, type FailedTu
 import { useT } from '@/i18n/useT';
 import { openSettings } from '@/features/settings/openSettings';
 import { sectionPath } from '@/features/settings/sectionPath';
-import { isSectionId, type SectionId } from '@/features/settings/sections';
+import { isSectionId } from '@/features/settings/sections';
 import { Button, Disclosure, Ltr, Stack, Text } from '@/ui';
 import { Settings } from '@/ui/icons';
 
