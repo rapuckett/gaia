@@ -4,7 +4,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
-import { IconButton, ThemeProvider } from '@/ui';
+import { IconButton, Text, ThemeProvider } from '@/ui';
 import { Ellipsis } from '@/ui/icons';
 
 import { ListRow } from './ListRow';
@@ -54,5 +54,18 @@ describeNative('ListRow checked', () => {
     it('draws the check when checked', async () => {
         expect(await slot(true)).not.toBeNull();
         expect(screen.queryByTestId('list-row-check-mark')).not.toBeNull();
+    });
+});
+
+describeNative('ListRow status line', () => {
+    it('opens and closes in a height-and-fade container, never popping', async () => {
+        await render(
+            <ThemeProvider>
+                <ListRow title="Budget" statusLine={<Text role="caption">Working</Text>} />
+            </ThemeProvider>,
+        );
+        let node = screen.getByText('Working').parent as { parent: unknown; props: Record<string, unknown> } | null;
+        while (node && typeof node.props.exiting !== 'function') node = node.parent as typeof node;
+        expect(node).not.toBeNull();
     });
 });

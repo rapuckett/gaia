@@ -23,8 +23,8 @@ const session = (id: string, title: string, extra: Record<string, unknown> = {})
     id, title, created_at: '2026-11-14T00:00:00Z', updated_at: '2026-11-14T00:00:00Z', model: '', system_prompt: null, message_count: 1, document_ids: [], ...extra,
 });
 
-const mount = async (props: Partial<Parameters<typeof ChatDrawerContent>[0]> = {}) => {
-    const client = createFakeClient({ sessions: [session('a', 'Trip plan', { unread: true }), session('b', 'Taxes')] as never });
+const mount = async (props: Partial<Parameters<typeof ChatDrawerContent>[0]> = {}, extra: unknown[] = []) => {
+    const client = createFakeClient({ sessions: [session('a', 'Trip plan', { unread: true }), session('b', 'Taxes'), ...extra] as never });
     const wrapper = ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <GaiaClientProvider client={client}>
@@ -41,6 +41,13 @@ const mount = async (props: Partial<Parameters<typeof ChatDrawerContent>[0]> = {
 afterEach(() => jest.restoreAllMocks());
 
 describeNative('the chat drawer accessibility', () => {
+    it('says a status once: the row names it, so the ring and word are not a second stop', async () => {
+        await mount({}, [session('c', 'Broken run', { last_run_status: 'failed' })]);
+        await screen.findByText('Broken run');
+        expect(screen.getAllByText('Failed')).toHaveLength(1);
+        expect(screen.queryAllByLabelText('Failed')).toHaveLength(0);
+    });
+
     it('every control is named, has a role and holds 44 pt', async () => {
         await mount();
         const list = touchables();

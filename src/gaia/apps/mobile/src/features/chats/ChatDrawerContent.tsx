@@ -38,7 +38,10 @@ import {
     SectionList,
     Stack,
     Spacer,
-    StatusDot,
+    StatusRing,
+    StatusWord,
+    ChatIcon,
+    Swap,
     Text,
 } from '@/ui';
 import { TITLE_MAX_FONT_SCALE, useLargeText } from '@/ui/theme/a11y';
@@ -59,7 +62,7 @@ import {
     rowFailure,
     rowText,
     searchedSessions,
-    statusTone,
+    RING,
     type ChatRow,
     type ChatSection,
     type CopyNotice,
@@ -435,9 +438,9 @@ function NavRow({ entry, active, onOpen }: { entry: NavEntry; active: boolean; o
 const ChatListRow = memo(function ChatListRow({ row, onSelect, onMore }: { row: ChatRow; onSelect: (sessionId: string) => void; onMore: (row: ChatRow) => void }) {
     const t = useT();
     const text = rowText(row, t);
-    const showDot = !!row.dot && !!text.status;
-    // An empty leading slot would still add the row's 12 pt gap before the title.
-    const hasIcon = showDot || row.private;
+    // A status takes the icon's place, as on the desktop; a chat with none shows its own icon.
+    const showStatus = !!row.dot && !!text.status;
+    const hasIcon = showStatus || row.private || !row.dot;
     return (
         <ListRow
             title={row.title}
@@ -451,9 +454,20 @@ const ChatListRow = memo(function ChatListRow({ row, onSelect, onMore }: { row: 
             leading={
                 hasIcon ? (
                     <Row gap="xs">
-                        {showDot ? <StatusDot tone={statusTone(row.dot!)} label={text.status!} /> : null}
+                        <Swap keyed={row.dot ?? ''}>
+                            <View style={{ width: 16, height: 16 }} accessible={showStatus && !row.word} accessibilityLabel={showStatus && !row.word ? text.status! : undefined}>
+                                {row.dot ? <StatusRing status={RING[row.dot]} /> : <ChatIcon name={row.icon} hue={row.iconHue} />}
+                            </View>
+                        </Swap>
                         {row.private ? <Icon icon={EyeOff} size="sm" label={t('row.private')} /> : null}
                     </Row>
+                ) : undefined
+            }
+            statusLine={
+                row.word && row.dot ? (
+                    <Swap keyed={row.word}>
+                        <StatusWord status={RING[row.dot]} word={t.bare(row.word)} />
+                    </Swap>
                 ) : undefined
             }
             subtitle={text.note ?? undefined}
