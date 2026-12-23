@@ -200,7 +200,7 @@ describeNative('asking again when the try fails', () => {
         const pc = fakePc();
         await open(pc.client);
         pc.fails = true;
-        for (const _try of [1, 2]) {
+        for (let failed = 0; failed < 2; failed++) {
             await askAgain[way]();
             expect(screen.getByText(ANSWER)).toBeTruthy();
             expect(screen.getAllByTestId('earlier-kept')).toHaveLength(1);
