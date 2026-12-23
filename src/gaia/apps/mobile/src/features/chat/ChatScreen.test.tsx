@@ -519,6 +519,19 @@ describe('ChatScreen', () => {
                 await act(async () => hold.open());
             });
 
+            it.each(['new files in /Users/Shared/notes', 'reading files in /Users/Shared/notes'])("stays off for an answer that covers one chat only: %s", async (always_scope) => {
+                useAlwaysEverywhere.setState({ on: true });
+                const client = permissionClient({ ...REQUEST, always_scope });
+                await mount(client);
+                await sendText('Save it');
+                await screen.findByTestId('perm-always');
+                expect(screen.queryByTestId('perm-everywhere')).toBeNull();
+                await still();
+                await fireEvent.press(screen.getByTestId('perm-always'));
+                await waitFor(() => expect(client.confirmations).toEqual([{ session_id: CHAT, approved: true, always: true, confirm_id: 'c1' }]));
+                await act(async () => hold.open());
+            });
+
             it('never carries every chat on Allow once or Deny', async () => {
                 useAlwaysEverywhere.setState({ on: true });
                 const client = permissionClient(REQUEST);

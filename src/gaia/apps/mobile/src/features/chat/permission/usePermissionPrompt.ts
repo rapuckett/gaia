@@ -4,7 +4,7 @@
 import { useMemo } from 'react';
 
 import type { GaiaNotification } from '@webui/types/agent';
-import { repeatedAllowCount } from '@webui/utils/permissionPrompts.core';
+import { chatOnlyScope, repeatedAllowCount } from '@webui/utils/permissionPrompts.core';
 import { permissionRequestNotification } from '@webui/utils/toolEvents.core';
 
 import { ENDPOINTS } from '@/api/constants';
@@ -67,8 +67,8 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
     }, [event, settled, sessionId, history, t]);
 
     if (!prompt) return null;
-    // The PC refuses "every chat" for a prompt it can't name, so one without an id isn't offered it.
-    const offerEverywhere = !everywhereRefused && !!prompt.confirmId;
+    // The PC refuses "every chat" for a prompt it can't name and for an answer that only covers this chat, so neither is offered it.
+    const offerEverywhere = !everywhereRefused && !!prompt.confirmId && !chatOnlyScope(prompt.alwaysScope);
     const everywhere = savedOn && offerEverywhere;
 
     const onAnswer = (choice: PermissionChoice) => {
