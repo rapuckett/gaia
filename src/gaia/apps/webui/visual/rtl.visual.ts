@@ -12590,6 +12590,31 @@ for (const locale of ['ar', 'en']) {
         });
 
         // The add field once had the browser's own inset border and no padding, and Undo was link blue.
+        test('a what-is-missing line is the same warning tone in Settings and Memory', async ({ page }) => {
+            await openModelPage(page, locale);
+            const add = page.locator('.settings-disclosure', { has: page.locator('#custom-model-url') });
+            await add.locator('summary').click();
+            await add.locator('button[type="submit"]').click();
+            const settingsLine = add.locator('#custom-model-url-need');
+            await expect(settingsLine).toBeVisible();
+            const settingsColor = await settingsLine.evaluate((el) => getComputedStyle(el).color);
+            await openMemory(page, locale);
+            await page.locator('.mem-about-add button[type="submit"]').click();
+            const memoryLine = page.locator('#mem-about-text-need');
+            await expect(memoryLine).toBeVisible();
+            const memoryColor = await memoryLine.evaluate((el) => getComputedStyle(el).color);
+            expect(memoryColor, 'Memory and Settings need lines share one color').toBe(settingsColor);
+            const danger = await page.evaluate(() => {
+                const probe = document.createElement('i');
+                probe.style.color = 'var(--danger)';
+                document.body.appendChild(probe);
+                const c = getComputedStyle(probe).color;
+                probe.remove();
+                return c;
+            });
+            expect(settingsColor, 'a need line is not the failure red').not.toBe(danger);
+        });
+
         test('about you, the add field and a forgotten memory', async ({ page }) => {
             await openMemory(page, locale);
             await page.route('**/api/memory/knowledge/*', (route) =>
