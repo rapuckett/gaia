@@ -14,7 +14,7 @@ import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
 import { markTurn } from '@/features/audio/talkBack';
 import { useChatReadAloud } from '@/features/audio/useChatReadAloud';
 import { drawerDiag } from '@/features/diagnostics/drawerDiag';
-import { modelMenuKeys, useAnswerQuestion, useChatStream, useContextUsage, useSystemStatus, usePermissionMode, useMessages, useRefreshTurnChanges, useSession } from '@/data';
+import { isStarting, modelMenuKeys, useAnswerQuestion, useChatStream, useContextUsage, useSystemStatus, usePermissionMode, useMessages, useRefreshTurnChanges, useSession } from '@/data';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
 import { RESTORE_SETTLE_MS } from '@/features/composer/composerQueue';
@@ -123,7 +123,10 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
     const sendable = !queue.returning && !queue.busyRetry && (nextToSend(queue.held) !== undefined || needsOutcome(queue.held));
     const { flush, restore, returning } = queue;
     // A fresh status read means the PC answers again, so a restore that was waiting on it retries.
-    const { dataUpdatedAt: pcAnsweredAt } = useSystemStatus();
+    const { data: systemStatus, dataUpdatedAt: pcAnsweredAt } = useSystemStatus();
+    const starting = isStarting(systemStatus);
+    const [notReady, setNotReady] = useState(false);
+    if (!starting && notReady) setNotReady(false);
     const [restoreTick, setRestoreTick] = useState(0);
     useEffect(() => {
         if (hold) return;
@@ -178,6 +181,15 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
             markTurn(sessionId, info?.dictated === true);
             stream.send(message);
         }
+    };
+    // The box keeps the text when GAIA is still starting; `false` tells it not to clear.
+    const sendFromBox = (message: string, info?: { dictated: boolean }): boolean | void => {
+        if (starting && !retiredAgent && !question) {
+            setNotReady(true);
+            return false;
+        }
+        setNotReady(false);
+        return send(message, info);
     };
     const sendRef = useRef(send);
     useEffect(() => {
@@ -300,7 +312,8 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
                     <Composer
                         value={queue.draft}
                         onChange={queue.setDraft}
-                        onSend={send}
+                        onSend={sendFromBox}
+                        notReady={notReady}
                         onStop={stop}
                         running={busy}
                         attachments={attachments}

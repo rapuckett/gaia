@@ -8,12 +8,15 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Message } from '@/api/client.types';
 import { GaiaConfigError } from '@/api/errors';
 import { isErrorContent } from '@webui/utils/answerErrors.core';
+import { answersRunningReply } from '@webui/utils/replyTarget.core';
 import { canRegenerate } from '@webui/utils/turnEnding.core';
 
 import { queryKeys, useGaiaClient } from '@/data';
 import { describeError, describeHttpFailure, useT } from '@/i18n/useT';
 import { ActionSheet, Button, Notice, Sheet, Stack, Text, type SheetAction } from '@/ui';
 import { Copy, Pencil, RefreshCw, Shuffle, Trash2 } from '@/ui/icons';
+
+import { Presence } from '@/ui/motion';
 
 import { RetrySheet } from '../compare/RetrySheet';
 import { useAnswerComparison } from '../compare/useAnswerComparison';
@@ -22,6 +25,7 @@ import { MessageEditor } from './MessageEditor';
 import { formatFullTimestamp } from './time';
 
 const COPIED_MS = 2000;
+const REPLYING_HINT_MS = 5000;
 
 /** Where a message sits in its chat, so Resend and Edit can say what else goes. */
 export interface MessageContext {
@@ -54,6 +58,8 @@ export interface MessageActions {
     editor: ReactNode;
     /** Shown when an action failed. */
     notice: ReactNode;
+    /** Why Delete or Resend waits while the reply to this message runs; fades out by itself. */
+    replyingLine: ReactNode;
 }
 
 // Try again is the turn tail's button. `extra` goes before Copy (a reply's Read aloud), `afterCopy` after it.
@@ -78,14 +84,22 @@ export function useMessageActions(
     const [sending, setSending] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(startOpen === 'delete');
     const [drop, setDrop] = useState<string | null>(startOpen === 'drop' ? message.content : null);
+    const [replyingHint, setReplyingHint] = useState<'delete' | 'resend' | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(
         () => () => {
             if (timer.current) clearTimeout(timer.current);
+            if (hintTimer.current) clearTimeout(hintTimer.current);
         },
         [],
     );
+    const showReplyingHint = (which: 'delete' | 'resend') => {
+        setReplyingHint(which);
+        if (hintTimer.current) clearTimeout(hintTimer.current);
+        hintTimer.current = setTimeout(() => setReplyingHint(null), REPLYING_HINT_MS);
+    };
 
     const copy = useCallback(() => {
         Clipboard.setStringAsync(copyText).then(
@@ -136,6 +150,10 @@ export function useMessageActions(
     const openSheet = () => setOpen(true);
     const canChange = saved && !busy;
     const isUser = message.role === 'user';
+    // The question a running reply answers keeps Delete and Resend, which say to wait.
+    const waiting = isUser && answersRunningReply(busy, !!context.latest);
+    if (!waiting && replyingHint !== null) setReplyingHint(null);
+    const canDelete = waiting || (saved && !answersRunningReply(busy, !!context.latest));
     const canRetry = !isUser && canChange && !readOnly && !!context.latest && !comparison && message.failed !== true && !isErrorContent(message.content);
     const regenerable =
         !!retry && saved && canRegenerate(message, { latest: !!context.latest, busy, comparing: !!comparison, retiredAgent: !!readOnly });
@@ -146,17 +164,17 @@ export function useMessageActions(
           }
         : null;
     const actions: SheetAction[] = [
-        ...(isUser && canChange && !readOnly
-            ? [
-                  { label: t('msg.edit'), icon: Pencil, onPress: () => setEditing(true) },
-                  { label: t('msg.resend'), icon: RefreshCw, onPress: () => askThenSend(message.content) },
-              ]
+        ...(isUser && canChange && !readOnly ? [{ label: t('msg.edit'), icon: Pencil, onPress: () => setEditing(true) }] : []),
+        ...(isUser && (canChange || waiting) && !readOnly
+            ? [{ label: t('msg.resend'), icon: RefreshCw, onPress: () => (waiting ? showReplyingHint('resend') : askThenSend(message.content)) }]
             : []),
         ...extra,
         ...(canRetry ? [{ label: t('retry.button'), icon: Shuffle, onPress: () => setRetryOpen(true) }] : []),
         ...(copyText ? [{ label: t('msg.copy'), icon: Copy, onPress: copy }] : []),
         ...afterCopy,
-        ...(canChange ? [{ label: t('msg.delete'), icon: Trash2, destructive: true, onPress: () => setConfirmDelete(true) }] : []),
+        ...(canDelete
+            ? [{ label: t('msg.delete'), icon: Trash2, destructive: true, onPress: () => (waiting ? showReplyingHint('delete') : setConfirmDelete(true)) }]
+            : []),
     ];
 
     // Each language half formats its own date, so the bracketed English isn't an Arabic date.
@@ -228,5 +246,10 @@ export function useMessageActions(
             />
         ) : null,
         notice: failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} /> : null,
+        replyingLine: (
+            <Presence show={waiting && replyingHint !== null}>
+                <Notice tone="info" message={t(replyingHint === 'resend' ? 'msg.resendWhileReplying' : 'msg.deleteWhileReplying')} testID="reply-hint" />
+            </Presence>
+        ),
     };
 }
