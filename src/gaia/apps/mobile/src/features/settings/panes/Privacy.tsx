@@ -40,7 +40,7 @@ export function policyText(t: Translate, notices: PolicyNotices, on: boolean, na
             return [t.plural('settings.privacy.savedModelNotCheckedServerDown', notice.models.length, { models: notice.models.map((m) => isolate(nameOf(m), 'ltr')).join(', ') })];
         }
         if (serverDown(notice)) return namedModels ? [] : [t('settings.privacy.modelsNotCheckedServerDown')];
-        if (notice.code === 'saved_models_not_checked') return [t('mobileApp.settings.privacy.savedModelsNotChecked')];
+        if (notice.code === 'saved_models_not_checked') return [t('settings.privacy.savedModelsNotChecked')];
         return [t('settings.privacy.policyNoticeUnknown')];
     });
     const text = [t('settings.privacy.localOnlyIsOn'), ...sentences].join(' ');

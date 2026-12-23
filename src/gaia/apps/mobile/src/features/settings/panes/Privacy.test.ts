@@ -15,7 +15,7 @@ describe('policyText for saved models the PC could not check', () => {
     });
 
     it('keeps the general wording for another cause', () => {
-        const general = t('mobileApp.settings.privacy.savedModelsNotChecked');
+        const general = t('settings.privacy.savedModelsNotChecked');
         expect(policyText(t, [{ ...down, cause: 'other', models: ['A'] }], true).text).toBe(`Local only is on. ${general}`);
     });
 

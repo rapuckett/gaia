@@ -10,7 +10,7 @@ import { APP_NAME } from '@webui/utils/constants';
 import { hiddenAutomatedCount } from '@webui/utils/sessionGrouping';
 import { CHAT_DELETE_UNDO_MS } from '@webui/utils/undo';
 
-import { useDeleteSession, useLoadGate, useMarkRead, useRenameSession, useSessions, useSessionSearch, useSetPinned } from '@/data';
+import { useDeleteSession, useLoadGate, useMarkRead, useRenameSession, useSessions, useSessionSearch, useSetChatIcon, useSetPinned } from '@/data';
 import { ModelStatusPill } from '@/features/model';
 import { openSettings } from '@/features/settings/openSettings';
 import { useGateUnreachable } from '@/features/setup/gateUnreachable';
@@ -206,6 +206,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     });
     const rename = useRenameSession();
     const setPinned = useSetPinned();
+    const setIcon = useSetChatIcon();
     const markRead = useMarkRead();
     const mutateRead = markRead.mutate;
     const markSeen = useCallback((id: string) => mutateRead(id, { onError: (e) => setFailure({ kind: 'markRead', error: e }) }), [mutateRead]);
@@ -337,6 +338,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                 target={target}
                 onTarget={setTarget}
                 onRename={(id, title) => rename.mutate({ sessionId: id, title }, outcome('rename'))}
+                onChangeIcon={(id, icon, hue) => setIcon.mutateAsync({ sessionId: id, icon, hue }).then(() => undefined)}
                 onSetPinned={(id, pinned) => setPinned.mutate({ id, pinned }, outcome(pinned ? 'pin' : 'unpin'))}
                 onDelete={confirmDelete}
                 onCopy={copyRow}
