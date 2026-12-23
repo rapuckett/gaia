@@ -37,6 +37,8 @@ const whenIdle = (): Promise<void> => new Promise((resolve) => {
 
 async function fetchAll(): Promise<void> {
     for (const load of pages) {
+        // The window is gone once a test environment tears down mid-warm.
+        if (typeof window === 'undefined') return;
         await whenIdle();
         try {
             await load();
