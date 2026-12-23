@@ -226,15 +226,16 @@ describe('a file preview shows every direction and invisible mark', () => {
         expect(getComputedStyle(diff).unicodeBidi).toBe('isolate');
     });
 
-    // #7545: plain bidi draws numbers after an RTL run backwards.
+    // #7545: plain bidi draws numbers after an RTL run backwards. File content is
+    // drawn like code: every RTL word alone, so the words keep their written order.
     it.each([
         ['x = ع 10 - 3', ['ع']],
         ['x = ١٠ - ٣', ['١٠', '٣']],
         ['x = ע 10 - 3', ['ע']],
         ['ع١٠ - 3', ['ع', '١٠']],
-        ['title = "مرحبا بالعالم" 10', ['مرحبا بالعالم']],
-        ['السعر 10 دولار', ['السعر 10 دولار']],
-        ['السعر ١٠ دولار', ['السعر ١٠ دولار']],
+        ['title = "مرحبا بالعالم" 10', ['مرحبا', 'بالعالم']],
+        ['السعر 10 دولار', ['السعر', 'دولار']],
+        ['السعر ١٠ دولار', ['السعر', '١٠', 'دولار']],
     ])('isolates each RTL run in %j so the numbers stay put', (content, runs) => {
         show('write_file', { file_path: 'a.py', content: `${content}\n` });
 

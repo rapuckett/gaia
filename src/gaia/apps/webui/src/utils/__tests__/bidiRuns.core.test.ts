@@ -65,8 +65,12 @@ describe('bidiRuns, code', () => {
         expect(bidiRuns('', 'code')).toEqual([]);
     });
 
-    it('treats Arabic punctuation as a symbol that ends a word', () => {
-        expect(rtlRuns('\u0623\u0648\u0644\u060C\u062B\u0627\u0646', 'code')).toEqual(['\u0623\u0648\u0644', '\u062B\u0627\u0646']);
+    it('treats Arabic punctuation as a sign of its own that ends a word', () => {
+        expect(bidiRuns('\u0623\u0648\u0644\u060C\u062B\u0627\u0646', 'code')).toEqual([
+            { text: '\u0623\u0648\u0644', kind: 'rtl' },
+            { text: '\u060C', kind: 'sign' },
+            { text: '\u062B\u0627\u0646', kind: 'rtl' },
+        ]);
     });
 });
 
@@ -77,14 +81,21 @@ describe('bidiRuns, prose', () => {
         expect(bidiRuns(`Re: ${sentence}`, 'prose')).toEqual([{ text: 'Re: ', kind: 'plain' }, { text: sentence, kind: 'rtl' }]);
     });
 
-    it('ends the run at anything but a space', () => {
-        expect(rtlRuns('\u05D0 && \u05D1', 'prose')).toEqual(['\u05D0', '\u05D1']);
+    it('keeps a sentence with a comma and a number as one run', () => {
+        // "The meeting, on the 10th, at the office"
+        const sentence = '\u0627\u0644\u0627\u062C\u062A\u0645\u0627\u0639\u060C \u064A\u0648\u0645 10\u060C \u0641\u064A \u0627\u0644\u0645\u0643\u062A\u0628';
+        expect(bidiRuns(sentence, 'prose')).toEqual([{ text: sentence, kind: 'rtl' }]);
+        expect(bidiRuns(`${sentence}.`, 'prose')).toEqual([{ text: sentence, kind: 'rtl' }, { text: '.', kind: 'plain' }]);
+    });
+
+    it('keeps a phrase whole across numbers and symbols, but not past its last RTL word', () => {
         expect(rtlRuns('x = \u0639 10 - 3', 'prose')).toEqual(['\u0639']);
-        expect(rtlRuns('\u05D01 \u05D12', 'prose')).toEqual(['\u05D0', '\u05D1']);
+        expect(rtlRuns('\u05D01 \u05D12', 'prose')).toEqual(['\u05D01 \u05D1']);
     });
 
     it('would join the words of a command, which is why commands use code', () => {
         expect(rtlRuns('cp \u05D0 \u05D1', 'prose')).toEqual(['\u05D0 \u05D1']);
+        expect(rtlRuns('"\u05D0" && "\u05D1"', 'prose')).toEqual(['\u05D0" && "\u05D1']);
     });
 
     it('does not hold the spaces after its last word', () => {

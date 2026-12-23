@@ -7,31 +7,31 @@
  * symbols and numbers between two RTL words join them into one run drawn right
  * to left, so `cp א ב` would read `cp ב א`. No imports: both apps can share it.
  *
- * - `code` (commands, scripts, paths, file names and content): every RTL word is
- *   its own run, ending at any space, symbol or number. Drawn inside a
+ * - `code` (commands, scripts, diffs, file content, paths, recipients): every RTL
+ *   word is its own run, ending at any space, symbol or number. Drawn inside a
  *   left-to-right line, the words keep their source order left to right.
- * - `prose` (titles, names, notes): RTL words separated only by spaces stay one
- *   run, so a sentence reads naturally; any other character still ends it.
+ * - `prose` (titles, names, notes): spaces, punctuation and numbers between two
+ *   RTL words stay inside the run, so a sentence reads as one phrase.
  *
- * Arabic-Indic digits are a run of their own in both styles.
+ * RTL digits (Arabic-Indic) are a run of their own, and so is each RTL-script
+ * sign (an Arabic comma) outside a prose phrase.
  */
 export type RunStyle = 'code' | 'prose';
 
-export type BidiRun = { text: string; kind: 'plain' | 'rtl' | 'digits' };
+export type BidiRun = { text: string; kind: 'plain' | 'rtl' | 'digits' | 'sign' };
 
-const RTL_SCRIPT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
-const ARABIC_INDIC_DIGIT = /^[\u0660-\u0669\u06F0-\u06F9]$/;
+const RTL_SCRIPT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
 /** Marks and joiners that belong to the letter before them. */
 const IN_WORD = /^[\p{M}\u200C\u200D]$/u;
-/** Spaces a prose run may hold between two of its words. */
-const PROSE_GAP = /^[\u0020\u0009\u00A0]$/;
+/** What a prose phrase keeps between two of its words. */
+const PROSE_GAP = /^[\t \u00A0\p{M}\p{Nd}\p{P}\p{S}\u200C\u200D]$/u;
 
-function isRtlLetter(char: string): boolean {
-    return /^\p{L}$/u.test(char) && RTL_SCRIPT.test(char);
-}
+type Kind = 'rtl' | 'digits' | 'sign';
 
-function isDigit(char: string): boolean {
-    return ARABIC_INDIC_DIGIT.test(char);
+function kindOf(char: string): Kind | null {
+    if (!RTL_SCRIPT.test(char) || IN_WORD.test(char)) return null;
+    if (/^\p{L}$/u.test(char)) return 'rtl';
+    return /^\p{Nd}$/u.test(char) ? 'digits' : 'sign';
 }
 
 /** `text` cut into runs, in source order; joined, they are `text` again. */
@@ -39,43 +39,30 @@ export function bidiRuns(text: string, style: RunStyle): BidiRun[] {
     const chars = [...text];
     const runs: BidiRun[] = [];
     let plain = '';
-    const flushPlain = () => {
-        if (plain) runs.push({ text: plain, kind: 'plain' });
-        plain = '';
-    };
     let at = 0;
     while (at < chars.length) {
-        const char = chars[at];
-        if (isDigit(char)) {
-            let end = at + 1;
-            while (end < chars.length && isDigit(chars[end])) end += 1;
-            flushPlain();
-            runs.push({ text: chars.slice(at, end).join(''), kind: 'digits' });
-            at = end;
-            continue;
-        }
-        if (!isRtlLetter(char)) {
-            plain += char;
+        const kind = kindOf(chars[at]);
+        if (!kind) {
+            plain += chars[at];
             at += 1;
             continue;
         }
         let end = at + 1;
-        while (end < chars.length) {
-            if (isRtlLetter(chars[end]) || IN_WORD.test(chars[end])) {
-                end += 1;
+        let next = end;
+        while (kind !== 'sign' && next < chars.length) {
+            if (kindOf(chars[next]) === kind || (kind === 'rtl' && IN_WORD.test(chars[next]))) {
+                end = next += 1;
                 continue;
             }
-            if (style !== 'prose' || !PROSE_GAP.test(chars[end])) break;
-            let after = end;
-            while (after < chars.length && PROSE_GAP.test(chars[after])) after += 1;
-            if (after >= chars.length || !isRtlLetter(chars[after])) break;
-            end = after;
+            if (style !== 'prose' || kind !== 'rtl') break;
+            while (next < chars.length && kindOf(chars[next]) !== 'rtl' && PROSE_GAP.test(chars[next])) next += 1;
+            if (next >= chars.length || kindOf(chars[next]) !== 'rtl') break;
         }
-        flushPlain();
-        runs.push({ text: chars.slice(at, end).join(''), kind: 'rtl' });
+        if (plain) runs.push({ text: plain, kind: 'plain' });
+        plain = '';
+        runs.push({ text: chars.slice(at, end).join(''), kind });
         at = end;
     }
-    flushPlain();
+    if (plain) runs.push({ text: plain, kind: 'plain' });
     return runs;
 }
-

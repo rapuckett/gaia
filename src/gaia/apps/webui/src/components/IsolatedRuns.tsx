@@ -6,7 +6,7 @@ import { bidiRuns, type RunStyle } from '../utils/bidiRuns.core';
 /**
  * `text` with each right-to-left run in its own `<bdi>`, cut by `bidiRuns`:
  * by default every RTL word of a command, path or code alone, so the words keep
- * their written order; `prose` keeps a sentence's words together.
+ * their written order; `prose` keeps a sentence together, commas and numbers included.
  */
 export function IsolatedRuns({ text, style = 'code' }: { text: string; style?: RunStyle }) {
     let at = 0;
@@ -18,7 +18,7 @@ export function IsolatedRuns({ text, style = 'code' }: { text: string; style?: R
                 if (run.kind === 'plain') return run.text;
                 return run.kind === 'rtl'
                     ? <bdi key={key} dir="rtl" data-run="rtl">{run.text}</bdi>
-                    : <bdi key={key} data-run="digits">{run.text}</bdi>;
+                    : <bdi key={key} data-run={run.kind}>{run.text}</bdi>;
             })}
         </>
     );
