@@ -52,7 +52,6 @@ export function permissionRequestNotification(
         priority: 'high',
         tool: toolName,
         toolArgs: event.args as Record<string, unknown> | undefined,
-        argsTruncated: event.args_truncated === true || undefined,
         confirmId: event.confirm_id,
         alwaysScope: typeof scope === 'string' ? scope : undefined,
         // Nor is the label for a scope that is not on offer.
@@ -68,6 +67,7 @@ export function permissionRequestNotification(
         autoReasonDetail: typeof event.auto_reason_detail === 'string' && event.auto_reason_detail.trim() ? event.auto_reason_detail.trim() : undefined,
         // A relayed agent sends a summary of the call instead of its args.
         summary: typeof event.summary === 'string' && event.summary ? event.summary : undefined,
+        argsTruncated: event.args_truncated === true || undefined,
         pathFollowUp: followUp || undefined,
         // No timeout from the backend means it waits; don't invent one.
         timeoutSeconds: event.timeout_seconds,

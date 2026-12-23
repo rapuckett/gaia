@@ -164,8 +164,6 @@ export interface StreamEvent {
     };
     /** Confirmation ID (for permission_request events). */
     confirm_id?: string;
-    /** The backend cut an argument it was too long to send (for permission_request events). */
-    args_truncated?: boolean;
     /** What "always allow" would grant for this call; absent means it is not offered. */
     always_scope?: string;
     /** `always_scope` in plain words, e.g. "editing notes.txt" (for permission_request events). */
@@ -176,6 +174,8 @@ export interface StreamEvent {
     tool_label?: string;
     /** A re-run of a call the user declined: what the card asks (#9855). */
     rerun_question?: string;
+    /** The PC cut an argument value too long to send whole (for permission_request events). */
+    args_truncated?: boolean;
     /** What the call does: read, write, execute, or destructive (for permission_request events). */
     risk?: string;
     /** Why Auto mode asked about this call instead of running it (for permission_request events). */

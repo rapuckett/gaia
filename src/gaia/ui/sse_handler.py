@@ -27,6 +27,7 @@ from gaia.agents.base.call_risk import (
     NEEDS_PERSON_ARG,
     RERUN_QUESTION_ARG,
     call_risk,
+    script_cut,
 )
 from gaia.agents.base.console import (
     Denial,
@@ -730,6 +731,8 @@ class SSEOutputHandler(OutputHandler):
     _confirm_args: Optional[Dict[str, Any]] = None
     #: The live prompt is a re-run of a declined call: no "always" answer.
     _confirm_once_only: bool = False
+    #: The live prompt shows only part of what it would run: it can only be denied.
+    _confirm_deny_only: bool = False
 
     #: Set when the client denied the live prompt because nobody answered.
     _confirm_timed_out: bool = False
@@ -841,6 +844,7 @@ class SSEOutputHandler(OutputHandler):
         self._confirm_tool = None
         self._confirm_args = None
         self._confirm_once_only = False
+        self._confirm_deny_only = False
         self._tool_start_time: Optional[float] = None
         self._last_tool_sensitive: bool = False
         # The turn's place on the model (``turn_queue.TurnSlot``); given up
@@ -894,6 +898,7 @@ class SSEOutputHandler(OutputHandler):
         self._relay_always_label = None
         self._relay_changes_scope = None
         self._relay_warned = False
+        self._relay_deny_only = False
         # A relayed needs_input question the sidecar run is parked on.
         self._relay_question_id: Optional[str] = None
         # What the sidecar measured fills its context, from its ``final`` event.
@@ -2606,7 +2611,10 @@ class SSEOutputHandler(OutputHandler):
         auto_fields: Dict[str, str] = {}
         if not needs_person and rerun_question is None:
             verdict = self.auto_verdict(
-                tool_name, tool_args, call_risk(tool_name, tool_args)
+                tool_name,
+                tool_args,
+                call_risk(tool_name, tool_args),
+                truncated=script_cut(tool_args),
             )
             if verdict is not None and verdict.allow:
                 self.note_auto_ran(tool_name, tool_args)
@@ -2657,6 +2665,7 @@ class SSEOutputHandler(OutputHandler):
             self._confirm_tool = tool_name
             self._confirm_args = tool_args if isinstance(tool_args, dict) else {}
             self._confirm_once_only = rerun_question is not None
+            self._confirm_deny_only = script_cut(tool_args)
         self._last_denial = None
 
         request: Dict[str, Any] = {
@@ -2669,6 +2678,9 @@ class SSEOutputHandler(OutputHandler):
         }
         if call_args is not None and call_args != tool_args:
             request["call_args"] = call_args
+        if script_cut(tool_args):
+            # Clients that know only this flag offer Deny alone from the start.
+            request["args_truncated"] = True
         if rerun_question is not None:
             # The card says what was declined and what is stopped, and that the
             # answer is a person's: a grant or Full access cannot give it.
@@ -2921,6 +2933,7 @@ class SSEOutputHandler(OutputHandler):
             self._confirm_tool = None
             self._confirm_args = None
             self._confirm_once_only = False
+            self._confirm_deny_only = False
 
     def print_policy_alert(
         self,
@@ -2943,6 +2956,13 @@ class SSEOutputHandler(OutputHandler):
         if receipt_id is not None:
             event["receipt_id"] = receipt_id
         self._emit(event)
+
+    def confirm_deny_only(self, confirm_id: Optional[str]) -> bool:
+        """Whether the live in-process prompt (*confirm_id*, when given) can only be denied."""
+        with self._confirm_lock:
+            if confirm_id is not None and confirm_id != self._confirm_id:
+                return False
+            return self._confirm_id is not None and self._confirm_deny_only
 
     def resolve_tool_confirmation(
         self,
@@ -2984,6 +3004,12 @@ class SSEOutputHandler(OutputHandler):
                 return False
             if self._confirm_event.is_set():
                 # Answered already: a second answer must not overwrite the first.
+                return False
+            if (approved or always) and not timed_out and self._confirm_deny_only:
+                logger.warning(
+                    "Refused to allow prompt %s: it shows only part of what it runs",
+                    short_id(self._confirm_id),
+                )
                 return False
             if always and self._confirm_tool:
                 self.grant_call_for_session(self._confirm_tool, self._confirm_args)
@@ -3254,6 +3280,7 @@ class SSEOutputHandler(OutputHandler):
             self._relay_always_label = always_label if confirm_id else None
             self._relay_changes_scope = changes_scope if confirm_id else None
             self._relay_warned = warned if confirm_id else False
+            self._relay_deny_only = False
             if self._relay_confirm_timer is not None:
                 self._relay_confirm_timer.cancel()
                 self._relay_confirm_timer = None
@@ -3320,6 +3347,21 @@ class SSEOutputHandler(OutputHandler):
                 return tool, scope, changes_label(scope)
             return tool, scope, self._relay_always_label or scope
 
+    def mark_relay_deny_only(self, confirm_id: str) -> None:
+        """The pending prompt *confirm_id* shows only part of its call: deny it or nothing."""
+        with self._confirm_lock:
+            if confirm_id and confirm_id == self._relay_confirm_id:
+                self._relay_deny_only = True
+
+    def relay_deny_only(self, confirm_id: Optional[str]) -> bool:
+        """Whether the pending prompt *confirm_id* can only be denied."""
+        with self._confirm_lock:
+            return (
+                bool(confirm_id)
+                and confirm_id == self._relay_confirm_id
+                and self._relay_deny_only
+            )
+
     def relay_warned(self, confirm_id: Optional[str]) -> bool:
         """Whether the pending prompt *confirm_id* carries a risk note."""
         with self._confirm_lock:
@@ -3379,7 +3421,14 @@ class SSEOutputHandler(OutputHandler):
                 or (always and changes and self._relay_changes_scope is None)
             ):
                 return False
+            if (approved or always) and not timed_out and self._relay_deny_only:
+                logger.warning(
+                    "Refused to allow relayed prompt %s: it shows only part of its call",
+                    short_id(confirm_id),
+                )
+                return False
             self._relay_confirm_id = None
+            self._relay_deny_only = False
             self._relay_always_scope = None
             self._relay_path_access = ()
             self._relay_tool = None

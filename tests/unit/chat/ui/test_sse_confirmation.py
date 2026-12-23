@@ -271,11 +271,16 @@ class TestConfirmToolEndpoint:
         # Set up a pending confirmation
         handler._confirm_event = threading.Event()
         handler._confirm_result = None
+        handler._confirm_id = "c-approve"
 
         try:
             resp = client.post(
                 "/api/chat/confirm-tool",
-                json={"session_id": session_id, "approved": True},
+                json={
+                    "session_id": session_id,
+                    "approved": True,
+                    "confirm_id": "c-approve",
+                },
             )
 
             assert resp.status_code == 200

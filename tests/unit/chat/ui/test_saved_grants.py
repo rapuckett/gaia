@@ -485,7 +485,7 @@ class TestConfirmEverywhere:
         live_prompt.ask()
         resp = _everywhere(client, live_prompt, None)
         assert resp.status_code == 422
-        assert "confirm_id" in resp.json()["detail"]
+        assert resp.json()["detail"]["code"] == "approval_needs_id"
         assert saved_grants.saved() == []
         assert not live_prompt.handler._confirm_event.is_set()
 

@@ -33,8 +33,6 @@ export interface GaiaNotification {
   /** For permission_request type. */
   tool?: string;
   toolArgs?: Record<string, unknown>;
-  /** Part of `toolArgs` was too long to send, so what is shown is not the whole request. */
-  argsTruncated?: boolean;
   /** Chat session that raised the request; "always allow" grants are scoped to it. */
   sessionId?: string;
   /** Echoed back on the answer so a late click cannot answer a newer prompt. */
@@ -51,6 +49,8 @@ export interface GaiaNotification {
   risk?: string;
   /** The agent's own one-line description of the call, shown when no args came with it. */
   summary?: string;
+  /** The PC cut part of the call's arguments to send it, so what shows is not all of it. */
+  argsTruncated?: boolean;
   /** A path-access prompt backing the call just allowed, so it reads as a follow-up. */
   pathFollowUp?: boolean;
   /** A re-run of a call the user declined: what the card says, in place of its usual question. */
