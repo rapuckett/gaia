@@ -46,6 +46,17 @@ describe('Presence', () => {
         expect(screen.queryByText('hello')).toBeNull();
     });
 
+    it('is inert and aria-hidden while exiting, neither when shown', () => {
+        const { rerender } = render(<Presence show><button>hello</button></Presence>);
+        const shown = screen.getByText('hello').parentElement!;
+        expect(shown).not.toHaveAttribute('aria-hidden');
+        expect(shown).not.toHaveAttribute('inert');
+        rerender(<Presence show={false}>{null}</Presence>);
+        const wrapper = screen.getByText('hello').parentElement!;
+        expect(wrapper).toHaveAttribute('aria-hidden', 'true');
+        expect(wrapper).toHaveAttribute('inert');
+    });
+
     it('ignores the animationend of a child', () => {
         const { rerender } = render(<Presence show><p>hello</p></Presence>);
         rerender(<Presence show={false}>{null}</Presence>);

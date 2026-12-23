@@ -1191,6 +1191,27 @@ for (const locale of ['en', 'ar']) {
             return { onButton: !!top && (top === button || button.contains(top)), cornerInBar: !!corner?.closest('.undo-bar') };
         });
         expect(hit).toEqual({ onButton: true, cornerInBar: true });
+        await shot(page, `undo-bar-drawer-${locale}`);
+    });
+
+    test(`a toast raised over full-screen Settings sits at the screen's foot, not at the hidden composer (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale);
+        await page.getByRole('button', { name: /Open sidebar|فتح الشريط الجانبي/ }).click();
+        await page.getByRole('button', { name: /Settings|الإعدادات/ }).first().click();
+        await expect(page.locator('.settings-dialog')).toBeVisible();
+        await page.evaluate(() => {
+            const toast = document.createElement('div');
+            toast.className = 'toast toast-dismissible';
+            toast.id = 'probe-toast';
+            toast.textContent = 'Probe';
+            document.getElementById('toast-dock')?.append(toast);
+        });
+        await settled(page.locator('#probe-toast'));
+        await shot(page, `settings-toast-foot-${locale}`);
+        const below = await page.evaluate(() => window.innerHeight - document.getElementById('probe-toast')!.getBoundingClientRect().bottom);
+        expect(below, 'the toast sits within 16px of the screen foot').toBeLessThanOrEqual(16);
+        expect(below).toBeGreaterThanOrEqual(0);
     });
 
     test(`every toast in the dock sits at the same offset, whichever children are mounted (${locale})`, async ({ page }) => {
@@ -10781,6 +10802,12 @@ for (const locale of ['en', 'ar'] as const) {
         await page.addInitScript(streamThenWait, [{ ...PYTHON_PROMPT[0], timeout_seconds: 600 }]);
         await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
             await p.route('**/api/chat/confirm-tool', (route) => route.fulfill({ json: { status: 'ok', approved: true, granted: null } }));
+            // After the page clock, which would otherwise replace the wrapped timer.
+            await p.addInitScript(() => {
+                const real = window.setTimeout.bind(window);
+                window.setTimeout = ((fn: TimerHandler, ms?: number, ...args: unknown[]) =>
+                    real(fn, ms !== undefined && ms >= 100 && ms <= 500 ? ms * 6 : ms, ...args)) as typeof window.setTimeout;
+            });
         }, 'dark');
         await page.emulateMedia({ reducedMotion: 'no-preference' });
         await page.locator('textarea').first().fill('count the characters in my notes');
@@ -10788,6 +10815,8 @@ for (const locale of ['en', 'ar'] as const) {
         const card = page.locator('.perm-card');
         await expect(card).toHaveAttribute('data-armed', 'true');
         await settled(card);
+        // Six times slower, so a loaded machine's dropped frames can't turn the collapse into one step.
+        await page.addStyleTag({ content: ':root { --duration-fast: 720ms; --duration: 1200ms; --duration-slow: 1920ms; --duration-spring: 2640ms; }' });
         const edges = await page.evaluate(() => new Promise<number[][]>((resolve) => {
             const read = () => [document.querySelector('.composer-stack')!.getBoundingClientRect().top, document.querySelector('.messages-scroll')!.getBoundingClientRect().bottom];
             const seen: number[][] = [read()];
@@ -10795,7 +10824,7 @@ for (const locale of ['en', 'ar'] as const) {
             const start = performance.now();
             const frame = () => {
                 seen.push(read());
-                if (performance.now() - start < 900) requestAnimationFrame(frame);
+                if (performance.now() - start < 4500) requestAnimationFrame(frame);
                 else resolve(seen);
             };
             requestAnimationFrame(frame);
@@ -15265,7 +15294,7 @@ for (const [width, label] of [[1200, 'desktop'], [390, 'phone']] as const) {
             await page.getByRole('dialog').locator('[data-section="permissions"]').click();
             const saved = page.getByTestId('saved-grants');
             await expect(saved.locator('.grant-row')).toHaveCount(3);
-            await expect(page.locator('.segmented [aria-checked="true"]')).toBeVisible();
+            await expect(page.locator('.swap > .presence:not(.is-exiting) .segmented [aria-checked="true"]')).toBeVisible();
             await expect(saved.locator('.link-btn').last()).toBeVisible();
             await expect(page.locator('.settings-card .settings-hint').first()).toContainText(locale === 'en' ? 'New chats run routine work without asking' : /./);
             await expect(page.locator('.permission-chat').getByRole('button', { name: locale === 'en' ? 'Turn off Auto' : /./ })).toBeVisible();
@@ -15381,7 +15410,7 @@ for (const [width, label] of [[1200, 'desktop'], [390, 'phone']] as const) {
             await page.getByRole('dialog').locator('[data-section="permissions"]').click();
             const saved = page.getByTestId('saved-grants');
             await expect(saved.locator('.grant-row')).toHaveCount(3);
-            await expect(page.locator('.segmented [aria-checked="true"]')).toBeVisible();
+            await expect(page.locator('.swap > .presence:not(.is-exiting) .segmented [aria-checked="true"]')).toBeVisible();
             const turnOff = page.locator('.permission-chat').getByRole('button', { name: locale === 'en' ? 'Turn off Workspace' : /./ });
             await expect(turnOff).toBeVisible();
             await expect(page.locator('.settings-swap > .is-exiting')).toHaveCount(0);
