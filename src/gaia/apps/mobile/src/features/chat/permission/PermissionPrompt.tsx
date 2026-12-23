@@ -9,7 +9,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 
 import { isForwardedNote, riskNoteText } from '@webui/components/riskNote';
 import { cmdReading, decodedPowerShell } from '@webui/components/shownText';
-import { isolate, pluralKey, type MessageKey, type Say } from '@webui/i18n/registry';
+import { bracketParts, isolate, pluralKey, type MessageKey, type Say } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
 import {
     alwaysScopeWith,
@@ -159,6 +159,12 @@ function CodeBox({ lines, testID }: { lines: { text: string; tone?: CodeTone }[]
 }
 
 /** Code or JSON, collapsed past the web's line count; `whole` shows every line, for text the person approves as it reads. */
+/** A long Always label's English half starts its own line, so it never begins mid-line after the last Arabic word. */
+export function glossOnOwnLine(label: string): string {
+    const [own, gloss] = bracketParts(label);
+    return gloss === undefined ? label : `${own}\n${gloss}`;
+}
+
 function Collapsible({ text, limit = PROMPT_CODE_PREVIEW_LINES, whole, testID }: { text: string; limit?: number; whole?: boolean; testID?: string }) {
     const t = useT();
     const [expanded, setExpanded] = useState(false);
@@ -801,9 +807,9 @@ export function PermissionPrompt({
             ? ''
             : chatOnly
               ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: mark(shortScope(` ${chatOnly.folder}`).trim()) })
-              : t.compose((say) => say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: thisCommand ?? (shellScope ? scopeIn(say, true) : shortScope(scopeIn(say))) })),
+              : glossOnOwnLine(t.compose((say) => say(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: thisCommand ?? (shellScope ? scopeIn(say, true) : shortScope(scopeIn(say))) }))),
         always_changes: changes
-            ? t.compose((say) => say('prompt.alwaysAllow', { scope: shortScope(alwaysScopeWith(changes, say, (name) => `\u2068${shortScope(` ${name}`).trim()}\u2069`) ?? visibleStrict(changes.alwaysScope ?? '')) }))
+            ? glossOnOwnLine(t.compose((say) => say('prompt.alwaysAllow', { scope: shortScope(alwaysScopeWith(changes, say, (name) => `\u2068${shortScope(` ${name}`).trim()}\u2069`) ?? visibleStrict(changes.alwaysScope ?? '')) })))
             : '',
         deny: t('prompt.deny'),
     };
