@@ -63,7 +63,9 @@ describeNative('Setup: use the existing model server', () => {
         await render(<CheckOffer state={{ kind: 'offer', found: FOUND, needsKey: true }} />, { wrapper: wrap });
 
         await fireEvent.press(screen.getByTestId('offer-external'));
-        expect(screen.getByTestId('offer-continue')).toBeDisabled();
+        await fireEvent.press(screen.getByTestId('offer-continue'));
+        expect(await screen.findByText(/^Paste your .*Lemonade.* API key\.$/)).toBeTruthy();
+        expect(screen.queryByText(t('mobileApp.server.confirm.title'))).toBeNull();
         await fireEvent.changeText(screen.getByTestId('offer-key'), KEY);
         await fireEvent.press(screen.getByTestId('offer-continue'));
 

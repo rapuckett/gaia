@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import type { View } from 'react-native';
 
 import { formatSize, ltrIn } from '@webui/components/setup/format';
 import { gpuGbAtSetting } from '@webui/components/setup/gpuMemory';
@@ -16,6 +17,26 @@ import { Button, Notice, Stack, Presence } from '@/ui';
 import { RotateCcw } from '@/ui/icons';
 
 import { useConfirmSheet } from '../../../setup/sheets/ConfirmSheet';
+import { focusNode } from '../../../setup/setupScroll';
+
+/** Apply or Done by hand with no size picked: the line above the list, and screen-reader focus on its first card; the first pick clears it. */
+export function useNeedPick() {
+    const [flagged, setFlagged] = useState(false);
+    const firstRef = useRef<ComponentRef<typeof View>>(null);
+    useEffect(() => {
+        if (flagged) focusNode(firstRef.current);
+    }, [flagged]);
+    return { flagged, firstRef, flag: () => setFlagged(true), clear: () => setFlagged(false) };
+}
+
+export function PickGpuLine({ show }: { show: boolean }) {
+    const t = useT();
+    return (
+        <Presence show={show} kind="height">
+            <Notice tone="warning" message={t('formNeed.pickGpu')} testID="gpu-pick-need" />
+        </Presence>
+    );
+}
 
 type Outcome = { kind: 'applied'; gb: number | null } | { kind: 'denied' } | { kind: 'error'; text: string; detail?: string };
 
@@ -23,7 +44,7 @@ type Outcome = { kind: 'applied'; gb: number | null } | { kind: 'denied' } | { k
  * Apply the picked GPU memory size, or undo GAIA's last change, from the phone. Both ask for administrator permission on the PC,
  * so the request stays open while someone answers there and `ApproveOnPcNotice` stands in for the button; the web UI's confirm comes first.
  */
-export function GpuChange({ status, target }: { status: GpuMemoryStatus; target: number | null }) {
+export function GpuChange({ status, target, onNeedPick }: { status: GpuMemoryStatus; target: number | null; onNeedPick?: () => void }) {
     const t = useT();
     const locale = useLocaleCode();
     const change = useChangeGpuMemory();
@@ -86,8 +107,8 @@ export function GpuChange({ status, target }: { status: GpuMemoryStatus; target:
                     full
                     label={t(retry ? 'gpu.tryAgain' : 'gpu.apply')}
                     busy={change.isPending && apply.state === 'idle'}
-                    disabled={change.isPending || target == null}
-                    onPress={() => void onApply()}
+                    disabled={change.isPending}
+                    onPress={() => (target == null ? onNeedPick?.() : void onApply())}
                     testID="gpu-apply"
                 />
             ) : null}

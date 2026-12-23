@@ -2602,6 +2602,8 @@ const messages: Messages = {
     'formNeed.schedulePrompt': 'Gib ein, was GAIA jedes Mal tun soll.',
     'formNeed.pickItem': 'Wähle mindestens einen Eintrag zum Speichern aus.',
     'formNeed.spendAmount': 'Gib einen Betrag in Dollar ein, zum Beispiel 20.',
+    'formNeed.adminKey': 'Füge den Admin-Schlüssel deines Modellservers ein.',
+    'formNeed.pickGpu': 'Wähle eine Grafikkarte aus.',
     'spend.raiseOnPc': 'Du kannst das Limit hier senken. Um es zu erhöhen, nutze GAIA auf deinem PC.',
     'spend.titleExcluded': 'Mindestens so viel: Eine gestoppte Antwort wird nicht gezählt, da ihre Kosten unbekannt sind',
     'spend.excluded': 'Nicht gezählt: {chat} gestoppte Antwort(en) hier, {today} heute. Eine gestoppte Antwort liefert keine Tokenzahl, daher sind ihre Kosten unbekannt, aber der Anbieter kann sie trotzdem berechnen. Die Summen sind eine Untergrenze.',
