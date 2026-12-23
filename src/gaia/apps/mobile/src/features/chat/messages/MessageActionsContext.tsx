@@ -5,12 +5,15 @@ import { createContext, useContext } from 'react';
 
 /** What a bubble needs from the chat's live turn; changes only when a turn starts or ends. */
 export interface MessageActionsValue {
+    /** Sends text whose old copy was deleted; text that can't go waits in the chat's queue. */
     send(text: string): boolean;
     /** Asks the latest question again; replaces the saved reply with this id. */
     retry?(replyId: number | null): Promise<boolean>;
     busy: boolean;
     /** A chat made by a retired agent: Edit, Resend and Retry with another model are withheld. */
     readOnly?: boolean;
+    /** The chat's agent isn't known yet, so nothing may be deleted to be asked again. */
+    loading?: boolean;
 }
 
 const IDLE: MessageActionsValue = { send: () => false, busy: false };

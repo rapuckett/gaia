@@ -9,7 +9,9 @@ import { latencyByMessage } from '@webui/utils/answerStats.core';
 import { parseScheduleRunMarker } from '@webui/utils/scheduleRun.core';
 
 import type { Message } from '@/api/client.types';
+import { GaiaError } from '@/api/errors';
 import { useChatActions, useMessages } from '@/data';
+import { queueUnsent } from '@/features/composer/composerQueue';
 import { drawerDiag, useListDiag, useScrollDiag } from '@/features/diagnostics/drawerDiag';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useChatStatus } from '@/state/chatStreamSelectors';
@@ -210,20 +212,32 @@ export const MessageList = memo(function MessageList({
     sessionId,
     live,
     readOnly = false,
+    sessionLoading = false,
     fixShownBelowId = null,
     continueShownId = null,
 }: {
     sessionId: string;
     live?: ReactNode;
     readOnly?: boolean;
+    /** The chat's agent isn't known yet, so Try again, Resend and Edit say to wait. */
+    sessionLoading?: boolean;
     fixShownBelowId?: number | null;
     continueShownId?: number | null;
 }) {
     const query = useMessages(sessionId);
-    const { send, retry } = useChatActions(sessionId);
+    const { resend, retry } = useChatActions(sessionId);
     const status = useChatStatus(sessionId);
     const { comparing } = useAnswerComparison(sessionId);
-    const actions = useMemo(() => ({ send, retry, busy: status !== 'idle' || comparing, readOnly }), [send, retry, status, comparing, readOnly]);
+    const actions = useMemo(() => {
+        const keep = (text: string, error?: GaiaError) => queueUnsent(sessionId, text, error);
+        return {
+            send: (text: string) => resend(text, keep),
+            retry: (replyId: number | null) => (sessionLoading ? Promise.reject(new GaiaError('mobileApp.chat.stillLoading')) : retry(replyId, keep)),
+            busy: status !== 'idle' || comparing,
+            readOnly,
+            loading: sessionLoading,
+        };
+    }, [sessionId, resend, retry, status, comparing, readOnly, sessionLoading]);
     return (
         <MessageActionsContext.Provider value={actions}>
             <MessageListView
