@@ -218,6 +218,15 @@ export function CodeBlock({ code, previewLines = CODE_PREVIEW_LINES, testId = 'p
     );
 }
 
+/** Animations running on the card or a wrapper around it, such as its entrance. */
+function enteringAnimations(card: Element | null): Animation[] {
+    if (!card || typeof document.getAnimations !== 'function') return [];
+    return document.getAnimations().filter((a) => {
+        const target = (a.effect as KeyframeEffect | null)?.target;
+        return a.playState === 'running' && !!target && target.contains(card);
+    });
+}
+
 /** Whether a scrolling box still has content below what shows, kept current as it scrolls or the window resizes. */
 function useMoreBelow(ref: RefObject<HTMLElement | null>, deps: unknown[]): boolean {
     const [more, setMore] = useState(false);
@@ -358,16 +367,30 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const cardRef = useRef<HTMLElement>(null);
     const headRef = useRef<HTMLDivElement>(null);
     const headMore = useMoreBelow(headRef, [notification]);
-    // The "scroll" caption's slot is kept only for a body that overflows at first paint, measured once.
+    // The "scroll" caption's slot is kept only for a body that overflows once the card has settled, measured once.
     // A body that overflows later gets it then, growing in, and the buttons wait again.
-    const [slot, setSlot] = useState<'none' | 'first' | 'later' | null>(null);
+    const [slot, setSlot] = useState<'none' | 'first' | 'later'>('none');
+    const rearmRef = useRef<() => void>(() => {});
     useLayoutEffect(() => {
         const head = headRef.current;
-        setSlot(head && head.scrollHeight - head.clientHeight > 1 ? 'first' : 'none');
+        if (!head) return;
+        const overflows = () => head.scrollHeight - head.clientHeight > 1;
+        // A card still growing in is squeezed by its own entrance, so it is measured once that ends.
+        const entering = enteringAnimations(cardRef.current);
+        if (!entering.length) {
+            if (overflows()) setSlot('first');
+            return;
+        }
+        let live = true;
+        void Promise.allSettled(entering.map((a) => a.finished)).then(() => {
+            if (!live || !overflows()) return;
+            setSlot('later');
+            rearmRef.current();
+        });
+        return () => { live = false; };
     }, []);
-    const rearmRef = useRef<() => void>(() => {});
     useEffect(() => {
-        if (slot !== 'none' || !headMore) return;
+        if (slot !== 'none' || !headMore || enteringAnimations(cardRef.current).length) return;
         setSlot('later');
         rearmRef.current();
     }, [slot, headMore]);
@@ -613,8 +636,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const expired = remaining !== null && remaining <= 0;
     // A card that fits keeps its countdown in the line under the buttons, where an early tap's caption cross-fades in.
     const lineTimer = slot === 'none' && remaining !== null && !expired;
-    // Until the first measure the countdown has no place yet, so it never shows in one and leaves for the other.
-    const headTimer = slot !== null && slot !== 'none' && remaining !== null && !expired;
+    const headTimer = slot !== 'none' && remaining !== null && !expired;
     const waitShown = heldBack && !armed;
     const countdown = remaining !== null
         ? <span className="perm-card-timer" title={t('prompt.timer')}><MarkedText text={t('countdown.left', { time: markLtr(formatCountdown(remaining)) })} /></span>
@@ -726,7 +748,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             </div>
             {/* A fixed slot: the caption fades in and out, so nothing below it moves.
                 A deny-only card has nothing to scroll for, so it has no slot. */}
-            {!cut && slot !== null && slot !== 'none' && (
+            {!cut && slot !== 'none' && (
                 <Presence show kind="height" appear={slot === 'later'}>
                     <p className={`perm-card-scroll${headMore ? ' is-shown' : ''}`} data-testid="perm-more-below" aria-hidden={headMore ? undefined : true}>
                         {t('prompt.scrollFirst')}
@@ -822,7 +844,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 </div>
             )}
             </Swap>
-            {/* A caption-height slot present from the start: the line only fades in on an early tap, so the card never changes height. */}
+            {/* An early tap's caption never changes the card's height: it swaps with the countdown, or lies over the padding. */}
             {lineTimer ? (
                 // Sized by an unseen copy of the caption, so swapping it with the countdown moves nothing.
                 // Only the caption is announced; the countdown is not.
