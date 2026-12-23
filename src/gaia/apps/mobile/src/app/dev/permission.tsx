@@ -63,6 +63,7 @@ const CALENDAR = (id: string, tool: string, toolArgs: Record<string, unknown>) =
     prompt(id, { tool: `calendar/${tool}`, toolLabel: 'changing your calendar', toolArgs, alwaysScope: `calendar/${tool}` });
 const ONE_LINE_COMMAND = `python3 -c "print('${'x'.repeat(2950)}')"`;
 const MANY_LINES_COMMAND = Array.from({ length: 200 }, (_, i) => `echo "step ${i + 1}" && sleep 1`).join('\n');
+const DEEP_FOLDER = '/Users/Shared/Documents/Team reports/2026/quarterly-summaries';
 const LONG_ARGS = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`option_${i + 1}`, `value ${i + 1} for a long call`]));
 
 interface Fixture {
@@ -352,6 +353,28 @@ function useFixtures(now: number): Fixture[] {
                     repeats: 2,
                 },
             })),
+            {
+                id: 'blanks',
+                label: 'A command with long runs of blanks, counted',
+                props: { prompt: prompt('blanks', { tool: 'run_shell_command', toolArgs: { command: `echo "start"${' '.repeat(120)}&& echo "next"${'\n'.repeat(25)}echo "end"` } }) },
+            },
+            {
+                id: 'folder-grant',
+                label: 'A lasting grant for a deep folder, shown whole',
+                props: {
+                    prompt: prompt('folder-grant', {
+                        tool: 'edit_file',
+                        toolLabel: 'editing file',
+                        toolArgs: { file_path: `${DEEP_FOLDER}/q3.md`, old_content: 'Draft', new_content: 'Final' },
+                        alwaysScope: `changes to files in ${DEEP_FOLDER}`,
+                    }),
+                },
+            },
+            {
+                id: 'other-args',
+                label: "A connected tool's own arguments, shown whole",
+                props: { prompt: prompt('other-args', { tool: 'mcp_run_task', toolArgs: { name: 'tidy', script: 'make clean && make', depth: 3 } }) },
+            },
             {
                 id: 'long',
                 label: 'Long arguments',
