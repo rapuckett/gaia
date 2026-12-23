@@ -16650,44 +16650,54 @@ for (const locale of ['en', 'ar']) {
     }
 }
 
-/** Opacity of the first element *selector* finds, every 5 ms for 300 ms once *act* has run and it exists (or it was there). */
-const sampleOpacity = (page: Page, selector: string, act: string) =>
-    page.evaluate(([sel, action]) => new Promise<number[]>((done) => {
-        const seen: number[] = [];
-        const was = !!document.querySelector(sel);
-        let waited = 0;
-        new Function(action)();
-        const timer = setInterval(() => {
-            const el = document.querySelector(sel);
-            if (!el && !was && seen.length === 0 && waited++ < 400) return;
-            seen.push(el ? Number(getComputedStyle(el).opacity) : 0);
-            if (seen.length >= 60) {
-                clearInterval(timer);
-                done(seen);
-            }
-        }, 5);
-    }), [selector, act] as const);
-const fadeSteps = (seen: number[]) => seen.filter((o) => o > 0.02 && o < 0.98).length;
+/** Records each animation that starts on an element matching *selector*, read back by `fadesOn`. */
+const watchFades = (page: Page, selector: string) => page.evaluate((sel) => {
+    type Seen = { name: string; duration: number; opacity: boolean };
+    const w = window as unknown as { __fades?: Seen[] };
+    w.__fades = [];
+    document.addEventListener('animationstart', (e) => {
+        const el = e.target as Element;
+        if (!el.matches(sel)) return;
+        for (const a of el.getAnimations()) {
+            if ((a as CSSAnimation).animationName !== e.animationName) continue;
+            w.__fades!.push({
+                name: e.animationName,
+                duration: Number(a.effect?.getTiming().duration ?? 0),
+                opacity: (a.effect as KeyframeEffect).getKeyframes().some((k) => 'opacity' in k),
+            });
+        }
+    }, true);
+}, selector);
+const fadesOn = (page: Page) => page.evaluate(() => (window as unknown as { __fades: { name: string; duration: number; opacity: boolean }[] }).__fades);
+/** An opacity animation called *name*, at least as long as the shortest motion token, began: it faded, it didn't pop. */
+async function expectFade(page: Page, name: string, step: string): Promise<void> {
+    const min = await durationFast(page);
+    await expect.poll(async () => (await fadesOn(page)).some((f) => f.name === name && f.opacity && f.duration >= min), {
+        message: `${step}: a ${name} opacity animation of at least ${min} ms (saw ${JSON.stringify(await fadesOn(page))})`,
+    }).toBe(true);
+}
 
-test('picture cards under an answer fade in over several frames instead of popping', async ({ page }) => {
+test('picture cards under an answer fade in instead of popping', async ({ page }) => {
     await open(page, '', 'en', async (p) => { await withDocumentGroup(p, GROUP_ICONS.slice(0, 2)); });
     await expect(page.locator('.doc-card')).toHaveCount(0);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    const seen = await sampleOpacity(page, '.doc-cards .presence', `location.hash = '#${ANSWER_SESSION}'`);
+    await watchFades(page, '.doc-cards .presence');
+    await page.evaluate((id) => { location.hash = `#${id}`; }, ANSWER_SESSION);
     await expect(page.locator('.doc-cards .doc-card')).toHaveCount(2);
-    expect(fadeSteps(seen), `opacity: ${seen.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(2);
+    await expectFade(page, 'presenceFadeIn', 'the cards arrive');
 });
 
-test('the picture viewer opens and closes over several frames, and Escape gives focus back to its card', async ({ page }) => {
+test('the picture viewer opens and closes with a fade, and Escape gives focus back to its card', async ({ page }) => {
     await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => { await withDocumentGroup(p, GROUP_ICONS.slice(0, 2)); });
     const first = page.locator('.doc-cards .doc-card').first();
     await expect(first.locator('.doc-page-picture')).toBeVisible();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    const opening = await sampleOpacity(page, '.image-viewer-layer', `document.querySelector('.doc-cards .doc-card').click()`);
-    expect(fadeSteps(opening), `opacity: ${opening.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(2);
+    await watchFades(page, '.image-viewer-layer');
+    await first.click();
+    await expectFade(page, 'presenceFadeIn', 'the viewer opens');
     await expect(page.getByRole('dialog').locator('.image-viewer-img')).toBeVisible();
-    const closing = await sampleOpacity(page, '.image-viewer-layer', `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-    expect(fadeSteps(closing), `opacity: ${closing.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(1);
+    await page.keyboard.press('Escape');
+    await expectFade(page, 'presenceFadeOut', 'the viewer closes');
     await expect(page.locator('.image-viewer-layer')).toHaveCount(0);
     await expect(first).toBeFocused();
 });
@@ -16748,6 +16758,9 @@ for (const locale of ['en', 'ar'] as const) {
         expect(name.tailLast, 'the extension stays last in either language').toBe(true);
         await card.scrollIntoViewIfNeeded();
         await shot(page, `file-card-long-name-${locale}`);
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await card.scrollIntoViewIfNeeded();
+        await shot(page, `file-card-long-name-1440-${locale}`);
     });
 }
 
@@ -16771,8 +16784,56 @@ for (const locale of ['en', 'ar'] as const) {
         expect(await card.getAttribute('aria-label')).toBe(LONG_FILE_NAME);
         await card.scrollIntoViewIfNeeded();
         await shot(page, `file-card-type-label-${locale}`);
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await card.scrollIntoViewIfNeeded();
+        await shot(page, `file-card-type-label-1440-${locale}`);
     });
 }
+
+test('a picture card holds the type icon while its picture loads, then fades the picture in', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let release!: () => void;
+    const gate = new Promise<void>((done) => { release = done; });
+    await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => {
+        await withDocumentGroup(p, GROUP_ICONS.slice(0, 2));
+        await p.route((url) => url.pathname.endsWith('/artifacts/image'), async (route) => { await gate; await route.fallback(); });
+    }, 'dark');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const card = page.locator('.doc-cards .doc-card').first();
+    const page_ = card.locator('.doc-page');
+    await expect(card.locator('.doc-page-picture')).toHaveCount(1);
+    await expect(page_.locator('.doc-page-icon'), 'while it loads the page shows its type icon').toBeVisible();
+    expect(await card.locator('.doc-page-picture').evaluate((el) => getComputedStyle(el).opacity), 'the picture waits invisible').toBe('0');
+    expect(await page_.locator('.doc-page-icon').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+    await card.scrollIntoViewIfNeeded();
+    await shot(page, 'file-card-picture-loading-en');
+    await page.evaluate(() => {
+        const w = window as unknown as { fades: number };
+        w.fades = 0;
+        document.addEventListener('transitionrun', (e) => {
+            const el = e.target as Element;
+            if (e.propertyName === 'opacity' && el.matches('.doc-page-picture, .doc-page-icon')) w.fades++;
+        }, true);
+    });
+    release();
+    await expect(card.locator('.doc-page-picture')).toHaveClass(/is-loaded/);
+    expect(await page.evaluate(() => (window as unknown as { fades: number }).fades), 'the swap runs as opacity transitions').toBeGreaterThanOrEqual(2);
+    await card.locator('.doc-page').evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    expect(await card.locator('.doc-page-picture').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+    await shot(page, 'file-card-picture-loaded-en');
+});
+
+test('a picture card that cannot load keeps its type icon', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, `#${ANSWER_SESSION}`, 'en', async (p) => {
+        await withDocumentGroup(p, GROUP_ICONS.slice(0, 2));
+        await p.route((url) => url.pathname.endsWith('/artifacts/image'), (route) => route.fulfill({ status: 404 }));
+    }, 'dark');
+    const card = page.locator('.doc-cards .doc-card').first();
+    await expect(card.locator('.doc-page-picture')).toHaveCount(0);
+    await expect(card.locator('.doc-page-icon'), 'a failed picture leaves the icon, not an empty box').toBeVisible();
+    expect(await card.locator('.doc-page-icon').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+});
 
 // The sidebar's Pages row (AMD #11375), with the fork's motion, drawer targets and running mark.
 const SIDEBAR_PAGE_KEYS = ['sidebar.memory', 'sidebar.usage', 'sidebar.schedules', 'settings.section.connectors', 'sidebar.documents', 'settings.section.skills'] as const;

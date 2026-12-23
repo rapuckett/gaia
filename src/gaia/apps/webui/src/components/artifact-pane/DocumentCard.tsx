@@ -91,26 +91,36 @@ interface PageProps {
 export const Page = memo(function Page({ path, text, picture, onBroken }: PageProps) {
     const blocks = useMemo(() => (text ? previewBlocks(text, !/\.txt$/i.test(path)) : []), [path, text]);
     const [broken, setBroken] = useState<string | null>(null);
+    const [loaded, setLoaded] = useState<string | null>(null);
     const kind = fileKind(path);
     const Icon = KIND_ICON[kind];
+    const drawing = !!picture && broken !== picture;
+    const ready = drawing && loaded === picture;
     return (
         <span className={`doc-page is-${kind}`} aria-hidden="true">
+            {/* The type's icon holds the page while a picture loads, and stays if it can't be drawn. */}
+            {(drawing || (blocks.length === 0 && text !== null)) && (
+                <Icon className={`doc-page-icon${KIND_HUE[kind] ? ' duo' : ''}${ready ? ' is-covered' : ''}`} data-hue={KIND_HUE[kind]} />
+            )}
             {/* Only ever an <img>: an SVG drawn this way runs no script and loads nothing. */}
-            {picture && broken !== picture ? (
+            {drawing && (
                 <img
-                    className="doc-page-picture"
+                    ref={(img) => { if (img?.complete && img.naturalWidth > 0) setLoaded(picture); }}
+                    className={`doc-page-picture${ready ? ' is-loaded' : ''}`}
                     src={picture}
                     alt=""
                     loading="lazy"
                     decoding="async"
                     draggable={false}
+                    onLoad={() => setLoaded(picture)}
                     onError={() => { setBroken(picture); onBroken?.(picture); }}
                 />
-            ) : blocks.length > 0 ? (
+            )}
+            {!drawing && blocks.length > 0 && (
                 <span className="doc-page-body">
                     {blocks.map((block, i) => <span key={i} className={`doc-page-${block.kind}`} dir="auto">{block.text}</span>)}
                 </span>
-            ) : text !== null && <Icon className={`doc-page-icon${KIND_HUE[kind] ? ' duo' : ''}`} data-hue={KIND_HUE[kind]} />}
+            )}
         </span>
     );
 });
