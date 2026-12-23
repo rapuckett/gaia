@@ -166,7 +166,7 @@ describe('ChatScreen', () => {
         await waitFor(() => expect(client.sent.map((s) => s.message)).toEqual(['/research EU AI Act']));
     });
 
-    it('shows a failed turn as its classified text and Try again deletes the exchange and resends', async () => {
+    it('shows a failed turn as its classified text and Try again asks again in its place', async () => {
         const messages = { [CHAT]: [message(1, 'user', 'Summarize it')] };
         let attempt = 0;
         const client = createFakeClient({
@@ -185,7 +185,8 @@ describe('ChatScreen', () => {
 
         await fireEvent.press(await screen.findByTestId('try-again'));
         await waitFor(() => expect(client.sent.map((s) => s.message)).toEqual(['Summarize it', 'Summarize it']));
-        expect(client.deleted).toEqual([{ sessionId: CHAT, messageId: 1 }]);
+        expect(client.sent[1]?.replaceFrom).toBe(1);
+        expect(client.deleted).toEqual([]);
     });
 
     it('shows the model-server-down notice under a failed reply', async () => {

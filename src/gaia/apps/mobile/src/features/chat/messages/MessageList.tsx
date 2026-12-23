@@ -128,6 +128,7 @@ export function MessageListView({ messages, loading = false, error, onRetry, liv
                     newest={item.id === newestReply}
                     fixShownBelow={item.id === fixShownBelowId}
                     continueShown={item.id === continueShownId}
+                    earlierKept={shown[index + 1]?.role === 'user' && shown[index + 1]?.retryOf != null}
                     latencyMs={item.stats?.seconds != null ? item.stats.seconds * 1000 : latency.get(item.id)}
                 />
             );
@@ -246,7 +247,7 @@ export const MessageList = memo(function MessageList({
     const actions = useMemo(() => {
         const keep = (text: string, error?: GaiaError) => queueUnsent(sessionId, text, error);
         return {
-            send: (text: string) => resend(text, keep),
+            send: (text: string, replaceFrom?: number) => resend(text, keep, replaceFrom),
             retry: (replyId: number | null) => (sessionLoading ? Promise.reject(new GaiaError('mobileApp.chat.stillLoading')) : retry(replyId, keep)),
             busy: status !== 'idle' || comparing,
             readOnly,
