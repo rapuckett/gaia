@@ -295,6 +295,7 @@ function TokenStep({ busy, refused, onConnect }: { busy: Busy; refused: boolean;
                         onSubmitEditing={submit}
                         inputRef={field}
                         error={typeFirst.error}
+                        errorTone={typeFirst.tone}
                         testID="messaging-token"
                     />
                 </Stack>
