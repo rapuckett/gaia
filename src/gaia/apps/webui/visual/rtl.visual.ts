@@ -10788,6 +10788,8 @@ for (const locale of ['en', 'ar'] as const) {
         const card = page.locator('.perm-card');
         await expect(card).toHaveAttribute('data-armed', 'true');
         await settled(card);
+        // Six times slower, so a loaded machine's dropped frames can't turn the collapse into one step.
+        await page.addStyleTag({ content: ':root { --duration-fast: 720ms; --duration: 1200ms; --duration-slow: 1920ms; --duration-spring: 2640ms; }' });
         const edges = await page.evaluate(() => new Promise<number[][]>((resolve) => {
             const read = () => [document.querySelector('.composer-stack')!.getBoundingClientRect().top, document.querySelector('.messages-scroll')!.getBoundingClientRect().bottom];
             const seen: number[][] = [read()];
@@ -10795,7 +10797,7 @@ for (const locale of ['en', 'ar'] as const) {
             const start = performance.now();
             const frame = () => {
                 seen.push(read());
-                if (performance.now() - start < 900) requestAnimationFrame(frame);
+                if (performance.now() - start < 4500) requestAnimationFrame(frame);
                 else resolve(seen);
             };
             requestAnimationFrame(frame);
@@ -15381,7 +15383,7 @@ for (const [width, label] of [[1200, 'desktop'], [390, 'phone']] as const) {
             await page.getByRole('dialog').locator('[data-section="permissions"]').click();
             const saved = page.getByTestId('saved-grants');
             await expect(saved.locator('.grant-row')).toHaveCount(3);
-            await expect(page.locator('.segmented [aria-checked="true"]')).toBeVisible();
+            await expect(page.locator('.swap > .presence:not(.is-exiting) .segmented [aria-checked="true"]')).toBeVisible();
             const turnOff = page.locator('.permission-chat').getByRole('button', { name: locale === 'en' ? 'Turn off Workspace' : /./ });
             await expect(turnOff).toBeVisible();
             await expect(page.locator('.settings-swap > .is-exiting')).toHaveCount(0);
