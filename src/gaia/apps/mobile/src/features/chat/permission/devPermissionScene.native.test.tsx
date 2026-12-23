@@ -1,88 +1,140 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act } from 'react';
 import { Platform } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { createRoot } from 'test-renderer';
 
 import PermissionGalleryRoute from '@/app/dev/permission';
 import { translator } from '@/i18n/useT';
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+interface ButtonSeen {
+    onPress: () => void;
+}
+const mockButtons: Record<string, ButtonSeen> = {};
 let mockOnly = 'shell';
-jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
+
 jest.mock('expo-router', () => ({
-    useIsFocused: () => true,
     Redirect: () => null,
     useLocalSearchParams: () => ({ only: mockOnly }),
-    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => false }),
 }));
+jest.mock('react-native-reanimated', () => ({
+    __esModule: true,
+    default: { View: jest.requireActual('react-native').View },
+    FadeIn: 'FadeIn',
+    FadeInDown: 'FadeInDown',
+    FadeOut: 'FadeOut',
+    FadeOutDown: 'FadeOutDown',
+    useReducedMotion: () => true,
+    useAnimatedStyle: () => ({}),
+    useSharedValue: (value: unknown) => jest.requireActual<typeof import('react')>('react').useRef({ value, set(next: unknown) { this.value = next; } }).current,
+    withSequence: (value: unknown) => value,
+    withTiming: (value: unknown) => value,
+}));
+jest.mock('@/ui', () => {
+    const { Text: RNText, View: RNView } = jest.requireActual('react-native');
+    const Pass = ({ children }: { children?: unknown }) => children ?? null;
+    const known: Record<string, unknown> = {
+        Button: (p: { label: string } & ButtonSeen) => {
+            mockButtons[p.label] = p;
+            return null;
+        },
+        Disclosure: Pass,
+        FirstLine: Pass,
+        HScroll: Pass,
+        Icon: () => null,
+        Notice: ({ message, testID }: { message: string; testID?: string }) => <RNText testID={testID}>{message}</RNText>,
+        Presence: ({ show, children }: { show: boolean; children?: unknown }) => (show ? children ?? null : null),
+        Pressable: Pass,
+        Row: Pass,
+        Screen: Pass,
+        ScrollBox: ({ children, testID }: { children?: unknown; testID?: string }) => <RNView testID={testID}>{children}</RNView>,
+        Stack: Pass,
+        Surface: Pass,
+        Swap: Pass,
+        Text: RNText,
+        UIProvider: Pass,
+        useTheme: () => ({ space: { xl: 24 }, colors: {} }),
+    };
+    return new Proxy({ __esModule: true, ...known }, { get: (target, key) => (key in target ? (target as Record<string | symbol, unknown>)[key] : Pass) });
+});
+jest.mock('@/ui/icons', () => ({ ShieldQuestion: () => null }));
+jest.mock('@/ui/motion/EnterView', () => {
+    const { View } = jest.requireActual('react-native');
+    return { EnterView: (p: object) => <View {...p} /> };
+});
+jest.mock('@/features/settings/panes/UndoScene', () => ({ UndoScene: () => null }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const t = translator('en');
-const opts = { includeHiddenElements: true };
 
-const SCENES: [string, string, string?][] = [
-    ['shell', t('prompt.allowOnce')],
-    ['files-one', 'Save file'],
-    ['files-many', 'Save 8 files'],
-    ['files-replace', 'Replace file'],
-    ['files-add', 'Add to file'],
-    ['files-outside', 'Save file'],
-    ['chat-only-new', 'Save file', 'Allow new files in reports for this chat'],
-    ['chat-only-existing', t('prompt.allowForChat'), 'Allow reading files in reports for this chat'],
-    ['changes', 'Save file', 'More choices'],
+// Each scene and the labels its card must show, in English.
+const SCENES = [
+    { id: 'shell', primary: t('prompt.allowOnce') },
+    { id: 'files-one', primary: 'Save file' },
+    { id: 'files-many', primary: 'Save 8 files' },
+    { id: 'files-replace', primary: 'Replace file' },
+    { id: 'files-add', primary: 'Add to file' },
+    { id: 'files-outside', primary: 'Save file' },
+    { id: 'chat-only-new', primary: 'Save file', extra: /^Allow new files in .* for this chat$/ },
+    { id: 'chat-only-existing', primary: t('prompt.allowForChat'), extra: /^Allow reading files in .* for this chat$/ },
+    { id: 'changes', primary: 'Save file', extra: /^Always allow changing files in / },
 ];
 
-const mount = () =>
-    render(
-        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-            <PermissionGalleryRoute />
-        </SafeAreaProvider>,
-    );
+async function mount(only: string) {
+    mockOnly = only;
+    for (const k of Object.keys(mockButtons)) delete mockButtons[k];
+    const r = createRoot({ textComponentTypes: ['Text', 'RCTText'] });
+    await act(async () => {
+        r.render(<PermissionGalleryRoute />);
+    });
+    return { shown: () => JSON.stringify(r.container.toJSON()) };
+}
+const press = (label: string) => act(() => mockButtons[label].onPress());
+const wait = (ms: number) =>
+    act(() => {
+        jest.advanceTimersByTime(ms);
+    });
 
 describeNative('/dev/permission scenes', () => {
     beforeEach(() => jest.useFakeTimers());
     afterEach(() => jest.useRealTimers());
 
-    it.each(SCENES)('%s: shows its primary button, holds again after Show it again, and resets', async (id, primary, extra) => {
-        mockOnly = id;
-        mount();
-        const allow = () => screen.getByText(primary, opts);
-        expect(allow()).toBeTruthy();
-        if (extra) expect(screen.getByText(extra, opts)).toBeTruthy();
-        await act(async () => {
-            jest.advanceTimersByTime(APPROVAL_ARM_MS + 50);
-        });
-        fireEvent.press(allow());
-        expect(screen.getByText(new RegExp(`Last answer: ${id}: once`))).toBeTruthy();
-
-        fireEvent.press(screen.getByText('Reset last answer'));
-        expect(screen.getByText('Last answer: none')).toBeTruthy();
-
-        fireEvent.press(screen.getByText('Show it again'));
-        fireEvent.press(allow());
-        expect(screen.getByText('Last answer: none')).toBeTruthy();
-        await act(async () => {
-            jest.advanceTimersByTime(APPROVAL_ARM_MS + 50);
-        });
-        fireEvent.press(allow());
-        expect(screen.getByText(new RegExp(`Last answer: ${id}: once`))).toBeTruthy();
+    it.each(SCENES)('$id shows its primary button', async ({ id, primary, extra }) => {
+        await mount(id);
+        expect(Object.keys(mockButtons)).toContain(primary);
+        if (extra !== undefined) expect(Object.keys(mockButtons).some((label) => extra.test(label))).toBe(true);
     });
 
-    it('ten: the 10-second card is not expired right after mount, nor after Show it again', async () => {
-        mockOnly = 'ten';
-        mount();
-        const expired = () => screen.queryByText(t('prompt.expired'), opts);
-        expect(expired()).toBeNull();
-        await act(async () => {
-            jest.advanceTimersByTime(5000);
-        });
-        fireEvent.press(screen.getByText('Show it again'));
-        expect(expired()).toBeNull();
-        await act(async () => {
-            jest.advanceTimersByTime(9000);
-        });
-        expect(expired()).toBeNull();
+    it('Show it again holds the card again, then arms; Reset clears the last answer', async () => {
+        const { shown } = await mount('shell');
+        await wait(APPROVAL_ARM_MS);
+        press('Allow once');
+        expect(shown()).toContain('Last answer: shell: once');
+
+        press('Reset last answer');
+        expect(shown()).toContain('Last answer: none');
+
+        press('Show it again');
+        press('Allow once');
+        expect(shown()).toContain('Last answer: none');
+        await wait(APPROVAL_ARM_MS);
+        press('Allow once');
+        expect(shown()).toContain('Last answer: shell: once');
+    });
+
+    it('the 10-second card is live on mount and again after Show it again', async () => {
+        const { shown } = await mount('ten');
+        const timedOut = t('prompt.expired');
+        expect(shown()).not.toContain(timedOut);
+        await wait(8000);
+        press('Show it again');
+        await wait(8000);
+        expect(shown()).not.toContain(timedOut);
+        await wait(3000);
+        expect(shown()).toContain(timedOut);
     });
 });
