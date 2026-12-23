@@ -16360,7 +16360,7 @@ for (const locale of ['en', 'ar'] as const) {
 
 test('only the working rows in view move, and none in a hidden window', async ({ page }) => {
     const many = Array.from({ length: 60 }, (_, i): (typeof WORKING_CHATS)[number] => [
-        `Chat ${i}`, {}, [0, 2, 4, 50, 55].includes(i) ? { elapsed_ms: 5_000, step: i === 2 ? readStep : { kind: 'thinking' } } : null,
+        `Chat ${i}`, {}, [0, 2, 4, 56, 58].includes(i) ? { elapsed_ms: 5_000, step: i === 2 ? readStep : { kind: 'thinking' } } : null,
     ]);
     await open(page, '', 'en', async (p) => {
         await withWorkingChats(p, many, []);
