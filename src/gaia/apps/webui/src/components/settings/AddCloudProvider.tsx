@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import * as providersApi from '../../services/providersApi';
 import { ApiError } from '../../services/apiErrors';
 import { useT } from '../../i18n/useT';
+import { isolate } from '../../i18n/registry';
 import { ErrorNotice } from './ErrorNotice';
 import { Presence } from '../motion';
 import { NeedLine, needProps, useFormNeeds } from '../FormNeed';
@@ -54,7 +55,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
     const submit = () => {
         const ok = needs.check([
             { id: 'add-provider-name', missing: noName, message: t('formNeed.providerName') },
-            { id: 'add-provider-url', missing: noUrl, message: t('formNeed.providerUrl') },
+            { id: 'add-provider-url', missing: noUrl, message: t('formNeed.providerUrl', { example: isolate('https://api.example.com/v1', 'ltr') }) },
             { id: 'add-provider-key', missing: noKey, message: t('formNeed.apiKey', { name: name || t('formNeed.theProvider') }) },
         ]);
         if (ok) void add();
