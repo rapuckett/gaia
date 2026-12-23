@@ -210,6 +210,14 @@ export function ModelsScreen({ ctx, close, toAgent = false }: { ctx: SetupStepCo
                 onPress={() => setKeepTrying(!keepTrying)}
                 name={<Text role="ui">{t('setup.keepTrying')}</Text>}
             />
+            {planQuery.error ? (
+                <Notice
+                    tone="danger"
+                    message={t('setup.plan.refreshFailed')}
+                    detail={technicalDetail(planQuery.error)}
+                    action={{ label: t('setup.tryAgain'), onPress: () => void planQuery.refetch() }}
+                />
+            ) : null}
             {noChat ? <Presence show kind="height"><Notice tone="danger" message={t('setup.models.noChatReason')} /></Presence> : null}
             {saveError ? <SaveError error={saveError} /> : null}
 
