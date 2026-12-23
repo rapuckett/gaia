@@ -12566,6 +12566,27 @@ async function withQueuedChatAndUnsent(page: Page): Promise<void> {
         route.fulfill({ json: { session_ids: [QUEUED_CHAT], queued: [QUEUED_CHAT], awaiting_user: {} } }));
     await page.addInitScript((id) => window.localStorage.setItem('gaia-chat-message-queues', JSON.stringify({
         [id]: [{ id: 1, text: 'one more thing', state: 'queued' }, { id: 2, text: 'and another', state: 'queued' }],
+for (const locale of ['ar', 'en'] as const) {
+    for (const width of [390, 1400]) {
+        test(`a policy toast stacks above the composer, never over it or its chips (${locale}, ${width}px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+            await page.addInitScript(dropStreamAfterPolicyBlock);
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            const box = page.getByRole('textbox').first();
+            await box.fill('Summarize the minutes');
+            await box.press('Enter');
+            const toast = page.locator('.policy-alert-toast');
+            await expect(toast).toBeVisible();
+            await expect.poll(async () => {
+                const t = (await toast.boundingBox())!;
+                const area = (await page.locator('.input-area').boundingBox())!;
+                return Math.round(area.y - (t.y + t.height));
+            }, 'the toast bottom sits at or above the composer top').toBeGreaterThanOrEqual(0);
+            await shot(page, `toast-above-composer-${locale}-${width}`);
+        });
+    }
+}
+
     })), QUEUED_CHAT);
 }
 
