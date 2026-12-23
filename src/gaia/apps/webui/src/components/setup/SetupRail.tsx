@@ -38,7 +38,9 @@ export function SetupRail({ steps, helpOpen, onHelp }: Props) {
                         const icon = s.status === 'current' || s.status === 'pending'
                             ? <span className="setup-rail-num">{i + 1}</span>
                             : <StatusRing status={RING[s.status]} size={20} />;
-                        const body = <>{icon}<span className="setup-rail-label is-wide">{s.label}</span><span className="setup-rail-label is-narrow">{s.bare ?? s.label}</span></>;
+                        const body = s.bare && s.bare !== s.label
+                            ? <>{icon}<span className="setup-rail-label is-wide">{s.label}</span><span className="setup-rail-label is-narrow" aria-hidden="true">{s.bare}</span></>
+                            : <>{icon}<span className="setup-rail-label">{s.label}</span></>;
                         const cls = `setup-rail-step is-${s.status}${s.shown ? ' is-shown' : ''}`;
                         const current = s.shown ? 'step' : undefined;
                         return (
