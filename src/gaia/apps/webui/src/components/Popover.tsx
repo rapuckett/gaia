@@ -3,6 +3,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useEscapeLayer } from '../hooks/useEscapeToClose';
+import { EXIT_MARGIN } from './motion/spec';
+import { useMotion } from './motion/useMotion';
+import './motion/motion.css';
 import './Popover.css';
 
 interface PopoverProps {
@@ -34,6 +37,19 @@ export function Popover({ open, onClose, anchor, label, placement = 'above', ali
     const [side, setSide] = useState(placement);
     const [room, setRoom] = useState<number | null>(null);
     const [shift, setShift] = useState(0);
+    const { exit } = useMotion();
+    const [mounted, setMounted] = useState(open);
+    const last = useRef(children);
+    if (open) {
+        last.current = children;
+        if (!mounted) setMounted(true);
+    }
+    const exitMs = exit('fade').duration;
+    useEffect(() => {
+        if (open || !mounted) return;
+        const timer = setTimeout(() => setMounted(false), exitMs + EXIT_MARGIN);
+        return () => clearTimeout(timer);
+    }, [open, mounted, exitMs]);
 
     // Flip when the preferred side can't hold the menu, and cap it to the room it has.
     useLayoutEffect(() => {
@@ -110,11 +126,13 @@ export function Popover({ open, onClose, anchor, label, placement = 'above', ali
         };
     }, [open, onClose, anchor]);
 
-    if (!open) return null;
+    if (!open && !mounted) return null;
     return (
         <div
             ref={ref}
-            className={`popover popover-${side} popover-${align}${className ? ` ${className}` : ''}`}
+            className={`popover popover-${side} popover-${align}${open ? '' : ' is-closing'}${className ? ` ${className}` : ''}`}
+            aria-hidden={open ? undefined : true}
+            inert={!open}
             style={{
                 ...(room === null ? {} : { '--popover-room': `${room}px` }),
                 ...(shift ? { transform: `translateX(${shift}px)` } : {}),
@@ -122,7 +140,7 @@ export function Popover({ open, onClose, anchor, label, placement = 'above', ali
             role="dialog"
             aria-label={label}
         >
-            {children}
+            {open ? children : last.current}
         </div>
     );
 }
