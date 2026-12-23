@@ -4,6 +4,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { AgentStep } from '@webui/types';
 
+import { translator } from '@/i18n/useT';
 import { ThemeProvider } from '@/ui';
 
 import { ToolStepRow } from './ToolStepRow';
@@ -20,25 +21,34 @@ const borders = (node: { props: { style?: unknown }; children: unknown[] }): num
     node.children.reduce<number>((n, c) => n + (typeof c === 'object' && c ? borders(c as never) : 0), 0);
 
 describe('ToolStepRow detail', () => {
-    it('opens to the tool beside a small-caps label, then arguments and result in boxes', async () => {
+    it('opens to what was asked and the result, with the tool and arguments under Details', async () => {
         await render(<ToolStepRow step={step} now={0} testID="row" />, { wrapper: ThemeProvider });
-        expect(screen.queryByText('ARGUMENTS')).toBeNull();
         await fireEvent.press(screen.getByTestId('row'));
+        expect(screen.getByTestId('step-input').props.children).toBe('a.wav');
+        expect(screen.getByTestId('step-result-box')).toBeTruthy();
+        expect(screen.getByTestId('step-result').props.children).toBe('done');
+        expect(screen.queryByText('RESULT')).toBeNull();
+        expect(screen.queryByText('ARGUMENTS')).toBeNull();
+        expect(screen.queryByText('transcribe_media')).toBeNull();
+        await fireEvent.press(screen.getByText(translator('en')('activity.details')));
         expect(screen.getByText('TOOL')).toBeTruthy();
         expect(screen.getByText('transcribe_media')).toBeTruthy();
-        const args = screen.getByTestId('step-arguments-box');
-        expect(args).toBeTruthy();
-        expect(screen.getByText('ARGUMENTS')).toBeTruthy();
-        expect(screen.getByText('path: a.wav')).toBeTruthy();
-        expect(screen.getByTestId('step-result-box')).toBeTruthy();
-        expect(screen.getByText('RESULT')).toBeTruthy();
-        expect(screen.getByTestId('step-result').props.children).toBe('done');
     });
 
-    it('labels a failed result ERROR', async () => {
+    it('puts no label over a failed result', async () => {
         await render(<ToolStepRow step={{ ...step, success: false, result: 'boom' }} now={0} testID="row" />, { wrapper: ThemeProvider });
         await fireEvent.press(screen.getByTestId('row'));
-        expect(screen.getByText('ERROR')).toBeTruthy();
+        expect(screen.queryByText('ERROR')).toBeNull();
+        expect(screen.getByTestId('step-result').props.children).toBe('boom');
+    });
+
+    it('says how a command ended under Details', async () => {
+        const run = { ...step, tool: 'run_shell_command', detail: 'command: false', commandOutput: { command: 'false', stdout: '', stderr: '', returnCode: 2, truncated: false } } as AgentStep;
+        await render(<ToolStepRow step={run} now={0} testID="row" />, { wrapper: ThemeProvider });
+        await fireEvent.press(screen.getByTestId('row'));
+        expect(screen.queryByTestId('step-exit')).toBeNull();
+        await fireEvent.press(screen.getByText(translator('en')('activity.details')));
+        expect(screen.getByTestId('step-exit')).toBeTruthy();
     });
 
     it('keeps the result in one bordered box, height-limited and scrollable', async () => {
@@ -55,7 +65,7 @@ describe('ToolStepRow detail', () => {
 describe('ToolStepRow failure reason', () => {
     const failed = { ...step, success: false, result: 'Permission denied' };
 
-    it('shows the reason on the collapsed row, and once more in the ERROR box when open', async () => {
+    it('shows the reason on the collapsed row, and once more in the result box when open', async () => {
         await render(<ToolStepRow step={failed} now={0} testID="row" />, { wrapper: ThemeProvider });
         expect(screen.getAllByText('Permission denied')).toHaveLength(1);
         expect(screen.getByTestId('row').props.accessibilityLabel).toContain('Permission denied');

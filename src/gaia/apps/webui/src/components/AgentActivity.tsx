@@ -44,7 +44,7 @@ import { QuietNote } from './QuietNote';
 import { Presence } from './motion';
 import { isMessageKey, ref, type MessageKey, type MessageRef, type Say } from '../i18n/registry';
 import {
-    AUTO_APPROVAL, SKILL_USE_TOOLS, argRows, autoApprovalMode, bareToolName,
+    AUTO_APPROVAL, SKILL_USE_TOOLS, autoApprovalMode, bareToolName, stepInput,
     formatToolLatency, getToolLabels, isBackgroundStep, matchesStepFilter, readableListValue,
     skillName, thoughtLabel, toTimeline,
     type TimelineItem, type ToolLabels,
@@ -53,7 +53,6 @@ import { plainTranslator, tEn, useT, type Translate } from '../i18n/useT';
 import { TOOL_ACTION_ALIASES, localizeCommandTitle, localizeLiveStatus, localizeNarration, splitToolAction } from '../utils/liveStatus';
 import { warningText } from '../utils/streamSteps';
 import { ensureModel } from '../stores/modelNeededStore';
-import { commandArg } from '../utils/commandArg';
 import './AgentActivity.css';
 import { StatusRing, type RingStatus } from './StatusRing';
 import { MoodHostContext, StepGlyph } from './StepGlyph';
@@ -1832,27 +1831,6 @@ function UnaskedMark({ mode }: { mode?: AgentStep['autoApproved'] }) {
             <ShieldAlert size={12} aria-hidden="true" />
         </span>
     );
-}
-
-/** What a step was asked, in plain text: the command, or its arguments' values. */
-function stepInput(step: ActivityRow): string | undefined {
-    if (step.commandOutput?.command) return step.commandOutput.command;
-    if (!step.detail) return undefined;
-    const isCommand = COMMAND_TOOLS.has((step.tool ?? '').slice((step.tool ?? '').lastIndexOf('/') + 1));
-    // One line of args can't be split at every ", word:" without cutting a command that holds one.
-    if (isCommand && !step.detail.includes('\n')) {
-        const command = commandArg(step.detail);
-        if (command) return command;
-    }
-    // The model's short reason is the row's title, never part of what ran.
-    const all = argRows(step.detail);
-    const rows = all.filter((r) => r.key !== 'description');
-    const command = rows.find((r) => r.key === 'command' || (!r.key && rows.length === 1));
-    if (command && isCommand) return command.value;
-    if (rows.length === 0) return undefined;
-    if (rows.length === 1) return rows[0].value;
-    if (rows.length === all.length) return step.detail;
-    return rows.map((r) => (r.key ? `${r.key}: ${r.value}` : r.value)).join(step.detail.includes('\n') ? '\n' : ', ');
 }
 
 /** An opened step: what it was asked, then what came back, and a quiet toggle for the rest. */

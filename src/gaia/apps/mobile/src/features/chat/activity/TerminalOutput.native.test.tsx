@@ -3,7 +3,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform } from 'react-native';
 
 import { translator } from '@/i18n/useT';
 import { ThemeProvider } from '@/ui';
@@ -15,27 +15,6 @@ jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resol
 
 const t = translator('en');
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
-
-describeNative('Terminal header', () => {
-    it('keeps the exit badge on one line at its full width', async () => {
-        await render(
-            <ThemeProvider>
-                <TerminalOutput output={{ command: 'false', stdout: 'x', stderr: '', returnCode: 2, truncated: false } as never} />
-            </ThemeProvider>,
-        );
-        const badge = screen.getByTestId('terminal-exit');
-        expect(StyleSheet.flatten(badge.props.style)).toMatchObject({ flexShrink: 0 });
-    });
-
-    it('gives the title the free width, so the gloss wraps whole words', async () => {
-        await render(
-            <ThemeProvider>
-                <TerminalOutput output={{ command: 'false', stdout: 'x', stderr: '', returnCode: 2, truncated: false } as never} />
-            </ThemeProvider>,
-        );
-        expect(StyleSheet.flatten(screen.getByTestId('terminal-title').props.style)).toMatchObject({ flex: 1, minWidth: 0 });
-    });
-});
 
 describeNative('what a command printed', () => {
     it('is copied whole, output and errors, as shown', async () => {

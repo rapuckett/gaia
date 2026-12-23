@@ -3,7 +3,7 @@
 
 import type { AgentStep } from '@webui/types';
 import {
-    argRows, failureText, formatElapsed, formatToolLatency, thoughtLabel, toolRowText, type ActivityRow,
+    argRows, failureText, formatElapsed, formatToolLatency, stepInput, thoughtLabel, toolRowText, type ActivityRow,
 } from '@webui/utils/agentActivity.core';
 import { isolate } from '@webui/i18n/registry';
 import { eyesPhase } from '@webui/utils/gaiaEyes';
@@ -38,15 +38,58 @@ function Section({ label, children }: { label: string; children: React.ReactNode
     );
 }
 
-function Box({ label, children, testID }: { label: string; children: React.ReactNode; testID?: string }) {
+function Box({ children, testID }: { children: React.ReactNode; testID?: string }) {
     return (
         <Surface tone="secondary" radius="sm" padding="sm" border testID={testID}>
-            <Section label={label}>{children}</Section>
+            {children}
         </Surface>
     );
 }
 
 const OUTPUT_MAX_HEIGHT = 240;
+
+/** The quiet "Details" toggle: the tool's name, its arguments, and how a command ended. */
+function StepDetails({ step, t }: { step: AgentStep; t: ReturnType<typeof useT> }) {
+    const [open, setOpen] = useState(false);
+    const cmd = step.commandOutput;
+    return (
+        <Disclosure title={t('activity.details')} open={open} onToggle={() => setOpen((v) => !v)}>
+            <Stack gap="sm">
+                <Row gap="sm" wrap>
+                    <SectionLabel label={t('activity.detail.tool')} />
+                    <Text role="label" mono code>
+                        {step.tool || t('activity.policy.unknownTool')}
+                    </Text>
+                    {step.mcpServer ? (
+                        <Text role="caption" dir="auto" tone="muted">
+                            {t('activity.detail.via', { server: step.mcpServer })}
+                        </Text>
+                    ) : null}
+                </Row>
+                {step.detail && !cmd ? (
+                    <Stack gap="xs" testID="step-arguments">
+                        {argRows(step.detail).map((row, i) => (
+                            <Text key={i} role="label" mono dir="auto" selectable>
+                                {row.key !== undefined ? `${row.key}: ${row.value}` : row.value}
+                            </Text>
+                        ))}
+                    </Stack>
+                ) : null}
+                {cmd && (cmd.cwd || cmd.durationSeconds != null || cmd.returnCode !== 0) ? (
+                    <Row gap="sm" wrap dir="ltr">
+                        {cmd.cwd ? <Text role="caption" tone="muted" mono dir="ltr">{cmd.cwd}</Text> : null}
+                        {cmd.durationSeconds != null ? <Text role="caption" tone="muted" mono dir="ltr">{`${cmd.durationSeconds.toFixed(1)}s`}</Text> : null}
+                        {cmd.returnCode !== 0 ? (
+                            <Text role="caption" tone={cmd.expectedExit ? 'muted' : 'danger'} dir="ltr" testID="step-exit">
+                                {isolate(t.bare('activity.exit', { code: cmd.returnCode }), 'ltr')}
+                            </Text>
+                        ) : null}
+                    </Row>
+                ) : null}
+            </Stack>
+        </Disclosure>
+    );
+}
 
 function Output({ step, t }: { step: AgentStep; t: ReturnType<typeof useT> }) {
     const cmd = step.commandOutput;
@@ -55,17 +98,17 @@ function Output({ step, t }: { step: AgentStep; t: ReturnType<typeof useT> }) {
     }
     if (step.mcpOutput) {
         return (
-            <Section label={t('activity.detail.output')}>
+            <Stack gap="xs">
                 <ScrollBox maxHeight={OUTPUT_MAX_HEIGHT}>
                     <CodeBlock lang="" code={step.mcpOutput.text} streaming={false} />
                 </ScrollBox>
                 {step.mcpOutput.truncated ? <Text role="caption" tone="muted">{t('activity.truncated')}</Text> : null}
-            </Section>
+            </Stack>
         );
     }
     if (!step.result || step.needsModel === 'vision') return null;
     return (
-        <Box label={step.success === false ? t('activity.detail.error') : t('activity.detail.result')} testID="step-result-box">
+        <Box testID="step-result-box">
             <ScrollView style={{ maxHeight: OUTPUT_MAX_HEIGHT }} nestedScrollEnabled testID="step-result-scroll">
                 <Text role="label" mono dir="auto" tone={step.success === false ? 'danger' : 'primary'} selectable testID="step-result">
                     {step.result}
@@ -97,8 +140,9 @@ export function ToolStepRow({ step, awaitingUser = false, now, testID, thoughtTe
     const notRun = (!!step.declined || !!step.timedOut || !!step.refused || !!step.autoDeclined || !!step.skipped) && !step.active;
     // Cut off by the end of the turn: no outcome and no longer running (the row says "didn't finish").
     const interrupted = !step.active && step.success == null && !step.result && !notRun;
+    const input = stepInput(step);
     const exitCode = step.commandOutput && step.commandOutput.returnCode !== 0 ? step.commandOutput.returnCode : null;
-    // The terminal card's header already says a shell step's exit code.
+    // A shell step's exit code is under Details.
     const failure =
         step.success === false && step.result && !notRun && step.needsModel !== 'vision' && exitCode === null ? failureText(step, t) : '';
     const timing = waiting
@@ -147,31 +191,15 @@ export function ToolStepRow({ step, awaitingUser = false, now, testID, thoughtTe
                             </Text>
                         </Section>
                     ) : null}
-                    <Row gap="sm" wrap>
-                        <SectionLabel label={t('activity.detail.tool')} />
-                        <Text role="label" mono code>
-                            {step.tool || t('activity.policy.unknownTool')}
+                    {input ? (
+                        <Text role="label" mono dir="ltr" align="ltr" selectable testID="step-input">
+                            {input}
                         </Text>
-                        {step.mcpServer ? (
-                            <Text role="caption" dir="auto" tone="muted">
-                                {t('activity.detail.via', { server: step.mcpServer })}
-                            </Text>
-                        ) : null}
-                    </Row>
-                    {step.detail && !step.commandOutput ? (
-                        <Box label={t('activity.detail.arguments')} testID="step-arguments-box">
-                            <Stack gap="xs">
-                                {argRows(step.detail).map((row, i) => (
-                                    <Text key={i} role="label" mono dir="auto" selectable>
-                                        {row.key !== undefined ? `${row.key}: ${row.value}` : row.value}
-                                    </Text>
-                                ))}
-                            </Stack>
-                        </Box>
                     ) : null}
                     <Output step={step} t={t} />
                     {step.retrievalChunks && step.retrievalChunks.length > 0 ? <ChunksView chunks={step.retrievalChunks} /> : null}
                     {step.fileList && step.fileList.files.length > 0 ? <FileListView fileList={step.fileList} /> : null}
+                    <StepDetails step={step} t={t} />
                 </Stack>
             </Disclosure>
             <Presence show={step.needsModel === 'vision' && !step.active} kind="height">

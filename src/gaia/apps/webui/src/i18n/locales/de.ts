@@ -652,8 +652,6 @@ const messages: Messages = {
     'turnChanges.loadError': 'Die Dateiänderungen dieser Antwort konnten nicht geprüft werden: {error}',
     'turnChanges.loadErrorNoReason': 'Die Dateiänderungen dieses Durchgangs konnten nicht geprüft werden.',
     'turnChanges.region': 'Dateiänderungen aus diesem Durchgang',
-    'turnChanges.nativeNoUndo': 'Rückgängig ist mit „Schnell und schlank“ nicht verfügbar: Es zeichnet Dateiänderungen noch nicht auf. „Voll ausgestattet“ tut das.',
-    'turnChanges.nativeNoUndoShort': 'Kein Rückgängig mit „Schnell und schlank“',
     'turnChanges.label': 'Dateiänderungen aus dieser Antwort',
     'turnChanges.changed.one': '{n} Datei geändert',
     'turnChanges.changed.other': '{n} Dateien geändert',
@@ -1049,10 +1047,7 @@ const messages: Messages = {
     'activity.identicalCalls': '{n} identische Aufrufe',
     'activity.detail.tool': 'Tool',
     'activity.detail.via': 'über {server}',
-    'activity.detail.arguments': 'Argumente',
-    'activity.detail.output': 'Ausgabe',
     'activity.detail.error': 'Fehler',
-    'activity.detail.result': 'Ergebnis',
     'activity.truncated': 'Die Ausgabe wurde gekürzt (Größenlimit überschritten)',
     'render.cardFailed': 'Karte konnte nicht dargestellt werden',
     'render.invalidPayload': 'Ungültige {render}-Daten',
@@ -1090,7 +1085,6 @@ const messages: Messages = {
     'activity.policy.defaultReason': 'Die Ausführung des Tools wurde durch die Governance-Richtlinie blockiert.',
     'activity.chunks': 'Gefundene Abschnitte ({n})',
     'activity.chunkPage': 'S. {page}',
-    'activity.terminal': 'Terminal',
     'activity.exit': 'Exit {code}',
     'activity.copyOutput': 'Ausgabe kopieren',
     'activity.copyOutputAria': 'Befehlsausgabe kopieren',
@@ -7323,9 +7317,6 @@ const messages: Messages = {
     'tool.update_plan.action': 'die Schritte zu aktualisieren',
     // Kept for the phone app after the 2026-12-22 merge; the desktop app no longer shows these.
     'settings.developer.coderModelHint': 'Nur Modelle, die die eigenen Korrekturtests von GAIA bestanden haben, werden aufgeführt.',
-    'resources.hint': 'Live-Werte erscheinen hier, wenn es Aktivität gibt. Schließe alle, die du nicht willst.',
-    'resources.gotIt': 'Verstanden',
-    'resources.turnOff': 'Ausschalten',
 };
 
 export const de: Locale = {
