@@ -7351,6 +7351,7 @@ export const enMessages = {
     'docPane.error.badPath': 'This document has no usable path, so it can\'t be opened here.',
     'docPane.error.saveFailed': 'Couldn\'t save this document. Try again.',
     'docPane.error.other': 'Couldn\'t open this document: {error}',
+    'docPane.error.saveOther': "Couldn't save this document: {error}",
     'docPane.announce.writing': 'GAIA is writing {name}',
     'docPane.announce.ready': '{name} is ready',
     'docPane.card.open': 'Open {name}',

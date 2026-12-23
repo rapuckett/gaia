@@ -844,6 +844,24 @@ TEST_F(AcpBridge, AlwaysIsOfferedOnlyWhereTheAgentOffersIt) {
     emit({{"type", "final"}, {"answer", ""}});
 }
 
+TEST_F(AcpBridge, ARequestTooLongToShowOffersDenyAloneAndAnAllowOfItIsADeny) {
+    open();
+    prompt("write it");
+    ASSERT_TRUE(sentQuery().is_object());
+    emit({{"type", "needs_confirmation"}, {"action", "file_write"}, {"summary", "out.txt"}, {"confirm_id", "c-cut"},
+          {"risk", "write"}, {"always_scope", "file_write in /tmp"}, {"args_truncated", true}});
+    const json asked = permissionRequest();
+    ASSERT_TRUE(asked.is_object());
+    ASSERT_EQ(asked["params"]["options"].size(), 1u);
+    EXPECT_EQ(asked["params"]["options"][0]["optionId"], "deny");
+    reply(asked["id"], {{"outcome", {{"outcome", "selected"}, {"optionId", "allow"}}}});
+    const json decision = sentControl("tool_decision");
+    ASSERT_TRUE(decision.is_object());
+    EXPECT_EQ(decision["decision"], "deny");
+    EXPECT_EQ(decision["confirm_id"], "c-cut");
+    emit({{"type", "final"}, {"answer", ""}});
+}
+
 TEST_F(AcpBridge, AnAnswerThatIsNotAChoiceIsNeverConsent) {
     open();
     const int id = prompt("write it");

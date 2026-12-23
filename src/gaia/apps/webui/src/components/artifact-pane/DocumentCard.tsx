@@ -129,7 +129,7 @@ export const Page = memo(function Page({ path, text, picture, onBroken }: PagePr
 const NAME_TAIL_CHARS = 8;
 
 /** A file name that, when it doesn't fit, is cut in the middle rather than at the end. */
-function CardName({ name }: { name: string }) {
+export function CardName({ name }: { name: string }) {
     // Code points, so an emoji at the cut isn't split into two broken halves.
     const chars = Array.from(name);
     if (chars.length <= NAME_TAIL_CHARS + 4) return <span className="doc-card-name" dir="ltr">{name}</span>;
