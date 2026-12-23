@@ -36,13 +36,13 @@ import { FIXTURES } from './messages/__fixtures__/messages';
  * `queue-stop` (CMP-15): the same queue; `#tap=composer-stop` ends the turn and the queued texts return to the box.
  * `code-card`, `code-card-keyboard`, `diff-card`, `code-card-short` (DP7 PRM-02/07/10): a 12-line script with a hidden character, the same above the keyboard, a long edit, the script on a screen too short for its details, which move to a sheet (`#tap=perm-show-details`), and `code-card-tiny`, too short even for that, which opens full screen. The pinned notices and strip are eligible and hide while the card waits.
  * `code-card-ax`: the script, with Always allow, where its heading, warnings and answers can't fit above the composer, as at the largest accessibility text sizes: it opens full screen, Deny and the timer fixed at the bottom (`#scroll=perm-modal-scroll:<px>`, `#tap=perm-show-details`). The web has no text size, so its scene is short instead.
- * `ask-command`, `ask-command-short`, `ask-write`, `ask-folder`, `ask-blanks`: what runs, shown above the answers: a long command, a short one, a file being written, a folder grant, a command with long runs of blanks; `ask-cleared`: an edit that clears an automation's quiet hours and days; `ask-cut`: a request too long to show, which can only be denied; `ask-huge`: a command of 6,000 lines, drawn in parts while Allow waits. `-keyboard` shows the first and the write above the keyboard, whose height follows the screen's (`#vp=`).
+ * `ask-command`, `ask-command-short`, `ask-write`, `ask-folder`, `ask-blanks`: what runs, shown above the answers: a long command, a short one, a file being written, a folder grant, a command with long runs of blanks; `ask-cleared`: an edit that clears an automation's quiet hours and days; `ask-cut`: a request too long to show, which can only be denied; `ask-huge`: a command of 6,000 lines, drawn in parts while Allow waits; `ask-event`: a calendar event with a long description, two guests and several notes, which opens full screen at the largest text on a small phone (web: `&fontScale=2#vp=320x568`), its guests past the page's edge. `-keyboard` shows the first and the write above the keyboard, whose height follows the screen's (`#vp=`).
  * `pinned-notices`, `pinned-notices-keyboard` (DP7 PRM-01): the lighter-mode notice, the resource strip and the live-stats hint all eligible with an approval card waiting, which hides them so the card gets the room; the second shows the keyboard up, which hides them too.
  * `panel-from-meter` (CMP-37): an idle chat whose context meter shows; tap it, then Change context size: the panel opens at Context (`#tap=context-meter`, `#tap=context-change-size`).
  * `long-title`: a long chat title, to see how much room the header's actions leave it (narrow windows fold Download and the private toggle into More; `#tap=header-more` opens the menu).
  * `?model=none`: the PC reports no model, so the + menu's Runs on row says Not known yet. Otherwise it says your PC · Local.
  */
-export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'failed-no-retry', 'failed-no-retry-unknown', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'ask-command', 'ask-command-short', 'ask-write', 'ask-folder', 'ask-blanks', 'ask-cleared', 'ask-cut', 'ask-huge', 'ask-command-keyboard', 'ask-write-keyboard', 'panel-from-meter', 'long-title'] as const;
+export const CHAT_STATES = ['running-empty', 'running-status', 'question', 'question-answered', 'question-answer-failed', 'approval', 'permission-scrolled', 'permission-room', 'permission-tall', 'permission-tall-mid', 'permission-tall-end', 'queue', 'queue-stop', 'env-offline', 'agent-fast', 'agent-recovery', 'agent-native-failed', 'agent-native-failed-model', 'failed-no-retry', 'failed-no-retry-unknown', 'empty', 'empty-retired', 'pinned-notices', 'pinned-notices-keyboard', 'code-card', 'code-card-keyboard', 'code-card-short', 'code-card-tiny', 'code-card-ax', 'diff-card', 'ask-command', 'ask-command-short', 'ask-write', 'ask-folder', 'ask-blanks', 'ask-cleared', 'ask-cut', 'ask-huge', 'ask-event', 'ask-command-keyboard', 'ask-write-keyboard', 'panel-from-meter', 'long-title'] as const;
 export type ChatGalleryState = (typeof CHAT_STATES)[number];
 
 /** The web has no soft keyboard, so its scene shrinks the screen by an iPhone's: 336 pt, 260 on one with a home button, 200 in landscape. */
@@ -172,6 +172,21 @@ const ASK_FOLDER = ask('a3', {
     args: { file_path: `${DEEP_FOLDER}/q3.md`, old_content: 'Draft', new_content: 'Final' },
     always_scope: `changes to files in ${DEEP_FOLDER}`,
 });
+const ASK_EVENT = ask('a9', {
+    tool: 'calendar/create_calendar_event',
+    tool_label: 'changing your calendar',
+    args: {
+        title: 'Garden club picnic',
+        start: '2027-05-15T11:00:00-07:00',
+        end: '2027-05-15T14:00:00-07:00',
+        calendar_account: 'avery@example.com',
+        location: 'Riverside Park, north lawn',
+        description: 'Bring a blanket, a hat and something to share. We meet at the north gate, walk to the lawn together and eat at noon. If it rains, we move to the hall behind the library.',
+        notify_attendees: ['ada@example.com', 'grace@example.com'],
+        _risk_note: ['Another event is on your calendar at that time.', 'Two people get an email about it.', 'The place is outside your usual area.'].join('\n'),
+    },
+    always_scope: 'calendar/create_calendar_event',
+});
 const AX_PERMISSION = { ...CODE_PERMISSION, confirm_id: 'p5', always_scope: 'run_python' } as StreamEvent;
 const CARD_PERMISSIONS: Partial<Record<ChatGalleryState, StreamEvent>> = {
     'code-card': CODE_PERMISSION,
@@ -188,6 +203,7 @@ const CARD_PERMISSIONS: Partial<Record<ChatGalleryState, StreamEvent>> = {
     'ask-cleared': ask('a6', { tool: 'edit_automation', args: { ref: 'Morning summary', every: '1d', quiet: '', days: '' } }),
     'ask-cut': ask('a7', { tool: 'run_shell_command', args: { command: `${LONG_COMMAND}\u2026 [+81,204 more characters not shown]` }, args_truncated: true, always_scope: 'bash_execute:cmd:rsync' }),
     'ask-huge': ask('a8', { tool: 'run_shell_command', args: { command: Array.from({ length: 6000 }, (_, i) => `echo ${i + 1}`).join('\n') } }),
+    'ask-event': ASK_EVENT,
     'ask-command-keyboard': ASK_COMMAND,
     'ask-write-keyboard': ASK_WRITE,
 };
