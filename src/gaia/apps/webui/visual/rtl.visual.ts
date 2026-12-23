@@ -2699,6 +2699,81 @@ for (const [name, answer] of [['mixed', R.MIXED], ['tables', R.TABLES], ['code',
     }
 }
 
+const CHIP_PATH = 'C:\\Users\\me\\Documents\\action-items-for-the-volunteer-board.md';
+
+for (const width of [390, 320]) {
+    for (const locale of ['en', 'ar']) {
+        test(`a path chip wraps only after a folder at ${width} px (${locale})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            const answer = locale === 'ar'
+                ? `حفظت الملف في \`${CHIP_PATH}\` وهو جاهز.`
+                : `I saved the notes to \`${CHIP_PATH}\` and they are ready.`;
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => R.withAnswer(p, answer), 'dark');
+            const chip = page.locator('.msg-assistant .file-path-link');
+            await expect(chip).toHaveCount(1);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+            expect(await chip.evaluate((c) => c.getClientRects().length), 'a chip broke into several boxes').toBe(1);
+
+            // Each folder or file name that fits the line sits on one line.
+            const split = await chip.evaluate((c) => {
+                const line = c.getBoundingClientRect().width - 2 * parseFloat(getComputedStyle(c).paddingLeft);
+                const walker = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+                const names: { text: string; lines: number; width: number }[] = [];
+                let name: { node: Text; from: number; to: number }[] = [];
+                const flush = () => {
+                    if (!name.length) return;
+                    const r = document.createRange();
+                    r.setStart(name[0].node, name[0].from);
+                    r.setEnd(name[name.length - 1].node, name[name.length - 1].to);
+                    const rects = [...r.getClientRects()].filter((q) => q.width > 0);
+                    const tops = new Set(rects.map((q) => Math.round(q.top)));
+                    names.push({ text: r.toString(), lines: tops.size, width: rects.reduce((sum, q) => sum + q.width, 0) });
+                    name = [];
+                };
+                for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
+                    let from = 0;
+                    const t = n.data;
+                    for (let i = 0; i < t.length; i++) {
+                        if (t[i] === '\\' || t[i] === '/') {
+                            name.push({ node: n, from, to: i });
+                            flush();
+                            from = i + 1;
+                        }
+                    }
+                    if (from < t.length) name.push({ node: n, from, to: t.length });
+                }
+                flush();
+                return { line, names: names.filter((x) => x.text && x.lines > 1 && x.width <= line + 1).map((x) => x.text) };
+            });
+            expect(split.names, 'a name broke inside itself though it fits the line').toEqual([]);
+
+            // Selecting the chip copies the exact path.
+            const copied = await chip.evaluate((c) => {
+                const range = document.createRange();
+                range.selectNodeContents(c);
+                const sel = window.getSelection()!;
+                sel.removeAllRanges();
+                sel.addRange(range);
+                return sel.toString();
+            });
+            expect(copied.trim()).toBe(CHIP_PATH);
+            await page.mouse.click(1, 1);
+            await shot(page, `path-chip-${width}-${locale}`);
+        });
+    }
+}
+
+test('one name longer than the line wraps inside the chip without scrolling the page', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    const long = `C:\\Users\\me\\${'a-very-long-name-'.repeat(8)}end.md`;
+    await open(page, `#${ANSWER_SESSION}`, 'en', (p) => R.withAnswer(p, `Saved to \`${long}\`.`), 'dark');
+    const chip = page.locator('.msg-assistant .file-path-link');
+    await expect(chip).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await chip.evaluate((c) => c.getBoundingClientRect().width <= c.parentElement!.clientWidth + 1)).toBe(true);
+    expect((await chip.textContent())!.endsWith(long)).toBe(true);
+});
+
 test('an Arabic answer table reads right to left', async ({ page }) => {
     await open(page, `#${ANSWER_SESSION}`, 'ar', withArabicTable);
     const table = page.locator('.md-table');
