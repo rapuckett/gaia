@@ -14,8 +14,9 @@ import type { GaiaNotification, NotificationType } from '../types/agent';
 import { confirmTool } from '../services/api';
 import { markDelivery, type AutomationDelivery } from '../services/automationsApi';
 import { log } from '../utils/logger';
+import { getT } from '../i18n/useT';
 import { useChatStore } from './chatStore';
-import { offeredScope, requiresFreshConsent } from '../utils/permissionPrompts.core';
+import { cutNoteKey, offeredScope, requiresFreshConsent } from '../utils/permissionPrompts.core';
 import {
   ALERT_SETTINGS_KEY,
   DEFAULT_ALERT_SETTINGS,
@@ -32,12 +33,15 @@ export {
   alwaysCommandScopeRef,
   alwaysScopeRef,
   alwaysScopeText,
+  cutNoteKey,
+  cutShort,
   isPathAccessFollowUp,
   pathAccessQuestion,
   pathAccessTitle,
   permissionPromptText,
   repeatedAllowCount,
   requiresFreshConsent,
+  rowShowsWholeRequest,
 } from '../utils/permissionPrompts.core';
 
 // ── Constants ────────────────────────────────────────────────────────────
@@ -230,6 +234,8 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     const notification = get().notifications.find((n) => n.id === id);
     if (!notification) throw new Error('That permission request is no longer pending.');
     const allow = decision !== 'deny';
+    const cutNote = allow ? cutNoteKey(notification) : null;
+    if (cutNote) throw new Error(getT()(cutNote));
     const always = decision.startsWith('always') && (!requiresFreshConsent(notification.tool) || !!offeredScope(notification));
     const everywhere = always && decision.endsWith('_everywhere');
     const changes = always && decision.startsWith('always_changes');

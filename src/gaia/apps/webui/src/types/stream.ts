@@ -174,6 +174,8 @@ export interface StreamEvent {
     tool_label?: string;
     /** A re-run of a call the user declined: what the card asks (#9855). */
     rerun_question?: string;
+    /** The PC cut an argument value too long to send whole (for permission_request events). */
+    args_truncated?: boolean;
     /** What the call does: read, write, execute, or destructive (for permission_request events). */
     risk?: string;
     /** Why Auto mode asked about this call instead of running it (for permission_request events). */

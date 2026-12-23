@@ -26,10 +26,11 @@ describe('the panel answers a request as the chat card does', () => {
         expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
     });
 
-    it('words any other request as the card does', () => {
-        useNotificationStore.setState({ notifications: [base({ tool: 'run_python', toolArgs: {} })] });
-        render(<NotificationCenter onClose={vi.fn()} />);
-        expect(screen.getByRole('button', { name: 'Allow once' })).toBeTruthy();
+    it('sends any other request to its chat, with no Allow', () => {
+        useNotificationStore.setState({ notifications: [base({ tool: 'run_python', toolArgs: {}, sessionId: 's1' })] });
+        render(<NotificationCenter onClose={vi.fn()} onOpenChat={vi.fn()} />);
+        expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Open chat' })).not.toHaveClass('is-primary');
     });
 
     it('draws no green or red tint on the pair', () => {
