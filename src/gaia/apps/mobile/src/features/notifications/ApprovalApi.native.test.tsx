@@ -110,18 +110,23 @@ describeNative('NTF-04: Approve and Deny in the notification center', () => {
         expect(JSON.parse(confirms(calls)[0]!.body as string)).toEqual({ session_id: 's-chat-2', approved: true, always: false, confirm_id: 'confirm-2' });
     });
 
-    it('a PC that says the ask is gone shows the expired caption and hides the buttons', async () => {
-        await mount('permission-pending', false, () => jsonResponse({ detail: 'That permission prompt is no longer waiting for an answer.' }, 409));
+    it.each([{ status: 404 }, { status: 409 }])('a $status refusal says answerExpired, marks the row read and hides the buttons', async ({ status }) => {
+        await mount('permission-pending', false, () => jsonResponse({ detail: 'That permission prompt is no longer waiting for an answer.' }, status));
+        const ask = () => useNotificationStore.getState().items.find((n) => n.confirmId === 'confirm-1');
+        expect(ask()?.read).toBe(false);
         await armed();
         await fireEvent.press(screen.getByTestId('ntf-approve'));
-        expect(await screen.findByText(t('prompt.expired'))).toBeTruthy();
+        expect(await screen.findByText(t('notifications.answerExpired'))).toBeTruthy();
+        expect(screen.queryByText(t('prompt.expired'))).toBeNull();
         expect(screen.queryByTestId('ntf-approve')).toBeNull();
         expect(screen.queryByTestId('ntf-deny')).toBeNull();
+        await waitFor(() => expect(ask()?.read).toBe(true));
     });
 
     it('an ask older than the PC\'s confirmation timeout shows the expired caption and no buttons', async () => {
         await mount('permission-expired', false);
         expect(screen.getByText(t('prompt.expired'))).toBeTruthy();
+        expect(screen.queryByText(t('notifications.answerExpired'))).toBeNull();
         expect(screen.queryByTestId('ntf-approve')).toBeNull();
     });
 });
