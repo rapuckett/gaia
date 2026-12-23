@@ -30,7 +30,7 @@ import { warningsFirst } from './resourceOrder';
 import { useLiveSpeed } from './useLiveSpeed';
 
 /** This PC's stats, then the model's, in one row that scrolls sideways; a tap on a tile shows its tip and hides it. */
-export function ResourceStrip({ sessionId = '', onClose, initial, holdHint = false }: { sessionId?: string; onClose: () => void; initial?: { chooser?: boolean; tip?: TileKind }; holdHint?: boolean }) {
+export function ResourceStrip({ sessionId = '', onClose, initial }: { sessionId?: string; onClose: () => void; initial?: { chooser?: boolean; tip?: TileKind } }) {
     const t = useT();
     const { colors } = useTheme();
     const focused = useScreenFocused();
@@ -82,29 +82,6 @@ export function ResourceStrip({ sessionId = '', onClose, initial, holdHint = fal
                             {choices.auto && choices.closes >= 2 ? (
                                 <SmallButton label={t('resources.stopNew')} onPress={() => choices.setAuto(false)} testID="resources-stop-new" />
                             ) : null}
-                        </Row>
-                    </Notice>
-                </Stack>
-            ) : choices.hint === 'showing' && !holdHint ? (
-                <Stack paddingX="lg" paddingY="xs">
-                    <Notice
-                        tone="info"
-                        role="status"
-                        message={t('resources.hint')}
-                        onDismiss={choices.dismissHint}
-                        dismissLabel={t('resources.gotIt')}
-                        testID="resources-hint"
-                    >
-                        <Row gap="sm" wrap>
-                            <SmallButton label={t('resources.gotIt')} onPress={choices.dismissHint} testID="resources-got-it" />
-                            <SmallButton
-                                label={t('resources.turnOff')}
-                                onPress={() => {
-                                    choices.dismissHint();
-                                    onClose();
-                                }}
-                                testID="resources-turn-off"
-                            />
                         </Row>
                     </Notice>
                 </Stack>

@@ -32,7 +32,6 @@ export function ResourceStripSlot({ sessionId, holdHint = false }: { sessionId?:
         return (
             <ResourceStrip
                 sessionId={sessionId}
-                holdHint={holdHint}
                 onClose={() => {
                     setShow(false);
                     setNote(true);

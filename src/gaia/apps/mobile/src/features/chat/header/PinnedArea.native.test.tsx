@@ -82,20 +82,13 @@ describeNative('the pinned area above the chat', () => {
         expect(screen.getByTestId('resources-close')).toBeTruthy();
     });
 
-    it('shows only the lighter-mode notice while both are eligible, and the live-stats hint once it is closed', async () => {
+    it('shows the lighter-mode notice under the strip, and no first-use hint once it is closed', async () => {
         await render(<PinnedArea sessionId="chat-1" />, { wrapper: wrapperFor(clientWith(true)) });
         await screen.findByTestId('harness-notice');
-        expect(screen.queryByTestId('resources-hint')).toBeNull();
+        expect(screen.getByTestId('resources-close')).toBeTruthy();
 
         await fireEvent.press(screen.getByTestId('harness-notice-keep'));
         await waitFor(() => expect(screen.queryByTestId('harness-notice')).toBeNull());
-        expect(await screen.findByTestId('resources-hint')).toBeTruthy();
-    });
-
-    it('shows the live-stats hint only when the strip is on', async () => {
-        useAppearance.setState({ showResources: false });
-        await render(<PinnedArea sessionId="chat-1" />, { wrapper: wrapperFor(clientWith(false)) });
-        await waitFor(() => expect(screen.queryByTestId('resources-close')).toBeNull());
         expect(screen.queryByTestId('resources-hint')).toBeNull();
     });
 

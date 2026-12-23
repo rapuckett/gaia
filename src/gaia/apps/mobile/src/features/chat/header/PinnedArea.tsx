@@ -16,7 +16,7 @@ export const PINNED_MAX_FRACTION = 0.25;
 
 /**
  * What sits above the transcript: the resource strip, then at most one notice. The lighter-mode notice goes first;
- * the live-stats hint waits until it is answered. Everything hides while the keyboard is up, and while an approval card
+ * the "strip hidden" note waits until it is answered. Everything hides while the keyboard is up, and while an approval card
  * waits, so the card gets the room.
  */
 export function PinnedArea({ sessionId }: { sessionId: string }) {
