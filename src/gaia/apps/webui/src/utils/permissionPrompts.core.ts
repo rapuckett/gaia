@@ -295,7 +295,7 @@ export function alwaysSentence(n: GaiaNotification, everywhere: boolean, exact: 
     const cut = cuts[scope.ref];
     const value = cut ? params[cut[0]] : undefined;
     if (cut && typeof value === 'string') {
-      const [, lead, text, tail] = /^([\u2066-\u2069]*)([^]*?)([\u2066-\u2069]*)$/.exec(value) ?? [];
+      const [, lead, text, tail] = /^([\u2066-\u2069\ue000\ue001]*)([^]*?)([\u2066-\u2069\ue000\ue001]*)$/.exec(value) ?? [];
       params[cut[0]] = `${lead}${cut[1](text)}${tail}`;
     }
   }

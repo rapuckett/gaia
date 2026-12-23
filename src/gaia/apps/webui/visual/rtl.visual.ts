@@ -17125,6 +17125,10 @@ for (const locale of ['en', 'de', 'ar'] as const) {
             const always = page.locator('.perm-card').getByTestId('perm-always');
             await expect(always).toBeVisible();
             await expect(always).toContainText('…');
+            const text = await always.evaluate((el) => el.textContent ?? '');
+            expect(text, 'a stray character on the button').toMatch(/^[\p{L}\p{M}\p{N}\p{P}\p{S}\s\u2066-\u2069]*$/u);
+            const opens = (text.match(/[\u2066-\u2068]/g) ?? []).length;
+            expect(opens, 'unbalanced isolates').toBe((text.match(/\u2069/g) ?? []).length);
             const lines = await always.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || '18')));
             expect(lines, 'the Always button runs past 3 lines').toBeLessThanOrEqual(4);
             const glossPx = await always.evaluate((el) => { const g = el.querySelector('.i18n-gloss'); return g ? parseFloat(getComputedStyle(g).fontSize) : null; });

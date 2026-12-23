@@ -119,6 +119,9 @@ describe('long names are cut on the Always button only', () => {
         const cmd = card('bash_execute', 'bash_execute:cmd:docker compose up --build --force-recreate');
         compose('en', (say: Say) => (capped = alwaysSentence(cmd, false, null, (v) => v, say) ?? ''));
         expect(capped).toBe('Always allow running docker compose up… commands in this chat');
+        const marked = (v: string) => `\ue000${v}\ue001`;
+        compose('en', (say: Say) => (capped = alwaysSentence(cmd, false, null, marked, say) ?? ''));
+        expect(capped).toBe('Always allow running \ue000docker compose up…\ue001 commands in this chat');
     });
 });
 
