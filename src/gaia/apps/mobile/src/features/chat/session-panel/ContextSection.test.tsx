@@ -168,7 +168,7 @@ describe("the panel-from-meter scene's fixture", () => {
             </QueryClientProvider>,
         );
         expect(await screen.findByText('Where it ran')).toBeTruthy();
-        expect(screen.getByText('On your PC')).toBeTruthy();
-        expect(screen.queryByText('On this PC')).toBeNull();
+        expect(screen.getByText(/On your PC/)).toBeTruthy();
+        expect(screen.queryByText(/On this PC/)).toBeNull();
     });
 });
