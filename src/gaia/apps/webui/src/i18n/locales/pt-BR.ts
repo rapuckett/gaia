@@ -4459,6 +4459,7 @@ const messages: Messages = {
     'settings.connectors.savedClient': 'Cliente salvo: {id}',
     'settings.connectors.envClient': 'Do ambiente: {id}',
     'settings.connectors.noClient': 'Nenhum cliente OAuth configurado',
+    'settings.connectors.clientRequired': 'O ID do cliente é obrigatório.',
     'settings.connectors.client': 'Cliente OAuth',
     'settings.connectors.clientHelp': 'Use seu próprio cliente OAuth — salvo criptografado no chaveiro do seu sistema operacional e reutilizado em conexões futuras. Variáveis de ambiente só são usadas quando não há cliente salvo.',
     'settings.connectors.saveClient': 'Salvar cliente',

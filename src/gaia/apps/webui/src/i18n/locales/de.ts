@@ -4486,6 +4486,7 @@ const messages: Messages = {
     'settings.connectors.savedClient': 'Gespeicherter Client: {id}',
     'settings.connectors.envClient': 'Aus der Umgebung: {id}',
     'settings.connectors.noClient': 'Kein OAuth-Client konfiguriert',
+    'settings.connectors.clientRequired': 'Client-ID ist erforderlich.',
     'settings.connectors.client': 'OAuth-Client',
     'settings.connectors.clientHelp': 'Nutze deinen eigenen OAuth-Client – verschlüsselt im Schlüsselbund deines Betriebssystems gespeichert und für künftige Verbindungen wiederverwendet. Umgebungsvariablen werden nur genutzt, wenn kein gespeicherter Client existiert.',
     'settings.connectors.saveClient': 'Client speichern',
