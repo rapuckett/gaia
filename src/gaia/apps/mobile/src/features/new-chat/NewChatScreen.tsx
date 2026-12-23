@@ -388,7 +388,7 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
             header={<ScreenHeader />}
             footer={
                 <View ref={composerRef} collapsable={false} onLayout={measureDim}>
-                    <QueuedMessages items={queue.held} replying={false} starting={starting} onRemove={queue.remove} onEdit={(id) => { queue.edit(id, setText); inputRef.current?.focus(); }} onRestore={queue.reinsert} onRetry={queue.retry} />
+                    <QueuedMessages items={queue.held} spaceAbove={space.lg} replying={false} starting={starting} onRemove={queue.remove} onEdit={(id) => { queue.edit(id, setText); inputRef.current?.focus(); }} onRestore={queue.reinsert} onRetry={queue.retry} />
                     {onPhone ? (
                         <Presence show kind="height">
                             <Stack paddingX="lg" paddingY="xs">

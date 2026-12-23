@@ -31,6 +31,8 @@ export interface QueuedMessagesProps {
     starting?: boolean;
     /** The chat refused the last try as busy, so the queue waits and tries again. */
     busyRetry?: boolean;
+    /** Points kept clear above the first row, opening with it. */
+    spaceAbove?: number;
     /** Developer gallery: removes this message once on mount, so the Undo bar shows without a tap. */
     seedRemove?: number;
 }
@@ -83,7 +85,7 @@ function FailureDetail({ item, t }: { item: HeldMessage; t: Translate }) {
 }
 
 /** Messages typed while GAIA answers, oldest first. */
-export function QueuedMessages({ items, onRemove, onEdit, onRestore, onRetry, onSteer, replying, starting, busyRetry = false, seedRemove }: QueuedMessagesProps) {
+export function QueuedMessages({ items, onRemove, onEdit, onRestore, onRetry, onSteer, replying, starting, busyRetry = false, spaceAbove, seedRemove }: QueuedMessagesProps) {
     const t = useT();
     const noop = useCallback(() => Promise.resolve(), []);
     const restore = useCallback((r: { item: HeldMessage; index: number }) => onRestore?.(r.item, r.index), [onRestore]);
@@ -104,7 +106,7 @@ export function QueuedMessages({ items, onRemove, onEdit, onRestore, onRetry, on
     }, []);
     return (
         <>
-            <QueuedList items={items} onRemove={remove} onEdit={onEdit} onRetry={onRetry} onSteer={onSteer} replying={replying} starting={starting} busyRetry={busyRetry} />
+            <QueuedList items={items} onRemove={remove} onEdit={onEdit} onRetry={onRetry} onSteer={onSteer} replying={replying} starting={starting} busyRetry={busyRetry} spaceAbove={spaceAbove} />
             <UndoBar undo={undo} testID="queued-undo-bar" />
         </>
     );
@@ -114,7 +116,7 @@ interface QueuedListProps extends Omit<QueuedMessagesProps, 'onRemove' | 'onRest
     onRemove(item: HeldMessage): void;
 }
 
-function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, starting, busyRetry = false }: QueuedListProps) {
+function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, starting, busyRetry = false, spaceAbove = 0 }: QueuedListProps) {
     const t = useT();
     const { colors, radius, space } = useTheme();
     // A message going out right now already shows in the chat.
@@ -123,7 +125,7 @@ function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, start
     return (
         <Presence show kind="height">
         <Stack paddingX="lg" testID="queued-messages" accessibilityRole="list">
-            <AnimatedRows style={{ gap: space.sm }}>
+            <AnimatedRows style={{ gap: space.sm, paddingTop: spaceAbove }}>
             {shown.map((item) => {
                 // An uploaded picture is a link line in the text; it reads as a file chip, not raw markdown.
                 const { text, images } = splitUploadedImages(item.text);

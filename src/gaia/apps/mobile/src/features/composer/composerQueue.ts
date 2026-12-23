@@ -374,8 +374,7 @@ export interface ComposerQueue {
     takeHeld(): HeldMessage[];
     /** Puts in items that already failed to send. */
     queueHeld(sessionId: string, items: HeldMessage[]): void;
-    /** Sends as the chat's next turn: true once GAIA took it, false when a turn is already running; rejects when GAIA never took it. */
-    /** Sends a new chat's first message. One GAIA never answered counts as taken: the chat finds out, and shows it as Not sent there. */
+    /** Sends a new chat's first message: false when it can't start, and it rejects when GAIA refuses it. One GAIA never answered counts as taken: the chat finds out, and shows it as Not sent there. */
     deliver(sessionId: string, text: string): Promise<boolean | void>;
     /** Sends the held items in order once the chat exists. */
     flush(sessionId: string): Promise<void>;
