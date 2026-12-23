@@ -351,6 +351,21 @@ async function showSentMessage(queryClient: QueryClient, sessionId: string, cont
     return id;
 }
 
+/**
+ * Takes the question asked again, and what follows it, off this phone's transcript while the new
+ * turn runs, as GAIA does; the next read brings them back if the new turn gets no answer.
+ */
+async function setAsideShown(queryClient: QueryClient, sessionId: string, fromId: number): Promise<number[]> {
+    const key = queryKeys.messages(sessionId);
+    if (!queryClient.getQueryData<MessageList>(key)) return [];
+    await queryClient.cancelQueries({ queryKey: key });
+    const aside = (queryClient.getQueryData<MessageList>(key)?.messages ?? []).filter((m) => m.id >= fromId).map((m) => m.id);
+    queryClient.setQueryData<MessageList>(key, (list) =>
+        list && { messages: list.messages.filter((m) => m.id < fromId), total: list.total - aside.length },
+    );
+    return aside;
+}
+
 /** GAIA never took a queued message: it leaves the transcript and the chat shows its last turn again. */
 function unsendQueued(deps: ChatStreamDeps, sessionId: string, queued: QueuedSend): void {
     const { shownId } = queued;
@@ -504,6 +519,8 @@ export interface SendTurnOptions {
     onQueuedOutcome?: (outcome: QueuedOutcome) => void;
     /** Gets the text back if the turn fails and the transcript doesn't hold it. */
     keep?: KeepUnsent;
+    /** The saved question this one asks again: it and what follows give way only to an answered turn. */
+    replaceFrom?: number;
 }
 
 /** Starts a turn; false when the text is empty or a turn is already running in this chat. */
@@ -525,15 +542,21 @@ export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string, 
     stopAwaitingReply(sessionId);
     writeTurn(sessionId, beginTurn());
     void (async () => {
+        const aside = options.replaceFrom !== undefined ? await setAsideShown(deps.queryClient, sessionId, options.replaceFrom) : [];
         const shownId = await showSentMessage(deps.queryClient, sessionId, message);
         if (run.queued) run.queued.shownId = shownId;
         if (unsure) {
             const list = deps.queryClient.getQueryData<MessageList>(queryKeys.messages(sessionId));
             unsure.shownId = shownId;
-            unsure.known = list ? new Set(list.messages.filter((m) => m.id > 0).map((m) => m.id)) : null;
+            // The question asked again comes back if this send fails; it is not this send's copy.
+            unsure.known = list ? new Set([...list.messages.filter((m) => m.id > 0).map((m) => m.id), ...aside]) : null;
         }
         if (!isCurrent(sessionId, run)) return;
-        await follow(deps, sessionId, run, deps.client.sendMessage(sessionId, message, { signal: run.view.signal, replyStyle: options.replyStyle }));
+        await follow(deps, sessionId, run, deps.client.sendMessage(sessionId, message, {
+            signal: run.view.signal,
+            replyStyle: options.replyStyle,
+            ...(options.replaceFrom !== undefined ? { replaceFrom: options.replaceFrom } : {}),
+        }));
     })();
     return true;
 }
@@ -567,15 +590,19 @@ function closeUnconfirmed(sessionId: string, run: Run): void {
     });
 }
 
-/** Keeps a question whose saved copy is already deleted but which didn't go out; no error means another turn was in the way. */
+/** Keeps a question that didn't go out; no error means another turn was in the way. */
 export type KeepUnsent = (text: string, error?: GaiaError) => void;
 
-/** Sends a question whose saved copy was just deleted: unless GAIA takes it, `keep` gets the text. */
-export function resendTurn(deps: ChatStreamDeps, sessionId: string, text: string, keep: KeepUnsent): boolean {
-    // How the deleted exchange ended says nothing about the chat now.
+/**
+ * Asks a question again: unless GAIA takes it, `keep` gets the text. With `replaceFrom`, that saved
+ * question and everything after it stay on the PC until the new turn is answered, and come back if it isn't.
+ */
+export function resendTurn(deps: ChatStreamDeps, sessionId: string, text: string, keep: KeepUnsent, replaceFrom?: number): boolean {
+    // How the exchange being replaced ended says nothing about the chat now.
     if (readTurn(sessionId).status === 'idle') writeTurn(sessionId, null);
     const started = sendTurn(deps, sessionId, text, {
         keep,
+        replaceFrom,
         onQueuedOutcome: (outcome) => {
             if (!outcome.taken) keep(text, outcome.error);
         },
@@ -606,15 +633,16 @@ function showsQuestion(queryClient: QueryClient, sessionId: string, question: Me
     return !shown || shown.some((m) => m.id === question.id || (m.id < 0 && m.content === question.content.trim()));
 }
 
-/** Chats with a retry between its read and its send, so a second tap can't delete the exchange before. */
+/** Chats with a retry between its read and its send, so a second tap can't ask twice. */
 const retrying = new Set<string>();
 
 /**
- * Asks the chat's latest question again: deletes it and everything after it, then
- * sends it afresh; `keep` gets the text if it can't go. Resolves false when nothing
- * was sent (a turn is running, or the question already has an answer GAIA saved
- * that this screen had not shown). Deletes nothing and rejects when the chat has a
- * newer exchange than the one on this screen.
+ * Asks the chat's latest question again with `replace_from`: GAIA keeps it and
+ * everything after it until the new answer is in, so a refused try loses nothing;
+ * `keep` gets the text if it can't go. Resolves false when nothing was sent (a turn
+ * is running, a message is unaccounted for, or the question already has an answer
+ * GAIA saved that this screen had not shown). Sends nothing and rejects when the
+ * chat has a newer exchange than the one on this screen.
  * `replyId` is the saved reply being retried; null when the failed reply was never saved.
  */
 export async function retryLastTurn(deps: ChatStreamDeps, sessionId: string, replyId: number | null, keep: KeepUnsent): Promise<boolean> {
@@ -624,7 +652,7 @@ export async function retryLastTurn(deps: ChatStreamDeps, sessionId: string, rep
         const { messages } = await deps.client.getMessages(sessionId);
         // A message sent while the chat was read is newer than what was read.
         if (runs.has(sessionId)) return false;
-        // A message still unaccounted for isn't the older question this would delete and ask again.
+        // A message still unaccounted for isn't the older question this would replace and ask again.
         const unsaved = [...(watches.get(sessionId) ?? [])].filter((w) => !isSaved(w.sent, messages));
         if (unsaved.length) {
             await refreshChat(deps.queryClient, sessionId);
@@ -643,9 +671,7 @@ export async function retryLastTurn(deps: ChatStreamDeps, sessionId: string, rep
             await refreshChat(deps.queryClient, sessionId);
             throw new GaiaStreamError('chatError.resendStale');
         }
-        await deps.client.deleteMessagesFrom(sessionId, question.id);
-        await refreshChat(deps.queryClient, sessionId);
-        return resendTurn(deps, sessionId, question.content, keep);
+        return resendTurn(deps, sessionId, question.content, keep, question.id);
     } finally {
         retrying.delete(sessionId);
     }
@@ -753,8 +779,8 @@ export interface ChatStream {
     stop(): void;
     /** Asks the latest question again; see `retryLastTurn`. */
     retry(replyId: number | null, keep: KeepUnsent): Promise<boolean>;
-    /** Sends a question whose saved copy was just deleted; see `resendTurn`. */
-    resend(text: string, keep: KeepUnsent): boolean;
+    /** Asks a question again, replacing the saved one with `replaceFrom` once answered; see `resendTurn`. */
+    resend(text: string, keep: KeepUnsent, replaceFrom?: number): boolean;
     status: ChatStreamStatus;
     /** The answer so far. A finished turn's stays until the transcript holds it; a failed one's stays beside `error`. */
     liveText: string;
@@ -845,8 +871,8 @@ export function useChatActions(sessionId: string): Pick<ChatStream, 'send' | 'st
     );
 
     const resend = useCallback(
-        (text: string, keep: KeepUnsent) => {
-            if (client) return resendTurn({ client, queryClient }, sessionId, text, keep);
+        (text: string, keep: KeepUnsent, replaceFrom?: number) => {
+            if (client) return resendTurn({ client, queryClient }, sessionId, text, keep, replaceFrom);
             keep(text, new GaiaConfigError('mobileApp.error.noConnection'));
             return false;
         },

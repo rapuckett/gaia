@@ -529,7 +529,7 @@ export type GoalCall =
 export interface FakeGaiaClient extends GaiaClient {
     /** Each goal create, approve, reject, cancel and delete, in order. */
     readonly goalCalls: GoalCall[];
-    readonly sent: { sessionId: string; message: string; replyStyle?: 'voice' }[];
+    readonly sent: { sessionId: string; message: string; replyStyle?: 'voice'; replaceFrom?: number }[];
     /** The model ids downloadVoiceModel was asked for, in order. */
     readonly voiceDownloads: string[];
     readonly created: CreateSessionRequest[];
@@ -1477,8 +1477,32 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             return data.resources;
         },
         async *sendMessage(sessionId, message, options) {
-            sent.push({ sessionId, message, ...(options?.replyStyle ? { replyStyle: options.replyStyle } : {}) });
-            yield* typeof replies === 'function' ? replies(message) : replies;
+            const replaceFrom = options?.replaceFrom;
+            sent.push({ sessionId, message, ...(options?.replyStyle ? { replyStyle: options.replyStyle } : {}), ...(replaceFrom != null ? { replaceFrom } : {}) });
+            const events = typeof replies === 'function' ? replies(message) : replies;
+            if (replaceFrom == null) {
+                yield* events;
+                return;
+            }
+            // As the PC: the question asked again and what follows it are set aside, and come back unless the new turn is answered.
+            const list = messages[sessionId] ?? [];
+            const at = list.findIndex((m) => m.id === replaceFrom && m.role === 'user');
+            if (at < 0) throw new GaiaApiError(404, 'The question to ask again is no longer in this chat. Reopen the chat, then try again.');
+            const aside = list.slice(at);
+            messages[sessionId] = list.slice(0, at);
+            let answered = false;
+            try {
+                for await (const event of events) {
+                    if (event.type === 'error') answered = false;
+                    else if (event.type === 'done') {
+                        const done = event as { failed?: boolean; no_answer?: boolean };
+                        answered = !done.failed && !done.no_answer;
+                    }
+                    yield event;
+                }
+            } finally {
+                if (!answered) messages[sessionId] = [...(messages[sessionId] ?? []), ...aside].sort((a, b) => a.id - b.id);
+            }
         },
         async *attachToRun(sessionId) {
             yield* running[sessionId] ?? [];
