@@ -8,6 +8,8 @@ import { useDirection } from '@/i18n/useT';
 import { Icon } from '../controls/Icon';
 import { Pressable } from '../controls/Pressable';
 import { Row } from '../layout/layout';
+import type { ChatHue } from '../lists/chatIcons';
+import { hueColor } from '../lists/ChatIcon';
 import { ScrollFade, type ScrollFadeHandle } from '../layout/ScrollFade';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
@@ -16,6 +18,8 @@ export interface PillTab {
     value: string;
     label: string;
     icon?: LucideIcon;
+    /** Tints the icon only; the label, fill and border never depend on it. */
+    hue?: ChatHue;
     /** A small green dot after the label, e.g. a connected provider. */
     dot?: string;
     disabled?: boolean;
@@ -77,7 +81,7 @@ export function PillTabs({ tabs, value, onChange, accessibilityLabel, testID }: 
                             }}
                         >
                             <Row gap="xs">
-                                {tab.icon ? <Icon icon={tab.icon} size="sm" tone="secondary" /> : null}
+                                {tab.icon ? <Icon icon={tab.icon} size="sm" color={tab.hue ? hueColor(colors, tab.hue) : undefined} /> : null}
                                 <View style={{ flexShrink: 1 }}>
                                     <Text role="label" tone={on ? 'primary' : 'secondary'} numberOfLines={1} compact>
                                         {tab.label}

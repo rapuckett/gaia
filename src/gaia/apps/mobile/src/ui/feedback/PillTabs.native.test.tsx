@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import type { LucideIcon } from 'lucide-react-native';
+import { Platform, Text as RNText } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { ReactNode } from 'react';
 
@@ -41,5 +42,21 @@ describeNative('PillTabs', () => {
         expect(screen.getByTestId('tabs-fade')).toBeOnTheScreen();
         await fireEvent.scroll(scroller, { nativeEvent: { contentOffset: { x: 200, y: 0 } } });
         expect(screen.queryByTestId('tabs-fade')).toBeNull();
+    });
+
+    it('keeps each tab icon hue when the selection changes, and leaves hueless tabs alone', async () => {
+        const glyph = (name: string) => (({ color }: { color?: string }) => <RNText testID={`glyph-${name}`}>{color}</RNText>) as unknown as LucideIcon;
+        const tabs = [
+            { value: 'local', label: 'local', icon: glyph('local'), hue: 'teal' as const },
+            { value: 'cloud', label: 'cloud', icon: glyph('cloud'), hue: 'violet' as const },
+            { value: 'plain', label: 'plain', icon: glyph('plain') },
+        ];
+        const colorOf = (n: string) => screen.getByTestId(`glyph-${n}`).props.children;
+        const read = () => tabs.map((t) => colorOf(t.value));
+        const view = await render(<PillTabs tabs={tabs} value="local" onChange={() => {}} testID="tabs" />, { wrapper: wrap });
+        const before = read();
+        await view.rerender(<PillTabs tabs={tabs} value="cloud" onChange={() => {}} testID="tabs" />);
+        expect(read()).toEqual(before);
+        expect(new Set(before).size).toBe(3);
     });
 });

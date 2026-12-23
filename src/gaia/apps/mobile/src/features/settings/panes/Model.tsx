@@ -18,6 +18,7 @@ import {
     useSelectModel,
     useSystemStatus,
 } from '@/data';
+import { PLACE_HUES } from '@webui/components/modelMeta';
 import { useT } from '@/i18n/useT';
 import { ModelServerDownNotice } from '@/features/model/ModelServerDownNotice';
 import { Button, Card, Disclosure, Notice, PillTabs, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
@@ -181,6 +182,7 @@ export default function Model({ provider: requested }: { provider?: string }) {
                                 label: providerName(t, p),
                                 accessibilityLabel: providerNameFull(t, p),
                                 icon: p.remote ? Cloud : Cpu,
+                                hue: PLACE_HUES[p.remote ? 'cloud' : 'local'],
                                 dot: p.remote && p.configured ? t('settings.key.connectedDot') : undefined,
                                 disabled: !!p.blocked,
                             })),
