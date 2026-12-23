@@ -16751,6 +16751,29 @@ for (const locale of ['en', 'ar'] as const) {
     });
 }
 
+for (const locale of ['en', 'ar'] as const) {
+    test(`a card's type label is the type word alone, on one line (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await withDocumentGroup(p, [[LONG_FILE_NAME, 'x'.repeat(48_230)], GROUP_ICONS[0]]);
+        }, 'dark');
+        const card = page.locator('.doc-cards .doc-card').filter({ has: page.locator('.doc-card-name-tail') });
+        await expect(card).toHaveCount(1);
+        const meta = card.locator('.doc-card-meta');
+        const seen = await meta.evaluate((el) => {
+            const word = el.querySelector('[aria-hidden="true"]') ?? el;
+            const lines = new Set(Array.from(word.getClientRects()).map((r) => Math.round(r.top)));
+            return { word: word.textContent ?? '', lines: lines.size, label: el.textContent ?? '' };
+        });
+        expect(seen.word, 'the card shows the translated type word only').toContain(translateBare(locale, 'fileKind.sheet'));
+        if (locale === 'ar') expect(seen.word, 'no Latin text in the type label').not.toMatch(/[A-Za-z]/);
+        expect(seen.lines, 'the type word stays on one line').toBe(1);
+        expect(await card.getAttribute('aria-label')).toBe(LONG_FILE_NAME);
+        await card.scrollIntoViewIfNeeded();
+        await shot(page, `file-card-type-label-${locale}`);
+    });
+}
+
 // The sidebar's Pages row (AMD #11375), with the fork's motion, drawer targets and running mark.
 const SIDEBAR_PAGE_KEYS = ['sidebar.memory', 'sidebar.usage', 'sidebar.schedules', 'settings.section.connectors', 'sidebar.documents', 'settings.section.skills'] as const;
 

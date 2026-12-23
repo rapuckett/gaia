@@ -132,6 +132,15 @@ function CardName({ name }: { name: string }) {
     );
 }
 
+/** The type word alone on the card, where there is no room for its English gloss; the full label stays for screen readers. */
+function KindWord({ kind }: { kind: FileKind }) {
+    const t = useT();
+    const full = t(`fileKind.${kind}`);
+    const bare = t.bare(`fileKind.${kind}`);
+    if (bare === full) return <>{full}</>;
+    return <><span aria-hidden="true">{bare}</span><span className="dp-sr-only">{full}</span></>;
+}
+
 /** Whether *ref* is near enough to the screen to be worth reading files for. */
 function useNearScreen(ref: RefObject<HTMLElement | null>): boolean {
     const [near, setNear] = useState(typeof IntersectionObserver === 'undefined');
@@ -231,7 +240,7 @@ export function DocumentCard({ chat, doc, quiet = false, onOpen, onBroken, viewa
                     <span id={metaId} className="doc-card-meta">
                         {facts ? (
                             <>
-                                {t(`fileKind.${doc.kind}`)}
+                                <KindWord kind={doc.kind} />
                                 {doc.size !== undefined && <> · <bdi dir="ltr">{formatSize(doc.size)}</bdi></>}
                             </>
                         ) : t(shown ? 'docPane.card.shown' : META[doc.status])}
