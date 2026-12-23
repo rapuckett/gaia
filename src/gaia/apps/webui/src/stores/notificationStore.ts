@@ -24,6 +24,7 @@ import {
 } from '../utils/alertSettings.core';
 
 export {
+  allowButtonKey,
   PATH_ACCESS_TOOL,
   PROJECT_TRUST_TOOL,
   alwaysCommandScopeRef,

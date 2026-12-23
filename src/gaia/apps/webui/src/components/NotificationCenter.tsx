@@ -22,6 +22,7 @@ import {
   selectVisibleNotifications,
   selectPresentTypes,
   permissionPromptText,
+  allowButtonKey,
 } from '../stores/notificationStore';
 import type { GaiaNotification, NotificationType } from '../types/agent';
 import { dateLocale, useT, type Translate } from '../i18n/useT';
@@ -318,14 +319,13 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
                   {n.type === 'permission_request' && !n.response && (
                     <div className="notification-actions">
                       <button
-                        className="notification-action-btn notification-action-allow"
+                        className="notification-action-btn notification-action-allow is-primary"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleApprove(n);
                         }}
                       >
-                        <Check size={14} />
-                        {t('notifications.approve')}
+                        {t(allowButtonKey(n.tool))}
                       </button>
                       <button
                         className="notification-action-btn notification-action-deny"
@@ -334,8 +334,7 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
                           handleDeny(n);
                         }}
                       >
-                        <X size={14} />
-                        {t('notifications.deny')}
+                        {t('prompt.deny')}
                       </button>
                     </div>
                   )}

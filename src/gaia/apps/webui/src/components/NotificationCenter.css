@@ -317,21 +317,21 @@
 }
 
 .notification-action-allow {
-  background: color-mix(in srgb, var(--accent-green) 12%, transparent);
-  color: var(--accent-green);
-  border: 1px solid color-mix(in srgb, var(--accent-green) 30%, transparent);
+  background: var(--action-fill);
+  color: var(--action-fill-text);
+  border: 1px solid var(--action-fill);
 }
 .notification-action-allow:hover {
-  background: color-mix(in srgb, var(--accent-green) 20%, transparent);
+  background: var(--action-fill-hover);
 }
 
 .notification-action-deny {
-  background: var(--danger-dim);
-  color: var(--danger);
-  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-light);
 }
 .notification-action-deny:hover {
-  background: color-mix(in srgb, var(--danger) 20%, transparent);
+  background: var(--bg-hover);
 }
 
 .notification-action-error {
