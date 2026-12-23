@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 import { finalGlyph, replyMood } from '@webui/utils/gaiaEyes';
-import { ranChangingTool } from '@webui/utils/changingTool.core';
 import { isAuthRequiredMessage } from '@webui/utils/connectorRetry.core';
 import { cardsFromSteps } from '@webui/utils/renderCards.core';
 import { cleanToolCallContent } from '@webui/utils/toolCallContent';
@@ -158,7 +157,7 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
             {!streaming && !cancelled ? <IndexFailureNotices failures={indexFailuresOf(message)} /> : null}
             {!streaming && !cancelled ? <AnswerFooter latencyMs={latencyMs} stats={message.stats} ended={activity.ended} showStats={showAllStats || statsOpen} /> : null}
             {sessionId && !streaming && !cancelled && message.id > 0 ? (
-                <TurnChanges sessionId={sessionId} messageId={message.id} reportError={newest} ranChangingTool={ranChangingTool(message.agentSteps)} agentProgram={message.agentProgram} />
+                <TurnChanges sessionId={sessionId} messageId={message.id} reportError={newest} />
             ) : null}
             {cutOff ? <CutOffNote cutOff={cutOff} continueShown={continueShown} /> : null}
             {cancelled ? <StoppedNote stop={{ state: 'stopped' }} /> : null}
