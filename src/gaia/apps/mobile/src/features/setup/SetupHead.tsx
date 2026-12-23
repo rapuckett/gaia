@@ -7,7 +7,7 @@ import { AccessibilityInfo, type Text as RNText } from 'react-native';
 
 import { useT } from '@/i18n/useT';
 import { GaiaEyes } from '@/features/chat/eyes/GaiaEyes';
-import { useKeyboardHeight } from '@/features/new-chat/startEyes';
+import { useKeyboardHeight } from '@/features/new-chat/startEyesState';
 import { Presence, Stack, Swap, Text, useMotion } from '@/ui';
 
 import type { Head } from './heads';

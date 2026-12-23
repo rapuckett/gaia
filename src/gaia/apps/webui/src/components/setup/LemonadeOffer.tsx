@@ -95,8 +95,8 @@ export function ExistingLemonadeOffer({ onChosen, onNothingToOffer, onFound, can
                     {checkError ? t('setup.offer.checkFailed') : t('setup.offer.noAnswer', { url: unchecked.join(', ') })}
                 </p>
                 {checkError && (
-                    <details className="dl-details">
-                        <summary>{t('setup.progress.details')}</summary>
+                    <details className="dl-details setup-card-more">
+                        <summary><ChevronRight size={14} className="setup-card-chevron" aria-hidden="true" />{t('setup.progress.details')}</summary>
                         <CopyPre text={checkError} />
                     </details>
                 )}

@@ -114,3 +114,25 @@ describeNative('ScrollBox accessibilityLabel', () => {
         expect(screen.getByTestId('box').props.accessibilityLabel).toBeUndefined();
     });
 });
+
+describeNative('ScrollBox hint', () => {
+    const hinted = async (content: number) => {
+        await render(
+            <ScrollBox maxHeight={100} hint testID="box">
+                <Text>Line</Text>
+            </ScrollBox>,
+            { wrapper: wrap },
+        );
+        await act(async () => fireEvent(screen.getByTestId('box'), 'contentSizeChange', 300, content));
+    };
+
+    it('shows no chevron when only the bottom padding is cut', async () => {
+        await hinted(104);
+        expect(screen.queryByTestId('box-more')).toBeNull();
+    });
+
+    it('shows one chevron when text is hidden below', async () => {
+        await hinted(160);
+        expect(screen.getAllByTestId('box-more')).toHaveLength(1);
+    });
+});

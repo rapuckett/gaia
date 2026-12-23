@@ -1133,3 +1133,142 @@ def test_a_cancelled_relayed_prompt_clears_the_phone(sender):
     assert _opened(sender, sender.relay.calls[0])["approval_id"] == "c-11"
     assert _opened(sender, sender.relay.calls[1])["params"] == {"resolved": ["c-11"]}
     assert len(sender.relay.calls) == 2
+
+
+# ── The test banner ───────────────────────────────────────────────────────
+
+TEST_ROUTE = "/api/devices/me/test-push"
+
+
+@pytest.fixture
+def tester(sender):
+    """The app's notifier swapped for the fake-relay one, so the route sends through it."""
+    sender.phone.app.state.push = sender.notifier
+    return sender
+
+
+def _test_changes(tester):
+    db = tester.phone.app.state.db
+    rows, _ = db.device_changes(tester.phone.device_id, 20)
+    return [row["kind"] for row in rows]
+
+
+def _no_secrets(tester, text):
+    for secret in (
+        RELAY,
+        "relay.example.com",
+        tester.record.send_token,
+        tester.record.key,
+        tester.record.handle,
+    ):
+        assert secret not in text
+
+
+def test_a_test_banner_is_sent_to_the_calling_device_through_its_relay(tester):
+    tester.notifier.stream_opened(tester.phone.device_id)
+    resp = tester.phone.clients["device"].post(TEST_ROUTE)
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {
+        "status": "sent",
+        "reason": "The push service accepted it.",
+        "reason_code": None,
+    }
+    _no_secrets(tester, resp.text)
+    [call] = tester.relay.calls
+    assert call.body[PUSH_DELIVERY_FIELD] == "alert"
+    assert call.headers["Content-Type"] == "application/json"
+    assert _opened(tester, call) == {"v": 1, "kind": "test", "params": {}, "route": "/"}
+    assert _test_changes(tester) == ["testBannerSent"]
+
+
+def test_a_device_without_push_is_told_it_isnt_set_up(tester):
+    tester.phone.access.drop_push(tester.phone.device_id)
+    resp = tester.phone.clients["device"].post(TEST_ROUTE)
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "not_set_up"
+    assert not tester.relay.calls
+    assert _test_changes(tester) == ["testBannerNotSetUp"]
+
+
+@pytest.mark.parametrize("code", [401, 410])
+def test_a_refused_handle_reports_relay_rejected_and_turns_push_off(tester, code):
+    tester.relay.answers.append(RelayAnswer(code))
+    resp = tester.phone.clients["device"].post(TEST_ROUTE)
+    assert resp.json() == {
+        "status": "relay_error",
+        "reason": (
+            "The relay no longer accepts this phone, so push was turned off. "
+            "Set up notifications again."
+        ),
+        "reason_code": "relay_rejected",
+    }
+    _no_secrets(tester, resp.text)
+    assert tester.phone.access.push_record(tester.phone.device_id) is None
+
+
+@pytest.mark.parametrize("answer", [RelayAnswer(502), RelayAnswer(400), "boom"])
+def test_a_relay_failure_is_reported_generically_and_logged_without_secrets(
+    tester, caplog, answer
+):
+    if answer == "boom":
+
+        def broken(*_a, **_k):
+            raise OSError(f"boom {tester.record.send_token} {RELAY}")
+
+        tester.notifier._transport = broken
+    else:
+        tester.relay.answers.append(answer)
+    caplog.set_level(logging.DEBUG)
+    resp = tester.phone.clients["device"].post(TEST_ROUTE)
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "status": "relay_error",
+        "reason": "The push service didn't accept it.",
+        "reason_code": None,
+    }
+    _no_secrets(tester, resp.text)
+    assert "test" in caplog.text or "OSError" in caplog.text
+    for secret in (tester.record.send_token, tester.record.key, "/base/v1"):
+        assert secret not in caplog.text
+    assert _test_changes(tester) == ["testBannerFailed"]
+
+
+def test_one_test_per_device_every_30_seconds(tester):
+    client = tester.phone.clients["device"]
+    assert client.post(TEST_ROUTE).json()["status"] == "sent"
+    tester.clock.now += 10
+    again = client.post(TEST_ROUTE)
+    assert again.status_code == 429
+    assert again.json()["retry_after"] == 20
+    assert again.headers["Retry-After"] == "20"
+    assert len(tester.relay.calls) == 1
+    tester.clock.now += 20
+    assert client.post(TEST_ROUTE).json()["status"] == "sent"
+    assert len(tester.relay.calls) == 2
+
+
+@pytest.mark.parametrize("caller", ["pc", "tunnel", "pending"])
+def test_only_an_allowed_device_can_ask_for_a_test_banner(tester, caller):
+    resp = tester.phone.clients[caller].post(TEST_ROUTE)
+    assert resp.status_code == 403, (caller, resp.status_code)
+    assert not tester.relay.calls
+
+
+def test_a_device_cannot_aim_a_test_banner_at_another_device(tester):
+    phone = tester.phone
+    invite, _ = phone.access.pairing.open()
+    other = phone.access.redeem(invite, "Other", "android", "192.168.1.30")
+    phone.access.allow(other["device_id"])
+    other_record = _record(other["device_id"])
+    phone.access.set_push(other_record)
+    client = phone.clients["device"]
+    resp = client.post(TEST_ROUTE, json={"device_id": other["device_id"]})
+    assert resp.status_code == 200
+    assert client.post(f"{TEST_ROUTE}/{other['device_id']}").status_code in (
+        403,
+        404,
+        405,
+    )
+    [call] = tester.relay.calls
+    assert call.path == f"/base/v1/handles/{tester.record.handle}/send"
+    assert other_record.handle not in call.path

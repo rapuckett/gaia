@@ -59,7 +59,8 @@ export function ScrollBox({ maxHeight, children, testID, hint = false, stickToEn
     }, [anchorKey]);
     // Past maxHeight (less the 1 pt border each side) the box reserves a hint strip, so the chevron never covers text.
     const frame = bordered ? 2 : 0;
-    const overflows = hint && box.content > maxHeight - frame;
+    // The bottom padding alone doesn't count: a hint strip for padding would show a chevron over nothing.
+    const overflows = hint && box.content - (bordered ? space.md : 0) > maxHeight - frame;
     const more = overflows && box.content > box.view + 1 && offset < box.content - box.view - 1;
     return (
         <View

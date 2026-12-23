@@ -112,8 +112,8 @@ function ProgressRow({ model: m, name, estimate, now, freeGb, onRetry, onResume,
                     <p className="dl-error" id={errId}>{failureText(m, name, freeGb, t)}</p>
                     {/* What Lemonade said, in this download's log; the line above says it plainly. */}
                     {(lines.length > 0 || m.error) && (
-                        <details className="dl-details">
-                            <summary>{t('setup.progress.details')}</summary>
+                        <details className="dl-details setup-card-more">
+                            <summary><ChevronRight size={14} className="setup-card-chevron" aria-hidden="true" />{t('setup.progress.details')}</summary>
                             <CopyPre text={lines.length > 0 ? lines.join('\n') : m.error} />
                         </details>
                     )}

@@ -106,6 +106,7 @@ describe('endpoints', () => {
         agentProgramDownload: ['GET', 'POST'],
         agentPrograms: ['GET'],
         deviceChanges: ['GET'],
+        deviceTestPush: ['POST'],
         agents: ['GET'],
         agentsInstall: ['POST'],
         automation: ['DELETE'],

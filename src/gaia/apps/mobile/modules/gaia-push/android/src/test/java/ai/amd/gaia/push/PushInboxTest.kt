@@ -45,6 +45,13 @@ class PushInboxTest {
   }
 
   @Test
+  fun aPcTestShowsFixedWordsNeverPcText() {
+    val words = mapOf("mobileApp.push.generic.title" to "GAIA", "mobileApp.push.body.test" to "This is a test banner from your PC.")
+    val payload = PushPayload.parse(JSONObject().put("v", 1).put("kind", "test").put("params", JSONObject().put("chat_title", "Plan")).put("route", "/").put("seq", 5).toString().toByteArray())!!
+    assertEquals("GAIA" to "This is a test banner from your PC.", PushText.compose(payload, { words[it] ?: it }, { words[it] }))
+  }
+
+  @Test
   fun cleansThePcsText() {
     val params = JSONObject()
       .put("chat_title", "  Plan‮\u0007 for\n\tQ3 ")
