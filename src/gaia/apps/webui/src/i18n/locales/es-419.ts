@@ -5815,7 +5815,7 @@ const messages: Messages = {
     'fileKind.archive': 'Archivo comprimido',
     'fileKind.file': 'Archivo',
     'fileCard.actions': 'Acciones para {name}',
-    'fileCard.onPcOnly': 'Abre este archivo en la PC donde se ejecuta GAIA.',
+    'fileCard.onPcOnly': 'Abre este archivo en tu PC.',
     'docGroup.images.one': '{n} imagen',
     'docGroup.images.other': '{n} imágenes',
     'docGroup.files.one': '{n} archivo',
