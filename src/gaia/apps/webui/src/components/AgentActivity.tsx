@@ -44,7 +44,7 @@ import { QuietNote } from './QuietNote';
 import { Presence, Swap } from './motion';
 import { isMessageKey, ref, type MessageKey, type MessageRef, type Say } from '../i18n/registry';
 import {
-    AUTO_APPROVAL, SKILL_USE_TOOLS, autoApprovalMode, bareToolName, stepInput,
+    AUTO_APPROVAL, FILE_WRITING_TOOLS, SKILL_USE_TOOLS, autoApprovalMode, bareToolName, neverFinished, stepInput,
     formatToolLatency, getToolLabels, isBackgroundStep, matchesStepFilter, readableListValue,
     skillName, thoughtLabel, toTimeline,
     type TimelineItem, type ToolLabels,
@@ -726,14 +726,6 @@ const TARGET_COUNTED_TOOLS = new Set([
     'answer_question_about_image', 'download_file', 'browser_open',
 ]);
 
-/** Tools that leave a file behind: only the calls that worked are counted as done. */
-const FILE_WRITING_TOOLS = new Set(['write_file', 'edit_file', 'download_file']);
-
-const bareTool = (tool: string | undefined) => (tool ?? '').slice((tool ?? '').lastIndexOf('/') + 1);
-
-/** A call with no outcome, on a turn that is over: it was cut off, maybe before it began. */
-const neverFinished = (step: AgentStep) => !step.active && step.success == null && !step.result;
-
 /** "searching web": a tool's action in the middle of a sentence. */
 function actionRef(tool: string | undefined, meta: ToolMeta): MessageRef {
     const bare = (tool ?? '').slice((tool ?? '').lastIndexOf('/') + 1);
@@ -766,7 +758,7 @@ function summaryIn(rows: ActivityRow[], sayIn: Say, answered = false): string {
         else if (row.type === 'tool' && row.skipped) label = ref('tool.notSaved');
         else if (row.type === 'tool' && row.declined) label = ref('activity.youDeclined');
         else if (row.type === 'tool' && row.refused) label = ref('activity.gaiaRefused');
-        else if (row.type === 'tool' && FILE_WRITING_TOOLS.has(bareTool(row.tool)) && neverFinished(row)) {
+        else if (row.type === 'tool' && FILE_WRITING_TOOLS.has(bareToolName(row.tool ?? '')) && neverFinished(row)) {
             label = ref('tool.unfinished', { label: getToolMeta(row.tool, row).activeLabel });
         }
         else if (row.type === 'tool') {
@@ -790,7 +782,7 @@ function summaryIn(rows: ActivityRow[], sayIn: Say, answered = false): string {
         const id = `${label.ref}:${JSON.stringify(label.params ?? {})}`;
         // The same page read four times is one page: what it was read for is in the row.
         const target = counted ? (row.narration ?? row.detail ?? `#${row.id}`) : undefined;
-        const made = target && FILE_WRITING_TOOLS.has(bareTool(row.tool)) ? new Set(failures ? [] : [target]) : undefined;
+        const made = target && FILE_WRITING_TOOLS.has(bareToolName(row.tool ?? '')) ? new Set(failures ? [] : [target]) : undefined;
         const seen = kinds.find((k) => k.id === id);
         if (seen) {
             seen.count += n;
