@@ -14,8 +14,8 @@ import { getApiBase } from '../utils/apiBase';
 import { AttachmentLink } from './AttachmentLink';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
-import temml from 'temml';
 import 'temml/dist/Temml-Local.css';
+import { renderFormula } from '../utils/formula';
 import remarkWindowsPaths from '../utils/remarkWindowsPaths';
 import remarkDunderNames from '../utils/remarkDunderNames';
 import { remarkDocumentBreaks, remarkSoftBreaks } from '../utils/remarkSoftBreaks';
@@ -52,6 +52,7 @@ import { LiveEyes, MoodEyes } from './StepGlyph';
 import type { Message, AgentStep, RenderCardData, SkillInfo } from '../types';
 import { TurnChanges } from './TurnChanges';
 import { DocumentCards } from './artifact-pane/DocumentCards';
+import { samePath } from '../stores/artifactStore';
 import { ReadAloudButton, ReadAloudError, ReadAloudNote } from './ReadAloudButton';
 import { TroubleshootingReport, namesFailureRecord, type ReportClasses } from './TroubleshootingReport';
 import { CODE_COLLAPSE_LINES, CODE_PREVIEW_LINES, ExpandToggle, countLines, isLongUserMessage, lineCount, messageExcerpt, sizeLabel } from './LongContent';
@@ -418,6 +419,12 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
         [cleanedContent, message.role],
     );
     const readText = lead ? `${lead}\n\n${body}`.trim() : cleanedContent;
+    // A picture or track GAIA generated already has its own card in the answer.
+    const summaryOutputs = message.turnSummary?.outputs;
+    const cardFiles = useMemo(() => {
+        const inline = (summaryOutputs ?? []).filter((o) => (o.kind === 'image' || o.kind === 'audio') && o.path);
+        return writtenFiles.filter((path) => !inline.some((o) => samePath(o.path!, path)));
+    }, [writtenFiles, summaryOutputs]);
     const readAloudId = `${message.session_id}:${message.id}`;
     const [copyState, copy] = useCopyFeedback();
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -711,7 +718,7 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                             <RenderedContent content={failedTurn ? serverMessageText(t, body) : body} sessionId={message.session_id} showCursor={isStreaming && !!(lead || body) && !agentStepsActive} isStreaming={isStreaming} writtenFiles={writtenFiles} skills={userSkills} keepIndent={message.role === 'user'} />
                         </>
                     )}
-                    {message.role === 'assistant' && <DocumentCards files={writtenFiles} live={!!isStreaming} message={message.id} latest={latest} />}
+                    {message.role === 'assistant' && <DocumentCards files={cardFiles} live={!!isStreaming} message={message.id} latest={latest} />}
                     {!editing && userParts && <ImageThumbs images={userParts.images} />}
                     {pendingDrop && !isStreaming && (
                         <div className="msg-drop-confirm" role="alertdialog" aria-labelledby={`${userBodyId}-drop`}>
@@ -1127,14 +1134,19 @@ function Linkified({ children }: { children?: React.ReactNode }) {
 }
 
 /**
- * A formula, drawn as MathML. A formula that does not parse shows its source
- * in the error colour, with the reason on hover, rather than vanishing.
+ * A formula, drawn as MathML. One that does not parse shows its source in the
+ * error colour, with the reason on hover; one too large to draw, or that the
+ * renderer fails on, shows its source as code. Never an error, never a blank.
  */
 function MathFormula({ tex, display }: { tex: string; display: boolean }) {
-    const html = useMemo(
-        () => temml.renderToString(tex, { displayMode: display, throwOnError: false, errorColor: 'var(--danger)' }),
-        [tex, display],
-    );
+    const html = useMemo(() => renderFormula(tex, display), [tex, display]);
+    if (html === null) {
+        return display ? <CodeBlock lang="tex" code={tex} /> : <code className="inline-code md-math-source" dir="ltr">{tex}</code>;
+    }
+    return <DrawnFormula html={html} display={display} />;
+}
+
+function DrawnFormula({ html, display }: { html: string; display: boolean }) {
     const ref = useRef<HTMLElement | null>(null);
     const [wide, setWide] = useState(false);
     const wideRef = useRef(wide);

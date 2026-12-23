@@ -5045,7 +5045,7 @@ def _done_event(
     failed: bool = False,
     failure: Optional[str] = None,
     documents_added: Optional[list] = None,
-    library_notices: Optional[list[str]] = None,
+    library_notices: Optional[list[dict]] = None,
     index_failures: Optional[list[dict]] = None,
     agent_program: Optional[str] = None,
     retryable: Optional[bool] = None,
@@ -7186,11 +7186,17 @@ async def _stream_chat_impl(run, db: ChatDatabase, session: dict, request: ChatR
         documents_added, library_notices = await _add_indexed_documents_to_library(
             db, request.session_id, sse_handler, listed_uploads
         )
-        if library_notices:
-            # Live status makes the outcome visible before the turn closes; the
-            # same notices travel on `done` and the saved reply for reloads.
-            notice = " ".join(library_notices)
-            yield _sse({"type": "status", "status": "warning", "message": notice})
+        # Live status makes the outcome visible before the turn closes; the
+        # same notices travel on `done` and the saved reply for reloads.
+        for notice in library_notices:
+            yield _sse(
+                {
+                    "type": "status",
+                    "status": "warning",
+                    "key": notice["key"],
+                    "params": notice["params"],
+                }
+            )
 
         blocked_alert_steps = _blocked_policy_steps()
         if not full_response and blocked_alert_steps:

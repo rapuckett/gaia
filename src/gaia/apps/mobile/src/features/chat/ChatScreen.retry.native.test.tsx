@@ -111,6 +111,10 @@ describeNative('asking a question again', () => {
         expect(client.deleted).toEqual([{ sessionId: CHAT, messageId: 1 }]);
         await waitFor(() => expect(useComposerQueueStore.getState().byChat[CHAT]?.map((m) => [m.text, m.state])).toEqual([[QUESTION, 'failed']]));
         expect(await screen.findByText(QUESTION)).toBeTruthy();
+        // Sending it again from the queue and failing again must not lose it either.
+        await fireEvent.press(await screen.findByLabelText(t('queue.sendAgainAria', { text: QUESTION })));
+        await waitFor(() => expect(client.sent.map((s) => s.message)).toEqual([QUESTION, QUESTION]));
+        await waitFor(() => expect(useComposerQueueStore.getState().byChat[CHAT]?.map((m) => [m.text, m.state])).toEqual([[QUESTION, 'failed']]));
     });
 
     it.each(ways)('%s waits, and says so, until the chat has loaded far enough to know its agent', async (way) => {

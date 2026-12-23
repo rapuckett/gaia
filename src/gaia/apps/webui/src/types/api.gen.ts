@@ -29,6 +29,7 @@ export interface ApiSchemas {
   AgentTool: AgentTool;
   AgentUiHealthResponse: AgentUiHealthResponse;
   ArtifactContent: ArtifactContent;
+  ArtifactFile: ArtifactFile;
   ArtifactItem: ArtifactItem;
   ArtifactList: ArtifactList;
   ArtifactPreview: ArtifactPreview;
@@ -203,6 +204,8 @@ export interface ApiSchemas {
   LemonadeProbe: LemonadeProbe;
   LemonadeTarget: LemonadeTarget;
   LemonadeTargetSwitched: LemonadeTargetSwitched;
+  LibraryNotice: LibraryNotice;
+  LibraryNoticeReason: LibraryNoticeReason;
   LimitRequest: LimitRequest;
   LoadModelRequest: LoadModelRequest;
   LoadModelResponse: LoadModelResponse;
@@ -786,6 +789,13 @@ export interface ArtifactContent {
    */
   version: string;
 }
+export interface ArtifactFile {
+  change?: string | null;
+  created_at?: string | null;
+  message_id?: number | null;
+  name: string;
+  path: string;
+}
 export interface ArtifactItem {
   change?: string | null;
   created_at?: string | null;
@@ -798,17 +808,38 @@ export interface ArtifactItem {
   path: string;
 }
 export interface ArtifactList {
+  /**
+   * The other files this chat wrote, which the pane doesn't show.
+   */
+  files?: ArtifactFile[];
   items: ArtifactItem[];
   session_id: string;
 }
 export interface ArtifactPreview {
+  modified?: number | null;
+  /**
+   * Its own app may open it: not a script or web page.
+   */
+  openable?: boolean;
   path: string;
   /**
-   * 'ok', or why there is no text.
+   * The image route serves it.
+   */
+  picture?: boolean;
+  /**
+   * Show in folder may reveal it: only on the PC itself.
+   */
+  revealable?: boolean;
+  /**
+   * Bytes on disk.
+   */
+  size?: number | null;
+  /**
+   * 'ok', or why the file can't be shown.
    */
   status: string;
   /**
-   * The file's first lines.
+   * A document's first lines.
    */
   text?: string;
 }
@@ -2601,6 +2632,36 @@ export interface LemonadeTargetSwitched {
   [k: string]: unknown | undefined;
 }
 /**
+ * A note under a message about a file the documents library kept or refused.
+ *
+ * ``params`` holds names and paths, plus ``reason`` for ``library.notAdded``;
+ * never English sentences.
+ */
+export interface LibraryNotice {
+  key: "library.copied" | "library.sameContent" | "library.notAdded";
+  params?: {
+    [k: string]: string | LibraryNoticeReason | undefined;
+  };
+}
+/**
+ * A reason as a message reference, filled in each app's language.
+ */
+export interface LibraryNoticeReason {
+  params?: {
+    [k: string]: string | undefined;
+  };
+  ref:
+    | "library.reason.unsupportedType"
+    | "library.reason.noExtension"
+    | "library.reason.notFound"
+    | "library.reason.isFolder"
+    | "library.reason.notAllowed"
+    | "library.reason.unreadable"
+    | "library.reason.diskFull"
+    | "library.reason.fileError"
+    | "library.reason.databaseError";
+}
+/**
  * ``limit_usd`` None removes the limit.
  */
 export interface LimitRequest {
@@ -3138,7 +3199,7 @@ export interface MessageResponse {
   failure?: string | null;
   id: number;
   index_failures?: IndexFailure[] | null;
-  library_notices?: string[] | null;
+  library_notices?: (LibraryNotice | string)[] | null;
   page_elements?: PageElement[] | null;
   rag_sources?: SourceInfo[] | null;
   retryable?: boolean | null;

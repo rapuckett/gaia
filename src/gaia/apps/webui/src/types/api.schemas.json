@@ -1421,6 +1421,57 @@
     "title": "ArtifactContent",
     "type": "object"
   },
+  "ArtifactFile": {
+    "properties": {
+      "change": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Change"
+      },
+      "created_at": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Created At"
+      },
+      "message_id": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Message Id"
+      },
+      "name": {
+        "title": "Name",
+        "type": "string"
+      },
+      "path": {
+        "title": "Path",
+        "type": "string"
+      }
+    },
+    "required": [
+      "path",
+      "name"
+    ],
+    "title": "ArtifactFile",
+    "type": "object"
+  },
   "ArtifactItem": {
     "properties": {
       "change": {
@@ -1480,6 +1531,14 @@
   },
   "ArtifactList": {
     "properties": {
+      "files": {
+        "description": "The other files this chat wrote, which the pane doesn't show.",
+        "items": {
+          "$ref": "#/components/schemas/ArtifactFile"
+        },
+        "title": "Files",
+        "type": "array"
+      },
       "items": {
         "items": {
           "$ref": "#/components/schemas/ArtifactItem"
@@ -1501,18 +1560,59 @@
   },
   "ArtifactPreview": {
     "properties": {
+      "modified": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Modified"
+      },
+      "openable": {
+        "default": false,
+        "description": "Its own app may open it: not a script or web page.",
+        "title": "Openable",
+        "type": "boolean"
+      },
       "path": {
         "title": "Path",
         "type": "string"
       },
+      "picture": {
+        "default": false,
+        "description": "The image route serves it.",
+        "title": "Picture",
+        "type": "boolean"
+      },
+      "revealable": {
+        "default": false,
+        "description": "Show in folder may reveal it: only on the PC itself.",
+        "title": "Revealable",
+        "type": "boolean"
+      },
+      "size": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Bytes on disk.",
+        "title": "Size"
+      },
       "status": {
-        "description": "'ok', or why there is no text.",
+        "description": "'ok', or why the file can't be shown.",
         "title": "Status",
         "type": "string"
       },
       "text": {
         "default": "",
-        "description": "The file's first lines.",
+        "description": "A document's first lines.",
         "title": "Text",
         "type": "string"
       }
@@ -8878,6 +8978,71 @@
     "title": "LemonadeTargetSwitched",
     "type": "object"
   },
+  "LibraryNotice": {
+    "description": "A note under a message about a file the documents library kept or refused.\n\n``params`` holds names and paths, plus ``reason`` for ``library.notAdded``;\nnever English sentences.",
+    "properties": {
+      "key": {
+        "enum": [
+          "library.copied",
+          "library.sameContent",
+          "library.notAdded"
+        ],
+        "title": "Key",
+        "type": "string"
+      },
+      "params": {
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/components/schemas/LibraryNoticeReason"
+            }
+          ]
+        },
+        "title": "Params",
+        "type": "object"
+      }
+    },
+    "required": [
+      "key"
+    ],
+    "title": "LibraryNotice",
+    "type": "object"
+  },
+  "LibraryNoticeReason": {
+    "description": "A reason as a message reference, filled in each app's language.",
+    "properties": {
+      "params": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "title": "Params",
+        "type": "object"
+      },
+      "ref": {
+        "enum": [
+          "library.reason.unsupportedType",
+          "library.reason.noExtension",
+          "library.reason.notFound",
+          "library.reason.isFolder",
+          "library.reason.notAllowed",
+          "library.reason.unreadable",
+          "library.reason.diskFull",
+          "library.reason.fileError",
+          "library.reason.databaseError"
+        ],
+        "title": "Ref",
+        "type": "string"
+      }
+    },
+    "required": [
+      "ref"
+    ],
+    "title": "LibraryNoticeReason",
+    "type": "object"
+  },
   "LimitRequest": {
     "description": "``limit_usd`` None removes the limit.",
     "properties": {
@@ -11314,7 +11479,14 @@
         "anyOf": [
           {
             "items": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LibraryNotice"
+                },
+                {
+                  "type": "string"
+                }
+              ]
             },
             "type": "array"
           },
