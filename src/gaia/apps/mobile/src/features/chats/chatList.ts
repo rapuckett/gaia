@@ -259,3 +259,27 @@ export function runsLabel(counts: ReturnType<typeof runCounts>, t: Translate): s
     ].filter(Boolean);
     return parts.length ? parts.join(', ') : null;
 }
+
+export interface RunChip {
+    dot: RowStatus;
+    /** The whole sentence: "1 chat needs you". */
+    label: string;
+    /** Where the first chat in this state sits in the list. */
+    at: { sectionIndex: number; itemIndex: number; id: string };
+}
+
+/** One chip per state with chats, each carrying the place of its first chat. */
+export function runChips(sections: readonly ChatSection[], t: Translate): RunChip[] {
+    const states: [RowStatus, 'needsYou' | 'working' | 'queued'][] = [
+        ['waiting', 'needsYou'],
+        ['running', 'working'],
+        ['queued', 'queued'],
+    ];
+    return states.flatMap(([dot, key]) => {
+        const n = sections.reduce((sum, sec) => sum + sec.data.filter((r) => r.dot === dot).length, 0);
+        const sectionIndex = sections.findIndex((sec) => sec.data.some((r) => r.dot === dot));
+        if (!n || sectionIndex < 0) return [];
+        const itemIndex = sections[sectionIndex].data.findIndex((r) => r.dot === dot);
+        return [{ dot, label: t.plural(`sidebar.runs.${key}`, n), at: { sectionIndex, itemIndex, id: sections[sectionIndex].data[itemIndex].id } }];
+    });
+}
