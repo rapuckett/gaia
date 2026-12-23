@@ -64,6 +64,10 @@ button.setup-rail-step:hover,
     font-weight: var(--fw-title);
 }
 
+.setup-rail-label.is-narrow {
+    display: none;
+}
+
 .setup-rail-num {
     display: inline-flex;
     flex-shrink: 0;
@@ -633,6 +637,14 @@ button.setup-rail-step:hover,
         font-size: 13px;
     }
 
+    .setup-rail-label.is-wide {
+        display: none;
+    }
+
+    .setup-rail-label.is-narrow {
+        display: block;
+    }
+
     /* Every step stays in view: only the one on screen has room for its name. */
     .setup-rail-step:not(.is-shown) > .setup-rail-label {
         position: absolute;
@@ -645,8 +657,7 @@ button.setup-rail-step:hover,
 
     .setup-rail-step.is-shown > .setup-rail-label {
         overflow: hidden;
-        animation: fade-cut-inline both;
-        animation-timeline: scroll(self inline);
+        text-overflow: ellipsis;
         white-space: nowrap;
     }
 
@@ -654,11 +665,24 @@ button.setup-rail-step:hover,
         flex-shrink: 0;
     }
 
-    /* Two short lines, so the steps keep their room in every language. */
-    .setup-help-toggle > span {
-        max-inline-size: 5.5rem;
-        font-size: 12px;
-        line-height: 1.2;
+    .setup-help-toggle {
+        position: relative;
+        justify-content: center;
+        inline-size: 44px;
+        min-inline-size: 44px;
+        block-size: 44px;
+        padding: 0;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+    }
+
+    .setup-help-toggle > .setup-help-label {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
     }
 }
 
@@ -668,16 +692,10 @@ button.setup-rail-step:hover,
         padding-inline: 6px;
     }
 
-    .setup-rail-step,
-    .setup-help-toggle {
+    .setup-rail-step {
         gap: 4px;
         min-inline-size: 24px;
         padding-inline: 2px;
-    }
-
-    .setup-help-toggle > span {
-        max-inline-size: 4rem;
-        font-size: 11px;
     }
 }
 
