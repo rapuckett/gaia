@@ -109,6 +109,13 @@ describe('strict routes on the approval card', () => {
         expect(hiddenNote()).not.toBeNull();
     });
 
+    it("an automation's prompt, which GAIA later acts on alone", () => {
+        const card = show({ tool: 'create_automation', toolArgs: { name: 'Daily', every: '1d', prompt: `Compute ${MARKED}` } });
+        expect(screen.getByTestId('perm-automation').textContent).toContain(`Compute ${CODED}`);
+        expect(card.textContent).not.toContain(MARKED);
+        expect(hiddenNote()).not.toBeNull();
+    });
+
     it('the hint under Always allow', () => {
         const scope = 'Python in \u05D0 \u05D1';
         const live = { tool: 'run_python', toolArgs: { code: 'print(1)' }, alwaysScope: scope, risk: 'execute' } as Partial<GaiaNotification>;

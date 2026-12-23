@@ -24,7 +24,7 @@ import type { GaiaNotification } from '../types/agent';
 import { isEscapeClaimed } from '../hooks/useEscapeToClose';
 import { alwaysBrowserSite } from '../utils/permissionPrompts.core';
 import {
-    CalendarApproval, CALENDAR_WRITE_TOOLS, unseen, unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict, visibleText,
+    CalendarApproval, CALENDAR_WRITE_TOOLS, unseenCode, unseenCommand, unseenStrict, visibleCode, visibleCommand, visibleStrict, visibleText,
 } from './CalendarApproval';
 import { cmdReading, decodedPowerShell } from './shownText';
 import {
@@ -97,7 +97,7 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     const rows: Array<[string, ReactNode]> = [];
     const pushText = (labelKey: MessageKey, raw: string, dir: 'auto' | 'ltr' = 'auto', multiline = false) => {
         if (!raw) return;
-        rows.push([t(labelKey), dir === 'ltr' ? <LtrValue text={visibleStrict(raw)} /> : <bdi dir={dir}>{visibleText(raw, multiline)}</bdi>]);
+        rows.push([t(labelKey), dir === 'ltr' ? <LtrValue text={visibleStrict(raw)} /> : <bdi dir={dir}>{visibleCode(raw, multiline)}</bdi>]);
     };
 
     if (tool === 'edit_automation') {
@@ -484,7 +484,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const decoded = command ? decodedPowerShell(command) : '';
     const reading = onWindows && command.includes('^') ? cmdReading(command) : '';
     const automationHidden = showAutomationFacts && (
-        [args.name, args.ref, args.say, args.prompt, args.days, args.at].some(unseen)
+        [args.name, args.ref, args.say, args.prompt, args.days, args.at].some(unseenCode)
         || [args.every, args.quiet].some(unseenStrict)
         || unseenCommand(args.check)
     );

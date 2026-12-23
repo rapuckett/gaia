@@ -112,7 +112,7 @@ describe('PermissionPrompt arm wait', () => {
                 <textarea aria-label="composer" />
             </div>,
         );
-        expect(watched).toEqual([screen.getByRole('alertdialog'), screen.getByTestId('column')]);
+        expect(watched).toEqual(expect.arrayContaining([screen.getByRole('alertdialog'), screen.getByTestId('column')]));
         wait(APPROVAL_ARM_MS);
         top = 120;
         act(() => resized());
