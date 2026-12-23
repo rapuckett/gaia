@@ -14,12 +14,16 @@ export interface Measurable {
 }
 
 export interface ApprovalArm {
-    /** True once the answer buttons have sat still for APPROVAL_ARM_MS. */
+    /** True once the answer buttons have sat still for APPROVAL_ARM_MS: what any allow waits for. */
     armed(): boolean;
+    /** The same for Deny, but never later than APPROVAL_ARM_CAP_MS after its wait began, and from then on live until the card settles: one that keeps moving can always be denied. */
+    denyArmed(): boolean;
     /** The buttons just moved: start the wait again. */
     rearm(): void;
     /** The same as `armed()`, as state: the buttons render disabled until it is true. */
     ready: boolean;
+    /** The same as `denyArmed()`, as state. */
+    denyReady: boolean;
     /** The answer buttons were laid out: restarts the wait only if their box in the window moved, per `key`. */
     buttonsLaidOut(key: string, ref: { current: Measurable | null }): void;
     /** Fades the buttons in over the wait, so they are armed exactly when they finish appearing. */
@@ -36,19 +40,30 @@ export function useApprovalArm({ keyboard = false }: { keyboard?: boolean } = {}
     const [shown, setShown] = useState(false);
     const opacity = useSharedValue(0);
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    const firstPaint = useRef(0);
-    const armedOnce = useRef(false);
+    const denyReady = useRef(false);
+    const [denyShown, setDenyShown] = useState(false);
+    const denyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    // When Deny's present wait began: its first paint, or the move that disarmed it.
+    const denyHeldSince = useRef(0);
     const start = useCallback(() => {
+        // Live while Allow still waits means the cap let Deny through a card that keeps moving: it then stays live until the card settles.
+        const denyKept = denyReady.current && !ready.current;
         ready.current = false;
-        // Until first armed the wait is capped at APPROVAL_ARM_CAP_MS after first paint; after that every move waits in full.
-        const wait = armedOnce.current ? APPROVAL_ARM_MS : armDelay(Date.now() - firstPaint.current);
-        opacity.set(withSequence(withTiming(0.45, { duration: 100 }), withTiming(1, { duration: wait })));
+        opacity.set(withSequence(withTiming(0.45, { duration: 100 }), withTiming(1, { duration: APPROVAL_ARM_MS })));
         clearTimeout(timer.current);
         timer.current = setTimeout(() => {
             ready.current = true;
-            armedOnce.current = true;
             setShown(true);
-        }, wait);
+        }, APPROVAL_ARM_MS);
+        if (denyKept) return;
+        setDenyShown(false);
+        if (denyReady.current) denyHeldSince.current = Date.now();
+        denyReady.current = false;
+        clearTimeout(denyTimer.current);
+        denyTimer.current = setTimeout(() => {
+            denyReady.current = true;
+            setDenyShown(true);
+        }, armDelay(Date.now() - denyHeldSince.current));
     }, [opacity]);
     const rearm = useCallback(() => {
         setShown(false);
@@ -74,15 +89,17 @@ export function useApprovalArm({ keyboard = false }: { keyboard?: boolean } = {}
     );
     const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
     useEffect(() => {
-        firstPaint.current = Date.now();
-        armedOnce.current = false;
+        denyReady.current = false;
+        denyHeldSince.current = Date.now();
         start();
         const subs = keyboard ? KEYBOARD_MOVES.map((name) => KeyboardEvents.addListener(name, rearm)) : [];
         return () => {
             clearTimeout(timer.current);
+            clearTimeout(denyTimer.current);
             ready.current = false;
+            denyReady.current = false;
             subs.forEach((sub) => sub.remove());
         };
     }, [keyboard, rearm, start]);
-    return useMemo(() => ({ armed: () => ready.current, rearm, buttonsLaidOut, ready: shown, fadeStyle }), [rearm, buttonsLaidOut, shown, fadeStyle]);
+    return useMemo(() => ({ armed: () => ready.current, denyArmed: () => denyReady.current, rearm, buttonsLaidOut, ready: shown, denyReady: denyShown, fadeStyle }), [rearm, buttonsLaidOut, shown, denyShown, fadeStyle]);
 }

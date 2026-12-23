@@ -281,7 +281,7 @@ const NotificationItem = memo(function NotificationItem({ n, now, locale, waitin
                             <Button label={t('notifications.approve')} icon={Check} full disabled={confirm.isPending || !arm.ready} onPress={() => arm.armed() && answer(true)} testID="ntf-approve" />
                         </Stack>
                         <Stack flex={1}>
-                            <Button label={t('notifications.deny')} icon={X} variant="danger" full disabled={confirm.isPending || !arm.ready} onPress={() => arm.armed() && answer(false)} testID="ntf-deny" />
+                            <Button label={t('notifications.deny')} icon={X} variant="danger" full disabled={confirm.isPending || !arm.denyReady} onPress={() => arm.denyArmed() && answer(false)} testID="ntf-deny" />
                         </Stack>
                     </Row>
                     </Animated.View>

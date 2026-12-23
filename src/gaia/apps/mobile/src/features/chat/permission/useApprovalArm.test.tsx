@@ -49,16 +49,38 @@ describe('useApprovalArm buttonsLaidOut', () => {
 });
 
 describe('useApprovalArm cap', () => {
-    it('arms by the cap after first paint while the card keeps moving', async () => {
+    it('gives Allow the full wait after the last move, and Deny the cap, while the card keeps moving', async () => {
         const r = createRoot();
         await act(async () => r.render(<Probe />));
         for (let i = 0; i < 3; i++) {
             act(() => jest.advanceTimersByTime(APPROVAL_ARM_MS - 100));
             act(() => arm().rearm());
         }
-        expect(arm().armed()).toBe(false);
+        expect(arm().denyArmed()).toBe(false);
         act(() => jest.advanceTimersByTime(APPROVAL_ARM_CAP_MS - 3 * (APPROVAL_ARM_MS - 100)));
+        expect(arm().denyArmed()).toBe(true);
+        expect(arm().armed()).toBe(false);
+        act(() => jest.advanceTimersByTime(APPROVAL_ARM_MS));
         expect(arm().armed()).toBe(true);
+    });
+
+    it('never holds Deny past the cap, however long the card moves', async () => {
+        const r = createRoot();
+        await act(async () => r.render(<Probe />));
+        act(() => jest.advanceTimersByTime(APPROVAL_ARM_MS));
+        act(() => arm().rearm());
+        expect(arm().denyArmed()).toBe(false);
+        for (let at = 0; at < APPROVAL_ARM_CAP_MS; at += 100) {
+            act(() => jest.advanceTimersByTime(100));
+            if (at + 100 < APPROVAL_ARM_CAP_MS) act(() => arm().rearm());
+        }
+        for (let i = 0; i < 20; i++) {
+            expect(arm().denyArmed()).toBe(true);
+            act(() => arm().rearm());
+            act(() => jest.advanceTimersByTime(100));
+        }
+        expect(arm().denyArmed()).toBe(true);
+        expect(arm().armed()).toBe(false);
     });
 
     it('waits the full wait again after a move once armed', async () => {
