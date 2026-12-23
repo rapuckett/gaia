@@ -5548,7 +5548,12 @@ constexpr SectionEntry kSections[] = {
          "to its own `in \342\200\246` line, and a long command keeps its start and its end with the\n"
          "middle marked as cut. The `in \342\200\246` line also appears when an earlier `cd` left the\n"
          "session in another folder. A `WRITE` or `RUNS CODE` command gets one plain line\n"
-         "saying what it can do.",
+         "saying what it can do.\n"
+         "\n"
+         "A request too long to show in full can only be denied: the prompt says so under\n"
+         "its title and offers `n/esc` alone. `y` and `a` don't answer it; they emphasize\n"
+         "that note. Deny it and ask GAIA to do it\n"
+         "in smaller steps.",
      "",
      ""},
     {"tui",

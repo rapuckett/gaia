@@ -342,6 +342,55 @@ def test_the_relay_hands_the_ui_prompt_its_args_and_label():
     assert "always_scope" not in prompt
 
 
+def test_a_gaiacpp_prompt_marked_cut_reaches_the_ui_marked_cut():
+    """gaiacpp's ``args_truncated`` survives the relay, so the apps offer Deny alone."""
+    handler = SSEOutputHandler()
+    relay._dispatch_one(
+        handler,
+        {
+            "type": "needs_confirmation",
+            "run_id": "r1",
+            "action": "file_write",
+            "summary": "notes.txt\n\nWhat will be saved:\n    x… [+9 more lines not shown]",
+            "confirm_id": "c-cut",
+            "risk": "write",
+            "args": {
+                "path": "notes.txt",
+                "content": "x… [+300000 more characters not shown]",
+            },
+            "args_truncated": True,
+        },
+        GAIA_PROFILE,
+        answers_confirmations=True,
+    )
+    (prompt,) = _drain(handler)
+    assert prompt["type"] == "permission_request"
+    assert prompt["confirm_id"] == "c-cut"
+    assert prompt["args_truncated"] is True
+    # The prompt is the live one the PC answers, so its refusal rules apply to it.
+    assert handler._relay_confirm_id == "c-cut"
+    assert handler.relay_deny_only("c-cut")
+
+
+def test_a_gaiacpp_prompt_not_marked_cut_carries_no_cut_flag():
+    handler = SSEOutputHandler()
+    relay._dispatch_one(
+        handler,
+        {
+            "type": "needs_confirmation",
+            "action": "file_write",
+            "summary": "notes.txt",
+            "confirm_id": "c-whole",
+            "risk": "write",
+            "args": {"path": "notes.txt", "content": "hi"},
+        },
+        GAIA_PROFILE,
+        answers_confirmations=True,
+    )
+    (prompt,) = _drain(handler)
+    assert "args_truncated" not in prompt
+
+
 def test_gaiacpp_folder_card_reaches_the_ui_and_its_path_is_kept():
     """gaiacpp's card has no label or risk; the path is what the panel lists."""
     handler = SSEOutputHandler()
