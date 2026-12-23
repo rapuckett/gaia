@@ -23,7 +23,7 @@ jest.mock('@/ui', () => {
     const host = (type: string) => (props: Record<string, unknown>) => mockElement(type, props, props.children as ReactNode);
     return {
         Button: host('Button'),
-        IconButton: host('IconButton'),
+        IconButton: host('IconButton'), ActionButton: host('ActionButton'),
         Notice: host('Notice'),
         TextField: host('TextField'),
         Row: host('Row'),
@@ -70,9 +70,11 @@ describe('Composer', () => {
         const onStop = jest.fn();
         const { r } = await mount({ running: true, onStop });
         expect(find(r, 'composer-stop').props.label).toBe('composer.stop');
+        expect(find(r, 'composer-stop').props.accessibilityLabel).toBe('composer.stop');
         await act(async () => find(r, 'composer-stop').props.onPress());
         expect(onStop).toHaveBeenCalledTimes(1);
         expect(find(r, 'composer-stop').props.label).toBe('composer.stopping');
+        expect(find(r, 'composer-stop').props.accessibilityLabel).toBe('composer.stopping');
         await act(async () => r.render(<Composer onSend={jest.fn()} running={false} />));
         expect(find(r, 'composer-stop')).toBeUndefined();
     });
@@ -88,11 +90,22 @@ describe('Composer', () => {
         expect(find(r, 'composer-send')).toBeDefined();
     });
 
-    it('hides the send arrow while a reply runs until the draft has text', async () => {
+    it('hides Send while a reply runs until the draft has text, then offers Queue beside a small Stop', async () => {
         const { r } = await mount({ running: true });
         expect(find(r, 'composer-send')).toBeUndefined();
+        expect(find(r, 'composer-input').props.placeholder).toBe('composer.queueNext');
         await type(r, 'next');
-        expect(find(r, 'composer-send').props.label).toBe('composer.queue');
+        expect(find(r, 'composer-send').props.label).toBe('composer.queueWord');
+        expect(find(r, 'composer-send').props.accessibilityLabel).toBe('composer.queue');
+        expect(find(r, 'composer-stop').props.label).toBe('composer.stop');
+    });
+
+    it('shows the word on the action button: Send idle, Answer for a waiting question', async () => {
+        const { r } = await mount();
+        await type(r, 'hi');
+        expect(find(r, 'composer-send').props.label).toBe('composer.send');
+        await act(async () => r.render(<Composer onSend={jest.fn()} running answering />));
+        expect(find(r, 'composer-send').props.label).toBe('composer.answerWord');
     });
 
     it('blocks Send with a reason or while the chat is starting, yet keeps the text editable', async () => {

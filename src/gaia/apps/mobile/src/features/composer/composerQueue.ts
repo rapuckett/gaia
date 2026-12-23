@@ -243,6 +243,8 @@ export interface ComposerQueue {
     hold(text: string): void;
     /** Drops one item. */
     remove(id: number): void;
+    /** Takes a waiting or failed item out of the line and in front of what is in the box. */
+    edit(id: number): void;
     /** Puts an item removed a moment ago back at its place; nothing happens when it is already there. */
     reinsert(item: HeldMessage, index: number): void;
     /** Puts a failed item back in line. */
@@ -268,6 +270,11 @@ export interface ComposerQueue {
     deliver(sessionId: string, text: string): Promise<boolean | void>;
     /** Sends the held items in order once the chat exists. */
     flush(sessionId: string): Promise<void>;
+}
+
+/** A message taken back from the queue goes ahead of anything typed in the box since. */
+export function draftWithEdited(text: string, draft: string): string {
+    return draft.trim() ? `${text}\n\n${draft}` : text;
 }
 
 export function useComposerQueue(sessionId: string | null): ComposerQueue {
@@ -315,6 +322,25 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
 
     const retry = useCallback((id: number) => change(key, (items) => promote(items, id, 'failed', 'queued')), [key]);
 
+    const setDraft = useCallback(
+        (next: string | ((prev: string) => string)) =>
+            useComposerQueueStore.setState((state) => {
+                const prev = state.drafts[key] ?? '';
+                return { drafts: { ...state.drafts, [key]: typeof next === 'function' ? next(prev) : next } };
+            }),
+        [key],
+    );
+
+    const edit = useCallback(
+        (id: number) => {
+            const item = itemsOf(key).find((m) => m.id === id && (m.state === 'queued' || m.state === 'failed'));
+            if (!item) return;
+            change(key, (items) => remove(items, id));
+            setDraft((prev) => draftWithEdited(item.text, prev));
+        },
+        [key, setDraft],
+    );
+
     const steer = useCallback(
         (id: number) => {
             const item = itemsOf(key).find((m) => m.id === id && m.state === 'queued');
@@ -328,15 +354,6 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
         [client, key],
     );
 
-    const setDraft = useCallback(
-        (next: string | ((prev: string) => string)) =>
-            useComposerQueueStore.setState((state) => {
-                const prev = state.drafts[key] ?? '';
-                return { drafts: { ...state.drafts, [key]: typeof next === 'function' ? next(prev) : next } };
-            }),
-        [key],
-    );
-
     const markStopped = useCallback(() => setReturning(key, true), [key]);
     const restore = useCallback(() => restoreStopped(client ?? null, key), [client, key]);
 
@@ -346,7 +363,7 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
         return items;
     }, []);
 
-    return { held, hold, remove: dropItem, reinsert, retry, steer, draft, setDraft, returning, busyRetry, markStopped, restore, takeHeld, queueHeld, deliver, flush };
+    return { held, hold, remove: dropItem, edit, reinsert, retry, steer, draft, setDraft, returning, busyRetry, markStopped, restore, takeHeld, queueHeld, deliver, flush };
 }
 
 /** Keeps the chat's queue in step with the running reply's follow-up events. */

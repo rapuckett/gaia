@@ -97,6 +97,22 @@ describeNative('dictation UI', () => {
         expect(queryByTestId('dictation-sending-soon')).toBeNull();
     });
 
+    it('the ring follows the button: 4 pt outside its own width and height', async () => {
+        jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+        const { getByTestId } = await render(
+            <ThemeProvider>
+                <SendCountdown active>
+                    <Text testID="send">Enqueue</Text>
+                </SendCountdown>
+            </ThemeProvider>,
+        );
+        const wrapper = getByTestId('send').parent!;
+        await fireEvent(wrapper, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 118, height: 44 } } });
+        const svg = getByTestId('dictation-send-ring', { includeHiddenElements: true }).children[0] as unknown as { props: { width: number; height: number } };
+        expect(svg.props.width).toBe(126);
+        expect(svg.props.height).toBe(52);
+    });
+
     it('no ring while idle', async () => {
         jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
         const { queryByTestId } = await render(

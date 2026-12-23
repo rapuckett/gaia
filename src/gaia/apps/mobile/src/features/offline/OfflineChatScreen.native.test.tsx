@@ -90,7 +90,8 @@ describeNative('offline chat', () => {
         expect(screen.getByLabelText('On this phone. Runs on this phone, with no PC. Plain chat only: no tools, files or memory.')).toBe(screen.getByTestId('offline-where'));
         await fireEvent.press(screen.getByTestId('offline-load'));
         const input = await screen.findByTestId('offline-input');
-        expect(screen.getByPlaceholderText('Message (on this phone)')).toBe(input);
+        expect(screen.getByPlaceholderText('Ask GAIA anything')).toBe(input);
+        expect(screen.getByTestId('on-phone-chip')).toHaveTextContent('On this phone');
         expect(screen.getByTestId('offline-lede')).toBeTruthy();
         await fireEvent.changeText(input, 'Hello');
         await fireEvent.press(screen.getByTestId('offline-send'));

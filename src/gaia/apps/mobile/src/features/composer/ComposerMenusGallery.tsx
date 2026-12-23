@@ -20,7 +20,6 @@ import { Screen, SheetScope, Stack, UIProvider } from '@/ui';
 import { Composer } from './Composer';
 import { FolderChip } from './FolderChip';
 import { PermissionChip } from './PermissionChip';
-import { PrivateChip } from './PrivateChip';
 import type { Attachment, Attachments } from './useAttachments';
 import type { HeldMessage } from './composerQueue';
 import { QueuedMessages } from './QueuedMessages';
@@ -32,7 +31,7 @@ import { useResearch } from './ResearchChip';
 import { useResearchStore } from '@/state/research';
 
 /** Developer gallery (`/dev/composer?state=`): the context meter, spend meter, run mode menu and picked-model load banner in each state. */
-export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'cloudRow', 'cloudRowLong', 'cloudRowAr', 'cloudRowSheet', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionAuto', 'permissionAutoMenu', 'permissionAutoWaiting', 'permissionChecking', 'permissionUnknown', 'permissionWorkspaceMenu', 'permissionWorkspaceNotInstalled', 'permissionWorkspaceUnsupportedOs', 'permissionWorkspaceBlocked', 'permissionWorkspaceNoFolders', 'private-off', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills', 'options-open', 'options-open-chat', 'attachment-undo', 'queued-undo'] as const;
+export const COMPOSER_MENU_STATES = ['context', 'meterLow', 'meterHigh', 'warning', 'spend', 'spendOpen', 'cloudRow', 'cloudRowLong', 'cloudRowAr', 'cloudRowSheet', 'permissionMenu', 'permissionAsk', 'permissionFull', 'permissionFullWaiting', 'permissionAuto', 'permissionAutoMenu', 'permissionAutoWaiting', 'permissionChecking', 'permissionUnknown', 'permissionWorkspaceMenu', 'permissionWorkspaceNotInstalled', 'permissionWorkspaceUnsupportedOs', 'permissionWorkspaceBlocked', 'permissionWorkspaceNoFolders', 'private-on', 'private-memoryOff', 'private-menu', 'folder-own', 'folder-add', 'menu', 'menuInfo', 'menuEmpty', 'menuSwitching', 'pickLoading', 'pickFailed', 'attachPaste', 'menuCloud', 'menuNeverStarted', 'menuOpen', 'menuNoKey', 'menuKeyNotWorking', 'menuConsent', 'menuDownload', 'menuDownloading', 'menuQueued', 'menuQueuedFailed', 'menuCloudInUse', 'skills', 'skillsFiltered', 'skillsLoading', 'skillsFailed', 'research-off', 'research-on', 'research-skills', 'options-open', 'options-open-chat', 'attachment-undo', 'queued-undo'] as const;
 export type ComposerMenuState = (typeof COMPOSER_MENU_STATES)[number];
 
 const USAGE: ContextUsage = {
@@ -128,9 +127,8 @@ const WORKSPACE_REASON: Partial<Record<ComposerMenuState, CommandsAskReason>> = 
 // The PC's refusal for a chat with no folders (ui/routers/chat.py).
 const WORKSPACE_NO_FOLDERS = "Add a folder to this chat first: Workspace access covers only the chat's folders.";
 
-/** The left-hand chip under test; the private and permission chips keep their own state so a tap flips them. */
+/** The left-hand chip under test; the permission chip keeps its own state so a tap flips it. */
 function LeftChip({ state }: { state: ComposerMenuState }) {
-    const [priv, setPriv] = useState(state === 'private-on' || state === 'private-menu');
     const [mode, setMode] = useState<PermissionMode>(
         state === 'permissionFull' || state === 'permissionFullWaiting' ? 'full_access' : state.startsWith('permissionAuto') ? 'auto' : 'ask',
     );
@@ -149,8 +147,6 @@ function LeftChip({ state }: { state: ComposerMenuState }) {
         const waiting = state === 'permissionFullWaiting' || state === 'permissionAutoWaiting';
         return <PermissionChip mode={mode} onChange={setMode} initialOpen={state === 'permissionMenu' || state === 'permissionAutoMenu' || waiting} promptWaiting={waiting} />;
     }
-    if (state === 'private-off' || state === 'private-on' || state === 'private-menu') return <PrivateChip on={priv} onChange={setPriv} memoryEnabled initialOpen={state === 'private-menu'} />;
-    if (state === 'private-memoryOff') return <PrivateChip on={false} onChange={setPriv} memoryEnabled={false} />;
     if (state === 'folder-own') return <FolderChip folder={OWN_FOLDER} />;
     if (state === 'folder-add') return <FolderChip folder={{ ...OWN_FOLDER, choosable: true }} />;
     return null;
@@ -170,7 +166,7 @@ const LOCAL_STATUS: LocalModelStatus = {
     display_name: 'Gemma 4 E4B', placement: null, ctx_size: 65536, memory: null, memory_error: null, error: null, base_url: null, owner: 'gaia', busy: false, restarting: false, restart_error: null,
 };
 
-const OPTION_SCENES: readonly string[] = ['options-open', 'options-open-chat', 'attachment-undo', 'queued-undo'];
+const OPTION_SCENES: readonly string[] = ['options-open', 'options-open-chat', 'private-on', 'private-memoryOff', 'private-menu', 'attachment-undo', 'queued-undo'];
 const att = (id: string, name: string): Attachment => ({ id, key: id, name, uri: '', isImage: false, isMedia: false, status: 'uploaded' });
 const HELD: HeldMessage[] = [
     { id: 1, text: 'Check the budget numbers once you are done', state: 'queued' },
@@ -183,6 +179,7 @@ function OptionsScene({ state }: { state: ComposerMenuState }) {
     const router = useRouter();
     const [research, setResearch] = useState(false);
     const [internet, setInternet] = useState(true);
+    const [priv, setPriv] = useState(state === 'private-on');
     const [items, setItems] = useState<Attachment[]>(() => (state === 'attachment-undo' ? [att('a', 'quarterly-report.pdf'), att('b', 'standup-notes.txt')] : []));
     const [held, setHeld] = useState<HeldMessage[]>(HELD);
     const attachments: Attachments = {
@@ -197,6 +194,7 @@ function OptionsScene({ state }: { state: ComposerMenuState }) {
     const options: ComposerOptions = {
         research: { on: research, onChange: setResearch },
         internet: state === 'options-open-chat' ? { kind: 'chat', sessionId: 'dev', onDetails: () => undefined } : { kind: 'switch', on: internet, onChange: setInternet },
+        private: state.startsWith('private-') ? { on: priv, onChange: setPriv, disabled: state === 'private-memoryOff', note: state === 'private-memoryOff' ? t('composer.memoryOffTitle') : undefined } : undefined,
         runsOn: { place: t('mobileApp.composer.runsOnPlace', { mode: t('runMode.local') }), onOpen: () => router.push({ pathname: '/dev/settings', params: { state: 'mode-local' } }) },
     };
     return (
@@ -216,7 +214,7 @@ function OptionsScene({ state }: { state: ComposerMenuState }) {
                 onStop={() => undefined}
                 running={state === 'queued-undo'}
                 attachments={attachments}
-                attachMenu={state.startsWith('options-open') ? { open: true } : undefined}
+                attachMenu={state.startsWith('options-open') || state === 'private-menu' || state === 'private-memoryOff' ? { open: true } : undefined}
                 seedRemoveAttachment={state === 'attachment-undo' ? 'a' : undefined}
                 options={options}
             />
@@ -255,7 +253,7 @@ export function ComposerMenusGallery({ state }: { state: ComposerMenuState }) {
     const spendScene = cloud;
     // The product composer has no run mode chip; only the scenes about its menu keep it.
     const runModeScene = MENU_STATES.includes(state) || state === 'cloudRowSheet';
-    const chipScene = state.startsWith('permission') || state.startsWith('private-') || state === 'folder-own' || state === 'folder-add';
+    const chipScene = state.startsWith('permission') || state === 'folder-own' || state === 'folder-add';
     const client = useMemo(() => {
         const noKey = ['menu', 'menuInfo', 'menuSwitching', 'menuNeverStarted', 'menuNoKey', 'menuKeyNotWorking'].includes(state);
         const localId = state === 'menuDownload' ? 'Qwen3.6-35B-A3B-GGUF' : state === 'menuDownloading' ? 'Qwen3-VL-4B-Instruct-GGUF' : 'Gemma-4-E4B-it-GGUF';

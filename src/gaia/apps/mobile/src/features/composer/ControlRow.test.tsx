@@ -5,18 +5,19 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'test-renderer';
 
 import { translator } from '@webui/i18n/translator';
+import { useT } from '@/i18n/useT';
 
 import { ICON_ONLY_WIDTH } from './chipRoom';
 import { Composer } from './Composer';
 import { ControlChip } from './ControlChip';
-import { PrivateChip } from './PrivateChip';
+
 
 let mockLocale: 'ar' | 'en' = 'ar';
 jest.mock('@/platform/pinnedFetch', () => ({ notifyNetworkFailure: jest.fn() }));
 jest.mock('../../../modules/gaia-speech', () => ({ GaiaSpeech: {}, speechAvailable: false, isSpeechUnavailable: () => false }));
 jest.mock('@/platform/hardwareKeyboard', () => ({ hardwareKeyboardInUse: () => false }));
 jest.mock('@/i18n/useT', () => ({ useLocaleCode: () => 'en', useT: () => jest.requireActual('@webui/i18n/translator').translator(mockLocale) }));
-jest.mock('react-native', () => ({ View: 'View', Platform: { OS: 'ios' } }));
+jest.mock('react-native', () => ({ View: 'View', Platform: { OS: 'ios' }, useWindowDimensions: () => ({ width: 390, height: 844 }) }));
 jest.mock('@/ui/icons', () => ({ ArrowUp: 'ArrowUp', Square: 'Square', ChevronDown: 'ChevronDown', Eye: 'Eye', EyeOff: 'EyeOff', Check: 'Check' }));
 jest.mock('./MicModal', () => ({ MicModal: 'MicModal' }));
 jest.mock('@/features/voice/SendRing', () => ({ RingFill: 'RingFill' }));
@@ -28,7 +29,7 @@ jest.mock('@/ui', () => {
     const host = (type: string) => (props: Record<string, unknown>) => mockElement(type, props, props.children as ReactNode);
     return {
         Button: host('Button'),
-        IconButton: host('IconButton'),
+        IconButton: host('IconButton'), ActionButton: host('ActionButton'),
         Notice: host('Notice'),
         TextField: host('TextField'),
         Row: host('Row'),
@@ -44,6 +45,12 @@ jest.mock('@/ui', () => {
     };
 });
 
+/** A labeled chip as the control row shows them: the label bare, the full text for screen readers. */
+function SampleChip() {
+    const t = useT();
+    return <ControlChip label={t.bare('composer.memoryOn')} chip="private" icon={'Eye' as never} accessibilityLabel={t('composer.memoryOn')} testID="sample-chip" />;
+}
+
 type Root = ReturnType<typeof createRoot>;
 const find = (r: Root, testID: string) => r.container.queryAll((i) => i.props.testID === testID)[0];
 const style = (n: { props: { style?: unknown } }) => n.props.style as Record<string, unknown>;
@@ -51,11 +58,11 @@ const style = (n: { props: { style?: unknown } }) => n.props.style as Record<str
 describe('composer control row in Arabic', () => {
     it('shows the chip label in Arabic only and keeps the bilingual text for screen readers', async () => {
         const r = createRoot();
-        await act(async () => r.render(<PrivateChip on={false} onChange={() => undefined} />));
+        await act(async () => r.render(<SampleChip />));
         const label = r.container.queryAll((i) => i.type === 'Text')[0];
         expect(label.props.children).toBe(translator('ar').bare('composer.memoryOn'));
         expect(String(label.props.children)).not.toMatch(/[A-Za-z]/);
-        expect(String(find(r, 'private-chip').props.accessibilityLabel)).toMatch(/[A-Za-z]/);
+        expect(String(find(r, 'sample-chip').props.accessibilityLabel)).toMatch(/[A-Za-z]/);
     });
 
     it('forces a model chip label left to right only when it is a model id, never the fallback word', async () => {
@@ -84,7 +91,7 @@ describe('composer control row in Arabic', () => {
     (typeof document === 'undefined' ? it : it.skip)('lets the chips shrink while Attach and Send keep their size', async () => {
         const r = createRoot();
         await act(async () =>
-            r.render(<Composer onSend={() => undefined} leftControls={<PrivateChip on={false} onChange={() => undefined} />} />),
+            r.render(<Composer onSend={() => undefined} leftControls={<SampleChip />} />),
         );
         expect(style(find(r, 'composer-controls'))).toMatchObject({ flexShrink: 1, minWidth: 0 });
         expect(style(find(r, 'composer-actions'))).toMatchObject({ flexShrink: 0 });
@@ -97,7 +104,7 @@ describe('composer control row in Arabic', () => {
         mockLocale = locale;
         const r = createRoot();
         await act(async () =>
-            r.render(<Composer onSend={() => undefined} leftControls={<PrivateChip on={false} onChange={() => undefined} />} />),
+            r.render(<Composer onSend={() => undefined} leftControls={<SampleChip />} />),
         );
         const labels = () => r.container.queryAll((i) => i.type === 'Text');
         const layout = (width: number) => find(r, 'composer-controls').props.onLayout({ nativeEvent: { layout: { width } } });
@@ -108,10 +115,10 @@ describe('composer control row in Arabic', () => {
         await act(async () => layout(60));
         expect(labels()).toHaveLength(1);
         // The icon alone takes less room than its 44-wide touch target, so the model's name gets the rest.
-        const chip = find(r, 'private-chip');
+        const chip = find(r, 'sample-chip');
         expect(chip.props.inline).toBe(true);
         expect(style(chip.children[0] as never)).toMatchObject({ width: ICON_ONLY_WIDTH });
-        expect(String(find(r, 'private-chip').props.accessibilityLabel).length).toBeGreaterThan(3);
+        expect(String(find(r, 'sample-chip').props.accessibilityLabel).length).toBeGreaterThan(3);
         mockLocale = 'ar';
     });
 });

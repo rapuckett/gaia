@@ -499,10 +499,6 @@ export const enMessages = {
     'composer.privateOn': 'Turn on private chat',
     'composer.privateOnTitle': "Turn on private chat. It won't be saved to memory.",
     'composer.privateOff': 'Turn off private chat',
-    'composer.agentFast': 'Fast and light',
-    'composer.memoryMenu': 'Memory for this chat',
-    'composer.remember': 'Remember this chat',
-    'composer.rememberNote': 'GAIA can learn from this chat and use it in later ones.',
 
     // Notice when the GAIA agent is missing
     'agentNotice.missing': "The GAIA agent isn't installed, so new chats can't start yet.",
@@ -6941,7 +6937,6 @@ export const enMessages = {
     'mobileApp.offline.empty': "Load the model, then send a message.",
     'mobileApp.offline.readyEmpty': "The model is loaded. Send a message.",
     'mobileApp.offline.where': "On this phone",
-    'mobileApp.offline.composer': "Message (on this phone)",
     'mobileApp.offline.newChatNote': "This is a new chat on this phone. It can't see your PC chats.",
     'mobileApp.offline.unreachable.notReady': "Offline chat isn't ready: the model isn't on this phone yet.",
     'mobileApp.offline.unreachable.setUp': "Set up offline chat",

@@ -11,13 +11,15 @@ import { View } from 'react-native';
 
 import { UndoBar, useUndo } from '@/features/undo';
 import { AnimatedRow, AnimatedRows, Button, Icon, IconButton, Presence, Row, Stack, Text, useTheme } from '@/ui';
-import { Image as ImageIcon, RotateCcw, X } from '@/ui/icons';
+import { Image as ImageIcon, Pencil, RotateCcw, X } from '@/ui/icons';
 
 import type { HeldMessage } from './composerQueue';
 
 export interface QueuedMessagesProps {
     items: readonly HeldMessage[];
     onRemove(id: number): void;
+    /** Takes a waiting or failed message out of the line and back into the message box. */
+    onEdit?(id: number): void;
     /** Puts a removed message back at its place when Undo is pressed. */
     onRestore?(item: HeldMessage, index: number): void;
     onRetry(id: number): void;
@@ -78,7 +80,7 @@ function FailureDetail({ item, t }: { item: HeldMessage; t: Translate }) {
 }
 
 /** Messages typed while GAIA answers, oldest first. */
-export function QueuedMessages({ items, onRemove, onRestore, onRetry, onSteer, replying, busyRetry = false, seedRemove }: QueuedMessagesProps) {
+export function QueuedMessages({ items, onRemove, onEdit, onRestore, onRetry, onSteer, replying, busyRetry = false, seedRemove }: QueuedMessagesProps) {
     const t = useT();
     const noop = useCallback(() => Promise.resolve(), []);
     const restore = useCallback((r: { item: HeldMessage; index: number }) => onRestore?.(r.item, r.index), [onRestore]);
@@ -99,17 +101,17 @@ export function QueuedMessages({ items, onRemove, onRestore, onRetry, onSteer, r
     }, []);
     return (
         <>
-            <QueuedList items={items} onRemove={remove} onRetry={onRetry} onSteer={onSteer} replying={replying} busyRetry={busyRetry} />
+            <QueuedList items={items} onRemove={remove} onEdit={onEdit} onRetry={onRetry} onSteer={onSteer} replying={replying} busyRetry={busyRetry} />
             <UndoBar undo={undo} testID="queued-undo-bar" />
         </>
     );
 }
 
-interface QueuedListProps extends Omit<QueuedMessagesProps, 'onRemove' | 'onRestore'> {
+interface QueuedListProps extends Omit<QueuedMessagesProps, 'onRemove' | 'onRestore' | 'seedRemove'> {
     onRemove(item: HeldMessage): void;
 }
 
-function QueuedList({ items, onRemove, onRetry, onSteer, replying, busyRetry = false }: QueuedListProps) {
+function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, busyRetry = false }: QueuedListProps) {
     const t = useT();
     const { colors, radius, space } = useTheme();
     // A message going out right now already shows in the chat.
@@ -124,7 +126,7 @@ function QueuedList({ items, onRemove, onRetry, onSteer, replying, busyRetry = f
                 const { text, images } = splitUploadedImages(item.text);
                 const label = text || images.map((img) => img.name).join(', ');
                 return (
-                <AnimatedRow key={item.id}>
+                <AnimatedRow key={item.id} kind="slideUp">
                 <View
                     testID={`queued-${item.id}`}
                     style={{
@@ -187,6 +189,17 @@ function QueuedList({ items, onRemove, onRetry, onSteer, replying, busyRetry = f
                                     size="sm"
                                     onPress={() => onSteer(item.id)}
                                     testID={`queued-steer-${item.id}`}
+                                />
+                            ) : null}
+                            {onEdit && (item.state === 'queued' || item.state === 'failed') ? (
+                                <Button
+                                    label={t('queue.edit')}
+                                    accessibilityLabel={t('queue.editAria', { text: label })}
+                                    icon={Pencil}
+                                    variant="ghost"
+                                    size="sm"
+                                    onPress={() => onEdit(item.id)}
+                                    testID={`queued-edit-${item.id}`}
                                 />
                             ) : null}
                             {item.state === 'queued' || item.state === 'failed' ? (

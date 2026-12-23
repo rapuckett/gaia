@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MAX_MESSAGE_CHARS } from '@webui/utils/messageLimits';
 
 import { COMPOSER_MENU_STATES, ComposerMenusGallery, type ComposerMenuState } from '@/features/composer/ComposerMenusGallery';
-import { Composer, type Attachments, type ComposerControl, FolderChip, PermissionChip, PrivateChip } from '@/features/composer';
+import { Composer, type Attachments, type ComposerControl, FolderChip, PermissionChip } from '@/features/composer';
 import { ControlChip } from '@/features/composer/ControlChip';
 import { HeldGallery } from '@/features/new-chat/HeldGallery';
 import { NEW_CHAT_SCENES, NewChatScenes, type NewChatScene } from '@/features/new-chat/NewChatScenes';
@@ -81,7 +81,6 @@ export default function ComposerGalleryRoute() {
                 <>
                     <FolderChip folder={folder} />
                     <PermissionChip mode="ask" onChange={noop} />
-                    <PrivateChip on={false} onChange={noop} />
                 </>
             }
             rightControls={<ControlChip chip="model" icon={Cpu} menu label="Gemma 4 E4B" testID="gallery-model-chip" />}
