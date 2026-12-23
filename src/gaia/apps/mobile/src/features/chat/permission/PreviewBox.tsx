@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
@@ -28,14 +28,58 @@ interface Range {
     bottom: number;
 }
 const NO_WINDOW: ScrollWindow = { content: 0, view: 0, above: 0, below: 0, dragged: false };
-/** What shows in the box: the points along an edge with more past it are faded. */
-function shownIn({ above, below, view }: ScrollWindow): Range {
-    const bottom = below > 0 ? above + view : Infinity;
-    return { from: above > 0 ? above + SCROLL_FADE_WIDTH : 0, to: bottom - (below > 0 ? SCROLL_FADE_WIDTH : 0), top: above, bottom };
+
+/** The part of the box its page shows, in points from the box's top; null until the page is laid out. */
+export interface BoxPart {
+    from: number;
+    to: number;
 }
-const both = (a: Range, b: Range): Range => ({ from: Math.min(a.from, b.from), to: Math.max(a.to, b.to), top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom) });
+const WHOLE_BOX: BoxPart = { from: 0, to: Infinity };
+/** Where a page that can scroll the box out of view tells which part of it shows. */
+export interface BoxPartStore {
+    get(): BoxPart | null;
+    set(part: BoxPart): void;
+    subscribe(onChange: () => void): () => void;
+}
+export function boxPartStore(): BoxPartStore {
+    let part: BoxPart | null = null;
+    const listeners = new Set<() => void>();
+    return {
+        get: () => part,
+        set: (next) => {
+            if (part?.from === next.from && part.to === next.to) return;
+            part = next;
+            listeners.forEach((tell) => tell());
+        },
+        subscribe: (onChange) => {
+            listeners.add(onChange);
+            return () => listeners.delete(onChange);
+        },
+    };
+}
+/** Unset on the card, which is always whole. */
+export const BoxPartContext = createContext<BoxPartStore | null>(null);
+const wholeBox = () => WHOLE_BOX;
+const neverChanges = () => () => undefined;
+
+/** What shows of the content: the points along an edge with more past it are faded, and the page may cut the box off. */
+function shownIn({ above, below, view }: ScrollWindow, part: BoxPart | null): Range | null {
+    // The border is above the first point.
+    const from = part ? Math.max(0, part.from - 1) : 0;
+    const to = part ? part.to - 1 : 0;
+    if (to <= from || (view > 0 && from >= view)) return null;
+    const cut = to < view;
+    const bottom = cut ? above + to : below > 0 ? above + view : Infinity;
+    return {
+        from: Math.max(above > 0 ? above + SCROLL_FADE_WIDTH : 0, from > 0 ? above + from : 0),
+        to: Math.min(bottom, below > 0 ? above + view - SCROLL_FADE_WIDTH : Infinity),
+        top: above + from,
+        bottom,
+    };
+}
+const both = (a: Range | null, b: Range | null): Range | null => a && b && ({ from: Math.min(a.from, b.from), to: Math.max(a.to, b.to), top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom) });
 /** Steps that left nothing out between them add up; after a jump only where it landed counts. */
-const join = (was: Range | null, now: Range): Range => (was && now.top <= was.bottom && now.bottom >= was.top ? both(was, now) : now);
+const join = (was: Range | null, now: Range | null): Range | null => (!now ? was : was && now.top <= was.bottom && now.bottom >= was.top ? both(was, now) : now);
 
 /** `measuring`: not laid out yet, so nothing is known to be in view. `scroll`: the first lines of what runs still have to be scrolled to. */
 export type LeadView = 'measuring' | 'scroll' | 'seen';
@@ -94,17 +138,23 @@ export function PreviewBox({ maxHeight, line, maxScale, undrawn = 0, onContent, 
     // What has been in view long enough to read, or was dragged past.
     const [covered, setCovered] = useState<Range | null>(null);
     const last = useRef(NO_WINDOW);
+    const lastPart = useRef<BoxPart | null>(null);
+    const page = useContext(BoxPartContext);
+    const part = useSyncExternalStore(page?.subscribe ?? neverChanges, page?.get ?? wholeBox, page?.get ?? wholeBox);
     const onWindow = useCallback(
         (now: ScrollWindow) => {
             const was = last.current;
             last.current = now;
+            const shows = page ? page.get() : WHOLE_BOX;
             setWin(now);
             // A new layout puts the text elsewhere.
             if (was.content !== now.content || was.view !== now.view) setCovered(null);
-            else if (now.dragged) setCovered((c) => join(c, both(shownIn(was), shownIn(now))));
+            // With the page moved too, only where it comes to rest counts.
+            else if (now.dragged && shows === lastPart.current) setCovered((c) => join(c, both(shownIn(was, shows), shownIn(now, shows))));
+            lastPart.current = shows;
             onContent?.(now.content + 2);
         },
-        [onContent],
+        [onContent, page],
     );
     const leadAt = useRef<LeadSpans>({});
     const [lead, setLead] = useState<LeadSpans>({});
@@ -132,8 +182,8 @@ export function PreviewBox({ maxHeight, line, maxScale, undrawn = 0, onContent, 
         setCovered(null);
     }
     // The scroller reports its content and its own height apart from the parts inside.
-    const measured = body !== null && (win.content > 0 ? win.view > 0 : body.height <= 1);
-    const now = useMemo(() => shownIn(win), [win]);
+    const measured = part !== null && body !== null && (win.content > 0 ? win.view > 0 : body.height <= 1);
+    const now = useMemo(() => shownIn(win, part), [win, part]);
     // Any layout that moves what runs starts the wait again.
     useEffect(() => {
         if (!measured) return undefined;

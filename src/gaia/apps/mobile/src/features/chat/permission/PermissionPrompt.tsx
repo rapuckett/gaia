@@ -70,7 +70,7 @@ import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 import { useKeyboardUp } from '../header/useKeyboardUp';
 import { alwaysSentence } from './alwaysSentence';
 import { countBlanks } from './blankRuns';
-import { Lead, PreviewBox, usePreviewSizes, type LeadView } from './PreviewBox';
+import { BoxPartContext, boxPartStore, Lead, PreviewBox, usePreviewSizes, type LeadView } from './PreviewBox';
 import { useApprovalArm } from './useApprovalArm';
 import { useCountdown } from './useCountdown';
 
@@ -919,16 +919,28 @@ function ApprovalPage({
     const { colors, space } = useTheme();
     const { fontScale } = useWindowDimensions();
     const [region, setRegion] = useState(Infinity);
+    const [boxPart] = useState(boxPartStore);
     const at = useRef<{ scrolled: number; region?: number; head?: number; pinned?: number }>({ scrolled: 0 });
-    const place = (now: Partial<typeof at.current>) => {
+    const [pinnedHeight, setPinnedHeight] = useState(0);
+    // Pinned, a box taller than the page would cover the answers and never show its own end: that one scrolls by.
+    const pins = pinnedHeight - space.md <= region + 1;
+    const place = useCallback(() => {
+        const { scrolled, region: shown, head: headHeight, pinned: tall } = at.current;
+        if (shown === undefined || headHeight === undefined || tall === undefined) return;
+        const start = space.lg + headHeight;
+        const top = pins ? Math.max(start, scrolled) : start;
+        // The gap under the box may be cut.
+        onPreviewShows(top >= scrolled - 1 && top + tall - space.md <= scrolled + shown + 1);
+        const box = top + space.md;
+        const within = (y: number) => Math.min(tall, Math.max(0, y - box));
+        boxPart.set({ from: within(scrolled), to: within(scrolled + shown) });
+    }, [pins, space.lg, space.md, onPreviewShows, boxPart]);
+    useLayoutEffect(place, [place]);
+    const laidOut = (now: Partial<typeof at.current>) => {
         Object.assign(at.current, now);
-        const { scrolled, region: shown, head: headHeight, pinned: pinnedHeight } = at.current;
-        if (shown === undefined || headHeight === undefined || pinnedHeight === undefined) return onPreviewShows(false);
-        // Once scrolled to, it stays pinned at the top edge. The gap under it may be cut.
-        const top = Math.max(space.lg + headHeight, scrolled);
-        onPreviewShows(top + pinnedHeight - space.md <= scrolled + shown + 1);
+        place();
     };
-    const onScrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => place({ scrolled: e.nativeEvent.contentOffset.y });
+    const onScrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => laidOut({ scrolled: e.nativeEvent.contentOffset.y });
     // Android focuses the first text a person can select as the page opens, and would scroll the question away to reach it.
     const [opened, setOpened] = useState(false);
     useEffect(() => {
@@ -952,10 +964,10 @@ function ApprovalPage({
                 style={{ flex: 1, marginTop: insets.top }}
                 contentContainerStyle={{ paddingTop: space.lg, paddingBottom: space.lg, paddingHorizontal: sides }}
                 scrollsChildToFocus={opened}
-                stickyHeaderIndices={pinned ? [1] : undefined}
+                stickyHeaderIndices={pinned && pins ? [1] : undefined}
                 onLayout={(e) => {
                     setRegion(Math.round(e.nativeEvent.layout.height));
-                    place({ region: e.nativeEvent.layout.height });
+                    laidOut({ region: e.nativeEvent.layout.height });
                 }}
                 scrollEventThrottle={16}
                 onScroll={onScrolled}
@@ -965,7 +977,7 @@ function ApprovalPage({
             >
                 <View
                     onLayout={(e) => {
-                        place({ head: e.nativeEvent.layout.height });
+                        laidOut({ head: e.nativeEvent.layout.height });
                         onRelayout();
                     }}
                 >
@@ -974,13 +986,14 @@ function ApprovalPage({
                 {/* Never in view without what it answers: the answers scroll under it. */}
                 <View
                     onLayout={(e) => {
-                        place({ pinned: e.nativeEvent.layout.height });
+                        setPinnedHeight(e.nativeEvent.layout.height);
+                        laidOut({ pinned: e.nativeEvent.layout.height });
                         onRelayout();
                     }}
                     style={{ paddingVertical: pinned ? space.md : space.sm, backgroundColor: colors.bgPrimary }}
                     testID="perm-modal-pinned"
                 >
-                    {pinned?.(region - answerRoom)}
+                    <BoxPartContext.Provider value={boxPart}>{pinned?.(region - answerRoom)}</BoxPartContext.Provider>
                 </View>
                 <View onLayout={onRelayout}>{children}</View>
             </ScrollView>

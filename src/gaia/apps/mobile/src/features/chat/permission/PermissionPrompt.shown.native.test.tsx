@@ -16,7 +16,7 @@ import { SheetHost } from '@/ui/overlays/SheetHost';
 
 import { KeyboardUpOverride } from '../header/useKeyboardUp';
 import { FULL_SCREEN_SETTLE_MS, PermissionPrompt } from './PermissionPrompt';
-import { PreviewBox } from './PreviewBox';
+import { Lead, PreviewBox } from './PreviewBox';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
@@ -612,6 +612,34 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         expect(await allow()).toBe(true);
     });
 
+    it.each(['the text size', 'the window'])('and what was in view before a change of %s is not added to what is after it', async (what) => {
+        const views: (string | null)[] = [];
+        const box = (line: number) => (
+            <ThemeProvider>
+                <PreviewBox maxHeight={100} line={line} maxScale={1} onLeadView={(v) => views.push(v)}>
+                    <Lead>
+                        <Text>command</Text>
+                    </Lead>
+                </PreviewBox>
+            </ThemeProvider>
+        );
+        const window = Dimensions.get('window');
+        try {
+            const view = await render(box(20));
+            await at('perm-lead-part', 32, 100);
+            await at('perm-preview-scroll', 0, 60);
+            await previewHolds(400);
+            await still();
+            if (what === 'the window') await act(async () => Dimensions.set({ window: { ...window, width: 844, height: 390 } }));
+            else await view.rerender(box(19));
+            await moveTo(50);
+            await still();
+            expect(views.at(-1)).toBe('scroll');
+        } finally {
+            await act(async () => Dimensions.set({ window }));
+        }
+    });
+
     it('and nothing scrolls the box to what takes focus in it', async () => {
         await mount(shell(COMMAND), { maxHeight: 560 });
         expect(screen.getByTestId('perm-preview-scroll').props.scrollsChildToFocus).toBe(false);
@@ -692,10 +720,11 @@ describeNative('what a spoken yes may allow', () => {
     });
 });
 
-describeNative('a spoken yes on the full-screen page', () => {
-    const at = (id: string, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height } } });
+describeNative('what the full-screen page has shown', () => {
+    beforeEach(() => noAnswer.mockClear());
+    const at = (id: string, height: number, y = 0) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y, width: 342, height } } });
     const scrollPage = (y: number) => fireEvent.scroll(screen.getByTestId('perm-modal-scroll'), { nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 342, height: 900 }, layoutMeasurement: { width: 342, height: 300 } } });
-    const open = async (above: number) => {
+    const openPage = async () => {
         const allowableRef: Allowable = { current: null };
         await mount(shell(COMMAND), { maxHeight: 300, allowableRef });
         await at('perm-head', 24);
@@ -703,6 +732,10 @@ describeNative('a spoken yes on the full-screen page', () => {
         await previewHolds(600);
         await still();
         expect(screen.getByTestId('perm-modal')).toBeTruthy();
+        return () => allowableRef.current?.() ?? null;
+    };
+    const open = async (above: number) => {
+        const allowed = await openPage();
         await at('perm-modal-scroll', 300);
         await at('perm-page-heading', above);
         await at('perm-modal-pinned', 150);
@@ -710,10 +743,55 @@ describeNative('a spoken yes on the full-screen page', () => {
         await at('perm-preview-scroll', 80);
         await previewHolds(600);
         await still();
-        return () => allowableRef.current?.() ?? null;
+        return allowed;
     };
 
-    it('waits until the preview is in the part of the page that shows', async () => {
+    /** The page's own parts, then the box in it: its height, its content, and where the command starts. */
+    const lay = async (page: { head: number; region: number; pinned: number }, box: { view: number; content: number; command: number }) => {
+        await at('perm-modal-scroll', page.region);
+        await at('perm-page-heading', page.head);
+        await at('perm-modal-pinned', page.pinned);
+        await at('perm-lead-part', 300, box.command);
+        await at('perm-preview-scroll', box.view);
+        await previewHolds(box.content);
+    };
+    const tapped = async () => {
+        await still();
+        await still();
+        await fireEvent.press(screen.getByTestId('perm-allow'));
+        return noAnswer.mock.calls.length > 0;
+    };
+
+    it('is not what the box holds below the edge of the page, on a tap either, after a turn of the phone', async () => {
+        const allowed = await openPage();
+        await lay({ head: 200, region: 300, pinned: 220 }, { view: 180, content: 600, command: 100 });
+        expect(await tapped()).toBe(false);
+        await lay({ head: 40, region: 200, pinned: 110 }, { view: 80, content: 620, command: 90 });
+        await scrollPage(60);
+        expect(await tapped()).toBe(false);
+        expect(allowed()).toBeNull();
+        expect(screen.getByTestId('perm-scroll-first')).toBeTruthy();
+        const box = screen.getByTestId('perm-preview-scroll');
+        await fireEvent(box, 'scrollBeginDrag', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
+        await fireEvent(box, 'scrollEndDrag', { nativeEvent: { contentOffset: { x: 0, y: 90 } } });
+        expect(await tapped()).toBe(true);
+    });
+
+    it('is what scrolled by of a box taller than the page, and Allow can be reached', async () => {
+        await openPage();
+        await lay({ head: 40, region: 150, pinned: 220 }, { view: 180, content: 600, command: 100 });
+        expect(await tapped()).toBe(false);
+        // Pinned, it would cover the answers and never show its own end.
+        expect(screen.getByTestId('perm-modal-scroll').props.stickyHeaderIndices).toBeUndefined();
+        await lay({ head: 40, region: 150, pinned: 220 }, { view: 180, content: 600, command: 100 });
+        expect(await tapped()).toBe(false);
+        await scrollPage(80);
+        await still();
+        await scrollPage(300);
+        expect(await tapped()).toBe(true);
+    });
+
+    it('lets a spoken yes wait until the preview is in the part of the page that shows', async () => {
         const allowed = await open(400);
         expect(allowed()).toBeNull();
         await scrollPage(420);
@@ -724,7 +802,7 @@ describeNative('a spoken yes on the full-screen page', () => {
         expect(allowed()).toBeNull();
     });
 
-    it('needs no scroll when the preview shows as the page opens', async () => {
+    it('needs no scroll for a spoken yes when the preview shows as the page opens', async () => {
         const allowed = await open(60);
         expect(allowed()).toContain('step 30');
     });
