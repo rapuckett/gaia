@@ -152,7 +152,9 @@ export function TailIssues({ tail, local }: { tail: TurnTail; local: boolean }) 
     const t = useT();
     const { error, policyAlert } = tail;
     const ended = !tail.live;
-    const banner = !!tail.errorBanner;
+    const serverDown = ended && tail.failure === 'model_server_down';
+    // A server-down reply drops its own banner, so the tail shows it once.
+    const banner = !!tail.errorBanner || serverDown;
     const report = !!error && chatErrorInfo(error, t).kind !== 'stream';
     const showLog = ended && local && !!tail.failedReply && !tail.shownOnReply;
     const showReportNote = ended && !!error && namesFailureRecord(error);

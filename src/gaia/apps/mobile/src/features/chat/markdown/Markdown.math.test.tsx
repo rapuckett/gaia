@@ -6,6 +6,8 @@ import { StyleSheet } from 'react-native';
 
 import { openPcFile } from '@/features/files/openPcFile';
 import { ThemeProvider } from '@/ui';
+import { lineHeightOf } from '@/ui/text/Text';
+import { typeScale } from '@/ui/tokens/type';
 
 import { Markdown } from './Markdown';
 
@@ -24,7 +26,7 @@ const show = (text: string) =>
         </ThemeProvider>,
     );
 
-const PROSE_LINE = 26;
+const PROSE_LINE = lineHeightOf(typeScale.prose, 'prose', false);
 
 describe('formulas in an answer', () => {
     // First, so nothing earlier in this file has loaded the renderer.

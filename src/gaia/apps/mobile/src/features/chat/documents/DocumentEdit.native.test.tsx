@@ -29,12 +29,9 @@ jest.mock('react-native-keyboard-controller', () => {
     };
 });
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
-// The device listener's answer for this phone; real unless a test says the PC refuses it.
+// The device listener's answer for this phone: a PC that lets paired phones save documents, unless a test says it refuses.
 let mockRefusedByListener = false;
-jest.mock('@/api/routeAccess', () => {
-    const actual = jest.requireActual('@/api/routeAccess');
-    return { ...actual, useDeviceRefused: (method: string, path: string) => mockRefusedByListener || actual.useDeviceRefused(method, path) };
-});
+jest.mock('@/api/routeAccess', () => ({ ...jest.requireActual('@/api/routeAccess'), useDeviceRefused: () => mockRefusedByListener }));
 jest.mock('react-native-safe-area-context', () => ({
     SafeAreaProvider: ({ children }: { children: unknown }) => children,
     useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),

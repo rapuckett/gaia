@@ -8,7 +8,7 @@ import { Platform, View } from 'react-native';
 import { latencyByMessage } from '@webui/utils/answerStats.core';
 
 import type { Message } from '@/api/client.types';
-import { useChatActions, useMessages } from '@/data';
+import { useChatActions, useMessages, useQueryFailure } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { useChatStatus } from '@/state/chatStreamSelectors';
 import { ErrorState, List, ListSkeleton, Stack, Text } from '@/ui';
@@ -202,6 +202,7 @@ export const MessageList = memo(function MessageList({
     continueShownId?: number | null;
 }) {
     const query = useMessages(sessionId);
+    const { failed, error } = useQueryFailure(query);
     const { send, retry } = useChatActions(sessionId);
     const status = useChatStatus(sessionId);
     const actions = useMemo(() => ({ send, retry, busy: status !== 'idle', readOnly }), [send, retry, status, readOnly]);
@@ -209,8 +210,8 @@ export const MessageList = memo(function MessageList({
         <MessageActionsContext.Provider value={actions}>
             <MessageListView
                 messages={query.data?.messages ?? []}
-                loading={query.isPending}
-                error={query.error}
+                loading={query.isPending && !failed}
+                error={failed ? error : undefined}
                 onRetry={() => void query.refetch()}
                 live={live}
                 sessionId={sessionId}

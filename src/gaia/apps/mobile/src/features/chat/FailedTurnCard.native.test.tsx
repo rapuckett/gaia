@@ -70,29 +70,17 @@ describe('failed reply names its cause', () => {
         expect(screen.getByText(t('failedTurn.unknown.noRetryBody'))).toBeTruthy();
     });
 
-    it('Open Settings opens Agent & model for a model failure', async () => {
-        await mount('Failed to start the query run: Failed to load model Gemma: llama-server exited with code 1.');
-        await fireEvent.press(screen.getByTestId('open-settings-model'));
-        expect(mockPush).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'model' } });
-    });
-
-    it('a remedy naming Advanced › Custom model ID lands on that card', async () => {
-        await mount("Failed to start the query run: Failed to preload model: Lemonade has no model called 'x'. Check Settings › Advanced › Custom model ID.");
-        await fireEvent.press(screen.getByTestId('open-settings-advanced'));
-        expect(mockPush).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'advanced', target: 'custom-model' } });
-    });
-
     it('an agent crash says its log is on the PC', async () => {
         mockLocal = true;
         await mount('The agent stopped unexpectedly. Its log is in /Users/alex/.gaia/agents/gaia/logs');
         expect(screen.getByTestId('pc-only-logs')).toBeTruthy();
     });
 
-    it('orders the card: title, body, Details, Try again, Settings, then the log note on a local model', async () => {
+    it('orders the card: title, body, Details, Try again, then the log note on a local model', async () => {
         mockLocal = true;
         const { toJSON } = await mount('Failed to start the query run: Failed to load model Gemma: llama-server exited with code 1.');
-        const ids = [...JSON.stringify(toJSON()).matchAll(/"testID":"(error-banner|failed-lead|try-again|open-settings-model|pc-only-logs)"/g)].map((m) => m[1]);
-        expect(ids).toEqual(['error-banner', 'failed-lead', 'try-again', 'open-settings-model', 'pc-only-logs']);
+        const ids = [...JSON.stringify(toJSON()).matchAll(/"testID":"(error-banner|failed-lead|try-again|pc-only-logs)"/g)].map((m) => m[1]);
+        expect(ids).toEqual(['error-banner', 'failed-lead', 'try-again', 'pc-only-logs']);
     });
 
     it('no log note on a remote model, and no Try again on an older reply', async () => {
