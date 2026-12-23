@@ -4,7 +4,7 @@
 import type { ActivityRow } from '@webui/utils/agentActivity.core';
 
 import { useT } from '@/i18n/useT';
-import { Icon, Row, Stack, Surface, Text } from '@/ui';
+import { Icon, Row, Stack, Surface, Text, FirstLine } from '@/ui';
 import { ShieldAlert } from '@/ui/icons';
 
 function Line({ label, children }: { label: string; children: React.ReactNode }) {
@@ -25,8 +25,10 @@ export function PolicyAlert({ step }: { step: ActivityRow }) {
         <Surface tone="recessed" radius="md" border>
             <Stack gap="xs" paddingX="md" paddingY="sm" testID="policy-alert">
                 <Row gap="sm" justify="between">
-                    <Row gap="xs">
-                        <Icon icon={ShieldAlert} size="sm" tone="warning" />
+                    <Row align="start" gap="xs">
+                        <FirstLine role="label">
+                            <Icon icon={ShieldAlert} size="sm" tone="warning" />
+                        </FirstLine>
                         <Text role="label" weight="semibold">
                             {t('activity.policy.title')}
                         </Text>
@@ -40,7 +42,7 @@ export function PolicyAlert({ step }: { step: ActivityRow }) {
                         {step.tool || t('activity.policy.unknownTool')}
                     </Text>
                 </Line>
-                <Text role="label" dir="auto" tone="secondary">
+                <Text role="label" dir="ltr" tone="secondary">
                     {step.reason || step.detail}
                 </Text>
                 {step.ruleIds && step.ruleIds.length > 0 ? (

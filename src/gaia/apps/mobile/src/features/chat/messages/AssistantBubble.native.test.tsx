@@ -169,3 +169,35 @@ describeNative('AssistantBubble server-down reply', () => {
         expect(screen.queryByText(/isn't answering/)).toBeNull();
     });
 });
+
+describeNative('AssistantBubble cut-off reply note', () => {
+    const cut = 'Here is the start.\n\nOpenRouter took too long to answer. What was already written is kept above.';
+    const mountCut = (failure: string) =>
+        render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <GaiaClientProvider client={createFakeClient({}) as never}>
+                    <ThemeProvider>
+                        <SheetHost>
+                            <FileScopeContext.Provider value="s">
+                                <AssistantBubble message={{ ...reply(cut), failure } as Message} />
+                            </FileScopeContext.Provider>
+                        </SheetHost>
+                    </ThemeProvider>
+                </GaiaClientProvider>
+            </QueryClientProvider>,
+        );
+
+    it('splits the note from what was written and words it for the app', async () => {
+        const view = await mountCut('reply_cut');
+        const note = await view.findByTestId('reply-cut-note');
+        expect(note).toBeTruthy();
+        expect(view.getByText(/Here is the start\./)).toBeTruthy();
+        expect(view.queryByText(/start\.\s*OpenRouter took too long/)).toBeNull();
+    });
+
+    it('leaves a reply with another failure as sent', async () => {
+        const view = await mountCut('other');
+        await view.findByText(/Here is the start\./);
+        expect(view.queryByTestId('reply-cut-note')).toBeNull();
+    });
+});

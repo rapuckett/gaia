@@ -7,8 +7,8 @@ import type { GaiaNotification } from '@webui/types/agent';
 import { repeatedAllowCount } from '@webui/utils/permissionPrompts.core';
 import { permissionRequestNotification } from '@webui/utils/toolEvents.core';
 
-import { useConfirmTool } from '@/data';
-import { describeError, useT } from '@/i18n/useT';
+import { useConfirmTool, useSystemStatus } from '@/data';
+import { describeHttpFailure, useT } from '@/i18n/useT';
 import { deadlineFor, recordAnsweredPrompt, useAnsweredPrompts } from '@/state/permissionPrompts';
 import { markPromptResolved, permissionAnswered, updateTurn, useChatStreamStore } from '@/state/chatStreams';
 
@@ -19,6 +19,9 @@ export interface PermissionPromptState {
     repeats: number;
     busy: boolean;
     error: string | null;
+    errorDetail: string | null;
+    /** Where the command runs: a Windows PC reads cmd's `^` escapes, so the card says how. */
+    windowsPc: boolean;
     onAnswer(choice: PermissionChoice): void;
     onExpired(): void;
 }
@@ -30,6 +33,7 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
     const settled = useChatStreamStore((state) => (event?.confirm_id ? state.resolved[sessionId]?.[event.confirm_id] : undefined));
     const history = useAnsweredPrompts(sessionId);
     const confirm = useConfirmTool();
+    const windowsPc = useSystemStatus().data?.host_os === 'windows';
 
     const prompt = useMemo(() => {
         if (!event || settled) return null;
@@ -59,7 +63,9 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
         prompt,
         repeats: repeatedAllowCount([...history], prompt),
         busy: confirm.isPending,
-        error: failed ? describeError(confirm.error, t) : null,
+        error: failed ? describeHttpFailure(confirm.error, t).text : null,
+        errorDetail: failed ? (describeHttpFailure(confirm.error, t).detail ?? null) : null,
+        windowsPc,
         onAnswer,
         onExpired,
     };

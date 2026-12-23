@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { ComponentRef, Ref } from 'react';
+import { useEffect, type ComponentRef, type Ref } from 'react';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { View, type AccessibilityActionEvent, type AccessibilityActionInfo } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Text } from '../text/Text';
@@ -9,6 +10,7 @@ import { Icon } from './Icon';
 import { Pressable, RIPPLE } from './Pressable';
 import { Spinner } from './Spinner';
 import { Row } from '../layout/layout';
+import { useMotion } from '../motion/useMotion';
 import { useLargeText } from '../theme/a11y';
 import { useTheme } from '../theme/ThemeProvider';
 import type { Tone } from '../theme/tone';
@@ -22,6 +24,10 @@ export interface ButtonProps {
     iconEnd?: LucideIcon;
     busy?: boolean;
     disabled?: boolean;
+    /** Looks disabled but still takes a tap, for a caller that answers it itself (an approval still arming). */
+    held?: boolean;
+    /** Shows the pressed state without a touch. */
+    pressed?: boolean;
     full?: boolean;
     /** False keeps the button at its own width; set it beside a text that should wrap first. */
     shrink?: boolean;
@@ -53,6 +59,8 @@ export function Button({
     iconEnd,
     busy,
     disabled,
+    held,
+    pressed,
     full,
     shrink = true,
     wrap,
@@ -66,6 +74,13 @@ export function Button({
 }: ButtonProps) {
     const { colors, radius } = useTheme();
     const largeText = useLargeText();
+    const motion = useMotion();
+    // A held button dims like a disabled one but still takes taps; going live fades back instead of snapping.
+    const heldOpacity = useSharedValue(held ? 0.45 : 1);
+    useEffect(() => {
+        heldOpacity.value = withTiming(held ? 0.45 : 1, { duration: motion.reduced ? 0 : motion.duration.fast });
+    }, [held, heldOpacity, motion]);
+    const heldStyle = useAnimatedStyle(() => ({ opacity: heldOpacity.value }));
     const look: Record<NonNullable<ButtonProps['variant']>, { bg: string; border: string; tone: Tone }> = {
         primary: { bg: colors.accentFill, border: colors.accentFill, tone: 'onAccent' },
         secondary: { bg: colors.bgTertiary, border: size === 'sm' ? colors.border : colors.borderLight, tone: 'primary' },
@@ -75,8 +90,9 @@ export function Button({
     const pressedBg = { primary: colors.accentFillHover, secondary: colors.bgActive, ghost: colors.bgTertiary, danger: colors.dangerDim };
     const v = look[variant];
     return (
-        <View
+        <Animated.View
             style={[
+                heldStyle,
                 full ? { alignSelf: 'stretch' } : shrink ? { alignSelf: 'flex-start', flexShrink: 1, minWidth: BUTTON_MIN_WIDTH, maxWidth: '100%' } : { alignSelf: 'flex-start', flexShrink: 0 },
                 // A regular button's shape fills its target, so the ripple is clipped here; a small one clips its own shape.
                 RIPPLE && size !== 'sm' ? { borderRadius: radius.md, overflow: 'hidden' } : null,
@@ -85,6 +101,7 @@ export function Button({
             <Pressable
                 onPress={busy ? undefined : onPress}
                 disabled={disabled}
+                dimmed={disabled}
                 minSize={size === 'sm' ? 44 : undefined}
                 shape={size === 'sm' ? { radius: radius.sm } : undefined}
                 accessibilityLabel={accessibilityLabel ?? label}
@@ -102,8 +119,8 @@ export function Button({
                         paddingHorizontal: size === 'sm' ? 10 : 16,
                         borderRadius: size === 'sm' ? radius.sm : radius.md,
                         borderWidth: 1,
-                        borderColor: highlight && variant === 'primary' ? colors.accentFillHover : v.border,
-                        backgroundColor: highlight ? pressedBg[variant] : v.bg,
+                        borderColor: (highlight || pressed) && variant === 'primary' ? colors.accentFillHover : v.border,
+                        backgroundColor: highlight || pressed ? pressedBg[variant] : v.bg,
                         alignItems: 'center',
                         justifyContent: 'center',
                     }}
@@ -124,7 +141,7 @@ export function Button({
                 </View>
                 )}
             </Pressable>
-        </View>
+        </Animated.View>
     );
 }
 

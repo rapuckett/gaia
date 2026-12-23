@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useEffect, useRef, useState } from 'react';
+import { useWindowDimensions, View } from 'react-native';
 
 import { nextToSend } from '@webui/utils/messageQueue';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
@@ -15,7 +16,8 @@ import { ErrorState, Notice, Screen, Stack } from '@/ui';
 
 import { DocumentViewHost } from './documents/DocumentView';
 import { ChatHeader } from './header';
-import { PermissionPrompt } from './permission/PermissionPrompt';
+import { useKeyboardUp } from './header/useKeyboardUp';
+import { type ApprovalFit, PermissionPrompt } from './permission/PermissionPrompt';
 import { usePermissionPrompt } from './permission/usePermissionPrompt';
 import { markReplyDone } from './eyes/replyDone';
 import { LiveTail, tailFor } from './messages/LiveTail';
@@ -26,15 +28,32 @@ import { serverDownReplyId } from './tailState';
 import { useTurnAnnouncer, useTurnEnd } from './useTurnAnnouncer';
 
 const NO_MESSAGES: never[] = [];
+/** A waiting approval card's cap until the transcript's space has been measured. */
+export const APPROVAL_MAX_FRACTION = 0.4;
+/** About one status row: the card leaves the transcript's "Waiting for you" showing when it can. */
+const WAITING_ROW_HEIGHT = 56;
 
 export function ChatScreen({ sessionId }: { sessionId: string }) {
     const t = useT();
+    const { height: windowHeight } = useWindowDimensions();
     const session = useSession(sessionId);
     const messages = useMessages(sessionId);
     const sessionFailure = useQueryFailure(session);
     const stream = useChatStream(sessionId);
     const queue = useComposerQueue(sessionId);
     const permission = usePermissionPrompt(sessionId);
+    const promptRearm = useRef<(() => void) | null>(null);
+    // The transcript's height plus the card's is all the card may take: the space between the header and the composer.
+    // The card leaves the transcript a point, so a transcript at 0 means the footer overflowed: measure afresh from the first cap.
+    // Each measurement keeps the keyboard state it was taken in: one from before the keyboard moved is only a guess.
+    const keyboardUp = useKeyboardUp();
+    const [list, setList] = useState({ height: -1, keyboardUp: false });
+    const [card, setCard] = useState({ id: '', height: 0, keyboardUp: false });
+    const cardMeasured = !!permission && card.id === permission.prompt.id;
+    const fresh = cardMeasured && card.keyboardUp === keyboardUp && list.keyboardUp === keyboardUp;
+    // The card decides on the full-screen page only from a measured cap, never the first guess.
+    const approvalFit: ApprovalFit = fresh && list.height > 0 ? 'measured' : fresh && list.height === 0 ? 'short' : 'guess';
+    const approvalMax = list.height > 0 ? list.height + (cardMeasured ? card.height : 0) - 1 : Math.round(windowHeight * APPROVAL_MAX_FRACTION);
     const answer = useAnswerQuestion();
     const stopped = useRef(false);
     const [actionError, setActionError] = useState<unknown>(null);
@@ -125,7 +144,8 @@ export function ChatScreen({ sessionId }: { sessionId: string }) {
             footerBleed
             header={<ChatHeader sessionId={sessionId} />}
             footer={
-                <>
+                // Pinned to the bottom: anything here changing height moves the approval card, so its taps wait again.
+                <View testID="chat-footer" onLayout={() => promptRearm.current?.()}>
                     {actionError ? (
                         <Stack paddingX="lg">
                             <Notice
@@ -137,9 +157,27 @@ export function ChatScreen({ sessionId }: { sessionId: string }) {
                         </Stack>
                     ) : null}
                     {permission ? (
-                        <Stack paddingX="gutter">
-                            <PermissionPrompt key={permission.prompt.id} {...permission} />
-                        </Stack>
+                        // Capped so the composer below always fits; a taller card scrolls its details inside itself.
+                        <View
+                            key={permission.prompt.id}
+                            testID="chat-approval"
+                            onLayout={(e) => {
+                                const height = Math.round(e.nativeEvent.layout.height);
+                                setCard((c) => (c.id === permission.prompt.id && c.height === height && c.keyboardUp === keyboardUp ? c : { id: permission.prompt.id, height, keyboardUp }));
+                                // A transcript still at 0 sends no layout of its own, so this layout confirms it.
+                                setList((l) => (l.height === 0 && l.keyboardUp !== keyboardUp ? { height: 0, keyboardUp } : l));
+                            }}
+                        >
+                            <Stack paddingX="gutter">
+                                <PermissionPrompt
+                                    {...permission}
+                                    rearmRef={promptRearm}
+                                    maxHeight={approvalMax}
+                                    fit={approvalFit}
+                                    keepClear={WAITING_ROW_HEIGHT}
+                                />
+                            </Stack>
+                        </View>
                     ) : null}
                     <QueuedMessages items={queue.held} replying={busy} onRemove={queue.remove} onRetry={queue.retry} />
                     <Composer
@@ -152,7 +190,7 @@ export function ChatScreen({ sessionId }: { sessionId: string }) {
                         placeholder={placeholder}
                         disabledReason={disabledReason}
                     />
-                </>
+                </View>
             }
         >
             {messages.data && session.data && (messages.error ?? session.error) ? (
@@ -164,25 +202,31 @@ export function ChatScreen({ sessionId }: { sessionId: string }) {
                     }}
                 />
             ) : null}
-            {sessionFailure.failed ? (
-                <ErrorState title={describeError(sessionFailure.error, t)} onRetry={() => void session.refetch()} />
-            ) : (
-                <MessageList
-                    sessionId={sessionId}
-                    fixShownBelowId={serverDownReplyId(tail)}
-                    readOnly={!!retiredAgent}
-                    continueShownId={tail && !tail.live && tail.canContinue ? tail.replyId : null}
-                    live={
-                        <LiveTail
-                            sessionId={sessionId}
-                            retiredAgent={retiredAgent}
-                            local={session.data?.inference_remote === false}
-                            onTryAgain={tryAgain}
-                            onContinue={continueReply}
-                        />
-                    }
-                />
-            )}
+            <View
+                style={{ flex: 1, minHeight: 0 }}
+                onLayout={(e) => setList({ height: Math.round(e.nativeEvent.layout.height), keyboardUp })}
+                testID="chat-transcript-area"
+            >
+                {sessionFailure.failed ? (
+                    <ErrorState title={describeError(sessionFailure.error, t)} onRetry={() => void session.refetch()} />
+                ) : (
+                    <MessageList
+                        sessionId={sessionId}
+                        fixShownBelowId={serverDownReplyId(tail)}
+                        readOnly={!!retiredAgent}
+                        continueShownId={tail && !tail.live && tail.canContinue ? tail.replyId : null}
+                        live={
+                            <LiveTail
+                                sessionId={sessionId}
+                                retiredAgent={retiredAgent}
+                                local={session.data?.inference_remote === false}
+                                onTryAgain={tryAgain}
+                                onContinue={continueReply}
+                            />
+                        }
+                    />
+                )}
+            </View>
             <DocumentViewHost sessionId={sessionId} />
         </Screen>
     );

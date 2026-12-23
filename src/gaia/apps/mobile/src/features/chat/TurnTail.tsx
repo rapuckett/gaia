@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { cardsFromEvents } from '@webui/utils/renderCards.core';
@@ -17,7 +17,7 @@ import { eyesPhase } from '@webui/utils/gaiaEyes';
 
 import { ActivityTimeline } from './activity/ActivityTimeline';
 import { LiveEyes } from './eyes/Eyes';
-import { stepsFromEvents } from './activity/stepsFromEvents';
+import { endRunningSteps, stepsFromEvents } from './activity/stepsFromEvents';
 import { AnswerCards } from './cards/RenderCard';
 import { LiveDocumentCards } from './documents/DocumentCards';
 import { chatErrorInfo } from './chatErrors';
@@ -28,6 +28,7 @@ import { Markdown } from './markdown/Markdown';
 import { RecordingProgress } from './recording/RecordingProgress';
 import type { TurnTail as Tail } from './tailState';
 
+const clock = () => Date.now();
 
 export interface TurnTailProps {
     tail: Tail;
@@ -45,7 +46,15 @@ export interface TurnTailProps {
 export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onContinue, sessionId }: TurnTailProps) {
     const t = useT();
     const documents = useLibraryDocs();
-    const steps = useMemo(() => stepsFromEvents(tail.events, t), [tail.events, t]);
+    const [stoppedAt, setStoppedAt] = useState<number | null>(null);
+    // Set once when the turn is first seen ended, so a cut-off step's time stays put.
+    if (tail.live && stoppedAt !== null) setStoppedAt(null);
+    else if (!tail.live && stoppedAt === null) setStoppedAt(clock());
+    const ended = tail.live ? null : stoppedAt;
+    const steps = useMemo(() => {
+        const all = stepsFromEvents(tail.events, t);
+        return ended === null ? all : endRunningSteps(all, ended);
+    }, [tail.events, t, ended]);
     const cards = useMemo(() => cardsFromEvents(tail.events), [tail.events]);
     const libraryNotices = useMemo(() => libraryNoticesFromEvents(tail.events), [tail.events]);
     // A running step row already says what is happening.
