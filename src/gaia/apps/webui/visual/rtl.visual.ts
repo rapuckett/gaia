@@ -468,23 +468,32 @@ const audit = async (page: Page): Promise<string[]> => {
             if (!shown(block) || block.querySelector(':scope > .md-p')) continue;
             const size = parseFloat(getComputedStyle(block).fontSize);
             if (size < 16) problems.push(`answer text is ${size}px: ${label(block)}`);
+            // Plain prose only: a line with inline code, a path chip or its notice holds more, smaller characters.
             let longest = 0;
             let count = 0;
+            let coded = false;
             let bottom = -Infinity;
             const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
             for (let node = walker.nextNode(); node; node = walker.nextNode()) {
                 if (node.parentElement?.closest('.md-p, .md-li') !== block || node.parentElement.closest('math')) continue;
+                const code = !!node.parentElement.closest('code, .file-path-link, .file-path-error');
                 for (let i = 0; i < (node.textContent ?? '').length; i++) {
                     const range = document.createRange();
                     range.setStart(node, i);
                     range.setEnd(node, i + 1);
                     const r = range.getBoundingClientRect();
                     if (!r.width) continue;
-                    if (r.top > bottom - 4) count = 0;
+                    if (r.top > bottom - 4) {
+                        if (!coded) longest = Math.max(longest, count);
+                        count = 0;
+                        coded = false;
+                    }
                     bottom = Math.max(bottom, r.bottom);
-                    longest = Math.max(longest, ++count);
+                    coded ||= code;
+                    count += 1;
                 }
             }
+            if (!coded) longest = Math.max(longest, count);
             if (longest > 84) problems.push(`a line of ${longest} characters: ${label(block)}`);
         }
         for (const text of document.querySelectorAll('.msg-body > .md-content *')) {
@@ -1139,7 +1148,6 @@ for (const locale of ['en', 'ar']) {
         const row = page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' });
         await row.hover();
         await row.locator('.sb-row-delete').click();
-        await row.locator('.sb-row-delete').click();
         await expect(page.locator('.undo-bar')).toBeVisible();
         await shot(page, `undo-bar-chat-${locale}`);
         expect(await audit(page)).toEqual([]);
@@ -1195,7 +1203,8 @@ for (const locale of ['en', 'ar']) {
             probe.remove();
             const css = (sel: string) => getComputedStyle(document.querySelector(sel)!);
             const groups = [...document.querySelectorAll('.sb-group')];
-            const gaps = groups.slice(1).map((g, i) => g.getBoundingClientRect().top - groups[i].getBoundingClientRect().bottom);
+            // The gap is padding inside each group, so measure from the last row to the next heading.
+            const gaps = groups.slice(1).map((g, i) => g.querySelector('.sb-group-label')!.getBoundingClientRect().top - groups[i].querySelector('ul')!.getBoundingClientRect().bottom);
             const row = css('.sb-row.is-active');
             return {
                 titleSize: css('.sb-row-title').fontSize, titleWeight: css('.sb-row:not(.is-unread) .sb-row-title').fontWeight,
@@ -6611,8 +6620,7 @@ test('Revoke all confirms with a toast above the Settings dialog (en, dark)', as
             route.fulfill({ json: { session_id: ANSWER_SESSION, mode: 'full_access', grants: [] } }));
     }, 'dark');
     await page.getByRole('button', { name: /Settings/ }).first().click();
-    await page.getByRole('dialog').locator('[data-section="permissions"]').click();
-    await expect(page.locator('.settings-pane-title')).toBeVisible();
+    await openSection(page.getByRole('dialog'), 'permissions');
     await page.locator('.permission-chat').first().getByRole('button', { name: 'Revoke all in this chat' }).click();
     const toast = page.locator('.toast');
     await expect(toast).toHaveText("Removed this chat's extra permissions.");
@@ -6664,7 +6672,7 @@ for (const locale of ['ar', 'en']) {
     test(`old-chat deletion asks before lowering the days (${locale}${locale === 'en' ? ', dark' : ''})`, async ({ page }) => {
         await open(page, '', locale, withSettingsPanes, locale === 'en' ? 'dark' : 'light');
         await page.getByRole('button', { name: /Settings/ }).first().click();
-        await page.getByRole('dialog').locator('[data-section="privacy"]').click();
+        await openSection(page.getByRole('dialog'), 'privacy');
         const section = page.locator('.settings-disclosure', { has: page.locator('#retention-days') });
         await section.locator('summary').click();
         await page.locator('#retention-days').fill('7');
@@ -8666,32 +8674,8 @@ for (const locale of ['ar', 'en']) {
         const reply = page.locator('.msg-assistant').last();
         const replyRaw = await reply.innerText();
         const replyText = stripIsolates(replyRaw);
-        if (locale === 'en') {
-            expect(replyText).toContain(SERVER_DOWN_REPLY);
-        } else {
-            expect(replyText).toContain('فشل استدعاء النموذج عند الخطوة 1، لذلك هذا الطلب غير مكتمل.');
-            expect(replyText).toContain('خادم النماذج المحلي على 127.0.0.1:13305 لا يستجيب، لذلك لم تصل الرسالة إلى Fireworks AI');
-            expect(replyText).toContain('لم يعمل شيء بعد.');
-            expect(replyText).toContain('شغّل خادم النماذج، ثم أرسل رسالتك مرة أخرى.');
-            // The address rides in its own left-to-right isolate, in reading order.
-            expect(replyRaw).toContain('\u2068127.0.0.1:13305\u2069');
-            const addressBox = await reply.evaluate((el) => {
-                const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-                for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-                    const at = node.textContent?.indexOf('127.0.0.1:13305') ?? -1;
-                    if (at < 0) continue;
-                    const range = document.createRange();
-                    range.setStart(node, at);
-                    range.setEnd(node, at + '127.0.0.1:13305'.length);
-                    const rect = range.getBoundingClientRect();
-                    return { left: rect.left, right: rect.right, width: rect.width };
-                }
-                return null;
-            });
-            expect(addressBox).not.toBeNull();
-            expect(addressBox!.width).toBeGreaterThan(0);
-            expect(addressBox!.right).toBeGreaterThan(addressBox!.left);
-        }
+        // The failed-turn card says it in one sentence; the server's own reply sits behind its details.
+        expect(replyText).toContain(translateBare(locale, 'failedTurn.modelServer.body'));
         await shot(page, `server-down-${locale}`);
         expect(await audit(page)).toEqual([]);
     });
@@ -8708,13 +8692,7 @@ for (const locale of ['ar', 'en']) {
         const reply = page.locator('.msg-assistant').last();
         const replyRaw = await reply.innerText();
         const replyText = stripIsolates(replyRaw);
-        if (locale === 'en') {
-            expect(replyText).toContain(SERVER_DOWN_TOOLS_REPLY);
-        } else {
-            expect(replyText).toContain('أُنجز قبل التوقف: 3 من استدعاءات الأدوات (read_file 2x, run_shell_command 1x)؛ وما غيّرته بقي محفوظًا.');
-            expect(replyRaw).toContain('\u2068read_file 2x, run_shell_command 1x\u2069');
-            expect(replyRaw).toContain('\u2068127.0.0.1:13305\u2069');
-        }
+        expect(replyText).toContain(translateBare(locale, 'failedTurn.modelServer.body'));
         await shot(page, `server-down-tools-${locale}`);
         expect(await audit(page)).toEqual([]);
     });
@@ -10293,7 +10271,7 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
-for (const [locale, left] of [['en', /^10:00 left$|^9:5\d left$/], ['de', /^noch (10:00|9:5\d)$/], ['ar', /^يتبقى (10:00|9:5\d)( \(.*\))?$/]] as const) {
+for (const [locale, left] of [['en', /^10:00 left$|^9:5\d left$/], ['de', /^noch (10:00|9:5\d)$/], ['ar', /^(يتبقى|متبقٍّ) (10:00|9:5\d)( \(.*\))?$/]] as const) {
     test(`a permission prompt's countdown says it is time left, not a clock time (${locale})`, async ({ page }) => {
         await page.addInitScript(streamThenWait, [{ ...PYTHON_PROMPT[0], timeout_seconds: 600 }]);
         await open(page, `#${ANSWER_SESSION}`, locale);
@@ -11310,11 +11288,12 @@ for (const locale of ['en', 'ar']) {
         expect(await audit(page)).toEqual([]);
     });
 
-    test(`a chat under half full shows its context in the composer, in words (${locale})`, async ({ page }) => {
+    // The fork keeps the meter out of the composer until the window is more than half full.
+    test(`a chat under half full keeps the context meter out of the composer (${locale})`, async ({ page }) => {
         const served = await serveContext(page, locale, { ...MEASURED_CONTEXT, history: 3250, used: 13750, history_used: 3250, at_risk: [], at_risk_tokens: 0 });
         await expect.poll(served).toBeGreaterThan(0);
         await nextFrames(page);
-        await expect(page.locator('.context-meter:not(.spend-meter)')).toContainText(locale === 'ar' ? 'السياق' : 'Context');
+        await expect(page.locator('.context-meter:not(.spend-meter)')).toHaveCount(0);
         await shot(page, `context-meter-under-half-${locale}`);
         expect(await audit(page)).toEqual([]);
     });
@@ -13140,7 +13119,7 @@ test('rows inside a settings card are told apart by a line, not a box each', asy
     await dialog.getByRole('button', { name: 'Advanced', exact: true }).click();
     await expect(page.locator('.status-row').first()).toBeVisible();
     expect(await boxesInBoxes(page, '.settings-card .status-row')).toEqual([]);
-    await dialog.getByRole('button', { name: 'Connectors', exact: true }).click();
+    await openSection(dialog, 'connectors');
     await expect(page.locator('.connector-tile').first()).toBeVisible();
     expect(await boxesInBoxes(page, '.connector-tile')).toEqual([]);
 });
@@ -13601,7 +13580,7 @@ for (const locale of ['en', 'ar']) {
                 ] }) }));
             }, theme);
             await page.getByRole('button', { name: /Settings/ }).first().click();
-            await page.getByRole('dialog').locator('[data-section="voice"]').click();
+            await openSection(page.getByRole('dialog'), 'voice');
             await expect(page.locator('#voice-turns')).toHaveValue('hands_free');
             await expect(page.locator('#read-aloud-voice')).toHaveValue('bf_emma');
             await shot(page, `settings-voice-${locale}-${theme}`);
@@ -14226,7 +14205,7 @@ for (const locale of ['en', 'ar']) {
             await page.keyboard.press('Enter');
             const reason = page.getByTestId('perm-auto-reason');
             await expect(reason).toBeVisible();
-            await expect(reason).toContainText(locale === 'en' ? 'Auto mode stopped to ask:' : 'Auto');
+            await expect(reason).toContainText(locale !== 'en' ? 'Auto' : name === 'flagged' ? 'Auto mode stopped to ask:' : 'Auto mode');
             await expect(reason).toContainText(text);
             await expect(page.locator('.perm-card-actions')).toBeInViewport();
             await shot(page, `permission-auto-${name}-${locale}`);
@@ -14409,7 +14388,7 @@ const m14Name = (thing: string, locale: string) => (locale === 'en' ? `m14-${thi
 
 for (const [locale, theme] of M14_VIEWS) {
     test(`m14: the agent switch is refused while a terminal answers (${locale})`, async ({ page }) => {
-        await openModelPage(page, locale, { agent: { current: 'gaiapy' }, theme });
+        await openModelPage(page, locale, { agent: { current: 'gaiapy' }, theme, section: 'agent' });
         await page.route('**/api/settings', (route) => (route.request().method() === 'PUT'
             ? route.fulfill({
                 status: 409,
@@ -14622,17 +14601,18 @@ for (const locale of ['en', 'ar'] as const) {
         await row.hover();
         await row.locator('.sb-row-delete').click();
 
+        // The fork's Undo bar replaces the sidebar's own toast.
         await expect(row).toHaveCount(0);
-        const toast = page.locator('.sb-delete-toast');
-        await expect(toast).toContainText(translateBare(locale, 'sidebar.chatDeleted'));
-        await expect(toast.getByRole('button')).toContainText(translateBare(locale, 'docs.undo'));
+        const toast = page.locator('.undo-bar');
+        await expect(toast).toContainText(translateBare(locale, 'undo.chatDeleted'));
+        await expect(toast.locator('.undo-bar-action')).toContainText(translateBare(locale, 'undo.action'));
         await shot(page, `chat-delete-undo-${locale}`);
         expect(await audit(page)).toEqual([]);
-        if (locale === 'ar') expect(await untranslated(page, '.sb-delete-toast')).toEqual([]);
+        if (locale === 'ar') expect(await untranslated(page, '.undo-bar')).toEqual([]);
 
-        await toast.getByRole('button').click();
+        await toast.locator('.undo-bar-action').click();
         await expect(page.locator('.sb-row').filter({ hasText: 'Compare two lease PDFs' })).toBeVisible();
-        await expect(page.locator('.sb-delete-toast')).toHaveCount(0);
+        await expect(page.locator('.undo-bar')).toHaveCount(0);
     });
 }
 

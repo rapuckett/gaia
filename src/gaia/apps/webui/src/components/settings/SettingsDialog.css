@@ -355,6 +355,16 @@
     gap: 6px;
 }
 
+/* A long label (Arabic with its English gloss) wraps inside the button at phone width. */
+.settings-report .btn-secondary {
+    max-width: 100%;
+    height: auto;
+    min-height: 32px;
+    padding-block: 6px;
+    white-space: normal;
+    text-align: start;
+}
+
 .settings-ok {
     color: var(--accent-green);
     font-size: 13px;
