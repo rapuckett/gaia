@@ -3,7 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -30,7 +30,7 @@ function Switch({ to }: { to: string }) {
     return <Button variant="secondary" label="switch" onPress={() => select.mutate(to)} testID="switch-model" />;
 }
 
-async function mount(client: ReturnType<typeof createFakeClient>, ui: ReactNode = <HarnessNotice />) {
+async function mount(client: ReturnType<typeof createFakeClient>, ui: ReactElement = <HarnessNotice />) {
     const wrapper = ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
             <GaiaClientProvider client={client}>
