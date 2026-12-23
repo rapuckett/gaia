@@ -152,7 +152,7 @@ export function AgentChip({ line = false }: { line?: boolean }) {
     const agent = settings.data?.flagship_agent;
     const mode = useHarness(isFastAgent(agent)).data?.mode;
     if (!isFastAgent(agent)) return null;
-    const title = [t('composer.agentFastTitle'), mode ? t('agentMenu.features', { mode: ref(`features.mode.${mode}.name`) }) : ''].filter(Boolean).join('\n');
+    const title = [t('composer.agentFastTitle'), mode ? t('agentMenu.features', { mode: ref(`features.mode.${mode}.name`) }) : ''].filter(Boolean).map((part, i, all) => (i < all.length - 1 && !/[.!?]$/.test(part) ? `${part}.` : part)).join(' ');
     const menu = <AgentMenu open={open} onClose={() => setOpen(false)} current={agent as FlagshipAgent} />;
     if (line) {
         return (
