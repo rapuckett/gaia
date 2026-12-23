@@ -239,6 +239,7 @@
     /* Toasts: how far above the screen's foot they float on a phone (the composer sets it while it shows), and the room they take. */
     --toast-floor: calc(12px + env(safe-area-inset-bottom, 0px));
     --toast-dock-h: 0px;
+    --drawer-floor: 64px;
     --toast-reserve: 0px;
     /* The chat's and the pane's narrowest widths while both show (CHAT_MIN_WIDTH, PANE_MIN_WIDTH in browserPaneStore.ts). */
     --chat-min-w: 560px;
@@ -813,8 +814,15 @@ html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, 
         z-index: 200;
         display: flex;
         flex-direction: column-reverse;
-        gap: 8px;
         pointer-events: none;
+    }
+    .toast-dock > :not(:empty) ~ :not(:empty) { margin-block-end: 8px; }
+    .toast-dock { transition: bottom var(--duration) var(--ease), inset-inline-end var(--duration) var(--ease); }
+    /* With the drawer open the dock moves into it: the drawer's width, over its footer row. */
+    body:has(.sb.is-open) .toast-dock {
+        z-index: 70;
+        bottom: var(--drawer-floor);
+        inset-inline-end: calc(100vw - min(300px, 85vw) + 12px);
     }
     :root .toast-dock > .toast,
     :root[dir="rtl"] .toast-dock > .toast {

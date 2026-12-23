@@ -14,8 +14,26 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = resolve(__dirname, '../..'); // src/
 const BASELINE = resolve(__dirname, 'noPopIn.baseline.json');
-const COMPONENTS = ['ConnectionBanner', 'ConnectorRetryBanner', 'ExportErrorBar', 'ErrorNotice'];
-const CLASSES = ['app-notice', 'error-banner'];
+const COMPONENTS = [
+    'ConnectionBanner',
+    'ConnectorRetryBanner',
+    'ExportErrorBar',
+    'ErrorNotice',
+    'SettingsDialog',
+    'ShortcutsDialog',
+    'MobileAccessModal',
+    'ScheduleManager',
+    'DocumentLibrary',
+    'FileBrowser',
+];
+const CLASSES = [
+    'app-notice',
+    'error-banner',
+    'notification-item',
+    'notification-empty',
+    'notification-center-footer',
+    'log-viewer-overlay',
+];
 COMPONENTS.push('DocumentCard');
 CLASSES.push('dp-notice');
 // An element is watched by name, or by a className holding a watched class (any tag, string or template).
