@@ -136,6 +136,8 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
                 // Only once GAIA took it does it leave the queue; one it never took shows as Not sent.
                 return new Promise<boolean>((resolve, reject) => {
                     const started = sendTurn({ client, queryClient }, to, text, {
+                        // Covers a send counted as taken on a dropped line that GAIA never saved.
+                        keep: (unsent, error) => queueUnsent(to, unsent, error),
                         onQueuedOutcome: (outcome) => (outcome.taken ? resolve(true) : reject(outcome.error)),
                     });
                     if (!started) resolve(false);

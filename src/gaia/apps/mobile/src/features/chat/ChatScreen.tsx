@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { nextToSend } from '@webui/utils/messageQueue';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
 
+import type { GaiaError } from '@/api/errors';
 import { useAnswerQuestion, useChatStream, useMessages, useQueryFailure, useSession } from '@/data';
 import { Composer, useComposerQueue } from '@/features/composer';
 import { queueUnsent } from '@/features/composer/composerQueue';
@@ -88,6 +89,8 @@ export function ChatScreen({ sessionId }: { sessionId: string }) {
         return true;
     };
 
+    const keepUnsent = (text: string, error?: GaiaError) => queueUnsent(sessionId, text, error);
+
     const send = (message: string): boolean | void => {
         setActionError(null);
         if (retiredAgent) {
@@ -96,7 +99,8 @@ export function ChatScreen({ sessionId }: { sessionId: string }) {
         }
         if (question) return answerQuestion(message, question);
         if (busy) queue.hold(message);
-        else stream.send(message);
+        // `false` keeps the text in the box.
+        else if (stream.send(message, keepUnsent) === false) return false;
     };
     const sendRef = useRef(send);
     useEffect(() => {
@@ -110,11 +114,11 @@ export function ChatScreen({ sessionId }: { sessionId: string }) {
             return;
         }
         setActionError(null);
-        stream.retry(replyId, (text, error) => queueUnsent(sessionId, text, error)).catch((err: unknown) => setActionError(err));
+        stream.retry(replyId, keepUnsent).catch((err: unknown) => setActionError(err));
     };
     const continueReply = () => {
         setActionError(null);
-        stream.send(t('msg.continuePrompt'));
+        stream.send(t('msg.continuePrompt'), keepUnsent);
     };
 
     const placeholder = question
