@@ -20,6 +20,8 @@ import '@mathjax/src/cjs/input/tex/color/ColorConfiguration.js';
 import '@mathjax/src/cjs/input/tex/gensymb/GensymbConfiguration.js';
 import { MathJaxTexFont } from '@mathjax/mathjax-tex-font/cjs/svg.js';
 
+import { MAX_NESTING, MAX_TEX_LENGTH } from '@webui/utils/formulaLimits';
+
 import { isSafeDrawing } from './svgAllowlist';
 
 /** A drawn formula: a standalone SVG in `currentColor`, and its box in ems of the text around it. */
@@ -37,10 +39,8 @@ restoreNavigator();
 const UNITS_PER_EM = 1000;
 const CACHE_LIMIT = 200;
 
-// Formulas come from untrusted answers. These are far past any real formula, and keep a hostile one from freezing the
-// app or overflowing the stack (on Hermes, or in native code where it can't be caught).
-const MAX_TEX_LENGTH = 4000;
-const MAX_NESTING = 32;
+// Formulas come from untrusted answers. The shared length and nesting caps keep a hostile one from freezing the app or
+// overflowing the stack (on Hermes, or in native code where it can't be caught).
 /** \pmb draws its argument twice, so nested ones double each time. */
 const MAX_PMB_NESTING = 3;
 const MAX_SIDE_EM = 1000;
