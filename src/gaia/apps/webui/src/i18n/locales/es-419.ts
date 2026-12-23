@@ -2357,6 +2357,7 @@ const messages: Messages = {
     'prompt.timer': 'Se rechaza automáticamente cuando se acaba el tiempo',
     'prompt.timeLeft': 'faltan {time}',
     'prompt.expired': 'Se agotó el tiempo sin respuesta. No se ejecutó nada.',
+    'prompt.armingWait': 'Léelo primero. Los botones funcionan en un momento.',
     'prompt.repeated.one': 'Ya permitiste esto una vez.',
     'prompt.repeated.other': 'Ya permitiste esto {n} veces.',
     'prompt.alwaysHint': 'Permitir siempre deja de preguntar sobre {scope} en este chat.',

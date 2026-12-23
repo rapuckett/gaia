@@ -10329,6 +10329,69 @@ for (const [locale, left] of [['en', /^10:00 left$|^9:5\d left$/], ['de', /^noch
     });
 }
 
+for (const locale of ['en', 'ar'] as const) {
+    test(`an early tap on an approval card says to read first and is never answered later (${locale})`, async ({ page }) => {
+        const answers: string[] = [];
+        await page.addInitScript(streamThenWait, [{ ...PYTHON_PROMPT[0], timeout_seconds: 600 }]);
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route('**/api/chat/permissions/**', (route) => {
+                if (route.request().method() === 'POST') answers.push(route.request().url());
+                return route.fallback();
+            });
+        }, 'dark');
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.locator('textarea').first().fill('count the characters in my notes');
+        await page.keyboard.press('Enter');
+        const card = page.locator('.perm-card');
+        const allow = card.locator('.perm-btn.is-primary');
+        await expect(allow).toBeVisible();
+        await card.evaluate((el) => el.removeAttribute('data-armed'));
+        // A real mouse press inside the wait.
+        const box = (await allow.boundingBox())!;
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        const line = card.locator('.perm-card-wait');
+        await expect(line).toContainText(locale === 'ar' ? 'اقرأ أولًا. ستعمل الأزرار بعد لحظة.' : 'Read it first. The buttons work in a moment.');
+        await expect(line).toBeVisible();
+        await expect(allow).toHaveClass(/is-pressed/);
+        await settled(card);
+        await shot(page, `approval-early-tap-${locale}`);
+        await expect(card).toHaveAttribute('data-armed', 'true');
+        await expect(line).toHaveCSS('opacity', '0');
+        await expect(allow).not.toHaveClass(/is-pressed/);
+        await page.waitForTimeout(500);
+        expect(answers, 'the early tap must never be answered later').toEqual([]);
+    });
+}
+
+/** How long an approval card takes to answer taps after it appears, and whether its wait restarted. */
+const ARM_BUDGET_MS = 600;
+for (const [locale, motion] of [['en', 'reduce'], ['ar', 'reduce'], ['de', 'reduce'], ['es', 'reduce'], ['pt', 'reduce'], ['en', 'no-preference'], ['ar', 'no-preference'], ['de', 'no-preference']] as const) {
+    test(`an approval card arms after the same wait in every language (${locale}, ${motion} motion)`, async ({ page }) => {
+        await page.addInitScript(streamThenWait, [{ ...PYTHON_PROMPT[0], timeout_seconds: 600 }]);
+        await open(page, `#${ANSWER_SESSION}`, locale);
+        await page.emulateMedia({ reducedMotion: motion });
+        await page.evaluate(() => {
+            const seen = { shown: 0, armed: [] as number[], disarmed: 0 };
+            (window as unknown as { __arm: typeof seen }).__arm = seen;
+            new MutationObserver(() => {
+                const card = document.querySelector('.perm-card');
+                if (card && !seen.shown) seen.shown = performance.now();
+                if (!card) return;
+                if (card.hasAttribute('data-armed')) { if (seen.armed.length <= seen.disarmed) seen.armed.push(performance.now()); }
+                else if (seen.armed.length > seen.disarmed) seen.disarmed += 1;
+            }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-armed'] });
+        });
+        await page.locator('textarea').first().fill('count the characters in my notes');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.perm-card[data-armed]')).toBeVisible({ timeout: 5000 });
+        await page.waitForTimeout(800);
+        const seen = await page.evaluate(() => (window as unknown as { __arm: { shown: number; armed: number[]; disarmed: number } }).__arm);
+        console.log(`ARM ${locale} ${motion}: ${Math.round(seen.armed[0] - seen.shown)} ms, restarts ${seen.disarmed}`);
+        expect(seen.disarmed, 'the wait restarted after the card appeared').toBe(0);
+        expect(seen.armed[0] - seen.shown, 'ms from the card appearing to its buttons arming').toBeLessThan(ARM_BUDGET_MS);
+    });
+}
+
 const SCRIPT_PATH = 'C:\\Users\\you\\AppData\\Local\\Temp\\gaia-scratch-e521a62e2608\\build_recon.py';
 const SCRIPT_PROMPTS = {
     capped: { text: Array.from({ length: 40 }, (_, i) => `rows.append(build_row(${i}))`).join('\n'), hidden_lines: 260 },

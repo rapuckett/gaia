@@ -18,6 +18,14 @@ export const PROJECT_TRUST_TOOL = 'trust_project_folder';
 /** How long an approval card ignores taps and clicks once it has settled, so a press meant for something else can't grant. */
 export const APPROVAL_ARM_MS = 400;
 
+/** Where the answer buttons sit on screen. */
+export interface ButtonsBox { top: number; left: number; width: number; height: number }
+
+/** The wait restarts only when the buttons themselves moved or resized; a size change elsewhere (a streaming reply, a re-wrapped heading) leaves a tap's target where it was. */
+export function buttonsMoved(was: ButtonsBox | null, now: ButtonsBox): boolean {
+  return !was || ['top', 'left', 'width', 'height'].some((k) => Math.abs(was[k as keyof ButtonsBox] - now[k as keyof ButtonsBox]) >= 1);
+}
+
 function pathAccessArgs(args: unknown): { target: string | null; kind: unknown; removed: boolean } {
   const { path, kind, removed } = (args ?? {}) as { path?: unknown; kind?: unknown; removed?: unknown };
   return { target: typeof path === 'string' && path.trim() ? path : null, kind, removed: removed === true };
