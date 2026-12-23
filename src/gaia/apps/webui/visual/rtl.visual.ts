@@ -16468,6 +16468,42 @@ for (const locale of ['en', 'ar']) {
     }
 }
 
+for (const locale of ['en']) {
+    test(`Save all logs: the Saved-to line takes the row's full width (${locale})`, async ({ page }) => {
+        const where = 'C:\\Users\\you\\Documents\\GAIA support reports\\a-long-folder-name\\gaia-report-2026-12-23.zip';
+        await open(page, '', locale, async (p) => {
+            await withLogs(p, LOG_STATES[0][1]);
+            await p.route('**/api/setup/report', (route) => route.fulfill({ json: { name: 'gaia-report.zip', path: where, size_bytes: 10 } }));
+            await p.route('**/api/setup/report/gaia-report.zip', (route) => route.fulfill({ body: 'zip', contentType: 'application/zip' }));
+            await withDesktopBridges(p);
+            await p.addInitScript(() => {
+                const bridge = (window as unknown as { gaiaAPI: Record<string, unknown> }).gaiaAPI;
+                let done: ((d: unknown) => void) | null = null;
+                const own: Record<string, unknown> = {
+                    downloads: { onDone: (cb: (d: unknown) => void) => { done = cb; return () => {}; } },
+                    finishDownload: (filename: string, path: string) => { if (!done) return false; done({ filename, state: 'completed', path }); return true; },
+                };
+                (window as unknown as { gaiaAPI: unknown }).gaiaAPI = new Proxy(bridge, { get: (t, key) => (typeof key === 'string' && key in own ? own[key] : t[key as string]) });
+            });
+        }, 'dark');
+        await page.locator('.sb-location').click();
+        await page.locator('.popover .model-status').getByRole('button', { name: /Model server log/ }).click();
+        const dialog = page.locator('.log-viewer');
+        await expect(dialog).toBeVisible();
+        await dialog.getByRole('button', { name: 'Save all logs' }).click();
+        // The app starts listening once the report is fetched.
+        await expect.poll(() => page.evaluate((w) => (window as unknown as { gaiaAPI: { finishDownload: (f: string, p: string) => boolean } }).gaiaAPI.finishDownload('gaia-report.zip', w), where)).toBe(true);
+        const saved = dialog.locator('.log-viewer-save-all').getByText(/Saved to/);
+        await expect(saved).toBeVisible();
+        const [row, line] = await Promise.all([dialog.locator('.log-viewer-save-all').boundingBox(), saved.boundingBox()]);
+        expect(line!.width).toBeGreaterThanOrEqual(row!.width * 0.9);
+        const split = await saved.locator('.file-path-part').evaluateAll((parts) => parts.filter((p) => p.getClientRects().length !== 1).length);
+        expect(split).toBe(0);
+        await expect(saved.locator('bdi')).toHaveAttribute('dir', 'ltr');
+        await shot(page, `log-viewer-${locale}-save-all-saved`);
+    });
+}
+
 for (const locale of ['en', 'ar']) {
     test(`a message's action row keeps a gap above the documents-library notice below it at 390 (${locale})`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });

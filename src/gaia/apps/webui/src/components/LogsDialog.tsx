@@ -14,6 +14,7 @@ import { LOG_SOURCES, useLogsStore, type LogSource } from '../stores/logsStore';
 import type { LogFileInfo, LogLineInfo, LogReadResponse } from '../types/api.gen';
 import { useSaveReport } from './TroubleshootingReport';
 import { watchDownload } from '../utils/watchDownload';
+import { breakableAtFolders } from '../utils/breakableAtFolders';
 import { Presence } from './motion';
 import { formatSize } from '../utils/format';
 import { setVisibleInterval } from '../utils/visibleInterval';
@@ -268,6 +269,15 @@ export function LogView({ source, file }: { source: LogSource; file: string | nu
     );
 }
 
+const PATH_SLOT = '\uE000';
+const BIDI_MARKS = /[\u2066-\u2069\u200E\u200F]/g;
+
+/** The saved-to sentence with the path as selectable left-to-right text that breaks only between folders. */
+function savedSentence(sentence: string, path: string) {
+    const [before, after = ''] = sentence.replace(BIDI_MARKS, '').split(PATH_SLOT);
+    return <>{before}<bdi dir="ltr">{breakableAtFolders(path)}</bdi>{after}</>;
+}
+
 /** "Save all logs": every GAIA log, redacted, with this PC's details, as one file to attach. */
 export function SaveAllLogs() {
     const t = useT();
@@ -280,7 +290,11 @@ export function SaveAllLogs() {
                 {t('logs.saveAll')}
             </button>
             <span className="log-viewer-hint">{t('setup.logs.reportNote')}</span>
-            {notice && <p className={notice.ok ? 'log-viewer-hint' : 'log-viewer-warning'} role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>}
+            {notice && (
+                <p className={notice.ok ? 'log-viewer-hint' : 'log-viewer-warning'} role={notice.ok ? 'status' : 'alert'}>
+                    {notice.path ? savedSentence(t('logs.savedTo', { path: PATH_SLOT }), notice.path) : notice.text}
+                </p>
+            )}
             {error && <p className="log-viewer-warning" role="alert">{error}</p>}
         </div>
     );
