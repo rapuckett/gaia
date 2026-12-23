@@ -58,10 +58,10 @@ describe('answer file paths', () => {
     });
 
     it.each([
-        [403, 'Access restricted to files under user home directory', "Couldn't open /etc/hosts: GAIA opens only files and folders inside your home folder."],
-        [404, 'Path not found', "Couldn't open /etc/hosts: it's no longer there. It may have been moved or deleted."],
-        [500, 'Failed to open file or folder. Check server logs for details.', "Couldn't open /etc/hosts: Failed to open file or folder. Check server logs for details."],
-        [403, "Do this on the PC running GAIA.", "Couldn't open /etc/hosts: Do this on the PC running GAIA."],
+        [403, 'Access restricted to files under user home directory', "Couldn't open hosts: GAIA opens only files and folders inside your home folder."],
+        [404, 'Path not found', "Couldn't open hosts: it's no longer there. It may have been moved or deleted."],
+        [500, 'Failed to open file or folder. Check server logs for details.', "Couldn't open hosts: Failed to open file or folder. Check server logs for details."],
+        [403, "Do this on the PC running GAIA.", "Couldn't open hosts: Do this on the PC running GAIA."],
     ])('says why an open failed with %i: %s', async (status, detail, shown) => {
         mockedApi.openFileOrFolder.mockRejectedValue(new ApiError(detail, status, detail, null));
         renderAnswer('See `/etc/hosts`.');

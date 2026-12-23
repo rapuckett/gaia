@@ -119,13 +119,13 @@ def load() -> str:
     except Exception as e:  # noqa: BLE001 - re-raised with the remedy below
         raise DiscordCredentialsError(
             f"Could not read the Discord bot token from the OS keyring: {e}. "
-            "Unlock the keyring, or connect Discord again in Settings → "
-            "Messaging."
+            "Unlock the keyring, or connect Discord again in Settings › "
+            "Connectors › Messaging."
         ) from e
     if not token:
         raise DiscordCredentialsError(
             "Discord is not connected on this machine: no bot token is stored. "
-            "Connect it in Settings › Messaging › Discord, or with /discord setup "
+            "Connect it in Settings › Connectors › Messaging › Discord, or with /discord setup "
             "in the terminal app. Docs: https://amd-gaia.ai/docs/guides/discord"
         )
     return token

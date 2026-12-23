@@ -67,11 +67,15 @@ To add by path, type or paste a file or folder into **Add a file or folder by
 path** and press **Add**. A folder adds only the files directly inside it unless
 you tick **Include subfolders**.
 
+If a file reaches the library but can't be attached to the chat, GAIA names it
+and says why. **Ask GAIA about these** in the file browser asks only about the
+files that were attached, and sends nothing when none were. The file stays
+selected, so you can press it again.
+
 The list shows the open chat's documents first, under **In this chat**, then the
 rest under **Other documents**. Each row has the name, then its size, when it
-was added and which other chats use it. Hover over a row, or move to it with
-the keyboard, for its buttons: open its folder, add it to the chat, or remove
-it. A long name keeps its end, so the file type stays readable.
+was added and which other chats use it. The buttons at the row's end open its
+folder, add it to the chat, or remove it. A long name keeps its end, so the file type stays readable.
 
 </Accordion>
 
@@ -169,7 +173,7 @@ A new chat names the project folder GAIA works in, in the message box, when you 
   folder or a protected folder in `GAIA_WORKING_DIR` stops GAIA at startup with
   a message saying what to change.
 
-In a chat, the folder chip beside the model names the folder GAIA works in; click it to see and manage the chat's folders in the session panel.
+In a chat, the folder chip beside **+** names the folder GAIA works in; click it to see and manage the chat's folders in the session panel.
 
 </Accordion>
 
@@ -470,13 +474,14 @@ that later change. Undo the later turn first to keep it. To undo every turn at o
 Undo needs Full-featured. Fast and light (`gaiacpp`, the default agent) doesn't record file
 changes yet, so its answers show no Undo or Review changes buttons. For the
 same kind of reason, **Context & performance** says that Fast
-and light doesn't report what fills its context, unless Lemonade counted its
-requests: then it shows Lemonade's own count.
+and light doesn't report what fills its context, unless its requests were
+counted, by Lemonade for a local model or by the provider for an online one:
+then it shows that count.
 
 On macOS, undoing a change in Documents, Desktop or Downloads can need its own
 permission, separate from the one the agent got for making the change. If macOS
 is asking, Undo says so: answer the dialog, then undo again. If access was
-denied, allow GAIA in **System Settings > Privacy & Security > Files and
+denied, allow GAIA in **System Settings › Privacy & Security › Files and
 Folders**.
 
 </Accordion>
@@ -520,7 +525,7 @@ steps failed, for example "Ran 3 commands, 1 failed".
 
 <Accordion title="How long copies are kept">
 
-**Settings › Safety and privacy › Privacy → Undo history** sets how long copies are kept (7 days by
+**Settings › Safety and privacy › Privacy › Undo history** sets how long copies are kept (7 days by
 default) and how much space they may use (500 MB, oldest first), and shows how
 much they use now.
 
@@ -540,11 +545,12 @@ The sidebar lists your chats under search, **New chat**, **Memory**, **Usage**, 
   Skills open their pages in Settings.
   **Needs you** at the top holds chats waiting on a permission or a question;
   **Pinned** comes next, then Today, Yesterday, Previous 7 days
-  and older. A ring and a word on each chat say how it stands: **Working**,
+  and older. A mark and a word on each chat say how it stands: **Working**,
   **Needs your OK**, **Has a question**, **Ready**, **Stopped** or **Failed**. A finished chat keeps
   its ring and word until you open it, then goes back to a plain line; a failed
-  one keeps its ring until your next message. The chat you have open also says
-  which step it is on. Chats with the same title show when each was last used,
+  one keeps its ring until your next message. A working chat shows GAIA's eyes and
+  says its step and how long it has run
+  ([every state](/guides/agent-ui/chat#several-chats-at-once)). Chats with the same title show when each was last used,
   so you can tell them apart. Eval and
   scheduled runs are hidden behind **Show background runs** at the end of
   the list. To rename a chat, double-click it or click the pencil on its row;
@@ -621,7 +627,7 @@ answer it was still writing stops there. Its unsent draft goes with it.
 
 <Accordion title="What stays in Memory">
 
-Deleting a chat, one at a time or with **Settings › Safety and privacy › Privacy → Delete all chats**,
+Deleting a chat, one at a time or with **Settings › Safety and privacy › Privacy › Delete all chats**,
 also removes its conversation and tool calls from Memory. What GAIA learned about
 you from it stays under **About you** in Memory. The chat menus and the
 **Delete all chats** dialog say so.

@@ -1548,7 +1548,7 @@ gaia slack stop
 ### Discord Command
 
 <Card title="Discord" icon="discord" href="/guides/discord">
-  DM the flagship GAIA agent from Discord. Set up from Settings › Connections › Messaging in the Agent UI, or `/discord setup` in the terminal app.
+  DM the flagship GAIA agent from Discord. Set up from Settings › Connectors › Messaging in the Agent UI, or `/discord setup` in the terminal app.
 </Card>
 
 ```bash
@@ -1688,7 +1688,7 @@ Configure MCP servers that your agents can connect to. Servers are saved to `~/.
 
 <Note>
 `gaia mcp add` and `gaia mcp remove` were removed. Set up a catalog server in
-Settings › Connections › Connectors or with `gaia connectors configure <id> --set KEY=VALUE`.
+Settings › Connectors or with `gaia connectors configure <id> --set KEY=VALUE`.
 For a server outside the catalog, add an entry to `~/.gaia/mcp_servers.json`; a
 command for that is planned ([#977](https://github.com/amd/gaia/issues/977)).
 `gaia mcp list` (below) still lists configured servers.
@@ -2110,6 +2110,10 @@ Agent memory and the Agent UI's chat history do not follow `GAIA_CONFIG_DIR`;
 they stay under `~/.gaia` unless `GAIA_HOME` is set. `GAIA_MEMORY_DB` can
 separately override the memory database file.
 Set `GAIA_HOME` to relocate the state home explicitly.
+In `GAIA_HOME`, `GAIA_CONFIG_DIR`, `GAIA_CONFIG_FILE` and `GAIA_DAEMON_HOME`
+(the background service's own folder, `<GAIA_HOME>/host` by default), every GAIA
+program expands a leading `~` and variables such as `$NAME` (and `%NAME%` on
+Windows), and treats a blank value as unset.
 Use the config file to set a **default model** once instead of passing `--model` on every
 command.
 
@@ -2143,7 +2147,7 @@ gaia config set default_model Qwen4-35B-A3B-GGUF # persist a default model
 | `hybrid_classifier_model` | _(the cheap model)_ | Model that labels each turn for `hybrid` |
 | `hybrid_classifier_timeout` | `15` | Seconds `hybrid` waits for the label (1-120) before running the turn on the strong model |
 | `hybrid_policy` | `quality` | How readily `hybrid` uses the cheap model: `quality` or `balanced`, which also sends medium-difficulty code changes to the cheap model — cheaper, with a measurable quality cost on harder fixes. See [Hybrid model](/guides/llm-gateway#hybrid-model) |
-| `flagship_agent` | unset | Which program is the GAIA agent in the Agent UI and the terminal UI: `gaiacpp` (Fast and light, the native C++ agent: starts quickly and uses little memory, fewer features so far) or `gaiapy` (Full-featured, the Python agent: every tool and feature). Unset runs `gaiacpp` on a PC it is built for (Windows x64, Linux x64, Apple-silicon macOS) and `gaiapy` elsewhere; `gaia init` downloads `gaiacpp` when it is the agent. A missing `gaiacpp` is an error with a download, never a switch to `gaiapy`. Both apps have the same switch: Settings > Models > Agent in the Agent UI, `/agent` in the terminal UI |
+| `flagship_agent` | unset | Which program is the GAIA agent in the Agent UI and the terminal UI: `gaiacpp` (Fast and light, the native C++ agent: starts quickly and uses little memory, fewer features so far) or `gaiapy` (Full-featured, the Python agent: every tool and feature). Unset runs `gaiacpp` on a PC it is built for (Windows x64, Linux x64, Apple-silicon macOS) and `gaiapy` elsewhere; `gaia init` downloads `gaiacpp` when it is the agent. A missing `gaiacpp` is an error with a download, never a switch to `gaiapy`. Both apps have the same switch: Settings › Models › Agent in the Agent UI, `/agent` in the terminal UI |
 | `harness_mode` | unset | Which parts of the agent run: `light` (chat, files, code and the web), `balanced` (adds memory, document search and skills) or `full` (everything). Unset is Automatic: by installed RAM (16 GB or less Light, up to 32 GB Balanced, more Full), Light for Qwen3.5 2B on a PC with up to 32 GB, and never below Balanced when chat runs on a cloud model. `gaia config set harness_mode auto` (or `default`, or empty) goes back to Automatic. Shared by both apps: Settings › Abilities › Features in the Agent UI, `/features` in the terminal UI. See [Features](/guides/features) |
 | `harness_parts` | `{}` | Parts switched away from the mode in use, as JSON: `gaia config set harness_parts '{"memory": true}'`. Parts: `memory`, `document_search`, `image_reading`, `web`, `skills`, `media`, `helpers`, `full_model_server` |
 | `features_notice_seen` | `false` | Suppresses the one-time notice after Automatic drops from a previous Full launch to Light or Balanced. Set when either app acknowledges the notice or changes Features, and on a first launch already below Full (which has no notice) |
@@ -3668,6 +3672,10 @@ signature covered, so the tier badge no longer means anything. An `experimental`
 or locally-authored skill warns and keeps working; nothing attested it, and
 editing a skill you wrote is the normal workflow.
 
+`gaiacpp` shares the file: `gaiacpp skills install <name>` writes the same entry,
+and it runs the same checks when a skill loads
+([gaiacpp skills](/cpp/gaia-agent#skills)).
+
 <Note>
 `skill-lock.json` has no integrity protection of its own — anyone who can write
 to it can rewrite a digest. It defends against tampering with the *skill
@@ -3793,10 +3801,11 @@ skipped. Set `AUTOLOAD_DECLARED_SKILLS = False` on the class to opt out and call
 
 Reminders, alerts, triggers and summaries GAIA runs on its own and reports
 later. Stored in `~/.gaia/automations/automations.json`. `gaia daemon` runs them on
-its clock and the Discord bridge delivers them to your Discord DM; with the bridge
-stopped, what ran waits in `~/.gaia/automations/outbox.json` (shown by `list`; removing
-or pausing its automation drops it, as does `remove "waiting:<id>"`), and
-with no daemon running the bridge runs them itself. Ask GAIA in plain words ("remind
+its clock and the GAIA desktop app shows them; with Discord paired, the Discord bridge
+also sends them to your DM. What neither has delivered yet waits in
+`~/.gaia/automations/outbox.json` (shown by `list`; removing or pausing its automation
+drops it, as does `remove "waiting:<id>"`), and with no daemon running the app or the
+bridge runs them itself. Ask GAIA in plain words ("remind
 me at 5pm", "alert me if main breaks", "what are you watching?") and it uses
 these commands through the `automations` skill, asking before every change.
 
@@ -3824,7 +3833,7 @@ gaia automation edit "main CI" --every 30m
 | `gaia automation add` | `--check` | – | Make it a trigger: one GitHub read run every interval without the AI; the prompt runs only when its output changes. Runs once when added, prints what it shows, and starts from that. Refused if it could change anything. |
 | `gaia automation add` | `--alert` | false | Make it an alert: GAIA judges the prompt every interval and messages only when something needs you. |
 | `gaia automation add` / `gaia automation edit` | `--quiet` | – | Quiet hours like `22:00-07:00`: a run due inside waits until they end. Empty on `edit` removes them. |
-| `gaia automation add` / `gaia automation edit` | `--days` | every day | Only on these days: `mon-fri`, `weekends`, `mon,wed,fri`. A run due on another day is skipped. Empty on `edit` means every day. |
+| `gaia automation add` / `gaia automation edit` | `--days` | every day | Only on these days: `mon-fri`, `weekends`, `mon,wed,fri`. A run that would fall on another day moves to the next allowed one. Empty on `edit` means every day. |
 | `gaia automation edit` | `--rename`, `--prompt`, `--say`, `--every`, `--at`, `--check` | – | Change one, by name or id. |
 | `gaia automation pause` / `gaia automation resume` | – | – | Stop running it without removing it, and start again. |
 | `gaia automation run` | – | – | Run it now, once, on the next upkeep tick. |

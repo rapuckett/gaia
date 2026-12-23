@@ -346,7 +346,7 @@ Providers you add are saved in `~/.gaia/config.json` under `cloud_providers`
 ## Keep every AI request off the cloud
 
 To guarantee that no AI request reaches a cloud model, turn on **Local only**. In the Agent UI,
-use **Settings › Safety and privacy › Privacy → Local only**. From the terminal:
+use **Settings › Safety and privacy › Privacy › Local only**. From the terminal:
 
 ```bash
 gaia config set network_policy local_ai_only
@@ -466,8 +466,8 @@ used from the first message; Claude is not available on that route.
 
 The choice is stored in `~/.gaia/config.json` as `last_provider` and `last_model`
 (`GAIA_CONFIG_DIR` relocates it), with `run_mode` and each mode's chat model.
-The TUI's `/mode`, the Agent UI's run-mode menu and **Settings >
-Advanced > Custom model ID** save there too (see [Choose where GAIA runs](/guides/agent-ui/control#choose-where-gaia-runs)). A one-shot `gaia-cli run gaia --query "…"` runs
+The TUI's `/mode`, the Agent UI's run-mode menu and **Settings ›
+Advanced › Custom model ID** save there too (see [Choose where GAIA runs](/guides/agent-ui/control#choose-where-gaia-runs)). A one-shot `gaia-cli run gaia --query "…"` runs
 on it too. `--use-claude` overrides it for one launch;
 `gaia config set last_model ""` forgets it.
 

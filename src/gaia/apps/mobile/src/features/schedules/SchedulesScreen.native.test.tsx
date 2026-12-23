@@ -32,7 +32,7 @@ async function mountScreen(onOpenChat: (id: string) => void = () => {}, chat: Au
     let status: Schedule['status'] = DAILY.status;
     const { fetch, calls } = createRecordingFetch((call) => {
         const url = call.url.slice(BASE.length);
-        if (url === '/api/automations') return jsonResponse({ automations: chat, delivers: true });
+        if (url === '/api/automations') return jsonResponse({ automations: chat });
         if (call.method === 'PUT') {
             status = (JSON.parse(call.body!) as { status: Schedule['status'] }).status;
             return jsonResponse({ ...DAILY, status });

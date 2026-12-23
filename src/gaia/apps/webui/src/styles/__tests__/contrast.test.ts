@@ -481,6 +481,9 @@ describe('keyboard focus stays visible', () => {
         '.msg-edit-input:focus-visible': { ring: '.msg-user .msg-inner:has(.msg-edit-input:focus-visible)', why: 'rings the message being edited' },
     };
 
+    // Headings, not controls: focus is moved to them so a screen reader reads the new screen, and Tab never stops there.
+    const SPOKEN_HEADINGS = ['.setup-title[tabindex="-1"]:focus, .setup-help-title:focus'];
+
     const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
     const DROPS_OUTLINE = /outline[^:;]*:\s*(?:none|0)\s*(?:;|$)/;
     const OUTLINE = /outline(?:-color|-width|-style)?/;
@@ -502,7 +505,7 @@ describe('keyboard focus stays visible', () => {
             if (!/focus/.test(selector)) continue;
             if (!DROPS_OUTLINE.test(body)) continue;
             if (cues(body)) continue;
-            if (flat(selector) in RING_ELSEWHERE) continue;
+            if (flat(selector) in RING_ELSEWHERE || SPOKEN_HEADINGS.includes(flat(selector))) continue;
             offenders.push(`${path}  ${flat(selector)}`);
         }
         expect(
@@ -538,7 +541,7 @@ describe('keyboard focus stays visible', () => {
     });
 
     it('keeps the moved-ring list honest -- every entry still drops its outline', () => {
-        const stale = Object.keys(RING_ELSEWHERE).filter(
+        const stale = [...Object.keys(RING_ELSEWHERE), ...SPOKEN_HEADINGS].filter(
             (s) =>
                 !RULES.some(
                     (r) =>
@@ -691,8 +694,8 @@ describe('the Electron windows mirror the dark theme rather than inventing one',
      * through.
      */
     const MIRRORED: Array<{ path: string; literal: string; token: string; why: string }> = [
-        { path: '/services/window-frame.cjs', literal: '#1D2024', token: '--bg-primary', why: 'titleBarOverlay colors are main-process options drawn by the OS, not CSS -- the window controls use these until the renderer sends the live tokens' },
-        { path: '/services/window-frame.cjs', literal: '#F0F1F3', token: '--text-primary', why: 'titleBarOverlay colors are main-process options drawn by the OS, not CSS -- the window controls use these until the renderer sends the live tokens' },
+        { path: '/services/window-frame.cjs', literal: '#20201E', token: '--bg-primary', why: 'titleBarOverlay colors are main-process options drawn by the OS, not CSS -- the window controls use these until the renderer sends the live tokens' },
+        { path: '/services/window-frame.cjs', literal: '#F3F1EE', token: '--text-primary', why: 'titleBarOverlay colors are main-process options drawn by the OS, not CSS -- the window controls use these until the renderer sends the live tokens' },
     ];
 
     it('reads the Electron sources, not an empty set', () => {
@@ -762,6 +765,27 @@ describe('the Electron windows mirror the dark theme rather than inventing one',
             );
             expect(why.length, path).toBeGreaterThan(20);
         }
+    });
+});
+
+describe('the neutrals stay a touch warm', () => {
+    const NEUTRAL = /^--(?:bg-(?!modal)|text-|border|switch-knob|tint-)/;
+    const channels = (v: string) =>
+        v.startsWith('#')
+            ? [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16))
+            : (v.match(/\d+/g) ?? []).slice(0, 3).map(Number);
+
+    it.each([
+        ['light', LIGHT],
+        ['dark', DARK],
+    ] as const)('%s: no background, text, border or tint leans blue', (_theme, table) => {
+        const names = Object.keys(table).filter((n) => NEUTRAL.test(n));
+        expect(names.length).toBeGreaterThan(15);
+        const cool = names.filter((n) => {
+            const [r, g, b] = channels(table[n]);
+            return table[n].toUpperCase() !== '#FFFFFF' && !(r >= g && g >= b && r > b);
+        });
+        expect(cool.map((n) => `${n}: ${table[n]}`)).toEqual([]);
     });
 });
 
@@ -1110,6 +1134,22 @@ describe('the design language forbids these outright', () => {
                 });
         }
         expect(offenders, 'use --text-inverse, or --accent-fill-text on --accent-fill').toEqual([]);
+    });
+
+    // The English gloss is dimmed to a fixed lightness, which an accent fill can sit too close to.
+    it('gives the gloss on an accent fill the label\'s own colour', () => {
+        const bare = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+        const inherits = [...bare(PAINTED[INDEX_PATH]).matchAll(/([^{}]+)\{\s*color: inherit;\s*\}/g)].map((m) => m[1]).join(' ');
+        const offenders: string[] = [];
+        for (const [path, source] of Object.entries(PAINTED)) {
+            for (const [, selector, body] of bare(source).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+                if (!/background(-color)?:\s*var\(--accent-fill\)/.test(body) || !/(^|[;\s])color:\s*var\(--accent-fill-text\)/.test(body)) continue;
+                for (const one of selector.split(',').map((x) => x.trim())) {
+                    if (!inherits.includes(one.replace('.task-header-right ', ''))) offenders.push(`${path}  ${one}`);
+                }
+            }
+        }
+        expect(offenders, 'add it to the .i18n-gloss list in index.css').toEqual([]);
     });
 
     // "No glow" is a line in the spec, and a shadow with no offset but a real

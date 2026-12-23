@@ -62,7 +62,7 @@ SETTINGS_TABS: Dict[str, str] = {
     "privacy": "Privacy",
     "browser": "Browser",
     "notifications": "Notifications",
-    "voice": "Voice",
+    "voice": "Read aloud",
     "advanced": "Advanced",
     "developer": "Developer",
     "about": "About",
@@ -72,9 +72,9 @@ SETTINGS_TABS: Dict[str, str] = {
 #: (``settingsGroups.ts``).
 SETTINGS_GROUPS: Dict[str, Tuple[str, ...]] = {
     "General": ("general", "about"),
-    "Models": ("agent", "model", "images", "setup"),
-    "Abilities": ("features", "skills", "voice", "automations", "browser"),
-    "Connections": ("connectors", "messaging", "devices"),
+    "Models": ("agent", "model", "images", "voice", "setup"),
+    "Abilities": ("features", "skills", "automations", "browser"),
+    "Connectors": ("connectors", "messaging", "devices"),
     "Memory": ("memory",),
     "Notifications": ("notifications",),
     "Safety and privacy": ("permissions", "privacy"),
