@@ -6352,8 +6352,6 @@ const messages: Messages = {
     'mobileApp.composer.internetChange': 'غيّره في تفاصيل المحادثة',
     'mobileApp.composer.chip.research': 'بحث',
     'mobileApp.composer.chip.researchAria': 'البحث مفعّل. أوقفه',
-    'mobileApp.composer.chip.noInternet': 'بدون إنترنت',
-    'mobileApp.composer.chip.noInternetAria': 'الإنترنت متوقف لهذه المحادثة. شغّله',
     'mobileApp.composer.runsOn': 'يعمل على: {place}',
     'mobileApp.composer.runsOnPlace': 'الكمبيوتر · {mode}',
     'mobileApp.composer.runsOnHint': 'يفتح النماذج: على حاسوبك أو في السحابة أو على هذا الهاتف',
@@ -7420,7 +7418,6 @@ const messages: Messages = {
     'docs.usage.next': 'بانتظار محادثتك الجديدة التالية',
     'docs.pathSubfolders': 'المجلد الذي تكتبه هنا يضيف الملفات الموجودة فيه مباشرة فقط، وتُتخطّى المجلدات الفرعية.',
     'settings.developer.coderModelHint': "تُعرض فقط النماذج التي اجتازت اختبارات الإصلاح الخاصة بـ GAIA.",
-    'images.settings.downloadHint': "يُنزَّل أول مرة تطلب فيها صورة، أو يمكنك تنزيله الآن.",
 };
 
 export const ar: Locale = {

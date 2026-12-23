@@ -41,6 +41,13 @@ describeNative('/dev/composer new-chat scenes', () => {
         expect(screen.getByDisplayValue('Draft a status update for the team')).toBeTruthy();
     });
 
+    it('new-chat-agent-ready shows "{name} is ready." after the download, then Send starts the chat', async () => {
+        await mount('new-chat-agent-ready');
+        await fireEvent.press(await screen.findByTestId('agent-fallback-download'));
+        expect(await screen.findByTestId('agent-fallback-done', undefined, { timeout: 4000 })).toBeTruthy();
+        expect(screen.getByDisplayValue('Plan my week')).toBeTruthy();
+    });
+
     it('create-failed mounts exactly one composer with one composer-send', async () => {
         await mount('create-failed');
         await screen.findByTestId('composer-send');

@@ -135,11 +135,6 @@ export default function Images() {
                                         ? t('images.settings.downloading', { model: nameOf(current.id), percent: isolate(`${Math.round(progress?.percent ?? 0)}%`, 'ltr') })
                                         : t('images.settings.notDownloaded', { model: nameOf(current.id), size: isolate(`${current.size_gb ?? '?'} GB`, 'ltr') })}
                                 </Text>
-                                {downloading ? null : (
-                                    <Text role="caption" tone="muted">
-                                        {t('images.settings.downloadHint')}
-                                    </Text>
-                                )}
                                 {downloadRefused || isPcRefusal(download.error) ? (
                                     <PcOnlyNotice testID="images-download-pc-only" />
                                 ) : (

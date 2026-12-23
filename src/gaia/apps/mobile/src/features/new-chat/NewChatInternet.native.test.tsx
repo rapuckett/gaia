@@ -75,16 +75,17 @@ describeNative('new chat internet', () => {
         expect(screen.queryByTestId('internet-chip', opts)).toBeNull();
     });
 
-    it('turned off, shows a No internet chip that turns it back on in one tap', async () => {
+    it('turned off, shows an Internet: Off chip that turns it back on in one tap', async () => {
         await mount();
         await turnOff();
         // The sheet unmounts once its close animation ends, so reopen it rather than read a closing one.
         await fireEvent.press(await screen.findByTestId('composer-attach', opts));
         expect(await screen.findByRole('switch', { name: /^Internet\./, checked: false, ...opts })).toBeTruthy();
         await fireEvent.press(screen.getByText('Cancel', opts));
-        const chip = await screen.findByTestId('internet-chip', opts);
-        expect(chip.props.accessibilityLabel).toBe('Internet is off for this chat. Turn it on');
-        expect(screen.getAllByText('No internet', opts).length).toBeGreaterThan(0);
+        const chip = await screen.findByRole('button', { name: 'Internet for this chat', ...opts });
+        expect(chip.props.testID).toBe('internet-chip');
+        expect(chip.props.accessibilityLabel).toBe('Internet for this chat');
+        expect(screen.getAllByText('Internet: Off', opts).length).toBeGreaterThan(0);
         await fireEvent.press(chip);
         await waitFor(() => expect(screen.queryByTestId('internet-chip', opts)).toBeNull());
     });

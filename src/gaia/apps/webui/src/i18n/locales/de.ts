@@ -5958,8 +5958,6 @@ const messages: Messages = {
     'mobileApp.composer.internetChange': 'In den Chat-Details ändern',
     'mobileApp.composer.chip.research': 'Recherche',
     'mobileApp.composer.chip.researchAria': 'Recherche ist an. Ausschalten',
-    'mobileApp.composer.chip.noInternet': 'Kein Internet',
-    'mobileApp.composer.chip.noInternetAria': 'Internet ist für diesen Chat aus. Einschalten',
     'mobileApp.composer.runsOn': 'Läuft auf: {place}',
     'mobileApp.composer.runsOnPlace': 'dein PC · {mode}',
     'mobileApp.composer.runsOnHint': 'Öffnet die Modelle: auf deinem PC, in der Cloud oder auf diesem Telefon',
@@ -7329,7 +7327,6 @@ const messages: Messages = {
     'docs.usage.next': 'Wartet auf deinen nächsten neuen Chat',
     'docs.pathSubfolders': 'Ein hier eingegebener Ordner fügt nur die Dateien direkt darin hinzu; Unterordner werden übersprungen.',
     'settings.developer.coderModelHint': 'Nur Modelle, die die eigenen Korrekturtests von GAIA bestanden haben, werden aufgeführt.',
-    'images.settings.downloadHint': 'Es wird heruntergeladen, sobald du das erste Mal ein Bild anforderst, oder du kannst es jetzt herunterladen.',
 };
 
 export const de: Locale = {
