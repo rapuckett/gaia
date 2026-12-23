@@ -72,8 +72,8 @@ export const TranscriptRow = memo(function TranscriptRow({
     const canRetry = !canTryAgain && canRegenerate(msg, { latest: isLast, busy, comparing, retiredAgent: readOnly });
     const serverDown = msg.failure === 'model_server_down' && isLast && !busy;
     const canChange = !busy && !unsent && msg.role === 'user' && !readOnly;
-    // A message still being saved has no row to delete or resend, so a running reply keeps hiding them.
-    const saved = !busy || msg.id > 0;
+    // The message the running reply answers may not be saved yet, so only earlier ones offer these.
+    const saved = !busy || laterCount > 0 || msg.role !== 'user';
     const canResend = !unsent && saved && msg.role === 'user' && !readOnly;
     const model = msg.stats?.model ?? answeredBy;
     // The model server or the model itself failed: switching agents wouldn't help.
