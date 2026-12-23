@@ -14,6 +14,11 @@
     box-shadow: var(--shadow-md);
 }
 
+.popover.is-closing {
+    animation: presenceFadeOut var(--duration-fast) var(--ease) forwards;
+    pointer-events: none;
+}
+
 .popover-above { bottom: calc(100% + 6px); }
 .popover-below { top: calc(100% + 6px); }
 .popover-start { inset-inline-start: 0; }
@@ -103,3 +108,7 @@ html[dir='rtl'] .popover-item-title.is-model {
 .more-menu:not([hidden]) { position: relative; display: inline-flex; }
 .more-menu .popover-item { align-items: center; }
 .more-menu .popover-item > svg { flex-shrink: 0; width: 15px; height: 15px; color: var(--text-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+    .popover.is-closing { animation-duration: var(--duration-fast) !important; }
+}
