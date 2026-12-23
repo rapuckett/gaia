@@ -5568,6 +5568,7 @@ const messages: Messages = {
     'mem.toast.sensitiveFailed': 'Die Vertraulich-Markierung konnte nicht geändert werden: {error}',
     'mem.toast.idCopied': 'ID in die Zwischenablage kopiert',
     'mem.toast.copyFailed': 'Die ID konnte nicht kopiert werden: {error}',
+    'mem.toast.copyBlocked': 'Die ID konnte nicht kopiert werden: Der Browser hat die Zwischenablage blockiert.',
     'mem.toast.consolidated': '{sessions} Sitzungen konsolidiert, {items} Einträge extrahiert',
     'mem.toast.consolidateFailed': 'Sitzungen konnten nicht konsolidiert werden: {error}',
     'mem.toast.backfilled': '{n} Embeddings nachgetragen',

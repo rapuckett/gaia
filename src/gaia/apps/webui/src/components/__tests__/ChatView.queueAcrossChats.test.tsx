@@ -138,7 +138,7 @@ describe('leaving a chat while it answers', () => {
         await poll([A]);
         await act(async () => {
             fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Already typed' } });
-            fireEvent.click(screen.getByLabelText('Stop'));
+            fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
         });
         expect(localStorage.getItem('gaia-chat-queues-returning-to-draft')).toBe(JSON.stringify([A]));
         expect(mockedApi.cancelStream).toHaveBeenCalledWith(A);
@@ -163,7 +163,7 @@ describe('leaving a chat while it answers', () => {
 
     it('waits for chat metadata before restoring a private draft', async () => {
         const view = await answerWithQueue('private draft');
-        await act(async () => { fireEvent.click(screen.getByLabelText('Stop')); });
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Stop' })); });
         await switchAway(view);
         await poll([]);
         await act(async () => { useChatStore.setState({ currentSessionId: A, sessions: [session(B)] }); });
@@ -185,7 +185,7 @@ describe('leaving a chat while it answers', () => {
         mockedApi.sendFollowUp.mockResolvedValue({ delivered: true });
         mockedApi.getFollowUpOutcome.mockResolvedValue({ taken: ['already read'], returned: [] });
         await act(async () => { fireEvent.click(screen.getAllByText('Add to this reply')[0]); });
-        await act(async () => { fireEvent.click(screen.getByLabelText('Stop')); });
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Stop' })); });
         await switchAway(view);
 
         // The client missed the followup_taken event while switching away.
@@ -210,7 +210,7 @@ describe('leaving a chat while it answers', () => {
             return setItem.call(this, k, value);
         });
         try {
-            await act(async () => { fireEvent.click(screen.getByLabelText('Stop')); });
+            await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Stop' })); });
             expect(screen.getByText(/Could not save that you stopped the queue/)).toBeVisible();
             expect(queueOf(A)).toEqual([['keep this as a draft', 'queued']]);
             expect(messageQueue.restore(JSON.parse(localStorage.getItem(key)!))[A]).toBeUndefined();
@@ -227,7 +227,7 @@ describe('leaving a chat while it answers', () => {
     it('keeps the stopped queue if the composer draft cannot be saved', async () => {
         const view = await answerWithQueue('keep this as a draft');
         stopDispatcher = startQueueDispatcher();
-        await act(async () => { fireEvent.click(screen.getByLabelText('Stop')); });
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Stop' })); });
         await switchAway(view);
         await poll([]);
         const setItem = Storage.prototype.setItem;
@@ -254,7 +254,7 @@ describe('leaving a chat while it answers', () => {
         mockedApi.sendFollowUp.mockResolvedValue({ delivered: true });
         mockedApi.getFollowUpOutcome.mockRejectedValue(new Error('Lookup failed'));
         await act(async () => { fireEvent.click(screen.getAllByText('Add to this reply')[0]); });
-        await act(async () => { fireEvent.click(screen.getByLabelText('Stop')); });
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Stop' })); });
         await switchAway(view);
         await poll([]);
         await act(async () => { useChatStore.setState({ currentSessionId: A }); });
@@ -273,7 +273,7 @@ describe('leaving a chat while it answers', () => {
         mockedApi.getFollowUpOutcome.mockRejectedValueOnce(Object.assign(new Error('Busy'), { httpStatus: 409 }))
             .mockResolvedValueOnce({ taken: [], returned: ['still queued'] });
         await act(async () => { fireEvent.click(screen.getByText('Add to this reply')); });
-        await act(async () => { fireEvent.click(screen.getByLabelText('Stop')); });
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Stop' })); });
         await act(async () => {
             last().cbs.onDone({ type: 'done', content: 'partial', message_id: 7, cancelled: true } as StreamEvent);
         });
@@ -286,7 +286,7 @@ describe('leaving a chat while it answers', () => {
     it('clears the stopped queue when the chat is deleted', async () => {
         const view = await answerWithQueue('keep this as a draft');
         stopDispatcher = startQueueDispatcher();
-        await act(async () => { fireEvent.click(screen.getByLabelText('Stop')); });
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Stop' })); });
         await switchAway(view);
         useChatStore.getState().removeSession(A);
         await poll([]);

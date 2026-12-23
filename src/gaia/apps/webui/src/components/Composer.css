@@ -164,6 +164,20 @@
     container: composer-status / inline-size;
 }
 
+.composer-status > .swap {
+    flex: 1 1 auto;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.composer-status > .swap > .presence {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 4px;
+    min-width: 0;
+}
+
 .composer-status .composer-chip-wrap {
     display: flex;
     min-width: 0;
@@ -280,6 +294,17 @@
 }
 
 /* While a typed message can be queued, Stop stays in reach beside it, quietly. */
+.composer-stop-slot {
+    display: flex;
+    overflow: hidden;
+}
+
+.composer-stop-slot.presence.is-entering { animation-name: composerStopIn; }
+.composer-stop-slot.presence.is-exiting { animation-name: composerStopOut; }
+
+@keyframes composerStopIn { from { opacity: 0; max-inline-size: 0; } to { opacity: 1; max-inline-size: 200px; } }
+@keyframes composerStopOut { from { opacity: 1; max-inline-size: 200px; } to { opacity: 0; max-inline-size: 0; } }
+
 .composer-stop-too {
     display: inline-flex;
     align-items: center;

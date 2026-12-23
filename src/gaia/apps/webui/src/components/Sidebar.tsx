@@ -27,6 +27,7 @@ import { requestErrorParam, requestErrorText } from '../utils/requestErrors';
 import { isPlaceholderTitle, shownTitle as shownChatTitle } from '../utils/sessionTitle';
 import { CLAIMS_ESCAPE } from '../hooks/useEscapeToClose';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { useDrawerFloor } from '../hooks/useDrawerFloor';
 import { useToday } from '../hooks/useToday';
 import { sameTitleTimes, shortAgo } from '../utils/rowTime';
 import { setVisibleInterval } from '../utils/visibleInterval';
@@ -708,6 +709,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
     const setSidebarCollapsed = useChatStore((s) => s.setSidebarCollapsed);
     const collapse = useCallback(() => setSidebarCollapsed(true), [setSidebarCollapsed]);
     const pane = useSidebarWidth(collapse);
+    const drawerFloor = useDrawerFloor();
     const resizable = !phone && !isCollapsed;
 
     const nav = [
@@ -887,7 +889,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
                 </div>
             )}
             {!isCollapsed && <DownloadChip />}
-            <div className="sb-bottom">
+            <div className="sb-bottom" ref={drawerFloor}>
                 {!isCollapsed && <ModelStatusPill />}
                 <div className="sb-bottom-actions">
                     <button
