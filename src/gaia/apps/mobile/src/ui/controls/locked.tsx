@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Presence } from '../motion/Presence';
+import { View } from 'react-native';
 import { Lock } from '../icons';
 import { Text } from '../text/Text';
 import { Icon } from './Icon';
@@ -55,9 +56,12 @@ export function useLockReason(anyLocked: boolean) {
 export function LockReason({ reason, testID }: { reason: string | null; testID?: string }) {
     return (
         <Presence show={reason !== null} kind="height">
-            <Text role="caption" tone="warning" testID={testID}>
-                {reason}
-            </Text>
+            {/* TalkBack only; iOS has the control's hint. */}
+            <View accessibilityLiveRegion="polite">
+                <Text role="caption" tone="warning" testID={testID}>
+                    {reason}
+                </Text>
+            </View>
         </Presence>
     );
 }

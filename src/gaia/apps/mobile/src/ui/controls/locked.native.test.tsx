@@ -3,7 +3,7 @@
 
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Button, ChoiceList, PillTabs, Switch, ThemeProvider, useTheme } from '@/ui';
@@ -86,6 +86,20 @@ describeNative('locked controls', () => {
             jest.advanceTimersByTime(1);
         });
         expect(screen.queryByText(REASON)).toBeNull();
+    });
+
+    it.each(controls)('$name: a tapped reason is one polite live region, with no separate announcement', async ({ id, mount }) => {
+        const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+        announce.mockClear();
+        await render(mount(jest.fn()), { wrapper: wrap });
+        await fireEvent.press(screen.getByTestId(id));
+        const regions: string[] = [];
+        for (let node = screen.getByText(REASON) as { props: { accessibilityLiveRegion?: string }; parent: unknown } | null; node; node = node.parent as typeof node) {
+            if (node.props.accessibilityLiveRegion) regions.push(node.props.accessibilityLiveRegion);
+        }
+        expect(regions).toEqual(['polite']);
+        expect(announce).not.toHaveBeenCalled();
+        announce.mockRestore();
     });
 
     it('the reason clears at once when the lock lifts', async () => {
