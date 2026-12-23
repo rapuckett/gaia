@@ -48,7 +48,7 @@ const SAYS: Record<string, RegExp> = {
     checking: /^Checking the downloaded files \(12 of 37\)\.$/,
     'not-enough-space': /^This phone needs 48\.9 GB free and has 40\.0 GB\.$/,
     ready: /^Large is ready \(46\.9 GB\)\.$/,
-    'last-crash': /^The last offline run stopped while reading your message\. Share run log in Settings › Developer sends the details\.$/,
+    'last-crash': /^The last offline run stopped while reading your message\. Share run log in Settings › Advanced › Developer sends the details\.$/,
     // The whole reply, once the fake engine has streamed every piece and ended the turn.
     chatting: /^A few names for a dog who loves the trail: .* Scout and Ridge are short enough to call across a windy ridge\.$/,
     'stopped-error': /^The download stopped: The network connection was lost\. Retry picks up where it left off\.$/,
@@ -77,7 +77,7 @@ const SAYS: Record<string, RegExp> = {
     'drawer-phone-chat': /^Pack list for a two-day hike$/,
     'settings-run-mode': /^Runs here with no PC\. Plain chat: no tools, files or memory\.$/,
     'settings-small-withdrawn': /^Qwen3\.5 2B is off for now: it didn't pass GAIA's quality checks on phones\. Its download \(1\.3 GB\) stays on this phone, unused, until you delete it\.$/,
-    'sheet-small-withdrawn': /^To free the space, open Settings › Run mode and delete it there\.$/,
+    'sheet-small-withdrawn': /^To free the space, open Settings › Models › Run mode and delete it there\.$/,
     'screen-small-withdrawn': /^Qwen3\.5 2B is off for now: .* until you delete it\.$/,
 };
 

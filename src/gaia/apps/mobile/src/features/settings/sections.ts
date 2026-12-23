@@ -6,6 +6,7 @@ import type { ComponentType } from 'react';
 import type { LucideIcon } from '@/ui/icons';
 import { Bell, Brain, Clock, Cloud, Code, Cpu, Feather, Image, Info, ListChecks, Lock, MessageSquare, Plug, ShieldQuestion, SlidersHorizontal, Volume2, Wrench } from '@/ui/icons';
 
+import { PHONE_SETTINGS_GROUPS } from './groups';
 import About from './panes/About';
 import Advanced from './panes/Advanced';
 import Automations from './panes/Automations';
@@ -24,7 +25,7 @@ import RunMode from './panes/RunMode';
 import Setup from './panes/Setup';
 import Voice from './panes/Voice';
 
-/** The web's settings sections, in its nav order; `voice` is Voice: Read aloud, listening and voice mode. */
+/** The phone's settings sections; `voice` is Voice: Read aloud, listening and voice mode. */
 export type SectionId =
     | 'general'
     | 'setup'
@@ -73,7 +74,8 @@ export const SETTINGS_SECTIONS: Record<SectionId, SettingsSectionEntry> = {
     about: { titleKey: 'settings.section.about', icon: Info, pane: About, local: true },
 };
 
-export const SECTION_ORDER = Object.keys(SETTINGS_SECTIONS) as SectionId[];
+/** The list's order: the PC's group order, then each group's sections. */
+export const SECTION_ORDER: SectionId[] = PHONE_SETTINGS_GROUPS.flatMap((g) => g.sections);
 
 export function isSectionId(value: unknown): value is SectionId {
     return typeof value === 'string' && Object.prototype.hasOwnProperty.call(SETTINGS_SECTIONS, value);

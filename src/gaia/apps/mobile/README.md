@@ -32,6 +32,8 @@ changing the app.
 | Voice | Dictation sends by itself when you pause, after a visible cue you can cancel. Settings › Voice switches it to pressing Send. Empty text is never sent. | Hands-free is the natural phone flow, and Send stays available for people who want to edit first. |
 | Voice | A message you spoke gets its reply read aloud. A typed message never does. A Settings › Voice switch turns it off. | Speaking in means you're likely not looking at the screen. |
 | Setup | Opening a pairing code, allowing a new device and turning the home listener on or off are done on the PC only. The phone can list devices but can't approve a new one. | The PC is the trust anchor: a phone can't vouch for another phone. |
+| Settings | There is no "Phones and tablets" row under Connections. Pairing has its own screen. | The phone is the device being paired, so its pairing flow lives where a phone user starts it. |
+| Settings | There is no "Undo history" row under Safety and privacy. | The phone has no undo pane, so there is nothing to configure. |
 | Layout | The chat drawer is always one column, on every screen size. There is no drag-to-resize sidebar or session-panel edge. | Pointer-only features, and a narrower layout is the point of a phone. |
 | Layout | Content never touches the screen's sides: one 16 pt gutter comes from the shared layout primitives. | Edge-to-edge text and buttons are hard to read and tap on a phone. |
 | Run mode | Place hues on the run-mode icon (Local teal, Gateway sky, Cloud violet): phone only until the desktop sets them. | The desktop's run-mode chip has no place hue yet; Design chose these for the phone. |

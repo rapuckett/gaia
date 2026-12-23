@@ -135,7 +135,7 @@ describeNative('the "On this phone" group with the Small model turned off (SMALL
         expect(screen.queryByTestId('phone-model-row-small')).toBeNull();
         expect(screen.getByTestId('phone-model-row-large')).toBeTruthy();
         expect(textOf('offline-small-withdrawn')).toContain("Qwen3.5 2B is off for now: it didn't pass GAIA's quality checks on phones.");
-        expect(textOf('offline-small-withdrawn')).toContain('open Settings › Run mode and delete it there.');
+        expect(textOf('offline-small-withdrawn')).toContain('open Settings › Models › Run mode and delete it there.');
     });
 
     it('lists every model, Small included, where the eval runner asks for all of them', async () => {
