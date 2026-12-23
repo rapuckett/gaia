@@ -41,6 +41,13 @@ describe('the Always sentence says exactly what the answer grants', () => {
         expect(made).toBe('Always allow using GAIA Browser on \u2066https://example.com\u2069 in this chat');
     });
 
+    it.each([['a zero-width space', '\u200b', '[U+200B]'], ['a right-to-left override', '\u202e', '[U+202E]']])('a browser site with %s shows it, never hides it', (_, hidden, code) => {
+        const said = sentence(card('browser_click', `browser_site:site:https://exa${hidden}mple.com`));
+        expect(said).not.toContain(hidden);
+        expect(said).toMatch(/^Always allow using GAIA Browser on https:\/\/exa.+mple\.com in this chat$/);
+        expect(said).toContain(`https://exa${code}mple.com`);
+    });
+
     it('a multi-line command is named as this exact one', () => {
         const n = card('bash_execute', 'bash_execute:exact:ls\npwd', { command: 'ls\npwd' });
         expect(sentence(n, false, exactCommandRef(n))).toBe('Always allow running this exact command in this chat');

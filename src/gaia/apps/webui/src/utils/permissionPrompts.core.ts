@@ -241,7 +241,7 @@ const SENTENCE_SCOPES: Partial<Record<MessageKey, SentencePair>> = {
  */
 export function alwaysSentence(n: GaiaNotification, everywhere: boolean, exact: MessageRef | null, shown: (value: string) => string, say: Say): string | null {
   const site = exact ? null : alwaysBrowserSite(n);
-  if (site) return say(BROWSER[everywhere ? 1 : 0], { site: shown(site) });
+  if (site) return say(BROWSER[everywhere ? 1 : 0], { site: shown(visibleStrict(site)) });
   const scope = exact ?? alwaysScopeRef(n, shown);
   if (!scope) return null;
   const pair = scope.ref === 'prompt.always.file' ? SENTENCE_FILE_TOOLS[n.tool ?? ''] : SENTENCE_SCOPES[scope.ref];
