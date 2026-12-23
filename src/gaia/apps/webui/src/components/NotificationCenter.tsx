@@ -126,21 +126,32 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
     [markRead, onOpenChat]
   );
 
-  // Handle approve for permission_request
-  const handleApprove = useCallback(
-    (notif: GaiaNotification) => {
-      respondToPermission(notif.id, 'allow').catch((err) => console.error('[NotificationCenter] allow failed:', err));
+  // Prompts being answered, and the line for one whose answer failed.
+  const [answering, setAnswering] = useState<ReadonlySet<string>>(() => new Set());
+  const [answerErrors, setAnswerErrors] = useState<Readonly<Record<string, { text: string; detail: string | null }>>>({});
+  const answer = useCallback(
+    (notif: GaiaNotification, decision: 'allow' | 'deny') => {
+      setAnswering((prev) => new Set(prev).add(notif.id));
+      setAnswerErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== notif.id)));
+      respondToPermission(notif.id, decision)
+        .catch((err) => {
+          console.error(`[NotificationCenter] ${decision} failed:`, err);
+          const ended = err instanceof ApiError && (err.httpStatus === 404 || err.httpStatus === 409);
+          if (ended) markRead(notif.id);
+          const text = ended ? t('notifications.answerExpired') : err instanceof Error ? err.message : String(err);
+          const detail = err instanceof ApiError && err.detail && err.detail !== text ? err.detail : null;
+          setAnswerErrors((prev) => ({ ...prev, [notif.id]: { text, detail } }));
+        })
+        .finally(() => setAnswering((prev) => {
+          const next = new Set(prev);
+          next.delete(notif.id);
+          return next;
+        }));
     },
-    [respondToPermission]
+    [respondToPermission, markRead, t]
   );
-
-  // Handle deny for permission_request
-  const handleDeny = useCallback(
-    (notif: GaiaNotification) => {
-      respondToPermission(notif.id, 'deny').catch((err) => console.error('[NotificationCenter] deny failed:', err));
-    },
-    [respondToPermission]
-  );
+  const handleApprove = useCallback((notif: GaiaNotification) => answer(notif, 'allow'), [answer]);
+  const handleDeny = useCallback((notif: GaiaNotification) => answer(notif, 'deny'), [answer]);
 
   // A device pairing notice: Review opens the device list; Deny unpairs it. Allowing happens only in Settings.
   const handleDeviceReview = useCallback(() => {
@@ -342,6 +353,8 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
                     <div className="notification-actions">
                       <button
                         className="notification-action-btn notification-action-allow is-primary"
+                        disabled={answering.has(n.id)}
+                        aria-busy={answering.has(n.id) || undefined}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleApprove(n);
@@ -351,6 +364,8 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
                       </button>
                       <button
                         className="notification-action-btn notification-action-deny"
+                        disabled={answering.has(n.id)}
+                        aria-busy={answering.has(n.id) || undefined}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleDeny(n);
@@ -360,6 +375,20 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
                       </button>
                     </div>
                   )}
+
+                  <Presence show={n.type === 'permission_request' && !n.response && !!answerErrors[n.id]} kind="height">
+                    {answerErrors[n.id] ? (
+                      <div className="notification-action-error" role="alert">
+                        {answerErrors[n.id].text}
+                        {answerErrors[n.id].detail && (
+                          <details className="settings-more">
+                            <summary>{t('settings.errors.details')}</summary>
+                            <bdi dir="ltr">{answerErrors[n.id].detail}</bdi>
+                          </details>
+                        )}
+                      </div>
+                    ) : null}
+                  </Presence>
 
                   {n.deviceId && !n.response && (
                     <div className="notification-actions">

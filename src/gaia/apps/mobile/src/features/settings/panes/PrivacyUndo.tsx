@@ -88,6 +88,7 @@ export function PrivacyUndo({ initialOpen = false }: { initialOpen?: boolean }) 
                                 }}
                                 keyboardType="number-pad"
                                 error={daysInvalid ? t('settings.undo.daysError') : undefined}
+                                errorTone="warning"
                                 testID="undo-days"
                             />
                             <TextField
@@ -100,6 +101,7 @@ export function PrivacyUndo({ initialOpen = false }: { initialOpen?: boolean }) 
                                 }}
                                 keyboardType="number-pad"
                                 error={mbInvalid ? t('settings.undo.mbError') : undefined}
+                                errorTone="warning"
                                 testID="undo-mb"
                             />
                             <Text role="label" tone="muted" testID="undo-save-hint">

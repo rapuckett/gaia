@@ -7,11 +7,8 @@ import { Popover } from '../Popover';
 import { log } from '../../utils/logger';
 import { useT } from '../../i18n/useT';
 import { ChromeLoginImportModal } from './ChromeLoginImportModal';
+import { failureOf, InlineFailure, type PaneFailure } from './paneFailure';
 import type { GaiaBrowserPaneAPI, SignedInSite } from '../../../services/browser-pane/contract';
-
-function run(what: string, call: Promise<unknown>): void {
-    call.catch((err) => log.ui.error(`Browser pane: ${what} failed`, err));
-}
 
 function matchesSiteFilter(site: SignedInSite, query: string, googleLabel: string): boolean {
     if (!query) return true;
@@ -41,6 +38,7 @@ export function SignedInSitesMenu({ api, activeUrl, onOpenChromeImport, importSu
     const [confirmSignOut, setConfirmSignOut] = useState<string | null>(null);
     const [lazySupported, setLazySupported] = useState<boolean | null>(null);
     const [localImportOpen, setLocalImportOpen] = useState(false);
+    const [failure, setFailure] = useState<PaneFailure | null>(null);
     const anchor = useRef<HTMLButtonElement>(null);
     const seq = useRef(0);
     const alive = useRef(true);
@@ -49,6 +47,7 @@ export function SignedInSitesMenu({ api, activeUrl, onOpenChromeImport, importSu
         setOpen(false);
         setFilter('');
         setConfirmSignOut(null);
+        setFailure(null);
     }, []);
     const t = useT();
     const hasChromePreview = typeof api.previewChromeLogins === 'function';
@@ -108,9 +107,14 @@ export function SignedInSitesMenu({ api, activeUrl, onOpenChromeImport, importSu
         const callId = ++seq.current;
         api.signOutSite(site).then(
             (remaining) => {
-                if (alive.current && seq.current === callId) setSites(remaining);
+                if (!alive.current) return;
+                setFailure(null);
+                if (seq.current === callId) setSites(remaining);
             },
-            (err) => log.ui.error('Browser pane: sign out site failed', err),
+            (err) => {
+                log.ui.error('Browser pane: sign out site failed', err);
+                if (alive.current) setFailure(failureOf(err, 'signedIn'));
+            },
         );
     };
 
@@ -216,8 +220,13 @@ export function SignedInSitesMenu({ api, activeUrl, onOpenChromeImport, importSu
                                                         aria-label={t('browserPane.openInPane')}
                                                         title={t('browserPane.openInPane')}
                                                         onClick={() => {
-                                                            close();
-                                                            run('open signed-in site', api.openTab(s.url));
+                                                            api.openTab(s.url).then(
+                                                                close,
+                                                                (err) => {
+                                                                    log.ui.error('Browser pane: open signed-in site failed', err);
+                                                                    setFailure(failureOf(err, 'signedIn'));
+                                                                },
+                                                            );
                                                         }}
                                                     >
                                                         <PanelTopOpen size={14} aria-hidden="true" />
@@ -240,6 +249,7 @@ export function SignedInSitesMenu({ api, activeUrl, onOpenChromeImport, importSu
                         )}
                     </div>
                 )}
+                <InlineFailure failure={failure} />
             </Popover>
             {hasChromePreview && !onOpenChromeImport && (
                 <ChromeLoginImportModal

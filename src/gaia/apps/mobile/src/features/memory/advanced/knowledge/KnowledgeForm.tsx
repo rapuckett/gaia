@@ -140,6 +140,7 @@ export function KnowledgeForm({ item, add, edit, notify, onSaved, onCancel }: Kn
                 placeholder="2026-11-20 09:00"
                 hint={t('mobileApp.mem.whenHint')}
                 error={whenWrong ? t('mobileApp.mem.whenHint') : undefined}
+                errorTone="warning"
                 inputRef={whenRef}
                 testID="memory-knowledge-form-when"
             />

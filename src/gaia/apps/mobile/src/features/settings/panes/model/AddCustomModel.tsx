@@ -121,6 +121,7 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
                     onSubmitEditing={() => { if (!busy) checkLink(); }}
                     inputRef={urlField}
                     error={typeFirst.error}
+                    errorTone={typeFirst.tone}
                     url
                     disabled={busy}
                     testID="custom-model-url"

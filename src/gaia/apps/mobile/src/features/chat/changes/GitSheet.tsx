@@ -140,6 +140,7 @@ export function GitSheet({
           disabled={running}
           inputRef={titleField}
           error={typeFirst.error}
+          errorTone={typeFirst.tone}
           testID="git-sheet-title"
         />
         <TextField

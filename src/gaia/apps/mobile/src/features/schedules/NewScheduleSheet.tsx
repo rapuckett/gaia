@@ -167,7 +167,7 @@ export function NewScheduleSheet({ open, onClose, initial, editing }: NewSchedul
                 ) : null}
                 {rejected ? (
                     <Notice
-                        tone="danger"
+                        tone="warning"
                         title={t('schedules.notUnderstood')}
                         message={/[A-Za-z]/.test(when) ? parsed.description : undefined}
                     />
