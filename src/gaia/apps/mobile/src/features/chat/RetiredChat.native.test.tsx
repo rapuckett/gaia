@@ -61,7 +61,7 @@ beforeEach(() => {
     useComposerQueueStore.setState({ byChat: {}, drafts: {} });
 });
 
-describeNative("CV-57: a retired agent's chat is read-only", () => {
+describeNative("a retired agent's chat is read-only", () => {
     it('disables the composer with the retired reason, and trying to send POSTs nothing', async () => {
         const m = mount('chat');
         await render_(m);

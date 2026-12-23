@@ -10,7 +10,7 @@ import { AppDrawer } from '@/features/nav/AppDrawer';
 import { translator } from '@/i18n/useT';
 import { ThemeProvider } from '@/ui';
 
-import { DocumentScenes } from './DocumentScenes';
+import { DocumentScenes } from './__fixtures__/DocumentScenes';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -18,7 +18,7 @@ jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 jest.mock('expo-router/drawer', () => ({ useDrawerStatus: () => 'closed' }));
-jest.mock('expo-router', () => ({ useIsFocused: () => true, usePathname: () => '/dev/doc-view', useRouter: () => ({ push: jest.fn() }), useNavigation: () => ({}) }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, usePathname: () => '/chat/chat-1', useRouter: () => ({ push: jest.fn() }), useNavigation: () => ({}) }));
 jest.mock('@/features/chats/ChatDrawerContent', () => ({ ChatDrawerContent: () => null }));
 
 const t = translator('en');

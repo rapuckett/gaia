@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from 'react';
 
 import { nextToSend } from '@webui/utils/messageQueue';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
-import { MAX_STREAM_RECONNECTS } from '@webui/utils/streamErrors.core';
 
 import { useAnswerQuestion, useChatStream, useMessages, useQueryFailure, useSession } from '@/data';
 import { Composer, useComposerQueue } from '@/features/composer';
@@ -14,20 +13,17 @@ import { describeError, describeErrorWith, useT } from '@/i18n/useT';
 import { isQuestionGone, questionCardData, resolveTypedAnswer } from '@/features/questions/questionLogic';
 import { ErrorState, Notice, Screen, Stack } from '@/ui';
 
-import { ChatPrompts } from './ChatPrompts';
 import { DocumentViewHost } from './documents/DocumentView';
-import { HistoryNotice, historyNoticeText } from './HistoryNotice';
 import { ChatHeader } from './header';
 import { PermissionPrompt } from './permission/PermissionPrompt';
 import { usePermissionPrompt } from './permission/usePermissionPrompt';
-import { liveStatusLine } from './liveStatus';
+import { markReplyDone } from './eyes/replyDone';
+import { LiveTail, tailFor } from './messages/LiveTail';
 import { MessageList } from './messages/MessageList';
 import { RefreshFailedNotice } from './messages/RefreshFailedNotice';
-import { TailIssues } from './ReplyErrors';
 import { registerOpenChat } from './sendToOpenChat';
-import { buildTail, serverDownReplyId } from './tailState';
-import { TurnTail } from './TurnTail';
-import { useTurnAnnouncer } from './useTurnAnnouncer';
+import { serverDownReplyId } from './tailState';
+import { useTurnAnnouncer, useTurnEnd } from './useTurnAnnouncer';
 
 const NO_MESSAGES: never[] = [];
 
@@ -43,22 +39,14 @@ export function ChatScreen({ sessionId }: { sessionId: string }) {
     const stopped = useRef(false);
     const [actionError, setActionError] = useState<unknown>(null);
     const busy = stream.status !== 'idle';
-    const historyNotice = historyNoticeText(stream.events);
     const saved = messages.data?.messages ?? NO_MESSAGES;
     useTurnAnnouncer(stream, saved);
+    useTurnEnd(busy, markReplyDone);
 
     // A chat made by a retired agent can be read but not continued.
     const retiredAgent = session.data?.agent_type && session.data.agent_type !== FLAGSHIP_AGENT_ID ? session.data.agent_type : null;
 
-    const builtTail = buildTail(saved, stream);
-    const tail = builtTail && retiredAgent ? { ...builtTail, canContinue: false } : builtTail;
-    const line = stream.reconnecting
-        ? t('live.reconnectingStream', { attempt: stream.reconnecting, max: MAX_STREAM_RECONNECTS })
-        : liveStatusLine(
-              stream.events,
-              { waitingOnPerson: !!stream.pendingPermission || !!stream.pendingQuestion, answering: stream.liveText !== '' },
-              t,
-          );
+    const tail = tailFor(saved, stream, retiredAgent);
 
     const question = stream.pendingQuestion && !stream.pendingQuestion.sensitive ? stream.pendingQuestion : null;
 
@@ -113,9 +101,9 @@ export function ChatScreen({ sessionId }: { sessionId: string }) {
     });
     useEffect(() => registerOpenChat((text) => void sendRef.current(text)), []);
 
-    const tryAgain = () => {
+    const tryAgain = (replyId: number | null) => {
         setActionError(null);
-        stream.retry(tail?.replyId ?? null).catch((err: unknown) => setActionError(err));
+        stream.retry(replyId).catch((err: unknown) => setActionError(err));
     };
     const continueReply = () => {
         setActionError(null);
@@ -182,21 +170,16 @@ export function ChatScreen({ sessionId }: { sessionId: string }) {
                 <MessageList
                     sessionId={sessionId}
                     fixShownBelowId={serverDownReplyId(tail)}
+                    readOnly={!!retiredAgent}
+                    continueShownId={tail && !tail.live && tail.canContinue ? tail.replyId : null}
                     live={
-                        <>
-                            {historyNotice ? <HistoryNotice text={historyNotice} /> : null}
-                            {tail ? (
-                                <TurnTail
-                                    tail={tail}
-                                    line={line}
-                                    awaitingUser={!!stream.pendingPermission || !!stream.pendingQuestion}
-                                    onTryAgain={tryAgain}
-                                    onContinue={continueReply}
-                                />
-                            ) : null}
-                            {tail ? <TailIssues tail={tail} local={session.data?.inference_remote === false} /> : null}
-                            <ChatPrompts sessionId={sessionId} question={stream.pendingQuestion} confirmation={stream.pendingConfirmation} />
-                        </>
+                        <LiveTail
+                            sessionId={sessionId}
+                            retiredAgent={retiredAgent}
+                            local={session.data?.inference_remote === false}
+                            onTryAgain={tryAgain}
+                            onContinue={continueReply}
+                        />
                     }
                 />
             )}

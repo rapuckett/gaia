@@ -12,7 +12,7 @@ const reply = (patch: Partial<Message>): Message =>
 const user = { id: 1, session_id: 's', role: 'user', content: 'hi', created_at: '' } as Message;
 const idle = { ...IDLE_TURN, failed: undefined, failure: undefined, retryable: undefined, policyAlert: undefined, stopState: undefined, stopError: undefined };
 
-describe('Try again on a failed turn (CV-21)', () => {
+describe('Try again on a failed turn', () => {
     it('is hidden on a live turn the PC says asking again cannot fix', () => {
         const tail = buildTail([user, reply({})], { ...idle, failed: true, retryable: false });
         expect(tail?.canTryAgain).toBe(false);

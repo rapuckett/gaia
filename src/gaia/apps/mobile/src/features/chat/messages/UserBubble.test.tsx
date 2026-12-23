@@ -71,7 +71,7 @@ describe('UserBubble', () => {
         expect(screen.queryByText(/api\/files\/uploads/)).toBeNull();
     });
 
-    it('cuts a long attachment name in the middle and keeps the whole name in its label (CV-71)', async () => {
+    it('cuts a long attachment name in the middle and keeps the whole name in its label', async () => {
         const name = 'quarterly-financial-summary-final-reviewed-by-dana.txt';
         const sent: Message = { ...message, content: `Summarize this\n\n[${name}](/api/files/uploads/${name})` };
         await render(

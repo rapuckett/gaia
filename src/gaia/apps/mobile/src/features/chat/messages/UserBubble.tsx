@@ -17,7 +17,7 @@ import { splitAttachmentLinks, type SentAttachment } from './attachedLinks';
 import { AttachmentPreview } from './AttachmentPreview';
 import { ImageThumbs } from './ImageThumbs';
 import { sameRowProps } from './sameRow';
-import { useMessageActions, type MessageContext, type StartOpen } from './useMessageActions';
+import { useMessageActions, type MessageContext } from './useMessageActions';
 
 // The phone's Image cannot draw SVG, so a native SVG upload shows as a file.
 const drawable = (f: SentAttachment) => f.isImage && !(Platform.OS !== 'web' && /\.svg$/i.test(f.name));
@@ -27,13 +27,12 @@ export interface UserBubbleProps {
     /** Called after "Show less", so the list can bring the bubble back into view. */
     onCollapse?: () => void;
     context?: MessageContext;
-    startOpen?: StartOpen;
 }
 
-export const UserBubble = memo(function UserBubble({ message, onCollapse, context, startOpen }: UserBubbleProps) {
+export const UserBubble = memo(function UserBubble({ message, onCollapse, context }: UserBubbleProps) {
     const t = useT();
     const uiDir = useDirection();
-    const actions = useMessageActions(message, message.content, context, startOpen);
+    const actions = useMessageActions(message, message.content, context);
     const lifted = splitUploadedImages(message.content);
     const { text, files: links } = splitAttachmentLinks(lifted.text);
     const pictures: SentAttachment[] = lifted.images.map((i) => ({ name: i.name, url: i.src, isImage: true }));

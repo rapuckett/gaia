@@ -28,11 +28,7 @@ export interface MessageContext {
     latest?: boolean;
 }
 
-/** What a bubble starts with open; for the dev gallery. */
-export type StartOpen = 'actions' | 'delete' | 'edit' | 'drop';
-
 const ALONE: MessageContext = { laterTurns: 0 };
-const NO_ACTIONS: SheetAction[] = [];
 
 export interface MessageActions {
     copy(): void;
@@ -53,26 +49,23 @@ export interface MessageActions {
     notice: ReactNode;
 }
 
-// Try again is the turn tail's button. `extra` goes before Copy (a reply's Read aloud), `afterCopy` after it.
+// Try again is the turn tail's button.
 export function useMessageActions(
     message: Message,
     copyText: string,
     context: MessageContext = ALONE,
-    startOpen?: StartOpen,
-    extra: SheetAction[] = NO_ACTIONS,
-    afterCopy: SheetAction[] = NO_ACTIONS,
 ): MessageActions {
     const t = useT();
     const client = useGaiaClient();
     const queryClient = useQueryClient();
     const { send, retry, busy, readOnly } = useMessageActionsContext();
-    const [open, setOpen] = useState(startOpen === 'actions');
+    const [open, setOpen] = useState(false);
     const [copied, setCopied] = useState(false);
     const [failure, setFailure] = useState<{ text: string; detail?: string } | null>(null);
-    const [editing, setEditing] = useState(startOpen === 'edit');
+    const [editing, setEditing] = useState(false);
     const [sending, setSending] = useState(false);
-    const [confirmDelete, setConfirmDelete] = useState(startOpen === 'delete');
-    const [drop, setDrop] = useState<string | null>(startOpen === 'drop' ? message.content : null);
+    const [confirmDelete, setConfirmDelete] = useState(false);
+    const [drop, setDrop] = useState<string | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(
@@ -146,9 +139,7 @@ export function useMessageActions(
                   { label: t('msg.resend'), icon: RefreshCw, onPress: () => askThenSend(message.content) },
               ]
             : []),
-        ...extra,
         ...(copyText ? [{ label: t('msg.copy'), icon: Copy, onPress: copy }] : []),
-        ...afterCopy,
         ...(canChange ? [{ label: t('msg.delete'), icon: Trash2, destructive: true, onPress: () => setConfirmDelete(true) }] : []),
     ];
 

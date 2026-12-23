@@ -16,7 +16,7 @@ import { IDLE_TURN, writeTurn } from '@/state/chatStreams';
 import { useConnectionStore } from '@/state/connection';
 import { UIProvider } from '@/ui';
 
-import { DocumentScenes } from './DocumentScenes';
+import { DocumentScenes } from './__fixtures__/DocumentScenes';
 import { DocumentView } from './DocumentView';
 import { keepUnsavedDocument, takeUnsavedDocument } from './useArtifact';
 
