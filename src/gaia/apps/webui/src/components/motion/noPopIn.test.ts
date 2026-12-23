@@ -36,7 +36,7 @@ const CLASSES = [
 ];
 COMPONENTS.push('DocumentCard');
 CLASSES.push('dp-notice');
-COMPONENTS.push('PromptCard');
+COMPONENTS.push('PromptCard', 'ModelNeededDialog');
 CLASSES.push('perm-card-timer', 'composer-stop-too', 'composer-status', 'scroll-bottom-btn');
 // An element is watched by name, or by a className holding a watched class (any tag, string or template).
 const WATCHED = String.raw`(?:(${COMPONENTS.join('|')})\b|[a-z][\w-]*\b[^<>]*?\bclassName=(?:"[^"]*|\{\`[^\`]*|\{'[^']*)\b(${CLASSES.join('|')})\b)`;
