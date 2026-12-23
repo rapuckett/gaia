@@ -4,12 +4,13 @@
 import { formatSize, ltrIn } from '@webui/components/setup/format';
 import { isolate } from '@webui/i18n/registry';
 import { tEn } from '@webui/i18n/translator';
+import { groupModels, sameModelId } from '@webui/utils/modelList.core';
 import { restoreFailedText } from '@webui/utils/restoreNotice';
 import { isServerDown } from '@webui/utils/serverDown';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 
-import { useActiveModel, useGpuMemory, useSetupPlan, useSetupPreflight, useSystemStatus } from '@/data';
+import { useActiveModel, useGpuMemory, useLocalModels, useSetupPlan, useSetupPreflight, useSystemStatus } from '@/data';
 import { describeError, describeHttpFailure, useT } from '@/i18n/useT';
 import { reopenSetup } from '@/features/setup/SetupGate';
 import { Button, Icon, ListRow, Notice, Sheet, Stack, Surface, Text, Presence } from '@/ui';
@@ -51,8 +52,13 @@ export default function Setup() {
 
     const chatName = chatModelName(active.data, plan.data);
     const catalog = plan.data?.catalog;
-    const installed = (catalog ?? []).filter((e) => e.downloaded);
-    const installedGb = installed.reduce((sum, e) => sum + (e.full_size_gb ?? 0), 0);
+    // The Models panel's Downloaded group, counted from the same list so the two can't disagree.
+    const localModels = useLocalModels(true).data?.models;
+    const onThisPc = localModels ? groupModels(localModels, { query: '', provider: 'local', showAll: true, activeModel: active.data?.model }).onThisPc : null;
+    const onThisPcGb = (onThisPc ?? []).reduce((sum, m) => sum + (m.size_gb ?? 0), 0);
+    // Everything else setup downloaded (search, speech and image models), named so the disk use adds up.
+    const others = onThisPc ? (catalog ?? []).filter((e) => e.downloaded && !onThisPc.some((m) => sameModelId(m.id, e.id))) : [];
+    const othersGb = others.reduce((sum, e) => sum + (e.full_size_gb ?? 0), 0);
     const error = plan.error ?? hardware.error;
     const local = !!active.data?.model && !active.data.remote && active.data.downloaded !== false;
 
@@ -87,10 +93,13 @@ export default function Setup() {
             lines: [
                 {
                     label: t('mobileApp.settings.setup.models'),
-                    value: catalog ? t('settings.setup.modelsValue', { n: String(installed.length), size: ltrIn(t.locale, formatSize(installedGb)) }) : null,
+                    value: onThisPc ? t('settings.setup.modelsValue', { n: String(onThisPc.length), size: ltrIn(t.locale, formatSize(onThisPcGb)) }) : null,
                     to: { section: 'model', target: 'models-on-pc', provider: 'local' },
                     testID: 'setup-models',
                 },
+                ...(others.length > 0
+                    ? [{ label: t('settings.setup.otherModels'), value: t('settings.setup.otherModelsValue', { names: others.map((e) => e.name).join(', '), size: ltrIn(t.locale, formatSize(othersGb)) }), testID: 'setup-other-models' }]
+                    : []),
                 ...(local ? [{ label: t('settings.setup.context'), value: null, to: { section: 'model' as const, target: 'ctx-size' }, testID: 'setup-context' }] : []),
             ],
         },

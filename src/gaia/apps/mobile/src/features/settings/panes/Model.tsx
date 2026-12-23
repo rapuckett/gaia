@@ -281,6 +281,7 @@ export default function Model({ provider: requested }: { provider?: string }) {
                                 <ModelList
                                     provider={provider.id}
                                     remote={!!provider.remote}
+                                    providerLabel={providerName(t, provider)}
                                     models={models}
                                     activeModel={active?.model}
                                     switching={select.isPending ? (select.variables ?? null) : null}

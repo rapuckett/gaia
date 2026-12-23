@@ -29,6 +29,8 @@ export interface PlanView {
     remote: boolean;
     blocked: boolean;
     blockers: string[];
+    /** The disk is too short for GAIA itself; null when it isn't, or the PC reports no figure. */
+    diskShort: PreflightReport['disk_short'] | null;
     /** RAM left for other apps with the recommended model loaded; null when unknown or the model has its own GPU memory. */
     leftForAppsGb: number | null;
 }
@@ -50,6 +52,7 @@ export function planView(plan: SetupPlan, selection: Selection, preflight: Prefl
         remote: !!plan.lemonade?.remote,
         blocked: !!preflight && !preflight.compatible && blockers.length > 0,
         blockers,
+        diskShort: preflight?.disk_short ?? null,
         leftForAppsGb: plan.left_for_apps_gb ?? null,
     };
 }

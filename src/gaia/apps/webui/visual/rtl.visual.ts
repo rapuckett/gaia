@@ -2699,6 +2699,81 @@ for (const [name, answer] of [['mixed', R.MIXED], ['tables', R.TABLES], ['code',
     }
 }
 
+const CHIP_PATH = 'C:\\Users\\me\\Documents\\action-items-for-the-volunteer-board.md';
+
+for (const width of [390, 320]) {
+    for (const locale of ['en', 'ar']) {
+        test(`a path chip wraps only after a folder at ${width} px (${locale})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            const answer = locale === 'ar'
+                ? `حفظت الملف في \`${CHIP_PATH}\` وهو جاهز.`
+                : `I saved the notes to \`${CHIP_PATH}\` and they are ready.`;
+            await open(page, `#${ANSWER_SESSION}`, locale, (p) => R.withAnswer(p, answer), 'dark');
+            const chip = page.locator('.msg-assistant .file-path-link');
+            await expect(chip).toHaveCount(1);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+            expect(await chip.evaluate((c) => c.getClientRects().length), 'a chip broke into several boxes').toBe(1);
+
+            // Each folder or file name that fits the line sits on one line.
+            const split = await chip.evaluate((c) => {
+                const line = c.getBoundingClientRect().width - 2 * parseFloat(getComputedStyle(c).paddingLeft);
+                const walker = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+                const names: { text: string; lines: number; width: number }[] = [];
+                let name: { node: Text; from: number; to: number }[] = [];
+                const flush = () => {
+                    if (!name.length) return;
+                    const r = document.createRange();
+                    r.setStart(name[0].node, name[0].from);
+                    r.setEnd(name[name.length - 1].node, name[name.length - 1].to);
+                    const rects = [...r.getClientRects()].filter((q) => q.width > 0);
+                    const tops = new Set(rects.map((q) => Math.round(q.top)));
+                    names.push({ text: r.toString(), lines: tops.size, width: rects.reduce((sum, q) => sum + q.width, 0) });
+                    name = [];
+                };
+                for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
+                    let from = 0;
+                    const t = n.data;
+                    for (let i = 0; i < t.length; i++) {
+                        if (t[i] === '\\' || t[i] === '/') {
+                            name.push({ node: n, from, to: i });
+                            flush();
+                            from = i + 1;
+                        }
+                    }
+                    if (from < t.length) name.push({ node: n, from, to: t.length });
+                }
+                flush();
+                return { line, names: names.filter((x) => x.text && x.lines > 1 && x.width <= line + 1).map((x) => x.text) };
+            });
+            expect(split.names, 'a name broke inside itself though it fits the line').toEqual([]);
+
+            // Selecting the chip copies the exact path.
+            const copied = await chip.evaluate((c) => {
+                const range = document.createRange();
+                range.selectNodeContents(c);
+                const sel = window.getSelection()!;
+                sel.removeAllRanges();
+                sel.addRange(range);
+                return sel.toString();
+            });
+            expect(copied.trim()).toBe(CHIP_PATH);
+            await page.mouse.click(1, 1);
+            await shot(page, `path-chip-${width}-${locale}`);
+        });
+    }
+}
+
+test('one name longer than the line wraps inside the chip without scrolling the page', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    const long = `C:\\Users\\me\\${'a-very-long-name-'.repeat(8)}end.md`;
+    await open(page, `#${ANSWER_SESSION}`, 'en', (p) => R.withAnswer(p, `Saved to \`${long}\`.`), 'dark');
+    const chip = page.locator('.msg-assistant .file-path-link');
+    await expect(chip).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await chip.evaluate((c) => c.getBoundingClientRect().width <= c.parentElement!.clientWidth + 1)).toBe(true);
+    expect((await chip.textContent())!.endsWith(long)).toBe(true);
+});
+
 test('an Arabic answer table reads right to left', async ({ page }) => {
     await open(page, `#${ANSWER_SESSION}`, 'ar', withArabicTable);
     const table = page.locator('.md-table');
@@ -5780,6 +5855,13 @@ for (const locale of ['en', 'de', 'ar']) {
             const dialog = page.getByRole('dialog');
             await expect(dialog.locator('[data-section="general"]')).toBeVisible();
             await shot(page, `settings-phone-${locale}-${theme}-list`);
+            // Rings belong on controls: the title focused for screen readers draws none.
+            expect(await page.evaluate(() => {
+                const el = document.activeElement as HTMLElement | null;
+                if (!el || /^(BUTTON|INPUT|TEXTAREA|SELECT|A)$/.test(el.tagName)) return 'control';
+                const cs = getComputedStyle(el);
+                return cs.outlineStyle === 'none' || cs.outlineWidth === '0px' || cs.outlineColor === 'rgba(0, 0, 0, 0)' ? 'no ring' : `${el.tagName}.${el.className} rings ${cs.outlineColor}`;
+            })).not.toMatch(/rings/);
             // The closed sidebar drawer waits off screen at this width; judge the settings window.
             const problems = async () => (await audit(page)).filter((p) => /settings|scrolls sideways/.test(p));
             expect(await problems()).toEqual([]);
@@ -7177,6 +7259,27 @@ async function openRunModes(page: Page, locale: string, before: (page: Page) => 
     await expect(page.locator('.run-mode-card')).toHaveCount(2, { timeout: 20_000 });
 }
 
+for (const locale of ['en', 'ar'] as const) {
+    for (const width of [390, 1400]) {
+        test(`the provider tabs' Local and Cloud icons take the place hues (${locale}, ${width}px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+            await openModelPage(page, locale, { theme: 'dark' });
+            const color = (hue: string) => page.evaluate((h) => {
+                const probe = document.createElement('i');
+                probe.style.color = `var(--hue-${h})`;
+                document.body.append(probe);
+                const c = getComputedStyle(probe).color;
+                probe.remove();
+                return c;
+            }, hue);
+            const tabIcon = async (remote: boolean) => page.locator('.provider-tab').filter({ has: page.locator(remote ? '.lucide-cloud' : '.lucide-cpu') }).first().locator('svg').evaluate((el) => getComputedStyle(el).color);
+            expect(await tabIcon(false)).toBe(await color('teal'));
+            expect(await tabIcon(true)).toBe(await color('violet'));
+            await shot(page, `provider-tabs-hues-${locale}-${width}`);
+        });
+    }
+}
+
 const RUN_MODE_STATES: Array<{ name: string; before: (page: Page) => Promise<void>; shows: (page: Page) => Promise<void> }> = [
     {
         // Local in use; Cloud moved off its default, so its Reset is live.
@@ -7236,6 +7339,15 @@ for (const locale of ['en', 'ar']) {
         await shot(page, `run-mode-settings-dark-${locale}`);
         expect(await audit(page)).toEqual([]);
     });
+
+    for (const width of [390, 1400]) {
+        test(`settings run mode names EmbeddingGemma 300M (${locale}, ${width}px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 780 : 900 });
+            await openRunModes(page, locale, RUN_MODE_STATES[0].before, 'dark');
+            await expect(page.locator('.run-mode-card').first()).toContainText('EmbeddingGemma 300M');
+            await shot(page, `run-mode-settings-names-${locale}-${width}`);
+        });
+    }
 
     test(`settings run mode fits a phone (${locale})`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 780 });
@@ -11061,6 +11173,32 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+for (const width of [390, 1400]) {
+    test(`the panel answers a file request as the chat card does, and says a block once (${width}px, dark)`, async ({ page }) => {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        await page.addInitScript(streamThenWait, PANEL_EVENTS);
+        await open(page, `#${ANSWER_SESSION}`, 'en', undefined, 'dark');
+        await page.locator('textarea').first().fill('summarize my sales data');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.perm-card-title')).toBeVisible();
+        if (width === 390) await page.getByRole('button', { name: /Open sidebar/ }).click();
+        await page.locator('.sb-bottom-actions .sb-icon-btn').first().click();
+        const panel = page.locator('.notification-center');
+        await expect(panel.locator('.notification-item')).toHaveCount(3);
+        const path = panel.locator('.notification-item.notif-type-permission').first();
+        await expect(path.getByRole('button', { name: 'Allow for this chat' })).toBeVisible();
+        await expect(path.getByRole('button', { name: 'Deny' })).toBeVisible();
+        await expect(panel.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+        const fill = (name: string) => path.getByRole('button', { name }).evaluate((el) => getComputedStyle(el).backgroundColor);
+        expect(await fill('Allow for this chat')).not.toBe(await fill('Deny'));
+        // The block's body is its reason: the panel says it once.
+        const blocked = panel.locator('.notification-item.notif-type-policy, .notification-item:has(.notification-policy-details)').first();
+        const body = ((await blocked.locator('.notification-message').textContent()) ?? '').trim();
+        for (const reason of await blocked.locator('.notification-policy-reason bdi').allTextContents()) expect(reason.trim()).not.toBe(body);
+        await shot(page, `notification-panel-card-pair-${width}`);
+    });
+}
+
 for (const locale of ['ar', 'en']) {
     test(`the notification panel opens at the bell, with tabs that fit (${locale})`, async ({ page }) => {
         await page.addInitScript(streamThenWait, PANEL_EVENTS);
@@ -12501,6 +12639,27 @@ for (const locale of ['ar', 'en'] as const) {
         await page.locator('.task-title').click();
         await expect(page.getByRole('textbox', { name: ar ? /عنوان المحادثة/ : 'Chat title' })).toBeVisible();
     });
+}
+
+for (const locale of ['ar', 'en'] as const) {
+    for (const width of [390, 1400]) {
+        test(`a policy toast stacks above the composer, never over it or its chips (${locale}, ${width}px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+            await page.addInitScript(dropStreamAfterPolicyBlock);
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            const box = page.getByRole('textbox').first();
+            await box.fill('Summarize the minutes');
+            await box.press('Enter');
+            const toast = page.locator('.policy-alert-toast');
+            await expect(toast).toBeVisible();
+            await expect.poll(async () => {
+                const t = (await toast.boundingBox())!;
+                const area = (await page.locator('.input-area').boundingBox())!;
+                return Math.round(area.y - (t.y + t.height));
+            }, 'the toast bottom sits at or above the composer top').toBeGreaterThanOrEqual(0);
+            await shot(page, `toast-above-composer-${locale}-${width}`);
+        });
+    }
 }
 
 // Pins the audit's icon rule both ways, so a change that under- or over-reports fails here.

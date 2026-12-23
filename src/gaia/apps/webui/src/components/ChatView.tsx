@@ -207,6 +207,22 @@ export function ChatView({ sessionId }: ChatViewProps) {
     const attach = useAttachments();
     const [deletingMsgId, setDeletingMsgId] = useState<number | null>(null);
     const { policyToast, showPolicyToast, dismissPolicyToast } = usePolicyToast();
+    // The toast stacks above the composer, however tall its chip row and notices make it.
+    const inputAreaRef = useRef<HTMLDivElement>(null);
+    const [toastBottom, setToastBottom] = useState<number | null>(null);
+    useLayoutEffect(() => {
+        const area = inputAreaRef.current;
+        if (!policyToast || !area) return;
+        const place = () => setToastBottom(Math.round(window.innerHeight - area.getBoundingClientRect().top + 8));
+        place();
+        window.addEventListener('resize', place);
+        const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+        observer?.observe(area);
+        return () => {
+            window.removeEventListener('resize', place);
+            observer?.disconnect();
+        };
+    }, [policyToast]);
     const [pendingReceiptScroll, setPendingReceiptScroll] = useState<string | null>(null);
     const { exportChat, exportError, clearExportError } = useChatExport(sessionId, session?.title);
     // Why the last rename, private toggle, drop or detach failed.
@@ -2195,7 +2211,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
             )}
 
             {policyToast && (
-                <div className="toast policy-alert-toast" role="alert">
+                <div className="toast policy-alert-toast" role="alert" style={toastBottom === null ? undefined : { bottom: toastBottom }}>
                     <span>{t('chat.policyBlocked', { tool: policyToast.tool })}</span>
                     {policyToast.receiptId ? (
                         <button
@@ -2219,7 +2235,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
 
             {voiceOpen && <VoiceScreen phone={phone} prompt={<PermissionPrompt sessionId={sessionId} />} />}
 
-            <div className="input-area">
+            <div className="input-area" ref={inputAreaRef}>
                 {showScrollBtn && (
                     <button className="scroll-bottom-btn" onClick={scrollToBottom} title={t('chat.scrollBottom')} aria-label={t('chat.scrollBottom')}>
                         <ArrowDown size={16} />

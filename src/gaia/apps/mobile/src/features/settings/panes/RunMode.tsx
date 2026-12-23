@@ -121,7 +121,8 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
         const working = busy && change.variables?.mode === mode.id;
         const optionLabel = (m: ProviderModel) => {
             const base = m.display_name || m.id.slice(m.id.lastIndexOf('/') + 1);
-            const name = m.backend_untested ? `${base} · ${t.bare('setup.label.untestedBackend')}` : base;
+            const tags = [m.backend_untested && t.bare('setup.label.untestedBackend'), m.experimental && t.bare('setup.label.experimental')].filter(Boolean);
+            const name = tags.length ? `${base} · ${tags.join(' · ')}` : base;
             const label = m.rank ? t.bare('runMode.settings.recommended', { name }) : m.tight ? t.bare('runMode.settings.tight', { name }) : name;
             return cloud && choices.length > 1 ? `${providerName(t, choices.find((l) => l.models.includes(m))!.provider)} · ${label}` : label;
         };

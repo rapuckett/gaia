@@ -25,7 +25,7 @@ import { RunModeSettings } from './RunModeSettings';
 import { ConfirmSheet } from '../setup/ConfirmSheet';
 import { SettingsDisclosure } from './SettingsDisclosure';
 import { ADD_PROVIDER_TARGET } from './settingsGroups';
-import { isDownloading } from '../modelMeta';
+import { isDownloading, PLACE_HUES } from '../modelMeta';
 import { groupModels } from '../../utils/modelList.core';
 import { modelServerHealth } from '../../services/statusPoll';
 import '../ModelPicker.css';
@@ -384,7 +384,7 @@ export function ModelSettings() {
                         disabled={(offline(p) || blocked(p)) && chosen !== p.id}
                         title={blocked(p) ? t('settings.privacy.localOnlyBlocked') : offline(p) ? t('setup.key.gatewayOff') : undefined}
                     >
-                        {p.remote ? <Cloud size={14} aria-hidden="true" /> : <Cpu size={14} aria-hidden="true" />}
+                        {p.remote ? <Cloud size={14} className="duo" data-hue={PLACE_HUES.cloud} aria-hidden="true" /> : <Cpu size={14} className="duo" data-hue={PLACE_HUES.local} aria-hidden="true" />}
                         <span>{providerName(t, p)}</span>
                         {p.remote && p.models_discovered && <span className="provider-tab-dot" aria-label={t('settings.key.connectedDot')} />}
                     </button>
