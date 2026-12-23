@@ -21,7 +21,7 @@ import { withStarter } from './tryChips.core';
 import { useAttachments } from '../hooks/useAttachments';
 import { useWarmUp, type WarmUpProgress } from '../hooks/useWarmUp';
 import * as api from '../services/api';
-import { isStarting } from '../services/statusPoll';
+import { mayBeStarting } from '../services/statusPoll';
 import { useChatStore } from '../stores/chatStore';
 import { displayModelName, useModelNames, useModelStore } from '../stores/modelStore';
 import * as messageQueue from '../utils/messageQueue';
@@ -211,7 +211,7 @@ function SetupFailed({ error }: { error: string }) {
 export function NewChat({ onSend, onVoice, initialText = '', focusRequest = 0, clearAttachmentsRequest = 0, agentMissing = false, agentRefused: heldRefused = false }: NewChatProps) {
     const t = useT();
     const researchMode = useResearchMode(null);
-    const starting = useChatStore((s) => isStarting(s.systemStatus));
+    const starting = useChatStore(mayBeStarting);
     const download = useChatStore((s) => s.systemStatus?.download_progress ?? null);
     // Moot once chats run in the cloud or a local model has loaded after all.
     const setupError = useChatStore((s) => (s.systemStatus?.model_loaded ? null : s.systemStatus?.setup_error ?? null));
@@ -449,7 +449,7 @@ export function NewChat({ onSend, onVoice, initialText = '', focusRequest = 0, c
                         onSubmit={submit}
                         onVoice={onVoice && !agentProblem ? startVoice : undefined}
                         attachments={attachments}
-                        disabledReason={starting ? t('composer.starting') : null}
+                        starting={starting}
                         autoFocus
                         inputRef={inputRef}
                         placeholder={researchMode ? t('composer.researchPlaceholder') : undefined}
@@ -476,7 +476,7 @@ export function NewChat({ onSend, onVoice, initialText = '', focusRequest = 0, c
                 {error && <p className="new-chat-error" role="alert">{error}</p>}
                 {agentRefused && agentMissing && <p className="new-chat-error" role="alert">{t('agentNotice.sendRefused')}</p>}
                 {/* Held unseen until the start screen answers, so examples don't flash up before this PC's tasks and nothing jumps. */}
-                <TryChips cards={start?.cards} pending={!start && !startError && !startSlow} onPick={fillPrompt} disabled={starting || sending} />
+                <TryChips cards={start?.cards} pending={!start && !startError && !startSlow} onPick={fillPrompt} disabled={sending} />
                 {!agentProblem && startError && <AssistantUnavailable detail={startError} onRetry={() => loadStart()} />}
             </div>
         </main>
