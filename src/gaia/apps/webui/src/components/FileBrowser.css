@@ -592,6 +592,15 @@
     }
 }
 
+/* On a phone the Search button is a full-width button of its own, not a faint word under the filter. */
+@media (max-width: 480px) {
+    .fb-search-btn {
+        flex: 1 0 100%;
+        min-height: 44px;
+        border-color: var(--border);
+    }
+}
+
 /* The path bar, Go up, the hidden-files switch and Close are real touch targets on a phone-width window. */
 @media (max-width: 480px) {
     .fb-pathbar {

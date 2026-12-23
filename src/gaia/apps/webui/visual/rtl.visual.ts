@@ -17632,6 +17632,11 @@ for (const locale of ['en', 'ar'] as const) {
         expect(await last.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the open folder name is cut').toBe(true);
         await expect(page.locator('.fb-up-btn')).toBeInViewport({ ratio: 1 });
         expect(await c390Small(page, '.fb-crumb, .fb-up-btn, .fb-hidden-toggle, .file-browser-modal .btn-icon')).toEqual([]);
+        // Search is a button of its own, on its own full-width row, not a faint word under the filter.
+        const search = (await page.locator('.fb-search-btn').boundingBox())!;
+        const bar = (await page.locator('.fb-search-bar').boundingBox())!;
+        expect(search.width, 'the Search button is not a full-width row').toBeGreaterThan(bar.width - 2);
+        expect(search.height).toBeGreaterThanOrEqual(43.5);
         await shot(page, `cover390/files-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
     });
