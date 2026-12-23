@@ -10363,6 +10363,18 @@ for (const locale of ['en', 'ar'] as const) {
     });
 }
 
+for (const locale of ['es-419', 'pt-BR', 'de', 'en'] as const) {
+    test(`the composer's agent chip names the agent and the level with different words (${locale})`, async ({ page }) => {
+        await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+        const chip = page.locator('.composer-chip-agent');
+        await expect(chip).toBeVisible();
+        const [agent, level] = await Promise.all([chip.locator('.composer-chip-label').textContent(), chip.locator('.composer-chip-detail').textContent()]);
+        expect(agent!.trim()).not.toBe(level!.trim());
+        await chip.scrollIntoViewIfNeeded();
+        await shot(page, `agent-chip-${locale}`);
+    });
+}
+
 /** How long an approval card takes to answer taps after it appears, and whether its wait restarted. */
 const ARM_BUDGET_MS = 600;
 for (const [locale, motion] of [['en', 'reduce'], ['ar', 'reduce'], ['de', 'reduce'], ['es', 'reduce'], ['pt', 'reduce'], ['en', 'no-preference'], ['ar', 'no-preference'], ['de', 'no-preference']] as const) {
