@@ -29,6 +29,7 @@ export interface MessageContext {
 }
 
 const ALONE: MessageContext = { laterTurns: 0 };
+const NO_ACTIONS: SheetAction[] = [];
 
 export interface MessageActions {
     copy(): void;
@@ -54,6 +55,8 @@ export function useMessageActions(
     message: Message,
     copyText: string,
     context: MessageContext = ALONE,
+    /** Entries of the bubble's own, after Copy. */
+    afterCopy: SheetAction[] = NO_ACTIONS,
 ): MessageActions {
     const t = useT();
     const client = useGaiaClient();
@@ -140,6 +143,7 @@ export function useMessageActions(
               ]
             : []),
         ...(copyText ? [{ label: t('msg.copy'), icon: Copy, onPress: copy }] : []),
+        ...afterCopy,
         ...(canChange ? [{ label: t('msg.delete'), icon: Trash2, destructive: true, onPress: () => setConfirmDelete(true) }] : []),
     ];
 

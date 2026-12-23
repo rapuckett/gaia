@@ -4,9 +4,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
+import { Dimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { item, type QueuedMessage } from '@webui/utils/messageQueue';
+import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 
 import type { Message, StreamEvent, SystemStatus } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
@@ -14,10 +16,18 @@ import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider, queryKeys } from '@/data';
 import { useComposerQueueStore } from '@/features/composer/composerQueue';
 import { translator } from '@/i18n/useT';
+import { AX_FONT_SCALE, atFontScale } from '@/test-support/fontScale';
 import { useChatStreamStore } from '@/state/chatStreams';
 import { ThemeProvider } from '@/ui';
 
 import { ChatScreen } from './ChatScreen';
+import { FULL_SCREEN_SETTLE_MS } from './permission/PermissionPrompt';
+
+let mockKeyboardUp = false;
+jest.mock('react-native-keyboard-controller', () => ({
+    ...jest.requireActual('react-native-keyboard-controller/jest'),
+    useKeyboardState: (select: (s: { isVisible: boolean }) => unknown) => select({ isVisible: mockKeyboardUp }),
+}));
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
 jest.mock('./header', () => ({ ChatHeader: () => null }));
@@ -57,8 +67,8 @@ async function mount(client: ReturnType<typeof createFakeClient>) {
             </GaiaClientProvider>
         </QueryClientProvider>
     );
-    await render(<ChatScreen sessionId={CHAT} />, { wrapper: wrap });
-    return queryClient;
+    const view = await render(<ChatScreen sessionId={CHAT} />, { wrapper: wrap });
+    return { ...view, queryClient };
 }
 
 async function sendText(text: string) {
@@ -126,7 +136,7 @@ describe('ChatScreen', () => {
                 messages: { [CHAT]: [message(1, 'user', 'Remember the milk')] },
                 status: { lemonade_running: true } as SystemStatus,
             });
-            const queryClient = await mount(client);
+            const { queryClient } = await mount(client);
             await screen.findByText('Remember the milk');
             await waitFor(() => expect(queryClient.getQueryData(queryKeys.session(CHAT))).toBeTruthy());
             return { client, queryClient };
@@ -297,14 +307,39 @@ describe('ChatScreen', () => {
                 },
             });
 
-        it('shows the waiting prompt, posts the answer, and clears it as answered', async () => {
+        it('sends nothing for a tap as the prompt appears, then posts the answer and clears it as answered', async () => {
             const client = permissionClient(REQUEST);
             await mount(client);
             await sendText('Save it');
-            await fireEvent.press(await screen.findByTestId('perm-allow'));
+            await fireEvent.press(await screen.findByTestId('perm-always'));
+            await fireEvent.press(screen.getByTestId('perm-allow'));
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50));
+            });
+            expect(client.confirmations).toEqual([]);
+            await fireEvent.press(screen.getByTestId('perm-allow'));
             await waitFor(() => expect(client.confirmations).toEqual([{ session_id: CHAT, approved: true, always: false, confirm_id: 'c1' }]));
             await waitFor(() => expect(screen.queryByTestId('perm-card')).toBeNull());
             expect(useChatStreamStore.getState().resolved[CHAT]?.c1).toEqual({ state: 'answered' });
+            await act(async () => hold.open());
+        });
+
+        it('starts the wait again when something in the footer below the card changes height', async () => {
+            const client = permissionClient(REQUEST);
+            await mount(client);
+            await sendText('Save it');
+            await screen.findByTestId('perm-allow');
+            const still = () =>
+                act(async () => {
+                    await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50));
+                });
+            await still();
+            await fireEvent(screen.getByTestId('chat-footer'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 260 } } });
+            await fireEvent.press(screen.getByTestId('perm-allow'));
+            expect(client.confirmations).toEqual([]);
+            await still();
+            await fireEvent.press(screen.getByTestId('perm-allow'));
+            await waitFor(() => expect(client.confirmations).toEqual([{ session_id: CHAT, approved: true, always: false, confirm_id: 'c1' }]));
             await act(async () => hold.open());
         });
 
@@ -314,6 +349,161 @@ describe('ChatScreen', () => {
             await waitFor(() => expect(useChatStreamStore.getState().resolved[CHAT]?.c1).toEqual({ state: 'expired' }));
             expect(screen.queryByTestId('perm-card')).toBeNull();
             expect(useChatStreamStore.getState().turns[CHAT]?.pendingPermission).toBeNull();
+        });
+
+        it.each<[string, SystemStatus['host_os'], boolean]>([
+            ['a Windows PC', 'windows', true],
+            ['a Mac', 'macos', false],
+        ])("says how cmd reads a ^ only when the PC is Windows: %s", async (_name, hostOs, shown) => {
+            const client = createFakeClient({
+                sessions: [SESSION],
+                messages: { [CHAT]: [message(1, 'user', 'Delete it')] },
+                status: { lemonade_running: true, model_loaded: 'm', host_os: hostOs } as unknown as SystemStatus,
+                replies: async function* (): AsyncGenerator<StreamEvent> {
+                    yield { type: 'permission_request', tool: 'run_shell_command', confirm_id: 'c5', args: { command: 'de^l notes.txt' }, timeout_seconds: 60 };
+                    await hold.opened;
+                    yield { type: 'done', message_id: 2, content: '' };
+                },
+            });
+            await mount(client);
+            await sendText('Delete it');
+            await screen.findByTestId('perm-card');
+            await waitFor(() => expect(!!screen.queryByTestId('perm-cmd-reading')).toBe(shown));
+            expect(!!screen.queryByText(t('prompt.cmdReading'))).toBe(shown);
+            await act(async () => hold.open());
+        });
+
+        it('asks about a re-run of a declined call on the permission card: its question, then Allow once or Deny only', async () => {
+            useAlwaysEverywhere.setState({ on: true });
+            const QUESTION = 'You declined `git fetch origin` earlier in this request. My next step runs `git fetch origin main` another way:\n\ngit fetch origin main\n\nI stopped instead of running it. Allow it once?';
+            const client = permissionClient({
+                type: 'permission_request',
+                tool: 'run_shell_command',
+                tool_label: 'running a shell command',
+                confirm_id: 'c6',
+                args: { command: 'git fetch origin main' },
+                always_scope: 'bash_execute:cmd:git fetch',
+                rerun_question: QUESTION,
+                timeout_seconds: 60,
+            });
+            await mount(client);
+            await sendText('Save it');
+            expect(await screen.findByTestId('perm-rerun-question')).toHaveTextContent(QUESTION);
+            expect(screen.queryByLabelText(t('composer.sendAnswer'))).toBeNull();
+            expect(screen.getByTestId('perm-allow')).toBeTruthy();
+            expect(screen.getByTestId('perm-deny')).toBeTruthy();
+            expect(screen.queryByTestId('perm-always')).toBeNull();
+            expect(screen.queryByTestId('perm-everywhere')).toBeNull();
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, APPROVAL_ARM_MS + 50));
+            });
+            await fireEvent.press(screen.getByTestId('perm-allow'));
+            await waitFor(() => expect(client.confirmations).toEqual([{ session_id: CHAT, approved: true, always: false, confirm_id: 'c6' }]));
+            await act(async () => {
+                useAlwaysEverywhere.setState({ on: false });
+                hold.open();
+            });
+        });
+
+        describe('a two-warning script card', () => {
+            const SCRIPT = [...Array.from({ length: 11 }, (_, i) => `print("cleanup step ${i + 1}")`), 'print("pay\u200bpal.com login")'].join('\n');
+            const CODE: StreamEvent = { type: 'permission_request', tool: 'run_python', confirm_id: 'c3', args: { code: SCRIPT }, timeout_seconds: 600 };
+            // About 600 pt between the chat header and the composer, as on a 390 × 844 phone.
+            const SPACE = 600;
+            let saved: ReturnType<typeof Dimensions.get>;
+            beforeAll(() => {
+                saved = Dimensions.get('window');
+                Dimensions.set({ window: { ...saved, width: 390, height: 844, fontScale: 1 } });
+            });
+            afterAll(() => Dimensions.set({ window: saved }));
+            afterEach(() => {
+                mockKeyboardUp = false;
+                jest.restoreAllMocks();
+            });
+
+            const layout = (id: string, height: number) =>
+                fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height } } });
+            const settle = () =>
+                act(async () => {
+                    await new Promise((resolve) => setTimeout(resolve, FULL_SCREEN_SETTLE_MS + 100));
+                });
+            async function showCard() {
+                const view = await mount(permissionClient(CODE));
+                await sendText('Tidy my project files.');
+                await screen.findByTestId('perm-card');
+                for (const id of ['perm-code-risk', 'perm-hidden-note']) expect(screen.getByTestId(id)).toBeTruthy();
+                return view;
+            }
+            /** The card arrives over the keyboard, compact, and the footer overflows; then the keyboard goes down. */
+            async function keyboardGoesDown(head: number, compactCard: number) {
+                mockKeyboardUp = true;
+                const view = await showCard();
+                await layout('perm-head', head);
+                await layout('chat-approval', compactCard);
+                await layout('chat-transcript-area', 0);
+                mockKeyboardUp = false;
+                await view.rerender(<ChatScreen sessionId={CHAT} />);
+            }
+
+            it.each([
+                ['the transcript is measured after the card', ['card', 'transcript']],
+                ['the card is measured after the transcript', ['transcript', 'card']],
+            ] as const)('stays inline at the default text size when %s, across the settle', async (_, order) => {
+                await showCard();
+                // Its heading, warnings, answers and countdown take about 400 pt with the card's padding.
+                await layout('perm-head', 24);
+                await layout('perm-answers', 318);
+                const card = 450;
+                for (const step of order) {
+                    await (step === 'card' ? layout('chat-approval', card) : layout('chat-transcript-area', SPACE - card));
+                    await settle();
+                    expect(screen.queryByTestId('perm-modal')).toBeNull();
+                }
+                await settle();
+                expect(screen.queryByTestId('perm-modal')).toBeNull();
+                expect(screen.getByTestId('perm-card')).toBeTruthy();
+                for (const id of ['perm-allow', 'perm-deny', 'perm-timer', 'perm-code-risk', 'perm-hidden-note']) expect(screen.getByTestId(id)).toBeTruthy();
+                await act(async () => hold.open());
+            });
+
+            it('stays inline when it arrives over the keyboard and the screen relayouts late once the keyboard is down', async () => {
+                await keyboardGoesDown(24, 260);
+                // The card's parts lay out at full size before the screen has caught up with the keyboard going.
+                await layout('perm-answers', 318);
+                await settle();
+                await settle();
+                expect(screen.queryByTestId('perm-modal')).toBeNull();
+                await layout('chat-approval', 450);
+                await layout('chat-transcript-area', SPACE - 450);
+                await settle();
+                expect(screen.queryByTestId('perm-modal')).toBeNull();
+                for (const id of ['perm-allow', 'perm-deny', 'perm-timer', 'perm-code-risk', 'perm-hidden-note']) expect(screen.getByTestId(id)).toBeTruthy();
+                await act(async () => hold.open());
+            });
+
+            it('opens the page at the largest text size after the keyboard goes down, with the transcript still at 0', async () => {
+                atFontScale(AX_FONT_SCALE);
+                await keyboardGoesDown(92, 700);
+                // The card grows to full size; the transcript stays at 0, so it reports no new layout.
+                await layout('perm-answers', 760);
+                await layout('chat-approval', 1000);
+                await settle();
+                expect(await screen.findByTestId('perm-modal')).toBeTruthy();
+                await act(async () => hold.open());
+            });
+
+            it('opens the full-screen page at the largest text size, where it overflows the footer', async () => {
+                atFontScale(AX_FONT_SCALE);
+                await showCard();
+                await layout('perm-head', 92);
+                await layout('perm-answers', 760);
+                await layout('chat-approval', 1000);
+                await layout('chat-transcript-area', 0);
+                await settle();
+                expect(await screen.findByTestId('perm-modal')).toBeTruthy();
+                expect(screen.queryByTestId('perm-card')).toBeNull();
+                await act(async () => hold.open());
+            });
         });
     });
 });

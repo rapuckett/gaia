@@ -7,7 +7,9 @@ import { isMessageKey, ref, type MessageKey, type MessageRef } from '../i18n/reg
 import { tEn, type Translate } from '../i18n/translator';
 import type { AgentStep } from '../types';
 import { markStrayDirection, visibleName } from './calendarApproval.core';
+import { commandArg } from './commandArg';
 import { localizeNarration } from './liveStatus';
+import { spokenDuration, type Mark, type Variant } from './spokenDuration.core';
 
 export const SKILL_USE_TOOLS = new Set(['load_skill', 'use_skill']);
 
@@ -612,15 +614,23 @@ export function thoughtDurations(steps: AgentStep[]): Map<number, number> {
 /** Live reasoning shorter than this needs no clock. */
 const THINKING_ELAPSED_MIN_MS = 3000;
 
-/** "Thinking · 4s" while it runs, "Thought for 8s" once it is over and its length is known. */
-export function thoughtLabel(live: boolean, durationMs?: number, t: Translate = tEn): string {
+/** How a surface words a duration: the phone's unit keys and its direction marks. */
+export interface DurationWords {
+    mark: Mark;
+    variant: Variant;
+}
+
+/** "Thinking · 4s" while it runs, "Thought for 8s" once it is over and its length is known; `words` spells the time out. */
+export function thoughtLabel(live: boolean, durationMs?: number, t: Translate = tEn, words?: DurationWords): string {
+    const time = (key: MessageKey, ms: number): string =>
+        words
+            ? t.compose((say) => say(key, { time: spokenDuration(ms, say, words.mark, words.variant) }))
+            : t(key, { time: formatElapsed(ms / 1000) });
     if (live) {
-        return durationMs != null && durationMs >= THINKING_ELAPSED_MIN_MS
-            ? t('activity.thinkingFor', { time: formatElapsed(durationMs / 1000) })
-            : t('activity.thinking');
+        return durationMs != null && durationMs >= THINKING_ELAPSED_MIN_MS ? time('activity.thinkingFor', durationMs) : t('activity.thinking');
     }
     if (durationMs == null || durationMs < 1000) return t('activity.thought');
-    return t('activity.thoughtFor', { time: formatElapsed(durationMs / 1000) });
+    return time('activity.thoughtFor', durationMs);
 }
 
 export function formatToolLatency(ms: number): string {
@@ -677,4 +687,25 @@ export function argRows(detail: string): ArgRow[] {
 /** Whether `argRows` found a list of pairs worth a grid, rather than one plain value. */
 export function argsAreRows(detail: string, rows: ArgRow[]): boolean {
     return rows.length > 1 || (detail.includes('\n') && rows[0]?.key !== undefined);
+}
+
+/** What a step was asked, in plain text: the command, or its arguments' values. */
+export function stepInput(step: ActivityRow): string | undefined {
+    if (step.commandOutput?.command) return step.commandOutput.command;
+    if (!step.detail) return undefined;
+    const isCommand = COMMAND_TOOLS.has((step.tool ?? '').slice((step.tool ?? '').lastIndexOf('/') + 1));
+    // One line of args can't be split at every ", word:" without cutting a command that holds one.
+    if (isCommand && !step.detail.includes('\n')) {
+        const command = commandArg(step.detail);
+        if (command) return command;
+    }
+    // The model's short reason is the row's title, never part of what ran.
+    const all = argRows(step.detail);
+    const rows = all.filter((r) => r.key !== 'description');
+    const command = rows.find((r) => r.key === 'command' || (!r.key && rows.length === 1));
+    if (command && isCommand) return command.value;
+    if (rows.length === 0) return undefined;
+    if (rows.length === 1) return rows[0].value;
+    if (rows.length === all.length) return step.detail;
+    return rows.map((r) => (r.key ? `${r.key}: ${r.value}` : r.value)).join(step.detail.includes('\n') ? '\n' : ', ');
 }

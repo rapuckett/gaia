@@ -6,6 +6,7 @@
 import type { GaiaNotification } from '../types/agent';
 import { isMessageKey, ref, type MessageKey, type MessageRef, type Say } from '../i18n/registry';
 import { tEn, type Translate } from '../i18n/translator';
+import { unseen, unseenCommand, unseenStrict, visibleCommand, visibleStrict, visibleText } from './calendarApproval.core';
 import { askedFiles, askedFilesText, askedPaths } from './permissionFiles.core';
 
 /** These decisions apply to one displayed snapshot or code scope, never a tool name. */
@@ -14,6 +15,28 @@ export const PATH_ACCESS_TOOL = 'allow_path_access';
 
 /** The prompt asking whether to read a folder's CLAUDE.md, AGENTS.md and skills. Answered per folder, never "always". */
 export const PROJECT_TRUST_TOOL = 'trust_project_folder';
+
+/** How long an approval card ignores taps once its buttons have settled, so a press meant for something else can't grant. */
+export const APPROVAL_ARM_MS = 400;
+
+/** The buttons must move or resize by more than this many pixels to restart the wait; smaller drift is layout noise. */
+export const APPROVAL_MOVE_PX = 4;
+
+/** The longest an approval card stays unarmed, counted from its first paint, whatever moves. */
+export const APPROVAL_ARM_CAP_MS = 1000;
+
+/** Where the answer buttons sit on screen. */
+export interface ButtonsBox { top: number; left: number; width: number; height: number }
+
+/** Whether the buttons themselves moved or resized by more than APPROVAL_MOVE_PX. */
+export function buttonsMoved(was: ButtonsBox | null, now: ButtonsBox): boolean {
+  return !was || (['top', 'left', 'width', 'height'] as const).some((k) => Math.abs(was[k] - now[k]) > APPROVAL_MOVE_PX);
+}
+
+/** How long to wait from now before arming, so the card is armed by APPROVAL_ARM_CAP_MS after its first paint. */
+export function armDelay(sinceFirstPaintMs: number): number {
+  return Math.max(0, Math.min(APPROVAL_ARM_MS, APPROVAL_ARM_CAP_MS - sinceFirstPaintMs));
+}
 
 function pathAccessArgs(args: unknown): { target: string | null; kind: unknown; removed: boolean } {
   const { path, kind, removed } = (args ?? {}) as { path?: unknown; kind?: unknown; removed?: unknown };
@@ -64,6 +87,12 @@ const PLAIN_TITLES: Record<string, MessageKey> = {
   execute_python_file: 'prompt.title.pythonFile',
   run_shell_command: 'prompt.title.command',
 };
+
+/** The catalog key of a request's allow button. */
+export function allowButtonKey(tool: string | undefined): 'prompt.trust.allow' | 'prompt.allowForChat' | 'prompt.allowOnce' {
+  if (tool === PROJECT_TRUST_TOOL) return 'prompt.trust.allow';
+  return tool === PATH_ACCESS_TOOL ? 'prompt.allowForChat' : 'prompt.allowOnce';
+}
 
 export function permissionPromptText(
   n: GaiaNotification,
@@ -375,3 +404,175 @@ export function formatCountdown(seconds: number): string {
   return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
+/** A command keeps its layout, a search query reads as prose, and anything else is a name. */
+export function shownField(key: string, text: string): { shown: string; coded: boolean } {
+  if (COMMAND_ARG.test(key)) return { shown: visibleCommand(text), coded: unseenCommand(text) };
+  if (key === 'query') return { shown: visibleText(text, true), coded: unseen(text) };
+  return { shown: visibleStrict(text), coded: unseenStrict(text) };
+}
+
+/** Keys that hold a command, read with the command rule wherever they show. */
+const COMMAND_ARG = /^(command|cmd|argv)$/;
+
+/**
+ * Keys read as a name or a command: `summarize`'s list less `query` (prose), plus any key
+ * shaped like a path, folder, file, URL, name, id or move end, so a tool's `output_path`
+ * or an MCP server's `destination` gets the name rule without being listed by hand.
+ */
+const NAME_LIKE_ARG = new RegExp(
+  '^(command|cmd|argv|_site|to|from|href)$'
+  + '|(^|_)(files?|urls?|uris?|ids?|guids?|uuids?|cwds?|src|dest|source|destination|target|location|branch|repo)$'
+  + '|(paths?|dirs?|director(y|ies)|folders?|names?)(_hint)?$',
+);
+
+/** Whether a key, snake_case or camelCase (`baseURI`, `HTTPUrl`, `path2`), names a thing rather than holding prose. */
+function nameLikeArg(key: string): boolean {
+  const snake = key
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1_$2')
+    .toLowerCase()
+    .replace(/\d+$/, '');
+  return NAME_LIKE_ARG.test(snake);
+}
+
+/** Nesting past this depth is printed without further indent, so the text stays as long as the payload. */
+const ARGS_INDENT_DEPTH = 64;
+
+/**
+ * The arguments as `JSON.stringify(args, null, 2)` prints them, with each name-like string,
+ * alone or in a list, marked with the main field's rule, so the expanded view reads like the
+ * card above it. The rest — code, prose, the approved-exact text — stay as written for the
+ * prose pass. Built with a stack, not recursion: no nesting depth can overflow it.
+ */
+export function argsText(args: Record<string, unknown>): string {
+  type Step = { text: string } | { key: string; value: unknown; indent: string; depth: number };
+  const out: string[] = [];
+  const steps: Step[] = [{ key: '', value: args, indent: '', depth: 0 }];
+  while (steps.length) {
+    const step = steps.pop()!;
+    if ('text' in step) {
+      out.push(step.text);
+      continue;
+    }
+    const { key, value, indent, depth } = step;
+    if (typeof value === 'string') {
+      out.push(JSON.stringify(nameLikeArg(key) ? shownField(key, value).shown : value));
+      continue;
+    }
+    if (value === null || typeof value !== 'object') {
+      out.push(JSON.stringify(value) ?? 'null');
+      continue;
+    }
+    const list = Array.isArray(value);
+    // A list's items keep its key's rule; an object's values take their own keys'.
+    const items: Array<[string, unknown]> = list
+      ? (value as unknown[]).map((item) => [key, item])
+      : Object.entries(value).filter(([, v]) => v !== undefined && typeof v !== 'function');
+    if (!items.length) {
+      out.push(list ? '[]' : '{}');
+      continue;
+    }
+    const inner = depth < ARGS_INDENT_DEPTH ? `${indent}  ` : indent;
+    const next: Step[] = [{ text: list ? '[' : '{' }];
+    items.forEach(([k, v], i) => {
+      next.push({ text: `${i ? ',' : ''}\n${inner}${list ? '' : `${JSON.stringify(k)}: `}` });
+      next.push({ key: k, value: v, indent: inner, depth: depth + 1 });
+    });
+    next.push({ text: `\n${indent}${list ? ']' : '}'}` });
+    for (let i = next.length - 1; i >= 0; i--) steps.push(next[i]);
+  }
+  return out.join('');
+}
+
+/** Tools that run code GAIA hands over whole (`CODE_SUMMARY_TOOLS` in sse_translation.py). */
+export const CODE_TOOLS = new Set(['run_python', 'execute_python_file']);
+
+// The header lines `render_preview` in outgoing.py writes, longest label first so the regex picks it.
+export const MAIL_FIELDS: ReadonlyArray<[string, MessageKey]> = [
+  ['Attachments left out, not sent', 'permission.mail.leftOut'],
+  ['Attachments', 'permission.mail.attachments'],
+  ['Subject', 'permission.mail.subject'],
+  ['Format', 'permission.mail.format'],
+  ['From', 'permission.mail.from'],
+  ['Bcc', 'permission.mail.bcc'],
+  ['Cc', 'permission.mail.cc'],
+  ['To', 'permission.mail.to'],
+];
+const MAIL_FIELD = new RegExp(`^(${MAIL_FIELDS.map(([label]) => label).join('|')}): (.*)$`);
+export const MAIL_ADDRESS_FIELDS = new Set(['From', 'To', 'Cc', 'Bcc']);
+
+export interface MailHeader {
+  /** Text above the header, such as a note about hidden characters. */
+  before: string;
+  fields: Array<[label: string, value: string]>;
+  body: string;
+}
+
+/**
+ * An email being approved, split into its header lines and its body so the
+ * labels can be translated. Every value stays exactly as it will be sent.
+ * `null` when the text is not a header GAIA wrote, which then shows whole.
+ */
+export function splitMailHeader(text: string): MailHeader | null {
+  const lines = text.split('\n');
+  const opens = (line: string | undefined) => !!line && /^(From|To): /.test(line);
+  // Notes come first, each its own paragraph; the header is the first paragraph that opens like one.
+  let start = 0;
+  while (!opens(lines[start])) {
+    const gap = lines.indexOf('', start);
+    if (gap < 0) return null;
+    start = gap + 1;
+  }
+  const fields: MailHeader['fields'] = [];
+  let at = start;
+  for (; at < lines.length && lines[at] !== ''; at++) {
+    const match = MAIL_FIELD.exec(lines[at]);
+    if (!match) return null;
+    fields.push([match[1], match[2]]);
+  }
+  if (!fields.some(([label]) => label === 'To')) return null;
+  return { before: lines.slice(0, Math.max(0, start - 1)).join('\n'), fields, body: lines.slice(at + 1).join('\n') };
+}
+
+/** The tool whose prompt carries the file it runs (`SCRIPT_TOOL` in script_preview.py). */
+const SCRIPT_TOOL = 'execute_python_file';
+
+/** Why a script is not on its card (`unreadable` in script_preview.py), as message keys. */
+export const SCRIPT_UNREADABLE = {
+  missing: 'prompt.scriptUnreadable.missing',
+  not_text: 'prompt.scriptUnreadable.not_text',
+  too_large: 'prompt.scriptUnreadable.too_large',
+  unreadable: 'prompt.scriptUnreadable.unreadable',
+} as const;
+
+/**
+ * The script a file-running call runs, as GAIA read it when it built the prompt
+ * (`SCRIPT_ARG` in call_risk.py): its text and the lines past the cap, or why there is none.
+ */
+export function shownScript(tool: string | undefined, args: Record<string, unknown>): {
+  text: string | null;
+  hiddenLines: number;
+  unreadable: keyof typeof SCRIPT_UNREADABLE | null;
+} | null {
+  const script = args._script;
+  if (tool !== SCRIPT_TOOL || typeof script !== 'object' || script === null) return null;
+  const { text, hidden_lines: hidden, unreadable } = script as Record<string, unknown>;
+  if (typeof text === 'string') {
+    return { text, hiddenLines: typeof hidden === 'number' && hidden > 0 ? hidden : 0, unreadable: null };
+  }
+  const reason = typeof unreadable === 'string' && unreadable in SCRIPT_UNREADABLE
+    ? unreadable as keyof typeof SCRIPT_UNREADABLE
+    : 'unreadable';
+  return { text: null, hiddenLines: 0, unreadable: reason };
+}
+
+export function shortCommand(cmd: string): string {
+  if (cmd.length <= SCOPE_COMMAND_CHARS) return cmd;
+  return `${cmd.slice(0, SCOPE_COMMAND_CHARS - 20)} … ${cmd.slice(-16)}`;
+}
+
+/** A grant's folder by its name alone, for a button; the full path stays in its tooltip. */
+export function shortPath(path: string): string {
+  if (!/^(?:[A-Za-z]:)?[\\/]/.test(path)) return path;
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+}
