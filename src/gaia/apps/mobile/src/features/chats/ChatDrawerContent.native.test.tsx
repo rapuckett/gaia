@@ -57,12 +57,21 @@ const session = (id: string, title: string) => ({
 async function mountList(props: Partial<ComponentProps<typeof ChatDrawerContent>> = {}) {
     const client = createFakeClient({ sessions: [session('a', 'Trip plan'), session('b', 'Taxes'), session('c', 'Recipes')] as never });
     const live = { running: ['b', 'c'], queued: [], awaiting: {}, prompting: [] };
-    const Wrapped = ({ children }: { children: ReactNode }) => wrap({ children: <GaiaClientProvider client={client}>{children}</GaiaClientProvider> });
+    const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const Wrapped = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queries}>
+            <GaiaClientProvider client={client}>
+                <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+                    <ThemeProvider>{children}</ThemeProvider>
+                </SafeAreaProvider>
+            </GaiaClientProvider>
+        </QueryClientProvider>
+    );
     await render(
         <ChatDrawerContent onSelect={() => {}} onClose={() => {}} routeNames={['documents', 'skills', 'settings']} live={live} {...props} />,
         { wrapper: Wrapped },
     );
-    try { await screen.findByText('Trip plan'); } catch (e) { screen.debug(); throw e; }
+    await screen.findByText('Trip plan');
 }
 
 describeNative('the drawer footer and header', () => {
