@@ -3,7 +3,7 @@
 
 /** A write or edit prompt shows what will land in the file, not escaped JSON. */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CodeBlock, PermissionPrompt } from '../PermissionPrompt';
 import { editLines, fileText, fileUnseen } from '../PermissionChangePreview';
@@ -242,6 +242,37 @@ describe('a file preview shows every direction and invisible mark', () => {
         const write = screen.getByTestId('perm-write-preview');
         expect(write.textContent).toBe(content);
         expect([...write.querySelectorAll('bdi')].map((run) => run.textContent)).toEqual(runs);
+    });
+
+    // A prose file's lines each run their own way, so a sentence reads naturally.
+    it.each([
+        ['notes.md', 'السعر 10 دولار', ['السعر 10 دولار']],
+        ['notes.txt', 'السعر ١٠ دولار', ['السعر ١٠ دولار']],
+        ['data.csv', 'الاسم، العمر 30', ['الاسم، العمر']],
+    ])('draws a %s line in its own direction', (file, content, runs) => {
+        show('write_file', { file_path: file, content: `${content}\n` });
+
+        const write = screen.getByTestId('perm-write-preview');
+        expect(write.textContent).toBe(content);
+        const line = write.querySelector('bdi[data-line="prose"]');
+        expect(line).toHaveAttribute('dir', 'auto');
+        expect([...write.querySelectorAll('bdi[data-run="rtl"]')].map((run) => run.textContent)).toEqual(runs);
+    });
+
+    it('keeps the code rule for a .py file and for a script with a shebang', () => {
+        for (const [file, content] of [['a.py', 'السعر 10 دولار'], ['run', '#!/bin/sh\necho السعر دولار']]) {
+            cleanup();
+            show('write_file', { file_path: file, content: `${content}\n` });
+            const write = screen.getByTestId('perm-write-preview');
+            expect(write.querySelector('bdi[data-line="prose"]')).toBeNull();
+            expect([...write.querySelectorAll('bdi[data-run="rtl"]')].map((run) => run.textContent)).toEqual(['السعر', 'دولار']);
+        }
+    });
+
+    it('shows direction marks as codes in a prose file too', () => {
+        show('write_file', { file_path: 'notes.txt', content: 'x \u200F10 - 3\n' });
+        expect(screen.getByTestId('perm-write-preview').textContent).toBe('x [U+200F]10 - 3');
+        expect(screen.getByTestId('perm-change-unseen')).toBeInTheDocument();
     });
 
     it('isolates RTL runs in an edit line too', () => {

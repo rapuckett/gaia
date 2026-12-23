@@ -222,8 +222,10 @@ describe('a card body taller than the card', () => {
         Object.defineProperty(head, 'scrollHeight', { configurable: true, get: () => 600 });
         Object.defineProperty(head, 'clientHeight', { configurable: true, get: () => 200 });
         Object.defineProperty(head, 'scrollTop', { configurable: true, get: () => top, set: (v) => { top = v; } });
-        const caption = screen.getByTestId('perm-more-below');
+        // It fit at first paint, so it had no slot; overflowing now gives it one.
+        expect(screen.queryByTestId('perm-more-below')).toBeNull();
         act(() => { head.dispatchEvent(new Event('scroll')); });
+        const caption = screen.getByTestId('perm-more-below');
         expect(caption).toHaveTextContent('Scroll to see what this does.');
         expect(caption).toHaveClass('is-shown');
         expect(caption).not.toHaveAttribute('aria-hidden');

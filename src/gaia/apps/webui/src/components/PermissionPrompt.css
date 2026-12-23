@@ -229,6 +229,24 @@
     opacity: 1;
 }
 
+/* The countdown line under a card that fits: one grid cell, as tall as the caption that can replace it. */
+.perm-card-line {
+    display: grid;
+    font-size: 13px;
+}
+
+.perm-card-line > * {
+    grid-area: 1 / 1;
+}
+
+.perm-card-line-size {
+    visibility: hidden;
+}
+
+.perm-card-line .perm-card-timer {
+    font-size: inherit;
+}
+
 .perm-btn.is-primary {
     border-color: var(--action-fill);
     background: var(--action-fill);

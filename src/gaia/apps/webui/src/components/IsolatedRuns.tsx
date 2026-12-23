@@ -24,6 +24,13 @@ export function IsolatedRuns({ text, style = 'code' }: { text: string; style?: R
     );
 }
 
+/** One line of a file: a prose line runs its own way in an isolate, a code line keeps the code rule. */
+export function FileLine({ text, style }: { text: string; style: RunStyle }) {
+    return style === 'prose'
+        ? <bdi dir="auto" data-line="prose"><IsolatedRuns text={text} style="prose" /></bdi>
+        : <IsolatedRuns text={text} />;
+}
+
 /** A command, path or other value that reads left to right in any language, its RTL words isolated. */
 export function LtrValue({ text }: { text: string }) {
     return <bdi dir="ltr"><IsolatedRuns text={text} /></bdi>;

@@ -66,3 +66,18 @@ export function bidiRuns(text: string, style: RunStyle): BidiRun[] {
     if (plain) runs.push({ text: plain, kind: 'plain' });
     return runs;
 }
+
+/**
+ * Files whose content is prose: a write preview draws each of their lines in its
+ * own `dir="auto"` isolate, so a sentence reads naturally. Every other file, and a
+ * file of any kind whose first line is a shebang, keeps the code rule.
+ */
+export const PROSE_FILE_EXTENSIONS: ReadonlySet<string> = new Set(['txt', 'text', 'md', 'markdown', 'csv', 'tsv', 'rst', 'note', 'notes']);
+
+/** How a file's content is drawn in a preview: `prose` lines, or `code`. */
+export function fileRunStyle(path: string, content: string): RunStyle {
+    if (content.startsWith('#!')) return 'code';
+    const name = path.split(/[\\/]/).pop() ?? '';
+    const dot = name.lastIndexOf('.');
+    return dot > 0 && PROSE_FILE_EXTENSIONS.has(name.slice(dot + 1).toLowerCase()) ? 'prose' : 'code';
+}

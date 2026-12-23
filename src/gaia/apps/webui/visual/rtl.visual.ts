@@ -10879,8 +10879,8 @@ for (const [locale, left] of [['en', /^10:00 left$|^9:5\d left$/], ['de', /^noch
         const timer = page.locator('.perm-card-timer');
         await expect(timer).toBeVisible();
         expect((await timer.textContent())!.replace(/[\u2066-\u2069]/g, '')).toMatch(left);
-        // On one line, inside the card's head.
-        const [box, head] = [(await timer.boundingBox())!, (await page.locator('.perm-card-head').boundingBox())!];
+        // On one line, inside the card: a card that fits keeps it in the line under its buttons.
+        const [box, head] = [(await timer.boundingBox())!, (await page.locator('.perm-card').boundingBox())!];
         expect(box.height).toBeLessThan(24);
         expect(box.x >= head.x && box.x + box.width <= head.x + head.width + 0.5).toBe(true);
         expect(await audit(page)).toEqual([]);
@@ -10945,7 +10945,7 @@ for (const locale of ['en', 'ar'] as const) {
         await settled(card);
         await shot(page, `approval-early-tap-${locale}`);
         await expect(card).toHaveAttribute('data-armed', 'true');
-        await expect(line).toHaveCSS('opacity', '0');
+        await expect(card.locator('.perm-card-wait.is-shown')).toHaveCount(0);
         await expect(allow).not.toHaveClass(/is-pressed/);
         await page.waitForTimeout(500);
         expect(answers, 'the early tap must never be answered later').toEqual([]);
@@ -10966,7 +10966,7 @@ for (const locale of ['en', 'ar'] as const) {
         expect(after, 'the early tap moved nothing').toEqual(before);
         // Armed at about the arm delay, and the card never moved on the way.
         await expect(card).toHaveAttribute('data-armed', 'true');
-        await expect(card.locator('.perm-card-wait')).toHaveCSS('opacity', '0');
+        await expect(card.locator('.perm-card-wait.is-shown')).toHaveCount(0);
         await settled(card);
         const end = await page.evaluate(() => { const a = document.querySelector<HTMLElement>('.perm-card .perm-btn.is-primary')!; const b = document.querySelector('.perm-card')!.getBoundingClientRect(); return { allow: [a.offsetTop, a.offsetLeft, a.offsetWidth, a.offsetHeight], card: [b.top, b.left, b.width, b.height].map((n) => Math.round(n * 10) / 10) }; });
         expect(end, 'arming moved nothing').toEqual(after);
@@ -11726,22 +11726,24 @@ for (const locale of ['ar', 'en'] as const) {
 }
 
 // #7545: numbers after plain RTL text used to be drawn backwards.
-const BIDI_ORDER_PROMPTS: Record<string, { content: string; order: string[] }> = {
+const BIDI_ORDER_PROMPTS: Record<string, { content: string; order: string[]; file?: string }> = {
     'arabic-then-european': { content: 'x = ع 10 - 3\n', order: ['ع', '10', '3'] },
     'arabic-indic-digits': { content: 'x = ١٠ - ٣\n', order: ['x', '١٠', '٣'] },
     'hebrew-then-european': { content: 'x = ע 10 - 3\n', order: ['ע', '10', '3'] },
     'arabic-with-arabic-indic': { content: 'ع١٠ - 3\n', order: ['ع', '١٠', '3'] },
-    // File content is drawn like code: every word where it was written, left to right.
-    'arabic-sentence-european': { content: 'السعر 10 دولار\n', order: ['السعر', '10', 'دولار'] },
-    'arabic-sentence-indic': { content: 'السعر ١٠ دولار\n', order: ['السعر', '١٠', 'دولار'] },
+    // In a prose file an Arabic sentence reads right to left as one phrase, number inside it.
+    'arabic-sentence-european': { content: 'السعر 10 دولار\n', order: ['دولار', '10', 'السعر'], file: 'notes.md' },
+    'arabic-sentence-indic': { content: 'السعر ١٠ دولار\n', order: ['دولار', '١٠', 'السعر'], file: 'notes.txt' },
+    // In code every word stays where it was written, left to right.
+    'arabic-sentence-in-code': { content: 'السعر 10 دولار\n', order: ['السعر', '10', 'دولار'] },
 };
 
 for (const locale of ['ar', 'en'] as const) {
-    for (const [kind, { content, order }] of Object.entries(BIDI_ORDER_PROMPTS)) {
+    for (const [kind, { content, order, file = 'notes.py' }] of Object.entries(BIDI_ORDER_PROMPTS)) {
         test(`a ${kind} write preview keeps its numbers in order (${locale})`, async ({ page }) => {
             const prompt = {
                 type: 'permission_request', tool: 'write_file', tool_label: 'writing file', confirm_id: `c-bidi-${kind}`,
-                args: { file_path: 'C:\\Users\\you\\Documents\\uxa\\notes.py', content },
+                args: { file_path: `C:\\Users\\you\\Documents\\uxa\\${file}`, content },
             };
             await page.addInitScript(streamThenWait, [prompt]);
             await open(page, `#${ANSWER_SESSION}`, locale);
@@ -17323,6 +17325,21 @@ for (const locale of ['en', 'ar'] as const) {
         for (let i = 1; i < runs.length; i++) expect(runs[i].left, runs[i].text ?? '').toBeGreaterThan(runs[i - 1].left);
         expect(await drawnLeft(page, '[data-testid="perm-command"]', 'cp')).toBeLessThan(runs[0].left);
         expect(await drawnLeft(page, '[data-testid="perm-command"]', 'q1.csv')).toBeGreaterThan(runs[3].left);
+        // Latin in a command keeps a fixed-width face; the Arabic faces are only its fallback.
+        const [narrow, wide] = await box.evaluate((el) => ['iiiiiiiiii', 'MMMMMMMMMM'].map((text) => {
+            const probe = document.createElement('span');
+            probe.textContent = text;
+            el.appendChild(probe);
+            const width = probe.getBoundingClientRect().width;
+            probe.remove();
+            return width;
+        }));
+        expect(Math.abs(narrow - wide), 'Latin in the command is not monospaced').toBeLessThan(1);
+        // A one-line command fits: no caption slot, and no empty band under it.
+        const card = page.locator('.perm-card');
+        await expect(card.getByTestId('perm-more-below')).toHaveCount(0);
+        const [boxEdge, next] = [(await box.boundingBox())!, (await card.locator('.perm-card-args').boundingBox())!];
+        expect(next.y - (boxEdge.y + boxEdge.height), 'an empty band under the command').toBeLessThan(28);
         expect(await audit(page)).toEqual([]);
         await shot(page, `permission-command-rtl-words-${locale}`);
     });

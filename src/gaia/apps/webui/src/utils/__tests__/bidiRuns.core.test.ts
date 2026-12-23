@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, it } from 'vitest';
-import { bidiRuns, type RunStyle } from '../bidiRuns.core';
+import { bidiRuns, fileRunStyle, type RunStyle } from '../bidiRuns.core';
 
 /**
  * The words as a reader meets them in a left-to-right line where each run is
@@ -100,5 +100,21 @@ describe('bidiRuns, prose', () => {
 
     it('does not hold the spaces after its last word', () => {
         expect(bidiRuns('\u05D0 \u05D1  end', 'prose')).toEqual([{ text: '\u05D0 \u05D1', kind: 'rtl' }, { text: '  end', kind: 'plain' }]);
+    });
+});
+
+describe('fileRunStyle', () => {
+    it.each([
+        ['notes.md', 'x', 'prose'],
+        ['C:\\Users\\you\\Report.TXT', 'x', 'prose'],
+        ['data.csv', 'x', 'prose'],
+        ['a.py', 'x', 'code'],
+        ['config.yaml', 'x', 'code'],
+        ['deploy', '#!/bin/sh\necho', 'code'],
+        ['notes.md', '#!/usr/bin/env python\n', 'code'],
+        ['Makefile', 'all:', 'code'],
+        ['.md', 'x', 'code'],
+    ] as const)('%s reads as %s', (path, content, style) => {
+        expect(fileRunStyle(path, content)).toBe(style);
     });
 });

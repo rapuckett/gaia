@@ -245,3 +245,71 @@ describe('PermissionPrompt arm wait', () => {
         expect(armed()).toBe(true);
     });
 });
+
+describe('a card that fits', () => {
+    function raiseTimed() {
+        raise();
+        const [n] = useNotificationStore.getState().notifications;
+        useNotificationStore.setState({ notifications: [{ ...n, timeoutSeconds: 600 }] });
+    }
+    const line = () => screen.getByTestId('perm-card-line');
+    const shownText = () => [...line().querySelectorAll('.presence')].map((el) => el.textContent).join('|');
+
+    it('keeps no caption slot, and its countdown sits in the line under the buttons', () => {
+        raiseTimed();
+        render(<PermissionPrompt sessionId="s" />);
+        expect(screen.queryByTestId('perm-more-below')).toBeNull();
+        expect(screen.getByTestId('perm-card-head').querySelector('.perm-card-timer')).toBeNull();
+        expect(line().querySelector('.perm-card-timer')).toHaveTextContent('10:00 left');
+    });
+
+    it('on an early tap cross-fades "read it first" into the countdown line, announced alone', () => {
+        raiseTimed();
+        render(<PermissionPrompt sessionId="s" />);
+        tap(screen.getByRole('button', { name: 'Allow once' }));
+        const caption = line().querySelector('.perm-card-wait.is-shown');
+        expect(caption).toHaveTextContent('Read it first. The buttons work in a moment.');
+        expect(caption).toHaveAttribute('role', 'status');
+        expect(line().querySelector('[role="status"] .perm-card-timer, .perm-card-timer[role="status"]')).toBeNull();
+        expect(respond).not.toHaveBeenCalled();
+    });
+
+    it('returns to the countdown after about 1.5 s, even before Allow is ready', () => {
+        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+        raiseTimed();
+        render(<PermissionPrompt sessionId="s" />);
+        tap(screen.getByRole('button', { name: 'Allow once' }));
+        expect(shownText()).toContain('Read it first');
+        wait(1500);
+        wait(1000);
+        expect(line().querySelector('.perm-card-wait')).toBeNull();
+        expect(line().querySelector('.perm-card-timer')).not.toBeNull();
+    });
+
+    it('returns to the countdown as soon as Allow is ready', () => {
+        raiseTimed();
+        render(<PermissionPrompt sessionId="s" />);
+        tap(screen.getByRole('button', { name: 'Allow once' }));
+        wait(APPROVAL_ARM_CAP_MS);
+        expect(armed()).toBe(true);
+        wait(1000);
+        expect(line().querySelector('.perm-card-wait')).toBeNull();
+        expect(line().querySelector('.perm-card-timer')).not.toBeNull();
+    });
+
+    it('gets the caption slot back, and waits again, when its body starts to overflow', () => {
+        raiseTimed();
+        render(<PermissionPrompt sessionId="s" />);
+        wait(APPROVAL_ARM_CAP_MS);
+        expect(armed()).toBe(true);
+        expect(screen.queryByTestId('perm-more-below')).toBeNull();
+        const head = screen.getByTestId('perm-card-head');
+        Object.defineProperty(head, 'scrollHeight', { configurable: true, get: () => 600 });
+        Object.defineProperty(head, 'clientHeight', { configurable: true, get: () => 200 });
+        act(() => { window.dispatchEvent(new Event('resize')); });
+        expect(screen.getByTestId('perm-more-below')).toHaveClass('is-shown');
+        expect(armed()).toBe(false);
+        wait(APPROVAL_ARM_CAP_MS);
+        expect(armed()).toBe(true);
+    });
+});

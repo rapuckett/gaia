@@ -1,7 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronRight, ShieldQuestion } from 'lucide-react';
 import {
     useNotificationStore,
@@ -60,13 +60,17 @@ import { pluralKey, type MessageKey } from '../i18n/registry';
 import { useT } from '../i18n/useT';
 import { automationArgsPhrase } from '../utils/automationSchedule';
 import { MarkedText, markLtr } from './MarkedText';
-import { IsolatedRuns, LtrValue } from './IsolatedRuns';
+import { FileLine, IsolatedRuns, LtrValue } from './IsolatedRuns';
+import type { RunStyle } from '../utils/bidiRuns.core';
 import { ChangePreview, fileChange } from './PermissionChangePreview';
 import { FilesApproval, FilesCover, PathList } from './PermissionFiles';
 import { askedFiles, askedFilesText, askedPaths } from '../utils/permissionFiles.core';
 import { isForwardedNote, riskNoteText } from './riskNote';
 import { Presence, Swap } from './motion';
 import './PermissionPrompt.css';
+
+/** How long an early tap's "read it first" caption stays before the line returns to the countdown. */
+const HELD_BACK_MS = 1500;
 
 /** Auto's fixed reasons, shown in the user's language; the model's own is shown as written. */
 const AUTO_REASONS: Record<string, MessageKey> = {
@@ -179,7 +183,7 @@ export const CODE_PREVIEW_LINES = PROMPT_CODE_PREVIEW_LINES;
 export { formatCountdown, shortScope, shownScript, splitCommandSummary, splitMailHeader, type MailHeader };
 
 /** Long text, collapsed past `previewLines` lines (the code a gated call runs, a tool's output). */
-export function CodeBlock({ code, previewLines = CODE_PREVIEW_LINES, testId = 'perm-code', exact = false, isolateRuns = false }: {
+export function CodeBlock({ code, previewLines = CODE_PREVIEW_LINES, testId = 'perm-code', exact = false, isolateRuns = false, lineStyle = 'code' }: {
     code: string;
     previewLines?: number;
     testId?: string;
@@ -187,6 +191,8 @@ export function CodeBlock({ code, previewLines = CODE_PREVIEW_LINES, testId = 'p
     exact?: boolean;
     /** Wrap RTL runs in their own `<bdi>`; approval previews only, not tool output. */
     isolateRuns?: boolean;
+    /** With `isolateRuns`: a prose file's lines each run their own way (`fileRunStyle`). */
+    lineStyle?: RunStyle;
 }) {
     const t = useT();
     const [expanded, setExpanded] = useState(false);
@@ -196,7 +202,7 @@ export function CodeBlock({ code, previewLines = CODE_PREVIEW_LINES, testId = 'p
     return (
         <>
             <pre dir="ltr" className={`perm-card-pre perm-card-code${expanded ? ' is-expanded' : ''}`} data-testid={testId}>{isolateRuns ? shown.split('\n').map((line, i) => (
-                <Fragment key={i}>{i > 0 && '\n'}<IsolatedRuns text={line} /></Fragment>
+                <Fragment key={i}>{i > 0 && '\n'}<FileLine text={line} style={lineStyle} /></Fragment>
             )) : shown}</pre>
             {long && (
                 <button
@@ -224,7 +230,11 @@ function useMoreBelow(ref: RefObject<HTMLElement | null>, deps: unknown[]): bool
         const frame = requestAnimationFrame(check);
         box.addEventListener('scroll', check, { passive: true });
         window.addEventListener('resize', check);
+        // Its content can grow too, with a larger text size.
+        const grown = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(check) : null;
+        for (const el of [box, box.firstElementChild]) if (el) grown?.observe(el);
         return () => {
+            grown?.disconnect();
             cancelAnimationFrame(frame);
             box.removeEventListener('scroll', check);
             window.removeEventListener('resize', check);
@@ -348,6 +358,19 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const cardRef = useRef<HTMLElement>(null);
     const headRef = useRef<HTMLDivElement>(null);
     const headMore = useMoreBelow(headRef, [notification]);
+    // The "scroll" caption's slot is kept only for a body that overflows at first paint, measured once.
+    // A body that overflows later gets it then, growing in, and the buttons wait again.
+    const [slot, setSlot] = useState<'none' | 'first' | 'later' | null>(null);
+    useLayoutEffect(() => {
+        const head = headRef.current;
+        setSlot(head && head.scrollHeight - head.clientHeight > 1 ? 'first' : 'none');
+    }, []);
+    const rearmRef = useRef<() => void>(() => {});
+    useEffect(() => {
+        if (slot !== 'none' || !headMore) return;
+        setSlot('later');
+        rearmRef.current();
+    }, [slot, headMore]);
     // The PC cut part of the call to send it: what shows isn't all of it, so it can only be denied.
     const cut = cutShort(notification);
     const cutNote = cutNoteKey(notification);
@@ -485,6 +508,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // An early tap: the button pressed and the "read first" line stay until the card arms. The tap itself is never kept.
     const [early, setEarly] = useState<PermissionDecision | null>(null);
     const [heldBack, setHeldBack] = useState(false);
+    const heldTimer = useRef<ReturnType<typeof setTimeout>>();
+    useEffect(() => () => clearTimeout(heldTimer.current), []);
     const actionsRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -507,6 +532,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                 setEarly(null);
             }, armedOnce ? APPROVAL_ARM_MS : armDelay(Date.now() - firstPaint));
         };
+        rearmRef.current = rearm;
         // The composer pins the card from below, so the card or anything in its column (the composer, a notice, a
         // queued message) changing size can move the buttons; only an actual move restarts the wait.
         const moved = () => {
@@ -577,12 +603,20 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         if (e.detail > 0 && !ready.current) {
             setEarly(decision);
             setHeldBack(true);
+            clearTimeout(heldTimer.current);
+            heldTimer.current = setTimeout(() => setHeldBack(false), HELD_BACK_MS);
             return;
         }
         void answer(decision);
     };
 
     const expired = remaining !== null && remaining <= 0;
+    // A card that fits keeps its countdown in the line under the buttons, where an early tap's caption cross-fades in.
+    const lineTimer = slot === 'none' && remaining !== null && !expired;
+    const waitShown = heldBack && !armed;
+    const countdown = remaining !== null
+        ? <span className="perm-card-timer" title={t('prompt.timer')}><MarkedText text={t('countdown.left', { time: markLtr(formatCountdown(remaining)) })} /></span>
+        : null;
     const everywhereBox = (
         <label className="perm-card-everywhere">
             <input
@@ -684,18 +718,18 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         </FilesApproval>
                     ) : <ChangePreview args={args} />}
                 </div>
-                <Presence show={remaining !== null && !expired} as="span">
-                    {remaining !== null && !expired ? (
-                        <span className="perm-card-timer" title={t('prompt.timer')}><MarkedText text={t('countdown.left', { time: markLtr(formatCountdown(remaining)) })} /></span>
-                    ) : null}
+                <Presence show={remaining !== null && !expired && !lineTimer} as="span">
+                    {remaining !== null && !expired && !lineTimer ? countdown : null}
                 </Presence>
             </div>
             {/* A fixed slot: the caption fades in and out, so nothing below it moves.
                 A deny-only card has nothing to scroll for, so it has no slot. */}
-            {!cut && (
-                <p className={`perm-card-scroll${headMore ? ' is-shown' : ''}`} data-testid="perm-more-below" aria-hidden={headMore ? undefined : true}>
-                    {t('prompt.scrollFirst')}
-                </p>
+            {!cut && slot !== null && slot !== 'none' && (
+                <Presence show kind="height" appear={slot === 'later'}>
+                    <p className={`perm-card-scroll${headMore ? ' is-shown' : ''}`} data-testid="perm-more-below" aria-hidden={headMore ? undefined : true}>
+                        {t('prompt.scrollFirst')}
+                    </p>
+                </Presence>
             )}
             {(asked || chatOnly) && !expired && <FilesCover asked={asked} folder={chatOnly ? visibleStrict(shortPath(chatOnly.folder)) : undefined} />}
             {hasArgs && !exactText && (
@@ -787,9 +821,20 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
             )}
             </Swap>
             {/* A caption-height slot present from the start: the line only fades in on an early tap, so the card never changes height. */}
-            <p className={`perm-card-wait${heldBack && !armed ? ' is-shown' : ''}`} role="status" aria-live="polite" aria-hidden={heldBack && !armed ? undefined : true}>
-                {t('prompt.armingWait')}
-            </p>
+            {lineTimer ? (
+                // Sized by an unseen copy of the caption, so swapping it with the countdown moves nothing.
+                // Only the caption is announced; the countdown is not.
+                <div className="perm-card-line" data-testid="perm-card-line">
+                    <span className="perm-card-line-size" aria-hidden="true">{t('prompt.armingWait')}</span>
+                    <Swap keyed={waitShown}>
+                        {waitShown ? <p className="perm-card-wait is-shown" role="status" aria-live="polite">{t('prompt.armingWait')}</p> : countdown}
+                    </Swap>
+                </div>
+            ) : (
+                <p className={`perm-card-wait${waitShown ? ' is-shown' : ''}`} role="status" aria-live="polite" aria-hidden={waitShown ? undefined : true}>
+                    {t('prompt.armingWait')}
+                </p>
+            )}
             <Presence show={!!error} kind="height">
                 {error ? <p className="perm-card-error" role="alert">{error}</p> : null}
             </Presence>

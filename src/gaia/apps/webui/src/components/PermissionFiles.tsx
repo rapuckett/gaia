@@ -9,6 +9,7 @@ import { CHANGE_PREVIEW_LINES, fileText } from '../utils/permissionChange.core';
 import { visibleStrict } from './CalendarApproval';
 import { MarkedText, markLtr } from './MarkedText';
 import { IsolatedRuns, LtrValue } from './IsolatedRuns';
+import { fileRunStyle } from '../utils/bidiRuns.core';
 import { CodeBlock } from './PermissionPrompt';
 import './PermissionFiles.css';
 
@@ -42,7 +43,7 @@ function FileRow({ file }: { file: AskedFile }) {
                 {file.append && <span className="perm-file-note">{t('prompt.files.added')}</span>}
             </button>
             {open && (file.content
-                ? <div className="perm-card-change"><CodeBlock code={fileText(file.content, true)} previewLines={CHANGE_PREVIEW_LINES} testId="perm-file-content" exact isolateRuns /></div>
+                ? <div className="perm-card-change"><CodeBlock code={fileText(file.content, true)} previewLines={CHANGE_PREVIEW_LINES} testId="perm-file-content" exact isolateRuns lineStyle={fileRunStyle(file.path, file.content)} /></div>
                 : <p className="perm-card-detail">{t('prompt.emptyFile')}</p>)}
         </>
     );
