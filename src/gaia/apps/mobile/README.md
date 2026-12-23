@@ -39,7 +39,7 @@ changing the app.
 | Run mode | Place hues on the run-mode icon (Local teal, Gateway sky, Cloud violet): phone only until the desktop sets them. | The desktop's run-mode chip has no place hue yet; Design chose these for the phone. |
 | Start screen | GAIA's eyes hide while the keyboard leaves under 420 pt above it (a 320 pt phone), and fold back when it closes. | The greeting and composer need the room more than the eyes do. |
 | Layout | Wording says "your PC" where the desktop says "this PC". | GAIA runs on the PC; "this phone" is only the phone itself. |
-| Documents | An answer's documents are not folded into a stack that opens (CV-27, DOC-21); a cited document opens in the phone's file sheet. | The desktop stack is a hover and click surface; the phone already has the file sheet and a pinned documents bar. |
+| Documents | An answer's documents are not folded into a stack that opens (CV-27, DOC-21); a cited document opens in the phone's file sheet. | Design ruled (2026-12-22) that the phone uses its file sheet instead of the desktop's stack. |
 
 ## Quick start
 
