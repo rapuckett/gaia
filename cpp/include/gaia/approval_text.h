@@ -32,7 +32,8 @@ GAIA_API std::string approvalSummary(const std::string& tool, const json& args,
 
 /// The card's body with nothing cut, for a card's `full_summary`: the terminal UI shows this copy
 /// and asks for it to be read to the end. "" when approvalSummary() cut nothing. Notes are not in it.
-GAIA_API std::string approvalFullSummary(const std::string& tool, const json& args);
+/// `cut`, when given, is set to whether this copy too had to be cut: the card can't show the whole call.
+GAIA_API std::string approvalFullSummary(const std::string& tool, const json& args, bool* cut = nullptr);
 
 /// The Agent UI card's question for a web_fetch that hands another site's address on
 /// (WebTools::forwardedUrl): what goes where, with both one line each.

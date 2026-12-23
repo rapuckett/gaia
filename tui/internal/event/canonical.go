@@ -270,6 +270,9 @@ type CanonicalNeedsConfirmationEvent struct {
 	// something (long code, a long command). The card shows it and asks for it
 	// to be read to the end before y counts.
 	FullSummary string `json:"full_summary,omitempty"`
+	// ArgsTruncated is set when even FullSummary had to be cut: the request
+	// can't be shown whole, so the agent refuses any answer but deny.
+	ArgsTruncated bool `json:"args_truncated,omitempty"`
 }
 
 // CanonicalNeedsInputEvent — the run pauses on a QUESTION and resumes on this
