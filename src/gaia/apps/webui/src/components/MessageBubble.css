@@ -1010,23 +1010,28 @@
     line-height: 1.5;
 }
 
-/* Under the message's actions: why Delete or Resend can't act while a reply runs. */
-.msg-busy-hint-slot { order: 2; }
-.msg-user .msg-busy-hint-slot { margin-block-start: 18px; }
+/* Below the message's actions, outside the bubble: why Delete or Resend can't act while a reply runs. */
+.msg-user { flex-wrap: wrap; }
+.msg-user .msg-inner { position: relative; }
+.msg-user .msg-actions { bottom: -24px; }
+.msg-busy-hint-slot { flex-basis: 100%; }
+.msg-user .msg-busy-hint-slot { margin-block-start: 28px; }
 .msg-busy-hint {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 4px 8px;
     margin-block-start: 4px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-size: 12px;
 }
+.msg-user .msg-busy-hint { justify-content: flex-end; text-align: end; }
 .msg-busy-stop {
     padding: 2px 8px;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    color: var(--text-primary);
+    background: transparent;
+    color: var(--text-secondary);
     font-size: 12px;
 }
-.msg-busy-stop:hover { background: var(--bg-hover); }
+.msg-busy-stop:hover { background: var(--bg-hover); color: var(--text-primary); }

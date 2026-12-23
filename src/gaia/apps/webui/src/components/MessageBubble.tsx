@@ -837,15 +837,15 @@ export function MessageBubble({ message, isStreaming, agentSteps, agentStepsActi
                     {message.role === 'assistant' && <ReadAloudNote messageId={readAloudId} />}
                     {message.role === 'assistant' && <ReadAloudError messageId={readAloudId} />}
                 </div>
-                <Presence show={!!replyingHint && !!replying} kind="height" className="msg-busy-hint-slot">
-                    <div className="msg-busy-hint" role="alert">
-                        <span>{t(replyingHint === 'resend' ? 'msg.resendWhileReplying' : 'msg.deleteWhileReplying')}</span>
-                        {onStopReply && (
-                            <button type="button" className="msg-busy-stop" onClick={onStopReply}>{t('composer.stop')}</button>
-                        )}
-                    </div>
-                </Presence>
             </div>
+            <Presence show={!!replyingHint && !!replying} kind="height" className="msg-busy-hint-slot">
+                <div className="msg-busy-hint" role="alert">
+                    <span>{t(replyingHint === 'resend' ? 'msg.resendWhileReplying' : 'msg.deleteWhileReplying')}</span>
+                    {onStopReply && (
+                        <button type="button" className="msg-busy-stop" onClick={onStopReply}>{t('composer.stop')}</button>
+                    )}
+                </div>
+            </Presence>
         </div>
     );
 }

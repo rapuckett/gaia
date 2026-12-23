@@ -16167,6 +16167,22 @@ for (const locale of ['en', 'ar']) {
                     : (key === 'deleteWhileReplying' ? 'Wait for the reply to finish, or stop it, then delete.' : 'Wait for the reply to finish, or stop it, then send this again.'),
             );
             await expect(line.getByRole('button', { name: locale === 'ar' ? 'إيقاف' : 'Stop' })).toBeVisible();
+            // Outside the bubble, below the action row, with the row's own gap kept above whatever follows.
+            await expect(first.locator('.msg-inner .msg-busy-hint')).toHaveCount(0);
+            const settled = async () => {
+                const hint = await line.boundingBox();
+                const actions = await first.locator('.msg-actions').boundingBox();
+                const bubble = await first.locator('.msg-inner').boundingBox();
+                const after = await first.locator('xpath=ancestor::div[@data-message-id][1]/following-sibling::*[1]').boundingBox();
+                if (!hint || !actions || !bubble) return false;
+                const rtl = locale === 'ar';
+                const edgeOk = rtl ? Math.abs(hint.x + 0 - bubble.x) < 40 || hint.x <= bubble.x + 40 : hint.x + hint.width >= bubble.x + bubble.width - 40;
+                return hint.y >= actions.y + actions.height - 1
+                    && hint.y >= bubble.y + bubble.height
+                    && (!after || after.y >= hint.y + hint.height - 1)
+                    && edgeOk;
+            };
+            await expect.poll(settled).toBe(true);
             // Whole on screen: inside the viewport, not cut by its own row.
             await expect.poll(async () => {
                 const box = await line.boundingBox();
