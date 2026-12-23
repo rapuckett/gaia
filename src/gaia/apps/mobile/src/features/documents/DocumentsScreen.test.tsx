@@ -45,7 +45,7 @@ async function addVia(option: string) {
 
 async function openPathStep() {
     await addVia('docs-add-path');
-    return screen.findByLabelText('File path to add');
+    return screen.findByLabelText('Add a file or folder by path');
 }
 
 async function mount(client: ReturnType<typeof createFakeClient>, chatId?: string) {
@@ -77,7 +77,7 @@ describe('DocumentsScreen', () => {
 
     it('explains the library under the title, with the same words as the PC', async () => {
         await mount(createFakeClient());
-        expect(await screen.findByText(/Documents you add here go to your next new chat\. A chat searches only the documents added to it\./)).toBeTruthy();
+        expect(await screen.findByText(/Documents you add here go to your next new chat\./)).toBeTruthy();
     });
 
     it('renders the empty library without a React.Fragment onLayout warning', async () => {
@@ -198,6 +198,18 @@ describe('DocumentsScreen', () => {
             expect(await screen.findByText(/^Added 2 files from "\u2066Contracts\u2069"\. Skipped 1 file of a type GAIA can't add\. Subfolders aren't included\.$/)).toBeTruthy();
             expect(client.indexedFolders).toEqual([{ folderPath: '/Users/me/Contracts', recursive: false, sessionId: 'c1' }]);
             expect(client.attached).toEqual([{ sessionId: 'c1', docId: 'k1' }, { sessionId: 'c1', docId: 'k2' }]);
+        });
+
+        it('adds the subfolders too when Include subfolders is on', async () => {
+            const pcFolders = { '/Users/me/Contracts': { indexed: 1, failed: 0, skipped: 0, skipped_images: 0, documents: [{ ...doc('k1', 'msa.pdf', 'complete', 100), filepath: '/Users/me/Contracts/msa.pdf' }] as IndexFolderResponse['documents'], errors: [] } };
+            const client = createFakeClient({ sessions: [chat], pcFolders });
+            await mount(client, 'c1');
+            const field = await openPathStep();
+            await fireEvent.press(screen.getByTestId('docs-path-subfolders'));
+            await fireEvent.changeText(field, '/Users/me/Contracts');
+            await fireEvent.press(screen.getByTestId('docs-path-add'));
+            expect(await screen.findByText(/^Added 1 file from "\u2066Contracts\u2069"\.$/)).toBeTruthy();
+            expect(client.indexedFolders).toEqual([{ folderPath: '/Users/me/Contracts', recursive: true, sessionId: 'c1' }]);
         });
 
         it('isolates an Arabic folder name first-strong, so its words keep their order', async () => {
@@ -337,33 +349,41 @@ describe('DocumentsScreen', () => {
         });
     });
 
-    describe('which chats hold each document (DOC-42)', () => {
+    describe('groups and meta line (DOC-01, DOC-02, DOC-42)', () => {
         const withUsers = (id: string, name: string, using: number) => ({ ...doc(id, name, 'complete', 2048), sessions_using: using });
         const lib = (documents: ReturnType<typeof withUsers>[]) => ({ documents, total: documents.length, total_chunks: 3, total_size_bytes: 2048 * documents.length }) as DocumentListResponse;
         const chat = { id: 'c1', title: 'A chat', created_at: '2026-11-14T00:00:00Z', updated_at: '2026-11-14T00:00:00Z', model: '', system_prompt: null, message_count: 1, document_ids: ['h1', 'h2'] };
         beforeEach(() => useNextChatDocs.getState().clear());
 
-        it('says in this chat, in this chat and others, in n chats, in one chat and in none', async () => {
+        it('groups what the chat holds first, then the rest, each with its meta line', async () => {
             const documents = [withUsers('h1', 'here.txt', 1), withUsers('h2', 'both.txt', 3), withUsers('o1', 'elsewhere.txt', 2), withUsers('o2', 'single.txt', 1), withUsers('n1', 'nowhere.txt', 0)];
             await mount(createFakeClient({ documents: lib(documents), sessions: [chat] }), 'c1');
             expect(await screen.findByText('In this chat')).toBeTruthy();
-            expect(screen.getByText(/^In this chat and \u2066?2\u2069? others$/)).toBeTruthy();
-            expect(screen.getByText(/^In \u2066?2\u2069? chats$/)).toBeTruthy();
-            expect(screen.getByText(/^In \u2066?1\u2069? chat$/)).toBeTruthy();
-            expect(screen.getByText('Not in any chat')).toBeTruthy();
+            expect(screen.getByText('Other documents')).toBeTruthy();
+            expect(screen.getByText(/^also in \u2066?2\u2069? other chats$/)).toBeTruthy();
+            expect(screen.getByText(/^in \u2066?2\u2069? chats$/)).toBeTruthy();
+            expect(screen.getByText(/^in \u2066?1\u2069? chat$/)).toBeTruthy();
+            expect(screen.getByText('not in a chat')).toBeTruthy();
         });
 
-        it('says one other, not others', async () => {
+        it('says one other chat, not chats', async () => {
             await mount(createFakeClient({ documents: lib([withUsers('h1', 'here.txt', 2)]), sessions: [chat] }), 'c1');
-            expect(await screen.findByText(/^In this chat and \u2066?1\u2069? other$/)).toBeTruthy();
+            expect(await screen.findByText(/^also in \u2066?1\u2069? other chat$/)).toBeTruthy();
         });
 
-        it('says waiting for the next chat for a document held there, and none for an unreadable one', async () => {
+        it('titles one group Your documents when the chat holds none of them', async () => {
+            await mount(createFakeClient({ documents: lib([withUsers('o1', 'elsewhere.txt', 0)]), sessions: [{ ...chat, document_ids: [] }] }), 'c1');
+            expect(await screen.findByText('Your documents')).toBeTruthy();
+            expect(screen.queryByText('In this chat')).toBeNull();
+        });
+
+        it('puts a document held for the next chat under its own group, with no meta line, and none for an unreadable one', async () => {
             useNextChatDocs.getState().add(['x']);
             const documents = [withUsers('x', 'held.txt', 0), { ...withUsers('f', 'bad.pdf', 0), indexing_status: 'failed' }];
             await mount(createFakeClient({ documents: lib(documents) }));
-            expect(await screen.findByText('Waiting for your next new chat')).toBeTruthy();
-            expect(screen.queryByText('Not in any chat')).toBeNull();
+            expect(await screen.findByText('For your next new chat')).toBeTruthy();
+            expect(screen.getByText('Other documents')).toBeTruthy();
+            expect(screen.queryByText('not in a chat')).toBeNull();
         });
 
         it('offers no row action while the chat is loading, so a document it holds is never offered again', async () => {
@@ -409,7 +429,6 @@ describe('DocumentsScreen', () => {
             await waitFor(() => expect(screen.getByTestId('docs-target-value').props.children).toContain('Board prep'));
             await fireEvent.press(screen.getByTestId('docs-target-change'));
             expect(await screen.findByTestId('docs-target-chat')).toBeTruthy();
-            expect(screen.getByText('A chat searches only the documents added to it.')).toBeTruthy();
             await fireEvent.press(screen.getByTestId('docs-target-next'));
             await waitFor(() => expect(screen.getByTestId('docs-target-value').props.children).toBe('Adds to your next new chat'));
         });
@@ -451,7 +470,7 @@ describe('DocumentsScreen', () => {
             await addVia('docs-browse');
             expect(onBrowse).toHaveBeenCalledWith('c1');
             expect(await openPathStep()).toBeTruthy();
-            expect(screen.getByText(/subfolders are skipped/)).toBeTruthy();
+            expect(screen.getByText('Include subfolders')).toBeTruthy();
         });
     });
 
