@@ -4,6 +4,7 @@
   "i18n/registry.ts": 1,
   "services/memoryApi.ts": 1,
   "services/modelsApi.ts": 1,
+  "utils/fileKind.ts": 1,
   "utils/replyCut.core.ts": 9,
   "utils/serverDownReply.ts": 7,
   "utils/uploadErrors.core.ts": 1

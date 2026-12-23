@@ -4,6 +4,7 @@
 import { getLocale, isolate, type MessageKey } from '../i18n/registry';
 import type { Translate } from '../i18n/translator';
 import { PROGRESS_TICK_PREFIX } from './constants';
+import { libraryNoticeText, type StructuredLibraryNotice } from './libraryNotices.core';
 import type { StreamEvent, AgentStep } from '../types';
 
 /** The backend's periodic "Model is processing... (Ns)" tick; the live line beside GAIA's name already times that wait. */
@@ -38,12 +39,14 @@ export function statusText(event: StreamEvent, t: Translate): string {
  * stream (`statusText`) and saved steps drawn from history alike. */
 export function warningText(
     key: string | undefined,
-    params: Record<string, string> | undefined,
+    params: StructuredLibraryNotice['params'],
     fallback: string,
     t: Translate,
 ): string {
+    // A documents-library notice: its reason is a message reference, checked against the closed set.
+    if (key?.startsWith('library.')) return libraryNoticeText(t, { key, params });
     if (key && key in getLocale(t.locale).messages) {
-        return t(key as MessageKey, params);
+        return t(key as MessageKey, params as Record<string, string> | undefined);
     }
     return fallback;
 }

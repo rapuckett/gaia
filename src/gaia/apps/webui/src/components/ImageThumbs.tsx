@@ -10,6 +10,9 @@ import './ImageThumbs.css';
 export function ImageThumbs({ images }: { images: readonly ViewerImage[] }) {
     const t = useT();
     const [open, setOpen] = useState<number | null>(null);
+    /** The image shown while the viewer fades out. */
+    const [last, setLast] = useState(0);
+    if (open !== null && open !== last) setLast(open);
     const tiles = useRef<(HTMLButtonElement | null)[]>([]);
 
     const close = useCallback(() => {
@@ -38,7 +41,7 @@ export function ImageThumbs({ images }: { images: readonly ViewerImage[] }) {
                     </li>
                 ))}
             </ul>
-            {open !== null && <ImageViewer images={images} index={open} onIndex={setOpen} onClose={close} />}
+            <ImageViewer images={images} index={open ?? last} open={open !== null} onIndex={setOpen} onClose={close} />
         </>
     );
 }

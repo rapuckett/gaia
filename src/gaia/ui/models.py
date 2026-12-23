@@ -754,6 +754,41 @@ class IndexFailure(BaseModel):
     error: Optional[str] = None
 
 
+#: What a documents-library notice says; the apps hold its words in every language.
+LibraryNoticeKey = Literal["library.copied", "library.sameContent", "library.notAdded"]
+
+#: Why a file couldn't go in the library, for ``library.notAdded``.
+LibraryReasonKey = Literal[
+    "library.reason.unsupportedType",
+    "library.reason.noExtension",
+    "library.reason.notFound",
+    "library.reason.isFolder",
+    "library.reason.notAllowed",
+    "library.reason.unreadable",
+    "library.reason.diskFull",
+    "library.reason.fileError",
+    "library.reason.databaseError",
+]
+
+
+class LibraryNoticeReason(BaseModel):
+    """A reason as a message reference, filled in each app's language."""
+
+    ref: LibraryReasonKey
+    params: Dict[str, str] = Field(default_factory=dict)
+
+
+class LibraryNotice(BaseModel):
+    """A note under a message about a file the documents library kept or refused.
+
+    ``params`` holds names and paths, plus ``reason`` for ``library.notAdded``;
+    never English sentences.
+    """
+
+    key: LibraryNoticeKey
+    params: Dict[str, Union[str, LibraryNoticeReason]] = Field(default_factory=dict)
+
+
 class ChatResponse(BaseModel):
     """Response from a chat message."""
 
@@ -1002,7 +1037,8 @@ class MessageResponse(BaseModel):
     turn_summary: Optional[TurnSummaryResponse] = None
     page_elements: Optional[List[PageElement]] = None
     # Notices from indexing files into the document library during this turn.
-    library_notices: Optional[List[str]] = None
+    # A plain string is a row saved before notices had keys, shown as saved.
+    library_notices: Optional[List[Union[LibraryNotice, str]]] = None
     # Attached documents this turn could not index.
     index_failures: Optional[List[IndexFailure]] = None
     # The user's Stop ended this reply before it finished.

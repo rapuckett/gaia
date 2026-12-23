@@ -18,6 +18,7 @@ from gaia.agents.tools.rag_tools import RAGToolsMixin
 from gaia.ui._chat_helpers import _add_indexed_documents_to_library, _done_event
 from gaia.ui.agent_documents import add_indexed_documents, not_yet_indexed
 from gaia.ui.database import ChatDatabase
+from gaia.ui.models import LibraryNotice
 from gaia.ui.sidecar.relay import _dispatch_one
 from gaia.ui.sse_handler import SSEOutputHandler
 from gaia.ui.sse_translation import CanonicalTranslator
@@ -158,8 +159,12 @@ def test_a_file_outside_the_library_folders_goes_in_as_a_copy(tmp_path, home, db
     assert copy.read_text(encoding="utf-8") == "Backup generator code: BG-7731"
     assert library_doc["filename"] == "plant_manual.md"
     assert db.get_session_documents(session["id"])[0]["id"] == library_doc["id"]
-    [notice] = added.notices
-    assert "copy" in notice and str(outside.resolve()) in notice
+    assert added.notices == [
+        {
+            "key": "library.copied",
+            "params": {"name": "plant_manual.md", "path": str(outside.resolve())},
+        }
+    ]
 
 
 def _outside(tmp_path: Path, text: str = "Backup generator code: BG-7731") -> Path:
@@ -194,10 +199,12 @@ def test_a_content_match_elsewhere_is_named_instead_of_copied(tmp_path, home, db
 
     [library_doc] = db.list_documents()
     assert Path(library_doc["filepath"]) == inside.resolve()
-    [notice] = added.notices
-    assert "same content" in notice and "plant_manual.md" in notice
-    assert str(inside.parent) not in notice
-    assert "copy" not in notice
+    assert added.notices == [
+        {
+            "key": "library.sameContent",
+            "params": {"name": "plant_manual.md", "existing": "plant_manual.md"},
+        }
+    ]
 
 
 def test_two_library_files_with_the_same_content_are_named(home, db):
@@ -211,9 +218,12 @@ def test_two_library_files_with_the_same_content_are_named(home, db):
 
     added = add_indexed_documents(db, session["id"], [(str(second), 3)])
 
-    [notice] = added.notices
-    assert "harbor.md" in notice and "same content" in notice
-    assert str(first.parent) not in notice
+    assert added.notices == [
+        {
+            "key": "library.sameContent",
+            "params": {"name": "harbor.md", "existing": "harbor.md"},
+        }
+    ]
 
 
 def test_the_library_copy_of_an_indexed_file_is_not_indexed_again(tmp_path, home, db):
@@ -249,16 +259,85 @@ def test_a_file_the_library_cannot_hold_is_named_with_the_reason(home, db):
     added = add_indexed_documents(db, session["id"], [(str(script), 1)])
 
     assert db.list_documents() == []
-    [notice] = added.notices
-    assert "run.exe" in notice and "couldn't be added to your documents" in notice
-    assert ".exe" in notice
+    assert added.notices == [
+        _not_added("run.exe", "library.reason.unsupportedType", ext=".exe")
+    ]
+
+
+def _not_added(name: str, reason: str, **params: str) -> dict:
+    return {
+        "key": "library.notAdded",
+        "params": {"name": name, "reason": {"ref": reason, "params": params}},
+    }
+
+
+def _reason_for(db, path: Path) -> dict:
+    [notice] = add_indexed_documents(
+        db, db.create_session()["id"], [(str(path), 1)]
+    ).notices
+    assert notice["key"] == "library.notAdded"
+    return notice["params"]["reason"]
+
+
+def test_every_refusal_names_its_reason_by_key(home, db):
+    bare = home / "Makefile"
+    bare.write_bytes(b"all:")
+    folder = home / "reports.md"
+    folder.mkdir()
+
+    assert _reason_for(db, bare) == {"ref": "library.reason.noExtension", "params": {}}
+    assert _reason_for(db, home / "gone.md") == {
+        "ref": "library.reason.notFound",
+        "params": {},
+    }
+    assert _reason_for(db, folder) == {"ref": "library.reason.isFolder", "params": {}}
+
+
+def test_a_full_disk_and_a_database_failure_have_their_own_reasons(
+    tmp_path, home, db, monkeypatch
+):
+    import errno
+    import sqlite3
+
+    outside = _outside(tmp_path)
+
+    def _full(src, dst):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("gaia.ui.agent_documents.shutil.copyfile", _full)
+        assert _reason_for(db, outside)["ref"] == "library.reason.diskFull"
+
+    def _locked(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    inside = home / "notes.md"
+    inside.write_text("hello", encoding="utf-8")
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "attach_document", _locked)
+        assert _reason_for(db, inside)["ref"] == "library.reason.databaseError"
+
+
+def test_notices_carry_no_english_sentences(tmp_path, home, db):
+    """Only names, paths and an extension travel; the apps hold the words."""
+    script = home / "run.exe"
+    script.write_bytes(b"MZ")
+    outside = _outside(tmp_path)
+    session = db.create_session()
+
+    added = add_indexed_documents(
+        db, session["id"], [(str(script), 1), (str(outside), 3)]
+    )
+
+    for notice in added.notices:
+        LibraryNotice.model_validate(notice)
+        values = json.dumps(notice["params"])
+        assert "couldn't" not in values and "documents" not in values
 
 
 def test_library_notices_travel_on_done_events_and_persisted_messages(home, db):
     session = db.create_session()
-    notices = [
-        "run.exe couldn't be added to your documents (.exe files are not supported)."
-    ]
+    notices = [_not_added("run.exe", "library.reason.unsupportedType", ext=".exe")]
     msg_id = db.add_message(
         session["id"],
         "assistant",
@@ -272,8 +351,29 @@ def test_library_notices_travel_on_done_events_and_persisted_messages(home, db):
         _done_event(1, "ok", False, library_notices=notices)["library_notices"]
         == notices
     )
-    assert message_to_response(saved).library_notices == notices
+    response = message_to_response(saved).model_dump(mode="json")
+    assert response["library_notices"] == notices
     assert msg_id == saved["id"]
+
+
+def test_a_message_saved_before_notices_had_keys_still_loads_as_saved(home, db):
+    session = db.create_session()
+    msg_id = db.add_message(session["id"], "assistant", "Done.")
+    old = [
+        "run.exe was indexed for this answer, but couldn't be added to your "
+        "documents, so later chats won't find it: File type not allowed."
+    ]
+    # Written as an older GAIA wrote it: a JSON list of English sentences.
+    db._conn.execute(
+        "UPDATE messages SET library_notices = ? WHERE id = ?",
+        (json.dumps(old), msg_id),
+    )
+    db._conn.commit()
+
+    [saved] = db.get_messages(session["id"])
+    assert saved["library_notices"] == old
+    response = message_to_response(saved).model_dump(mode="json")
+    assert response["library_notices"] == old
 
 
 def test_the_turn_hands_the_chat_its_new_documents(home, db):
@@ -320,7 +420,7 @@ def test_a_failed_copy_leaves_no_placeholder_that_forces_an_id_prefix(
         patch.setattr("gaia.ui.agent_documents.shutil.copyfile", _boom)
         added = add_indexed_documents(db, session["id"], [(str(outside), 3)])
 
-    assert added.notices
+    assert added.notices == [_not_added("plant_manual.md", "library.reason.fileError")]
     assert db.list_documents() == []
     add_indexed_documents(db, session["id"], [(str(outside), 3)])
     [library_doc] = db.list_documents()
@@ -356,12 +456,11 @@ def test_the_same_content_note_names_files_without_paths_and_isolates_them(
     )
 
     arabic_note, long_note = added.notices
+    assert arabic_note["params"] == {"name": f"{arabic}.txt", "existing": "notes.txt"}
     assert (
-        f"Your file \u2068{arabic}.txt\u2069 has the same content as \u2068notes.txt\u2069"
-        in arabic_note
+        long_note["params"]["name"] == f"{long_stem} reviewed by finance and\u2026.txt"
     )
-    assert f"\u2068{long_stem} reviewed by finance and\u2026.txt\u2069" in long_note
-    assert str(tmp_path) not in arabic_note + long_note
+    assert str(tmp_path) not in json.dumps(added.notices)
 
 
 def test_a_reattached_file_with_new_content_keeps_the_name_the_user_gave(

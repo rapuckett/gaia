@@ -76,8 +76,8 @@ export const MESSAGES = {
             ],
             inference_stats: { tokens_per_second: 41.2, time_to_first_token: 0.9, output_tokens: 142, input_tokens: 2810 },
             library_notices: [
-                'schedule-fall.xlsx was kept in your documents library for this chat.',
-                'run.exe couldn\'t be added to your documents (.exe files are not supported).',
+                { key: 'library.copied', params: { name: 'schedule-fall.xlsx', path: 'C:\\Users\\me\\Downloads\\schedule-fall.xlsx' } },
+                { key: 'library.notAdded', params: { name: 'run.exe', reason: { ref: 'library.reason.unsupportedType', params: { ext: '.exe' } } } },
             ],
         },
     ],

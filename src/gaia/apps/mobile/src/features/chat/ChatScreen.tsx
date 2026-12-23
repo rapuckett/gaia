@@ -14,6 +14,7 @@ import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
 import { markTurn } from '@/features/audio/talkBack';
 import { useChatReadAloud } from '@/features/audio/useChatReadAloud';
 import { drawerDiag } from '@/features/diagnostics/drawerDiag';
+import type { GaiaError } from '@/api/errors';
 import { isStarting, modelMenuKeys, useAnswerQuestion, useChatStream, useContextUsage, useSystemStatus, usePermissionMode, useMessages, useRefreshTurnChanges, useSession } from '@/data';
 import { FlagshipAgentBanner } from '@/features/banners/FlagshipAgentBanner';
 import { ModelRestoreNotice } from '@/features/model/ModelRestoreNotice';
@@ -172,6 +173,8 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
         return true;
     };
 
+    const keepUnsent = (text: string, error?: GaiaError) => queueUnsent(sessionId, text, error);
+
     const send = (message: string, info?: { dictated: boolean }): boolean | void => {
         setActionError(null);
         if (retiredAgent) {
@@ -182,7 +185,8 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
         if (hold) queue.hold(message);
         else {
             markTurn(sessionId, info?.dictated === true);
-            stream.send(message);
+            // `false` keeps the text in the box.
+            if (stream.send(message, keepUnsent) === false) return false;
         }
     };
     // The box keeps the text when GAIA is still starting; `false` tells it not to clear.
@@ -206,11 +210,11 @@ export function ChatScreen({ sessionId, onManageDocuments }: { sessionId: string
             return;
         }
         setActionError(null);
-        stream.retry(replyId, (text, error) => queueUnsent(sessionId, text, error)).catch((err: unknown) => setActionError(describeHttpFailure(err, t)));
+        stream.retry(replyId, keepUnsent).catch((err: unknown) => setActionError(describeHttpFailure(err, t)));
     };
     const continueReply = () => {
         setActionError(null);
-        stream.send(t('msg.continuePrompt'));
+        stream.send(t('msg.continuePrompt'), keepUnsent);
     };
     // The live tail takes these once: it must not change with every render, or it would re-render the whole transcript.
     const tryAgainRef = useRef(tryAgain);
