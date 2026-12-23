@@ -147,13 +147,14 @@ export function visibleText(value: string, multiline: boolean): string {
     return visibleWith(KEPT_AS_WRITTEN, value, multiline);
 }
 
-const KEPT_IN_CODE: ReadonlySet<string> = new Set(['\u0009', '\u000A']);
+/** Prose's kept set less its direction marks: joiners still shape emoji and Persian words. */
+const KEPT_IN_CODE: ReadonlySet<string> = new Set([...KEPT_AS_WRITTEN].filter((char) => char !== '\u200E' && char !== '\u200F'));
 
 /**
  * Command-like text on a strict route (a script, raw arguments, a query, a relayed
- * command's extras, a risk note): direction marks (U+200E, U+200F, U+061C) and
- * joiners show as codes, as in file content, since there they can only reorder
- * what is read. Prose keeps them through `visibleText`.
+ * command's extras, a risk note): direction marks (U+200E, U+200F, U+061C) show as
+ * codes, since there they can only reorder what is read. Prose keeps them through
+ * `visibleText`.
  */
 export function visibleCode(value: string, multiline: boolean): string {
     return visibleWith(KEPT_IN_CODE, value, multiline);
