@@ -6966,6 +6966,8 @@ const messages: Messages = {
     'mobileApp.yourPc.docPane.error.tooLarge': 'Este archivo es demasiado grande para mostrarlo aquí. Ábrelo en tu PC.',
     'mobileApp.yourPc.agentNotice.noBuild': 'Aún no hay una versión del agente de GAIA para tu PC, así que el chat no está disponible.',
     'mobileApp.yourPc.answer.place.thisPc': 'en tu PC',
+    'mobileApp.yourPc.ctx.costLocal': 'En tu PC',
+    'mobileApp.yourPc.ctx.costLocalTitle': 'Se ejecuta en tu PC',
     'mobileApp.yourPc.folderChip.addHint': 'Agrega una carpeta de tu PC que este chat pueda leer y escribir.',
     'mobileApp.yourPc.folderChip.ownFixedHint': 'Adjunta un archivo para trabajar en él o inicia GAIA desde la carpeta de un proyecto en tu PC.',
     'mobileApp.yourPc.chat.browseFiles': 'Explorar archivos en tu PC',

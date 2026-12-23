@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { useT } from '@/i18n/useT';
-import { ActionSheet, Icon, Presence, Pressable, Row, Text, useTheme } from '@/ui';
+import { ActionSheet, Icon, Presence, Pressable, Row, Swap, Text, useTheme } from '@/ui';
 import { ChevronDown, Eye, EyeOff, X } from '@/ui/icons';
 
 import type { ComposerOptions } from './composerOptions';
@@ -70,15 +70,14 @@ export function OptionChips({ options }: { options: ComposerOptions }) {
     const memory = memoryChoice(options);
     return (
         <Row gap="sm" wrap testID="composer-option-chips">
-            {memory ? (
-                <Presence show>
-                    <MemoryChip choice={memory} />
-                </Presence>
-            ) : null}
-            {priv ? (
-                <Presence show>
-                    <OptionChip label={t.bare('composer.private')} accessibilityLabel={t('composer.memoryChipAria', { state: t.bare('composer.private') })} onPress={() => priv.onChange(false)} testID="private-chip" />
-                </Presence>
+            {memory || priv ? (
+                <Swap keyed={priv ? 'private' : 'memory'}>
+                    {priv ? (
+                        <OptionChip label={t.bare('composer.private')} accessibilityLabel={t('composer.memoryChipAria', { state: t.bare('composer.private') })} onPress={() => priv.onChange(false)} testID="private-chip" />
+                    ) : memory ? (
+                        <MemoryChip choice={memory} />
+                    ) : null}
+                </Swap>
             ) : null}
             {research ? (
                 <Presence show>

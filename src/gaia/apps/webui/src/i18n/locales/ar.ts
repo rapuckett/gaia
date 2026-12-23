@@ -6895,6 +6895,8 @@ const messages: Messages = {
     'mobileApp.yourPc.docPane.error.tooLarge': "هذا الملف أكبر من أن يُعرض هنا. افتحه على الكمبيوتر لديك.",
     'mobileApp.yourPc.agentNotice.noBuild': 'لا يتوفر إصدار من وكيل GAIA للكمبيوتر لديك بعد، لذا لا تتوفر المحادثة.',
     'mobileApp.yourPc.answer.place.thisPc': 'على الكمبيوتر لديك',
+    'mobileApp.yourPc.ctx.costLocal': 'على الكمبيوتر لديك',
+    'mobileApp.yourPc.ctx.costLocalTitle': 'يعمل على الكمبيوتر لديك',
     'mobileApp.yourPc.folderChip.addHint': 'أضف مجلدًا على الكمبيوتر لديك يمكن لهذه المحادثة القراءة منه والكتابة فيه.',
     'mobileApp.yourPc.folderChip.ownFixedHint': 'أرفق ملفًا للعمل عليه، أو شغّل GAIA من مجلد مشروع على الكمبيوتر لديك.',
     'mobileApp.yourPc.chat.browseFiles': 'تصفح الملفات على الكمبيوتر لديك',

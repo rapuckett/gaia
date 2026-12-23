@@ -6901,6 +6901,8 @@ export const enMessages = {
     'mobileApp.yourPc.docPane.error.tooLarge': "This file is too large to show here. Open it on your PC.",
     'mobileApp.yourPc.agentNotice.noBuild': "No GAIA agent build for your PC yet, so chat isn't available.",
     'mobileApp.yourPc.answer.place.thisPc': 'on your PC',
+    'mobileApp.yourPc.ctx.costLocal': 'On your PC',
+    'mobileApp.yourPc.ctx.costLocalTitle': 'Runs on your PC',
     'mobileApp.yourPc.folderChip.addHint': 'Add a folder on your PC that this chat can read and write.',
     'mobileApp.yourPc.folderChip.ownFixedHint': 'Attach a file to work on it, or start GAIA from a project folder on your PC.',
     'mobileApp.yourPc.chat.browseFiles': 'Browse files on your PC',
