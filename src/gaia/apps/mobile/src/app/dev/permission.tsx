@@ -10,7 +10,7 @@ import { PATH_ACCESS_TOOL, PROJECT_TRUST_TOOL } from '@webui/utils/permissionPro
 
 import { UndoScene } from '@/features/settings/panes/UndoScene';
 import { PermissionPrompt, type PermissionPromptProps } from '@/features/chat/permission/PermissionPrompt';
-import { Screen, Stack, Text, UIProvider } from '@/ui';
+import { Button, Screen, Stack, Text, UIProvider } from '@/ui';
 
 const NOW = 1_700_000_000_000;
 
@@ -322,6 +322,8 @@ export default function PermissionGalleryRoute() {
     const { only } = useLocalSearchParams<{ only?: string }>();
     const fixtures = useFixtures();
     const [last, setLast] = useState('none');
+    // Bumping it remounts every card, so each one's arm wait starts over.
+    const [round, setRound] = useState(0);
     // Each card's "Keep for every chat", ticked where its fixture starts so.
     const [everywhere, setEverywhere] = useState<Record<string, boolean>>({});
     if (!devGalleryEnabled()) return <Redirect href="/" />;
@@ -332,10 +334,13 @@ export default function PermissionGalleryRoute() {
             <Screen scroll>
                 <Stack gap="xl" padding="lg">
                     <Text role="caption" tone="muted">{`Last answer: ${last}`}</Text>
+                    <Button label="Show it again" variant="secondary" onPress={() => setRound((n) => n + 1)} />
+                    <Button label="Reset last answer" variant="secondary" onPress={() => setLast('none')} />
                     {shown.map((f) => (
                         <Stack key={f.id} gap="sm">
                             <Text role="caption" tone="muted">{f.label}</Text>
                             <PermissionPrompt
+                                key={round}
                                 {...f.props}
                                 everywhere={everywhere[f.id] ?? f.props.everywhere ?? false}
                                 onEverywhere={(on) => setEverywhere((e) => ({ ...e, [f.id]: on }))}
