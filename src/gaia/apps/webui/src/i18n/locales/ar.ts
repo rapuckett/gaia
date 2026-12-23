@@ -2991,7 +2991,7 @@ const messages: Messages = {
     'images.settings.retry': "أعد المحاولة",
     'images.settings.saveFailed': "تعذّر حفظ إعدادات الصور: {reason}",
     'settings.section.about': 'حول',
-    'settings.section.voice': 'الصوت',
+    'settings.section.voice': 'القراءة بصوت عالٍ',
     'readAloud.read': "قراءة بصوت عالٍ",
     'readAloud.stop': "إيقاف القراءة",
     'readAloud.dismiss': "إغلاق",
