@@ -64,6 +64,8 @@ export interface ComposerProps {
     answering?: boolean;
     /** The chat is being created: the text stays editable and Send waits. */
     starting?: boolean;
+    /** A send was refused because GAIA is still starting; the text stays in the box and a line says so. */
+    notReady?: boolean;
     /** Files attached to the message: the + button, a chip each, and their links go out with the text. */
     attachments?: Attachments;
     /** The chat options the + menu offers (Research, Internet, where it runs); one that is on or unusual shows as a chip under the input. */
@@ -133,6 +135,7 @@ export function Composer({
     pairFirst = false,
     initialAskedToPair = false,
     starting = false,
+    notReady = false,
     onVoice,
     attachments,
     attachMenu,
@@ -445,6 +448,11 @@ export function Composer({
             {prepareError ? (
                 <Presence show kind="height">
                     <PrepareNotice error={prepareError} />
+                </Presence>
+            ) : null}
+            {notReady && hasContent ? (
+                <Presence show kind="height">
+                    <Notice tone="info" message={t('composer.notReadyYet')} testID="composer-not-ready" />
                 </Presence>
             ) : null}
             {pairFirst && askedToPair ? (

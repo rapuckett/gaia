@@ -16236,3 +16236,125 @@ test('the document pane fades in over several frames and out again instead of po
     expect(closing.filter((o) => o > 0.02 && o < 0.98).length, `opacity: ${closing.map((o) => o.toFixed(2)).join(' ')}`).toBeGreaterThanOrEqual(1);
     await expect(page.locator('.document-pane')).toHaveCount(0);
 });
+
+const insideScreen = async (line: Locator, width: number) => {
+    const box = (await line.boundingBox())!;
+    expect(box.x, 'the line starts inside the screen').toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, 'the line ends inside the screen').toBeLessThanOrEqual(width);
+    expect(box.height, 'the line is not clipped to nothing').toBeGreaterThan(8);
+};
+
+for (const locale of ['en', 'ar']) {
+    test(`at phone width, Pair a device says to turn on the listener first, and the link focuses the switch (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale, (p) => withDevices(p, DEVICE_STATES.off));
+        const sidebar = page.getByRole('button', { name: /Open sidebar/ });
+        if (await sidebar.isVisible()) await sidebar.click();
+        await openDevices(page);
+        const lead = page.locator('.devices-needs-listener').last();
+        await lead.scrollIntoViewIfNeeded();
+        await expect(lead).toBeVisible();
+        await expect(lead.locator('.devices-link-btn')).toBeVisible();
+        await insideScreen(lead, 390);
+        await shot(page, `devices-${locale}-needs-listener`);
+        await lead.locator('.devices-link-btn').click();
+        await expect(page.locator('#devices-connect-switch')).toBeFocused();
+    });
+
+    test(`at phone width, a request that ended says so under its buttons in the notification panel (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.addInitScript(streamThenWait, PANEL_EVENTS);
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route('**/api/chat/confirm-tool', (route) => route.fulfill({ status: 404, json: { detail: 'That permission prompt is no longer waiting for an answer.' } }));
+            await p.route('**/api/chat/attach*', (route) => route.fulfill({ status: 404, json: { detail: 'No run to attach to.' } }));
+        });
+        await page.locator('textarea').first().fill('summarize my sales data');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.perm-card-title')).toBeVisible();
+        const sidebar = page.getByRole('button', { name: /Open sidebar/ });
+        if (await sidebar.isVisible()) await sidebar.click();
+        await page.locator('.sb-bottom-actions .sb-icon-btn').first().click();
+        const panel = page.locator('.notification-center');
+        const item = panel.locator('.notification-item.notif-type-permission').last();
+        await item.locator('.notification-action-deny').click();
+        const line = item.locator('.notification-action-error');
+        await expect(line).toBeVisible();
+        await expect(line).toHaveAttribute('role', 'alert');
+        await line.scrollIntoViewIfNeeded();
+        await insideScreen(line, 390);
+        await shot(page, `notification-panel-${locale}-answer-ended`);
+    });
+
+    test(`at phone width, Allow banners that the browser doesn't grant says why (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.addInitScript(() => {
+            const fake = function () {} as unknown as { permission: string; requestPermission: () => Promise<string> };
+            fake.permission = 'default';
+            fake.requestPermission = () => Promise.resolve('default');
+            (window as unknown as { Notification: unknown }).Notification = fake;
+        });
+        await open(page, '', locale);
+        const sidebar = page.getByRole('button', { name: /Open sidebar/ });
+        if (await sidebar.isVisible()) await sidebar.click();
+        await page.getByRole('button', { name: /Settings/ }).first().click();
+        await openSection(page.getByRole('dialog'), 'notifications');
+        const allow = page.locator('.settings-card .btn-secondary').first();
+        await allow.scrollIntoViewIfNeeded();
+        await allow.click();
+        const line = page.locator('.settings-pane .settings-error[role="alert"]');
+        await expect(line).toBeVisible();
+        await line.scrollIntoViewIfNeeded();
+        await insideScreen(line, 390);
+        await shot(page, `notifications-${locale}-allow-failed`);
+    });
+}
+
+for (const locale of ['en', 'ar']) {
+    for (const [control, label, key] of [
+        ['delete', locale === 'ar' ? 'حذف الرسالة' : 'Delete message', 'deleteWhileReplying'],
+        ['resend', locale === 'ar' ? 'إعادة إرسال الرسالة' : 'Resend message', 'resendWhileReplying'],
+    ] as const) {
+        test(`silent taps: ${control} during a reply shows its whole line with Stop, unclipped at 390 (${locale})`, async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await page.addInitScript(streamThenWait, [{ type: 'status', status: 'working', message: 'Working' }]);
+            await open(page, `#${ANSWER_SESSION}`, locale);
+            await page.locator('textarea').first().fill('keep going');
+            await page.keyboard.press('Enter');
+            await expect(page.locator('.streaming-bubble')).toBeVisible();
+            const first = page.locator('.msg-user').first();
+            await first.hover();
+            await first.getByRole('button', { name: label }).click();
+            const line = first.locator('.msg-busy-hint');
+            await expect(line).toBeVisible();
+            await expect(line.locator('span')).toHaveText(
+                locale === 'ar'
+                    ? (key === 'deleteWhileReplying' ? /انتظر حتى تنتهي الإجابة.*ثم احذف/ : /انتظر حتى تنتهي الإجابة.*ثم أعد إرسال/)
+                    : (key === 'deleteWhileReplying' ? 'Wait for the reply to finish, or stop it, then delete.' : 'Wait for the reply to finish, or stop it, then send this again.'),
+            );
+            await expect(line.getByRole('button', { name: locale === 'ar' ? 'إيقاف' : 'Stop' })).toBeVisible();
+            // Outside the bubble, below the action row, with the row's own gap kept above whatever follows.
+            await expect(first.locator('.msg-inner .msg-busy-hint')).toHaveCount(0);
+            const settled = async () => {
+                const hint = await line.boundingBox();
+                const actions = await first.locator('.msg-actions').boundingBox();
+                const bubble = await first.locator('.msg-inner').boundingBox();
+                const after = await first.locator('xpath=ancestor::div[@data-message-id][1]/following-sibling::*[1]').boundingBox();
+                if (!hint || !actions || !bubble) return false;
+                const rtl = locale === 'ar';
+                const edgeOk = rtl ? Math.abs(hint.x + 0 - bubble.x) < 40 || hint.x <= bubble.x + 40 : hint.x + hint.width >= bubble.x + bubble.width - 40;
+                return hint.y >= actions.y + actions.height - 1
+                    && hint.y >= bubble.y + bubble.height
+                    && (!after || after.y >= hint.y + hint.height - 1)
+                    && edgeOk;
+            };
+            await expect.poll(settled).toBe(true);
+            // Whole on screen: inside the viewport, not cut by its own row.
+            await expect.poll(async () => {
+                const box = await line.boundingBox();
+                return !!box && box.x >= 0 && box.x + box.width <= 390 && box.height > 10;
+            }).toBe(true);
+            expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+            await shot(page, `silent-tap-${control}-replying-${locale}`);
+        });
+    }
+}

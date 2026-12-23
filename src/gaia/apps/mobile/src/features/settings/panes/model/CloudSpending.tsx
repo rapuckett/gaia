@@ -94,6 +94,7 @@ export function CloudSpending() {
                 placeholder={t.bare('settings.spend.noLimit')}
                 keyboardType="decimal-pad"
                 error={text.trim() !== '' && !valid ? t('mobileApp.spend.limitInvalid') : undefined}
+                errorTone="warning"
                 disabled={busy}
                 testID="spend-limit-input"
             />

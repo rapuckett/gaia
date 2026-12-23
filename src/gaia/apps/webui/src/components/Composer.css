@@ -323,17 +323,23 @@
     color: var(--text-primary);
 }
 
-.composer-send:hover:not(:disabled) {
+.composer-send:hover:not(:disabled):not(.is-blocked) {
     background: var(--action-fill-hover);
     transform: translateY(-1px);
 }
 
-.composer-send:active:not(:disabled) {
+.composer-send:active:not(:disabled):not(.is-blocked) {
     transform: scale(0.94);
     transition-duration: var(--duration-press);
 }
 
 .composer-send:disabled {
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+    cursor: default;
+}
+
+.composer-send.is-blocked {
     background: var(--bg-tertiary);
     color: var(--text-muted);
     cursor: default;

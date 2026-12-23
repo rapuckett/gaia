@@ -64,6 +64,7 @@ export function CustomModel({ settings }: { settings: Settings }) {
                 }}
                 inputRef={field}
                 error={typeFirst.error}
+                errorTone={typeFirst.tone}
                 testID="advanced-custom-model"
             />
             <Button

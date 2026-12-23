@@ -10,6 +10,7 @@ import {
 } from '../../stores/notificationStore';
 import type { MessageKey } from '../../i18n/registry';
 import { useT } from '../../i18n/useT';
+import { Presence } from '../motion';
 
 const EVENTS: Array<{ id: AlertEvent; label: MessageKey }> = [
     { id: 'needs_approval', label: 'settings.alerts.approval' },
@@ -41,11 +42,19 @@ export function NotificationSettings() {
     const [testResult, setTestResult] = useState<string | null>(null);
     const canTest = isDesktop || permission === 'granted';
 
+    const [askFailed, setAskFailed] = useState(false);
     const askPermission = () => {
-        Notification.requestPermission().then(setPermission).catch((err) => {
-            console.error('[alerts] Notification permission request failed', err);
-            setPermission(browserPermission());
-        });
+        setAskFailed(false);
+        Notification.requestPermission()
+            .then((result) => {
+                setPermission(result);
+                setAskFailed(result === 'default');
+            })
+            .catch((err) => {
+                console.error('[alerts] Notification permission request failed', err);
+                setPermission(browserPermission());
+                setAskFailed(true);
+            });
     };
 
     // Alerts only fire for a chat you aren't looking at, so without this there is no way to see one.
@@ -98,9 +107,14 @@ export function NotificationSettings() {
                 ))}
                 {!isDesktop && wantsBanner && permission !== 'granted' && (
                     permission === 'default' ? (
-                        <button type="button" className="btn-secondary" onClick={askPermission}>
-                            {t('settings.alerts.allow')}
-                        </button>
+                        <>
+                            <button type="button" className="btn-secondary" onClick={askPermission}>
+                                {t('settings.alerts.allow')}
+                            </button>
+                            <Presence show={askFailed} kind="height">
+                                {askFailed ? <p className="settings-error" role="alert">{t('notifications.permissionBlocked')}</p> : null}
+                            </Presence>
+                        </>
                     ) : (
                         <p className="settings-error" role="alert">
                             {permission === 'unsupported'

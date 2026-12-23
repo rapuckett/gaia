@@ -13,6 +13,7 @@
  *   install:*        — Backend install status, retry and log (Phase A)
  *   gaia:update:*    — Auto-update status & manual check (Phase F)
  *   power:*          — Keep the PC awake while a chat turn runs (#5226)
+ *   download:*       — Where a save from the page ended up
  *   dialog:*         — The OS folder picker
  *   backend:*        — Backend restarts after a crash (services/backend-supervisor.cjs)
  *   terminal:*       — The terminal panel's shells (services/terminal-manager.cjs)
@@ -61,6 +62,11 @@ contextBridge.exposeInMainWorld("gaiaAPI", {
   system: {
     // Opens the OS microphone privacy pane; resolves false where there is none.
     openMicSettings: () => ipcRenderer.invoke("system:open-mic-settings"),
+  },
+
+  // ── A save started by the page: where it landed, or that it failed or was cancelled ──
+  downloads: {
+    onDone: (cb) => onEvent("download:done", cb),
   },
 
   // ── OS folder picker; resolves the chosen path, or null on cancel ─────

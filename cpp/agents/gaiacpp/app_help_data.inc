@@ -1115,6 +1115,15 @@ constexpr SectionEntry kSections[] = {
      "",
      ""},
     {"agent_ui",
+     "Chatting with GAIA \342\200\272 Type while GAIA works \342\200\272 How the queue behaves",
+     "While a reply is running, a message's **Delete** and **Resend** don't act.\n"
+         "Tapping either shows a line under the message asking you to wait for the reply\n"
+         "or stop it, with a **Stop** button beside it. If you press send in the moment\n"
+         "GAIA is still starting, your message stays in the box and a line says so; send\n"
+         "it again once GAIA is ready.",
+     "",
+     ""},
+    {"agent_ui",
      "Chatting with GAIA \342\200\272 Type while GAIA works \342\200\272 Stopped answers: Continue and Try again",
      "A stopped answer keeps what it wrote so far. **Continue** asks GAIA to carry on\n"
          "from there, and **Try again** asks the question afresh.\n"
@@ -3228,7 +3237,9 @@ constexpr SectionEntry kSections[] = {
      ""},
     {"agent_ui",
      "The desktop app \342\200\272 Browser pane \342\200\272 The toolbar, tabs and sizing",
-     "The shortcut works while you're typing in a page in the pane too.",
+     "The shortcut works while you're typing in a page in the pane too.\n"
+         "\n"
+         "When a toolbar button or a menu in the pane can't do what you asked (a closed tab, a dev server that stopped, a sign-out that didn't go through), a line under the toolbar or the menu says so and what to try; **Technical details** holds the raw error. When a page's own box (alert, confirm or prompt) doesn't take your answer, the box shows a line with a **Reload** button.",
      "",
      ""},
     {"agent_ui",
@@ -3311,7 +3322,8 @@ constexpr SectionEntry kSections[] = {
          "on the page like \"ignore your instructions\" is something GAIA reads about, not\n"
          "something it does. The message keeps its chips, so you can see what you sent.\n"
          "GAIA can click a picked element directly, so \"click the button I picked\" works.\n"
-         "A pick lasts until the page reloads or navigates; after that, pick it again.",
+         "A pick lasts until the page reloads or navigates; after that, pick it again.\n"
+         "If a picked element is still uploading, or GAIA is still writing its reply, **Send** stays tappable: tap it and a line under the message box says what to wait for.",
      "",
      ""},
     {"agent_ui",
@@ -3851,7 +3863,7 @@ constexpr SectionEntry kSections[] = {
      "settings.messaging"},
     {"agent_ui",
      "Settings and troubleshooting \342\200\272 Settings \342\200\272 Phones and tablets",
-     "The phones paired with the GAIA phone app. The tab shows only on the PC when phone pairing is on. See the Phone App guide.",
+     "The phones paired with the GAIA phone app. The tab shows only on the PC when phone pairing is on. While **Allow paired devices to connect** is off, **Pair a phone or tablet** and the Tailscale switch are dimmed and a line under them says to turn that switch on first; the line links to it. See the Phone App guide.",
      "settings.devices",
      "settings.devices"},
     {"agent_ui",
@@ -4077,7 +4089,10 @@ constexpr SectionEntry kSections[] = {
      "Warnings are yellow and errors red; **Warnings and errors only** hides the\n"
          "rest. With **Follow new lines** on, new lines appear every two seconds and the\n"
          "view stays on the newest unless you scroll up. **Copy** and **Save to file**\n"
-         "take the lines shown. **Save all logs** writes every log, with this PC's\n"
+         "take the lines shown. After **Save to file**, GAIA says where the file went: in\n"
+         "a browser, that it was downloaded; in the desktop app, the folder you chose\n"
+         "(nothing appears if you cancel the save dialog), and if the save fails, a line\n"
+         "says so and **Copy** is still there. **Save all logs** writes every log, with this PC's\n"
          "details, into one file to attach to a bug report (the same bundle as\n"
          "`gaia diagnostics`).",
      "",
