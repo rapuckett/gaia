@@ -10,11 +10,10 @@ import { Button, ChoiceList, PillTabs, Switch, ThemeProvider, useTheme } from '@
 
 import { LOCK_REASON_MS } from './locked';
 
-// jest.setup.js draws every icon as nothing; here the lock is a real host view, so its screen-reader props can be read.
+// jest.setup.js draws every icon as nothing; here the lock is a host element, so its screen-reader props can be read.
 jest.mock('lucide-react-native', () => {
     const { createElement } = jest.requireActual('react');
-    const { View } = jest.requireActual('react-native');
-    const LockGlyph = (props: object) => createElement(View, { ...props, testID: 'lock-glyph' });
+    const LockGlyph = (props: object) => createElement('LockGlyph', { ...props, testID: 'lock-glyph' });
     const none = () => null;
     return new Proxy({ __esModule: true }, { get: (target, name) => (name in target ? true : name === 'Lock' ? LockGlyph : none) });
 });

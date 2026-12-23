@@ -247,7 +247,9 @@ describeNative('/dev/settings', () => {
     ])('$scene: a tap on the locked switch shows its reason under it', async ({ scene, control, reason }) => {
         mockState = scene;
         await mount();
-        const row = await screen.findByTestId(control, { includeHiddenElements: true });
+        // The row is also disabled while its settings load, so wait for the lock itself.
+        await waitFor(() => expect(screen.getByTestId(control).props.accessibilityHint).toMatch(reason));
+        const row = screen.getByTestId(control);
         expect(row).toBeDisabled();
         await fireEvent.press(row);
         expect(await screen.findByTestId(`${control}-reason`)).toHaveTextContent(reason);
