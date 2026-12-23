@@ -242,6 +242,20 @@ describeNative('/dev/settings', () => {
     });
 
     it.each([
+        { scene: 'dev-dynamic-locked', control: 'developer-dynamic-switch', reason: /Controlled by GAIA_DYNAMIC_TOOLS/ },
+        { scene: 'dev-locked', control: 'developer-mode-switch', reason: /Controlled by GAIA_DEVELOPER_MODE/ },
+    ])('$scene: a tap on the locked switch shows its reason under it', async ({ scene, control, reason }) => {
+        mockState = scene;
+        await mount();
+        // The row is also disabled while its settings load, so wait for the lock itself.
+        await waitFor(() => expect(screen.getByTestId(control).props.accessibilityHint).toMatch(reason));
+        const row = screen.getByTestId(control);
+        expect(row).toBeDisabled();
+        await fireEvent.press(row);
+        expect(await screen.findByTestId(`${control}-reason`)).toHaveTextContent(reason);
+    });
+
+    it.each([
         ['adv-details', 'Capabilities', /chat, vision, tool calling/],
         ['adv-details-warn', 'Device', /CPU/],
     ])('%s lists the detail rows once More details is opened', async (name, label, value) => {

@@ -40,6 +40,8 @@ COMPONENTS.push('PromptCard', 'ModelNeededDialog');
 CLASSES.push('perm-card-timer', 'composer-stop-too', 'composer-status', 'scroll-bottom-btn');
 CLASSES.push('flow-tool-failure', 'flow-live-count', 'flow-group', 'flow-live-line');
 COMPONENTS.push('FeaturesChangedNotice');
+// The sidebar's folded pages: the icon row, the drawer's page buttons, and a page's "running".
+CLASSES.push('sb-pages-icons', 'sb-pages-targets', 'sb-pages-busy');
 // An element is watched by name, or by a className holding a watched class (any tag, string or template).
 const WATCHED = String.raw`(?:(${COMPONENTS.join('|')})\b|[a-z][\w-]*\b[^<>]*?\bclassName=(?:"[^"]*|\{\`[^\`]*|\{'[^']*)\b(${CLASSES.join('|')})\b)`;
 const AND = new RegExp(String.raw`&&\s*\(?\s*<${WATCHED}`, 'g');
@@ -146,5 +148,13 @@ describe('scanSource: card, composer and chat open', () => {
         expect(scanSource(code, 'x.tsx').map((o) => o.element)).toEqual([
             'PromptCard', 'perm-card-timer', 'composer-stop-too', 'composer-status', 'scroll-bottom-btn',
         ]);
+    });
+});
+
+describe('scanSource: sidebar pages', () => {
+    it('flags the folded icon row, the drawer page buttons and a page running, conditionally rendered', () => {
+        const code = `<>{a && <span className="sb-pages-icons" />}{b && (<div className="sb-pages-targets" />)}`
+            + `{c ? <span className="sb-pages-busy">x</span> : null}</>`;
+        expect(scanSource(code, 'x.tsx').map((o) => o.element)).toEqual(['sb-pages-icons', 'sb-pages-targets', 'sb-pages-busy']);
     });
 });

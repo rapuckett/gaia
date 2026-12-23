@@ -19,6 +19,7 @@ export { ScrollFade, SCROLL_FADE_WIDTH, type ScrollFadeHandle, type ScrollFadePr
 export { VScrollFade, type VScrollFadeProps } from './layout/VScrollFade';
 export { Surface, Card, Divider, Rules, type SurfaceProps, type CardProps } from './layout/Surface';
 export { PRESSABLE_MIN_SIZE, Pressable, type PressableProps } from './controls/Pressable';
+export { LockMark, LockReason, useLockReason, LOCK_REASON_MS, type Locked } from './controls/locked';
 export { Button, type ButtonProps } from './controls/Button';
 export { SmallButton, type SmallButtonProps } from './controls/SmallButton';
 export { ActionButton, type ActionButtonProps } from './controls/ActionButton';

@@ -538,14 +538,6 @@
 .file-path-link:hover {
     background: var(--bg-active);
 }
-/* One folder or file name: it moves to the next line whole, and breaks inside only when longer than the line. */
-.file-path-part {
-    display: inline-block;
-    max-width: 100%;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    vertical-align: top;
-}
 .file-path-icon {
     margin-inline-end: 4px;
     vertical-align: -1px;
