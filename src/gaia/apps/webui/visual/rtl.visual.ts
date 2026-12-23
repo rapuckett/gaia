@@ -17340,8 +17340,31 @@ for (const locale of ['en', 'ar'] as const) {
         await expect(card.getByTestId('perm-more-below')).toHaveCount(0);
         const [boxEdge, next] = [(await box.boundingBox())!, (await card.locator('.perm-card-args').boundingBox())!];
         expect(next.y - (boxEdge.y + boxEdge.height), 'an empty band under the command').toBeLessThan(28);
+        // With no countdown, no line box under the buttons either: the early-tap caption is laid over the padding.
+        const [actions, cardBox] = [(await card.locator('.perm-card-actions').boundingBox())!, (await card.boundingBox())!];
+        expect(cardBox.y + cardBox.height - (actions.y + actions.height), 'an empty line under the buttons').toBeLessThan(30);
+        await expect(card.locator('.perm-card-wait')).toHaveCSS('position', 'absolute');
+        await expect(card.getByTestId('perm-card-line')).toHaveCount(0);
         expect(await audit(page)).toEqual([]);
         await shot(page, `permission-command-rtl-words-${locale}`);
+    });
+
+    test(`an early tap on a fitting card with no countdown says to read first without moving anything (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.addInitScript(streamThenWait, commandRequest('git status --short'));
+        await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.locator('textarea').first().fill('check it');
+        await page.keyboard.press('Enter');
+        const card = page.locator('.perm-card');
+        const { before, after, lineShown, pressed } = await tapAllowAtOnce(page);
+        expect(lineShown).toBe(true);
+        expect(pressed).toBe(true);
+        expect(after, 'the early tap moved nothing').toEqual(before);
+        await settled(card);
+        await shot(page, `permission-early-tap-no-countdown-${locale}`);
+        await expect(card).toHaveAttribute('data-armed', 'true');
+        await expect(card.locator('.perm-card-wait.is-shown')).toHaveCount(0);
     });
 
     test(`a command request in the notification panel offers Open chat, never Allow (${locale})`, async ({ page }) => {

@@ -635,7 +635,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         <section
             ref={cardRef}
             tabIndex={-1}
-            className="perm-card"
+            className={`perm-card${lineTimer ? '' : ' has-caption-room'}`}
             role="alertdialog"
             aria-labelledby={`perm-${notification.id}`}
             data-armed={armed || undefined}
@@ -833,7 +833,8 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     </Swap>
                 </div>
             ) : (
-                <p className={`perm-card-wait${waitShown ? ' is-shown' : ''}`} role="status" aria-live="polite" aria-hidden={waitShown ? undefined : true}>
+                // Laid over the card's bottom padding, so showing it never grows the card under the finger.
+                <p className={`perm-card-wait is-floating${waitShown ? ' is-shown' : ''}`} role="status" aria-live="polite" aria-hidden={waitShown ? undefined : true}>
                     {t('prompt.armingWait')}
                 </p>
             )}
