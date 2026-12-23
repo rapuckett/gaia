@@ -41,7 +41,7 @@ import { CodeBlock } from './PermissionPrompt';
 import { useFollowScroll } from '../hooks/useFollowScroll';
 import { StepResult } from './LongContent';
 import { QuietNote } from './QuietNote';
-import { Presence } from './motion';
+import { Presence, Swap } from './motion';
 import { isMessageKey, ref, type MessageKey, type MessageRef, type Say } from '../i18n/registry';
 import {
     AUTO_APPROVAL, SKILL_USE_TOOLS, autoApprovalMode, bareToolName, stepInput,
@@ -1304,7 +1304,15 @@ function StepsActivity({ steps, isActive, running = isActive, awaitingUser = fal
 
     // With no step yet, a turn that is only writing its answer keeps the plain line, where GAIA's mood plays out.
     if (displaySteps.length === 0 && !pausing) {
-        return liveLine ? <div className="agent-activity active"><div className="flow-live-line">{liveLine}</div></div> : null;
+        return (
+            <Presence show={!!liveLine}>
+                <div className="agent-activity active">
+                    <div className="flow-live-line">
+                        <Swap keyed={typeof liveLine === 'string' ? liveLine : 'live'}>{liveLine}</Swap>
+                    </div>
+                </div>
+            </Presence>
+        );
     }
 
     const visibleRows = (rows: ActivityRow[]) =>
@@ -1356,9 +1364,8 @@ function StepsActivity({ steps, isActive, running = isActive, awaitingUser = fal
         const cardId = `${cardIdBase}-${item.id}`;
         const open = live ? liveOpen : openGroups.has(item.id);
         const hosts = !open && hostId !== undefined && rows.some((r) => r.id === hostId || r.thought?.id === hostId);
-        return (
-            // The live run keeps one key as the turn moves on, so its line, and its eyes, never remount.
-            <div key={live ? 'live-group' : `group-${item.id}`} className="flow-group">
+        const group = (
+            <div key={live ? undefined : `group-${item.id}`} className="flow-group">
                 {live && (
                     <LiveRow
                         rows={rows}
@@ -1414,6 +1421,8 @@ function StepsActivity({ steps, isActive, running = isActive, awaitingUser = fal
                 <AutoApprovedNote rows={item.rows} />
             </div>
         );
+        // The live run keeps one key as the turn moves on, so its line, and its eyes, never remount.
+        return live ? <Presence key="live-group" show appear={false}>{group}</Presence> : group;
     };
 
     const renderItem = (item: TimelineItem) => {
@@ -1446,9 +1455,11 @@ function StepsActivity({ steps, isActive, running = isActive, awaitingUser = fal
                 ...(foldsEarlier || earlierInCard ? timeline.slice(foldEnd) : timeline).map(renderItem),
                 // Before the first step, or after the model's words, the line the next run will grow from.
                 running && modelWorking && liveLine && lastItem?.kind !== 'steps' && (
-                    <div key="live-group" className="flow-group">
-                        <LiveRow rows={[]} now={now} awaitingUser={awaitingUser} status={toolStatus} open={false} controls="" host={false} between={liveLine} pausing pausePhase={livePhase} startedAt={startedAt} onToggle={() => {}} />
-                    </div>
+                    <Presence key="live-group" show appear={false}>
+                        <div className="flow-group">
+                            <LiveRow rows={[]} now={now} awaitingUser={awaitingUser} status={toolStatus} open={false} controls="" host={false} between={liveLine} pausing pausePhase={livePhase} startedAt={startedAt} onToggle={() => {}} />
+                        </div>
+                    </Presence>
                 ),
             ]}
 
@@ -1589,7 +1600,9 @@ function LiveRow({ rows, now, awaitingUser, status, open, controls, host, betwee
                     {between ? <InLiveRow.Provider value={{ clock: ms >= 1000 }}>{between}</InLiveRow.Provider> : <RowLine text={title} />}
                 </span>
                 <UnaskedMark mode={call?.autoApproved} />
-                {doneSteps > 0 && <span className="flow-live-count">{t.plural('activity.stepsDone', doneSteps)}</span>}
+                <Presence as="span" show={doneSteps > 0} appear={false} className="flow-live-count">
+                    <Swap keyed={doneSteps}>{t.plural('activity.stepsDone', doneSteps)}</Swap>
+                </Presence>
                 {ms >= 1000 && <bdi className="flow-tool-latency" dir="ltr">{formatElapsed(ms / 1000)}</bdi>}
                 {rows.length > 0 && <ChevronRight size={12} className={`flow-tool-chevron ${open ? 'expanded' : ''}`} />}
             </button>
@@ -1800,7 +1813,7 @@ function FlowToolCard({ step, isExpanded, onToggle, now, awaitingUser = false, s
                     {count > 1 && (
                         <span className="flow-tool-count" aria-label={t('activity.identicalCalls', { n: count })}>{t('activity.repeated.other', { n: count })}</span>
                     )}
-                    {failed && <span className="flow-tool-failure">{t('activity.rowFailed')}</span>}
+                    <Presence as="span" show={!!failed} appear={false} className="flow-tool-failure">{t('activity.rowFailed')}</Presence>
                 </div>
                 <div className="flow-tool-right">
                     {step.active && !waiting && <bdi className="flow-tool-latency" dir="ltr">{formatElapsed((now - step.timestamp) / 1000)}</bdi>}

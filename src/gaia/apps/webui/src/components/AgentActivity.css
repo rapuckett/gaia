@@ -1324,6 +1324,7 @@ button.flow-stage-head:focus-visible .flow-stage-text {
     color: var(--text-muted);
     white-space: nowrap;
 }
+.flow-live-count .swap { display: inline-grid; }
 .flow-live-row .flow-live-count + .flow-tool-latency::before {
     content: '·';
     margin-inline-end: 6px;

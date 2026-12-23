@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 const ROOT = resolve(__dirname, '../..'); // src/
 const BASELINE = resolve(__dirname, 'noPopIn.baseline.json');
 const COMPONENTS = ['ConnectionBanner', 'ConnectorRetryBanner', 'ExportErrorBar', 'ErrorNotice'];
-const CLASSES = ['app-notice', 'error-banner'];
+const CLASSES = ['app-notice', 'error-banner', 'flow-tool-failure', 'flow-live-count', 'flow-group', 'flow-live-line'];
 // An element is watched by name, or by a className holding a watched class (any tag, string or template).
 const WATCHED = String.raw`(?:(${COMPONENTS.join('|')})\b|[a-z][\w-]*\b[^<>]*?\bclassName=(?:"[^"]*|\{\`[^\`]*|\{'[^']*)\b(${CLASSES.join('|')})\b)`;
 const AND = new RegExp(String.raw`&&\s*\(?\s*<${WATCHED}`, 'g');
