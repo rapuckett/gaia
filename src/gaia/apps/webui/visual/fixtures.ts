@@ -652,7 +652,7 @@ export const FAILED_LINK_CHECK = {
 function runModeCapabilities(cloud: boolean): unknown[] {
     const NAMES: Record<string, string> = {
         'Gemma-4-E4B-it-GGUF': 'Gemma 4 E4B', 'Whisper-Large-v3-Turbo': 'Whisper Large v3 Turbo',
-        'SDXL-Turbo': 'SDXL Turbo', 'user.embeddinggemma-300m-GGUF': 'Embeddinggemma 300m',
+        'SDXL-Turbo': 'SDXL Turbo', 'user.embeddinggemma-300m-GGUF': 'EmbeddingGemma 300M',
     };
     const row = (id: string, model: string | null, note: string, settings: string | null = null, unavailable: string | null = null) =>
         ({ id, place: 'local', model, display_name: model && NAMES[model], unavailable, cloud_note: cloud ? note : null, settings });

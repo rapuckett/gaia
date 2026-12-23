@@ -7265,6 +7265,15 @@ for (const locale of ['en', 'ar']) {
         await open(page, '', locale, (p) => withModelPage(p, [...MODEL_LIST, verified], null));
         await modeChip(page).click();
         const menu = page.getByRole('dialog');
+    for (const width of [390, 1400]) {
+        test(`settings run mode names EmbeddingGemma 300M (${locale}, ${width}px, dark)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 780 : 900 });
+            await openRunModes(page, locale, RUN_MODE_STATES[0].before, 'dark');
+            await expect(page.locator('.run-mode-card').first()).toContainText('EmbeddingGemma 300M');
+            await shot(page, `run-mode-settings-names-${locale}-${width}`);
+        });
+    }
+
         // Both modes' model lists open, the longest the menu gets.
         await menu.locator('.run-mode-expand').first().click();
         await menu.locator('.run-mode-expand').nth(1).click();
