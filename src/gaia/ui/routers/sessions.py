@@ -400,15 +400,18 @@ async def create_session(
             mail_provider=request.mail_provider,
         )
         session_permissions.seed_new_session(session["id"], start_mode)
+        granted = []
         for folder in request.folders:
-            session_environment.grant_folder(db, session["id"], folder)
-        # Only once every folder is granted: a refused one rolls the chat back.
-        for folder in request.folders:
+            granted.append(session_environment.grant_folder(db, session["id"], folder))
+            # At once: a failed rollback can leave the folder granted.
             audit_approval(
                 http_request, f"folder {folder} given to chat {session['id']}"
             )
-            record_folder_added(http_request, folder)
-        return await _session_response(db, session)
+        response = await _session_response(db, session)
+        # Listed only once the chat is made: a failed one is rolled back.
+        for path in granted:
+            record_folder_added(http_request, path)
+        return response
     except Exception as e:
         if session is not None:
             # A chat is made whole or not at all.
