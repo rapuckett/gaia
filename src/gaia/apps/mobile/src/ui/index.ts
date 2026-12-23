@@ -35,7 +35,7 @@ export { ListRow, type ListRowProps } from './lists/ListRow';
 export { SectionHeader } from './lists/SectionHeader';
 export { StatusDot, type StatusDotProps, type StatusTone } from './lists/StatusDot';
 export { NumberMarker, type NumberMarkerProps } from './lists/NumberMarker';
-export { StatusRing, StatusWord, ringTone, type RingStatus } from './lists/StatusRing';
+export { StatusRing, StatusWord, ringColor, ringTone, type RingStatus } from './lists/StatusRing';
 export { ChatIcon, hueColor } from './lists/ChatIcon';
 export { CHAT_ICONS, CHAT_HUES, CHAT_ICON_NAMES, NEUTRAL_ICON, chatIconName, chatHue, type ChatIconName, type ChatHue } from './lists/chatIcons';
 export { Badge, type BadgeProps, type BadgeTone } from './lists/Badge';

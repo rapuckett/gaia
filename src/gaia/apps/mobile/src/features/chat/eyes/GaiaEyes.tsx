@@ -22,7 +22,7 @@ const NEVER_MIRRORED: readonly EyesState[] = ['check', 'note'];
 const BITS_PER_FRAME = EYES_CELL * 4;
 
 // One frame as vector pixels: a rectangle per horizontal run of lit pixels.
-function framePath(cell: number): string {
+export function framePath(cell: number): string {
     let d = '';
     for (let y = 0; y < EYES_CELL; y++) {
         const at = cell * BITS_PER_FRAME + y * 4;
@@ -47,7 +47,7 @@ function pickVariant(state: EyesState): EyesAnimation {
     return all[Math.floor(Math.random() * all.length)]!;
 }
 
-function useAppActive(): boolean {
+export function useAppActive(): boolean {
     const [active, setActive] = useState(AppState.currentState !== 'background');
     useEffect(() => {
         const sub = AppState.addEventListener('change', (next) => setActive(next !== 'background'));

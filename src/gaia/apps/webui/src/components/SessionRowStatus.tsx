@@ -14,6 +14,7 @@ import type { Translate } from '../i18n/translator';
 import { useT } from '../i18n/useT';
 import type { AwaitingUser } from '../types';
 import { placeInLine } from '../utils/chatAlerts';
+import { noteRowStatus, smiled, wasSeenAtWork } from '../utils/seenAtWork.core';
 import { runStart } from '../utils/runActivity';
 import { runAskText, runStepView, runTime, toolStepView, withoutGloss, type RunStepView } from '../utils/runStep';
 import type { RowStatus } from '../utils/sessionGrouping';
@@ -38,9 +39,6 @@ export function placeText(t: Translate, place: number): string {
     return place === 1 ? t('row.nextInLine') : place > 1 ? placeInLine(t, 'row.queuePlace', place) : '';
 }
 
-/** Chats seen at work in this window: only they smile when they finish, not every unread chat at launch. */
-const seenAtWork = new Set<string>();
-
 /** What a running chat is on. The open chat knows its own step before the poll does. */
 function useRunStep(id: string, open: boolean): RunStepView {
     const t = useT();
@@ -63,17 +61,14 @@ function WorkingEyes({ id, open }: { id: string; open: boolean }) {
 
 /** The eyes smile once at a job done, then leave the check. */
 function ReadyMark({ id }: { id: string }) {
-    const [smiling, setSmiling] = useState(() => seenAtWork.has(id));
+    const [smiling, setSmiling] = useState(() => wasSeenAtWork(id));
     if (!smiling) return <StatusRing status="ready" />;
-    return <StatusEyes act="happy" onDone={() => { seenAtWork.delete(id); setSmiling(false); }} />;
+    return <StatusEyes act="happy" onDone={() => { smiled(id); setSmiling(false); }} />;
 }
 
 /** The mark in a row's icon slot while the chat has a status. */
 export function RowStatusMark({ id, open, status }: { id: string; open: boolean; status: RowStatus }) {
-    useEffect(() => {
-        if (status === 'running') seenAtWork.add(id);
-        else if (status === 'failed' || status === 'stopped') seenAtWork.delete(id);
-    }, [id, status]);
+    useEffect(() => noteRowStatus(id, status), [id, status]);
     switch (status) {
         case 'running':
             return <WorkingEyes id={id} open={open} />;
