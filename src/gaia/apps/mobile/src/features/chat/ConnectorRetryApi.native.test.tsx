@@ -33,18 +33,15 @@ const google = (status: 'ok' | 'reauth_required') => ({
     id: 'google', display_name: 'Google', type: 'oauth_pkce', configured: status === 'ok', enabled: true, account_id: null, accounts: [account(status)], activations: {},
 });
 
-/** The real HTTP client against a fake PC: the chat's transcript, its connectors, and the delete and send calls. */
+/** The real HTTP client against a fake PC: the chat's transcript, its connectors, and the send call. */
 async function mountChat() {
     const card = { render: 'connect_account', data: { kind: 'connect_account', providers: ['google'] } };
     let messages: Message[] = [msg(1, 'user', 'Check my mail'), msg(2, 'assistant', 'I need access to your mailbox first.', { cards: [card] })];
     let connected = false;
     const { fetch, calls } = createRecordingFetch((call) => {
         const path = call.url.slice(BASE.length);
-        if (call.method === 'DELETE' && path === `/api/sessions/${CHAT}/messages/1/and-below`) {
-            messages = [];
-            return jsonResponse({ deleted: true, count: 2 });
-        }
         if (call.method === 'POST' && path === '/api/chat/send') {
+            // Answered, so the question asked again and its old reply give way to the new turn.
             messages = [msg(1, 'user', 'Check my mail'), msg(3, 'assistant', 'You have 4 unread emails.')];
             return streamResponse([`data: ${JSON.stringify({ type: 'done', message_id: 3, content: 'You have 4 unread emails.' })}\n\n`]);
         }
@@ -74,7 +71,7 @@ async function mountChat() {
 beforeEach(() => useChatStreamStore.setState({ turns: {}, resolved: {} }));
 
 (Platform.OS === 'web' ? describe.skip : describe)('CV-13 connector retry banner', () => {
-    it('CV-13: waits for the account to connect, then Ask again deletes the question and everything below, resends it, and the banner clears', async () => {
+    it('CV-13: waits for the account to connect, then Ask again asks the question again in its place, and the banner clears', async () => {
         const { calls, connect } = await mountChat();
         expect(await screen.findByTestId('card-connect-account')).toBeTruthy();
         expect(screen.queryByTestId('connector-retry')).toBeNull();
@@ -85,9 +82,9 @@ beforeEach(() => useChatStreamStore.setState({ turns: {}, resolved: {} }));
         expect(writes()).toEqual([]);
 
         await fireEvent.press(ask);
-        await waitFor(() => expect(writes()).toEqual([`DELETE /api/sessions/${CHAT}/messages/1/and-below`, 'POST /api/chat/send']));
+        await waitFor(() => expect(writes()).toEqual(['POST /api/chat/send']));
         const send = calls.find((c) => c.method === 'POST' && c.url === `${BASE}/api/chat/send`)!;
-        expect(JSON.parse(send.body!)).toEqual({ session_id: CHAT, message: 'Check my mail', stream: true });
+        expect(JSON.parse(send.body!)).toEqual({ session_id: CHAT, message: 'Check my mail', stream: true, replace_from: 1 });
 
         expect(await screen.findByText('You have 4 unread emails.')).toBeTruthy();
         expect(screen.queryByTestId('connector-retry')).toBeNull();

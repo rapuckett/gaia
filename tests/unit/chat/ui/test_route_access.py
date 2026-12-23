@@ -1208,9 +1208,7 @@ def test_a_paired_device_may_read_provider_summaries(setup, monkeypatch):
         "runtime_key_set": True,
         "models_discovered": True,
     }
-    monkeypatch.setattr(
-        providers, "_cloud_entry", lambda p: entry if p == "amd" else None
-    )
+    monkeypatch.setattr(providers, "_cloud_entries", lambda: {"amd": entry})
     monkeypatch.setattr(
         providers, "_install", lambda *a, **k: pytest.fail("registered a provider")
     )
