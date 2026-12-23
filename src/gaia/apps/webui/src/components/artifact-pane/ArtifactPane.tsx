@@ -401,6 +401,7 @@ function OpenDocument({ chat, path, overlay, leaving }: { chat: string; path: st
     };
 
     const failed = doc.loaded.state === 'failed' && !writing && live?.status !== 'stopped' && live?.status !== 'declined';
+    const paneState = failed ? 'failed' : shown === null ? 'loading' : view !== 'edit' || writing ? (shown.trim() === '' ? 'empty' : 'ready') : 'ready';
     return (
         <>
             <div className="dp-bar">
@@ -484,37 +485,39 @@ function OpenDocument({ chat, path, overlay, leaving }: { chat: string; path: st
             </Presence>
 
             <div className="dp-scroll" ref={scrollRef} onScroll={onScroll}>
-                {failed ? (
-                    <div className="dp-empty" role="alert">
-                        <p>{refusalText(t, doc.loaded.state === 'failed' ? doc.loaded.error : null)}</p>
-                        <span className="dp-notice-actions">
-                            <button type="button" className="btn-secondary dp-notice-btn" onClick={doc.retry}>{t('docPane.retry')}</button>
-                            <button type="button" className="btn-secondary dp-notice-btn" onClick={reveal}>{t('sp.showInFolder')}</button>
-                        </span>
-                    </div>
-                ) : shown === null ? (
-                    <p className="dp-empty" role="status">{t('docPane.loading')}</p>
-                ) : view === 'edit' && !writing ? (
-                    <textarea
-                        ref={editorRef}
-                        className="dp-editor"
-                        dir="auto"
-                        spellCheck={false}
-                        value={shown}
-                        readOnly={!editable}
-                        data-claims-escape=""
-                        aria-label={t('docPane.editorLabel', { name })}
-                        onChange={(e) => doc.setDraft(e.target.value)}
-                        onBlur={(e) => { if (doc.draft !== null && !doc.conflict && !e.currentTarget.closest('.document-pane')?.contains(e.relatedTarget)) doc.saveNow(); }}
-                        onKeyDown={onEditorKey}
-                    />
-                ) : shown.trim() === '' ? (
-                    <p className="dp-empty">{t('docPane.emptyDocument')}</p>
-                ) : (
-                    <div className="dp-page" dir="auto">
-                        <Body kind={kind} text={shown} streaming={writing} />
-                    </div>
-                )}
+                <div className="dp-fade" key={paneState} data-state={paneState}>
+                    {failed ? (
+                        <div className="dp-empty" role="alert">
+                            <p>{refusalText(t, doc.loaded.state === 'failed' ? doc.loaded.error : null)}</p>
+                            <span className="dp-notice-actions">
+                                <button type="button" className="btn-secondary dp-notice-btn" onClick={doc.retry}>{t('docPane.retry')}</button>
+                                <button type="button" className="btn-secondary dp-notice-btn" onClick={reveal}>{t('sp.showInFolder')}</button>
+                            </span>
+                        </div>
+                    ) : shown === null ? (
+                        <p className="dp-empty" role="status">{t('docPane.loading')}</p>
+                    ) : view === 'edit' && !writing ? (
+                        <textarea
+                            ref={editorRef}
+                            className="dp-editor"
+                            dir="auto"
+                            spellCheck={false}
+                            value={shown}
+                            readOnly={!editable}
+                            data-claims-escape=""
+                            aria-label={t('docPane.editorLabel', { name })}
+                            onChange={(e) => doc.setDraft(e.target.value)}
+                            onBlur={(e) => { if (doc.draft !== null && !doc.conflict && !e.currentTarget.closest('.document-pane')?.contains(e.relatedTarget)) doc.saveNow(); }}
+                            onKeyDown={onEditorKey}
+                        />
+                    ) : shown.trim() === '' ? (
+                        <p className="dp-empty">{t('docPane.emptyDocument')}</p>
+                    ) : (
+                        <div className="dp-page" dir="auto">
+                            <Body kind={kind} text={shown} streaming={writing} />
+                        </div>
+                    )}
+                </div>
             </div>
         </>
     );

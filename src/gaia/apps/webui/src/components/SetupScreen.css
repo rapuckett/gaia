@@ -97,6 +97,15 @@ button.setup-rail-step:hover,
     color: var(--text-primary);
 }
 
+.setup-help-toggle.is-failed,
+.setup-help-toggle.is-failed[aria-expanded="true"] {
+    color: var(--danger);
+}
+
+.setup-help-toggle.is-failed .duo[data-hue] {
+    --duo: var(--danger);
+}
+
 /* The scrolling page, then one bar that holds every screen's actions. */
 .setup-pane {
     display: flex;
@@ -735,6 +744,12 @@ button.setup-rail-step:hover,
 
 .setup-close {
     align-self: flex-start;
+}
+
+/* Every setup title's English gloss reads as the lede does. */
+.setup :is(.setup-title, .setup-first-title, .setup-hero-title, .setup-help-title) .i18n-gloss.i18n-gloss {
+    color: var(--text-secondary);
+    font-size: var(--fs-body);
 }
 
 .setup-lede {

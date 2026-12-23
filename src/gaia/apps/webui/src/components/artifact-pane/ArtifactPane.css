@@ -297,6 +297,18 @@
     flex-direction: column;
 }
 
+.dp-fade {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-block-size: 0;
+    animation: dp-fade-in var(--duration-fast) var(--ease);
+}
+@keyframes dp-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+    .dp-fade { animation: none; }
+}
+
 .dp-page {
     padding: 20px 24px 40px;
     min-width: 0;

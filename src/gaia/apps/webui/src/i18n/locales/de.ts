@@ -7131,7 +7131,6 @@ const messages: Messages = {
     'mobileApp.pairing.pcs.inUseNote': "Das ist der PC, den du gerade verwendest. Wähle zum Wechseln einen anderen PC aus der Liste.",
     'mobileApp.connectors.keyStore.unread': "GAIA kann die gespeicherte Anmeldung für {name} noch nicht lesen. Entsperre den Schlüsselspeicher deines PCs und tippe dann oben auf diesem Bildschirm auf „Erneut versuchen“.",
     'mobileApp.mem.noteNeeded': "Schreib zuerst die Notiz.",
-    'mobileApp.mem.goalTitleNeeded': "Gib dem Ziel einen Titel.",
     'mobileApp.mem.aboutNeeded': "Schreib, was sich GAIA merken soll.",
     'mobileApp.schedules.needTime': "Gib eine Zeit an.",
     'mobileApp.schedules.needName': "Gib einen Namen an.",

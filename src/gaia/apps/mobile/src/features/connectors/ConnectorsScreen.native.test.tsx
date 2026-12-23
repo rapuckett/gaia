@@ -348,10 +348,10 @@ describeNative('ConnectorsScreen setup from the phone', () => {
         await fireEvent.press(await screen.findByLabelText(/^Slack(,|$)/));
         await fireEvent.press(await screen.findByTestId('connector-connect-mcp-slack'));
         await fireEvent.press(await screen.findByTestId('connector-setup-save'));
-        expect(await screen.findByText('Type something first.')).toBeTruthy();
+        expect(await screen.findByText(/Paste the key or token for/)).toBeTruthy();
         expect(sent).toEqual([]);
         await fireEvent.changeText(screen.getByTestId('connector-setup-SLACK_MCP_XOXB_TOKEN'), 'xoxb-test-token');
-        await waitFor(() => expect(screen.queryByText('Type something first.')).toBeNull());
+        await waitFor(() => expect(screen.queryByText(/Paste the key or token for/)).toBeNull());
         queryClient.clear();
     });
 
