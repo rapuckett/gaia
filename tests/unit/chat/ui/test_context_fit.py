@@ -199,7 +199,7 @@ async def test_tool_results_are_not_overhead_but_tool_definitions_are(db):
     helpers.record_relayed_context(
         sid, {"system": 3000, "tools": 9000, "tool_definitions": 2000}, None
     )
-    view = await chat.get_context_fit(sid, ctx_size=32768, db=db)
+    view = await chat.get_context_fit(sid, _http(), ctx_size=32768, db=db)
     assert view["fit"]["history_budget"] == history.local_history_budget(32768, 5000)
 
 
