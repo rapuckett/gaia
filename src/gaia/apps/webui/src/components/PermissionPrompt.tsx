@@ -41,6 +41,7 @@ import {
     SCOPE_COMMAND_CHARS,
     chatOnlyScope,
     exactCommandRef,
+    alwaysSentence,
     formatCountdown,
     offeredScope,
     shortCommand,
@@ -382,6 +383,14 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     const offerEverywhere = !!scope && !!notification.confirmId;
     const offerChanges = !cut && !!changesFolder;
     const everywhere = everywhereOn && offerEverywhere;
+    const shellScope = /^bash_execute:(?:exact|cmd):/.test(notification.alwaysScope ?? '');
+    const alwaysSentenceText = t.compose((say) => alwaysSentence(
+        { ...notification, alwaysScope: buttonScope },
+        everywhere,
+        thisCommand,
+        (v) => markLtr(shellScope ? shortCommand(v) : shortPath(v)),
+        say,
+    ) ?? '') || null;
     const onEverywhere = (on: boolean) => {
         setEverywhere(on);
         saveEverywhere(on);
@@ -756,7 +765,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             <span className="perm-btn-label"><MarkedText
                                 text={chatOnly
                                     ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: markLtr(visibleStrict(shortPath(chatOnly.folder))) })
-                                    : t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
+                                    : alwaysSentenceText ?? t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
                             /></span>
                         </button>
                     )}

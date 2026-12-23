@@ -145,7 +145,7 @@ describe('permission prompt in Arabic', () => {
         const arabicOnly = always.cloneNode(true) as HTMLElement;
         arabicOnly.querySelectorAll('small').forEach((g) => g.remove());
         expect(stripIsolates(arabicOnly.textContent ?? '').trim()).toBe(
-            `السماح دائمًا بـ تشغيل ${command} في هذه المحادثة`,
+            `السماح دائمًا بتشغيل ${command} في هذه المحادثة`,
         );
         expect(always.textContent).not.toContain('`');
         expect(arabicOnly.textContent).not.toContain('Run');
@@ -169,7 +169,7 @@ describe('permission prompt in Arabic', () => {
         const arabicOnly = always.cloneNode(true) as HTMLElement;
         arabicOnly.querySelectorAll('small').forEach((g) => g.remove());
         expect(stripIsolates(arabicOnly.textContent ?? '').trim()).toBe(
-            'السماح دائمًا بـ تشغيل أوامر git في هذه المحادثة',
+            'السماح دائمًا بتشغيل أوامر git في هذه المحادثة',
         );
         expect(arabicOnly.textContent).not.toContain('Run');
         const ltr = [...always.querySelectorAll('bdi[dir="ltr"]')].map((el) => el.textContent);

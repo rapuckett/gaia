@@ -14,7 +14,7 @@ import { AccessibilityInfo, View } from 'react-native';
 
 import { useLibraryDocs } from '@/data';
 import { useT } from '@/i18n/useT';
-import { IconButton, Pressable, Row, Stack, Text, useAppearance } from '@/ui';
+import { IconButton, Pressable, Row, ScrollLongPress, Stack, Text, useAppearance } from '@/ui';
 import { Check, Copy, Ellipsis, Info, RotateCcw, Square, Volume2 } from '@/ui/icons';
 import { ReadAloudButton, ReadAloudErrorNotice, useReadAloud } from '@/features/audio/ReadAloud';
 import { readAloudId } from '@/features/audio/useChatReadAloud';
@@ -138,7 +138,11 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                             </Text>
                         </View>
                     ) : null}
-                    {body.trim() ? <Markdown text={activity.isError ? serverMessageText(t, body) : body} streaming={streaming} documents={documents} /> : null}
+                    {body.trim() ? (
+                        <ScrollLongPress.Provider value={actions.openSheet}>
+                            <Markdown text={activity.isError ? serverMessageText(t, body) : body} streaming={streaming} documents={documents} />
+                        </ScrollLongPress.Provider>
+                    ) : null}
                 </>
             ) : null}
         </Pressable>

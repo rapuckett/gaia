@@ -1,13 +1,13 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Platform, StyleSheet, Text, type ViewStyle } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { ReactNode } from 'react';
 
 import { DirectionOverride } from '@/i18n/useT';
-import { ScrollFade, ThemeProvider } from '@/ui';
+import { ScrollFade, ScrollLongPress, ThemeProvider } from '@/ui';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
@@ -26,6 +26,28 @@ async function setup(view: number, content: number, element = <ScrollFade testID
 }
 
 describeNative('ScrollFade', () => {
+    it('takes a long-press inside its content only where one is held above it, and only on iOS', async () => {
+        const held = jest.fn();
+        const row = (value?: () => void) => (
+            <ScrollLongPress.Provider value={value}>
+                <ScrollFade testID="row">
+                    <Text>x</Text>
+                </ScrollFade>
+            </ScrollLongPress.Provider>
+        );
+        await render(row(), { wrapper: wrap });
+        expect(screen.queryByTestId('scroll-long-press')).toBeNull();
+        await screen.rerender(row(held));
+        if (Platform.OS !== 'ios') {
+            expect(screen.queryByTestId('scroll-long-press')).toBeNull();
+            return;
+        }
+        const inner = within(screen.getByTestId('row')).getByTestId('scroll-long-press');
+        expect(inner.props.accessible).toBe(false);
+        await fireEvent(inner, 'longPress');
+        expect(held).toHaveBeenCalledTimes(1);
+    });
+
     it('shows the start fade only after a scroll, and the end fade until the end', async () => {
         const scroller = await setup(300, 500);
         expect(screen.queryByTestId('row-fade-start')).toBeNull();

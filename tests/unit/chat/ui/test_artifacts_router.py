@@ -881,12 +881,10 @@ class _Devices:
     def now(self):
         return 1_800_000_000.0
 
-    def devices(self):
-        from types import SimpleNamespace
-
+    def paired_ids(self):
         from .device_scope import ALLOWED
 
-        return [SimpleNamespace(id=ALLOWED.device_id)]
+        return [ALLOWED.device_id]
 
 
 def _changes(client):

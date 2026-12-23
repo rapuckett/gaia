@@ -19,6 +19,7 @@ Mobile access and pending devices reach none of it.
 
 from __future__ import annotations
 
+import sqlite3
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -28,6 +29,7 @@ from gaia.logger import get_logger
 from gaia.messaging.discord import state as bridge_state
 
 from ..devices.changes import record_device_change
+from ..devices.storage import UnsafeDeviceFolderError
 from ..models import WireModel
 from ..security import (
     allowed_device,
@@ -140,12 +142,29 @@ def _drop_stale_device_links(request: Request) -> None:
     from gaia.messaging.discord import cli
 
     access = getattr(request.app.state, "devices", None)
-    live = None
-    if access is not None:
-        live = [d.id for d in access.devices() if d.allowed]
     try:
+        live = None
+        if access is not None:
+            live = access.allowed_ids()
+            if live is None:
+                # Unreadable isn't empty: every link stays, and can't be checked.
+                if cli.stale_device_links(()):
+                    detail = (
+                        "GAIA can't check the device that set up Discord, so it left "
+                        f"that setup as it is. {access.status()['error_detail']}"
+                    )
+                    log.error(detail)
+                    if not is_local_pc(request):
+                        detail = DEVICE_BRIDGE_ERROR
+                    raise HTTPException(status_code=500, detail=detail)
+                return
         cli.unlink_stale_devices(live)
-    except (cli.PairingKept, bridge_state.BridgeStateError) as e:
+    except (
+        cli.PairingKept,
+        bridge_state.BridgeStateError,
+        UnsafeDeviceFolderError,
+        sqlite3.Error,
+    ) as e:
         log.error("A device that is no longer paired kept its Discord setup: %s", e)
         detail = str(e) if is_local_pc(request) else DEVICE_BRIDGE_ERROR
         raise HTTPException(status_code=500, detail=detail) from e
