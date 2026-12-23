@@ -10,6 +10,7 @@ import { resetChatRuns } from '@/state/chatRuns';
 import { pcOf, useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { clearNewChatDraft } from '@/state/newChatDraft';
 import { clearNotifications } from '@/state/notifications';
+import { clearPcLastReached, readLastReached } from '@/state/pcLastReached';
 
 import { DeadlineError, withDeadline } from './deadline';
 import { getPairingService } from './registry';
@@ -63,6 +64,12 @@ export async function switchToPc(pc: PairedPc): Promise<void> {
 export async function forgetPc(pcId: string): Promise<void> {
     await getPairingService().forget(pcId);
     await clearNewChatDraft(pcId);
+    await clearPcLastReached(pcId);
+}
+
+/** When each paired PC last answered, by PC id; read again whenever the PC list is. */
+export function usePcLastReached() {
+    return useQuery({ queryKey: [...PCS_KEY, 'lastReached'], queryFn: readLastReached, placeholderData: keepPreviousData });
 }
 
 export function useUsePc() {
