@@ -15499,6 +15499,7 @@ for (const locale of ['ar', 'en']) {
         await page.getByRole('button', { name: /Settings/ }).first().click();
         const dialog = page.getByRole('dialog');
         await dialog.locator('[data-section="advanced"]').click();
+        await expect(page.locator('.settings-swap > .is-exiting')).toHaveCount(0);
         const summaries = dialog.locator('.settings-disclosure > summary');
         await expect(summaries.first()).toBeVisible();
         await shot(page, `first-line-disclosure-${locale}`);
