@@ -5,7 +5,7 @@ import { hashKey, notifyManager, useQueryClient, type QueryClient } from '@tanst
 import { useCallback, useEffect, useMemo } from 'react';
 import { AppState } from 'react-native';
 
-import { resendStart } from '@webui/utils/chatStream';
+import { keptAfterFailedResend, resendStart } from '@webui/utils/chatStream';
 import { MAX_STREAM_RECONNECTS, RECONNECT_DELAYS_MS } from '@webui/utils/streamErrors.core';
 import { STOP_GRACE_MS } from '@webui/utils/turnEnding.core';
 
@@ -78,6 +78,15 @@ interface Run {
     queued?: QueuedSend;
     /** A sent message no event has acknowledged; the transcript decides if the run ends first. */
     unsure?: UnsureSend;
+    /** What asking again took off this phone's transcript; gone once GAIA answers, or a read after the turn shows what it kept. */
+    aside?: Aside;
+}
+
+interface Aside {
+    readonly queryClient: QueryClient;
+    readonly rows: readonly Message[];
+    /** The text asked in their place. */
+    readonly text: string;
 }
 
 interface UnsureSend {
@@ -161,6 +170,7 @@ function finishRun(sessionId: string): void {
     // A queued send that ends before GAIA said whether it took it may not have gone out.
     if (!run) return;
     settleQueued(sessionId, run, { taken: false, error: new GaiaStreamError('queue.errorInterrupted') });
+    if (run.aside) putBackUnlessRead(sessionId, run.aside, run.sawEvent);
     if (run.unsure) watchUnsure(sessionId, run.unsure);
 }
 
@@ -233,6 +243,7 @@ function newRun(kind: Run['kind'], reconnects = 0, resumed = false, tapFrom?: Ru
         tapSeen: 0,
         tapSkip: tapFrom?.tapSeen ?? 0,
         unsure: tapFrom?.unsure,
+        aside: tapFrom?.aside,
     };
 }
 
@@ -369,17 +380,53 @@ async function showSentMessage(queryClient: QueryClient, sessionId: string, cont
 
 /**
  * Takes the question asked again, and what follows it, off this phone's transcript while the new
- * turn runs, as GAIA does; the next read brings them back if the new turn gets no answer.
+ * turn runs, as GAIA does. Returns them, to put back if the new turn gets no answer.
  */
-async function setAsideShown(queryClient: QueryClient, sessionId: string, fromId: number): Promise<number[]> {
+async function setAsideShown(queryClient: QueryClient, sessionId: string, fromId: number): Promise<Message[]> {
     const key = queryKeys.messages(sessionId);
     if (!queryClient.getQueryData<MessageList>(key)) return [];
     await queryClient.cancelQueries({ queryKey: key });
-    const aside = (queryClient.getQueryData<MessageList>(key)?.messages ?? []).filter((m) => m.id >= fromId).map((m) => m.id);
+    const aside = (queryClient.getQueryData<MessageList>(key)?.messages ?? []).filter((m) => m.id >= fromId);
     queryClient.setQueryData<MessageList>(key, (list) =>
         list && { messages: list.messages.filter((m) => m.id < fromId), total: list.total - aside.length },
     );
     return aside;
+}
+
+/** Shows `rows` in the transcript again, each once. Not `setQueryData`, which would clear the failed read's error. */
+function putBack(queryClient: QueryClient, sessionId: string, rows: readonly Message[]): void {
+    const query = queryClient.getQueryCache().find<MessageList>({ queryKey: queryKeys.messages(sessionId), exact: true });
+    const list = query?.state.data;
+    if (!query || !list) return;
+    const shown = new Set(list.messages.map((m) => m.id));
+    const missing = rows.filter((m) => !shown.has(m.id));
+    // One still being sent has a temporary, negative id, and goes last.
+    const isSaved = (m: Message) => m.id > 0;
+    const messages = [...[...missing, ...list.messages.filter(isSaved)].sort((a, b) => a.id - b.id), ...list.messages.filter((m) => !isSaved(m))];
+    query.setState({ data: { messages, total: list.total + missing.length } });
+}
+
+/** The send is over without an answer: a read of the chat shows what GAIA kept, and without one the old exchange comes back from here. */
+function putBackUnlessRead(sessionId: string, { queryClient, rows, text }: Aside, taken: boolean): void {
+    const key = queryKeys.messages(sessionId);
+    const hash = hashKey(key);
+    // As GAIA does for a try it took: that question's own earlier empty tries don't come back.
+    const back = () => putBack(queryClient, sessionId, taken ? keptAfterFailedResend(rows, text) : rows);
+    const stop = queryClient.getQueryCache().subscribe((event) => {
+        if (event.type !== 'updated' || event.query.queryHash !== hash) return;
+        const { action } = event;
+        if (action.type === 'success' && !action.manual) stop();
+        else if (action.type === 'error' || action.type === 'pause') {
+            stop();
+            notifyManager.schedule(back);
+        }
+    });
+    // The caller starts its read right after this.
+    queueMicrotask(() => {
+        if (queryClient.getQueryState(key)?.fetchStatus === 'fetching') return;
+        stop();
+        back();
+    });
 }
 
 /** GAIA never took a queued message: it leaves the transcript and the chat shows its last turn again. */
@@ -431,7 +478,11 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
                 if (run.stopRequested) requestStop(deps, sessionId, run);
             }
             if (event.type === 'done' || event.type === 'error') expirePendingPrompts(sessionId);
-            if (event.type === 'done' && typeof event.message_id === 'number') run.replyId = event.message_id;
+            if (event.type === 'done' && typeof event.message_id === 'number') {
+                run.replyId = event.message_id;
+                // Only a finished answer takes the old exchange's place on the PC.
+                if (!event.failed && !event.no_answer && !event.cancelled) run.aside = undefined;
+            }
             update(sessionId, run, (turn) => applyEvent(turn, event));
             // A re-attach replays the turn from its start; the tap saw those events already.
             run.tapSeen += 1;
@@ -460,6 +511,11 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
         if (run.unsure) run.unsure.error = error;
         if (run.queued?.waitWhenUndecided && run.unsure && !isRefusal(error)) settleQueued(sessionId, run, { taken: true });
         if (run.queued?.settle) {
+            // GAIA set nothing aside for a message it didn't take. Before the queue hears of it: it compares the screen with the PC.
+            if (run.aside) {
+                putBack(deps.queryClient, sessionId, run.aside.rows);
+                run.aside = undefined;
+            }
             unsendQueued(deps, sessionId, run.queued);
             settleQueued(sessionId, run, { taken: false, error });
             finishRun(sessionId);
@@ -494,6 +550,9 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
     if (run.unsure) run.unsure.error ??= new GaiaStreamError('queue.errorInterrupted');
     run.ending = true;
     const holds = (list: MessageList | undefined) => holdsReply(list, run.replyId);
+    const stopWatching = onTranscript(deps.queryClient, sessionId, (_list, written) => {
+        if (!written) run.aside = undefined;
+    });
     await endWithTranscript(deps.queryClient, sessionId, holds, (hasReply) => {
         if (!isCurrent(sessionId, run)) return;
         finishRun(sessionId);
@@ -525,6 +584,7 @@ async function follow(deps: ChatStreamDeps, sessionId: string, run: Run, stream:
         // The transcript is re-read by now; a turn left idle with no note may have lost its answer.
         noteLostRun(deps.queryClient, sessionId, run);
     });
+    stopWatching();
 }
 
 export interface SendTurnOptions {
@@ -565,12 +625,17 @@ export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string, 
     writeTurn(sessionId, beginTurn());
     void (async () => {
         const aside = options.replaceFrom !== undefined ? await setAsideShown(deps.queryClient, sessionId, options.replaceFrom) : [];
+        if (aside.length) {
+            run.aside = { queryClient: deps.queryClient, rows: aside, text: message };
+            // Let go of while they were being taken off the screen.
+            if (!isCurrent(sessionId, run)) putBack(deps.queryClient, sessionId, aside);
+        }
         const shownId = await showSentMessage(deps.queryClient, sessionId, message, recordId);
         if (run.queued) run.queued.shownId = shownId;
         if (unsure) {
             unsure.shownId = shownId;
             // The question asked again comes back if this send fails; it is not this send's copy.
-            for (const id of aside) unsure.known?.add(id);
+            for (const { id } of aside) unsure.known?.add(id);
         }
         if (!isCurrent(sessionId, run)) return;
         await follow(deps, sessionId, run, deps.client.sendMessage(sessionId, message, {
@@ -609,6 +674,7 @@ function closeUnconfirmed(sessionId: string, run: Run): void {
         pendingQuestion: null,
         stopState: 'unconfirmed',
     });
+    if (run.aside) void refreshChat(run.aside.queryClient, sessionId);
 }
 
 /** Keeps a question that didn't go out; no error means another turn was in the way. */
@@ -786,6 +852,7 @@ export function dropAllTurns(): void {
         const run = runs.get(sessionId)!;
         run.view.abort();
         run.unsure = undefined;
+        run.aside = undefined;
         finishRun(sessionId);
     }
     for (const set of watches.values()) for (const watch of [...set]) watch.stop();
