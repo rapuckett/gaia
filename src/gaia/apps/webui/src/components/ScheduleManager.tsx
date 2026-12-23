@@ -524,7 +524,7 @@ export function ScheduleManager() {
                                                     </div>
                                                 ) : (
                                                     <div id={scheduleErrorId}>
-                                                        <div className="schedule-parsed-description">{t('schedules.notUnderstood')}</div>
+                                                        <div className="form-need">{t('schedules.notUnderstood')}</div>
                                                         {showRejectReason && <div className="schedule-parsed-hint"><bdi>{parsed.description}</bdi></div>}
                                                     </div>
                                                 )}

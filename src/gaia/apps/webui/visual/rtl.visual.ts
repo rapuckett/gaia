@@ -6988,6 +6988,35 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+// A line that says "I couldn't read what you typed" is the warning tone, like a what's-missing line.
+for (const locale of ['ar', 'en']) {
+    test(`an unreadable-input line is the warning tone, not the failure red (${locale})`, async ({ page }) => {
+        await open(page, '', locale, withSettingsPanes);
+        await page.getByRole('button', { name: /Settings/ }).first().click();
+        await openSection(page.getByRole('dialog'), 'privacy');
+        const section = page.locator('.settings-disclosure', { has: page.locator('#retention-days') });
+        await section.locator('summary').click();
+        await page.locator('#retention-days').fill('0');
+        const line = page.locator('#retention-days-error');
+        await expect(line).toBeVisible();
+        const colors = await page.evaluate(() => {
+            const paint = (cls: string, color?: string) => {
+                const probe = document.createElement('p');
+                probe.className = cls;
+                if (color) probe.style.color = color;
+                document.body.appendChild(probe);
+                const c = getComputedStyle(probe).color;
+                probe.remove();
+                return c;
+            };
+            return { need: paint('form-need'), danger: paint('', 'var(--danger)') };
+        });
+        const lineColor = await line.evaluate((el) => getComputedStyle(el).color);
+        expect(lineColor, 'the retention-days line matches .form-need').toBe(colors.need);
+        expect(lineColor, 'it is not the failure red').not.toBe(colors.danger);
+    });
+}
+
 // Settings › Privacy › Delete old chats: lowering the days asks before deleting.
 for (const locale of ['ar', 'en']) {
     test(`old-chat deletion asks before lowering the days (${locale}${locale === 'en' ? ', dark' : ''})`, async ({ page }) => {
