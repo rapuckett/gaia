@@ -3155,6 +3155,8 @@ export const enMessages = {
 
     // First-run setup: choosing models, the GPU share, downloads (#6226)
     'setup.rail.label': 'Setup steps',
+    'setup.rail.current': 'Current',
+    'setup.rail.step': '{label}: {state}',
     'setup.stopped': 'Setup stopped.',
     'setup.check.heading': 'Checking this PC',
     'setup.check.headingDone': 'This PC is checked',

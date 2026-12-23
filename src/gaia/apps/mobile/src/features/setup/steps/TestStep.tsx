@@ -243,7 +243,7 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
                         ))}
                         {view.waiting.map((job) =>
                             job === 'agent' && view.agentNotInstalled ? (
-                                <ResultRow key={job} state="failed" label={t(`setup.test.job.${job}`)} value={t('setup.test.failed')} why={t('setup.test.why.hub')} />
+                                <ResultRow key={job} state="failed" label={t(`setup.test.job.${job}`)} value={t('setup.test.failed')} why={t(view.agentWhy)} />
                             ) : (
                                 <ResultRow
                                     key={job}

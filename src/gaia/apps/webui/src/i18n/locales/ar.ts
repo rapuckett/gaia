@@ -3153,6 +3153,8 @@ const messages: Messages = {
 
     // First-run setup: choosing models, the GPU share, downloads (#6226)
     'setup.rail.label': 'خطوات الإعداد',
+    'setup.rail.current': 'الحالية',
+    'setup.rail.step': '{label}: {state}',
     'setup.stopped': 'توقف الإعداد.',
     'setup.check.heading': 'جارٍ فحص هذا الجهاز',
     'setup.check.headingDone': 'تم فحص هذا الجهاز',
