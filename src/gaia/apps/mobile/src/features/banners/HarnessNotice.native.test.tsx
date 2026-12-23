@@ -19,6 +19,8 @@ import { useFeaturesChangedStore } from '@/state/featuresChanged';
 import { FeaturesChangedNotice, HarnessNotice } from './HarnessNotice';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
+let mockFocused = true;
+jest.mock('@/platform/useScreenFocused', () => ({ useScreenFocused: () => mockFocused }));
 jest.mock('@/features/settings/openSettings', () => ({ openSettings: jest.fn() }));
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
@@ -88,6 +90,18 @@ describeNative('the after-switch notice', () => {
         expect(screen.getByText(/^Turned on: .?Memory.?\. Turned off: .?Pictures, Email and calendar.?\.$/)).toBeTruthy();
         fireEvent.press(screen.getByText(t('settings.section.features')));
         expect(openSettings).toHaveBeenCalledWith('features');
+    });
+
+    it('shares one state: dismissing it in one place clears every other, and a covered screen shows none', async () => {
+        useFeaturesChangedStore.getState().set('Qwen3.5-4B-GGUF', { mode: 'light', reason: 'model', turned_on: [], turned_off: ['skills'] });
+        await mount(createFakeClient({ activeModel: ACTIVE }), <><FeaturesChangedNotice /><FeaturesChangedNotice /></>);
+        await waitFor(() => expect(screen.getAllByTestId('features-changed-notice')).toHaveLength(2));
+        fireEvent.press(screen.getAllByLabelText(t('banner.dismiss'))[0]!);
+        await waitFor(() => expect(screen.queryAllByTestId('features-changed-notice')).toHaveLength(0));
+        mockFocused = false;
+        useFeaturesChangedStore.getState().set('x', { mode: 'light', reason: null, turned_on: [], turned_off: ['skills'] });
+        await waitFor(() => expect(screen.queryAllByTestId('features-changed-notice')).toHaveLength(0));
+        mockFocused = true;
     });
 
     it('closes with its dismiss button, and a switch that changed nothing shows nothing', async () => {
