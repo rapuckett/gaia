@@ -41,6 +41,7 @@ import { DocumentBriefCard } from './DocumentBriefCard';
 import { LibraryDocuments } from './LibraryDocuments';
 import { greetingKey } from './greeting';
 import { setupError } from './setupFailed';
+import { StartEyes } from './StartEyes';
 import { showWarmUp, startingReason } from './starting';
 import { TryChips } from './TryChips';
 import { useAssistantNotice, useFirstSend } from './useNewChat';
@@ -442,17 +443,20 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
             <Stack gap="lg" paddingX="lg" paddingY="xl" flex={1} justify="center">
                 {onPhone ? null : <HarnessNotice />}
                 {!state.sending && (
-                    <View ref={greetingRef} collapsable={false} onLayout={measureDim}>
-                        <Stack gap="xs">
-                            <Text role="display" accessibilityRole="header">
-                                {greeting}
-                            </Text>
-                            {gloss !== undefined && (
-                                <Text role="caption" tone="secondary">
-                                    {`\u200F${gloss}`}
+                    <View>
+                        <StartEyes text={state.text} />
+                        <View ref={greetingRef} collapsable={false} onLayout={measureDim}>
+                            <Stack gap="xs">
+                                <Text role="display" accessibilityRole="header">
+                                    {greeting}
                                 </Text>
-                            )}
-                        </Stack>
+                                {gloss !== undefined && (
+                                    <Text role="caption" tone="secondary">
+                                        {`\u200F${gloss}`}
+                                    </Text>
+                                )}
+                            </Stack>
+                        </View>
                     </View>
                 )}
                 {onPhone ? null : (
