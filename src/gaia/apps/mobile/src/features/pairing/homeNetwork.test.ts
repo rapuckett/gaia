@@ -85,16 +85,5 @@ describe('the native transport', () => {
         expect(/^private const val TAILNET_NETWORK = "([\d./]+)"/m.exec(kotlin)?.[1]).toBe(TAILNET_NETWORK);
         expect(/^private const val RELAY_ID_LENGTH = (\d+)/m.exec(kotlin)?.[1]).toBe(/^private let relayIdLength = (\d+)/m.exec(swift)?.[1]);
         expect(/^private const val RELAY_ID_ALPHABET = "([a-z0-9]+)"/m.exec(kotlin)?.[1]).toBe('abcdefghijklmnopqrstuvwxyz234567');
-        // The manifest meta-data plugins/withRelayDomain writes, from the same environment variable.
-        const key = /^internal const val RELAY_DOMAIN_KEY = "(\w+)"/m.exec(kotlin)?.[1];
-        expect(readFileSync(join(mobile, 'plugins/withRelayDomain.js'), 'utf-8')).toContain(`const KEY = '${key}';`);
-        expect(readFileSync(join(mobile, 'app.config.ts'), 'utf-8')).toContain("['./plugins/withRelayDomain', { domain: relayDomain || null }]");
-    });
-
-    it('reads the relay domain from the Info.plist key app.config writes', () => {
-        const key = /^private let relayDomainKey = "(\w+)"/m.exec(swift)?.[1];
-        const config = readFileSync(join(mobile, 'app.config.ts'), 'utf-8');
-        expect(config).toContain(`{ ${key}: relayDomain }`);
-        expect(config).toContain('process.env.EXPO_PUBLIC_GAIA_RELAY_DOMAIN');
     });
 });

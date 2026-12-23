@@ -85,7 +85,6 @@ import type {
     BrowseResponse,
     CancelStreamResponse,
     ConfirmToolResponse,
-    ConnectorAuthorizeResponse,
     ConnectorConfigureResponse,
     ConnectorDeviceAuthResponse,
     ConnectorTestResponse,
@@ -227,7 +226,7 @@ export interface DisconnectOutcome {
     revoke_attempted?: boolean;
 }
 
-/** Which account a browser sign-in is for: another one (the provider's account picker shows), or one stored account again (its id or address). */
+/** Which account a sign-in is for: another one (the provider's account picker shows), or one stored account again (its id or address). */
 export type ConnectorSignInTarget = { addAccount: true } | { account: string };
 
 /** How a sign-in the PC is finishing ended, from its `connector.oauth.*` events; `error` is the PC's own message, `reason` its code (such as `superseded`). */
@@ -743,17 +742,6 @@ export interface GaiaClient {
      * With `flowId`, a failure counts only when the PC names that flow (one replaced by a newer sign-in), so another flow's end is ignored.
      */
     watchConnectorSignIn(connectorId: string, options?: RequestOptions & { flowId?: string }): Promise<ConnectorSignInEnd | null>;
-    /**
-     * Starts a browser sign-in whose redirect comes back to this phone's loopback listener on `redirectPort`; the PC
-     * keeps the PKCE verifier and starts no listener of its own. Only an allowed paired device may ask.
-     */
-    startConnectorBrowserSignIn(connectorId: string, redirectPort: number, scopes: string[], options?: RequestOptions & { target?: ConnectorSignInTarget }): Promise<ConnectorAuthorizeResponse>;
-    /**
-     * Hands the redirect's code and state to the PC, which checks the state, exchanges the code and answers with the
-     * connector as the list shows it (never a token). Only the device that started the flow may: 403 for anyone else,
-     * 404 for a flow that expired or was replaced by another sign-in, 400 (ending the flow) for a state that doesn't match.
-     */
-    completeConnectorBrowserSignIn(flowId: string, code: string, state: string, options?: RequestOptions): Promise<ConnectorRow>;
     /** Drops a sign-in the PC is still waiting on. */
     cancelConnectorFlow(flowId: string, options?: RequestOptions): Promise<void>;
     /**

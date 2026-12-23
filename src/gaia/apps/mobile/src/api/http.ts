@@ -43,7 +43,6 @@ import type {
     ContextFit,
     ThinkingChoice,
     ConnectorActivations,
-    ConnectorAuthorizeResponse,
     ConnectorConfigureResponse,
     ConnectorDeviceAuthResponse,
     ConnectorSignInEnd,
@@ -171,7 +170,6 @@ import {
     connectorAuthorizeDevicePath,
     connectorAccountPath,
     connectorAuthorizePath,
-    connectorFlowCompletePath,
     connectorFlowPath,
     connectorConfigurePath,
     connectorDisablePath,
@@ -1067,24 +1065,6 @@ export function createHttpClient(config: HttpClientConfig): GaiaClient {
                 options?.signal?.removeEventListener('abort', stop);
                 stop();
             }
-        },
-
-        startConnectorBrowserSignIn(connectorId, redirectPort, scopes, options) {
-            const target = options?.target;
-            return postJson<ConnectorAuthorizeResponse>(
-                connectorAuthorizePath(connectorId),
-                {
-                    scopes,
-                    redirect_port: redirectPort,
-                    ...(target && 'addAccount' in target ? { add_account: true } : {}),
-                    ...(target && 'account' in target ? { account: target.account } : {}),
-                },
-                options?.signal,
-            );
-        },
-
-        completeConnectorBrowserSignIn(flowId, code, state, options) {
-            return postJson<ConnectorRow>(connectorFlowCompletePath(flowId), { code, state }, options?.signal);
         },
 
         async cancelConnectorFlow(flowId, options) {

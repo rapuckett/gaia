@@ -274,7 +274,6 @@ describe('endpoints', () => {
         connectorDisable: ['POST'],
         connectorEnable: ['POST'],
         connectorFlow: ['DELETE'],
-        connectorFlowComplete: ['POST'],
         connectorGrant: ['DELETE', 'PUT'],
         connectorGrants: ['GET'],
         connectorTest: ['POST'],
