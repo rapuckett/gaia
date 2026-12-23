@@ -419,12 +419,12 @@ function Flash({ on, children }: { on: boolean; children: ReactNode }) {
     const { colors } = useTheme();
     const motion = useMotion();
     const opacity = useSharedValue(0);
-    const [mounted, setMounted] = useState(false);
+    const [mounted, setMounted] = useState(on);
+    if (on && !mounted) setMounted(true);
     const inMs = motion.reduced ? motion.duration.fast : motion.duration.standard;
     const outMs = motion.reduced ? motion.duration.fast : motion.duration.slow;
     useEffect(() => {
         if (on) {
-            setMounted(true);
             opacity.value = withTiming(1, { duration: inMs });
             return;
         }
