@@ -91,26 +91,36 @@ interface PageProps {
 export const Page = memo(function Page({ path, text, picture, onBroken }: PageProps) {
     const blocks = useMemo(() => (text ? previewBlocks(text, !/\.txt$/i.test(path)) : []), [path, text]);
     const [broken, setBroken] = useState<string | null>(null);
+    const [loaded, setLoaded] = useState<string | null>(null);
     const kind = fileKind(path);
     const Icon = KIND_ICON[kind];
+    const drawing = !!picture && broken !== picture;
+    const ready = drawing && loaded === picture;
     return (
         <span className={`doc-page is-${kind}`} aria-hidden="true">
+            {/* The type's icon holds the page while a picture loads, and stays if it can't be drawn. */}
+            {(drawing || (blocks.length === 0 && text !== null)) && (
+                <Icon className={`doc-page-icon${KIND_HUE[kind] ? ' duo' : ''}${ready ? ' is-covered' : ''}`} data-hue={KIND_HUE[kind]} />
+            )}
             {/* Only ever an <img>: an SVG drawn this way runs no script and loads nothing. */}
-            {picture && broken !== picture ? (
+            {drawing && (
                 <img
-                    className="doc-page-picture"
+                    ref={(img) => { if (img?.complete && img.naturalWidth > 0) setLoaded(picture); }}
+                    className={`doc-page-picture${ready ? ' is-loaded' : ''}`}
                     src={picture}
                     alt=""
                     loading="lazy"
                     decoding="async"
                     draggable={false}
+                    onLoad={() => setLoaded(picture)}
                     onError={() => { setBroken(picture); onBroken?.(picture); }}
                 />
-            ) : blocks.length > 0 ? (
+            )}
+            {!drawing && blocks.length > 0 && (
                 <span className="doc-page-body">
                     {blocks.map((block, i) => <span key={i} className={`doc-page-${block.kind}`} dir="auto">{block.text}</span>)}
                 </span>
-            ) : text !== null && <Icon className={`doc-page-icon${KIND_HUE[kind] ? ' duo' : ''}`} data-hue={KIND_HUE[kind]} />}
+            )}
         </span>
     );
 });
@@ -130,6 +140,15 @@ function CardName({ name }: { name: string }) {
             <span className="doc-card-name-tail">{chars.slice(-NAME_TAIL_CHARS).join('')}</span>
         </span>
     );
+}
+
+/** The type word alone on the card, where there is no room for its English gloss; the full label stays for screen readers. */
+function KindWord({ kind }: { kind: FileKind }) {
+    const t = useT();
+    const full = t(`fileKind.${kind}`);
+    const bare = t.bare(`fileKind.${kind}`);
+    if (bare === full) return <>{full}</>;
+    return <><span aria-hidden="true">{bare}</span><span className="dp-sr-only">{full}</span></>;
 }
 
 /** Whether *ref* is near enough to the screen to be worth reading files for. */
@@ -231,7 +250,7 @@ export function DocumentCard({ chat, doc, quiet = false, onOpen, onBroken, viewa
                     <span id={metaId} className="doc-card-meta">
                         {facts ? (
                             <>
-                                {t(`fileKind.${doc.kind}`)}
+                                <KindWord kind={doc.kind} />
                                 {doc.size !== undefined && <> · <bdi dir="ltr">{formatSize(doc.size)}</bdi></>}
                             </>
                         ) : t(shown ? 'docPane.card.shown' : META[doc.status])}
