@@ -19,6 +19,7 @@ import {
     hueColor,
     Icon,
     Notice,
+    Presence,
     Pressable,
     Row,
     Sheet,
@@ -225,7 +226,9 @@ function IconSheet({ row, onClose, onPick }: { row: ChatRow; onClose: () => void
                         );
                     })}
                 </Row>
-                {failure ? <Notice tone="danger" message={t.compose((say) => say('chatIcon.failed', { error: describeErrorWith(failure, say) }))} testID="chat-icon-error" /> : null}
+                <Presence show={!!failure} kind="height">
+                    <Notice tone="danger" message={t.compose((say) => say('chatIcon.failed', { error: describeErrorWith(failure, say) }))} testID="chat-icon-error" />
+                </Presence>
                 <Row gap="sm" stack>
                     {row.iconCustom ? <Button variant="secondary" label={t('chatIcon.auto')} onPress={auto} testID="chat-icon-auto" /> : null}
                     <Button label={t('cards.done')} onPress={() => onClose()} testID="chat-icon-done" />
