@@ -5,7 +5,7 @@ import type { SectionId } from './sections';
 
 export interface SettingsHref {
     pathname: '/settings/[section]';
-    params: { section: SectionId; target?: string; from?: SectionId; provider?: string };
+    params: { section: SectionId; target?: string; from?: SectionId; provider?: string; inside?: '1' };
 }
 
 /** `provider` opens the Model pane on that provider's tab (`local`, `fireworks`), as the web's `?provider=` does. */

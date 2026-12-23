@@ -34,7 +34,7 @@ export function SettingsHeader({ title, backLabel, onBack, titleEnd, end }: { ti
             <Row gap="sm" accessibilityRole="header">
                 {back}
                 <Row gap="sm" flex={1}>
-                    <Stack>{titleText}</Stack>
+                    <View style={{ flexShrink: 1, minWidth: 0 }}>{titleText}</View>
                     {titleEnd}
                 </Row>
                 {end}

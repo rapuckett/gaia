@@ -7,10 +7,11 @@ import { useRef } from 'react';
 import type { ComponentRef } from 'react';
 import type { ScrollView } from 'react-native';
 
+import { leaveSettings } from '@/features/nav/settingsReturn';
 import { NeedsPcPage, usePcMissing } from '@/features/pairing/NeedsPc';
 import { useT } from '@/i18n/useT';
-import { Button, ErrorState, NUMBER_PAD_DONE_BAR_FOOTPRINT, Screen, Stack } from '@/ui';
-import { ArrowLeft } from '@/ui/icons';
+import { Button, ErrorState, IconButton, NUMBER_PAD_DONE_BAR_FOOTPRINT, Screen, Stack } from '@/ui';
+import { ArrowLeft, X } from '@/ui/icons';
 
 import { isSectionId, SETTINGS_SECTIONS, type SectionId } from './sections';
 import { rememberSection } from './SettingsListScreen';
@@ -39,7 +40,7 @@ export function BackToSection({ from }: { from: SectionId }) {
                 size="sm"
                 icon={ArrowLeft}
                 label={t.compose((say) => say('settings.backTo', { section: say(SETTINGS_SECTIONS[from].titleKey) }))}
-                onPress={() => router.replace({ pathname: '/settings/[section]', params: { section: from } })}
+                onPress={() => router.replace({ pathname: '/settings/[section]', params: { section: from, inside: '1' } })}
             />
         </Stack>
     );
@@ -51,7 +52,7 @@ export function SettingsSectionScreen() {
     const queryClient = useQueryClient();
     const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
     const pcMissing = usePcMissing();
-    const params = useLocalSearchParams<{ section: string; target?: string; from?: string; provider?: string; crash?: string }>();
+    const params = useLocalSearchParams<{ section: string; target?: string; from?: string; provider?: string; inside?: string; crash?: string }>();
 
     // Skills is reached from the menu, chats and links alike; Back always lands on the list, where Abilities holds it.
     const goBack = () => {
@@ -72,9 +73,19 @@ export function SettingsSectionScreen() {
     const section = params.section;
     const Pane = CRASH_ENABLED && params.crash === '1' ? Crash : SETTINGS_SECTIONS[section].pane;
     const from = isSectionId(params.from) ? params.from : null;
+    // The list goes back under this section first, so a later visit doesn't land on it.
+    const close = () => {
+        if (router.canDismiss()) router.dismissAll();
+        leaveSettings(router);
+    };
     const header = (
         <>
-            <SettingsHeader title={t(SETTINGS_SECTIONS[section].titleKey)} backLabel={t('setup.back')} onBack={goBack} />
+            <SettingsHeader
+                title={t(SETTINGS_SECTIONS[section].titleKey)}
+                backLabel={t('setup.back')}
+                onBack={goBack}
+                end={params.inside ? null : <IconButton icon={X} label={t('settings.close')} onPress={close} testID="settings-section-close" />}
+            />
             {from ? <BackToSection from={from} /> : null}
         </>
     );

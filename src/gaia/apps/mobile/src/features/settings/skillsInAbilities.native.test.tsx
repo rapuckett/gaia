@@ -55,7 +55,7 @@ describe('Skills in Settings › Abilities', () => {
     it('openSettings("skills") opens the Settings pane', () => {
         const nav = { push: jest.fn() };
         openSettings('skills', undefined, undefined, nav);
-        expect(nav.push).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'skills' } });
+        expect(nav.push).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'skills' } }, { withAnchor: true });
     });
 
     it('settings search finds Skills, by section and by its link setting', () => {
@@ -79,6 +79,6 @@ describeNative('Skills deep link', () => {
         expect(screen.getByTestId('settings-section-skills')).toBeTruthy();
         fireEvent.changeText(screen.getByTestId('settings-search'), 'skills');
         fireEvent.press(await screen.findByTestId('settings-hit-settings.section.skills'));
-        expect(mockPush).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'skills' } });
+        expect(mockPush).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'skills' } }, { withAnchor: true });
     });
 });

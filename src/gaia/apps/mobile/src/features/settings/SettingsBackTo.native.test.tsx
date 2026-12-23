@@ -50,7 +50,7 @@ beforeEach(() => jest.clearAllMocks());
         await open({ section: 'privacy', target: 'report', from: 'about' });
         await fireEvent.press(await screen.findByText('Back to About'));
         expect(mockRouter.replace).toHaveBeenCalledTimes(1);
-        expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'about' } });
+        expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'about', inside: '1' } });
         expect(mockRouter.back).not.toHaveBeenCalled();
     });
 
@@ -70,7 +70,7 @@ beforeEach(() => jest.clearAllMocks());
     ])('SET-NAV-04: a jump into %s from %s with no target still shows "%s", and pressing it replaces to that section', async (section, from, label) => {
         await open({ section, from });
         await fireEvent.press(await screen.findByText(label));
-        expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: from } });
+        expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: from, inside: '1' } });
     });
 
     it('SET-NAV-04: a deep link with only a target shows no "Back to"', async () => {
@@ -81,7 +81,7 @@ beforeEach(() => jest.clearAllMocks());
     it('SET-NAV-04: openSettings pushes the section, target and from the screen reads', () => {
         const nav = { push: jest.fn() };
         openSettings('privacy', 'report', 'about', nav);
-        expect(nav.push).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'privacy', target: 'report', from: 'about' } });
+        expect(nav.push).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'privacy', target: 'report', from: 'about' } }, { withAnchor: true });
     });
     it.each([
         ['vram', 'model', 'models'],
@@ -95,6 +95,6 @@ beforeEach(() => jest.clearAllMocks());
         const { params } = settingsHref(hit.section, hit.target, 'advanced');
         await open(params as Record<string, string>);
         await fireEvent.press(await screen.findByText('Back to Advanced'));
-        expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'advanced' } });
+        expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'advanced', inside: '1' } });
     });
 });
