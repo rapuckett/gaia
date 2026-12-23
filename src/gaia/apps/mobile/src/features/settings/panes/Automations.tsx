@@ -15,7 +15,6 @@ import { technicalDetail, useT, type Translate } from '@/i18n/useT';
 import { Badge, Button, Card, ErrorState, Icon, Notice, Row, Spinner, Stack, Text, FirstLine, Presence } from '@/ui';
 import { Bell } from '@/ui/icons';
 
-import { openSettings } from '../openSettings';
 import { isPcRefusal, PcOnlyNotice } from '../PcOnlyNotice';
 import { SettingsAnchor } from '../targets';
 import { automationRepeatPhrase } from '@webui/utils/automationSchedule.core';
@@ -169,21 +168,6 @@ export default function Automations() {
                     </Stack>
                 ) : null}
                 <UndoBar undo={removal} failureKey="mobileApp.undo.removeFailed" testID="automations-undo-bar" />
-                {list && list.delivers === null && items.length > 0 ? (
-                    <Text role="label" tone="muted" testID="automations-delivery-unknown">
-                        {t('settings.automations.deliveryUnknown')}
-                    </Text>
-                ) : null}
-                {list && list.delivers === false && items.length > 0 ? (
-                    <Presence show kind="height">
-                        <Notice
-                            tone="warning"
-                            message={t('settings.automations.noDelivery')}
-                            action={{ label: t('settings.automations.openMessaging'), onPress: () => openSettings('messaging', undefined, 'automations') }}
-                            testID="automations-no-delivery"
-                        />
-                    </Presence>
-                ) : null}
                 {actionError ? (
                     <Presence show kind="height">
                         <Notice

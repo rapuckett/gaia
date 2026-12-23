@@ -11,15 +11,22 @@ export interface SwapProps {
     children?: ReactNode;
 }
 
+const hasContent = (children: ReactNode) => children !== null && children !== undefined && children !== false && children !== '';
+
 /** Cross-fades between contents, e.g. a skeleton turning into the loaded content or one status line replacing another. */
 export function Swap({ keyed, className, children }: SwapProps) {
     const current = String(keyed);
     const first = useRef(current);
     const [prev, setPrev] = useState(current);
     const [leaving, setLeaving] = useState<string[]>([]);
+    // What the current key last showed: an empty one has nothing to fade out.
+    const [shown, setShown] = useState(hasContent(children));
     if (prev !== current) {
         setPrev(current);
-        setLeaving((l) => [...l.filter((k) => k !== current), prev]);
+        setShown(hasContent(children));
+        if (shown) setLeaving((l) => [...l.filter((k) => k !== current), prev]);
+    } else if (shown !== hasContent(children)) {
+        setShown(hasContent(children));
     }
     const keys = [...leaving.filter((k) => k !== current), current];
     return (

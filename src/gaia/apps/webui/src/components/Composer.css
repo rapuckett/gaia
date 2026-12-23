@@ -169,6 +169,7 @@
     min-width: 0;
     max-width: 100%;
 }
+.composer-meters:has(.spend-meter) .context-meter-bar { width: 28px; }
 
 /* Context and cost keep the far end, together or alone, and wrap as one. */
 .composer-meters {
@@ -264,7 +265,7 @@
     background: var(--action-fill);
     color: var(--action-fill-text);
     font-size: var(--fs-label);
-    font-weight: 500;
+    font-weight: var(--fw-text);
     white-space: nowrap;
     flex-shrink: 0;
     transition: background var(--duration-fast) var(--ease), transform var(--duration) var(--ease-spring);
@@ -288,7 +289,7 @@
     border-radius: var(--radius-full);
     color: var(--text-secondary);
     font-size: var(--fs-label);
-    font-weight: 500;
+    font-weight: var(--fw-text);
     white-space: nowrap;
 }
 
@@ -316,7 +317,7 @@
 /* Stop is neutral: brass is for starting things, not halting them. */
 .composer-send.is-stop {
     background: none;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-muted) 80%, var(--bg-input));
+    box-shadow: inset 0 0 0 1px var(--border-control);
     color: var(--text-primary);
 }
 
@@ -499,7 +500,7 @@
     border-radius: var(--radius-md);
     color: var(--text-secondary);
     font-size: var(--fs-label);
-    font-weight: 500;
+    font-weight: var(--fw-text);
     white-space: nowrap;
 }
 
@@ -612,7 +613,7 @@
 
 .skill-menu-row.is-selected { background: var(--bg-hover); }
 
-.skill-menu-name { flex: none; font-weight: 500; }
+.skill-menu-name { flex: none; font-weight: var(--fw-text); }
 
 .skill-menu-desc {
     min-width: 0;
@@ -728,7 +729,7 @@
 
 .composer-dictation-text strong {
     color: var(--text-primary);
-    font-weight: 600;
+    font-weight: var(--fw-strong);
 }
 
 .composer-dictation-action {

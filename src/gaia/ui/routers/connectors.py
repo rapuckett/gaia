@@ -675,7 +675,8 @@ DEVICE_CONNECTOR_ERROR = (
 )
 DEVICE_KEY_STORE_LOCKED = (
     "The PC's key store is locked or its prompt was closed. "
-    "Approve the prompt on the PC, or choose Try again in Settings \u203a Model."
+    "Approve the prompt on the PC, or choose Try again in "
+    "Settings \u203a Models \u203a Model provider."
 )
 DEVICE_CHECK_FAILED = (
     "The check didn't pass. Run it again in Settings \u203a Connectors on the PC "

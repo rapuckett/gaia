@@ -33,6 +33,7 @@ from gaia.llm.lemonade_client import (
 )
 from gaia.llm.lemonade_manager import gpu_display_info, gpu_names
 from gaia.llm.model_server_info import entry_ctx_size
+from gaia.tls import client_ssl_context
 
 from .. import security, warmup
 from ..agent_loop import resolve_agent_mode
@@ -106,7 +107,9 @@ async def _pull_body(model_name: str) -> Dict[str, Any]:
     base_url = resolve_lemonade_base_url()
     headers = lemonade_auth_headers(resolve_lemonade_api_key(base_url=base_url))
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(
+            timeout=10.0, verify=await client_ssl_context()
+        ) as client:
             resp = await client.get(
                 f"{base_url}/models", params={"show_all": "true"}, headers=headers
             )
@@ -367,7 +370,9 @@ async def _stream_lemonade_pull(
                 {**starting, "message": "Getting the NPU backend ready…"},
             )
             await asyncio.to_thread(_install_npu_backend, model_name)
-        async with httpx.AsyncClient(timeout=client_timeout) as client:
+        async with httpx.AsyncClient(
+            timeout=client_timeout, verify=await client_ssl_context()
+        ) as client:
             async with client.stream(
                 "POST", f"{base_url}/pull", json=payload, headers=headers
             ) as resp:
@@ -787,7 +792,9 @@ async def system_status(request: Request, db: ChatDatabase = Depends(get_db)):
             _restart_gaia_lemonade()
             raise httpx.ConnectError("GAIA's own model server is not running")
 
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(
+            timeout=10.0, verify=await client_ssl_context()
+        ) as client:
             base_url = resolve_lemonade_base_url()
             _auth = lemonade_auth_headers(resolve_lemonade_api_key(base_url=base_url))
 
@@ -1216,7 +1223,9 @@ async def _check_model_status(model_name: str) -> ModelStatus:
     try:
         base_url = resolve_lemonade_base_url()
         _auth = lemonade_auth_headers(resolve_lemonade_api_key(base_url=base_url))
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with httpx.AsyncClient(
+            timeout=5.0, verify=await client_ssl_context()
+        ) as client:
             # Check catalog: is model known and downloaded?
             models_resp = await client.get(
                 f"{base_url}/models",
@@ -1960,7 +1969,7 @@ async def update_settings(
                 logger.error("Network policy for a device not saved: %s", e)
                 detail = (
                     "GAIA couldn't change Local only on the PC. Open Settings "
-                    "\u203a Privacy on the PC to see why."
+                    "\u203a Safety and privacy on the PC to see why."
                 )
             raise HTTPException(status_code=400, detail=detail) from e
         policy_warnings = result["warnings"]

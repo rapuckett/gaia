@@ -47,6 +47,12 @@ export function formatNextRun(iso: string | null, now: Date | undefined, say: Sa
     return clock === null ? relative : say('schedules.time.clockIn', { clock, relative });
 }
 
+/** "Next: Fri 9:00 AM (in 3h)", or "Due 2h ago" once that time has passed. */
+export function nextRunLine(iso: string | null, now: Date | undefined, say: Say, locale?: string): string {
+    const overdue = !!iso && new Date(iso).getTime() <= (now ?? new Date()).getTime();
+    return say(overdue ? 'schedules.card.due' : 'schedules.card.next', { when: formatNextRun(iso, now, say, locale) });
+}
+
 /** True while the next run is under a minute away, when the card counts down by the second. */
 export function isCountdownRange(iso: string | null, now: Date = new Date()): boolean {
     if (!iso) return false;

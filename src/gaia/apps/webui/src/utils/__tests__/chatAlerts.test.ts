@@ -78,8 +78,16 @@ describe('attentionCount', () => {
     });
 
     it('leaves out each event that is turned off', () => {
-        const modes = { needs_approval: 'off', question: 'badge', finished: 'off' } as const;
+        const modes = { needs_approval: 'off', question: 'badge', finished: 'off', automation: 'off' } as const;
         expect(attentionCount(sessions, phases, modes, null)).toBe(1);
+    });
+
+    it('counts what automations delivered by their own setting', () => {
+        const news = { chats: ['c'], notifications: 2 };
+        const on = DEFAULT_ALERT_SETTINGS.modes;
+        expect(attentionCount(sessions, phases, on, 'd', news)).toBe(5);
+        expect(attentionCount(sessions, phases, { ...on, automation: 'off' }, 'd', news)).toBe(2);
+        expect(attentionCount(sessions, phases, { ...on, finished: 'off' }, 'd', news)).toBe(5);
     });
 });
 

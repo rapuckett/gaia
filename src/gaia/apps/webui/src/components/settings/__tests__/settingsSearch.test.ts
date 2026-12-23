@@ -142,7 +142,7 @@ const FINDS: Case[] = [
     ['full-access', 'settings.permissions.fullAccess', 1],
     ['keep_awake', 'settings.alerts.keepAwakeTitle', 1],
     ['"api key"', 'settings.key.title', 1],
-    ['voice?', 'settings.section.voice', 1],
+    ['read aloud?', 'settings.section.voice', 1],
     // Typing slips: a swapped, missing, extra or wrong letter.
     ['langauge', 'settings.language', 1],
     ['languge', 'settings.language', 1],

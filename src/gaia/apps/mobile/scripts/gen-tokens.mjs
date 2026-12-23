@@ -83,6 +83,9 @@ const IGNORED = new Map([
     ['--fade-size', 'desktop scroll-fade mask'],
     // How the web sets an answer; the phone has its own type scale and Markdown renderer.
     ['--read-font', 'web answer type'],
+    ['--fw-text', 'web text weight'],
+    ['--fw-title', 'web text weight'],
+    ['--fw-strong', 'web text weight'],
     ['--read-weight', 'web answer type'],
     ['--read-strong', 'web answer type'],
     ['--read-leading', 'web answer type'],

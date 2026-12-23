@@ -457,6 +457,7 @@ export function Composer({
                     <MicButton dictation={dictation} onStart={startDictation} disabled={disabled} />
                     {queues && (
                         <button
+                            key="main"
                             type="button"
                             className="composer-stop-too"
                             onClick={stop}
