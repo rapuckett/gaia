@@ -197,6 +197,7 @@ export const ROUTE_ACCESS: Readonly<Record<string, RouteAccessClass>> = {
     'POST /api/connectors/{connector_id}/generate': 'pc',
     'POST /api/connectors/{connector_id}/test': 'pc_or_device',
     'POST /api/devices/listener': 'pc',
+    'POST /api/devices/me/test-push': 'device',
     'POST /api/devices/pair': 'pair',
     'POST /api/devices/pairing': 'pc',
     'POST /api/devices/pairing/reset': 'pc',

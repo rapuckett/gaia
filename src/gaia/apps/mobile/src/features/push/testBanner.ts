@@ -4,10 +4,13 @@
 import * as Notifications from 'expo-notifications';
 
 const TEST_FLAG = 'gaiaLocalTest';
+/** Set by the iOS notification extension on a test banner this phone asked its PC for. */
+const PC_TEST_FLAG = 'gaiaPcTest';
 
-/** How a notification shows while GAIA is open: pushes go to Notification Center only (the app's own banners cover a chat in view), the test banner shows as a banner. */
+/** How a notification shows while GAIA is open: pushes go to Notification Center only (the app's own banners cover a chat in view), test banners show as banners. */
 export function presentation(notification: Notifications.Notification): Notifications.NotificationBehavior {
-    const test = notification.request.content.data?.[TEST_FLAG] === true;
+    const data = notification.request.content.data;
+    const test = data?.[TEST_FLAG] === true || data?.[PC_TEST_FLAG] === true;
     return { shouldShowBanner: test, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: !test };
 }
 

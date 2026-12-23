@@ -23,6 +23,7 @@ import hashlib
 import hmac
 import http.client
 import json
+import math
 import os
 import queue
 import re
@@ -84,7 +85,23 @@ KIND_FINISHED = "finished"
 KIND_FAILED = "failed"
 KIND_NEEDS_YOU = "needs_you"
 KIND_BADGE = "badge"
-PUSH_KINDS = (KIND_APPROVAL, KIND_FINISHED, KIND_FAILED, KIND_NEEDS_YOU, KIND_BADGE)
+#: A test banner the device asked for; the phone words it itself.
+KIND_TEST = "test"
+PUSH_KINDS = (
+    KIND_APPROVAL,
+    KIND_FINISHED,
+    KIND_FAILED,
+    KIND_NEEDS_YOU,
+    KIND_BADGE,
+    KIND_TEST,
+)
+#: A device may ask for a test banner at most this often.
+PUSH_TEST_SECONDS = 30.0
+
+#: What a test banner came to, as the device sees it.
+TEST_SENT = "sent"
+TEST_NOT_SET_UP = "not_set_up"
+TEST_RELAY_ERROR = "relay_error"
 
 ASK_APPROVAL = "approval"
 ASK_QUESTION = "question"
@@ -105,6 +122,14 @@ _SENT_KEPT = 512
 
 class PushRefused(ValueError):
     """A device's push settings can't be used; the message says why, without them."""
+
+
+class PushTestTooSoon(Exception):
+    """The device asked for a test banner less than ``PUSH_TEST_SECONDS`` ago."""
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(f"try again in {retry_after} s")
+        self.retry_after = retry_after
 
 
 # ── Encodings and crypto ──────────────────────────────────────────────────
@@ -440,6 +465,7 @@ class PushNotifier:
         self._state: Dict[str, _DeviceState] = {}
         self._senders: Optional[ThreadPoolExecutor] = None
         self._waiting = 0
+        self._tested: Dict[str, float] = {}
 
     # ── Hooks: safe from any thread, never block ──────────────────────────
 
@@ -773,6 +799,48 @@ class PushNotifier:
             except Exception as e:  # pylint: disable=broad-except
                 _log_device_failure(device.id, record, e)
 
+    def send_test(self, device: Device, record: Optional[PushRecord]) -> str:
+        """Send *device* a test banner now, on this thread; what it came to.
+
+        Unlike chat events it skips the watching check and the hourly cap, and
+        reports the relay's answer instead of dropping it quietly.
+
+        Raises:
+            PushTestTooSoon: the device asked less than ``PUSH_TEST_SECONDS`` ago.
+        """
+        now = self._clock()
+        with self._lock:
+            last = self._tested.get(device.id)
+            if last is not None and now - last < PUSH_TEST_SECONDS:
+                raise PushTestTooSoon(max(1, math.ceil(last + PUSH_TEST_SECONDS - now)))
+            self._tested[device.id] = now
+        if record is None:
+            return TEST_NOT_SET_UP
+        if now < self._device(device.id).blocked_until:
+            logger.warning(
+                "Test banner to device %s not sent: its relay asked GAIA to wait",
+                device.id,
+            )
+            return TEST_RELAY_ERROR
+        payload = {
+            "v": PUSH_VERSION,
+            "kind": KIND_TEST,
+            "params": {},
+            "route": ROUTE_HOME,
+        }
+        sealed = self._seal(device, record, payload, "t", DELIVERY_ALERT)
+        if sealed is None:
+            return TEST_RELAY_ERROR
+        host, port, path, headers, body, ciphertext = sealed
+        if self._deliver(
+            device, record, host, port, path, headers, body, KIND_TEST, ciphertext
+        ):
+            return TEST_SENT
+        access = getattr(self._app.state, "devices", None)
+        if access is not None and access.push_record(device.id) is None:
+            return TEST_NOT_SET_UP
+        return TEST_RELAY_ERROR
+
     def _send(
         self,
         device: Device,
@@ -781,12 +849,34 @@ class PushNotifier:
         subject: str,
         delivery: str,
     ) -> bool:
+        sealed = self._seal(device, record, payload, subject, delivery)
+        if sealed is None:
+            return False
+        host, port, path, headers, body, ciphertext = sealed
         kind = payload["kind"]
+        return self._submit(
+            device.id,
+            host,
+            lambda: self._deliver(
+                device, record, host, port, path, headers, body, kind, ciphertext
+            ),
+        )
+
+    def _seal(
+        self,
+        device: Device,
+        record: PushRecord,
+        payload: Dict[str, Any],
+        subject: str,
+        delivery: str,
+    ) -> Optional[Tuple[str, int, str, Dict[str, str], bytes, str]]:
+        """``(host, port, path, headers, body, ciphertext)`` of one send, or None
+        (logged) when the device's settings can't be used."""
         access = getattr(self._app.state, "devices", None)
         now_ms = self._wall_ms()
         seq = access.next_push_seq(device.id, now_ms) if access is not None else None
         if seq is None:
-            return False
+            return None
         payload = {**payload, "seq": seq, "ts": now_ms}
         try:
             host, port, prefix = relay_parts(record.relay_url)
@@ -799,7 +889,7 @@ class PushNotifier:
                 stored_relay_host(record.relay_url) or "an unreadable relay",
                 e,
             )
-            return False
+            return None
         ciphertext, nonce = encrypt(key, record.handle, plaintext)
         body = json.dumps(
             {
@@ -814,13 +904,7 @@ class PushNotifier:
             "Authorization": f"Bearer {record.send_token}",
             "Content-Type": "application/json",
         }
-        return self._submit(
-            device.id,
-            host,
-            lambda: self._deliver(
-                device, record, host, port, path, headers, body, kind, ciphertext
-            ),
-        )
+        return host, port, path, headers, body, ciphertext
 
     def _submit(self, device_id: str, host: str, send: Callable[[], None]) -> bool:
         """Hand *send* to a sender thread; False (and logged) when too many wait."""
@@ -859,8 +943,9 @@ class PushNotifier:
         body: bytes,
         kind: str,
         ciphertext: str,
-    ) -> None:
-        """One send, within ``PUSH_SEND_SECONDS`` from the lookup to the status."""
+    ) -> bool:
+        """One send, within ``PUSH_SEND_SECONDS`` from the lookup to the status;
+        whether the relay took it."""
         started = time.monotonic()
         try:
             try:
@@ -875,7 +960,7 @@ class PushNotifier:
                     host,
                     PUSH_TIMEOUT_SECONDS,
                 )
-                return
+                return False
             except (OSError, ValueError):
                 logger.warning(
                     "Push to device %s dropped: its relay %s doesn't resolve to "
@@ -883,7 +968,7 @@ class PushNotifier:
                     device.id,
                     host,
                 )
-                return
+                return False
             left = PUSH_SEND_SECONDS - (time.monotonic() - started)
             try:
                 answer = self._transport(
@@ -896,8 +981,8 @@ class PushNotifier:
                     host,
                     type(e).__name__,
                 )
-                return
-            self._answered(device, record, host, kind, ciphertext, answer)
+                return False
+            return self._answered(device, record, host, kind, ciphertext, answer)
         except Exception as e:  # pylint: disable=broad-except
             # A sender thread must outlive one bad send; never log its content.
             logger.error(
@@ -906,6 +991,7 @@ class PushNotifier:
                 host,
                 type(e).__name__,
             )
+            return False
 
     def _answered(
         self,
@@ -915,10 +1001,11 @@ class PushNotifier:
         kind: str,
         ciphertext: str,
         answer: RelayAnswer,
-    ) -> None:
+    ) -> bool:
+        """Whether the relay took the push; a refusal is acted on and logged."""
         status = answer.status
         if 200 <= status < 300:
-            return
+            return True
         if status in (401, 410):
             access = getattr(self._app.state, "devices", None)
             if access is not None:
@@ -963,6 +1050,7 @@ class PushNotifier:
                 host,
                 status,
             )
+        return False
 
     # ── What a payload says ───────────────────────────────────────────────
 
@@ -1138,6 +1226,7 @@ __all__: Sequence[str] = (
     "PushNotifier",
     "PushRefused",
     "RelayAnswer",
+    "PushTestTooSoon",
     "bind",
     "collapse_id",
     "current",
