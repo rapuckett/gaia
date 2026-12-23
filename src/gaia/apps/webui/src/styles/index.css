@@ -480,6 +480,11 @@ textarea:focus-visible {
     outline-offset: 2px;
 }
 
+/* A heading focused only so a screen reader lands on it is not a control: no ring, with a mouse or a key. */
+:is(h1, h2, h3, h4, h5, h6)[tabindex="-1"]:focus-visible {
+    outline-color: transparent;
+}
+
 /* Focus the app moved by itself after a mouse press (Settings opening, a header it re-draws) draws no ring; a key press brings it back. */
 html[data-pointer] :is(.settings-nav-item, .settings-nav-title, .settings-back, .doc-group-head):focus-visible {
     outline-color: transparent;

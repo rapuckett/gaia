@@ -75,6 +75,13 @@ describe('RunModeSettings', () => {
         expect(within(local).queryByText(/Not offered by|Not tested on/)).not.toBeInTheDocument();
     });
 
+    it('draws each card icon in its place hue', async () => {
+        render(<RunModeSettings />);
+        const hue = async (name: 'Local' | 'Cloud') => (await card(name)).querySelector('svg.duo')?.getAttribute('data-hue');
+        expect(await hue('Local')).toBe('teal');
+        expect(await hue('Cloud')).toBe('violet');
+    });
+
     it('offers only models the mode can run: downloaded ones for Local, the provider’s for Cloud', async () => {
         serve(FIREWORKS, [model(GEMMA), model(QWEN, { downloaded: false }), model('NPU-FLM', { available: false })]);
         render(<RunModeSettings />);

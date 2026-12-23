@@ -391,6 +391,8 @@ def test_a_running_model_is_never_hidden_by_the_estimate():
         # gpt-oss keeps its official spelling; a quantization tag reads as one.
         ("gpt-oss-20b-mxfp4-GGUF", "gpt-oss 20B MXFP4"),
         ("LFM2-24B-A2B-GGUF", "LFM2 24B A2B"),
+        ("user.embeddinggemma-300m-GGUF", "EmbeddingGemma 300M"),
+        ("embeddinggemma-300m-GGUF", "EmbeddingGemma 300M"),
     ],
 )
 def test_friendly_name(model_id, name):

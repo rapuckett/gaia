@@ -65,6 +65,12 @@ const PLAIN_TITLES: Record<string, MessageKey> = {
   run_shell_command: 'prompt.title.command',
 };
 
+/** The catalog key of a request's allow button: one wording on the chat card and in the panel. */
+export function allowButtonKey(tool: string | undefined): 'prompt.trust.allow' | 'prompt.allowForChat' | 'prompt.allowOnce' {
+  if (tool === PROJECT_TRUST_TOOL) return 'prompt.trust.allow';
+  return tool === PATH_ACCESS_TOOL ? 'prompt.allowForChat' : 'prompt.allowOnce';
+}
+
 export function permissionPromptText(
   n: GaiaNotification,
   t: Translate = tEn,
