@@ -1229,6 +1229,7 @@ export function SetupScreen({ onReady, onClose }: SetupScreenProps) {
     const railSteps: RailStep[] = trail.map((s, i) => ({
         id: s.id,
         label: s.label,
+        bare: t.bare(s.key),
         status: i < at ? 'done'
             : i > at ? 'pending'
                 : liveStage === 'ready' ? 'done'
