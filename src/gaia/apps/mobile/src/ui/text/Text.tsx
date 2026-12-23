@@ -220,7 +220,8 @@ export function Text({
     const glossy = hasGloss(children);
     const lines = capped !== undefined && !compact && glossy ? capped * 2 : capped;
     // Native: a no-break gloss wider than a line is broken anywhere; once seen cut, it moves to a block or wraps between words.
-    const glossText = Platform.OS !== 'web' && !nested && glossy ? stringsOf(children) : null;
+    // Remembered without its numbers, so a countdown keeps its layout as it ticks.
+    const glossText = Platform.OS !== 'web' && !nested && glossy ? stringsOf(children).replace(/\p{Nd}+/gu, '0') : null;
     const [cutFor, setCutFor] = useState<string | null>(null);
     const cut = glossText !== null && cutFor === glossText;
 

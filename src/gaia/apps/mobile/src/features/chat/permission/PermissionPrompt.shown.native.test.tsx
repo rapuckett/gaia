@@ -12,6 +12,7 @@ import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 import { permissionRequestNotification } from '@webui/utils/toolEvents.core';
 
 import { DirectionOverride } from '@/i18n/useT';
+import { useLocaleStore } from '@/state/locale';
 import { Text, ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
@@ -1356,6 +1357,32 @@ describeNative('a folder grant', () => {
 });
 
 describeNative('the wait before an answer counts', () => {
+    it('is not started again by the countdown, once its English has a line of its own', async () => {
+        jest.useFakeTimers();
+        useLocaleStore.getState().setLocale('ar');
+        try {
+            noAnswer.mockClear();
+            await mount(shell('ls'), { maxHeight: 560 });
+            const timer = () => screen.getByTestId('perm-timer');
+            await fireEvent(timer(), 'textLayout', { nativeEvent: { lines: [{ text: '(10:00' }, { text: 'left)' }] } });
+            const englishBlocks = () => screen.queryAllByTestId('perm-timer-gloss').length;
+            const blocks = englishBlocks();
+            await act(async () => jest.advanceTimersByTime(APPROVAL_ARM_MS + 50));
+            for (let second = 0; second < 3; second++) {
+                await act(async () => jest.advanceTimersByTime(1000));
+                // Where the countdown takes a line less, the answers above it move, and the phone lays them out again.
+                if (englishBlocks() !== blocks) await layout('perm-answer-buttons', 160);
+            }
+            expect(JSON.stringify(timer().props.children)).toContain('9:57');
+            expect(StyleSheet.flatten(timer().props.style).fontVariant).toEqual(['tabular-nums']);
+            await fireEvent.press(screen.getByTestId('perm-allow'));
+            expect(noAnswer).toHaveBeenCalledWith('once');
+        } finally {
+            useLocaleStore.getState().setLocale(null);
+            jest.useRealTimers();
+        }
+    });
+
     it('starts over for Allow at every move, and still lets Deny through', async () => {
         jest.useFakeTimers();
         try {

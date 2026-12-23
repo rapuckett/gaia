@@ -1583,7 +1583,7 @@ export function PermissionPrompt({
     );
     const timer = (maxScale?: number) =>
         left !== null ? (
-            <Text role="caption" tone="muted" maxScale={maxScale} testID="perm-timer">
+            <Text role="caption" tone="muted" tabular maxScale={maxScale} testID="perm-timer">
                 {t('countdown.left', { time: mark(formatCountdown(left)) })} {'·'} {t('prompt.timer')}
             </Text>
         ) : null;
