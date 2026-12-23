@@ -66,11 +66,13 @@ import { COMPACT_HEIGHT } from '@/platform/layout';
 import { useScreenReader } from '@/platform/useScreenReader';
 import { Button, Disclosure, FirstLine, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Swap, Text, useTheme, VScrollFade, breakPath, type ButtonProps } from '@/ui';
 import { ChevronDown, ChevronRight, Circle, CircleCheck, ShieldAlert, ShieldQuestion } from '@/ui/icons';
+import { ForcedDirection } from '@/ui/text/ForcedDirection';
 import { EnterView } from '@/ui/motion/EnterView';
 import { ENTERING_ENABLED } from '@/ui/motion/layoutAnimations';
 
 import { useKeyboardUp } from '../header/useKeyboardUp';
 import { countBlanks } from './blankRuns';
+import { heldLtr, LtrText } from './ltrText';
 import { BoxPartContext, boxPartStore, Lead, PreviewBox, usePreviewSizes, type LeadView } from './PreviewBox';
 import { useApprovalArm } from './useApprovalArm';
 import { useCountdown } from './useCountdown';
@@ -178,23 +180,26 @@ interface CodeLine {
 // The gutter's mark is not part of the text: it is never copied or read out.
 const UNSELECTABLE = (Platform.OS === 'web' ? { userSelect: 'none' } : null) as object | null;
 
-/** One line of shown text. `gutter` marks its start in a column of its own, so where it wraps can't pass for a line of its own. */
-const ShownLine = memo(function ShownLine({ text, tone, gutter }: CodeLine & { gutter: boolean }) {
-    const rtl = useDirection() === 'rtl';
-    const { space } = useTheme();
-    const line = (
-        <Text role="caption" mono unjoined dir="ltr" align="ltr" selectable tone={tone} maxScale={NOTE_MAX_SCALE}>
-            {text}
-        </Text>
+/** Code and paths run left to right in any UI language. Android ignores a text's own writing direction and takes its view's, so the block sets it. */
+function LeftToRight({ children, testID }: { children: ReactNode; testID?: string }) {
+    return (
+        <View style={{ direction: 'ltr' }} {...dirProp('ltr')} testID={testID}>
+            <ForcedDirection.Provider value="ltr">{children}</ForcedDirection.Provider>
+        </View>
     );
+}
+
+/** One line of shown text, inside a LeftToRight block. `gutter` marks its start in a column of its own, so where it wraps can't pass for a line of its own. */
+const ShownLine = memo(function ShownLine({ text, tone, gutter }: CodeLine & { gutter: boolean }) {
+    const { space } = useTheme();
+    const line = <LtrText text={text} role="caption" mono unjoined align="ltr" selectable tone={tone} maxScale={NOTE_MAX_SCALE} />;
     if (!gutter) return line;
     return (
-        // The gutter stays on the left in a right-to-left UI, as the text does.
-        <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', gap: space.xs }} testID="perm-code-line">
+        <View style={{ flexDirection: 'row', gap: space.xs }} testID="perm-code-line">
             <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={UNSELECTABLE} testID="perm-line-mark">
                 {/* Mirrored in right-to-left text, it would point away from the line it starts. */}
                 <Text role="caption" mono unjoined dir="ltr" tone="muted" maxScale={NOTE_MAX_SCALE}>
-                    {'\u203A'}
+                    {mark('\u203A')}
                 </Text>
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>{line}</View>
@@ -259,11 +264,11 @@ function WrappedCode({ lines, gutter = false, testID }: { lines: CodeLine[]; gut
     useLayoutEffect(() => report?.(id, { lines: count, pending }), [report, id, count, pending]);
     useLayoutEffect(() => () => report?.(id, null), [report, id]);
     return (
-        <View testID={testID}>
+        <LeftToRight testID={testID}>
             {ends.slice(0, shown).map((to, i) => (
                 <CodePart key={i} lines={lines} from={ends[i - 1] ?? 0} to={to} gutter={gutter} index={i} onLaidOut={onLaidOut} />
             ))}
-        </View>
+        </LeftToRight>
     );
 }
 
@@ -412,9 +417,7 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
                 {peopleLabel}
             </Text>
             {people.map((person) => (
-                <Text key={person} role="label" dir="auto" maxScale={NOTE_MAX_SCALE}>
-                    {countBlanks(person)}
-                </Text>
+                <LtrText key={person} text={countBlanks(person)} role="label" maxScale={NOTE_MAX_SCALE} />
             ))}
         </Stack>
     );
@@ -482,8 +485,10 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
             </Text>
             {command ? (
                 <Exact text={text} code />
+            ) : dir === 'ltr' ? (
+                <LtrText text={text} role="label" align="ltr" maxScale={NOTE_MAX_SCALE} />
             ) : (
-                <Text role="label" dir={dir} align={dir === 'ltr' ? 'ltr' : undefined} maxScale={NOTE_MAX_SCALE}>
+                <Text role="label" dir="auto" maxScale={NOTE_MAX_SCALE}>
                     {text}
                 </Text>
             )}
@@ -513,9 +518,13 @@ function MailFacts({ header }: { header: MailHeader }) {
                                 {t(key)}
                             </Text>
                         ) : null}
-                        <Text role="label" dir={MAIL_ADDRESS_FIELDS.has(label) ? 'ltr' : 'auto'} maxScale={NOTE_MAX_SCALE}>
-                            {MAIL_ADDRESS_FIELDS.has(label) ? countBlanks(visibleStrict(value)) : shownProse(value, false)}
-                        </Text>
+                        {MAIL_ADDRESS_FIELDS.has(label) ? (
+                            <LtrText text={countBlanks(visibleStrict(value))} role="label" maxScale={NOTE_MAX_SCALE} />
+                        ) : (
+                            <Text role="label" dir="auto" maxScale={NOTE_MAX_SCALE}>
+                                {shownProse(value, false)}
+                            </Text>
+                        )}
                     </Stack>
                 );
                 // Everyone it goes to, whatever comes before; the PC writes an empty To when there is only a Cc or Bcc.
@@ -541,14 +550,16 @@ function FileRow({ file, whole }: { file: AskedFile; whole?: boolean }) {
                             <Icon icon={open ? ChevronDown : ChevronRight} size="sm" tone="secondary" />
                         </FirstLine>
                         <View style={{ flex: 1, minWidth: 0 }}>
-                            <Text role="caption" mono unjoined dir="ltr" align="ltr" maxScale={NOTE_MAX_SCALE}>
-                                {nameAt > 0 ? (
-                                    <Text mono unjoined tone="muted" maxScale={NOTE_MAX_SCALE}>
-                                        {`${mark(breakPath(keepNames(path.slice(0, nameAt))))}\u200B`}
-                                    </Text>
-                                ) : null}
-                                {mark(keepNames(path.slice(nameAt)))}
-                            </Text>
+                            <LeftToRight>
+                                <Text role="caption" mono unjoined dir="ltr" align="ltr" maxScale={NOTE_MAX_SCALE}>
+                                    {nameAt > 0 ? (
+                                        <Text mono unjoined tone="muted" maxScale={NOTE_MAX_SCALE}>
+                                            {`${heldLtr(breakPath(keepNames(path.slice(0, nameAt))))}\u200B`}
+                                        </Text>
+                                    ) : null}
+                                    {heldLtr(keepNames(path.slice(nameAt)))}
+                                </Text>
+                            </LeftToRight>
                         </View>
                     </Row>
                 </Pressable>
@@ -875,9 +886,9 @@ const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sh
         </Text>
     );
     const pathLine = (path: string, testID?: string) => (
-        <Text key={path} role="caption" mono unjoined dir="ltr" align="ltr" maxScale={NOTE_MAX_SCALE} path testID={testID} accessibilityLabel={shownPath(path)}>
-            {keepNames(shownPath(path))}
-        </Text>
+        <LeftToRight key={path}>
+            <LtrText text={keepNames(shownPath(path))} role="caption" mono unjoined align="ltr" maxScale={NOTE_MAX_SCALE} path testID={testID} accessibilityLabel={shownPath(path)} />
+        </LeftToRight>
     );
     const inFolder = (path: string) => (
         <Text role="caption" tone="secondary" maxScale={NOTE_MAX_SCALE} accessibilityLabel={`${t.bare('prompt.in')} ${visibleStrict(path)}`}>

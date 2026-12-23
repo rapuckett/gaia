@@ -3,7 +3,7 @@
 
 import { act, fireEvent, render, screen, within as queriesWithin } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { AccessibilityInfo, Dimensions, Keyboard, Platform, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Dimensions, Keyboard, Platform, StyleSheet, type ViewStyle } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { translator } from '@webui/i18n/translator';
@@ -11,6 +11,7 @@ import type { GaiaNotification } from '@webui/types/agent';
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 import { permissionRequestNotification } from '@webui/utils/toolEvents.core';
 
+import { DirectionOverride } from '@/i18n/useT';
 import { Text, ThemeProvider } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 
@@ -1078,6 +1079,69 @@ describeNative('where a line of a command or code starts', () => {
         expect(mark.props.importantForAccessibility).toBe('no-hide-descendants');
     });
 
+    // Jest lays out no text: these hold what sets the direction, and a phone shows the order.
+    const held = (text: string) => `\u200E\u2066${text}\u2069`;
+    const inUi = (dir: 'ltr' | 'rtl', p: GaiaNotification, allowableRef?: Allowable) => (
+        <DirectionOverride.Provider value={dir}>
+            <Card p={p} maxHeight={560} allowableRef={allowableRef} />
+        </DirectionOverride.Provider>
+    );
+    const pinned = (node: Node) => inside(node, ({ style }) => StyleSheet.flatten(style as ViewStyle)?.direction === 'ltr');
+    const LINES = ['"\u0645\u0631\u062D\u0628\u0627" && ls', '"\u05E9\u05DC\u05D5\u05DD" > a.txt', '}', '1 > 2', '(1)'];
+
+    describe.each(['ltr', 'rtl'] as const)('runs left to right in a UI that runs %s', (dir) => {
+        beforeEach(() => noAnswer.mockClear());
+
+        it.each(LINES)('for a line that would not by itself: %s', async (line) => {
+            const allowableRef: Allowable = { current: null };
+            await render(inUi(dir, shell(`${line}\necho "\u0645\u0631\u062D\u0628\u0627"`), allowableRef));
+            const drawn = screen.getByText(held(line));
+            expect(drawn.props.accessibilityLabel).toBe(line);
+            expect(drawn.props.selectable).toBeFalsy();
+            expect(pinned(drawn)).toBe(true);
+            // One that starts with a Latin letter is drawn as it is.
+            const plain = screen.getByText('echo "\u0645\u0631\u062D\u0628\u0627"');
+            expect(plain.props.selectable).toBe(true);
+            expect(screen.queryByTestId('perm-hidden-note')).toBeNull();
+            await still();
+            expect(allowableRef.current?.()).not.toBeNull();
+            await fireEvent.press(screen.getByTestId('perm-allow'));
+            expect(noAnswer).toHaveBeenCalledWith('once');
+        });
+
+        it('for the mark before each line', async () => {
+            await render(inUi(dir, shell('ls')));
+            expect(pinned(screen.getByText('\u2066\u203A\u2069', { includeHiddenElements: true }))).toBe(true);
+            expect(StyleSheet.flatten(screen.getByTestId('perm-code-line').props.style).flexDirection).toBe('row');
+        });
+
+        it('for a file in an Arabic folder, in a list and by itself', async () => {
+            const folder = '/\u062A\u0642\u0627\u0631\u064A\u0631';
+            await render(inUi(dir, prompt({ tool: 'write_files', toolArgs: { folder, files: [`${folder}/(1).md`, `${folder}/b.md`].map((path) => ({ path, content: 'x' })) } })));
+            expect(screen.getAllByTestId('perm-file').map((row) => row.props.accessibilityLabel)).toEqual([`${folder}/(1).md`, `${folder}/b.md`]);
+            expect(tree()).toContain(held('(1).md'));
+            expect(tree()).toContain(held(`${folder}/`));
+            await screen.rerender(inUi(dir, prompt({ id: 'p2', tool: 'allow_path_access', toolArgs: { kind: 'files', paths: [`${folder}/b.md`] } })));
+            const path = screen.getByLabelText(`${folder}/b.md`);
+            expect(String(path.props.children).replace(/\u200b/g, '')).toBe(held(`${folder}/b.md`));
+            expect(pinned(path)).toBe(true);
+            expect(screen.queryByTestId('perm-hidden-note')).toBeNull();
+        });
+
+        it('for an address', async () => {
+            const to = '\u0645\u0631\u062D\u0628\u0627@example.com';
+            await render(inUi(dir, prompt({ tool: 'send_email', toolArgs: { _exact_text: `From: me@example.com\nTo: ${to}\nSubject: Hi\n\nHello` } })));
+            expect(screen.getByText(held(to)).props.accessibilityLabel).toBe(to);
+        });
+    });
+
+    it.each(['\u2066', '\u2067', '\u2068', '\u2069', '\u200e', '\u200f', '\u061c', '\u202a', '\u202b', '\u202c', '\u202d', '\u202e'])('holds a line together whatever it has in it: %j shows as a code', async (char) => {
+        const code = `[U+${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}]`;
+        await mount(shell(`"\u05D0${char}" && ls`), { maxHeight: 560 });
+        expect(screen.getByText(held(`"\u05D0${code}" && ls`))).toBeTruthy();
+        expect(screen.getByTestId('perm-hidden-note')).toBeTruthy();
+    });
+
     it.each(['\r', '\u000b', '\u000c', '\u0085', '\u2028', '\u2029'])('is only a line break: %j shows as a code in the line', async (char) => {
         const code = `[U+${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}]`;
         await mount(shell(`one${char}two`), { maxHeight: 560 });
@@ -1094,7 +1158,7 @@ describeNative('where a line of a command or code starts', () => {
         const system = Platform.OS === 'ios' ? 'Menlo' : 'monospace';
         expect(font(screen.getByText('run --all'))).toBe(system);
         // The mark is drawn in the same font, so it stays level with its line.
-        expect(font(screen.getByText('\u203A', { includeHiddenElements: true }))).toBe(system);
+        expect(font(screen.getByText('\u2066\u203A\u2069', { includeHiddenElements: true }))).toBe(system);
     });
 
     it("is marked in an automation's command and drawn the same in the details sheet", async () => {
