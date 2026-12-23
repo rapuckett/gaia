@@ -54,7 +54,7 @@ async function openActions(msg: Message) {
     await fireEvent(screen.getByText(msg.content), 'longPress');
 }
 
-describe('Delete and Resend while the reply to a message runs', () => {
+describe('Delete, Resend and Edit while a reply runs', () => {
     beforeEach(() => {
         jest.useFakeTimers();
         send.mockClear();
@@ -112,7 +112,7 @@ describe('Delete and Resend while the reply to a message runs', () => {
         await render(tree(message(1), false, true));
         await openActions(message(1));
         await fireEvent.press(screen.getByLabelText(t('msg.edit')));
-        await fireEvent.changeText(screen.getByLabelText(t('msg.editLabel')), 'Changed');
+        await fireEvent.changeText(await screen.findByLabelText(t('msg.editLabel')), 'Changed');
         await fireEvent.press(screen.getByLabelText(t('msg.editSend')));
         expect(await screen.findByText(t('msg.resendWhileReplying'))).toBeTruthy();
         expect(client.deleted).toEqual([]);

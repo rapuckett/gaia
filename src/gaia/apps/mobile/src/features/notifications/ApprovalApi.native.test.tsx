@@ -112,14 +112,15 @@ describeNative('NTF-04: Approve and Deny in the notification center', () => {
 
     it.each([{ status: 404 }, { status: 409 }])('a $status refusal says answerExpired, marks the row read and hides the buttons', async ({ status }) => {
         await mount('permission-pending', false, () => jsonResponse({ detail: 'That permission prompt is no longer waiting for an answer.' }, status));
-        expect(useNotificationStore.getState().items.some((n) => !n.read)).toBe(true);
+        const ask = () => useNotificationStore.getState().items.find((n) => n.confirmId === 'confirm-1');
+        expect(ask()?.read).toBe(false);
         await armed();
         await fireEvent.press(screen.getByTestId('ntf-approve'));
         expect(await screen.findByText(t('notifications.answerExpired'))).toBeTruthy();
         expect(screen.queryByText(t('prompt.expired'))).toBeNull();
         expect(screen.queryByTestId('ntf-approve')).toBeNull();
         expect(screen.queryByTestId('ntf-deny')).toBeNull();
-        await waitFor(() => expect(useNotificationStore.getState().items.every((n) => n.read)).toBe(true));
+        await waitFor(() => expect(ask()?.read).toBe(true));
     });
 
     it('an ask older than the PC\'s confirmation timeout shows the expired caption and no buttons', async () => {
