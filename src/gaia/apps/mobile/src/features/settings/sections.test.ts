@@ -4,6 +4,8 @@
 import { groupOf, SETTINGS_GROUPS } from '@webui/components/settings/settingsGroups';
 import type { SettingsSection } from '@webui/stores/chatStore';
 
+import { translator } from '@/i18n/useT';
+
 import { groupOfSection, PHONE_SETTINGS_GROUPS } from './groups';
 import Placeholder from './panes/Placeholder';
 import { SECTION_ORDER, SETTINGS_SECTIONS, type SectionId } from './sections';
@@ -14,6 +16,13 @@ describe('SETTINGS_SECTIONS', () => {
     it('wires a real pane for every section', () => {
         const stubs = Object.entries(SETTINGS_SECTIONS).filter(([, s]) => s.pane === Placeholder);
         expect(stubs.map(([id]) => id)).toEqual([]);
+    });
+});
+
+describe('the Voice section name', () => {
+    it('is the phone-only Voice label, not the PC Read aloud', () => {
+        expect(SETTINGS_SECTIONS.voice.titleKey).toBe('mobileApp.settings.section.voice');
+        expect(translator('en')('mobileApp.settings.section.voice')).toBe('Voice');
     });
 });
 
