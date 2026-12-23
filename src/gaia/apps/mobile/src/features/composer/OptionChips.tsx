@@ -9,10 +9,10 @@ import { X } from '@/ui/icons';
 
 import type { ComposerOptions } from './composerOptions';
 
-function OptionChip({ label, accessibilityLabel, onPress, testID }: { label: string; accessibilityLabel: string; onPress(): void; testID: string }) {
+function OptionChip({ label, accessibilityLabel, accessibilityHint, onPress, testID }: { label: string; accessibilityLabel: string; accessibilityHint?: string; onPress(): void; testID: string }) {
     const { colors, radius } = useTheme();
     return (
-        <Pressable inline hugHeight shape={{ radius: radius.full, hug: true }} onPress={onPress} accessibilityLabel={accessibilityLabel} testID={testID}>
+        <Pressable inline hugHeight shape={{ radius: radius.full, hug: true }} onPress={onPress} accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} testID={testID}>
             <View style={{ alignSelf: 'flex-start', maxWidth: '100%', minHeight: 32, paddingHorizontal: 12, justifyContent: 'center', borderRadius: radius.full, borderWidth: 1, borderColor: colors.accentSolid, backgroundColor: colors.accentDim }}>
                 <Row gap="xs">
                     <View style={{ flexShrink: 1 }}>
@@ -52,7 +52,7 @@ export function OptionChips({ options }: { options: ComposerOptions }) {
             ) : null}
             {noInternet ? (
                 <Presence show>
-                    <OptionChip label={`${t.bare('env.internet')}: ${t.bare('env.off')}`} accessibilityLabel={t('env.internetFor')} onPress={() => noInternet.onChange(true)} testID="internet-chip" />
+                    <OptionChip label={`${t.bare('env.internet')}: ${t.bare('env.off')}`} accessibilityLabel={t('env.internetFor')} accessibilityHint={t('env.blocked')} onPress={() => noInternet.onChange(true)} testID="internet-chip" />
                 </Presence>
             ) : null}
         </Row>

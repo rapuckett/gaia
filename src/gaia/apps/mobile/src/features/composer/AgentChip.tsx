@@ -6,12 +6,13 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { ref } from '@webui/i18n/registry';
 import { AGENT_OPTIONS } from '@webui/components/setup/agentPrograms';
 import { isFastAgent } from '@webui/utils/agentRecovery.core';
 
 import type { FlagshipAgent } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
-import { privacyKeys, useSetFlagshipAgent, useSettings } from '@/data';
+import { privacyKeys, useHarness, useSetFlagshipAgent, useSettings } from '@/data';
 import { openSettings } from '@/features/settings/openSettings';
 import { isPcRefusal } from '@/features/settings/PcOnlyNotice';
 import { openChat } from '@/features/nav/navigation';
@@ -60,6 +61,7 @@ export function AgentMenu({ open, onClose, current }: { open: boolean; onClose: 
     const save = useSetFlagshipAgent();
     const [failure, setFailure] = useState<{ text: string; detail?: string; chats: BusyChat[] } | null>(null);
     const [pcOnly, setPcOnly] = useState(false);
+    const mode = useHarness(open).data?.mode;
 
     const choose = (id: FlagshipAgent) => {
         if (id === current) return onClose();
@@ -117,6 +119,18 @@ export function AgentMenu({ open, onClose, current }: { open: boolean; onClose: 
                     );
                 })}
                 <Divider />
+                {mode ? (
+                    <ListRow
+                        title={t('agentMenu.features', { mode: ref(`features.mode.${mode}.name`) })}
+                        subtitle={t('agentMenu.featuresNote')}
+                        subtitleLines={2}
+                        onPress={() => {
+                            onClose();
+                            openSettings('features');
+                        }}
+                        testID="agent-menu-features"
+                    />
+                ) : null}
                 <ListRow
                     title={t('agentMenu.settings')}
                     onPress={() => {
@@ -136,7 +150,9 @@ export function AgentChip({ line = false }: { line?: boolean }) {
     const settings = useSettings();
     const [open, setOpen] = useState(false);
     const agent = settings.data?.flagship_agent;
+    const mode = useHarness(isFastAgent(agent)).data?.mode;
     if (!isFastAgent(agent)) return null;
+    const title = [t('composer.agentFastTitle'), mode ? t('agentMenu.features', { mode: ref(`features.mode.${mode}.name`) }) : ''].filter(Boolean).join('\n');
     const menu = <AgentMenu open={open} onClose={() => setOpen(false)} current={agent as FlagshipAgent} />;
     if (line) {
         return (
@@ -144,7 +160,7 @@ export function AgentChip({ line = false }: { line?: boolean }) {
                 <Chip
                     label={t.bare('setup.agent.gaiacpp')}
                     accessibilityLabel={t('setup.agent.gaiacpp')}
-                    hint={t('composer.agentFastTitle')}
+                    hint={title}
                     icon={Feather}
                     onPress={() => setOpen(true)}
                     testID="agent-line"
@@ -158,7 +174,7 @@ export function AgentChip({ line = false }: { line?: boolean }) {
             <ControlChip
                 label={t.bare('setup.agent.gaiacpp')}
                 accessibilityLabel={t('setup.agent.gaiacpp')}
-                accessibilityHint={t('composer.agentFastTitle')}
+                accessibilityHint={title}
                 icon={Feather}
                 chip="agent"
                 menu
