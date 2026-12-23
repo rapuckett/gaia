@@ -233,3 +233,8 @@
 .log-viewer-save-all .log-viewer-hint {
     flex: 1 1 240px;
 }
+
+.log-viewer-save-all > p:is(.log-viewer-hint, .log-viewer-warning) {
+    flex-basis: 100%;
+    margin: 0;
+}
