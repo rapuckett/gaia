@@ -27,7 +27,11 @@ const wrap = ({ children }: { children: ReactNode }) => (
     </QueryClientProvider>
 );
 
-afterEach(() => jest.restoreAllMocks());
+beforeEach(() => jest.useFakeTimers({ advanceTimers: true }));
+afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+});
 
 describeNative('the drawer at AX5', () => {
     it('caps its navigation labels and the search field at 2x', async () => {
