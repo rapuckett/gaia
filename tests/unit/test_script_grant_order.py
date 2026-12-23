@@ -9,12 +9,14 @@ the shown cap is asked about, on a prompt that can only be denied.
 from __future__ import annotations
 
 import pytest
-from gaiapy.chat_agent import ChatAgent, ChatAgentConfig
 
 from gaia.agents.base.script_preview import SCRIPT_SHOWN_LINES
 from gaia.agents.base.tools import _TOOL_REGISTRY
 from gaia.security import PathValidator
 from gaia.ui.sse_handler import SSEOutputHandler
+
+chat_agent = pytest.importorskip("gaiapy.chat_agent")
+ChatAgent, ChatAgentConfig = chat_agent.ChatAgent, chat_agent.ChatAgentConfig
 
 
 @pytest.fixture
