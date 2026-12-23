@@ -354,7 +354,10 @@ def test_a_gaiacpp_prompt_marked_cut_reaches_the_ui_marked_cut():
             "summary": "notes.txt\n\nWhat will be saved:\n    x… [+9 more lines not shown]",
             "confirm_id": "c-cut",
             "risk": "write",
-            "args": {"path": "notes.txt", "content": "x… [+300000 more characters not shown]"},
+            "args": {
+                "path": "notes.txt",
+                "content": "x… [+300000 more characters not shown]",
+            },
             "args_truncated": True,
         },
         GAIA_PROFILE,
