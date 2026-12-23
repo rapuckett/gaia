@@ -349,7 +349,16 @@ describeNative('a dimmed Allow says why', () => {
 describeNative('Allow waits until the first lines of what runs are in view', () => {
     beforeEach(() => noAnswer.mockClear());
     const at = (id: string, y: number, height: number) => fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { x: 0, y, width: 342, height } } });
-    const scrollTo = (y: number) => fireEvent.scroll(screen.getByTestId('perm-preview-scroll'), { nativeEvent: { contentOffset: { x: 0, y } } });
+    /** A scroll no finger made: a keyboard's, or a jump by itself. */
+    const moveTo = (y: number) => fireEvent.scroll(screen.getByTestId('perm-preview-scroll'), { nativeEvent: { contentOffset: { x: 0, y } } });
+    const drag = async (y: number, seen: number | null) => {
+        const box = screen.getByTestId('perm-preview-scroll');
+        await fireEvent(box, 'scrollBeginDrag', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
+        if (seen !== null) await moveTo(seen);
+        await fireEvent(box, 'scrollEndDrag', { nativeEvent: { contentOffset: { x: 0, y: seen ?? 0 } } });
+        await fireEvent(box, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y } } });
+    };
+    const scrollTo = (y: number) => drag(y, y);
     const allow = async () => {
         await still();
         await fireEvent.press(screen.getByTestId('perm-allow'));
@@ -501,6 +510,61 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         } finally {
             hold.holdPreviewLayout = false;
         }
+    });
+
+    /** A command 100 points down, in a box that shows 80 of 400. */
+    const lowCommand = async () => {
+        await mount(shell(COMMAND), { maxHeight: 560 });
+        await at('perm-lead-part', 90, 200);
+        await at('perm-preview-scroll', 0, 80);
+        await previewHolds(400);
+    };
+
+    it('and hears of the last position from the end of the scroll alone', async () => {
+        await lowCommand();
+        await drag(320, null);
+        expect(screen.queryByTestId('perm-preview-fade')).toBeNull();
+        expect(await allow()).toBe(true);
+    });
+
+    it('but a box that moved past them by itself does not count', async () => {
+        const allowableRef: Allowable = { current: null };
+        await mount(shell(COMMAND), { maxHeight: 560, allowableRef });
+        await at('perm-lead-part', 0, 300);
+        await at('perm-preview-scroll', 0, 80);
+        await previewHolds(400);
+        await moveTo(60);
+        expect(await allow()).toBe(false);
+        await still();
+        expect(allowableRef.current?.()).toBeNull();
+        expect(screen.getByTestId('perm-scroll-first')).toBeTruthy();
+        // Dragging on from there doesn't show what was skipped; going back to it does.
+        await scrollTo(320);
+        expect(await allow()).toBe(false);
+        await scrollTo(0);
+        expect(await allow()).toBe(true);
+    });
+
+    it('nor one that opened with their first line under the faded edge', async () => {
+        await lowCommand();
+        await moveTo(95);
+        expect(await allow()).toBe(false);
+    });
+
+    it('and a keyboard gets there a step at a time, and may scroll on', async () => {
+        await lowCommand();
+        for (const y of [40, 80, 120]) {
+            await still();
+            await moveTo(y);
+        }
+        await still();
+        await moveTo(320);
+        expect(await allow()).toBe(true);
+    });
+
+    it('and nothing scrolls the box to what takes focus in it', async () => {
+        await mount(shell(COMMAND), { maxHeight: 560 });
+        expect(screen.getByTestId('perm-preview-scroll').props.scrollsChildToFocus).toBe(false);
     });
 
     it('but not when they already are, however much is below', async () => {

@@ -136,6 +136,8 @@ const NOTE_MAX_SCALE = 2;
 const CARD_TITLE_LINES = 2;
 /** How long the card must stay too tall before it opens full screen, so a relayout in passing (the keyboard going) opens nothing. */
 export const FULL_SCREEN_SETTLE_MS = 300;
+/** Until then the page doesn't scroll to what takes focus by itself. */
+const PAGE_OPENED_MS = 1000;
 
 /** Auto's fixed reasons, shown in the user's language; the model's own is shown as written. */
 const AUTO_REASONS: Record<string, MessageKey> = {
@@ -193,14 +195,12 @@ const ShownLine = memo(function ShownLine({ text, tone, gutter }: CodeLine & { g
 });
 
 /** The most lines drawn in one go; a longer text is drawn in parts, each after the last is laid out, so Deny stays usable. */
-const FIRST_LINES = 80;
-const MOST_LINES = 320;
+const PART_LINES = 80;
 
 /** Where each part of a text of `count` lines ends. */
 function partEnds(count: number): number[] {
     const ends: number[] = [];
-    let end = 0;
-    for (let size = FIRST_LINES; end < count; size = Math.min(MOST_LINES, size * 2)) ends.push((end = Math.min(count, end + size)));
+    for (let end = 0; end < count; ) ends.push((end = Math.min(count, end + PART_LINES)));
     return ends;
 }
 
@@ -915,6 +915,12 @@ function ApprovalPage({
     const { colors, space } = useTheme();
     const { fontScale } = useWindowDimensions();
     const [region, setRegion] = useState(Infinity);
+    // Android focuses the first text a person can select as the page opens, and would scroll the question away to reach it.
+    const [opened, setOpened] = useState(false);
+    useEffect(() => {
+        const timer = setTimeout(() => setOpened(true), PAGE_OPENED_MS);
+        return () => clearTimeout(timer);
+    }, []);
     const answerRoom = DETAILS_ROW_HEIGHT * Math.min(fontScale, CARD_MAX_SCALE) + 2 * space.md + space.lg;
     const sides = space.gutter + Math.max(insets.left, insets.right);
     return (
@@ -931,6 +937,7 @@ function ApprovalPage({
                 // Inset the scroll itself, so text scrolls behind the page's background, not under the clock.
                 style={{ flex: 1, marginTop: insets.top }}
                 contentContainerStyle={{ paddingTop: space.lg, paddingBottom: space.lg, paddingHorizontal: sides }}
+                scrollsChildToFocus={opened}
                 stickyHeaderIndices={pinned ? [1] : undefined}
                 onLayout={(e) => setRegion(Math.round(e.nativeEvent.layout.height))}
                 testID="perm-modal-scroll"
