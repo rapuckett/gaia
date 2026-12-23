@@ -114,6 +114,19 @@ export function useRenameSession() {
     });
 }
 
+/** `mutate({ sessionId, icon, hue })` picks a chat's icon (`auto` lets GAIA pick again); shown at once, put back on failure. */
+export function useSetChatIcon() {
+    const client = useGaiaClient();
+    const queryClient = useQueryClient();
+    return useMutation<Session, Error, { sessionId: string; icon: string; hue?: string }, Previous>({
+        mutationFn: ({ sessionId, icon, hue }) => requireClient(client).updateSession(sessionId, { icon, ...(hue ? { icon_hue: hue } : {}) }),
+        onMutate: ({ sessionId, icon, hue }) =>
+            applyToSession(queryClient, sessionId, icon === 'auto' ? { icon_is_custom: false } : { icon, icon_hue: hue, icon_is_custom: true }),
+        onError: (_error, { sessionId }, previous) => restoreSession(queryClient, sessionId, previous),
+        onSettled: (_data, _error, { sessionId }) => refreshSession(queryClient, sessionId),
+    });
+}
+
 /** `mutate({ id, pinned })`; the chat moves to or from the Pinned group at once. */
 export function useSetPinned() {
     const client = useGaiaClient();

@@ -76,6 +76,8 @@ export interface ChatRow {
     /** The chat's icon name and hue as the server named them; absent shows the neutral icon. */
     icon?: string;
     iconHue?: string;
+    /** The user picked the icon; the picker then offers "Let GAIA pick". */
+    iconCustom?: boolean;
 }
 
 export interface ChatSection {
@@ -121,6 +123,7 @@ export function buildChatSections({
                 word: dot && dot !== 'queued' ? (dot === 'waiting' && live.awaiting[s.id] === 'question' ? 'row.status.question' : STATUS_TITLE[dot]) : null,
                 icon: s.icon,
                 iconHue: s.icon_hue,
+                iconCustom: !!s.icon_is_custom,
                 place: live.queued.indexOf(s.id) + 1,
                 private: !!s.private,
                 pinned: !!s.pinned,
@@ -201,11 +204,11 @@ export function searchedSessions(
     return sessions.filter((s) => foldText(s.title).includes(needle) || hits.has(s.id));
 }
 
-export type RowAction = 'rename' | 'pin' | 'unpin' | 'copyId' | 'copyTitle' | 'delete';
+export type RowAction = 'rename' | 'changeIcon' | 'pin' | 'unpin' | 'copyId' | 'copyTitle' | 'delete';
 
 /** The "⋯" menu's items, in the web menu's order; a pinned chat offers Unpin. */
 export function rowActions(row: Pick<ChatRow, 'pinned'>): RowAction[] {
-    return ['rename', row.pinned ? 'unpin' : 'pin', 'copyId', 'copyTitle', 'delete'];
+    return ['rename', 'changeIcon', row.pinned ? 'unpin' : 'pin', 'copyId', 'copyTitle', 'delete'];
 }
 
 export interface CopyNotice {

@@ -461,6 +461,9 @@ export interface RefreshSystemContextResult {
 export interface SessionUpdate {
     title?: string;
     title_is_custom?: boolean;
+    /** A chat icon name from the shared set, or `auto` to let GAIA pick again. */
+    icon?: string;
+    icon_hue?: string;
 }
 
 export type HealthResponse = AgentUiHealthResponse;
