@@ -25,7 +25,6 @@ const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const t = translator('en');
 const healthy = { lemonade_running: true, context_size_sufficient: true, init_state: 'ready', download_progress: null } as unknown as SystemStatus;
 const office: PairedPc = { id: 'office', name: 'Office PC', connection: { baseUrl: 'https://192.168.1.20:4243', pcId: 'office', pinned: true } };
-const home: PairedPc = { id: 'home', name: 'Home PC', connection: { baseUrl: 'https://192.168.1.30:4243', pcId: 'home', pinned: true } };
 
 type Answer = 'ok' | 'changed' | 'off';
 let answer: Answer;
