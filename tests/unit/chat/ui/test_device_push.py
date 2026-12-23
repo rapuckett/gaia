@@ -1236,7 +1236,7 @@ def test_one_test_per_device_every_30_seconds(tester):
 @pytest.mark.parametrize("caller", ["pc", "tunnel", "pending"])
 def test_only_an_allowed_device_can_ask_for_a_test_banner(tester, caller):
     resp = tester.phone.clients[caller].post(TEST_ROUTE)
-    assert resp.status_code in (401, 403), (caller, resp.status_code)
+    assert resp.status_code == 403, (caller, resp.status_code)
     assert not tester.relay.calls
 
 
