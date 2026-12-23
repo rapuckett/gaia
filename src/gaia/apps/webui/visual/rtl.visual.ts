@@ -16750,3 +16750,26 @@ for (const locale of ['en', 'ar']) {
         await shot(page, `library-notice-gap-${locale}`);
     });
 }
+
+for (const locale of ['en']) {
+    test(`a formula too deep to draw shows as its source, and the answer after it still shows (${locale})`, async ({ page }) => {
+        const tex = `${'{'.repeat(5000)}x${'}'.repeat(5000)}`;
+        await open(page, `#${ANSWER_SESSION}`, locale, async (p) => {
+            await p.route((url) => url.pathname === `/api/sessions/${ANSWER_SESSION}/messages`, (route) => route.fulfill({
+                json: {
+                    messages: [
+                        { id: 1, session_id: ANSWER_SESSION, role: 'user', content: 'Show me the formula.', created_at: NOW.toISOString(), rag_sources: null },
+                        { id: 2, session_id: ANSWER_SESSION, role: 'assistant', created_at: NOW.toISOString(), rag_sources: null, content: `Here it is:\n\n$$\n${tex}\n$$\n\nThe text after the formula still shows.` },
+                    ],
+                    total: 2,
+                },
+            }));
+        }, 'dark');
+        const answer = page.locator('.msg-assistant').last();
+        await expect(answer.getByText('The text after the formula still shows.')).toBeVisible();
+        await expect(answer.locator('.md-math')).toHaveCount(0);
+        await expect(answer.locator('.code-block code')).toHaveText(tex);
+        expect(await page.locator('.messages-scroll').evaluate((el) => el.scrollWidth - el.clientWidth), 'the chat scrolls sideways').toBeLessThanOrEqual(1);
+        await shot(page, `formula-too-deep-${locale}`);
+    });
+}

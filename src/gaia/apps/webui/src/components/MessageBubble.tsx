@@ -14,8 +14,8 @@ import { getApiBase } from '../utils/apiBase';
 import { AttachmentLink } from './AttachmentLink';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
-import temml from 'temml';
 import 'temml/dist/Temml-Local.css';
+import { renderFormula } from '../utils/formula';
 import remarkWindowsPaths from '../utils/remarkWindowsPaths';
 import remarkDunderNames from '../utils/remarkDunderNames';
 import { remarkDocumentBreaks, remarkSoftBreaks } from '../utils/remarkSoftBreaks';
@@ -1127,14 +1127,19 @@ function Linkified({ children }: { children?: React.ReactNode }) {
 }
 
 /**
- * A formula, drawn as MathML. A formula that does not parse shows its source
- * in the error colour, with the reason on hover, rather than vanishing.
+ * A formula, drawn as MathML. One that does not parse shows its source in the
+ * error colour, with the reason on hover; one too large to draw, or that the
+ * renderer fails on, shows its source as code. Never an error, never a blank.
  */
 function MathFormula({ tex, display }: { tex: string; display: boolean }) {
-    const html = useMemo(
-        () => temml.renderToString(tex, { displayMode: display, throwOnError: false, errorColor: 'var(--danger)' }),
-        [tex, display],
-    );
+    const html = useMemo(() => renderFormula(tex, display), [tex, display]);
+    if (html === null) {
+        return display ? <CodeBlock lang="tex" code={tex} /> : <code className="inline-code md-math-source" dir="ltr">{tex}</code>;
+    }
+    return <DrawnFormula html={html} display={display} />;
+}
+
+function DrawnFormula({ html, display }: { html: string; display: boolean }) {
     const ref = useRef<HTMLElement | null>(null);
     const [wide, setWide] = useState(false);
     const wideRef = useRef(wide);
