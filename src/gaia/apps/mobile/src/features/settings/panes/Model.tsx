@@ -171,8 +171,8 @@ export default function Model({ provider: requested }: { provider?: string }) {
                     <Text role="caption" tone="muted">{t('settings.ctx.applying')}</Text>
                 </Row>
             ) : null}
-            {switched ? <Presence show kind="height"><Notice tone="success" message={switched} /></Presence> : null}
-            {select.error ? <Presence show kind="height"><Notice tone="danger" message={errorText(select.error, t)} /></Presence> : null}
+            <Presence show={!!switched} kind="height">{switched ? <Notice tone="success" message={switched} /> : null}</Presence>
+            <Presence show={!!select.error} kind="height">{select.error ? <Notice tone="danger" message={errorText(select.error, t)} /> : null}</Presence>
 
             <Stack gap="sm">
                 {pcOnly ? <PcOnlyNotice testID="model-providers-pc-only" /> : null}
@@ -208,9 +208,11 @@ export default function Model({ provider: requested }: { provider?: string }) {
                     </Text>
                 </Row>
             ) : null}
-            {loadError ? (
-                <Presence show kind="height"><Notice tone="danger" message={loadError} action={{ label: t('settings.key.checkAgain'), onPress: () => void providersQuery.refetch() }} /></Presence>
-            ) : null}
+            <Presence show={!!loadError} kind="height">
+                {loadError ? (
+                    <Notice tone="danger" message={loadError} action={{ label: t('settings.key.checkAgain'), onPress: () => void providersQuery.refetch() }} />
+                ) : null}
+            </Presence>
 
             {adding && providers ? (
                 <Card padding="md">
@@ -226,8 +228,8 @@ export default function Model({ provider: requested }: { provider?: string }) {
             ) : provider ? (
                 <Card padding="md">
                     <Stack gap="md">
-                        {providerNote ? <Presence show kind="height"><Notice tone="success" message={providerNote} testID="model-provider-note" /></Presence> : null}
-                        {provider.remote && (provider.custom || provider.privacy_notice.trim()) ? <Presence show kind="height"><Notice tone="info" role="note" message={providerNotice(t, provider)} /></Presence> : null}
+                        <Presence show={!!providerNote} kind="height">{providerNote ? <Notice tone="success" message={providerNote} testID="model-provider-note" /> : null}</Presence>
+                        <Presence show={!!(provider.remote && (provider.custom || provider.privacy_notice.trim()))} kind="height">{provider.remote && (provider.custom || provider.privacy_notice.trim()) ? <Notice tone="info" role="note" message={providerNotice(t, provider)} /> : null}</Presence>
                         {provider.custom ? <Text role="caption" tone="muted">{t('settings.providers.unverified')}</Text> : null}
                         {provider.custom ? (
                             <Stack gap="sm">
@@ -250,12 +252,14 @@ export default function Model({ provider: requested }: { provider?: string }) {
                                         testID="model-provider-remove"
                                     />
                                 )}
-                                {remove.error && !isPcRefusal(remove.error) ? (
-                                    <Presence show kind="height"><Notice tone="danger" message={errorText(remove.error, t)} testID="model-provider-remove-error" /></Presence>
-                                ) : null}
+                                <Presence show={!!(remove.error && !isPcRefusal(remove.error))} kind="height">
+                                    {remove.error && !isPcRefusal(remove.error) ? (
+                                        <Notice tone="danger" message={errorText(remove.error, t)} testID="model-provider-remove-error" />
+                                    ) : null}
+                                </Presence>
                             </Stack>
                         ) : null}
-                        {blocked ? <Presence show kind="height"><Notice tone="danger" message={t('settings.privacy.localOnlyBlocked')} /></Presence> : null}
+                        <Presence show={!!blocked} kind="height">{blocked ? <Notice tone="danger" message={t('settings.privacy.localOnlyBlocked')} /> : null}</Presence>
                         <Disclosure title={t('settings.model.howItWorks')} open={howOpen} onToggle={() => setHowOpen((o) => !o)}>
                             <Stack gap="sm">
                                 <Text role="caption" tone="muted">{t('mobileApp.settings.model.lede')}</Text>

@@ -149,7 +149,7 @@ function PairingCode({ code }: { code: string }) {
                     testID="messaging-copy-code"
                 />
             </Row>
-            {copied === 'failed' ? <Presence show kind="height"><Notice tone="danger" message={t('settings.messaging.copyFailed')} /></Presence> : null}
+            <Presence show={copied === 'failed'} kind="height">{copied === 'failed' ? <Notice tone="danger" message={t('settings.messaging.copyFailed')} /> : null}</Presence>
         </Stack>
     );
 }
@@ -400,7 +400,7 @@ function StatusView({ s }: { s: DiscordStatus }) {
                     ) : null}
                 </Stack>
             ) : null}
-            {!s.connected && s.state === 'conflict' ? <Presence show kind="height"><Notice tone="warning" message={t('settings.messaging.state.conflict')} /></Presence> : null}
+            <Presence show={!!(!s.connected && s.state === 'conflict')} kind="height">{!s.connected && s.state === 'conflict' ? <Notice tone="warning" message={t('settings.messaging.state.conflict')} /> : null}</Presence>
 
             {s.connected && starting ? (
                 <Row gap="sm">
@@ -514,7 +514,7 @@ function StatusView({ s }: { s: DiscordStatus }) {
                 </Stack>
             ) : null}
 
-            {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="messaging-action-failed" /></Presence> : null}
+            <Presence show={!!failure} kind="height">{failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} testID="messaging-action-failed" /> : null}</Presence>
 
             {s.connected ? (
                 refused('disconnect') ? (

@@ -137,7 +137,7 @@ export default function Setup() {
                         <Button variant="secondary" size="sm" label={t('settings.setup.runAgain')} onPress={() => setAsking(true)} testID="setup-run-again" />
                     </Stack>
                 </Surface>
-                {error ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(error, t).text} detail={describeHttpFailure(error, t).detail} testID="setup-error" /></Presence> : null}
+                <Presence show={!!error} kind="height">{error ? <Notice tone="danger" message={describeHttpFailure(error, t).text} detail={describeHttpFailure(error, t).detail} testID="setup-error" /> : null}</Presence>
                 {groups.map((g) => (
                     <Stack key={g.title} gap="xs">
                         <Text role="label" weight="medium" tone="secondary" accessibilityRole="header">{g.title}</Text>

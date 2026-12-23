@@ -174,9 +174,9 @@ export function ModelList({ provider, remote, providerLabel, models, activeModel
                     testID="model-search"
                 />
             ) : null}
-            {pcOnly ? <Presence show kind="height"><Notice tone="info" message={t('mobileApp.settings.pcOnly')} testID="model-pc-only" /></Presence> : null}
-            {notice?.ok ? <Presence show kind="height"><Notice tone="success" message={notice.text} /></Presence> : null}
-            {notice && !notice.ok ? <Presence show kind="height"><Notice tone="danger" message={notice.text} /></Presence> : null}
+            <Presence show={!!pcOnly} kind="height">{pcOnly ? <Notice tone="info" message={t('mobileApp.settings.pcOnly')} testID="model-pc-only" /> : null}</Presence>
+            <Presence show={!!notice?.ok} kind="height">{notice?.ok ? <Notice tone="success" message={notice.text} /> : null}</Presence>
+            <Presence show={!!(notice && !notice.ok)} kind="height">{notice && !notice.ok ? <Notice tone="danger" message={notice.text} /> : null}</Presence>
             {!models ? (
                 <Row align="start" gap="sm">
                     <FirstLine role="label">

@@ -271,16 +271,16 @@ export function TestStep({ ctx }: { ctx: SetupStepContext }) {
             {view.recovery ? (
                 <AgentRecovery problem={view.recovery} answeredAt={0} onRetry={() => start.mutate({ options: rerunOptions(run, catalog) })} onBusy={setRecoveryBusy} nested />
             ) : null}
-            {view.lead && !view.recovery ? <Presence show kind="height"><Notice tone={run.state === 'cancelled' ? 'info' : 'danger'} message={t(view.lead)} /></Presence> : null}
+            <Presence show={!!(view.lead && !view.recovery)} kind="height">{view.lead && !view.recovery ? <Notice tone={run.state === 'cancelled' ? 'info' : 'danger'} message={t(view.lead)} /> : null}</Presence>
             {askKey ? <AdminKeyForm busy={busy} onSubmit={(key) => void sendAdminKey(key)} /> : null}
-            {keyError ? <Presence show kind="height"><Notice tone="danger" message={serverKeyFailure(keyError, t).text} detail={serverKeyFailure(keyError, t).detail} testID="setup-test-admin-key-error" /></Presence> : null}
+            <Presence show={!!keyError} kind="height">{keyError ? <Notice tone="danger" message={serverKeyFailure(keyError, t).text} detail={serverKeyFailure(keyError, t).detail} testID="setup-test-admin-key-error" /> : null}</Presence>
             {view.nativeFailed && !view.recovery ? <Text role="caption" tone="secondary">{t('setup.agent.hint')}</Text> : null}
-            {switchError ? <Presence show kind="height"><Notice tone="danger" message={switchError.text} detail={switchError.detail} /></Presence> : null}
+            <Presence show={!!switchError} kind="height">{switchError ? <Notice tone="danger" message={switchError.text} detail={switchError.detail} /> : null}</Presence>
             {switchPcOnly ? <PcOnlyNotice testID="setup-test-switch-pc-only" /> : null}
             {view.stopped && run.error && !rowErrors ? (
                 <Details text={run.error} open={errorOpen} onToggle={() => setErrorOpen((o) => !o)} />
             ) : null}
-            {actionError ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(actionError, t).text} detail={describeHttpFailure(actionError, t).detail} /></Presence> : null}
+            <Presence show={!!actionError} kind="height">{actionError ? <Notice tone="danger" message={describeHttpFailure(actionError, t).text} detail={describeHttpFailure(actionError, t).detail} /> : null}</Presence>
             {footer ? <SetupFooter>{footer}</SetupFooter> : null}
             {sheet}
         </Stack>

@@ -127,22 +127,22 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
                     </View>
                     {action}
                 </View>
-                {phase === 'downloading' && !stalled ? (
-                    <Presence show kind="height">
+                <Presence show={!!(phase === 'downloading' && !stalled)} kind="height">
+                    {phase === 'downloading' && !stalled ? (
                         <Stack paddingX="lg">
                             <ProgressLine value={percent / 100} accessibilityLabel={meta ?? ''} />
                         </Stack>
-                    </Presence>
-                ) : null}
-                {hint === key ? (
-                    <Presence show kind="height">
+                    ) : null}
+                </Presence>
+                <Presence show={hint === key} kind="height">
+                    {hint === key ? (
                         <Stack paddingX="lg">
                             <Text role="caption" tone="secondary" testID={`phone-model-hint-${key}`}>
                                 {t('mobileApp.models.phone.downloadFirst', { name })}
                             </Text>
                         </Stack>
-                    </Presence>
-                ) : null}
+                    ) : null}
+                </Presence>
             </Stack>
         );
     };
@@ -173,11 +173,11 @@ export function PhoneModelGroup({ current, onChoose, early, keys = offeredModelK
             )}
             {keys.map(row)}
             {keys.includes('small') ? null : <SmallWithdrawnNotice />}
-            {pressed && storeError ? (
-                <Presence show kind="height">
+            <Presence show={!!(pressed && storeError)} kind="height">
+                {pressed && storeError ? (
                     <Notice tone="danger" message={t('mobileApp.offline.failed', { reason: isolate(storeError, 'ltr') })} testID="phone-model-error" />
-                </Presence>
-            ) : null}
+                ) : null}
+            </Presence>
         </Stack>
     );
 }

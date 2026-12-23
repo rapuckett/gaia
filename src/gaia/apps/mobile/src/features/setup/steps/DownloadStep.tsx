@@ -285,9 +285,11 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
     return (
         <Stack gap="md">
             <StepHead head={downloadHead({ stopped: downloadStopped, active: !view || view.active, failed: view?.run.state === 'failed' })} />
-            {cloudModel ? (
-                <Presence show kind="height"><Notice tone="success" message={t('setup.key.accepted', { model: shortModelName(cloudModel) })} testID="download-key-accepted" /></Presence>
-            ) : null}
+            <Presence show={!!cloudModel} kind="height">
+                {cloudModel ? (
+                    <Notice tone="success" message={t('setup.key.accepted', { model: shortModelName(cloudModel) })} testID="download-key-accepted" />
+                ) : null}
+            </Presence>
 
             {!view ? (
                 <Row gap="sm" align="start">
@@ -356,7 +358,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
                 </Card>
             ) : null}
 
-            {lost ? <Presence show kind="height"><Notice tone="danger" message={lost.text} detail={lost.detail} /></Presence> : null}
+            <Presence show={!!lost} kind="height">{lost ? <Notice tone="danger" message={lost.text} detail={lost.detail} /> : null}</Presence>
 
             {stoppedEarly || stoppedNote ? (
                 <Stack gap="xs">
@@ -372,7 +374,7 @@ export function DownloadStep({ ctx }: { ctx: SetupStepContext }) {
             ) : null}
 
             {local.length > 0 ? <Text role="caption" tone="secondary">{t('setup.download.localOptionalNote')}</Text> : null}
-            {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} /></Presence> : null}
+            <Presence show={!!failure} kind="height">{failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} /> : null}</Presence>
             {footer ? <SetupFooter>{footer}</SetupFooter> : null}
             {sheet}
         </Stack>

@@ -89,8 +89,8 @@ export function AgentFallbackLine({ available, chosen, saving, error, onUse, hel
                     {download.job ? <Row gap="sm">{useButton}</Row> : null}
                 </Stack>
             ) : useButton}
-            {error ? (
-                <Presence show kind="height">
+            <Presence show={!!error} kind="height">
+                {error ? (
                     <Notice
                         tone="danger"
                         message={t('newChat.agent.switchFailed', { error: error.text })}
@@ -98,8 +98,8 @@ export function AgentFallbackLine({ available, chosen, saving, error, onUse, hel
                         action={{ label: t('newChat.tryAgain'), onPress: onUse }}
                         testID="agent-fallback-error"
                     />
-                </Presence>
-            ) : null}
+                ) : null}
+            </Presence>
         </Stack>
     );
 }

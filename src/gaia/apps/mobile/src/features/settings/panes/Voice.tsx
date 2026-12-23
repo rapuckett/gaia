@@ -92,7 +92,7 @@ export default function Voice() {
                         </Card>
                     </Group>
                     {update.error && isPcRefusal(update.error) ? <PcOnlyNotice testID="voice-pc-only" /> : null}
-                    {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="voice-save-error" /></Presence> : null}
+                    <Presence show={!!failure} kind="height">{failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} testID="voice-save-error" /> : null}</Presence>
                 </>
             )}
         </Stack>

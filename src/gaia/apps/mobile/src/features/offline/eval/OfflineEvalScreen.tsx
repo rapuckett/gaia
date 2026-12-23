@@ -151,7 +151,7 @@ function Before({ tasks, modelKey, saved, onChangeModel }: { tasks: OfflineTaskS
             </Text>
             <Card padding="lg">
                 <Stack gap="sm">
-                    {problem ? <Presence show kind="height"><Notice tone="danger" message={t('mobileApp.dev.offlineEval.failed', { reason: isolate(problem, 'ltr') })} testID="offline-eval-telemetry-failed" /></Presence> : null}
+                    <Presence show={!!problem} kind="height">{problem ? <Notice tone="danger" message={t('mobileApp.dev.offlineEval.failed', { reason: isolate(problem, 'ltr') })} testID="offline-eval-telemetry-failed" /> : null}</Presence>
                     {plugged === null ? null : <CheckLine ok={plugged} text={t(plugged ? 'mobileApp.dev.offlineEval.check.plugged' : 'mobileApp.dev.offlineEval.check.unplugged')} testID="offline-eval-check-plugged" />}
                     {telemetry ? <CheckLine ok={!telemetry.lowPower} text={t(telemetry.lowPower ? 'mobileApp.dev.offlineEval.check.lowPowerOn' : 'mobileApp.dev.offlineEval.check.lowPowerOff')} testID="offline-eval-check-low-power" /> : null}
                     {chatOpen ? <CheckLine ok={false} text={t('mobileApp.dev.offlineEval.check.chatEnds')} testID="offline-eval-check-chat" /> : null}
@@ -221,17 +221,21 @@ function Running({ tasks, modelKey }: { tasks: OfflineTaskSet; modelKey: Offline
                     })}
                 </Text>
             ) : null}
-            {pause ? (
-                <Presence show kind="height"><Notice tone="warning" title={pauseText(t, pause.reason)} message={t('mobileApp.dev.offlineEval.pausedFor', { time: etaText((now - pause.since) / 1000, t) })} testID="offline-eval-paused" /></Presence>
-            ) : null}
-            {interrupted && !pause ? (
-                <Presence show kind="height"><Notice
-                    tone="info"
-                    role="status"
-                    message={t('mobileApp.dev.offlineEval.interrupted', { task: num(tasks.tasks.findIndex((x) => x.id === interrupted.taskId) + 1) })}
-                    testID="offline-eval-interrupted"
-                /></Presence>
-            ) : null}
+            <Presence show={!!pause} kind="height">
+                {pause ? (
+                    <Notice tone="warning" title={pauseText(t, pause.reason)} message={t('mobileApp.dev.offlineEval.pausedFor', { time: etaText((now - pause.since) / 1000, t) })} testID="offline-eval-paused" />
+                ) : null}
+            </Presence>
+            <Presence show={!!(interrupted && !pause)} kind="height">
+                {interrupted && !pause ? (
+                    <Notice
+                        tone="info"
+                        role="status"
+                        message={t('mobileApp.dev.offlineEval.interrupted', { task: num(tasks.tasks.findIndex((x) => x.id === interrupted.taskId) + 1) })}
+                        testID="offline-eval-interrupted"
+                    />
+                ) : null}
+            </Presence>
             <Text role="caption" tone="secondary">{t('mobileApp.dev.offlineEval.awake')}</Text>
             {unplugged ? <Text role="caption" tone="warning" testID="offline-eval-unplugged">{t('mobileApp.dev.offlineEval.unplugged')}</Text> : null}
             <Row>
@@ -300,7 +304,7 @@ function Done({ tasks, run, modelKey }: { tasks: OfflineTaskSet; run: SavedEvalR
                 <Button label={t('mobileApp.offline.runLog.share')} variant="secondary" onPress={shareLog} testID="offline-eval-share-log" />
                 <Button label={t('mobileApp.dev.offlineEval.startOver')} variant="ghost" onPress={() => void startOver()} testID="offline-eval-start-over" />
             </Row>
-            {problem ? <Presence show kind="height"><Notice tone="danger" message={problem} testID="offline-eval-share-failed" /></Presence> : null}
+            <Presence show={!!problem} kind="height">{problem ? <Notice tone="danger" message={problem} testID="offline-eval-share-failed" /> : null}</Presence>
             {sheet}
         </Stack>
     );
@@ -350,7 +354,7 @@ export function OfflineEvalScreen({ onBack }: { onBack: () => void }) {
     return (
         <Screen scroll banner={null} header={<SettingsHeader title={t('mobileApp.dev.offlineEval.title')} backLabel={t('setup.back')} onBack={onBack} />}>
             <Stack gap="lg" paddingX="gutter" paddingY="md">
-                {error ? <Presence show kind="height"><Notice tone="danger" message={errorText(t, error)} testID="offline-eval-error" /></Presence> : null}
+                <Presence show={!!error} kind="height">{error ? <Notice tone="danger" message={errorText(t, error)} testID="offline-eval-error" /> : null}</Presence>
                 {typeof tasks === 'string' ? (
                     <Presence show kind="height"><Notice tone="danger" message={t('mobileApp.dev.offlineEval.failed', { reason: isolate(tasks, 'ltr') })} testID="offline-eval-no-tasks" /></Presence>
                 ) : running ? (
