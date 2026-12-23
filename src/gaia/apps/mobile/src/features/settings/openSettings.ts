@@ -3,6 +3,8 @@
 
 import { router } from 'expo-router';
 
+import { inSettings } from '@/features/nav/settingsReturn';
+
 import type { SectionId } from './sections';
 import { settingsHref, type SettingsHref } from './settingsHref';
 
@@ -17,5 +19,8 @@ export function openSettings(
     nav: { push(href: SettingsHref, options?: { withAnchor: boolean }): void } = router,
     provider?: string,
 ): void {
-    nav.push(settingsHref(section, target, from, provider), { withAnchor: true });
+    const href = settingsHref(section, target, from, provider);
+    // Without this mark a section counts as opened from outside, as a deep link is, and offers Close.
+    if (inSettings()) href.params.inside = '1';
+    nav.push(href, { withAnchor: true });
 }

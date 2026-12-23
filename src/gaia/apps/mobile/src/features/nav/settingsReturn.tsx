@@ -8,13 +8,18 @@ import { activeChatId } from './navigation';
 
 // The drawer's back goes to its start screen, so Settings remembers the screen it was opened from.
 let outside: Href | null = null;
+let within = false;
+
+/** Whether the screen showing now is part of Settings. */
+export const inSettings = () => within;
 
 /** Remembers the last screen outside Settings; render once under the navigator. */
 export function RouteMemory() {
     const pathname = usePathname();
     const params = useGlobalSearchParams();
     useEffect(() => {
-        if (pathname === '/settings' || pathname.startsWith('/settings/')) return;
+        within = pathname === '/settings' || pathname.startsWith('/settings/');
+        if (within) return;
         // The query (documents' chat, a preview's file) is not in the path; a chat's id already is.
         const query = { ...params };
         if (activeChatId(pathname)) delete query.id;

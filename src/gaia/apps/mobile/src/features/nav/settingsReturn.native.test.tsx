@@ -3,7 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, renderRouter } from 'expo-router/testing-library';
-import { Tabs, useLocalSearchParams } from 'expo-router';
+import { router, Tabs, useLocalSearchParams } from 'expo-router';
 import { BackHandler, Platform, Pressable, Text } from 'react-native';
 
 import SettingsIndex from '@/app/settings/index';
@@ -45,9 +45,8 @@ jest.mock('react-native-reanimated/mock', () => {
 });
 jest.mock('@/features/nav/useRefetchOnFocus', () => ({ useRefetchOnFocus: () => undefined }));
 jest.mock('@/features/skills', () => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { Text: T } = require('react-native');
-    return { SkillsBody: () => <T>skills-pane</T>, SeedSkillsAdd: require('react').createContext(false) };
+    const { Text: T } = jest.requireActual('react-native');
+    return { SkillsBody: () => <T>skills-pane</T>, SeedSkillsAdd: jest.requireActual('react').createContext(false) };
 });
 
 function Home() {
@@ -133,6 +132,21 @@ describeNative('Settings opened from a chat', () => {
         await act(async () => systemBack());
         await settle();
         expectChat(view);
+    });
+
+    it('a section offers Close when opened from a chat, not when opened from the list', async () => {
+        const view = await mount();
+        await act(async () => openSettings('about'));
+        await press(view, 'Close settings');
+        await settle();
+        expectChat(view);
+
+        await act(async () => router.push('/settings'));
+        await act(async () => openSettings('privacy'));
+        expect(view).toHavePathname('/settings/privacy');
+        expect(view.queryByTestId('settings-section-close')).toBeNull();
+        await press(view, 'Back');
+        expect(view).toHavePathname('/settings');
     });
 
     it('returns to a screen with its query intact', async () => {
