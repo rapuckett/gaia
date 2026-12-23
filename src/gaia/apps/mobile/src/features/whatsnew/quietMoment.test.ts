@@ -44,6 +44,6 @@ describe('isQuietNow', () => {
 describe('isChatScreen', () => {
     it('takes chats and the new-chat home only', () => {
         expect(['/', '/new', '/chat/x'].every(isChatScreen)).toBe(true);
-        expect(['/pair', '/settings', '/dev/doc-view', '/documents'].some(isChatScreen)).toBe(false);
+        expect(['/pair', '/settings', '/schedules', '/notifications'].some(isChatScreen)).toBe(false);
     });
 });

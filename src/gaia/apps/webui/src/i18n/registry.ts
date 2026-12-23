@@ -23,6 +23,7 @@ import { en } from './locales/en';
 import { es419 } from './locales/es-419';
 import { ptBR } from './locales/pt-BR';
 import type { Locale, LocaleMeta, MessageKey, PluralKey } from './types';
+import { pluralCategory } from '../utils/plural.core';
 
 export type { Locale, LocaleMeta, MessageKey, PluralKey } from './types';
 
@@ -71,13 +72,6 @@ const ISOLATES = /[\u2066-\u2069]/g;
 /** `text` as its own bidi island, so neighbouring text can't reorder its brackets and punctuation. */
 export function isolate(text: string, dir: 'ltr' | 'rtl'): string {
     return `${dir === 'rtl' ? RLI : LRI}${text}${PDI}`;
-}
-
-const ARABIC_LETTER = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
-
-/** A number with its unit as one island: left to right for a Latin unit, first-strong for an Arabic one so it reads number-then-unit. */
-export function isolateUnit(text: string): string {
-    return ARABIC_LETTER.test(text) ? `${FSI}${text}${PDI}` : isolate(text, 'ltr');
 }
 
 /** A short name (model, PC, folder or button) as one first-strong island that never wraps mid-name. Never pass sentences or paths. */
@@ -148,8 +142,8 @@ function pluralForLocale(locale: Locale, key: MessageKey, params: Params | undef
     if (typeof n !== 'number' || !key.endsWith('.other')) return key;
     const one = `${key.slice(0, -'.other'.length)}.one` as MessageKey;
     if (!(one in locale.messages)) return key;
-    // Hermes on iOS has no Intl.PluralRules; Portuguese is the one shipped language whose rule differs from pluralKey's.
-    if (typeof Intl === 'undefined' || typeof Intl.PluralRules !== 'function') return n === 0 && locale.meta.code.startsWith('pt') ? one : key;
+    // Hermes on iOS has no Intl.PluralRules; read the same CLDR rule from the table instead.
+    if (typeof Intl === 'undefined' || typeof Intl.PluralRules !== 'function') return pluralCategory(locale.meta.code, n) === 'one' ? one : key;
     return new Intl.PluralRules(locale.meta.code).select(n) === 'one' ? one : key;
 }
 
