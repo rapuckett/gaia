@@ -1477,6 +1477,15 @@ class DevicePushStatus(BaseModel):
     relay_host: Optional[str] = None
 
 
+class DeviceTestPushResult(BaseModel):
+    """What a test banner to this device came to: never the relay URL or a token."""
+
+    status: Literal["sent", "not_set_up", "relay_error"]
+    reason: str
+    # "relay_rejected": the relay refused this phone and push was turned off.
+    reason_code: Optional[Literal["relay_rejected"]] = None
+
+
 class DeviceRoutes(BaseModel):
     """Every origin a paired device may reach this PC at now."""
 

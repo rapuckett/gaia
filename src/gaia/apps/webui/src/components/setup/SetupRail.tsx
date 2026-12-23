@@ -8,6 +8,8 @@ import { StatusRing } from '../StatusRing';
 export interface RailStep {
     id: string;
     label: string;
+    /** The name without its English gloss, for the narrow rail. */
+    bare?: string;
     status: 'done' | 'current' | 'active' | 'failed' | 'pending';
     /** The step on screen, which may be behind where setup is. */
     shown?: boolean;
@@ -36,7 +38,9 @@ export function SetupRail({ steps, helpOpen, onHelp }: Props) {
                         const icon = s.status === 'current' || s.status === 'pending'
                             ? <span className="setup-rail-num">{i + 1}</span>
                             : <StatusRing status={RING[s.status]} size={20} />;
-                        const body = <>{icon}<span className="setup-rail-label">{s.label}</span></>;
+                        const body = s.bare && s.bare !== s.label
+                            ? <>{icon}<span className="setup-rail-label is-wide">{s.label}</span><span className="setup-rail-label is-narrow" aria-hidden="true">{s.bare}</span></>
+                            : <>{icon}<span className="setup-rail-label">{s.label}</span></>;
                         const cls = `setup-rail-step is-${s.status}${s.shown ? ' is-shown' : ''}`;
                         const current = s.shown ? 'step' : undefined;
                         return (
@@ -51,9 +55,9 @@ export function SetupRail({ steps, helpOpen, onHelp }: Props) {
             </nav>
             <div className="setup-rail-help">
                 <p className="setup-rail-group">{t('setup.logs.help')}</p>
-                <button type="button" className="setup-help-toggle" onClick={onHelp} aria-expanded={helpOpen} aria-controls="setup-help">
+                <button type="button" className="setup-help-toggle" onClick={onHelp} aria-expanded={helpOpen} aria-controls="setup-help" aria-label={t('setup.logs.entry')} title={t('setup.logs.entry')}>
                     <FileText size={18} className="duo" data-hue="coral" aria-hidden="true" />
-                    <span>{t('setup.logs.entry')}</span>
+                    <span className="setup-help-label">{t('setup.logs.entry')}</span>
                 </button>
             </div>
         </div>

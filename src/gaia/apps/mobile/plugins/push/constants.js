@@ -35,6 +35,7 @@ const STRING_KEYS = [
     'mobileApp.push.body.problemNoChat',
     'mobileApp.push.body.needsYou',
     'mobileApp.push.body.needsYouNoChat',
+    'mobileApp.push.body.test',
     'mobileApp.push.channel.needsYou',
     'mobileApp.push.channel.chats',
 ];

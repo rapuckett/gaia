@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { AlertCircle, Check, RotateCw } from 'lucide-react';
+import { AlertCircle, Check, ChevronRight, RotateCw } from 'lucide-react';
 import { useT, type Translate } from '../../i18n/useT';
 import { ref, type MessageKey, type Param } from '../../i18n/registry';
 import * as api from '../../services/api';
@@ -149,8 +149,8 @@ export function AgentDownloadRow({ job, name, onRetry, failedNote, interrupted =
                         {job.refusal && <p className="dl-detail">{t(job.refusal, { name: agentName(name) })}</p>}
                         {failedNote && <p className="dl-detail">{failedNote}</p>}
                         {job.error && (
-                            <details className="dl-details">
-                                <summary>{t('setup.progress.details')}</summary>
+                            <details className="dl-details setup-card-more">
+                                <summary><ChevronRight size={14} className="setup-card-chevron" aria-hidden="true" />{t('setup.progress.details')}</summary>
                                 <CopyPre text={job.error} />
                             </details>
                         )}
