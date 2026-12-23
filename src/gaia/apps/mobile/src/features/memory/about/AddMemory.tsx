@@ -104,7 +104,7 @@ export function AddMemory({ notify }: Pick<MemoryPaneProps, 'notify'>) {
                     hint={t('mobileApp.mem.whenHint')}
                     inputRef={whenField}
                     error={whenWrong ? t('mobileApp.mem.whenHint') : whenFirst.error}
-                    errorTone={whenWrong ? 'danger' : whenFirst.tone}
+                    errorTone="warning"
                     testID="memory-about-add-when"
                 />
             ) : null}

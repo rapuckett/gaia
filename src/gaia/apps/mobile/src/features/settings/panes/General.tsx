@@ -98,6 +98,7 @@ function ColorField({ label, hint, value, onCommit }: { label: string; hint: str
                     if (isHexColor(hex)) onCommit(hex.toUpperCase());
                 }}
                 error={invalid ? t('mobileApp.settings.colors.invalidHex') : undefined}
+                errorTone="warning"
                 placeholder={DEFAULT_CUSTOM.accent}
             />
             <Row gap="sm" wrap>
