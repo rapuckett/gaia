@@ -20,7 +20,7 @@ let mockFocused = true;
 jest.mock('expo-router', () => ({
     useRouter: () => ({ replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
     useIsFocused: () => mockFocused,
-    router: { push: (href: unknown) => mockPush(href) },
+    router: { push: (...args: unknown[]) => mockPush(...args) },
 }));
 
 const row = (id: string) => screen.getByTestId(`settings-section-${id}`);
@@ -218,14 +218,14 @@ async function show(initialSection: SectionId = first) {
         await fireEvent.changeText(screen.getByTestId('settings-search'), 'langauge');
         expect(screen.queryByTestId(`settings-section-${first}`)).toBeNull();
         await fireEvent.press(await screen.findByTestId('settings-hit-settings.language'));
-        expect(mockPush).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'general', target: 'ui-language' } });
+        expect(mockPush).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'general', target: 'ui-language' } }, { withAnchor: true });
     });
 
     it('Return picks the first result, and a model setting carries its provider tab', async () => {
         await show();
         await fireEvent.changeText(screen.getByTestId('settings-search'), 'vram');
         await fireEvent(screen.getByTestId('settings-search'), 'submitEditing');
-        expect(mockPush).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'model', target: 'gpu-memory', provider: 'local' } });
+        expect(mockPush).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'model', target: 'gpu-memory', provider: 'local' } }, { withAnchor: true });
     });
 
     it('a query that matches nothing says so', async () => {

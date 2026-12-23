@@ -9,6 +9,7 @@ import { translator } from '@/i18n/useT';
 import { groupOfSection, PHONE_SETTINGS_GROUPS } from './groups';
 import Placeholder from './panes/Placeholder';
 import { SECTION_ORDER, SETTINGS_SECTIONS, type SectionId } from './sections';
+import { sectionPath } from './sectionPath';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
 
@@ -37,5 +38,20 @@ describe('the phone list follows the PC\'s Settings groups', () => {
         // The PC folds Run mode into its Model page and has no phone-only page of its own to compare.
         const pc = (id: SectionId) => (id === 'mode' ? 'model' : id);
         for (const id of SECTION_ORDER) expect([id, groupOfSection(id).id]).toEqual([id, groupOf(pc(id) as SettingsSection).id]);
+    });
+
+    it('has every section the PC has, but the ones the phone leaves out on purpose', () => {
+        // agent: folded into Model. browser: no phone pane. devices: the phone is the device being paired.
+        const leftOut = ['agent', 'browser', 'devices'];
+        const pc = SETTINGS_GROUPS.flatMap((g) => [...g.shown, ...g.links.flatMap((l) => l.links.map((link) => link.section))]);
+        const phone = SECTION_ORDER.filter((id) => id !== 'mode');
+        expect([...new Set(pc)].filter((id) => !leftOut.includes(id)).sort()).toEqual(phone.sort());
+    });
+
+    it('names a one-row group once in a section path', () => {
+        const say = translator('en');
+        expect(sectionPath('memory', say)).toBe('Memory');
+        expect(sectionPath('notifications', say)).toBe('Notifications');
+        expect(sectionPath('skills', say)).toBe('Abilities › Skills');
     });
 });
