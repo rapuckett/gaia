@@ -10,12 +10,13 @@ import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data/GaiaClientProvider';
 import { useChatStreamStore } from '@/state/chatStreams';
 
-import { QuestionCard } from './QuestionCard';
+import { QuestionCard, QuestionCardView } from './QuestionCard';
 import type { QuestionCardData } from './questionLogic';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const buttons: Record<string, { onPress: () => void }> = {};
+const field: { current: { onChangeText: (s: string) => void } | null } = { current: null };
 
 jest.mock('@/ui', () => {
     const { Text: RNText } = jest.requireActual('react-native');
@@ -31,7 +32,10 @@ jest.mock('@/ui', () => {
         Stack: Pass,
         Surface: Pass,
         Text: RNText,
-        TextField: () => null,
+        TextField: (p: { error?: string; onChangeText: (s: string) => void }) => {
+            field.current = p;
+            return p.error ? <RNText>{p.error}</RNText> : null;
+        },
     };
 });
 jest.mock('./QuestionText', () => {
@@ -86,3 +90,32 @@ describe('QuestionCard', () => {
         expect(failed).not.toContain('no longer waiting');
     });
 });
+
+describe('a secret question', () => {
+    const secretData: QuestionCardData = { ...data, options: [], sensitive: true };
+
+    async function show(onSend: (text: string) => void) {
+        const r = createRoot({ textComponentTypes: ['Text', 'RCTText'] });
+        await act(async () => {
+            r.render(<QuestionCardView data={secretData} state="live" onPick={() => undefined} onSend={onSend} />);
+        });
+        return r;
+    }
+
+    it('Send with nothing typed says to type first and sends nothing', async () => {
+        const onSend = jest.fn();
+        const r = await show(onSend);
+        await act(async () => buttons.Send.onPress());
+        expect(JSON.stringify(r.container.toJSON())).toContain('Type something first.');
+        expect(onSend).not.toHaveBeenCalled();
+    });
+
+    it('Send with a secret typed sends it', async () => {
+        const onSend = jest.fn();
+        await show(onSend);
+        await act(async () => field.current!.onChangeText('s3cret'));
+        await act(async () => buttons.Send.onPress());
+        expect(onSend).toHaveBeenCalledWith('s3cret');
+    });
+});
+

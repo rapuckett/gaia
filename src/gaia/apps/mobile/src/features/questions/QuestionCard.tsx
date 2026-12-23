@@ -1,7 +1,8 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
 
 import { useAnswerQuestion } from '@/data';
 import { describeHttpFailure, useT } from '@/i18n/useT';
@@ -41,6 +42,14 @@ export function QuestionCardView({ data, state, answer, submittingValue = null, 
     const t = useT();
     const [secret, setSecret] = useState('');
     const typeFirst = useTypeFirst(secret);
+    const secretField = useRef<ComponentRef<typeof TextInput>>(null);
+    const sendSecret = () => {
+        if (secret.trim()) onSend(secret);
+        else {
+            typeFirst.flag();
+            secretField.current?.focus();
+        }
+    };
     const submitting = submittingValue !== null;
 
     if (state === 'answered') {
@@ -111,15 +120,16 @@ export function QuestionCardView({ data, state, answer, submittingValue = null, 
                             placeholder={t.bare('question.hiddenPlaceholder', { mask: SENSITIVE_MASK })}
                             accessibilityLabel={t('question.hiddenPlaceholder', { mask: SENSITIVE_MASK })}
                             returnKeyType="send"
-                            onSubmitEditing={() => (secret.trim() ? onSend(secret) : typeFirst.flag())}
+                            onSubmitEditing={sendSecret}
+                            inputRef={secretField}
                             error={typeFirst.error}
                         />
                         <Button
                             label={t('question.send')}
                             variant="primary"
-                            disabled={submitting || !secret.trim()}
+                            disabled={submitting}
                             busy={submittingValue !== null && data.options.every((o) => o.value !== submittingValue)}
-                            onPress={() => onSend(secret)}
+                            onPress={sendSecret}
                         />
                     </Stack>
                 ) : null}

@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Platform, StyleSheet } from "react-native";
 
 import type { GitRepo } from "@/api/client.types";
@@ -101,5 +101,38 @@ const t = translator("en");
       </ThemeProvider>,
     );
     expect((await screen.findByTestId("git-sheet-files")).props.children).toBe("src/a.ts");
+  });
+});
+
+(Platform.OS === "web" ? describe.skip : describe)("GitSheet title", () => {
+  const open = (root: string, title: string, onRun: jest.Mock) =>
+    render(
+      <ThemeProvider>
+        <SheetHost>
+          <GitSheet
+            kind="commit"
+            repo={{ ...repo, root, draft: { title, body: "" } } as GitRepo}
+            onClose={() => {}}
+            onRun={onRun}
+            onDone={() => {}}
+          />
+        </SheetHost>
+      </ThemeProvider>,
+    );
+
+  it("a tap with the title empty says so and runs nothing", async () => {
+    const onRun = jest.fn(async () => "");
+    await open("/tmp/git-empty", "", onRun);
+    await fireEvent.press(await screen.findByTestId("git-sheet-run"));
+    expect(await screen.findByText(t("mobileApp.field.typeFirst"))).toBeTruthy();
+    expect(onRun).not.toHaveBeenCalled();
+  });
+
+  it("a tap with a title runs it", async () => {
+    const onRun = jest.fn(async () => "Committed.");
+    await open("/tmp/git-title", "Update", onRun);
+    await fireEvent.press(await screen.findByTestId("git-sheet-run"));
+    expect(onRun).toHaveBeenCalledWith({ title: "Update", body: "" });
+    expect(screen.queryByText(t("mobileApp.field.typeFirst"))).toBeNull();
   });
 });
