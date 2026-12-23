@@ -147,7 +147,7 @@ export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: Memor
                         <Text role="label" weight="semibold" accessibilityRole="header">
                             {t('mem.review.title')}
                         </Text>
-                        {needPick ? <Presence show kind="height"><Notice tone="danger" message={t('formNeed.pickItem')} testID={`profile-${kind}-pick-needed`} /></Presence> : null}
+                        {needPick ? <Presence show kind="height"><Notice tone="warning" message={t('formNeed.pickItem')} testID={`profile-${kind}-pick-needed`} /></Presence> : null}
                         <View ref={listRef} collapsable={false}>
                         <ChoiceList
                             multiple

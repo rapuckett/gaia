@@ -93,6 +93,7 @@ export function OtherServerForm({ onChosen }: { onChosen: () => void }) {
                             literal
                             url
                             error={typeFirst.error}
+                            errorTone={typeFirst.tone}
                             inputRef={urlRef}
                             returnKeyType="next"
                             onSubmitEditing={() => keyRef.current?.focus()}

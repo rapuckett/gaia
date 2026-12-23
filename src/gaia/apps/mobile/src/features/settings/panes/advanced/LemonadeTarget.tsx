@@ -68,6 +68,7 @@ function OwnServerForm({ target }: { target: Target }) {
                 disabled={busy}
                 inputRef={urlField}
                 error={typeFirst.error}
+                errorTone={typeFirst.tone}
                 testID="own-server-url"
             />
             <TextField

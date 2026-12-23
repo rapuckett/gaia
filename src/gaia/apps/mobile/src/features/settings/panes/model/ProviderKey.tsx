@@ -300,6 +300,7 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                         onSubmitEditing={() => (busy ? undefined : onSubmit())}
                         inputRef={keyField}
                         error={typeFirst.error}
+                        errorTone={typeFirst.tone}
                         testID="provider-key-field"
                     />
                     {isGateway ? (

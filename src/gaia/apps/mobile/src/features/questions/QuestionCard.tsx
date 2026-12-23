@@ -123,6 +123,7 @@ export function QuestionCardView({ data, state, answer, submittingValue = null, 
                             onSubmitEditing={sendSecret}
                             inputRef={secretField}
                             error={typeFirst.error}
+                            errorTone={typeFirst.tone}
                         />
                         <Button
                             label={t('question.send')}

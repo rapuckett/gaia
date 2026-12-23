@@ -4,13 +4,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Platform, Text } from 'react-native';
+import { Platform, StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
 import { translator } from '@/i18n/useT';
-import { ThemeProvider } from '@/ui';
+import { ThemeProvider, useTheme } from '@/ui';
 import { SheetHost } from '@/ui/overlays/SheetHost';
 import { sheetStore } from '@/ui/overlays/sheetStore';
 
@@ -36,6 +36,12 @@ const wrap = ({ children }: { children: ReactNode }) => (
         </GaiaClientProvider>
     </QueryClientProvider>
 );
+
+let colors: ReturnType<typeof useTheme>['colors'];
+const ThemeProbe = () => {
+    colors = useTheme().colors;
+    return null;
+};
 
 afterEach(() => act(() => sheetStore.reset()));
 
@@ -95,13 +101,16 @@ describeNative('Add memory with nothing typed', () => {
         const withClient = ({ children }: { children: ReactNode }) => (
             <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
                 <GaiaClientProvider client={client}>
-                    <ThemeProvider>{children}</ThemeProvider>
+                    <ThemeProvider>
+                        <ThemeProbe />
+                        {children}
+                    </ThemeProvider>
                 </GaiaClientProvider>
             </QueryClientProvider>
         );
         await render(<AddMemory notify={() => undefined} />, { wrapper: withClient });
         await fireEvent.press(await screen.findByTestId('memory-about-add-submit'));
-        expect(await screen.findByText(t('formNeed.aboutText'))).toBeTruthy();
+        expect(StyleSheet.flatten((await screen.findByText(t('formNeed.aboutText'))).props.style).color).toBe(colors.accentYellow);
         expect(add).not.toHaveBeenCalled();
         await fireEvent.changeText(screen.getByTestId('memory-about-add-text'), 'Likes tea');
         expect(screen.queryByText(t('formNeed.aboutText'))).toBeNull();
