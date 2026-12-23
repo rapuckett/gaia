@@ -7,7 +7,8 @@ import { Platform, Text as RNText } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { ReactNode } from 'react';
 
-import { PillTabs, ThemeProvider } from '@/ui';
+import { PillTabs, ThemeProvider, useTheme } from '@/ui';
+import { toneColor } from '@/ui/theme/tone';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 
@@ -53,10 +54,18 @@ describeNative('PillTabs', () => {
         ];
         const colorOf = (n: string) => screen.getByTestId(`glyph-${n}`).props.children;
         const read = () => tabs.map((t) => colorOf(t.value));
-        const view = await render(<PillTabs tabs={tabs} value="local" onChange={() => {}} testID="tabs" />, { wrapper: wrap });
+        let colors!: ReturnType<typeof useTheme>['colors'];
+        const Probe = () => {
+            colors = useTheme().colors;
+            return null;
+        };
+        const view = await render(<><Probe /><PillTabs tabs={tabs} value="local" onChange={() => {}} testID="tabs" /></>, { wrapper: wrap });
         const before = read();
         await view.rerender(<PillTabs tabs={tabs} value="cloud" onChange={() => {}} testID="tabs" />);
         expect(read()).toEqual(before);
         expect(new Set(before).size).toBe(3);
+        expect(before[0]).toBe(colors.hueTeal);
+        expect(before[1]).toBe(colors.hueViolet);
+        expect(before[2]).toBe(toneColor(colors, 'secondary'));
     });
 });

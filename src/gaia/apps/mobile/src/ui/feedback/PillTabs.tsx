@@ -81,7 +81,7 @@ export function PillTabs({ tabs, value, onChange, accessibilityLabel, testID }: 
                             }}
                         >
                             <Row gap="xs">
-                                {tab.icon ? <Icon icon={tab.icon} size="sm" color={tab.hue ? hueColor(colors, tab.hue) : undefined} /> : null}
+                                {tab.icon ? <Icon icon={tab.icon} size="sm" tone="secondary" color={tab.hue ? hueColor(colors, tab.hue) : undefined} /> : null}
                                 <View style={{ flexShrink: 1 }}>
                                     <Text role="label" tone={on ? 'primary' : 'secondary'} numberOfLines={1} compact>
                                         {tab.label}
