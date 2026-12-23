@@ -40,23 +40,12 @@ describe('failed reply names its cause', () => {
     it.each([
         ['modelUnavailable', "Failed to start the query run: Failed to preload model: Lemonade has no model called 'x'."],
         ['modelLoad', 'Failed to start the query run: Failed to load model Gemma: llama-server exited with code 1.'],
-        ['modelServer', "The model call failed at step 1, so this request is unfinished. The local model server at 127.0.0.1:13305 isn't answering, so the message never reached Fireworks AI.\n\nNothing had run yet.\n\nStart the model server, then send the message again."],
         ['context', 'Failed to start the query run: Error: request exceeds the available context size.'],
     ] as const)('%s: title and body', async (kind, content) => {
         await mount(content);
         expect(screen.getByText(t(`failedTurn.${kind}.title`))).toBeTruthy();
         expect(screen.getByText(t(`failedTurn.${kind}.body`))).toBeTruthy();
         expect(screen.queryByText(t('msg.error'))).toBeNull();
-    });
-
-    it('modelServer: the PC text and its report line sit under Details, the model server log stays', async () => {
-        mockLocal = true;
-        await mount("The local model server at 127.0.0.1:13305 isn't answering. Start the model server, then send the message again.\n\nA problem report for this was saved on this PC as GF-20261124-144003-f8bf; nothing was sent anywhere.");
-        expect(screen.getByText(t('failedTurn.modelServer.body'))).toBeTruthy();
-        expect(screen.queryByText(/GF-20261124/)).toBeNull();
-        await fireEvent.press(screen.getByTestId('failed-details-toggle'));
-        expect(screen.getByText(/GF-20261124-144003-f8bf/)).toBeTruthy();
-        expect(screen.getByText(t('logs.serverLog'))).toBeTruthy();
     });
 
     it('unknown keeps "Something went wrong", with the plain body and the raw text under Details', async () => {
@@ -93,27 +82,22 @@ describe('failed reply names its cause', () => {
         expect(mockPush).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'advanced', target: 'custom-model' } });
     });
 
-    it('an agent crash offers the agent log, opened on the agent source, not the server log', async () => {
+    it('an agent crash says its log is on the PC', async () => {
         mockLocal = true;
         await mount('The agent stopped unexpectedly. Its log is in /Users/alex/.gaia/agents/gaia/logs');
-        expect(screen.queryByTestId('server-log')).toBeNull();
-        expect(screen.getByText(t('logs.agentLog'))).toBeTruthy();
-        await fireEvent.press(screen.getByTestId('agent-log'));
-        expect(mockPush).toHaveBeenCalledWith({ pathname: '/logs', params: { source: 'agent' } });
+        expect(screen.getByTestId('pc-only-logs')).toBeTruthy();
     });
 
-    it('orders the card: title, body, Details, Try again, Settings, then the server log on a local model', async () => {
+    it('orders the card: title, body, Details, Try again, Settings, then the log note on a local model', async () => {
         mockLocal = true;
         const { toJSON } = await mount('Failed to start the query run: Failed to load model Gemma: llama-server exited with code 1.');
-        const ids = [...JSON.stringify(toJSON()).matchAll(/"testID":"(error-banner|failed-lead|try-again|open-settings-model|server-log)"/g)].map((m) => m[1]);
-        expect(ids).toEqual(['error-banner', 'failed-lead', 'try-again', 'open-settings-model', 'server-log']);
-        await fireEvent.press(screen.getByTestId('server-log'));
-        expect(mockPush).toHaveBeenCalledWith('/logs');
+        const ids = [...JSON.stringify(toJSON()).matchAll(/"testID":"(error-banner|failed-lead|try-again|open-settings-model|pc-only-logs)"/g)].map((m) => m[1]);
+        expect(ids).toEqual(['error-banner', 'failed-lead', 'try-again', 'open-settings-model', 'pc-only-logs']);
     });
 
-    it('no server log button on a remote model, and no Try again on an older reply', async () => {
+    it('no log note on a remote model, and no Try again on an older reply', async () => {
         await mount('Failed to start the query run: Failed to load model Gemma: llama-server exited with code 1.', false);
-        expect(screen.queryByTestId('server-log')).toBeNull();
+        expect(screen.queryByTestId('pc-only-logs')).toBeNull();
         expect(screen.queryByTestId('try-again')).toBeNull();
     });
 });

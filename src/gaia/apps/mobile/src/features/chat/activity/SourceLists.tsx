@@ -6,33 +6,15 @@ import { isolate } from '@webui/i18n/registry';
 import { useState } from 'react';
 
 import { useT } from '@/i18n/useT';
-import { openPcFile } from '@/features/files/openPcFile';
-import { useFileScope } from '@/features/files/scopeContext';
-import { Button, Disclosure, Icon, Row, Stack, Text, FirstLine } from '@/ui';
+import { Button, Disclosure, Icon, Row, Stack, Text } from '@/ui';
 import { FileText, Folder } from '@/ui/icons';
 
 const PREVIEW_COUNT = 5;
 
-/** A path on the PC: a link to the app's preview when a chat is in scope, plain text otherwise. */
-function PathLink({ path, label }: { path: string; label: string }) {
-    const t = useT();
-    const sessionId = useFileScope();
-    if (!sessionId) {
-        return (
-            <Text role="label" dir="ltr" tone="secondary">
-                {isolate(label, 'ltr')}
-            </Text>
-        );
-    }
+/** A path on the PC; the phone can't open it, so it shows as text. */
+function PathLink({ label }: { label: string }) {
     return (
-        <Text
-            role="label"
-            dir="ltr"
-            tone="accent"
-            accessibilityRole="link"
-            accessibilityLabel={t('activity.openPath', { path })}
-            onPress={() => openPcFile(path, sessionId)}
-        >
+        <Text role="label" dir="ltr" tone="secondary">
             {isolate(label, 'ltr')}
         </Text>
     );
@@ -51,7 +33,7 @@ function Chunk({ chunk }: { chunk: RetrievalChunk }) {
     return (
         <Disclosure title={title} open={open} onToggle={() => setOpen((v) => !v)} leading={<Icon icon={FileText} size="sm" tone="accent" />}>
             <Stack gap="xs">
-                {chunk.sourcePath ? <PathLink path={chunk.sourcePath} label={chunk.sourcePath} /> : null}
+                {chunk.sourcePath ? <PathLink label={chunk.sourcePath} /> : null}
                 <Text role="label" dir="auto" tone="secondary" selectable>
                     {chunk.content}
                 </Text>
@@ -95,11 +77,9 @@ export function FileListView({ fileList }: { fileList: NonNullable<AgentStep['fi
                 const isFolder = file.kind === 'folder';
                 const path = typeof file.file_path === 'string' && !isFolder ? file.file_path : null;
                 return (
-                    <Row align="start" key={i} gap="sm" wrap>
-                        <FirstLine role="label">
-                            <Icon icon={isFolder ? Folder : FileText} size="sm" tone="muted" />
-                        </FirstLine>
-                        {path ? <PathLink path={path} label={name} /> : <Text role="label" dir="ltr">{isolate(name, 'ltr')}</Text>}
+                    <Row key={i} gap="sm" wrap>
+                        <Icon icon={isFolder ? Folder : FileText} size="sm" tone="muted" />
+                        {path ? <PathLink label={name} /> : <Text role="label" dir="ltr">{isolate(name, 'ltr')}</Text>}
                         {file.directory ? (
                             <Text role="caption" tone="muted" dir="ltr">
                                 {isolate(String(file.directory), 'ltr')}

@@ -579,8 +579,6 @@ const messages: Messages = {
     'failedTurn.modelUnavailable.body': 'تعذّر على GAIA العثور على النموذج المحدد لهذه المحادثة أو تنزيله. اختر نموذجًا آخر، أو امسح معرّف النموذج المخصص إن كنت قد كتبته.',
     'failedTurn.modelLoad.title': 'تعذّر تحميل النموذج',
     'failedTurn.modelLoad.body': 'لم يُحمَّل النموذج المحدد لهذه المحادثة. حاول مجددًا، أو اختر نموذجًا آخر.',
-    'failedTurn.modelServer.title': 'خادم النماذج لا يستجيب',
-    'failedTurn.modelServer.body': 'خادم النماذج في GAIA على هذا الكمبيوتر لا يستجيب، لذلك لم يصل شيء إلى النموذج. شغّله، ثم حاول مرة أخرى.',
     'failedTurn.context.title': 'هذه المحادثة أطول مما يستطيع النموذج قراءته',
     'failedTurn.context.body': 'هذه المحادثة أطول مما يستطيع النموذج قراءته دفعة واحدة. ابدأ محادثة جديدة، أو اسأل عن مستندات أقل، ثم اسأل مجددًا.',
     'failedTurn.memoryDamaged.title': 'ملف ذاكرة GAIA تالف',
@@ -982,7 +980,6 @@ const messages: Messages = {
 
     // Agent activity while GAIA works
     'activity.thinking': 'جارٍ التفكير',
-    'activity.working': 'جارٍ العمل',
     'activity.writing': 'جارٍ الكتابة',
     // What GAIA's eyes settled on for a reply, said in words.
     'eyes.glyph.heart': 'تأثّرت GAIA',
@@ -5931,8 +5928,6 @@ const messages: Messages = {
     'mobileApp.pcOnly.logs': 'اقرأ سجلات GAIA على الكمبيوتر الذي يشغّل GAIA. لا يمكن قراءتها من الهاتف.',
     'mobileApp.pcOnly.report': 'حفظ GAIA تقريرًا عن هذه المشكلة على الكمبيوتر. أنشئ تقرير استكشاف الأخطاء هناك لإرفاقه ببلاغ عن خطأ.',
     'mobileApp.agentNotGranted.note': 'حسابك مربوط، لكن GAIA يحتاج إلى إذن لاستخدامه. امنح الإذن على جهاز الكمبيوتر لديك، من «الموصلات» في الإعدادات، ثم اسأل مرة أخرى.',
-    'mobileApp.connectorRetry.connected': 'تم ربط {name} منذ هذا الرد. اسأل مرة أخرى لتشغيله الآن.',
-    'mobileApp.connectorRetry.askAgain': 'اسأل مرة أخرى',
     'mobileApp.pairing.welcome.title': 'استخدم GAIA من هاتفك',
     'mobileApp.pairing.welcome.body': 'يعمل GAIA على جهاز الكمبيوتر لديك وتبقى محادثاتك عليه. اقرن هذا الهاتف بالكمبيوتر لاستخدام GAIA هنا.',
     'mobileApp.pairing.welcome.start': 'اقرن مع الكمبيوتر',
@@ -6035,7 +6030,6 @@ const messages: Messages = {
     'mobileApp.localNetwork.deniedBody': 'الوصول إلى الشبكة المحلية مُغلق لـ GAIA. شغّله من الإعدادات › GAIA › الشبكة المحلية، ثم ارجع.',
     'mobileApp.localNetwork.openSettings': 'فتح الإعدادات',
     'mobileApp.chat.notFound': 'هذه المحادثة لم تعد موجودة على جهاز الكمبيوتر.',
-    'mobileApp.chat.indexFailureNoKind': "تعذّرت إضافة {name}. سيحاول GAIA إضافته مرة أخرى مع رسالتك التالية. لمعرفة السبب، افتح GAIA على حاسوبك.",
     'mobileApp.chat.refreshFailed': 'تعذّر تحديث هذه المحادثة. قد تكون بعض الرسائل ناقصة.',
     'mobileApp.mem.goalTasksDone': 'اكتملت {done} من {total} مهام',
     'mobileApp.connectors.reconnectNeeded': 'يحتاج هذا الموصل إلى تسجيل الدخول مرة أخرى. أعد ربطه من قائمة الموصلات.',

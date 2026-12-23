@@ -13,7 +13,6 @@ import { openLink } from '@/platform/openLink';
 import { Button, Icon, Notice, Row, Stack, Text, FirstLine } from '@/ui';
 import { Info, RotateCcw } from '@/ui/icons';
 
-import { savedActivity } from './activity/savedActivity';
 import { FailedLead, OpenSettingsButtons, causeTitleKey, failedTurnOf } from './FailedTurnCard';
 import { useMessageActionsContext } from './messages/MessageActionsContext';
 import { chatErrorInfo, namesFailureRecord, reportTitle } from './chatErrors';
@@ -53,11 +52,10 @@ function PcOnlyFailureLines({ showLog, showReport }: { showLog: boolean; showRep
     );
 }
 
-/** The agent's own crash, or a turn it ended, names its log folder: its log is offered, not the model server's. */
+/** The agent's own crash names its log folder: its log is offered, not the model server's. */
 export function offersAgentLog(message: Message): boolean {
-    const { endedBy } = savedActivity(message);
     const isError = message.failed === true || isErrorContent(message.content);
-    return (isError || endedBy !== null) && namesAgentLog(endedBy ?? message.content);
+    return isError && namesAgentLog(message.content);
 }
 
 /** The turn's own text sits under the cause notice, above Details and the buttons: the agent's crash, or any failed reply with a notice. */

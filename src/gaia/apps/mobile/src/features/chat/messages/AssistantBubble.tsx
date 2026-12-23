@@ -1,23 +1,22 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { finalGlyph, replyMood } from '@webui/utils/gaiaEyes';
+import { replyMood } from '@webui/utils/gaiaEyes';
 import { cardsFromSteps } from '@webui/utils/renderCards.core';
 import { cleanToolCallContent } from '@webui/utils/toolCallContent';
 import { localizeServerDownReply } from '@webui/utils/serverDownReply';
 import { SERVER_CANCELLED_TEXT, splitCutOff } from '@webui/utils/turnEnding.core';
 
 import type { Message } from '@/api/client.types';
-import { memo, useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { memo, useMemo } from 'react';
 
 import { useLibraryDocs } from '@/data';
 import { useT } from '@/i18n/useT';
-import { IconButton, Pressable, Row, Stack, useAppearance } from '@/ui';
-import { Check, Copy, Ellipsis, Info, RotateCcw } from '@/ui/icons';
+import { IconButton, Pressable, Row, Stack } from '@/ui';
+import { Check, Copy, Ellipsis, RotateCcw } from '@/ui/icons';
 
 import { ActivityTimeline } from '../activity/ActivityTimeline';
-import { AnswerFooter, answerStatsLine } from '../activity/AnswerFooter';
+import { AnswerFooter } from '../activity/AnswerFooter';
 import { savedActivity } from '../activity/savedActivity';
 import { AnswerCards } from '../cards/RenderCard';
 import { SavedDocumentCards } from '../documents/DocumentCards';
@@ -73,26 +72,10 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
         () => (cancelled ? activity.steps.filter((s) => s.type === 'commentary').map((s) => s.detail?.trim() ?? '').filter(Boolean).join('\n\n') : ''),
         [cancelled, activity.steps],
     );
-    const showAllStats = useAppearance((s) => s.showAnswerStats);
-    const [statsOpen, setStatsOpen] = useState(false);
-    const statsLine = streaming || cancelled ? null : answerStatsLine(latencyMs, message.stats, activity.ended, t);
-    useEffect(() => {
-        if (statsOpen && statsLine) AccessibilityInfo.announceForAccessibility(statsLine);
-    }, [statsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
-    const actions = useMessageActions(
-        message,
-        cancelled ? stoppedNotes : text,
-        context,
-        undefined,
-        undefined,
-        statsLine && !showAllStats
-            ? [{ label: t(statsOpen ? 'mobileApp.reply.stats.hide' : 'mobileApp.reply.stats.show'), icon: Info, onPress: () => setStatsOpen((v) => !v) }]
-            : undefined,
-    );
+    const actions = useMessageActions(message, cancelled ? stoppedNotes : text, context);
     // GAIA's eyes settle on a reaction to a reply that did its work; failed and stopped ones show their own notes.
     const eyesApply = !streaming && !cancelled && !activity.isError && !message.failed && spoken.trim() !== '';
     const mood = useMemo(() => (eyesApply ? replyMood(spoken) : null), [eyesApply, spoken]);
-    const glyph = eyesApply ? finalGlyph(mood, spoken) : 'brain';
     const doneAt = useReplyDone((s) => s.at);
     const playsMood = eyesApply && !!context?.latest && activity.steps.length === 0 && mood !== null && replyIsFresh(doneAt);
     const citesLibrary = useMemo(() => findCitations(buildCitationIndex(documents), text).length > 0, [documents, text]);
@@ -119,11 +102,11 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                     <MoodEyes mood={mood} />
                 </Row>
             ) : null}
-            {activity.steps.length > 0 ? <ActivityTimeline steps={activity.steps} answer={text} finalGlyph={glyph} /> : null}
+            {activity.steps.length > 0 ? <ActivityTimeline steps={activity.steps} answer={text} /> : null}
             <AnswerCards cards={cards} />
             {sessionId && !streaming && !cancelled ? <SavedDocumentCards sessionId={sessionId} files={writtenFiles} /> : null}
             {textBelowNotice ? null : answerText}
-            {!streaming && !cancelled ? <AnswerFooter latencyMs={latencyMs} stats={message.stats} ended={activity.ended} showStats={showAllStats || statsOpen} /> : null}
+            {!streaming && !cancelled ? <AnswerFooter latencyMs={latencyMs} stats={message.stats} ended={activity.ended} /> : null}
             {cutOff ? <CutOffNote cutOff={cutOff} continueShown={continueShown} /> : null}
             {cancelled ? <StoppedNote stop={{ state: 'stopped' }} /> : null}
             {!streaming && !cancelled ? <SavedReplyErrors message={message} fixShownBelow={fixShownBelow} latest={!!context?.latest} body={textBelowNotice ? answerText : undefined} /> : null}

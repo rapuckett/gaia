@@ -580,8 +580,6 @@ export const enMessages = {
     'failedTurn.modelUnavailable.body': 'GAIA couldn\'t find or download the model this chat is set to use. Choose another model, or clear the custom model ID if you typed one.',
     'failedTurn.modelLoad.title': 'The model couldn\'t load',
     'failedTurn.modelLoad.body': 'The model this chat is set to use didn\'t load. Try again, or choose another model.',
-    'failedTurn.modelServer.title': 'The model server isn\'t answering',
-    'failedTurn.modelServer.body': 'GAIA\'s model server on this PC isn\'t answering, so nothing reached the model. Start it, then try again.',
     'failedTurn.context.title': 'This conversation is too long for the model',
     'failedTurn.context.body': 'This conversation is longer than the model can read at once. Start a new chat, or ask about fewer documents, then ask again.',
     'failedTurn.memoryDamaged.title': "GAIA's memory file is damaged",
@@ -983,7 +981,6 @@ export const enMessages = {
 
     // Agent activity while GAIA works
     'activity.thinking': 'Thinking',
-    'activity.working': 'Working',
     'activity.writing': 'Writing',
     // What GAIA's eyes settled on for a reply, said in words.
     'eyes.glyph.heart': 'GAIA is touched',
@@ -5937,8 +5934,6 @@ export const enMessages = {
     'mobileApp.pcOnly.logs': 'Read GAIA’s logs on the PC running GAIA. They can’t be read from a phone.',
     'mobileApp.pcOnly.report': 'GAIA saved a problem report for this on the PC. Create the troubleshooting report there to attach to a bug report.',
     'mobileApp.agentNotGranted.note': 'Your account is connected, but GAIA needs permission to use it. Allow it on your PC, in Settings under Connectors, then ask again.',
-    'mobileApp.connectorRetry.connected': '{name} connected since this reply. Ask again to run it now.',
-    'mobileApp.connectorRetry.askAgain': 'Ask again',
     'mobileApp.pairing.welcome.title': 'Use GAIA from your phone',
     'mobileApp.pairing.welcome.body': 'GAIA runs on your PC, and your chats stay there. Pair this phone with your PC to use GAIA here.',
     'mobileApp.pairing.welcome.start': 'Pair with my PC',
@@ -6041,7 +6036,6 @@ export const enMessages = {
     'mobileApp.localNetwork.deniedBody': 'Local network access is off for GAIA. Turn it on in Settings › GAIA › Local Network, then come back.',
     'mobileApp.localNetwork.openSettings': 'Open Settings',
     'mobileApp.chat.notFound': 'That chat is no longer on your PC.',
-    'mobileApp.chat.indexFailureNoKind': "{name} couldn't be added. GAIA tries it again with your next message. To see why, open GAIA on your PC.",
     'mobileApp.chat.refreshFailed': "Couldn't refresh this chat. Messages may be missing.",
     'mobileApp.mem.goalTasksDone': '{done} of {total} tasks done',
     'mobileApp.connectors.reconnectNeeded': "This connector needs to sign in again. Reconnect it from the Connectors list.",
