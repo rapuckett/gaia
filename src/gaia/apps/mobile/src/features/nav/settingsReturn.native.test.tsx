@@ -4,7 +4,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, renderRouter } from 'expo-router/testing-library';
 import { Tabs, useLocalSearchParams } from 'expo-router';
-import type { ReactNode } from 'react';
 import { BackHandler, Platform, Pressable, Text } from 'react-native';
 
 import SettingsIndex from '@/app/settings/index';
@@ -22,6 +21,8 @@ jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: 'test' } } }));
+// The eyes need native reanimated, which the settings panes pull in through the header.
+jest.mock('@/features/chat/eyes/GaiaEyes', () => ({ GaiaEyes: () => null }));
 jest.mock('@/features/nav/useRefetchOnFocus', () => ({ useRefetchOnFocus: () => undefined }));
 jest.mock('@/features/skills', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -75,7 +76,7 @@ async function mount(initialUrl = '/chat/c1') {
 
 const press = (view: View, label: string) => act(async () => fireEvent.press(view.getByLabelText(label)));
 // The system back: runs the newest hardware-back listener, as Android does.
-const backListeners: Array<() => boolean> = [];
+const backListeners: (() => boolean)[] = [];
 beforeEach(() => {
     backListeners.length = 0;
     jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => {
