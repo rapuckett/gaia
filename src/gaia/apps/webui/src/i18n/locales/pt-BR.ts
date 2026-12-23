@@ -5283,6 +5283,8 @@ const messages: Messages = {
     'mobileApp.error.turnFailedNoDetail': 'O GAIA não conseguiu terminar esta resposta.',
     'mobileApp.error.notAudio': 'O GAIA enviou "{type}", que não é um áudio que este celular reproduz.',
     'mobileApp.error.audioTooLarge': 'O áudio é maior que {size}, então este celular não o carrega.',
+    'mobileApp.pairing.again.unreachable': 'Não foi possível alcançar {pc} agora. Ele pode estar desligado, em repouso ou em outra rede. Nada mudou neste celular.',
+    'mobileApp.pairing.again.otherDevice.title': 'Outro dispositivo respondeu no endereço de {pc}',
     'mobileApp.pairing.unavailable': 'O pareamento não está disponível nesta versão. Atualize o GAIA neste celular ou reinstale-o.',
     'mem.disc.title': 'Examinar este PC',
     'mem.disc.desc': 'Lê os apps instalados e com que frequência você os usa, tipos de arquivo recentes, suas pastas pessoais e de projetos, repositórios Git e identidade, configurações de shell e SSH, e favoritos e os últimos 30 dias de histórico do navegador.',

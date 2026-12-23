@@ -5287,6 +5287,8 @@ const messages: Messages = {
     'mobileApp.pairing.transportMissing': 'Diese GAIA-Version kann keine sichere Verbindung zu deinem PC aufbauen. Installiere die neueste GAIA-App auf diesem Handy und kopple dann erneut.',
     'mobileApp.pairing.pinMismatch.title': 'Erneut koppeln',
     'mobileApp.pairing.pinMismatch.action': 'Erneut koppeln',
+    'mobileApp.pairing.again.unreachable': '{pc} ist gerade nicht erreichbar. Er ist vielleicht aus, im Ruhezustand oder in einem anderen Netzwerk. Auf diesem Handy hat sich nichts geändert.',
+    'mobileApp.pairing.again.otherDevice.title': 'Unter der Adresse von {pc} hat ein anderes Gerät geantwortet',
     'mobileApp.pairing.unavailable': 'Die Kopplung ist in dieser Version nicht verfügbar. Aktualisiere GAIA auf diesem Handy oder installiere es neu.',
     'mobileApp.pairing.removed': 'Dieses Handy wurde von {pc} entfernt. Kopple es erneut, um GAIA hier zu nutzen.',
     'mobileApp.chat.notFound': 'Dieser Chat ist nicht mehr auf deinem PC.',

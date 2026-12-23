@@ -5689,6 +5689,8 @@ export const enMessages = {
     'mobileApp.pairing.transportMissing': "This build of GAIA can't open a secure connection to your PC. Install the latest GAIA app on this phone, then pair again.",
     'mobileApp.pairing.pinMismatch.title': 'Pair again',
     'mobileApp.pairing.pinMismatch.action': 'Pair again',
+    'mobileApp.pairing.again.unreachable': "Can't reach {pc} right now. It may be off, asleep or on another network. Nothing changed on this phone.",
+    'mobileApp.pairing.again.otherDevice.title': "A different device answered at {pc}'s address",
     'mobileApp.pairing.unavailable': 'Pairing isn’t available in this build. Update GAIA on this phone, or reinstall it.',
     'mobileApp.pairing.removed': 'This phone was removed from {pc}. Pair it again to use GAIA here.',
     'mobileApp.chat.notFound': 'That chat is no longer on your PC.',

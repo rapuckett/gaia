@@ -5683,6 +5683,8 @@ const messages: Messages = {
     'mobileApp.pairing.transportMissing': 'لا يستطيع هذا الإصدار من GAIA فتح اتصال آمن بالكمبيوتر. ثبّت أحدث تطبيق GAIA على هذا الهاتف ثم أعد الاقتران.',
     'mobileApp.pairing.pinMismatch.title': 'أعد الاقتران',
     'mobileApp.pairing.pinMismatch.action': 'أعد الاقتران',
+    'mobileApp.pairing.again.unreachable': 'تعذّر الوصول إلى {pc} الآن. ربما يكون مُطفأً أو في وضع السكون أو على شبكة أخرى. لم يتغيّر شيء على هذا الهاتف.',
+    'mobileApp.pairing.again.otherDevice.title': 'جهاز آخر ردّ على عنوان {pc}',
     'mobileApp.pairing.unavailable': 'الاقتران غير متاح في هذا الإصدار. حدّث GAIA على هذا الهاتف أو أعد تثبيته.',
     'mobileApp.pairing.removed': 'أُزيل هذا الهاتف من {pc}. اقرنه مرة أخرى لاستخدام GAIA هنا.',
     'mobileApp.chat.notFound': 'هذه المحادثة لم تعد موجودة على جهاز الكمبيوتر.',
