@@ -4567,6 +4567,9 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
     // run with thinking off thinks on the first reply of each turn (and after a mid-turn
     // follow-up) so it picks the right call, then turns thinking off so it does not loop.
     constexpr int kFirstReplyThinkingTokens = 4096;
+    // A spoken turn answers with thinking off: Qwen4 thought ~20 s before its first spoken word.
+    const bool spokenNoThinking =
+        spokenTurn() && knownThinking(cfg.modelId).has_value() && resolveCloudProvider(cfg).empty();
     bool firstReplyDone = false;
     bool errorRecoveryThought = false;
     bool thinkingCutOff = false;
@@ -4654,7 +4657,8 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
         const std::string provider = resolveCloudProvider(cfg);
         return provider.empty() || provider == "venice";
     };
-    if (cfg.useNativeToolCalls() && stepsLimit > 1 &&
+    // A spoken turn starts its reply at once rather than waiting on this side call first.
+    if (cfg.useNativeToolCalls() && stepsLimit > 1 && !spokenTurn() &&
         !cancelRequested() && tools_.hasTool("update_plan") && tools_.isEnabled("update_plan") &&
         countWords(userInput) >= 4 && stageCheckFits()) {
         try {
@@ -5176,7 +5180,7 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
         const int retriesBefore = turnLlmRetries_;
         const int rateLimitedBefore = turnRateLimited_;
         try {
-            const bool thinkFirst = !firstReplyDone && !thinkingCutOff && !shortNext &&
+            const bool thinkFirst = !firstReplyDone && !thinkingCutOff && !shortNext && !spokenNoThinking &&
                                     knownThinking(cfg.modelId) == std::optional<bool>(false) &&
                                     knownThinkFirstReply(cfg.modelId);
             firstReplyDone = true;
@@ -5188,6 +5192,10 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
                 thinkingFor = false;
                 stepCfg.reasoningEffort.clear();  // Qwen4's template refuses the switch beside an effort
                 stepCfg.maxTokens = std::min(stepCfg.maxTokens, kNoThinkingRetryTokens);
+            }
+            if (spokenNoThinking) {
+                thinkingFor = false;
+                stepCfg.reasoningEffort.clear();
             }
             // The budget stays as set after stops: a derivation that needs 24K tokens can't finish in
             // less, and the stopped reasoning is handed back. But one at or past the reply limit could
@@ -5957,9 +5965,11 @@ json Agent::processQueryInternal(const std::vector<Message>& userMessages, int m
                     closingCfg.maxTokens = std::min(closingCfg.maxTokens, 4096);
                     closingCfg.reasoningBudget = 0;
                 }
+                if (spokenNoThinking) closingCfg.reasoningEffort.clear();
                 const std::string closingPrompt = composeSystemPromptFor(cfg);
                 LlmResult closingResult =
-                    callLlmResilient(messages, evictedOriginals, closingPrompt, closingCfg, false);
+                    callLlmResilient(messages, evictedOriginals, closingPrompt, closingCfg, false,
+                                     spokenNoThinking ? std::optional<bool>(false) : std::nullopt);
                 totalUsage += closingResult.usage;
                 reportContext(closingResult.usage, messages, closingPrompt, cfg);
                 logLlmCall(stepsTaken, closingStarted, closingResult,

@@ -136,7 +136,7 @@ function ChatHeaderForSession({ sessionId, onOpenSessionPanel, onManageDocuments
                 testID="resources-toggle"
             />
             {narrow ? (
-                <IconButton icon={Ellipsis} size="sm" label={t('mobileApp.chat.more')} onPress={() => setMoreOpen(true)} busy={exporting || togglePrivate.isPending} testID="header-more" />
+                <IconButton icon={Ellipsis} size="sm" label={t('chat.more')} onPress={() => setMoreOpen(true)} busy={exporting || togglePrivate.isPending} testID="header-more" />
             ) : (
                 <>
                     <IconButton

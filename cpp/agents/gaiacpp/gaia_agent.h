@@ -157,9 +157,10 @@ public:
     }
 
     /// Whether the next turn is spoken (voice mode): its turn context then asks for a <spoken> lead
-    /// and a status line before each tool call. Set before every turn, so a voice turn never carries
-    /// into a typed one.
+    /// and a status line before each tool call, and its model calls run with thinking off. Set before
+    /// every turn, so a voice turn never carries into a typed one.
     void setVoiceTurn(bool voice) { voiceTurn_ = voice; }
+    bool spokenTurn() const override { return voiceTurn_; }
     /// The chat's working folder, which the prompt names and relative paths start from. A host
     /// running several chats in one process sets it, since only one can be the process's own.
     void setWorkingFolder(std::string folder) {
