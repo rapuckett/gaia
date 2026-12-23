@@ -11,6 +11,7 @@ import { COMPACT_MAX_FONT_SCALE, LARGE_TEXT_SCALE, spoken, TITLE_MAX_FONT_SCALE 
 import { useTheme } from '../theme/ThemeProvider';
 import { toneColor, type Tone } from '../theme/tone';
 import { ForcedDirection } from './ForcedDirection';
+import { breakPath } from './breakPath';
 import { contentDir, isolateMisleads, physicalAlign } from './direction';
 import { readLeading, type TypeRole } from '../tokens/type';
 
@@ -32,6 +33,8 @@ export interface TextProps {
     /** Where this text stops growing with the person's text size, for a label that is not a title (a navigation row). */
     maxScale?: number;
     selectable?: boolean;
+    /** The string holds a file path: it wraps between folders, and is spoken exactly. Does nothing on selectable text, whose characters a person can copy, or on a nested span. */
+    path?: boolean;
     /** Where a one-line text is cut; `middle` keeps both ends of a path. */
     ellipsize?: 'tail' | 'middle';
     strike?: boolean;
@@ -162,7 +165,7 @@ function plainText(children: ReactNode): string | null {
 }
 
 export function Text({
-    children,
+    children: given,
     role,
     tone,
     weight,
@@ -174,6 +177,7 @@ export function Text({
     compact,
     maxScale,
     selectable,
+    path,
     ellipsize,
     strike,
     underline,
@@ -184,7 +188,7 @@ export function Text({
     dir: dirProp,
     glossInline,
     onPress,
-    accessibilityLabel,
+    accessibilityLabel: labelProp,
     onTextLayout: onTextLayoutProp,
     accessibilityHint,
     accessibilityRole,
@@ -196,6 +200,8 @@ export function Text({
     const rtl = uiDir === 'rtl';
     const nested = useContext(InsideText);
     const forced = useContext(ForcedDirection);
+    const children = path && !selectable && !nested && typeof given === 'string' ? breakPath(given) : given;
+    const accessibilityLabel = labelProp ?? (children !== given ? (given as string) : undefined);
     const plain = plainText(children);
     // An isolated value (a size) must not set the line's direction, but the browser's dir="auto" lets it.
     const isolatePinned = !nested && !dirProp && !forced && plain !== null && isolateMisleads(plain, uiDir);
@@ -297,6 +303,7 @@ export function Text({
                 onTextLayout={onTextLayout}
                 maxFontSizeMultiplier={cap}
                 ellipsizeMode={ellipsize ?? 'tail'}
+                android_hyphenationFrequency={role === 'prose' ? 'normal' : undefined}
                 selectable={selectable}
                 onPress={onPress}
                 accessibilityLabel={spoken(accessibilityLabel)}
