@@ -132,6 +132,7 @@ export function MemoryRow({ item, forgetting, onForget, notify }: MemoryRowProps
                                 label={t('mem.about.when')}
                                 hint={t('mobileApp.mem.whenHint')}
                                 error={dueWrong ? t('mobileApp.mem.whenHint') : undefined}
+                                errorTone="warning"
                             />
                         ) : null}
                         <Row gap="sm" wrap stack>
