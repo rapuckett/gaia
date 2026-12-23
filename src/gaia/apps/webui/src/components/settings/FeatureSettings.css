@@ -19,7 +19,7 @@
     border-radius: var(--radius-lg);
     cursor: pointer;
     /* Automatic's pick can move to another card after a model switch: no instant jump. */
-    transition: border-color var(--duration) ease, box-shadow var(--duration) ease;
+    transition: border-color var(--duration) var(--ease), box-shadow var(--duration) var(--ease);
 }
 .features-mode:hover:not(:disabled) { border-color: var(--accent-solid); }
 .features-mode.is-active { border-color: var(--accent-solid); box-shadow: 0 0 0 1px var(--accent-solid); }

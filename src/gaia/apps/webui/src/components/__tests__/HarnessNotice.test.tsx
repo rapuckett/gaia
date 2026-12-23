@@ -186,7 +186,7 @@ describe('HarnessNotice', () => {
 });
 
 describe('FeaturesChangedNotice', () => {
-    it('says once, in one line, what a model switch changed, and closes', () => {
+    it('says once, in one line, what a model switch changed, and fades out on close', async () => {
         useModelStore.setState({
             active: { model: 'Gemma-4-E4B-it-GGUF', display_name: 'Gemma 4 E4B' } as ActiveModel,
             featuresChanged: { mode: 'balanced', reason: 'model', turned_on: [], turned_off: ['pictures', 'helpers', 'full_model_server'] },
@@ -195,7 +195,9 @@ describe('FeaturesChangedNotice', () => {
         expect(notice()).toHaveTextContent('With Gemma 4 E4B as the chat model, GAIA now runs in Balanced.');
         expect(notice()).toHaveTextContent('Turned off: Pictures, Helper agents.');
         fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-        expect(notice()).toBeNull();
+        // Leaves through Presence: still there while it fades, then gone.
+        expect(notice()?.closest('.presence')).toHaveClass('is-exiting');
+        await waitFor(() => expect(notice()).toBeNull());
     });
 
     it('stays away when a switch changed nothing the user would notice', () => {
