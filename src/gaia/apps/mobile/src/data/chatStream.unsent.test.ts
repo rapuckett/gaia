@@ -4,7 +4,7 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 
 import type { Message, MessageList, StreamEvent } from '@/api/client.types';
-import { GaiaApiError, GaiaNetworkError, type GaiaError } from '@/api/errors';
+import { GaiaApiError, GaiaNetworkError, GaiaStreamDroppedError, type GaiaError } from '@/api/errors';
 import { createFakeClient } from '@/api/fake';
 import { readTurn } from '@/state/chatStreams';
 
@@ -116,6 +116,16 @@ describe('a message GAIA did not save', () => {
         await settle();
         expect(c.deleted).toEqual([]);
         expect(c.sent).toEqual([TEXT]);
+        expect(c.shown()).toBe(1);
+        expect(c.kept).toEqual([TEXT]);
+        c.unmount();
+    });
+
+    it('is kept when the line drops before any event and GAIA never saved it', async () => {
+        const c = await chat(new GaiaStreamDroppedError(new Error('reset')));
+        // As a queued send does: the drop counts it as taken.
+        sendTurn(c.deps, 'c', TEXT, { keep: (text) => c.kept.push(text), onQueuedOutcome: () => {} });
+        await settle();
         expect(c.shown()).toBe(1);
         expect(c.kept).toEqual([TEXT]);
         c.unmount();
