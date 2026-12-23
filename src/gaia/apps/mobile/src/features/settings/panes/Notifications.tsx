@@ -5,6 +5,7 @@ import type { MessageKey } from '@webui/i18n/registry';
 import type { AlertMode, ChatAlertEvent } from '@webui/utils/alertSettings.core';
 
 import { LocalTestBanner } from '@/features/push/LocalTestBanner';
+import { PcTestBanner } from '@/features/push/PcTestBanner';
 import { PushSettingsRow } from '@/features/push/PushSettingsRow';
 import { useT } from '@/i18n/useT';
 import { useAlertSettings } from '@/state/alertSettings';
@@ -55,6 +56,7 @@ export default function Notifications() {
                             </Stack>
                         ))}
                         <LocalTestBanner />
+                        <PcTestBanner />
                     </Stack>
                 </Card>
                 <Card>
