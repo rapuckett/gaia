@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
@@ -17,8 +17,6 @@ const MIN_LINES = 3;
 
 /** Lines of what runs that must have been in view before anything can allow it. */
 const LEAD_LINES = 2;
-/** A row is a value under its label, set larger than the caption lines the box counts in; code is those lines. */
-const LEAD_LINE_ROOM = 1.25;
 
 /** A stretch of the content, in points from its top: `from`-`to` clear of the faded edges, `top`-`bottom` with them. */
 interface Range {
@@ -84,18 +82,21 @@ const join = (was: Range | null, now: Range | null): Range | null => (!now ? was
 /** `measuring`: not laid out yet, so nothing is known to be in view. `scroll`: the first lines of what runs still have to be scrolled to. */
 export type LeadView = 'measuring' | 'scroll' | 'seen';
 
-/** Where what runs starts: its part of the preview, and its row inside that part when notes come first. Null until laid out; absent when there is none. */
+/** Where what runs starts: its part of the preview, and the rows inside that part that must each be seen, by id. Null until laid out; absent when there is none. */
 interface LeadSpans {
     part?: Span | null;
-    row?: Span | null;
+    rows: Readonly<Record<string, Span | null>>;
 }
+const PART = 'part';
+const WHOLE = 'whole';
 const sameSpan = (a: Span | null | undefined, b: Span | null | undefined) => a === b || (!!a && !!b && a.y === b.y && a.height === b.height);
-const LeadContext = createContext<((which: keyof LeadSpans, at: Span | null | undefined) => void) | null>(null);
+const LeadContext = createContext<((which: string, at: Span | null | undefined) => void) | null>(null);
 
-/** Marks what runs, or is sent or saved, among the preview's notes. `row` marks it inside a part that is itself marked. */
-export function Lead({ row, children }: { row?: boolean; children: ReactNode }) {
+/** Marks what runs, or is sent or saved, among the preview's notes. `row` marks one thing to see inside a part that is itself marked: its first lines, or `whole`. */
+export function Lead({ row, whole, children }: { row?: boolean; whole?: boolean; children: ReactNode }) {
     const report = useContext(LeadContext);
-    const which = row ? 'row' : 'part';
+    const id = useId();
+    const which = row ? `${whole ? WHOLE : ''}${id}` : PART;
     // Kept here, so reporting again after being hidden needs no new layout event.
     const at = useRef<Span | null>(null);
     useLayoutEffect(() => {
@@ -108,32 +109,39 @@ export function Lead({ row, children }: { row?: boolean; children: ReactNode }) 
                 at.current = now;
                 report?.(which, now);
             }}
-            testID={report ? `perm-lead-${which}` : undefined}
+            testID={report ? `perm-lead-${row ? 'row' : 'part'}` : undefined}
         >
             {children}
         </Measured>
     );
 }
 
-/** The preview's sizes at the person's text size: a line of its code, and the least height it is worth showing at. */
-export function usePreviewSizes(maxScale: number): { line: number; min: number } {
+/** The preview's sizes at the person's text size: a line of its code, a labelled value's first lines, and the least height it is worth showing at. */
+export function usePreviewSizes(maxScale: number): { line: number; min: number; row: number } {
     const { type, space } = useTheme();
     const { fontScale } = useWindowDimensions();
     const rtl = useDirection() === 'rtl';
-    const line = lineHeightOf(type.caption, 'caption', rtl) * Math.min(fontScale, maxScale);
+    const scale = Math.min(fontScale, maxScale);
+    const line = lineHeightOf(type.caption, 'caption', rtl) * scale;
+    // A label over the first lines of its value, which is set larger.
+    const row = line + LEAD_LINES * (space.xs + lineHeightOf(type.label, 'label', rtl) * scale);
     // Its lines, the count under them, the padding and the border.
-    return { line, min: Math.ceil((MIN_LINES + 1) * line + 2 * space.sm + 2) };
+    return { line, row, min: Math.ceil((MIN_LINES + 1) * line + 2 * space.sm + 2) };
 }
 
 /**
  * What the call does, wrapped, scrolling inside `maxHeight` with a count of the lines still below. The count has its own
- * strip under the text, kept while the text overflows, so reaching the end moves nothing. `undrawn` lines count as below.
+ * strip under the text, kept while the text overflows, so reaching the end moves nothing. While a text is still being drawn, `drawing` is all its lines.
  * `onLeadView` is told whether the first lines of what runs are in view, or were read or dragged past; a scroll nobody made
  * doesn't count. Null once the box is gone.
  */
-export function PreviewBox({ maxHeight, line, maxScale, undrawn = 0, onContent, onLeadView, children }: { maxHeight: number; line: number; maxScale: number; undrawn?: number; onContent?(height: number): void; onLeadView?(view: LeadView | null): void; children: ReactNode }) {
+export function PreviewBox({ maxHeight, line, maxScale, drawing = 0, onContent, onLeadView, children }: { maxHeight: number; line: number; maxScale: number; drawing?: number; onContent?(height: number): void; onLeadView?(view: LeadView | null): void; children: ReactNode }) {
     const t = useT();
     const { colors, space } = useTheme();
+    const { row: leadRow } = usePreviewSizes(maxScale);
+    // A phone rounds each row up to its own pixels, which adds up over a long text.
+    const [rowH, setRowH] = useState(0);
+    const codeRow = Math.max(line, rowH);
     const [win, setWin] = useState<ScrollWindow>(NO_WINDOW);
     // What has been in view long enough to read, or was dragged past.
     const [covered, setCovered] = useState<Range | null>(null);
@@ -157,11 +165,16 @@ export function PreviewBox({ maxHeight, line, maxScale, undrawn = 0, onContent, 
         },
         [onContent, page],
     );
-    const leadAt = useRef<LeadSpans>({});
-    const [lead, setLead] = useState<LeadSpans>({});
-    const onLead = useCallback((which: keyof LeadSpans, at: Span | null | undefined) => {
-        if (sameSpan(leadAt.current[which], at)) return;
-        leadAt.current = { ...leadAt.current, [which]: at };
+    const leadAt = useRef<LeadSpans>({ rows: {} });
+    const [lead, setLead] = useState<LeadSpans>({ rows: {} });
+    const onLead = useCallback((which: string, at: Span | null | undefined) => {
+        const { part: was, rows } = leadAt.current;
+        if (sameSpan(which === PART ? was : rows[which], at)) return;
+        if (which === PART) leadAt.current = { rows, part: at };
+        else {
+            const { [which]: _, ...others } = rows;
+            leadAt.current = { part: was, rows: at === undefined ? others : { ...others, [which]: at } };
+        }
         setLead(leadAt.current);
         // What was read was read somewhere else.
         setCovered(null);
@@ -192,28 +205,50 @@ export function PreviewBox({ maxHeight, line, maxScale, undrawn = 0, onContent, 
         return () => clearTimeout(timer);
     }, [measured, now, lead, body, sizes]);
     // Once read, scrolling on doesn't unread it.
-    const [read, setRead] = useState(false);
+    const [read, setRead] = useState<readonly string[]>([]);
     let view: LeadView = 'measuring';
-    if (measured && lead.part !== null && lead.row !== null) {
-        const room = LEAD_LINES * line * (lead.row ? LEAD_LINE_ROOM : 1);
-        const start = lead.part ? space.sm + lead.part.y + (lead.row?.y ?? 0) : 0;
-        const end = lead.part ? start + Math.min((lead.row ?? lead.part).height, room) : Math.min(body.height, space.sm + room);
-        const holds = (r: Range | null) => r !== null && r.from <= start + 1 && r.to >= end - 1;
-        const wasRead = sizedFor === sizes && holds(covered);
-        if (!read && wasRead) setRead(true);
-        view = read || wasRead || holds(now) ? 'seen' : 'scroll';
+    const rows = Object.entries(lead.rows);
+    if (measured && lead.part !== null && rows.every(([, at]) => at !== null)) {
+        const top = space.sm + (lead.part?.y ?? 0);
+        const span = (id: string, start: number, height: number, room: number) => ({ id, start, end: start + Math.min(height, room) });
+        const code = LEAD_LINES * codeRow;
+        const needed = rows.length
+            ? rows.map(([id, at]) => span(id, top + (at?.y ?? 0), at?.height ?? 0, id.startsWith(WHOLE) ? Infinity : leadRow))
+            : lead.part
+              ? [span(PART, top, lead.part.height, code)]
+              : [{ id: PART, start: 0, end: Math.min(body?.height ?? 0, space.sm + code) }];
+        const holds = (r: Range | null, { start, end }: { start: number; end: number }) => r !== null && r.from <= start + 1 && r.to >= end - 1;
+        const unread = needed.filter(({ id }) => !read.includes(id));
+        const nowRead = sizedFor === sizes ? unread.filter((it) => holds(covered, it)) : [];
+        if (nowRead.length) setRead([...read, ...nowRead.map(({ id }) => id)]);
+        view = unread.every((it) => nowRead.includes(it) || holds(now, it)) ? 'seen' : 'scroll';
     }
     useLayoutEffect(() => {
         onLeadView?.(view);
     }, [onLeadView, view]);
     useLayoutEffect(() => () => onLeadView?.(null), [onLeadView]);
     const inner = maxHeight - 2;
-    const overflows = undrawn > 0 || win.content > inner + 1;
+    const overflows = drawing > 0 || win.content > inner + 1;
     const strip = Math.ceil(line) + space.xs;
-    // The bottom padding isn't a line.
-    const lines = overflows ? Math.max(0, Math.ceil((win.below - space.sm) / line)) + undrawn : 0;
+    // The bottom padding isn't a line, nor is what the fade leaves of one.
+    // While parts still arrive, counted from what has passed: what is below grows with each part.
+    const left = drawing > 0 ? drawing - (win.above + win.view - space.sm) / codeRow : (win.below - space.sm) / codeRow;
+    const lines = overflows ? Math.max(0, Math.ceil(left - 0.25)) : 0;
     return (
         <Surface tone="recessed" radius="sm" border testID="perm-preview-box">
+            <View
+                aria-hidden
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                pointerEvents="none"
+                onLayout={(e) => setRowH(e.nativeEvent.layout.height)}
+                style={{ position: 'absolute', opacity: 0 }}
+                testID="perm-preview-row"
+            >
+                <Text role="caption" mono unjoined maxScale={maxScale}>
+                    0
+                </Text>
+            </View>
             <VScrollFade maxHeight={overflows ? inner - strip : inner} background={colors.bgRecessed} onWindow={onWindow} scrollsToFocus={false} testID="perm-preview">
                 <Measured style={{ padding: space.sm }} onMeasured={onBody} testID="perm-preview-content">
                     <LeadContext.Provider value={onLead}>{children}</LeadContext.Provider>

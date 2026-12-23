@@ -333,6 +333,28 @@ describeNative('Allow waits until every line is drawn', () => {
     });
 });
 
+describeNative('the count of lines below', () => {
+    const count = () => Number(/(\d+) more line/.exec(tree().replace(/","/g, ''))?.[1] ?? 0);
+    const ROW = 20;
+
+    it.each([30, 500])('is never more than the lines left, nor grows while they are drawn: %i lines', async (lines) => {
+        await mount(shell(Array.from({ length: lines }, (_, i) => `echo ${i + 1}`).join('\n')), { maxHeight: 560 });
+        // The phone rounds each row up to its pixels.
+        await fireEvent(screen.getByTestId('perm-preview-row', { includeHiddenElements: true }), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 8, height: ROW } } });
+        await fireEvent(screen.getByTestId('perm-preview-scroll'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 180 } } });
+        const seen: number[] = [];
+        for (let drawn = Math.min(lines, 80); ; drawn = Math.min(lines, drawn + 80)) {
+            await previewHolds(drawn * ROW + 16);
+            seen.push(count());
+            await layOutDrawn();
+            seen.push(count());
+            if (drawn === lines) break;
+        }
+        // Eight rows and part of the ninth are in view.
+        expect([...new Set(seen)]).toEqual([lines - 8]);
+    });
+});
+
 describeNative('a dimmed Allow says why', () => {
     const LONG = Array.from({ length: 200 }, (_, i) => `echo ${i + 1}`).join('\n');
 
@@ -393,7 +415,8 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         // In the box, but still under its faded edge.
         await scrollTo(60);
         expect(await allow()).toBe(false);
-        await scrollTo(100);
+        // Its first two lines, whole, are clear of the fade under them.
+        await scrollTo(120);
         expect(await allow()).toBe(true);
         expect(allowableRef.current?.()).not.toBeNull();
         expect(screen.queryByTestId('perm-scroll-first')).toBeNull();
@@ -404,15 +427,45 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
     const mail = (header: string) => prompt({ tool: 'send_email', toolArgs: { _exact_text: `${header}\nSubject: Hi\n\nHello` } });
     it.each([
         ['who a new event is sent to', event('create_calendar_event', { title: 'Lunch', start: '2026-12-24T12:00:00Z', end: '2026-12-24T13:00:00Z', ...people }), 'ana@example.com'],
-        ['who a changed event is sent to', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', ...people }), 'ana@example.com'],
+        ['who a changed event is sent to', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', ...people }), 'ana@example.com', 2],
         ['what changes in an event nobody is told about', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', notify_attendees: [] }), 'Late lunch'],
+        ['what changes in an event people are told about', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', ...people }), 'Late lunch', 2],
         ['the To of an email', mail('From: me@example.com\nTo: ana@example.com\nCc: ben@example.com'), 'ana@example.com'],
         ['the Cc of an email with no To', mail('From: me@example.com\nTo: \nCc: ben@example.com'), 'ben@example.com'],
         ['the Bcc of an email with only that', mail('From: me@example.com\nTo: \nBcc: cy@example.com'), 'cy@example.com'],
-    ])('starting at %s', async (_, p, first) => {
+    ] as [string, GaiaNotification, string, number?][])('starting at %s', async (_, p, first, rows = 1) => {
         await mount(p, { maxHeight: 560 });
         expect(within(screen.getByText(first), 'perm-lead-row')).toBe(true);
-        expect(screen.getAllByTestId('perm-lead-row')).toHaveLength(1);
+        expect(screen.getAllByTestId('perm-lead-row')).toHaveLength(rows);
+    });
+
+    describe('and every change of an edit, however far apart', () => {
+        const files = ['a.md', 'b.md', 'c.md'].map((name) => ({ path: `/Users/Shared/${name}`, content: 'x' }));
+        it.each<[string, GaiaNotification, [number, number][]]>([
+            ['a cleared field of an automation', prompt({ tool: 'edit_automation', toolArgs: { ref: 'Tidy', every: '2h', quiet: '' } }), [[40, 40], [200, 40]]],
+            ['a second change to an event', event('update_calendar_event', { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_title: 'Late lunch', new_location: 'Room 2', notify_attendees: [] }), [[40, 40], [200, 40]]],
+            ['the last of several files', prompt({ tool: 'write_files', toolArgs: { folder: '/Users/Shared', files } }), [[40, 200]]],
+        ])('%s', async (_, p, rows) => {
+            const allowableRef: Allowable = { current: null };
+            await mount(p, { maxHeight: 560, allowableRef });
+            await at('perm-lead-part', 0, 260);
+            for (const [i, [y, height]] of rows.entries()) {
+                const node = screen.getAllByTestId('perm-lead-row')[i];
+                if (node) await fireEvent(node, 'layout', { nativeEvent: { layout: { x: 0, y, width: 342, height } } });
+            }
+            await at('perm-preview-scroll', 0, 140);
+            await previewHolds(290);
+            // The first is in view and has been read.
+            expect(await allow()).toBe(false);
+            expect(allowableRef.current?.()).toBeNull();
+            expect(screen.getByTestId('perm-scroll-first')).toBeTruthy();
+            await scrollTo(75);
+            expect(await allow()).toBe(false);
+            await scrollTo(150);
+            expect(await allow()).toBe(true);
+            expect(allowableRef.current?.()).not.toBeNull();
+            expect(screen.queryByTestId('perm-scroll-first')).toBeNull();
+        });
     });
 
     it('again when the request changes under the same id, however far the last one was scrolled', async () => {
@@ -791,6 +844,88 @@ describeNative('what the full-screen page has shown', () => {
         expect(await tapped()).toBe(true);
     });
 
+    describe('leaves room under a pinned box for every answer', () => {
+        // The least a scrolling box takes, with its padding on the page.
+        const PINNED = 86 + 24;
+        const ALLOW = 48;
+        const ALWAYS = 112;
+        const END = 16;
+        const limit = PINNED + ALWAYS + END;
+
+        it.each([limit - 60, limit - 2, limit, limit + 2, limit + 200])('on a page %i points tall', async (region) => {
+            await mount(prompt({ tool: 'run_shell_command', toolArgs: { command: COMMAND }, alwaysScope: 'run_shell_command:echo' }), { maxHeight: 300 });
+            await at('perm-head', 24);
+            await at('perm-answers', 260);
+            await previewHolds(600);
+            await still();
+            await at('perm-modal-scroll', region);
+            const answers = { 'perm-page-answer-once': ALLOW, 'perm-page-answer-always': ALWAYS };
+            const pinned = () => (screen.getByTestId('perm-modal-scroll').props.stickyHeaderIndices ? PINNED : 0);
+            const switches = new Set<number>();
+            for (let i = 0; i < 4; i++) {
+                await at('perm-modal-pinned', PINNED);
+                switches.add(pinned());
+                for (const [id, height] of Object.entries(answers)) if (screen.queryByTestId(id)) await at(id, height);
+                await at('perm-modal-scroll', region);
+            }
+            expect(switches.size).toBeLessThanOrEqual(2);
+            // At the end of the page, with the last answer resting on its bottom padding.
+            for (const height of Object.values(answers)) expect(region - pinned() - END).toBeGreaterThanOrEqual(height);
+            expect(pinned() > 0).toBe(region >= limit - 1);
+            // Whichever way it settles, the preview can be read and Allow turns on.
+            await lay({ head: 24, region, pinned: PINNED }, { view: 86, content: 600, command: 0 });
+            await scrollPage(20);
+            expect(await tapped()).toBe(true);
+        }, 20_000);
+    });
+
+    describe('of the people an event is sent to', () => {
+        const EVENT = prompt({ tool: 'calendar/create_calendar_event', toolArgs: { title: 'Lunch', start: '2026-12-24T12:00:00Z', end: '2026-12-24T13:00:00Z', notify_attendees: ['ada@example.com', 'grace@example.com'] } });
+        // A label and two guests, 4 points apart, at the usual text size.
+        const LABEL = Math.round(12 * 1.5);
+        const openEvent = async () => {
+            await mount(EVENT, { maxHeight: 300 });
+            await at('perm-head', 24);
+            await at('perm-answers', 260);
+            await previewHolds(600);
+            await still();
+            expect(screen.getByTestId('perm-modal')).toBeTruthy();
+        };
+        /** The page's edge `cut` points above the end of the last guest's line. */
+        const cutAt = async (cut: number) => {
+            const height = 60;
+            const end = 24 + 16 + 12 + 1 + 8 + height;
+            // First, since a box that stops being pinned is drawn anew.
+            await at('perm-modal-scroll', end - cut);
+            await at('perm-page-heading', 24);
+            await at('perm-modal-pinned', 400);
+            await at('perm-lead-part', 300);
+            await at('perm-lead-row', height);
+            await at('perm-preview-scroll', 374);
+            await previewHolds(374);
+        };
+        it('needs the whole of the last line at the edge of the page', async () => {
+            await openEvent();
+            await cutAt(LABEL / 2);
+            expect(await tapped()).toBe(false);
+            expect(screen.getByTestId('perm-scroll-first')).toBeTruthy();
+            await scrollPage(LABEL / 2);
+            expect(await tapped()).toBe(true);
+        });
+
+        it('can be read in steps where the page never holds all of it', async () => {
+            await openEvent();
+            await cutAt(0);
+            await at('perm-modal-scroll', 50);
+            for (const y of [0, 30, 60]) {
+                await scrollPage(y);
+                expect(await tapped()).toBe(false);
+            }
+            await scrollPage(90);
+            expect(await tapped()).toBe(true);
+        }, 20_000);
+    });
+
     it('is read again after the box stops being pinned, and after it is pinned again', async () => {
         await openPage();
         const fits = { head: 24, region: 400, pinned: 220 };
@@ -800,14 +935,14 @@ describeNative('what the full-screen page has shown', () => {
         expect(await tapped()).toBe(true);
         noAnswer.mockClear();
         for (const page of [tooTall, fits]) {
-            await at('perm-modal-scroll', page.region);
+            await lay(page, { ...box, command: 300 });
             expect(await tapped()).toBe(false);
             await lay(page, box);
             await scrollPage(40);
             expect(await tapped()).toBe(true);
             noAnswer.mockClear();
         }
-    });
+    }, 20_000);
 
     it('lets a spoken yes wait until the preview is in the part of the page that shows', async () => {
         const allowed = await open(400);

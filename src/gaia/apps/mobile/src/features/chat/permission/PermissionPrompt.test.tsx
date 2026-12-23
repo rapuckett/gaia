@@ -20,6 +20,7 @@ interface ButtonSeen {
     onPress: () => void;
     disabled?: boolean;
     held?: boolean;
+    quiet?: boolean;
     pressed?: boolean;
     onAccessibilityAction?: (e: AccessibilityActionEvent) => void;
     onAccessibilityTap?: () => void;
@@ -168,13 +169,17 @@ describe('PermissionPrompt entrance', () => {
         expect(onAnswer.mock.calls).toEqual([['once']]);
     });
 
-    it('shows the answers held during the arm wait and live when it ends', async () => {
-        await mount(prompt({}));
-        for (const label of ['Allow once', 'Deny']) {
-            expect(buttons[label].held).toBe(true);
-            expect(buttons[label].disabled).toBe(false);
-        }
+    it('dims Allow during the arm wait, and never dims Deny or shows it pressed before its tap counts', async () => {
+        const { onAnswer } = await mount(prompt({}));
+        expect(buttons['Allow once'].held).toBe(true);
+        for (const label of ['Allow once', 'Deny']) expect(buttons[label].disabled).toBe(false);
+        act(() => buttons['Deny'].onPress());
+        expect(onAnswer).not.toHaveBeenCalled();
+        expect(buttons['Deny']).toMatchObject({ quiet: true });
+        for (const look of ['held', 'pressed'] as const) expect(buttons['Deny'][look]).toBeFalsy();
         settle();
+        expect(buttons['Allow once'].held).toBe(false);
+        expect(buttons['Deny'].quiet).toBe(false);
     });
 
     it('answers an early tap with the pressed button and a line, announced once, and never approves it', async () => {
@@ -191,7 +196,7 @@ describe('PermissionPrompt entrance', () => {
         expect(shown()).toContain('perm-arming-slot');
         expect(buttonsMoved(box, { ...box })).toBe(false);
         expect(buttons['Allow once'].pressed).toBe(true);
-        expect(buttons['Deny'].pressed).toBe(false);
+        expect(buttons['Deny'].pressed).toBeFalsy();
         // The short line is seen; the full sentence is the one read out.
         expect(enMessages['prompt.armingWait']).toBe('Read it first.');
         expect(shown()).not.toContain('The buttons work in a moment.');

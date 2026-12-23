@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
 import type { MessageKey } from '@webui/i18n/registry';
 import type { GaiaNotification } from '@webui/types/agent';
@@ -18,6 +18,8 @@ import { useAlwaysEverywhere } from '@/state/alwaysEverywhere';
 import { deadlineFor, recordAnsweredPrompt, useAnsweredPrompts } from '@/state/permissionPrompts';
 import { markPromptResolved, permissionAnswered, updateTurn, useChatStreamStore } from '@/state/chatStreams';
 
+import { drawablePrompt } from './PermissionPrompt';
+
 export type PermissionChoice = 'once' | 'always' | 'always_changes' | 'deny';
 
 /** Why an answer didn't go through, as a line to say, and whether the request still waits for one. */
@@ -30,8 +32,10 @@ export interface Refusal {
 const isRefused = (error: unknown) => error instanceof GaiaApiError && (error.status === 404 || error.status === 409);
 /** The PC sent an object with no message in it: nothing a person can read. */
 const wordless = (error: unknown) => error instanceof GaiaApiError && !!error.body && typeof error.body.message !== 'string';
+/** The PC says the request isn't all here, whatever this app was sent. */
+const isCutShort = (error: unknown) => error instanceof GaiaApiError && error.body?.code === 'request_cut_short';
 const refusalLine = (error: unknown): MessageKey =>
-    error instanceof GaiaNetworkError ? 'mobileApp.error.network' : error instanceof GaiaApiError && error.status === 404 ? 'notifications.answerExpired' : 'mobileApp.error.httpNoDetail';
+    isCutShort(error) ? 'mobileApp.voice.tooLong' : error instanceof GaiaNetworkError ? 'mobileApp.error.network' : error instanceof GaiaApiError && error.status === 404 ? 'notifications.answerExpired' : 'mobileApp.error.httpNoDetail';
 
 export interface PermissionPromptState {
     prompt: GaiaNotification;
@@ -73,21 +77,25 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
     const everywhereRefused = useDeviceRefused('DELETE', ENDPOINTS.chatPermissionsSaved);
     const windowsPc = (useSystemStatus().data?.host_os ?? 'windows') === 'windows';
 
+    // The request the PC called cut short: only a deny is left, even after a later answer fails some other way.
+    const [cutShort, setCutShort] = useState<string | null>(null);
     const prompt = useMemo(() => {
         if (!event || settled) return null;
-        const built = permissionRequestNotification(event, sessionId, [...history], t);
+        const whole = drawablePrompt(permissionRequestNotification(event, sessionId, [...history], t), t, windowsPc);
+        const built = cutShort === whole.id ? { ...whole, argsTruncated: true } : whole;
         if (built.expiresAt === undefined && built.timeoutSeconds && built.timeoutSeconds > 0) {
             return { ...built, expiresAt: deadlineFor(sessionId, built.id, built.timeoutSeconds) };
         }
         return built;
-    }, [event, settled, sessionId, history, t]);
+    }, [event, settled, sessionId, history, t, windowsPc, cutShort]);
 
     if (!prompt) return null;
     // The PC refuses "every chat" for a prompt it can't name, so one without an id isn't offered it.
     const offerEverywhere = !everywhereRefused && !!prompt.confirmId;
     const everywhere = savedOn && offerEverywhere;
 
-    const failed = confirm.isError && confirm.variables?.confirm_id === prompt.confirmId;
+    // The card itself says so once it is marked.
+    const failed = !isCutShort(confirm.error) && confirm.isError && confirm.variables?.confirm_id === prompt.confirmId;
     // The backend already denied it; nothing to send.
     const onExpired = () => {
         markPromptResolved(sessionId, prompt.id, { state: 'expired' });
@@ -105,6 +113,7 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
                     done?.(null);
                 },
                 onError: (error) => {
+                    if (isCutShort(error)) setCutShort(prompt.id);
                     // A request still waiting always takes a deny. The first refusal is shown, since it may have been answered elsewhere; after it, Deny closes the card.
                     const over = choice === 'deny' && failed && isRefused(error);
                     if (over) onExpired();

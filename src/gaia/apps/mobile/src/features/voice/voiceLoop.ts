@@ -618,14 +618,15 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
                 return;
             }
             setAsking(false);
-            const sent = host.answerPermission(
-                answer,
-                own((refusal) => {
-                    if (!refusal) return note(answer ? 'voice.allowed' : 'voice.denied');
-                    if (refusal.open) setAsking(true);
-                    sayLine(refusal.line);
-                }),
-            );
+            const sent = host.answerPermission(answer, (refusal) => {
+                if (!alive) return;
+                if (!refusal) {
+                    note(answer ? 'voice.allowed' : 'voice.denied');
+                    return;
+                }
+                if (refusal.open) setAsking(true);
+                sayLine(refusal.line);
+            });
             if (sent) set({ phase: 'thinking' });
             return;
         }

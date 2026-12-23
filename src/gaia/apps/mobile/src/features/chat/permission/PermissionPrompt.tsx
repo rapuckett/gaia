@@ -206,12 +206,12 @@ function partEnds(count: number): number[] {
     return ends;
 }
 
-/** What a preview still has to draw: `more` lines, and whether the last part is still to be laid out. */
+/** A text still being drawn: all its `lines`, drawn or not, and whether the last part is still to be laid out. */
 interface Undrawn {
-    more: number;
+    lines: number;
     pending: boolean;
 }
-const NOTHING_UNDRAWN: Undrawn = { more: 0, pending: false };
+const NOTHING_UNDRAWN: Undrawn = { lines: 0, pending: false };
 
 /** Collects what the texts of a card's preview still have to draw; unset in the details sheet, which no answer waits for. */
 const DrawingContext = createContext<((id: string, left: Undrawn | null) => void) | null>(null);
@@ -223,7 +223,7 @@ function useDrawing() {
         if (left?.pending) parts.current.set(id, left);
         else if (!parts.current.delete(id)) return;
         const all = [...parts.current.values()];
-        setUndrawn(all.length ? { more: all.reduce((n, part) => n + part.more, 0), pending: true } : NOTHING_UNDRAWN);
+        setUndrawn(all.length ? { lines: all.reduce((n, part) => n + part.lines, 0), pending: true } : NOTHING_UNDRAWN);
     }, []);
     return { undrawn, report };
 }
@@ -248,10 +248,9 @@ function WrappedCode({ lines, gutter = false, testID }: { lines: CodeLine[]; gut
     const onLaidOut = useCallback((index: number) => setDrawn((d) => (d.parts > index ? d : { ...d, parts: index + 1 })), []);
     const shown = Math.min(drawn.parts + 1, ends.length);
     const pending = ends.length > 1 && drawn.parts < ends.length;
-    const more = pending ? count - (ends[shown - 1] ?? 0) : 0;
     const report = useContext(DrawingContext);
     const id = useId();
-    useLayoutEffect(() => report?.(id, { more, pending }), [report, id, more, pending]);
+    useLayoutEffect(() => report?.(id, { lines: count, pending }), [report, id, count, pending]);
     useLayoutEffect(() => () => report?.(id, null), [report, id]);
     return (
         <View testID={testID}>
@@ -387,9 +386,10 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
     const { rows, peopleLabel, people } = calendarFacts(tool, args, t);
     const when = (v: (typeof rows)[number]['value']) =>
         v.kind === 'text' ? countBlanks(v.text) : v.when.raw ?? (v.when.allDay ? `${v.when.text} (${t.bare('permission.calendar.allDay')})` : v.when.text);
-    // Whoever is told about it, being emailed; with nobody, a change leads with what changes, under the event it is about.
+    // Whoever is told about it, being emailed, and everything that changes, under the event it is about.
     const news = new Set(CALENDAR_CHANGES.map((key) => t(key)));
-    const leadRow = people.length ? undefined : (rows.find((r) => news.has(r.label)) ?? rows[0]);
+    const changed = tool === 'calendar/update_calendar_event' ? rows.filter((r) => news.has(r.label)) : [];
+    const leadRows = changed.length || people.length ? changed : rows.slice(0, 1);
     const row = ({ label, value }: (typeof rows)[number]) => (
         <Stack key={label} gap="xs">
             <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
@@ -414,7 +414,7 @@ function CalendarDetails({ tool, args }: { tool: string; args: Record<string, un
     );
     return (
         <Stack gap="xs" testID="perm-calendar">
-            {rows.map((r) => (r === leadRow ? <Lead key={r.label} row>{row(r)}</Lead> : row(r)))}
+            {rows.map((r) => (leadRows.includes(r) ? <Lead key={r.label} row>{row(r)}</Lead> : row(r)))}
             {people.length ? <Lead row>{told}</Lead> : told}
         </Stack>
     );
@@ -466,8 +466,9 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     if (!rows.length) return null;
     // What it will do each time, under its name and schedule.
     const runs = (['permission.automation.check', 'permission.automation.prompt', 'permission.automation.say'] as const).find((key) => rows.some((row) => row.key === key));
-    // An edit that changes none of those leads with its first change, under the automation's name.
-    const leadRow = runs ? rows.find((r) => r.key === runs) : tool === 'edit_automation' ? (rows.find((r) => r.key !== 'permission.automation.target') ?? rows[0]) : rows[0];
+    // An edit leads with everything it changes, under the automation's name.
+    const changed = tool === 'edit_automation' ? rows.filter((r) => r.key !== 'permission.automation.target') : rows.filter((r) => runs && r.key === runs);
+    const leadRows = changed.length ? changed : rows.slice(0, 1);
     const row = ({ label, text, dir, command }: (typeof rows)[number]) => (
         <Stack key={label} gap="xs">
             <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
@@ -484,7 +485,7 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     );
     return (
         <Stack gap="xs" testID="perm-automation">
-            {rows.map((r) => (r === leadRow ? <Lead key={r.label} row>{row(r)}</Lead> : row(r)))}
+            {rows.map((r) => (leadRows.includes(r) ? <Lead key={r.label} row>{row(r)}</Lead> : row(r)))}
         </Stack>
     );
 }
@@ -569,7 +570,8 @@ function FilesDetails({ asked, args, whole }: { asked: AskedFiles; args: Record<
                     {t(asked.files[0].append ? 'prompt.files.existsAdd' : 'prompt.files.exists')}
                 </Text>
             ) : null}
-            <Lead row>
+            {/* Every file named is a change of its own. */}
+            <Lead row whole={many}>
                 {many ? (
                     <FoldedList items={asked.files} row={(file, i) => <FileRow key={i} file={file} whole={whole} />} testID="perm-file-list" />
                 ) : (
@@ -724,6 +726,73 @@ function describeCall(prompt: GaiaNotification, t: ReturnType<typeof useT>, wind
 
 type CallFacts = ReturnType<typeof describeCall>;
 
+/** The most a card draws of what runs or is sent: its lines, and the rows they wrap to on a phone. A longer request can't be read, or drawn in time, so it can only be denied. */
+const MAX_LINES = 500;
+const MAX_ROWS = 1000;
+/** A row of code on a phone at the usual text size. Fixed, so the same request gets the same answers on any screen. */
+const ROW_COLUMNS = 40;
+/** What a request over that limit still shows of each text or list. */
+const BEGINNING = { lines: 12, characters: 480, items: 12 };
+
+/** The texts the card draws whole, as it draws them. Saved text shows both its ends instead. */
+function drawnWhole(facts: CallFacts): string[] {
+    const { tool, args, automationFacts, calendar, code, command, decoded, detailIsPath, exactText, grants, hasArgs, othersText, paths, reading, relayed, rerunQuestion, shownDetail, summary, warnings } = facts;
+    return [
+        shownProse(rerunQuestion ?? ''),
+        detailIsPath ? '' : shownDetail,
+        code && shownCode(tool, code),
+        shownProse(exactText),
+        relayed ? shownCommand(relayed.command) : '',
+        shownProse(relayed?.extras ?? ''),
+        shownCommand(decoded),
+        reading && reading !== command ? shownCommand(reading) : '',
+        (calendar && hasArgs) || automationFacts ? shownProse(argsText(args)) : '',
+        exactText || relayed ? '' : shownProse(summary ?? ''),
+        paths.join('\n'),
+        grants.join('\n'),
+        othersText,
+        ...warnings.map(({ text }) => text),
+    ].filter(Boolean);
+}
+
+function drawsTooMuch(texts: string[]): boolean {
+    let lines = 0;
+    let rows = 0;
+    for (const text of texts) {
+        for (const line of text.split('\n')) {
+            lines += 1;
+            rows += Math.max(1, Math.ceil(line.length / ROW_COLUMNS));
+            if (lines > MAX_LINES || rows > MAX_ROWS) return true;
+        }
+    }
+    return false;
+}
+
+function beginningOf(value: unknown): unknown {
+    if (typeof value === 'string') {
+        const start = value.split('\n', BEGINNING.lines).join('\n').slice(0, BEGINNING.characters);
+        // Never half of a character.
+        return start.length < value.length ? `${start.replace(/[\uD800-\uDBFF]$/, '')}\u2026` : value;
+    }
+    if (Array.isArray(value)) return value.slice(0, BEGINNING.items).map(beginningOf);
+    if (typeof value === 'object' && value !== null) return Object.fromEntries(Object.entries(value).slice(0, BEGINNING.items).map(([key, item]) => [key, beginningOf(item)]));
+    return value;
+}
+
+/** The request as the card can show it: one too long to draw is its beginning only, marked cut, which nothing can allow. */
+export function drawablePrompt(prompt: GaiaNotification, t: ReturnType<typeof useT>, windowsPc: boolean): GaiaNotification {
+    if (!drawsTooMuch(drawnWhole(describeCall(prompt, t, windowsPc)))) return prompt;
+    return {
+        ...prompt,
+        toolArgs: beginningOf(prompt.toolArgs) as GaiaNotification['toolArgs'],
+        summary: beginningOf(prompt.summary) as string | undefined,
+        rerunQuestion: beginningOf(prompt.rerunQuestion) as string | undefined,
+        alwaysScope: undefined,
+        changesScope: undefined,
+        argsTruncated: true,
+    };
+}
+
 /** The warnings, pinned just above the buttons so a long card can't scroll them out of view. */
 function CallWarnings({ warnings, sheet, maxScale = NOTE_MAX_SCALE }: { warnings: CallWarning[]; sheet?: boolean; maxScale?: number }) {
     if (!warnings.length) return null;
@@ -778,7 +847,7 @@ function leadPart(facts: CallFacts): LeadPart {
 }
 
 /** What the call does: whole and wrapped where it runs or is sent, both ends of what it saves. `sheet` boxes each part and shows every line. */
-function CallMain({ facts, sheet }: { facts: CallFacts; sheet?: boolean }) {
+const CallMain = memo(function CallMain({ facts, sheet }: { facts: CallFacts; sheet?: boolean }) {
     const t = useT();
     const { tool, args, asked, paths, detail, automationFacts, folder, script, code, exactText, hasArgs, calendar, relayed, shownDetail, detailIsPath, command, decoded, reading, mail, summary, grants, othersText } = facts;
     const caption = (text: string, testID?: string) => (
@@ -852,7 +921,7 @@ function CallMain({ facts, sheet }: { facts: CallFacts; sheet?: boolean }) {
             {part('others', othersText ? <Exact text={othersText} boxed={sheet} code testID="perm-other-args" /> : null)}
         </Stack>
     );
-}
+});
 
 /** Whether `CallNotes` shows anything. */
 const hasNotes = (facts: CallFacts, question: string, autoReason?: string): boolean =>
@@ -900,6 +969,8 @@ function CallNotes({ facts, question, autoReason }: { facts: CallFacts; question
 function ApprovalPage({
     head,
     pinned,
+    least,
+    tallestAnswer,
     children,
     bar,
     onRelayout,
@@ -909,6 +980,9 @@ function ApprovalPage({
     head: ReactNode;
     /** Given the most height it can take and still leave an answer in view under it. */
     pinned: ((room: number) => ReactNode) | null;
+    /** The least height `pinned` takes when it has more to show. */
+    least: number;
+    tallestAnswer: number;
     children: ReactNode;
     bar: ReactNode;
     onRelayout(): void;
@@ -923,8 +997,11 @@ function ApprovalPage({
     const [boxPart] = useState(boxPartStore);
     const at = useRef<{ scrolled: number; region?: number; head?: number; pinned?: number }>({ scrolled: 0 });
     const [pinnedHeight, setPinnedHeight] = useState(0);
-    // Pinned, a box taller than the page would cover the answers and never show its own end: that one scrolls by.
-    const pins = pinnedHeight - space.md <= region + 1;
+    // Under the pinned box each answer must be able to show whole, with the page's end below it.
+    const answerRoom = Math.max(DETAILS_ROW_HEIGHT * Math.min(fontScale, CARD_MAX_SCALE), tallestAnswer) + space.lg;
+    const room = region - answerRoom - 2 * space.md;
+    // A box that can't leave that much scrolls by with the page instead. One that can shrink to it stays pinned while it does.
+    const pins = room >= least || pinnedHeight + answerRoom <= region + 1;
     const place = useCallback(() => {
         const { scrolled, region: shown, head: headHeight, pinned: tall } = at.current;
         if (shown === undefined || headHeight === undefined || tall === undefined) return;
@@ -948,7 +1025,6 @@ function ApprovalPage({
         const timer = setTimeout(() => setOpened(true), PAGE_OPENED_MS);
         return () => clearTimeout(timer);
     }, []);
-    const answerRoom = DETAILS_ROW_HEIGHT * Math.min(fontScale, CARD_MAX_SCALE) + 2 * space.md + space.lg;
     const sides = space.gutter + Math.max(insets.left, insets.right);
     return (
         <View
@@ -986,6 +1062,8 @@ function ApprovalPage({
                 </View>
                 {/* Never in view without what it answers: the answers scroll under it. */}
                 <View
+                    // Sticking wraps it anew on a phone, which starts its preview over; the same everywhere.
+                    key={pins ? 'pinned' : 'plain'}
                     onLayout={(e) => {
                         setPinnedHeight(e.nativeEvent.layout.height);
                         laidOut({ pinned: e.nativeEvent.layout.height });
@@ -994,7 +1072,7 @@ function ApprovalPage({
                     style={{ paddingVertical: pinned ? space.md : space.sm, backgroundColor: colors.bgPrimary }}
                     testID="perm-modal-pinned"
                 >
-                    <BoxPartContext.Provider value={boxPart}>{pinned?.(region - answerRoom)}</BoxPartContext.Provider>
+                    <BoxPartContext.Provider value={boxPart}>{pinned?.(room)}</BoxPartContext.Provider>
                 </View>
                 <View onLayout={onRelayout}>{children}</View>
             </ScrollView>
@@ -1050,6 +1128,8 @@ export function PermissionPrompt({
     const [fixedH, setFixedH] = useState({ head: 0, answers: 0, compact: 0, error: 0, row: 0 });
     const [answersWidth, setAnswersWidth] = useState(0);
     const [natural, setNatural] = useState<Partial<Record<PermissionChoice, number>>>({});
+    // Each answer's height on the full-screen page.
+    const [pageAnswers, setPageAnswers] = useState<Partial<Record<PermissionChoice, number>>>({});
     // How tall what the call does is, unscrolled.
     const [previewH, setPreviewH] = useState(0);
     const previewSizes = usePreviewSizes(NOTE_MAX_SCALE);
@@ -1066,7 +1146,7 @@ export function PermissionPrompt({
     const left = useCountdown(prompt.expiresAt, prompt.timeoutSeconds);
     const { undrawn, report: reportDrawing } = useDrawing();
     const loading = undrawn.pending;
-    const facts = describeCall(prompt, t, windowsPc);
+    const facts = useMemo(() => describeCall(prompt, t, windowsPc), [prompt, t, windowsPc]);
     const showMain = hasMain(facts);
     // Whether the first lines of what runs are in view; the preview says, and until it does they aren't.
     const [leadView, setLeadView] = useState<LeadView | null>(null);
@@ -1078,7 +1158,7 @@ export function PermissionPrompt({
     // The loading line stays through the wait after it, so a dimmed Allow never goes without its reason.
     const [wasLoading, setWasLoading] = useState(loading);
     if (loading ? !wasLoading : wasLoading && (arm.ready || mustScroll)) setWasLoading(loading);
-    // An early tap: that button looks pressed and the "read first" line shows until the card arms. The tap itself is never kept.
+    // An early tap: the "read first" line shows until the card arms, and an allow looks pressed. The tap itself is never kept.
     const [early, setEarly] = useState<{ choice?: PermissionChoice; loading: boolean } | null>(null);
     const cardButtonsRef = useRef<ComponentRef<typeof View>>(null);
     const pageButtonsRef = useRef<ComponentRef<typeof View>>(null);
@@ -1188,8 +1268,8 @@ export function PermissionPrompt({
     };
     const answerBy = (choice: PermissionChoice) => ({
         disabled: busy,
-        held: choice === 'deny' ? !arm.denyReady : !arm.ready,
-        pressed: early?.choice === choice,
+        // Deny is ready so soon that dimming it would flash on every card; until then a tap doesn't look taken.
+        ...(choice === 'deny' ? { quiet: !arm.denyReady } : { held: !arm.ready, pressed: early?.choice === choice }),
         ...guarded(() => {
             if (!busy) onAnswer(choice);
         }, choice),
@@ -1367,7 +1447,7 @@ export function PermissionPrompt({
     const preview = (cap: number, onContent?: (h: number) => void) =>
         showMain ? (
             // New content under the same id starts at its top.
-            <PreviewBox key={content} maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} undrawn={undrawn.more} onContent={onContent} onLeadView={setLeadView}>
+            <PreviewBox key={content} maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} drawing={undrawn.lines} onContent={onContent} onLeadView={setLeadView}>
                 <DrawingContext.Provider value={reportDrawing}>
                     <CallMain facts={facts} />
                 </DrawingContext.Provider>
@@ -1605,6 +1685,8 @@ export function PermissionPrompt({
                                         {timer(NOTE_MAX_SCALE)}
                                     </Stack>
                                 }
+                                least={previewSizes.min}
+                                tallestAnswer={Math.max(0, ...choices.map((c) => (c === 'deny' ? 0 : (pageAnswers[c] ?? 0))))}
                                 pinned={showMain ? (room) => preview(Math.max(previewSizes.min, Math.min(previewCap, room))) : null}
                                 head={
                                     <Stack gap="md">
@@ -1620,7 +1702,20 @@ export function PermissionPrompt({
                                     {shortWindow ? null : everywhereChoice}
                                     {keptCue}
                                     <View ref={pageButtonsRef}>
-                                        <Stack gap="sm">{choices.filter((c) => c !== 'deny').map((choice) => answerButton(choice, { full: true, wrap: true }))}</Stack>
+                                        <Stack gap="sm">
+                                            {choices.filter((c) => c !== 'deny').map((choice) => (
+                                                <View
+                                                    key={choice}
+                                                    onLayout={(e) => {
+                                                        const h = Math.ceil(e.nativeEvent.layout.height);
+                                                        setPageAnswers((was) => (was[choice] === h ? was : { ...was, [choice]: h }));
+                                                    }}
+                                                    testID={`perm-page-answer-${choice}`}
+                                                >
+                                                    {answerButton(choice, { full: true, wrap: true })}
+                                                </View>
+                                            ))}
+                                        </Stack>
                                     </View>
                                     {failure()}
                                 </Stack>

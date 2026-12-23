@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { AccessibilityInfo, AppState, type AppStateStatus, Platform } from 'react-native';
 
 import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
@@ -243,28 +243,32 @@ describeNative('voice mode on the phone', () => {
     });
 
     it.each([
-        ['once', 'yes', 'voice.allowed' as const],
-        ['deny', 'no', 'voice.denied' as const],
-    ])('a spoken answer the PC refuses is said to have failed, not confirmed, and can be given again: %s', async (_, word, confirmed) => {
-        const reply = scriptedReplies([request('c-9', 'ls')], [event({ type: 'done' })]);
+        ['once', 'yes', 'voice.allowed' as const, null, 'mobileApp.error.httpNoDetail' as const, 'Not this one.'],
+        ['deny', 'no', 'voice.denied' as const, null, 'mobileApp.error.httpNoDetail' as const, 'Not this one.'],
+        ['too long', 'yes', 'voice.allowed' as const, { code: 'request_cut_short', message: 'Not this one.' }, 'mobileApp.voice.tooLong' as const, translator('en')('prompt.cutShort')],
+    ])('a spoken answer the PC refuses is said to have failed, not confirmed, and can be given again: %s', async (name, word, confirmed, body, line, shown) => {
+        // Answered requests are remembered by id, across tests too.
+        const id = `c-9 ${name}`;
+        const reply = scriptedReplies([request(id, 'ls')], [event({ type: 'done' })]);
         const speech = new FakeSpeech();
         const m = await mount(speech, reply.replies);
         const confirmTool = m.client.confirmTool;
         m.client.confirmTool = async () => {
-            throw new GaiaApiError(409, 'Not this one.');
+            throw new GaiaApiError(409, 'Not this one.', undefined, undefined, body);
         };
         await granted(m);
         await say(speech, 'List the files');
         await still();
         await say(speech, word);
         const notes = () => useVoiceStore.getState().log.filter((row) => row.kind === 'note').map((row) => row.text);
+        await waitFor(() => expect(speech.spoken.map((s) => s.text)).toContain(translator('en').bare(line)));
+        await flush();
         expect(notes()).not.toContain(translator('en')(confirmed));
-        expect(speech.spoken.map((s) => s.text)).toContain(translator('en').bare('mobileApp.error.httpNoDetail'));
-        expect(screen.getByText('Not this one.')).toBeTruthy();
+        expect(screen.getByText(shown)).toBeTruthy();
         m.client.confirmTool = confirmTool;
         await still();
         await say(speech, 'no');
-        expect(m.client.confirmations).toEqual([expect.objectContaining({ approved: false, confirm_id: 'c-9' })]);
+        expect(m.client.confirmations).toEqual([expect.objectContaining({ approved: false, confirm_id: id })]);
         expect(notes()).toContain(translator('en')('voice.denied'));
         await act(async () => reply.next());
         await flush();
