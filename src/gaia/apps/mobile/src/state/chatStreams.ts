@@ -11,6 +11,8 @@ import { agentEventToStep } from '@webui/utils/streamSteps.core';
 import { AGENT_EVENT_TYPES, RESOLVES_PROMPTS } from '@/api/constants';
 import { GaiaTurnError, type GaiaError } from '@/api/errors';
 
+import { arrivalOf, stampArrival } from './eventArrival';
+
 /**
  * - `idle`: no turn is running in this chat on this phone.
  * - `connecting`: a message was sent and GAIA has not started answering it.
@@ -51,6 +53,8 @@ export interface ChatTurn {
     failed?: boolean;
     /** The cause a failed turn named (`done.failure`), for its fix. */
     failure?: string;
+    /** On a failed turn: whether asking again could succeed, when the PC classified it. */
+    retryable?: boolean;
     /** The last tool call governance policy blocked; `seq` tells one alert from the next. */
     policyAlert?: { tool: string; receiptId?: string; seq: number };
 }
@@ -84,9 +88,10 @@ function withoutPrompts(turn: ChatTurn): ChatTurn {
 function appendEvent(events: readonly StreamEvent[], event: StreamEvent): readonly StreamEvent[] {
     const last = events[events.length - 1];
     if (event.type === 'thinking' && last?.type === 'thinking') {
-        return [...events.slice(0, -1), { ...last, content: (last.content ?? '') + (event.content ?? '') }];
+        const merged = { ...last, content: (last.content ?? '') + (event.content ?? '') };
+        return [...events.slice(0, -1), stampArrival(merged, arrivalOf(last))];
     }
-    return [...events, event];
+    return [...events, stampArrival(event)];
 }
 
 function applyAgentEvent(turn: ChatTurn, event: StreamEvent): ChatTurn {
@@ -142,7 +147,13 @@ export function applyEvent(turn: ChatTurn, event: StreamEvent): ChatTurn {
                 ...withoutPrompts(turn),
                 liveText: answer,
                 ...(stopState ? { stopState } : null),
-                ...(failed ? { failed, failure: event.failed ? event.failure : undefined } : null),
+                ...(failed
+                    ? {
+                          failed,
+                          failure: event.failed ? event.failure : undefined,
+                          retryable: event.failed && typeof event.retryable === 'boolean' ? event.retryable : undefined,
+                      }
+                    : null),
             };
         }
         case 'error': {
@@ -151,6 +162,11 @@ export function applyEvent(turn: ChatTurn, event: StreamEvent): ChatTurn {
             if (turn.status === 'stopping') return { ...withoutPrompts(turn), stopState: 'stopped', stopError: error };
             return { ...withoutPrompts(turn), error };
         }
+        // Like the web view: a resolved prompt only closes the open ones, and the live speed has no strip here.
+        case 'permission_resolved':
+            return withoutPrompts(turn);
+        case 'speed':
+            return turn;
         default:
             return AGENT_EVENT_TYPES.has(event.type) ? applyAgentEvent(turn, event) : turn;
     }

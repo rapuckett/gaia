@@ -1,24 +1,36 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { replyMood } from '@webui/utils/gaiaEyes';
 import { cardsFromSteps } from '@webui/utils/renderCards.core';
+import { cleanToolCallContent } from '@webui/utils/toolCallContent';
+import { localizeServerDownReply } from '@webui/utils/serverDownReply';
 import { SERVER_CANCELLED_TEXT, splitCutOff } from '@webui/utils/turnEnding.core';
 
 import type { Message } from '@/api/client.types';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 
+import { useLibraryDocs } from '@/data';
 import { useT } from '@/i18n/useT';
 import { IconButton, Pressable, Row, Stack } from '@/ui';
-import { Check, Copy, Ellipsis } from '@/ui/icons';
+import { Check, Copy, Ellipsis, RotateCcw } from '@/ui/icons';
 
 import { ActivityTimeline } from '../activity/ActivityTimeline';
 import { AnswerFooter } from '../activity/AnswerFooter';
 import { savedActivity } from '../activity/savedActivity';
 import { AnswerCards } from '../cards/RenderCard';
+import { SavedDocumentCards } from '../documents/DocumentCards';
+import { LibraryNotices, libraryNoticesOf } from '../LibraryNotices';
+import { GrantNote, isAgentNotGranted } from '../GrantNote';
 import { CutOffNote, StoppedNote } from '../EndingNotes';
 import { Markdown } from '../markdown/Markdown';
-import { SavedReplyErrors } from '../ReplyErrors';
-import { useMessageActions } from './useMessageActions';
+import { SavedReplyErrors, showsFailedLead, showsTextBelowNotice } from '../ReplyErrors';
+import { MoodEyes } from '../eyes/Eyes';
+import { replyIsFresh, useReplyDone } from '../eyes/replyDone';
+import { sameRowProps } from './sameRow';
+import { useMessageActions, type MessageContext } from './useMessageActions';
+import { serverMessageText } from '@webui/utils/failedTurn';
+import { buildCitationIndex, findCitations } from '@webui/utils/citations';
 
 export interface AssistantBubbleProps {
     message: Message;
@@ -26,39 +38,80 @@ export interface AssistantBubbleProps {
     streaming?: boolean;
     /** How long the reply took, from the question before it. */
     latencyMs?: number;
+    context?: MessageContext;
+    /** The chat the answer is in; without it the answer shows no file changes. */
+    sessionId?: string;
     /** The model-server fix under the chat explains this reply's failure. */
     fixShownBelow?: boolean;
+    /** Continue is offered under this reply, so its cut-off note can name the buttons. */
+    continueShown?: boolean;
 }
 
 // A reply with links stays walkable by element; plain prose reads as one block with its actions.
-const hasLinks = (text: string) => /\]\(|https?:|`|\[/.test(text);
+// A display formula that fails to draw becomes a code block with a Copy button, which must stay its own element.
+const hasLinks = (text: string) => /\]\(|https?:|`|\[|\$\$/.test(text);
 
-export function AssistantBubble({ message, streaming = false, latencyMs, fixShownBelow = false }: AssistantBubbleProps) {
+export const AssistantBubble = memo(function AssistantBubble({ message, streaming = false, latencyMs, context, sessionId, fixShownBelow = false, continueShown = false }: AssistantBubbleProps) {
     const t = useT();
-    const cutOff = streaming ? null : splitCutOff(message.content);
-    const cancelled = message.content.trim() === SERVER_CANCELLED_TEXT;
-    const text = cancelled ? '' : cutOff ? cutOff.body : message.content;
+    const documents = useLibraryDocs();
+    // A reply the model server's outage ended reads in the interface language; other wording stays as sent.
+    const content = useMemo(
+        () => (streaming ? message.content : localizeServerDownReply(t, message.content, message.failure)),
+        [streaming, message.content, message.failure, t],
+    );
+    const cutOff = streaming ? null : splitCutOff(content);
+    const cancelled = content.trim() === SERVER_CANCELLED_TEXT;
+    const text = cancelled ? '' : cutOff ? cutOff.body : content;
     const activity = useMemo(() => savedActivity(message), [message]);
     const cards = message.cards ?? cardsFromSteps(message.agentSteps);
-    const actions = useMessageActions(message, text);
+    const summaryFiles = message.turnSummary?.files;
+    const writtenFiles = useMemo(() => summaryFiles?.map((f) => f.path), [summaryFiles]);
+    const spoken = useMemo(() => cleanToolCallContent(text, false), [text]);
+    // Stopped before its answer: what the turn wrote to the user is in its notes, so Copy takes those.
+    const stoppedNotes = useMemo(
+        () => (cancelled ? activity.steps.filter((s) => s.type === 'commentary').map((s) => s.detail?.trim() ?? '').filter(Boolean).join('\n\n') : ''),
+        [cancelled, activity.steps],
+    );
+    const actions = useMessageActions(message, cancelled ? stoppedNotes : text, context);
+    // GAIA's eyes settle on a reaction to a reply that did its work; failed and stopped ones show their own notes.
+    const eyesApply = !streaming && !cancelled && !activity.isError && !message.failed && spoken.trim() !== '';
+    const mood = useMemo(() => (eyesApply ? replyMood(spoken) : null), [eyesApply, spoken]);
+    const doneAt = useReplyDone((s) => s.at);
+    const playsMood = eyesApply && !!context?.latest && activity.steps.length === 0 && mood !== null && replyIsFresh(doneAt);
+    const citesLibrary = useMemo(() => findCitations(buildCitationIndex(documents), text).length > 0, [documents, text]);
+    const answerText = (
+        <Pressable
+            onLongPress={cancelled ? undefined : actions.openSheet}
+            accessibilityRole="text"
+            accessible={!hasLinks(text) && !citesLibrary}
+            minSize={0}
+            {...(cancelled ? {} : actions.a11y)}
+        >
+            {text && !(!streaming && showsFailedLead(message, fixShownBelow)) ? (
+                <Markdown text={activity.isError ? serverMessageText(t, text) : text} streaming={streaming} documents={documents} />
+            ) : null}
+        </Pressable>
+    );
+    // Every failed turn reads the same: steps, the cause, the turn's text, Details, then the buttons.
+    const textBelowNotice = !streaming && !cancelled && showsTextBelowNotice(message, fixShownBelow);
     return (
         <Stack paddingX="lg" paddingY="xs">
+            {!streaming && !cancelled ? <LibraryNotices notices={libraryNoticesOf(message)} /> : null}
+            {playsMood && mood ? (
+                <Row>
+                    <MoodEyes mood={mood} />
+                </Row>
+            ) : null}
             {activity.steps.length > 0 ? <ActivityTimeline steps={activity.steps} answer={text} /> : null}
             <AnswerCards cards={cards} />
-            <Pressable
-                onLongPress={cancelled ? undefined : actions.openSheet}
-                accessibilityRole="text"
-                accessible={!hasLinks(text)}
-                minSize={0}
-                {...(cancelled ? {} : actions.a11y)}
-            >
-                {text ? <Markdown text={text} streaming={streaming} /> : null}
-            </Pressable>
+            {sessionId && !streaming && !cancelled ? <SavedDocumentCards sessionId={sessionId} files={writtenFiles} /> : null}
+            {textBelowNotice ? null : answerText}
             {!streaming && !cancelled ? <AnswerFooter latencyMs={latencyMs} stats={message.stats} ended={activity.ended} /> : null}
-            {cutOff ? <CutOffNote cutOff={cutOff} /> : null}
+            {cutOff ? <CutOffNote cutOff={cutOff} continueShown={continueShown} /> : null}
             {cancelled ? <StoppedNote stop={{ state: 'stopped' }} /> : null}
-            {!streaming && !cancelled ? <SavedReplyErrors message={message} fixShownBelow={fixShownBelow} /> : null}
-            {!streaming && !cancelled ? (
+            {!streaming && !cancelled ? <SavedReplyErrors message={message} fixShownBelow={fixShownBelow} latest={!!context?.latest} body={textBelowNotice ? answerText : undefined} /> : null}
+            {!streaming && !cancelled && isAgentNotGranted(spoken) ? <GrantNote /> : null}
+            {!streaming && (!cancelled || stoppedNotes) ? (
                 <Row>
                     <IconButton
                         icon={actions.copied ? Check : Copy}
@@ -66,11 +119,14 @@ export function AssistantBubble({ message, streaming = false, latencyMs, fixShow
                         size="sm"
                         onPress={actions.copy}
                     />
-                    <IconButton icon={Ellipsis} label={t('msg.actions')} size="sm" onPress={actions.openSheet} />
+                    {!cancelled && actions.regenerate ? (
+                        <IconButton icon={RotateCcw} label={t('msg.tryAgain')} size="sm" onPress={actions.regenerate} testID="regenerate" />
+                    ) : null}
+                    {cancelled ? null : <IconButton icon={Ellipsis} label={t('msg.actions')} size="sm" onPress={actions.openSheet} />}
                 </Row>
             ) : null}
             {actions.notice}
             {actions.sheet}
         </Stack>
     );
-}
+}, sameRowProps);

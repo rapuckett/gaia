@@ -7,6 +7,7 @@ import { diffBodyLines, diffLineKind, diffTitle, isDiffPayload } from '@webui/ut
 
 import { Badge, HScroll, Stack, Surface, Text, useTheme } from '@/ui';
 
+import { dirProp } from '@/platform/dirProp';
 import { UnsupportedCard } from './UnsupportedCard';
 
 const GUTTER = { added: '+', removed: '-', hunk: '', context: ' ' } as const;
@@ -24,7 +25,7 @@ export function DiffCard({ data }: { data: unknown }) {
                     <Stack gap="xs">
                         {data.badge ? <Badge label={data.badge} /> : null}
                         {title ? (
-                            <Text role="ui" weight="semibold" dir="auto" accessibilityRole="header">
+                            <Text role="ui" weight="semibold" dir="ltr" accessibilityRole="header">
                                 {title}
                             </Text>
                         ) : null}
@@ -41,8 +42,8 @@ export function DiffCard({ data }: { data: unknown }) {
                     </Text>
                 ) : null}
                 {lines.length > 0 ? (
-                    <HScroll dir="ltr" hint testID="card-diff-scroll">
-                        <View style={{ minWidth: '100%', direction: 'ltr' }}>
+                    <HScroll dir="ltr" hint hintBackground={colors.bgCard} testID="card-diff-scroll">
+                        <View style={{ minWidth: '100%', direction: 'ltr' }} {...dirProp('ltr')}>
                             {lines.map((line, i) => {
                                 const kind = diffLineKind(line);
                                 return (
@@ -51,7 +52,7 @@ export function DiffCard({ data }: { data: unknown }) {
                                             {kind === 'hunk' ? line : `${GUTTER[kind]} `}
                                         </Text>
                                         {kind === 'hunk' ? null : (
-                                            <Text role="caption" mono dir="ltr">
+                                            <Text role="caption" mono dir="ltr" align="ltr">
                                                 {line.slice(kind === 'context' && !line.startsWith(' ') ? 0 : 1) || ' '}
                                             </Text>
                                         )}

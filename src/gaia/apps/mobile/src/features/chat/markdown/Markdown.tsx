@@ -2,17 +2,25 @@
 // SPDX-License-Identifier: MIT
 
 import type { PhrasingContent, Root, RootContent } from 'mdast';
-import { useMemo, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useWindowDimensions, View } from 'react-native';
 
 import { buildCitationIndex, type LibraryDoc } from '@webui/utils/citations';
 import { isolate } from '@webui/i18n/registry';
 import { useDirection, useT } from '@/i18n/useT';
-import { contentDir, Divider, HScroll, Icon, Notice, Row, Stack, Surface, Text } from '@/ui';
+import { openPcFile } from '@/features/files/openPcFile';
+import { useFileScope } from '@/features/files/scopeContext';
+import { contentDir, Divider, Icon, Notice, NumberMarker, Row, ScrollFade, Stack, Surface, Text, useTheme } from '@/ui';
 import { Check, Square } from '@/ui/icons';
+import { dirProp } from '@/platform/dirProp';
+import { ForcedDirection } from '@/ui/text/ForcedDirection';
+import { lineHeightOf } from '@/ui/text/Text';
 
 import { CodeBlock } from './CodeBlock';
-import { Caret, renderInline, type InlineContext } from './inline';
-import { footnoteLabel, linkTargets, parseAnswer, parseFormatting, plainText } from './parse';
+import { Caret, plainText, renderInline, spokenParts, type InlineContext, type SpokenLink } from './inline';
+import { BlockFormula, lineHeightForFormulas, MATH_SCALE, splitOwnLineFormulas, type MathContext } from './math/MathFormula';
+import { hasMath, mathRenderer } from './math/mathRenderer';
+import { parseAnswer, parseFormatting } from './parse';
 import { useThrottledText } from './useStreamingText';
 
 const STREAM_PARSE_MS = 80;
@@ -23,6 +31,8 @@ export interface MarkdownProps {
     /** 'formatting' is for agent-supplied text: no links, images, headings, citations or path links. */
     variant?: 'answer' | 'formatting';
     streaming?: boolean;
+    /** The text is a document's file: lines it wrapped at its margin join, as in the web document pane. */
+    file?: boolean;
     documents?: LibraryDoc[];
     /** Library notices the server sent with the answer, shown under it. */
     notes?: string[];
@@ -33,6 +43,10 @@ export interface MarkdownProps {
 interface RenderContext extends InlineContext {
     uiDir: 'ltr' | 'rtl';
     streaming: boolean;
+    /** The person's text size, as a multiple of the default. */
+    fontScale: number;
+    /** The card surface a table sits on, for its edge fades. */
+    cardColor: string;
 }
 
 type Dir = 'ltr' | 'rtl';
@@ -49,27 +63,39 @@ function renderTable(node: Extract<RootContent, { type: 'table' }>, ctx: RenderC
     // Column by column, so each column is as wide as its widest cell and cells never wrap.
     return (
         <Surface tone="card" radius="md" border key={key}>
-            <HScroll dir={dir}>
-                <Row dir={dir} align="stretch">
-                    {Array.from({ length: columns }, (_, c) => (
-                        <Stack key={c}>
-                            {node.children.map((row, r) => {
-                                const cell = row.children[c];
-                                return (
-                                    <Stack key={r}>
-                                        {r > 0 && <Divider />}
-                                        <Stack paddingX="md" paddingY="sm">
-                                            <Text role="ui" weight={r === 0 ? 'semibold' : undefined} dir={dir}>
-                                                {cell ? inline(cell, ctx, `${key}.${r}.${c}`) : ' '}
-                                            </Text>
-                                        </Stack>
-                                    </Stack>
-                                );
-                            })}
-                        </Stack>
-                    ))}
-                </Row>
-            </HScroll>
+            <View style={{ direction: dir }} {...dirProp(dir)}>
+                <ScrollFade
+                    dir={dir}
+                    background={ctx.cardColor}
+                    showsHorizontalScrollIndicator={false}
+                    nestedScrollEnabled
+                    style={{ direction: dir }}
+                    contentContainerStyle={{ direction: dir }}
+                    testID={`${key}-table`}
+                >
+                    <ForcedDirection.Provider value={dir === 'ltr' ? 'ltr' : null}>
+                        <Row dir={dir} align="stretch">
+                            {Array.from({ length: columns }, (_, c) => (
+                                <Stack key={c}>
+                                    {node.children.map((row, r) => {
+                                        const cell = row.children[c];
+                                        return (
+                                            <Stack key={r}>
+                                                {r > 0 && <Divider />}
+                                                <Stack paddingX="md" paddingY="sm">
+                                                    <Text role="ui" weight={r === 0 ? 'semibold' : undefined} dir={dir} align={dir}>
+                                                        {cell ? inline(cell, ctx, `${key}.${r}.${c}`) : ' '}
+                                                    </Text>
+                                                </Stack>
+                                            </Stack>
+                                        );
+                                    })}
+                                </Stack>
+                            ))}
+                        </Row>
+                    </ForcedDirection.Provider>
+                </ScrollFade>
+            </View>
         </Surface>
     );
 }
@@ -83,37 +109,100 @@ function renderList(node: Extract<RootContent, { type: 'list' }>, ctx: RenderCon
                 const checked = item.checked;
                 const marker =
                     checked === null || checked === undefined ? (
-                        <Text role="prose">{node.ordered ? isolate(`${first + i}.`, 'ltr') : '•'}</Text>
+                        node.ordered ? <NumberMarker role="prose" suffix>{isolate(`${first + i}.`, 'ltr')}</NumberMarker> : <Text role="prose">•</Text>
                     ) : (
                         <Icon icon={checked ? Check : Square} size="sm" tone={checked ? 'accent' : 'muted'} />
                     );
+                const itemDir: Dir = contentDir(plainText(item), ctx.uiDir);
                 return (
-                    <Row key={i} gap="sm" align="start" dir={dir}>
-                        {marker}
-                        <Stack flex={1} gap="xs">
-                            {renderBlocks(item.children, ctx, `${key}.${i}`)}
-                        </Stack>
-                    </Row>
+                    <ForcedDirection.Provider key={i} value={itemDir === ctx.uiDir ? null : itemDir}>
+                        <Row gap="sm" align="start" dir={itemDir}>
+                            {marker}
+                            <Stack flex={1} gap="xs">
+                                {renderBlocks(item.children, ctx, `${key}.${i}`)}
+                            </Stack>
+                        </Row>
+                    </ForcedDirection.Provider>
                 );
             })}
         </Stack>
     );
 }
 
+/**
+ * A paragraph with formulas and links, as one element: iOS can neither read a formula inside text nor reach it, so
+ * the paragraph reads with each formula's TeX in place, and each link is an action on it.
+ */
+function spokenWithLinks(text: ReactNode, label: string, links: SpokenLink[], ctx: RenderContext, key: string): ReactNode {
+    const actions = links.map((link, i) => ({ name: `link${i}`, label: ctx.t('citation.openLink', { text: link.text }) }));
+    return (
+        <View
+            key={key}
+            accessible
+            accessibilityRole="text"
+            accessibilityLabel={label}
+            accessibilityActions={actions}
+            onAccessibilityAction={(e) => links[actions.findIndex((a) => a.name === e.nativeEvent.actionName)]?.open()}
+        >
+            {text}
+        </View>
+    );
+}
+
+/** A heading's spoken label when it holds a formula and no link. */
+function headingLabel(content: ReactNode): string | undefined {
+    const spoken = spokenParts(content);
+    return spoken && spoken.links.length === 0 ? spoken.label : undefined;
+}
+
 function renderBlock(node: RootContent, ctx: RenderContext, key: string, caret = false): ReactNode {
     switch (node.type) {
-        case 'paragraph':
+        case 'paragraph': {
+            const dir = contentDir(plainText(node), ctx.uiDir);
+            const runs = splitOwnLineFormulas(node.children, ctx.math);
+            const prose = (children: PhrasingContent[], runKey: string, withCaret: boolean) => {
+                const room = lineHeightForFormulas(children, ctx.math);
+                const runCtx = room === null ? ctx : { ...ctx, math: { ...ctx.math, line: { ...ctx.math.line, height: room } } };
+                const content = inline({ children }, runCtx, runKey, withCaret);
+                const spoken = spokenParts(content);
+                const text = (
+                    <Text
+                        key={runKey}
+                        role="prose"
+                        selectable
+                        dir={dir}
+                        align={dir}
+                        minLineHeight={room === null ? undefined : room / ctx.fontScale}
+                        overflowVisible={hasMath({ type: 'paragraph', children })}
+                        accessibilityLabel={spoken && spoken.links.length === 0 ? spoken.label : undefined}
+                    >
+                        {content}
+                    </Text>
+                );
+                return spoken && spoken.links.length > 0 ? spokenWithLinks(text, spoken.label, spoken.links, ctx, runKey) : text;
+            };
+            if (runs.length === 1 && runs[0].kind === 'text') return prose(runs[0].nodes, key, caret);
             return (
-                <Text key={key} role="prose" selectable dir={contentDir(plainText(node), ctx.uiDir)}>
-                    {inline(node, ctx, key, caret)}
-                </Text>
+                <Stack key={key} gap="xs">
+                    {runs.map((run, i) =>
+                        run.kind === 'formula' ? (
+                            <BlockFormula key={`${key}.${i}`} tex={run.tex} math={ctx.math} display={false} />
+                        ) : (
+                            prose(run.nodes, `${key}.${i}`, caret && i === runs.length - 1)
+                        ),
+                    )}
+                </Stack>
             );
+        }
+        case 'math':
+            return <BlockFormula key={key} tex={node.value} math={ctx.math} display streaming={ctx.streaming} />;
         case 'heading': {
             const dir = contentDir(plainText(node), ctx.uiDir);
             const role = node.depth === 1 ? 'title' : node.depth === 2 ? 'body' : 'ui';
+            const content = inline(node, ctx, key, caret);
             return (
-                <Text key={key} role={role} weight="semibold" selectable dir={dir} accessibilityRole="header">
-                    {inline(node, ctx, key, caret)}
+                <Text key={key} role={role} weight="semibold" selectable dir={dir} align={dir} accessibilityRole="header" accessibilityLabel={headingLabel(content)}>
+                    {content}
                 </Text>
             );
         }
@@ -134,29 +223,9 @@ function renderBlock(node: RootContent, ctx: RenderContext, key: string, caret =
             return <CodeBlock key={key} lang={node.lang ?? ''} code={node.value} streaming={ctx.streaming} />;
         case 'table':
             return renderTable(node, ctx, key);
-        case 'footnoteDefinition':
-            return (
-                <Row key={key} gap="sm" align="start" dir={contentDir(plainText(node), ctx.uiDir)}>
-                    <Text role="prose" tone="muted">
-                        {isolate(footnoteLabel(node), 'ltr')}
-                    </Text>
-                    <Stack flex={1} gap="xs">
-                        {renderBlocks(node.children, ctx, key)}
-                    </Stack>
-                </Row>
-            );
-        case 'definition':
-            // Its reference links carry the address.
+        default:
+            // Raw HTML, definitions and footnotes: nothing a phone should run or show.
             return null;
-        default: {
-            // HTML, and anything this renderer doesn't know, shows as the text it was written as.
-            const text = plainText(node);
-            return (
-                <Text key={key} role="prose" selectable dir={contentDir(text, ctx.uiDir)}>
-                    {text}
-                </Text>
-            );
-        }
     }
 }
 
@@ -171,21 +240,39 @@ function endsInline(tree: Root): boolean {
     return last?.type === 'paragraph' || last?.type === 'heading';
 }
 
+/** Opens a cited library file in the app's preview, at its page; none where no chat is in scope. */
+function useOpenCitation(sessionId: string | null): (doc: LibraryDoc, page?: number) => void {
+    return useCallback(
+        (doc: LibraryDoc, page?: number) => {
+            openPcFile({ docId: doc.id, name: doc.filename, ...(page ? { page } : {}) }, sessionId);
+        },
+        [sessionId],
+    );
+}
+
 /** An assistant answer as native Markdown: the same parser and rules as the web UI's answer. */
-export function Markdown({ text, variant = 'answer', streaming: streamingProp = false, documents = NO_DOCS as LibraryDoc[], notes, onOpenCitation }: MarkdownProps) {
+export function Markdown({ text, variant = 'answer', streaming: streamingProp = false, file = false, documents = NO_DOCS as LibraryDoc[], notes, onOpenCitation }: MarkdownProps) {
     const formatting = variant === 'formatting';
     // The formatting variant ignores streaming, documents, notes and onOpenCitation.
     const streaming = streamingProp && !formatting;
     const t = useT();
+    const sessionId = useFileScope();
+    const openCitation = useOpenCitation(sessionId);
     const uiDir = useDirection();
     const shown = useThrottledText(text, streaming, STREAM_PARSE_MS);
-    const tree = useMemo(() => (formatting ? parseFormatting(shown) : parseAnswer(shown, streaming)), [shown, streaming, formatting]);
-    const targets = useMemo(() => linkTargets(tree), [tree]);
+    const tree = useMemo(() => (formatting ? parseFormatting(shown) : parseAnswer(shown, streaming, true, file)), [shown, streaming, formatting, file]);
     const index = useMemo(() => buildCitationIndex(formatting ? NO_DOCS : documents), [documents, formatting]);
-    const ctx: RenderContext = { index, targets, t, onOpenCitation: formatting ? undefined : onOpenCitation, uiDir, streaming };
+    const needsMath = useMemo(() => hasMath(tree), [tree]);
+    const renderer = mathRenderer(needsMath);
+    const { colors, type } = useTheme();
+    const { fontScale } = useWindowDimensions();
+    const [columnWidth, setColumnWidth] = useState(0);
+    const line = { fontSize: type.prose * fontScale, height: lineHeightOf(type.prose, 'prose', uiDir === 'rtl') * fontScale };
+    const math: MathContext = { renderer, size: type.prose * fontScale * MATH_SCALE, color: colors.textPrimary, columnWidth, line };
+    const ctx: RenderContext = { index, t, onOpenCitation: formatting ? undefined : (onOpenCitation ?? (sessionId ? openCitation : undefined)), sessionId: formatting ? null : sessionId, uiDir, streaming, math, fontScale, cardColor: colors.bgCard };
     const caretInline = streaming && endsInline(tree);
 
-    return (
+    const answer = (
         <Stack gap="md">
             {renderBlocks(tree.children, ctx, 'm', caretInline)}
             {streaming && !caretInline && (
@@ -202,4 +289,7 @@ export function Markdown({ text, variant = 'answer', streaming: streamingProp = 
             )}
         </Stack>
     );
+    // Only an answer with formulas measures its column, to know which ones are too wide for a line.
+    if (!needsMath) return answer;
+    return <View onLayout={(e) => setColumnWidth(e.nativeEvent.layout.width)}>{answer}</View>;
 }

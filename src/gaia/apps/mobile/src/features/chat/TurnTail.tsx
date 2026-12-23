@@ -6,17 +6,28 @@ import { View } from 'react-native';
 
 import { cardsFromEvents } from '@webui/utils/renderCards.core';
 
+import { useLibraryDocs } from '@/data';
 import { useT } from '@/i18n/useT';
 import { useAnnounce } from '@/platform/useAnnounce';
-import { Button, Notice, Row, Spinner, Stack, Text } from '@/ui';
+import { Button, Notice, Row, Stack, Text } from '@/ui';
+import { RotateCcw } from '@/ui/icons';
+import { tEn } from '@webui/i18n/useT';
+import { serverMessageText } from '@webui/utils/failedTurn';
+import { eyesPhase } from '@webui/utils/gaiaEyes';
 
 import { ActivityTimeline } from './activity/ActivityTimeline';
+import { LiveEyes } from './eyes/Eyes';
 import { stepsFromEvents } from './activity/stepsFromEvents';
 import { AnswerCards } from './cards/RenderCard';
-import { chatErrorText } from './chatErrors';
+import { LiveDocumentCards } from './documents/DocumentCards';
+import { chatErrorInfo } from './chatErrors';
 import { StoppedNote } from './EndingNotes';
+import { liveStatusLine } from './liveStatus';
+import { LibraryNotices, libraryNoticesFromEvents } from './LibraryNotices';
 import { Markdown } from './markdown/Markdown';
+import { RecordingProgress } from './recording/RecordingProgress';
 import type { TurnTail as Tail } from './tailState';
+
 
 export interface TurnTailProps {
     tail: Tail;
@@ -24,38 +35,50 @@ export interface TurnTailProps {
     line: string | null;
     /** The turn is waiting on the person's answer. */
     awaitingUser?: boolean;
+    onTryAgain(): void;
     onContinue(): void;
+    /** The chat, so the documents the turn writes show as cards that open them. */
+    sessionId?: string;
 }
 
 /** The running or just-ended turn, under the saved messages. */
-export function TurnTail({ tail, line, awaitingUser = false, onContinue }: TurnTailProps) {
+export function TurnTail({ tail, line, awaitingUser = false, onTryAgain, onContinue, sessionId }: TurnTailProps) {
     const t = useT();
+    const documents = useLibraryDocs();
     const steps = useMemo(() => stepsFromEvents(tail.events, t), [tail.events, t]);
     const cards = useMemo(() => cardsFromEvents(tail.events), [tail.events]);
+    const libraryNotices = useMemo(() => libraryNoticesFromEvents(tail.events), [tail.events]);
     // A running step row already says what is happening.
     const rowRuns = steps.some((s) => s.active && s.type !== 'status');
     const showLine = tail.live && !rowRuns && (line !== null || !tail.text);
+    const errorInfo = useMemo(() => (tail.error ? chatErrorInfo(tail.error, t) : null), [tail.error, t]);
     useAnnounce(showLine ? (line ?? t('msg.thinking')) : null);
     return (
         <Stack gap="sm" paddingX="lg" paddingY="xs" testID="turn-tail">
+            {!tail.live ? <LibraryNotices notices={libraryNotices} /> : null}
             <ActivityTimeline steps={steps} running={tail.live} awaitingUser={awaitingUser} answer={tail.text} />
+            {tail.live ? <RecordingProgress events={tail.events} /> : null}
             <AnswerCards cards={cards} />
-            {tail.text ? <Markdown text={tail.text} streaming={tail.live} /> : null}
+            {sessionId ? <LiveDocumentCards sessionId={sessionId} events={tail.events} live={tail.live} /> : null}
+            {tail.text ? <Markdown text={tail.failedReply ? serverMessageText(t, tail.text) : tail.text} streaming={tail.live} documents={documents} /> : null}
             {showLine ? (
                 <View accessibilityRole="progressbar" accessibilityLiveRegion="polite">
                     <Row gap="sm">
-                        <Spinner size="sm" />
+                        <LiveEyes phase={eyesPhase(liveStatusLine(tail.events, { waitingOnPerson: awaitingUser, answering: tail.text !== '' }, tEn), awaitingUser)} />
                         <Text role="label" tone="secondary" numberOfLines={1} testID="live-line">
                             {line ?? t('msg.thinking')}
                         </Text>
                     </Row>
                 </View>
             ) : null}
-            {tail.error ? <Notice tone="danger" title={t('msg.error')} message={chatErrorText(tail.error, t)} testID="reply-error" /> : null}
+            {errorInfo ? <Notice tone="danger" title={t('msg.error')} message={errorInfo.text} detail={errorInfo.detail} testID="reply-error" /> : null}
             {tail.stop ? <StoppedNote stop={tail.stop} /> : null}
-            {tail.canContinue ? (
-                <Row gap="sm" wrap>
-                    <Button size="sm" label={t('msg.continue')} onPress={onContinue} testID="continue" />
+            {tail.canContinue || tail.canTryAgain ? (
+                <Row gap="sm" wrap stack>
+                    {tail.canContinue ? <Button size="sm" label={t('msg.continue')} onPress={onContinue} testID="continue" /> : null}
+                    {tail.canTryAgain ? (
+                        <Button size="sm" icon={RotateCcw} label={t('msg.tryAgain')} onPress={onTryAgain} testID="try-again" />
+                    ) : null}
                 </Row>
             ) : null}
         </Stack>

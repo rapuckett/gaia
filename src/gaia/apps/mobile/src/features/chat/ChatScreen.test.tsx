@@ -99,6 +99,24 @@ describe('ChatScreen', () => {
         await waitFor(() => expect(client.sent.map((s) => s.message)).toEqual(['Tell a story', t('msg.continuePrompt')]));
     });
 
+    describe('Try again on a failed saved reply', () => {
+        const failed = { ...message(2, 'assistant', 'The answer broke off.'), failed: true, retryable: true };
+        const open = (agent_type: string) =>
+            mount(createFakeClient({ sessions: [{ ...SESSION, agent_type }], messages: { [CHAT]: [message(1, 'user', 'Tell a story'), failed] } }));
+
+        it('is offered once', async () => {
+            await open('gaia');
+            expect(await screen.findAllByTestId('try-again')).toHaveLength(1);
+        });
+
+        it("is withheld in a retired agent's chat, where it would delete the question", async () => {
+            await open('chat');
+            await screen.findByText(/The answer broke off/);
+            await waitFor(() => expect(screen.getByTestId('composer-input').props.editable).toBe(false));
+            expect(screen.queryByTestId('try-again')).toBeNull();
+        });
+    });
+
     describe('when reading the chat again fails', () => {
         const serverError = () => Promise.reject(new GaiaApiError(500, 'disk is full'));
 

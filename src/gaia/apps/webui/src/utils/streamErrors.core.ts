@@ -73,6 +73,13 @@ export function failureRecordId(text: string): string | null {
     return FAILURE_RECORD_RE.exec(text)?.[0] ?? null;
 }
 
+/** `detail` is the backend's own text, kept off the sentence so a screen can show it on its own line. */
+export interface ChatErrorInfo {
+    kind: ChatErrorKind;
+    text: string;
+    detail?: string;
+}
+
 /**
  * What a failed chat turn tells the user: the cause in plain words and what to
  * do next. Never the raw error text, which goes to the console log instead,
