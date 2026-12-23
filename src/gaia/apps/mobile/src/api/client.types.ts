@@ -76,7 +76,7 @@ import type { Automation, AutomationList } from '@webui/services/automationsApi'
 import type { DiscordConnectResult, DiscordStatus } from '@webui/services/messagingApi';
 import type { DocumentContent, DocumentEvent, DocumentList, DocumentSaved } from '@webui/types/artifact';
 import type { AgentCapabilities, SessionChanges, SessionEnvironment, SessionGit, SessionOutputs, UndoAllResult } from '@webui/types/sessionPanel';
-import type { DiscoveryFinding, Goal, GoalStats, InferenceInsight, KnowledgeCreateBody, KnowledgeListParams, KnowledgeSaveResult, KnowledgeUpdateBody, MemoryCleared, EmbedderDevice, EmbedderView, MemoryReinitializeResult, MemorySettings, MemorySettingsUpdateResponse, MemoryStore, Priority as GoalPriority } from '@webui/services/memoryApi';
+import type { Goal, GoalStats, KnowledgeCreateBody, KnowledgeListParams, KnowledgeSaveResult, KnowledgeUpdateBody, MemoryCleared, EmbedderDevice, EmbedderView, MemoryReinitializeResult, MemorySettings, MemorySettingsUpdateResponse, MemoryStore, Priority as GoalPriority } from '@webui/services/memoryApi';
 import type { ImageSettings } from '@webui/services/imageApi';
 import type { SpeechModel, SpeechSettings } from '@webui/services/speechApi';
 import type { ActivityDay, ConvSession, ConvTurn, EntityInfo, KnowledgeEntry, TemporalItem, ToolStat } from '@webui/utils/memoryFormat.core';
@@ -94,8 +94,6 @@ import type {
     DocumentResponse,
     FilePreviewResponse,
     FileSearchResponse,
-    LogReadResponse,
-    LogSourcesResponse,
     MessagesDeleteResponse,
     ModelServerInfo,
     ProviderSummaryList,
@@ -111,7 +109,6 @@ import type {
 
 export type { VoiceModel, VoiceSettings, VoiceSettingsUpdate, VoiceStatus } from '@webui/types/api.gen';
 
-export type { LogLineInfo, LogReadResponse, LogSourcesResponse } from '@webui/types/api.gen';
 export type { AgentInstallStatus } from '@webui/services/api';
 export type {
     ActiveModel,
@@ -358,15 +355,6 @@ export type { Automation, AutomationKind, AutomationList } from '@webui/services
 export type AutomationAction = 'pause' | 'resume';
 /** GET /api/messaging/discord, typed as Settings > Messaging on the web types it. */
 export type { DiscordConnectResult, DiscordState, DiscordStatus } from '@webui/services/messagingApi';
-export type { DiscoveryFinding, InferenceInsight } from '@webui/services/memoryApi';
-
-/** One event of the profile-setup streams (`stream-discovery`, `stream-inference`), as ui/routers/memory.py documents them. */
-export type ProfileStreamEvent =
-    | { type: 'log'; message: string }
-    | { type: 'finding'; source: string; item: DiscoveryFinding }
-    | { type: 'insight'; item: InferenceInsight }
-    | { type: 'error'; message: string; source?: string }
-    | { type: 'done'; total: number };
 /** One day of GET /api/memory/activity, one tool of GET /api/memory/tools, one item of GET /api/memory/upcoming; typed as the web's `MemoryDashboard` types them. */
 export type { ActivityDay as MemoryActivityDay, TemporalItem as MemoryUpcomingItem, ToolStat as MemoryToolStat } from '@webui/utils/memoryFormat.core';
 
@@ -489,13 +477,6 @@ export interface DocumentStatus {
 }
 
 export type { IndexProgress };
-
-/** A troubleshooting report written on the PC; `path` is left out for a paired phone. */
-export interface SetupReport {
-    name: string;
-    path?: string;
-    size_bytes: number;
-}
 
 /** What `POST /api/setup/run` takes; the web UI's `SetupRunOptions` (services/setupApi.ts). */
 export interface SetupRunOptions {
@@ -631,10 +612,6 @@ export interface GaiaClient {
     getAgentDownload(options?: RequestOptions): Promise<AgentDownload>;
     /** Turns Local only on or off. The PC alone may change it: 403 from a phone. */
     setNetworkPolicy(policy: Settings['network_policy'], options?: RequestOptions): Promise<Settings>;
-    /** The PC's log groups and the file names each has now. */
-    getLogSources(options?: RequestOptions): Promise<LogSourcesResponse>;
-    /** A log's newest lines, or only those after `after` (a cursor an earlier read returned). The PC redacts them first. */
-    readLog(source: string, params?: { file?: string | null; after?: string | null; before?: string | null; limit?: number }, options?: RequestOptions): Promise<LogReadResponse>;
     /** How long and how much undo history is kept, and how much is in use. */
     /** `GET /api/settings/chat-retention`: days of inactivity before old chats are deleted; 0 keeps every chat. */
     getChatRetention(options?: RequestOptions): Promise<ChatRetention>;
@@ -937,14 +914,6 @@ export interface GaiaClient {
     rebuildMemoryFts(options?: RequestOptions): Promise<{ status: string }>;
     /** Re-reads this PC's facts into memory; `skipped` when system context collection is off. */
     refreshSystemContext(options?: RequestOptions): Promise<RefreshSystemContextResult>;
-    /** Scans the PC and streams what it finds, ending at `done`; nothing is saved until commitMemoryDiscovery. */
-    streamMemoryDiscovery(options?: RequestOptions): AsyncIterable<ProfileStreamEvent>;
-    /** Asks a model on the PC to describe the person, streamed to `done`; `includeBrowser` adds 30 days of browser history. */
-    streamMemoryInference(includeBrowser: boolean, options?: RequestOptions): AsyncIterable<ProfileStreamEvent>;
-    /** Saves the findings the person kept. */
-    commitMemoryDiscovery(items: DiscoveryFinding[], options?: RequestOptions): Promise<{ stored: number }>;
-    /** Saves the insights the person kept, replacing the earlier inferred profile. */
-    commitMemoryInference(insights: InferenceInsight[], options?: RequestOptions): Promise<{ stored: number }>;
     /** Every skill GAIA can load, plus the folders it skipped. */
     listSkills(options?: RequestOptions): Promise<SkillList>;
     /** Removes a skill the person added; the PC refuses bundled and imported ones. */
@@ -1084,8 +1053,6 @@ export interface GaiaClient {
     getChatSpending(sessionId: string, since: string, model: string | null, options?: RequestOptions): Promise<ChatSpending>;
     /** Sets the monthly limit in dollars; null removes it. Answers with the new report. */
     setSpendingLimit(limitUsd: number | null, options?: RequestOptions): Promise<SpendingReport>;
-    /** Writes the troubleshooting report on the PC; a paired phone gets its file name and size only. */
-    createSetupReport(options?: RequestOptions): Promise<SetupReport>;
     /** Lets cloud chats go on past the limit until the month ends. */
     allowSpendingThisMonth(options?: RequestOptions): Promise<SpendingReport>;
     /** Reads the NPU's setup afresh after a fix on the PC; answers the plan. */

@@ -48,14 +48,10 @@ export const ENDPOINTS = {
     localModelThinking: '/api/providers/local/thinking',
     localModelRestart: '/api/providers/local/restart',
     localModelStatus: '/api/providers/local/status',
-    logs: '/api/logs',
-    logRead: '/api/logs/{source}',
     mcpStatus: '/api/mcp/status',
     media: '/api/media/{kind}/{name}',
     memoryActivity: '/api/memory/activity',
     memoryAll: '/api/memory/all',
-    memoryCommitDiscovery: '/api/memory/commit-discovery',
-    memoryCommitInference: '/api/memory/commit-inference',
     memoryConsolidate: '/api/memory/consolidate',
     memoryConversation: '/api/memory/conversations/{session_id}',
     memoryConversations: '/api/memory/conversations',
@@ -73,8 +69,6 @@ export const ENDPOINTS = {
     memorySettings: '/api/memory/settings',
     memoryStats: '/api/memory/stats',
     memoryStore: '/api/memory/store',
-    memoryStreamDiscovery: '/api/memory/stream-discovery',
-    memoryStreamInference: '/api/memory/stream-inference',
     memoryTools: '/api/memory/tools',
     memoryUpcoming: '/api/memory/upcoming',
     messagingDiscord: '/api/messaging/discord',
@@ -150,7 +144,6 @@ export const ENDPOINTS = {
     setupNpuMemlockFix: '/api/setup/npu/memlock-fix',
     setupNpuRecheck: '/api/setup/npu/recheck',
     setupPlan: '/api/setup/plan',
-    setupReport: '/api/setup/report',
     setupRun: '/api/setup/run',
     setupStatus: '/api/setup/status',
     setupVisionModel: '/api/setup/vision-model',
@@ -233,16 +226,6 @@ export const ENDPOINTS = {
     onboardingPreflight: '/api/onboarding/preflight',
     onboardingStart: '/api/onboarding/start',
 } as const;
-
-export function logReadPath(source: string, params: { file?: string | null; after?: string | null; before?: string | null; limit?: number } = {}): string {
-    const query = new URLSearchParams();
-    if (params.file) query.set('file', params.file);
-    if (params.after) query.set('after', params.after);
-    if (params.before) query.set('before', params.before);
-    if (params.limit) query.set('limit', String(params.limit));
-    const qs = query.toString();
-    return ENDPOINTS.logRead.replace('{source}', encodeURIComponent(source)) + (qs ? `?${qs}` : '');
-}
 
 /** `PUT` sets the mode's chat model; `reset` puts it back on its default. */
 export function runModePath(mode: RunModeId, reset = false): string {
@@ -353,10 +336,6 @@ export function memoryKnowledgePath(params: object): string {
         .filter(([, value]) => value !== undefined && value !== null && value !== '')
         .flatMap(([key, value]) => (Array.isArray(value) ? value : [value]).map((one) => `${encodeURIComponent(key)}=${encodeURIComponent(String(one))}`));
     return parts.length ? `${ENDPOINTS.memoryKnowledge}?${parts.join('&')}` : ENDPOINTS.memoryKnowledge;
-}
-
-export function memoryStreamInferencePath(includeBrowser: boolean): string {
-    return `${ENDPOINTS.memoryStreamInference}?include_browser=${includeBrowser}`;
 }
 
 export function memoryUpcomingPath(days: number): string {
@@ -636,8 +615,6 @@ export const GOAL_POLL_MS = 5000;
 export const DISCORD_POLL_MS = 3_000;
 export const DISCORD_LIVE_STATES: ReadonlySet<string> = new Set(['starting', 'pairing', 'connected']);
 /** How long a memory result notice stays up, as the web's toasts do (4 s); a failure stays twice as long to be read. */
-/** A profile scan or inference may go quiet for a while (a model call, a big home folder); the web's EventSource waits without limit, so this is only a dead-connection guard. */
-export const PROFILE_STREAM_IDLE_MS = 5 * 60_000;
 export const MEMORY_NOTICE_MS = 4_000;
 export const MEMORY_ERROR_NOTICE_MS = 8_000;
 /** How long a Delete button waits for its "Confirm?" press; the web UI now confirms in a dialog. */

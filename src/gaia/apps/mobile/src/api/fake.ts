@@ -69,7 +69,6 @@ import type {
     MemoryStats,
     MemoryToolStat,
     MemoryUpcomingItem,
-    ProfileStreamEvent,
     Message,
     MessageList,
     ModelNeed,
@@ -112,8 +111,6 @@ import type {
     SetupCheck,
     SetupPlan,
     SetupRunStatus,
-    LogReadResponse,
-    LogSourcesResponse,
     Settings,
     SkillList,
     SpeechModel,
@@ -141,7 +138,6 @@ import type {
     HarnessView,
     RunModesView,
     WhatsNewStatus,
-    SetupReport,
 } from './client.types';
 import { foldText, splitMatch } from '@webui/utils/chatSearch';
 import { FLAGSHIP_AGENT_ID } from '@webui/utils/newTask';
@@ -332,8 +328,6 @@ export interface FakeClientData {
     /** Each status read answers the next entry (the last one repeats); defaults to idle. */
     setupStatuses?: (SetupRunStatus | Error)[];
     setupPlan?: SetupPlan;
-    /** What createSetupReport answers; an Error is thrown. */
-    setupReport?: SetupReport | Error;
     modelServer?: ModelServerInfo;
     providers?: ProviderSummaryList;
     /** What getSpending answers; setting the limit or allowing the month changes it. */
@@ -449,10 +443,6 @@ export interface FakeClientData {
     turnDiffs?: Record<string, FileDiff[]>;
     /** Answers undoTurn with this unless forced, as the PC does for a file changed since. */
     undoConflict?: GaiaApiError;
-    /** What getLogSources answers; an Error is thrown. */
-    logSources?: LogSourcesResponse | Error;
-    /** What readLog answers, by source: a read, an Error to throw, or a function of the read's `after`, `before`, `limit` and `file`. */
-    logReads?: Record<string, LogReadResponse | Error | ((params: { file?: string | null; after?: string | null; before?: string | null; limit?: number }) => LogReadResponse)>;
     /** What getChatRetention answers. */
     chatRetention?: ChatRetention;
     /** What getUndoSettings answers; updateUndoSettings changes it. */
@@ -489,10 +479,6 @@ export interface FakeClientData {
     /** The conversations in memory, newest first, with each one's turns; an Error makes the reads fail. */
     memoryConversations?: { sessions: MemoryConversation[]; turns: Record<string, MemoryTurn[]> } | Error;
     memoryUpcoming?: MemoryUpcomingItem[] | Error;
-    /** What each profile-setup stream sends; `hang` leaves it open after its events until the caller stops it, `error` throws once they are read. */
-    profileStreams?: { discovery?: ProfileScript; inference?: ProfileScript };
-    /** Thrown by both profile commits. */
-    profileCommitError?: Error;
     /** What each maintenance POST answers; an Error makes it fail. Unlisted ones answer a zero result. */
     memoryActionResults?: {
         consolidate?: ConsolidateMemoryResult | Error;
@@ -501,12 +487,6 @@ export interface FakeClientData {
         rebuildFts?: Error;
         refreshSystemContext?: RefreshSystemContextResult | Error;
     };
-}
-
-export interface ProfileScript {
-    events: ProfileStreamEvent[];
-    hang?: boolean;
-    error?: Error;
 }
 
 export type DocumentAction = 'cancel' | 'delete' | 'reindex';
@@ -652,10 +632,6 @@ export interface FakeGaiaClient extends GaiaClient {
     readonly conversationSearches: string[];
     /** The range of each activity read, in order. */
     readonly memoryActivityReads: number[];
-    /** Each profile stream opened (with the browser-history choice for inference), and whether the caller has since stopped it. */
-    readonly profileStreamOpens: { kind: 'discovery' | 'inference'; includeBrowser?: boolean; stopped: boolean }[];
-    /** Each profile commit, in order. */
-    readonly profileCommits: { kind: 'discovery' | 'inference'; items: unknown[] }[];
     /** How many times the stats were read. */
     readonly memoryStatsReads: number;
 }
@@ -862,18 +838,6 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
     const knowledgeCalls: KnowledgeCall[] = [];
     const knowledgeReads: KnowledgeListParams[] = [];
     const conversationSearches: string[] = [];
-    const profileStreamOpens: FakeGaiaClient['profileStreamOpens'] = [];
-    const profileCommits: FakeGaiaClient['profileCommits'] = [];
-    async function* profileStream(kind: 'discovery' | 'inference', includeBrowser: boolean | undefined, signal?: AbortSignal): AsyncGenerator<ProfileStreamEvent> {
-        const open = { kind, ...(includeBrowser === undefined ? {} : { includeBrowser }), stopped: false };
-        profileStreamOpens.push(open);
-        signal?.addEventListener('abort', () => (open.stopped = true));
-        const script = data.profileStreams?.[kind];
-        if (!script) throw new GaiaApiError(503, 'This fake client was given no profile stream.');
-        yield* script.events;
-        if (script.error) throw script.error;
-        if (script.hang) await new Promise<void>((resolve) => (signal?.aborted ? resolve() : signal?.addEventListener('abort', () => resolve())));
-    }
     const goalCalls: GoalCall[] = [];
     let storeError = data.goalStoreError ?? null;
     let storeDamaged = data.goalStoreDamaged ?? false;
@@ -999,8 +963,6 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         gitActions,
         memoryActions,
         memoryActivityReads,
-        profileStreamOpens,
-        profileCommits,
         knowledgeCalls,
         knowledgeReads,
         conversationSearches,
@@ -1178,11 +1140,6 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
             spendingLimitSets.push(limitUsd);
             data.spending = { ...data.spending, limit_usd: limitUsd, state: limitUsd === null ? 'no_limit' : 'ok' };
             return data.spending;
-        },
-        async createSetupReport() {
-            if (!data.setupReport) throw new GaiaApiError(503, 'This fake client was given no setup report.');
-            if (data.setupReport instanceof Error) throw data.setupReport;
-            return data.setupReport;
         },
         async allowSpendingThisMonth() {
             if (!data.spending) throw new GaiaApiError(503, 'This fake client was given no spending report.');
@@ -1868,17 +1825,6 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         async disconnectDiscord() {
             return discordWrite('disconnect', { connected: false, paired: false, running: false, state: 'stopped', bot_name: '', owner_name: '', autostart: false, always_allowed: [], pairing_code: '' });
         },
-        async getLogSources() {
-            if (!data.logSources) throw new GaiaApiError(503, 'This fake client was given no log sources.');
-            if (data.logSources instanceof Error) throw data.logSources;
-            return data.logSources;
-        },
-        async readLog(source, params = {}) {
-            const read = data.logReads?.[source];
-            if (!read) throw new GaiaApiError(404, `This fake client was given no log "${source}".`);
-            if (read instanceof Error) throw read;
-            return typeof read === 'function' ? read(params) : read;
-        },
         async getChatRetention() {
             if (!data.chatRetention) throw new GaiaApiError(503, 'This fake client was given no chat retention.');
             return data.chatRetention;
@@ -2006,22 +1952,6 @@ export function createFakeClient(data: FakeClientData = {}): FakeGaiaClient {
         },
         async refreshSystemContext() {
             return memoryAction('refreshSystemContext', data.memoryActionResults?.refreshSystemContext ?? { stored: 0, skipped: false });
-        },
-        streamMemoryDiscovery(options) {
-            return profileStream('discovery', undefined, options?.signal);
-        },
-        streamMemoryInference(includeBrowser, options) {
-            return profileStream('inference', includeBrowser, options?.signal);
-        },
-        async commitMemoryDiscovery(items) {
-            if (data.profileCommitError) throw data.profileCommitError;
-            profileCommits.push({ kind: 'discovery', items });
-            return { stored: items.length };
-        },
-        async commitMemoryInference(insights) {
-            if (data.profileCommitError) throw data.profileCommitError;
-            profileCommits.push({ kind: 'inference', items: insights });
-            return { stored: insights.length };
         },
         async getActiveRuns() {
             return { session_ids: [], queued: [], awaiting_user: {} };
