@@ -164,13 +164,17 @@ function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, busyR
                                     </Row>
                                 ) : null}
                             </Stack>
+                            {item.state === 'queued' || item.state === 'failed' ? (
+                                <IconButton
+                                    icon={X}
+                                    size="sm"
+                                    label={t('queue.removeAria', { text: label })}
+                                    onPress={() => onRemove(item)}
+                                    testID={`queued-remove-${item.id}`}
+                                />
+                            ) : null}
                         </Row>
-                        <Row gap="sm" align="center" testID={`queued-status-row-${item.id}`}>
-                            <Stack flex={1}>
-                                <Text role="caption" tone={item.state === 'failed' ? 'danger' : 'secondary'}>
-                                    {stateLine(item, replying, busyRetry, t)}
-                                </Text>
-                            </Stack>
+                        <Row gap="sm" align="center" wrap testID={`queued-actions-${item.id}`}>
                             {item.state === 'failed' ? (
                                 <Button
                                     label={t('queue.sendAgain')}
@@ -202,16 +206,10 @@ function QueuedList({ items, onRemove, onEdit, onRetry, onSteer, replying, busyR
                                     testID={`queued-edit-${item.id}`}
                                 />
                             ) : null}
-                            {item.state === 'queued' || item.state === 'failed' ? (
-                                <IconButton
-                                    icon={X}
-                                    size="sm"
-                                    label={t('queue.removeAria', { text: label })}
-                                    onPress={() => onRemove(item)}
-                                    testID={`queued-remove-${item.id}`}
-                                />
-                            ) : null}
                         </Row>
+                        <Text role="caption" tone={item.state === 'failed' ? 'danger' : 'secondary'} testID={`queued-status-${item.id}`}>
+                            {stateLine(item, replying, busyRetry, t)}
+                        </Text>
                         {item.state === 'failed' ? <FailureDetail item={item} t={t} /> : null}
                     </Stack>
                 </View>

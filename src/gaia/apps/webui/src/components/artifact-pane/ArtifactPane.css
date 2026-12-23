@@ -396,7 +396,23 @@
     animation-timeline: scroll(self inline);
     white-space: nowrap;
 }
+/* A long name is cut in its middle, so the extension at its end stays in view. */
+.doc-card-name.is-split {
+    display: flex;
+    min-inline-size: 0;
+    animation: none;
+}
+.doc-card-name-head {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: clip;
+    animation: fade-cut-inline both;
+    animation-timeline: scroll(self inline);
+}
+.doc-card-name-tail { flex-shrink: 0; white-space: pre; }
 .doc-card-meta { font-size: 12px; color: var(--text-muted); }
+/* A size and its unit stay on one line. */
+.doc-card-meta bdi { white-space: nowrap; }
 .doc-card:is(.is-stopped, .is-gone) .doc-card-meta { color: var(--danger); }
 
 /* What an answer made: no box around it, so the pages are the only bright thing.
@@ -551,7 +567,22 @@
     height: 20cqi;
     margin-block-start: calc(31.25cqi - 10cqi);
     margin-inline-start: 40cqi;
-    color: var(--paper-ink-soft);
+}
+.doc-page-icon:not(.duo) { color: var(--paper-ink-soft); }
+/* Paper stays light on the dark theme, whose hues are made for a dark ground: the same hue, darker. */
+[data-theme="dark"] .doc-page-icon.duo {
+    color: oklch(from var(--duo) min(l, 0.47) c h);
+    fill: color-mix(in srgb, currentColor 24%, transparent);
+}
+
+/* The whole picture on the page, never cropped: an icon cut at its edge says the wrong thing. */
+.doc-page-picture {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    padding: 5cqi;
+    object-fit: contain;
 }
 
 .doc-stack-sheet.is-current .doc-page,
@@ -582,6 +613,8 @@
     padding-block: 4px 8px;
     padding-inline: 8px;
 }
+/* A fading card's row is the grid item: without this a long name widens its column past the window. */
+.doc-group-grid > .presence { min-inline-size: 0; display: grid; }
 /* Moving pages come from the stack above, so only the bottom edge clips. */
 .doc-group[data-moving] { z-index: 1; }
 .doc-group[data-moving] .doc-group-window { overflow: visible; clip-path: inset(-400px -40px 0 -40px); }

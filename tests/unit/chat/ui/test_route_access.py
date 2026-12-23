@@ -198,6 +198,7 @@ NOT_ON_LISTENER = {
     "GET /api/documents/index-jobs/{job_id}",
     "GET /api/memory/health",
     "GET /api/providers",
+    "GET /api/sessions/{session_id}/artifacts/image",
     "GET /api/sessions/{session_id}/artifacts/previews",
     "POST /api/documents/index-jobs/{job_id}/cancel",
     "POST /api/memory/repair",

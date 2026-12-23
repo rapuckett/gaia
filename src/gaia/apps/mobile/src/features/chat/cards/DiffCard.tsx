@@ -32,7 +32,7 @@ export function DiffCard({ data }: { data: unknown }) {
                     </Stack>
                 ) : null}
                 {data.path ? (
-                    <Text role="caption" tone="secondary" dir="ltr">
+                    <Text role="caption" tone="secondary" dir="ltr" path>
                         {data.path}
                     </Text>
                 ) : null}

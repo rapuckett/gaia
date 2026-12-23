@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { MessageKey } from '@webui/i18n/registry';
+import { NAV_HUES } from '@webui/utils/navHues';
 
 import { Brain, ChartColumn, Clock, FileText, Plug, Settings, Sparkles, type LucideIcon } from '@/ui/icons';
 
@@ -9,6 +10,8 @@ export interface NavEntry {
     key: string;
     labelKey: MessageKey;
     icon: LucideIcon;
+    /** The web sidebar's hue for the icon; the footer's Settings has none. */
+    hue?: (typeof NAV_HUES)[keyof typeof NAV_HUES];
     /** The drawer route it opens; the entry shows only once that route is declared. */
     route: string;
     /** The web puts Settings in the sidebar footer. */
@@ -17,12 +20,12 @@ export interface NavEntry {
 
 // The web sidebar's order.
 export const NAV_ENTRIES: readonly NavEntry[] = [
-    { key: 'memory', labelKey: 'sidebar.memory', icon: Brain, route: 'memory' },
-    { key: 'usage', labelKey: 'sidebar.usage', icon: ChartColumn, route: 'usage' },
-    { key: 'schedules', labelKey: 'sidebar.schedules', icon: Clock, route: 'schedules' },
-    { key: 'connectors', labelKey: 'settings.section.connectors', icon: Plug, route: 'connectors' },
-    { key: 'documents', labelKey: 'sidebar.documents', icon: FileText, route: 'documents' },
-    { key: 'skills', labelKey: 'settings.section.skills', icon: Sparkles, route: 'skills' },
+    { key: 'memory', labelKey: 'sidebar.memory', icon: Brain, hue: NAV_HUES.memory, route: 'memory' },
+    { key: 'usage', labelKey: 'sidebar.usage', icon: ChartColumn, hue: NAV_HUES.usage, route: 'usage' },
+    { key: 'schedules', labelKey: 'sidebar.schedules', icon: Clock, hue: NAV_HUES.schedules, route: 'schedules' },
+    { key: 'connectors', labelKey: 'settings.section.connectors', icon: Plug, hue: NAV_HUES.connectors, route: 'connectors' },
+    { key: 'documents', labelKey: 'sidebar.documents', icon: FileText, hue: NAV_HUES.documents, route: 'documents' },
+    { key: 'skills', labelKey: 'settings.section.skills', icon: Sparkles, hue: NAV_HUES.skills, route: 'skills' },
     { key: 'settings', labelKey: 'sidebar.settings', icon: Settings, route: 'settings', footer: true },
 ];
 

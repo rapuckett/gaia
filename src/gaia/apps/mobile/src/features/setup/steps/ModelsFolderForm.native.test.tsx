@@ -75,7 +75,7 @@ describeNative('Setup: use models already on the PC', () => {
         await fireEvent.press(screen.getByTestId('models-folder-use'));
         expect(await screen.findByText('GAIA keeps its models in')).toBeTruthy();
         expect(client.modelsFolderChoices).toEqual([FOLDER]);
-        expect(screen.getByText(new RegExp(FOLDER))).toBeTruthy();
+        expect(screen.getByLabelText(FOLDER)).toBeTruthy();
     });
 
     it('goes back to the usual folder', async () => {

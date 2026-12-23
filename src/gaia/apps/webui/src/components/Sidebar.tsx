@@ -22,6 +22,7 @@ import {
     groupSessionsForList, hiddenAutomatedCount, isAutomated, sessionRowStatus, type ListGroup, type LiveRuns, type RowStatus,
 } from '../utils/sessionGrouping';
 import { formatShortcut } from '../utils/platform';
+import { NAV_HUES } from '../utils/navHues';
 import { cleanupAbandonedDraft } from '../utils/sessionCleanup';
 import { APP_NAME, MAX_SESSION_TITLE_CHARS, MOBILE_MAX_PX } from '../utils/constants';
 import { requestErrorParam, requestErrorText } from '../utils/requestErrors';
@@ -32,6 +33,7 @@ import { useDrawerFloor } from '../hooks/useDrawerFloor';
 import { useToday } from '../hooks/useToday';
 import { sameTitleTimes, shortAgo } from '../utils/rowTime';
 import { setVisibleInterval } from '../utils/visibleInterval';
+import { anyScheduleRunning } from '../utils/scheduleRun.core';
 import { Popover } from './Popover';
 import { newChatShortcut } from './ShortcutsDialog';
 import { StatusEyes } from './StatusEyes';
@@ -372,7 +374,7 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
     const showMemory = useChatStore((s) => s.showMemoryDashboard);
     const showUsage = useChatStore((s) => s.showUsageDashboard);
     const showSchedules = useChatStore((s) => s.showSchedules);
-    const scheduleRunning = useScheduleStore((s) => s.schedules.some((task) => task.running));
+    const scheduleRunning = useScheduleStore((s) => anyScheduleRunning(s.schedules));
     const pagesFolded = useChatStore((s) => s.sidebarPagesFolded);
     const togglePages = useChatStore((s) => s.toggleSidebarPagesFolded);
     const unread = useNotificationStore(selectUnreadCount);
@@ -719,12 +721,12 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
 
     // `busy` is what a page has going on, in words; folded or not, its eyes show in the sidebar.
     const nav = [
-        { key: 'memory', hue: 'violet', label: t('sidebar.memory'), icon: Brain, on: showMemory, onClick: () => { setShowMemoryDashboard(true); closeOnMobile(); } },
-        { key: 'usage', hue: 'teal', label: t('sidebar.usage'), icon: BarChart3, on: showUsage, onClick: () => { setShowUsageDashboard(true); closeOnMobile(); } },
-        { key: 'schedules', hue: 'sky', label: t('sidebar.schedules'), icon: Clock, on: showSchedules, busy: scheduleRunning ? t('schedules.card.running') : undefined, onClick: () => { setShowSchedules(true); closeOnMobile(); } },
-        { key: 'connectors', hue: 'moss', label: t('settings.section.connectors'), icon: Plug, on: false, onClick: () => { openSettings('connectors'); closeOnMobile(); } },
-        { key: 'documents', hue: 'coral', label: t('sidebar.documents'), icon: FileText, on: false, onClick: () => { setShowDocLibrary(true); closeOnMobile(); } },
-        { key: 'skills', hue: 'rose', label: t('settings.section.skills'), icon: Sparkles, on: skillsOpen, onClick: () => { openSettings('skills'); closeOnMobile(); } },
+        { key: 'memory', hue: NAV_HUES.memory, label: t('sidebar.memory'), icon: Brain, on: showMemory, onClick: () => { setShowMemoryDashboard(true); closeOnMobile(); } },
+        { key: 'usage', hue: NAV_HUES.usage, label: t('sidebar.usage'), icon: BarChart3, on: showUsage, onClick: () => { setShowUsageDashboard(true); closeOnMobile(); } },
+        { key: 'schedules', hue: NAV_HUES.schedules, label: t('sidebar.schedules'), icon: Clock, on: showSchedules, busy: scheduleRunning ? t('schedules.card.running') : undefined, onClick: () => { setShowSchedules(true); closeOnMobile(); } },
+        { key: 'connectors', hue: NAV_HUES.connectors, label: t('settings.section.connectors'), icon: Plug, on: false, onClick: () => { openSettings('connectors'); closeOnMobile(); } },
+        { key: 'documents', hue: NAV_HUES.documents, label: t('sidebar.documents'), icon: FileText, on: false, onClick: () => { setShowDocLibrary(true); closeOnMobile(); } },
+        { key: 'skills', hue: NAV_HUES.skills, label: t('settings.section.skills'), icon: Sparkles, on: skillsOpen, onClick: () => { openSettings('skills'); closeOnMobile(); } },
     ];
     const currentPage = nav.find((page) => page.on);
     const pages = nav.map(({ key, hue, label, icon: Icon, on, busy, onClick }) => (

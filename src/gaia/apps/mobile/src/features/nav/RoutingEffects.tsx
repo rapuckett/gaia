@@ -11,6 +11,7 @@ import { useRouteNoticeStore } from '@/state/routeNotice';
 import { chatFromLink, chatToRestore } from './launch';
 import { activeChatId, openChat } from './navigation';
 import { useQuickActionRouting } from './quickActions';
+import { RouteMemory } from './settingsReturn';
 
 /**
  * The app's routing on top of the file routes: reopens the last chat once at launch, opens the
@@ -56,5 +57,5 @@ export function RoutingEffects() {
         if (id) openChat(router, id);
     }, [loaded, sessions, linked, lastChatId, choseNewChat, hasNewChatDraft, pathname, router]);
 
-    return null;
+    return <RouteMemory />;
 }
