@@ -10,7 +10,10 @@ import { GaiaClientProvider } from '@/data';
 import { ThemeProvider } from '@/ui';
 
 import { openSettings } from './openSettings';
+import { groupOfSection } from './groups';
 import { SettingsSectionScreen } from './SettingsSectionScreen';
+import { settingsHref } from './settingsHref';
+import { searchPhoneSettings } from './settingsSearch';
 
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -79,5 +82,19 @@ beforeEach(() => jest.clearAllMocks());
         const nav = { push: jest.fn() };
         openSettings('privacy', 'report', 'about', nav);
         expect(nav.push).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'privacy', target: 'report', from: 'about' } });
+    });
+    it.each([
+        ['vram', 'model', 'models'],
+        ['image size', 'images', 'models'],
+        ['privacy', 'privacy', 'safety'],
+        ['dark mode', 'general', 'general'],
+    ])('SET-NAV-04: a search hit for "%s" opens its %s section in the %s group, and Back to returns to where the jump began', async (query, section, group) => {
+        const hit = searchPhoneSettings(query, 'en').find((h) => h.section === section);
+        expect(hit).toBeTruthy();
+        expect(groupOfSection(hit!.section).id).toBe(group);
+        const { params } = settingsHref(hit!.section, hit!.target, 'advanced');
+        await open(params as Record<string, string>);
+        await fireEvent.press(await screen.findByText('Back to Advanced'));
+        expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: '/settings/[section]', params: { section: 'advanced' } });
     });
 });
