@@ -193,7 +193,7 @@ function SetupBody({
                     inputRef={(node) => {
                         inputs.current[field.key] = node;
                     }}
-                    error={flaggedKey === field.key && !canSaveSetup(form, values) ? form === 'oauthClient' ? t('formNeed.clientId') : t('formNeed.connectorKey', { name: isolate(connector.display_name) }) : undefined}
+                    error={flaggedKey === field.key && !canSaveSetup(form, values) ? (form === 'oauthClient' ? t('formNeed.clientId') : t('formNeed.connectorKey', { name: isolate(connector.display_name) })) : undefined}
                     onChangeText={(text) => {
                         setSaved(false);
                         if (plainFieldKeys(connector, form).includes(field.key)) sheetDrafts.set(draftKey(connector, form, field.key), text);

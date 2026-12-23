@@ -82,7 +82,7 @@ export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: Memor
     const busy = phase === 'running' || phase === 'saving';
     const kept = items.filter((item) => item.checked).length;
     const needPick = pickFlag && kept === 0;
-    const save = () => {
+    const saveSelected = () => {
         if (kept === 0) {
             setPickFlag(true);
             focusNode(listRef.current);
@@ -196,7 +196,7 @@ export function ProfileCard({ kind, notify }: { kind: ProfileKind; notify: Memor
                                 full
                                 busy={phase === 'saving'}
                                 disabled={locked}
-                                onPress={save}
+                                onPress={saveSelected}
                                 testID={`profile-${kind}-save`}
                             />
                         )}

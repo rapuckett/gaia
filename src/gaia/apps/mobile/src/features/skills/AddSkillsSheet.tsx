@@ -342,7 +342,7 @@ function PreviewRow({
     allowCode: boolean;
     picked: boolean;
     onToggle: () => void;
-    focusRef?: Ref<View>;
+    focusRef?: Ref<ComponentRef<typeof View>>;
 }) {
     const t = useT();
     const tag = s.error
