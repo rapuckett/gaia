@@ -76,7 +76,7 @@ describe('failure report on a message', () => {
         expect(mocked.fetchSetupReport).toHaveBeenCalledWith('diagnostics-20261104-192300.tgz');
         expect(click).toHaveBeenCalled();
         expect(screen.getByText(/diagnostics-20261104-192300\.tgz/)).toBeInTheDocument();
-        expect(announce).toHaveBeenCalledWith(expect.stringContaining('Saved'));
+        expect(announce).toHaveBeenCalledWith(expect.stringContaining('Downloaded'));
     });
 
     it('says why when the report could not be saved', async () => {
