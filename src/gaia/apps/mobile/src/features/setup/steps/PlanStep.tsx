@@ -334,12 +334,14 @@ export function PlanStep({ ctx }: { ctx: SetupStepContext }) {
                 </Stack>
             ) : null}
             {planQuery.error ? (
+                <Presence show kind="height">
                 <Notice
                     tone="danger"
                     message={t('setup.plan.refreshFailed')}
                     detail={describeHttpFailure(planQuery.error, t).detail}
                     action={{ label: t('setup.tryAgain'), onPress: () => void planQuery.refetch() }}
                 />
+                </Presence>
             ) : null}
             {short && !cloud ? (
                 <Presence show kind="height">

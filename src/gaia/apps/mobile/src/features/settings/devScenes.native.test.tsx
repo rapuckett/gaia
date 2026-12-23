@@ -86,7 +86,7 @@ describeNative('/dev/settings', () => {
         ['model-key-error', /Your PC got an error from/],
         ['model-key-store-locked', "Your PC's key store is locked, so GAIA can't read your saved key."],
         ['model-key-saved-disconnected', /has your key but is not connected yet/],
-        ['model-search-empty', 'No models match.'],
+        ['model-search-empty', /found no models/],
         ['model-hf-checking', /Needs 64 GB/],
         ['model-hf-warnings', /Not tested on the NPU/],
         ['model-details-npu', /Measured:.*17\/20 tasks/],
