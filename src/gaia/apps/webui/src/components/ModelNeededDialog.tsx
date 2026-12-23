@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2 } from 'lucide-react';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
@@ -10,6 +10,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useT } from '../i18n/useT';
 import * as api from '../services/api';
 import { useModelNeededStore } from '../stores/modelNeededStore';
+import { Presence } from './motion';
 import { formatSize } from './setup/format';
 import './ModelNeededDialog.css';
 
@@ -133,8 +134,9 @@ export function ModelNeededDialog() {
         }, POLL_MS);
     }, [need, settle, stop, t]);
 
+    let body: ReactNode = null;
     if (need?.off) {
-        return createPortal(
+        body = (
             <div className="model-needed-overlay">
                 <div ref={panel} className="model-needed" role="dialog" aria-modal="true" aria-label={t(`modelNeeded.off.${need.off}.title`)}>
                     <h2 className="model-needed-title">{t(`modelNeeded.off.${need.off}.title`)}</h2>
@@ -144,45 +146,44 @@ export function ModelNeededDialog() {
                         <button type="button" className="btn-primary" onClick={() => settle(true)}>{t('modelNeeded.off.send')}</button>
                     </div>
                 </div>
-            </div>,
-            document.body,
+            </div>
         );
-    }
-    if (!need?.model) return null;
-    const { model, job, disk_free_gb: freeGb } = need;
-    // The same rule as setup's: more to download than is free.
-    const tooBig = model.size_gb != null && freeGb != null && model.size_gb > freeGb;
-    const short = tooBig || serverShort;
-    return createPortal(
-        <div className="model-needed-overlay">
-            <div ref={panel} className="model-needed" role="dialog" aria-modal="true" aria-label={t('modelNeeded.dialog')}>
-                <h2 className="model-needed-title">{t(`modelNeeded.title.${job}`)}</h2>
-                <p className="model-needed-line">
-                    <bdi>{model.name}</bdi>
-                    {model.size_gb != null && <>, <bdi dir="ltr">{formatSize(model.size_gb)}</bdi></>}
-                    {freeGb != null && <> · {t('modelNeeded.free')} <bdi dir="ltr">{formatSize(freeGb)}</bdi></>}
-                </p>
-                {model.source && <p className="model-needed-from">{t('setup.contents.from')} <bdi dir="ltr">{model.source}</bdi></p>}
-                <p className="model-needed-from">{t('modelNeeded.waits')}</p>
-                {downloading && (
-                    percent != null
-                        ? <progress className="setup-progress" max={100} value={percent} aria-label={t('modelNeeded.dialog')} />
-                        : <p role="status"><Loader2 size={13} className="spin" aria-hidden="true" /> {t('modelNeeded.starting')}</p>
-                )}
-                {tooBig && !downloading && (
-                    <p className="setup-error" role="alert">
-                        {t('modelNeeded.lowDisk', { need: formatSize(model.size_gb ?? 0), free: formatSize(freeGb ?? 0), freeUp: formatSize((model.size_gb ?? 0) - (freeGb ?? 0)) })}
+    } else if (need?.model) {
+        const { model, job, disk_free_gb: freeGb } = need;
+        // The same rule as setup's: more to download than is free.
+        const tooBig = model.size_gb != null && freeGb != null && model.size_gb > freeGb;
+        const short = tooBig || serverShort;
+        body = (
+            <div className="model-needed-overlay">
+                <div ref={panel} className="model-needed" role="dialog" aria-modal="true" aria-label={t('modelNeeded.dialog')}>
+                    <h2 className="model-needed-title">{t(`modelNeeded.title.${job}`)}</h2>
+                    <p className="model-needed-line">
+                        <bdi>{model.name}</bdi>
+                        {model.size_gb != null && <>, <bdi dir="ltr">{formatSize(model.size_gb)}</bdi></>}
+                        {freeGb != null && <> · {t('modelNeeded.free')} <bdi dir="ltr">{formatSize(freeGb)}</bdi></>}
                     </p>
-                )}
-                {error && <p className="setup-error" role="alert">{error}</p>}
-                <div className="model-needed-actions">
-                    <button type="button" className="btn-secondary" onClick={close}>{t('modelNeeded.notNow')}</button>
-                    <button type="button" className="btn-primary" onClick={() => void download(short)} disabled={downloading}>
-                        {short ? t('setup.confirm.downloadAnyway') : error ? t('setup.tryAgain') : t('modelNeeded.download')}
-                    </button>
+                    {model.source && <p className="model-needed-from">{t('setup.contents.from')} <bdi dir="ltr">{model.source}</bdi></p>}
+                    <p className="model-needed-from">{t('modelNeeded.waits')}</p>
+                    {downloading && (
+                        percent != null
+                            ? <progress className="setup-progress" max={100} value={percent} aria-label={t('modelNeeded.dialog')} />
+                            : <p role="status"><Loader2 size={13} className="spin" aria-hidden="true" /> {t('modelNeeded.starting')}</p>
+                    )}
+                    {tooBig && !downloading && (
+                        <p className="setup-error" role="alert">
+                            {t('modelNeeded.lowDisk', { need: formatSize(model.size_gb ?? 0), free: formatSize(freeGb ?? 0), freeUp: formatSize((model.size_gb ?? 0) - (freeGb ?? 0)) })}
+                        </p>
+                    )}
+                    {error && <p className="setup-error" role="alert">{error}</p>}
+                    <div className="model-needed-actions">
+                        <button type="button" className="btn-secondary" onClick={close}>{t('modelNeeded.notNow')}</button>
+                        <button type="button" className="btn-primary" onClick={() => void download(short)} disabled={downloading}>
+                            {short ? t('setup.confirm.downloadAnyway') : error ? t('setup.tryAgain') : t('modelNeeded.download')}
+                        </button>
+                    </div>
                 </div>
             </div>
-        </div>,
-        document.body,
-    );
+        );
+    }
+    return createPortal(<Presence show={!!body} className="presence--exit-only">{body}</Presence>, document.body);
 }

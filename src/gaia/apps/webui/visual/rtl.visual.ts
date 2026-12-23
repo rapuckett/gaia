@@ -1191,6 +1191,27 @@ for (const locale of ['en', 'ar']) {
             return { onButton: !!top && (top === button || button.contains(top)), cornerInBar: !!corner?.closest('.undo-bar') };
         });
         expect(hit).toEqual({ onButton: true, cornerInBar: true });
+        await shot(page, `undo-bar-drawer-${locale}`);
+    });
+
+    test(`a toast raised over full-screen Settings sits at the screen's foot, not at the hidden composer (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '', locale);
+        await page.getByRole('button', { name: /Open sidebar|فتح الشريط الجانبي/ }).click();
+        await page.getByRole('button', { name: /Settings|الإعدادات/ }).first().click();
+        await expect(page.locator('.settings-dialog')).toBeVisible();
+        await page.evaluate(() => {
+            const toast = document.createElement('div');
+            toast.className = 'toast toast-dismissible';
+            toast.id = 'probe-toast';
+            toast.textContent = 'Probe';
+            document.getElementById('toast-dock')?.append(toast);
+        });
+        await settled(page.locator('#probe-toast'));
+        await shot(page, `settings-toast-foot-${locale}`);
+        const below = await page.evaluate(() => window.innerHeight - document.getElementById('probe-toast')!.getBoundingClientRect().bottom);
+        expect(below, 'the toast sits within 16px of the screen foot').toBeLessThanOrEqual(16);
+        expect(below).toBeGreaterThanOrEqual(0);
     });
 
     test(`every toast in the dock sits at the same offset, whichever children are mounted (${locale})`, async ({ page }) => {
@@ -15244,7 +15265,7 @@ for (const [width, label] of [[1200, 'desktop'], [390, 'phone']] as const) {
             await page.getByRole('dialog').locator('[data-section="permissions"]').click();
             const saved = page.getByTestId('saved-grants');
             await expect(saved.locator('.grant-row')).toHaveCount(3);
-            await expect(page.locator('.segmented [aria-checked="true"]')).toBeVisible();
+            await expect(page.locator('.presence:not(.is-exiting) .segmented [aria-checked="true"]')).toBeVisible();
             await expect(saved.locator('.link-btn').last()).toBeVisible();
             await expect(page.locator('.settings-card .settings-hint').first()).toContainText(locale === 'en' ? 'New chats run routine work without asking' : /./);
             await expect(page.locator('.permission-chat').getByRole('button', { name: locale === 'en' ? 'Turn off Auto' : /./ })).toBeVisible();
