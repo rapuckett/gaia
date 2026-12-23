@@ -1003,6 +1003,11 @@ middle marked as cut. The `in …` line also appears when an earlier `cd` left t
 session in another folder. A `WRITE` or `RUNS CODE` command gets one plain line
 saying what it can do.
 
+A request too long to show in full can only be denied: the prompt says so under
+its title and offers `n/esc` alone. `y` and `a` don't answer it; they emphasize
+that note. Deny it and ask GAIA to do it
+in smaller steps.
+
 A command GAIA doesn't run unasked — `python script.py`, `git commit`, `npm test`
 with no skill loaded for it — gets this prompt rather than an error. `a` covers
 that one command family (`git commit`, `python (any script)`) for the session and
