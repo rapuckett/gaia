@@ -1,6 +1,9 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
 import { act, render, screen } from '@testing-library/react-native';
 import { AccessibilityInfo, Keyboard, Platform, Text as RNText } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
@@ -92,5 +95,13 @@ describeNative('SetupHead', () => {
         jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
         await render(<SetupHead title="Hello" eyes={{ mood: 'greet' }} />, { wrapper: wrap });
         expect(screen.getByText('still')).toBeTruthy();
+    });
+});
+
+describeNative('StepHead lede', () => {
+    // noPopIn counts only Notice, ScreenBanner, InlineError and Chip, so it does not see a bare lede Text.
+    it('sits inside Presence and Swap, so it never pops in or out', () => {
+        const source = readFileSync(join(__dirname, 'SetupHead.tsx'), 'utf8');
+        expect(source).toMatch(/<Presence show=\{!!head\.lede\} kind="height">\s*<Swap keyed=\{head\.lede \?\? ''\}>\s*<Text tone="secondary">/);
     });
 });
