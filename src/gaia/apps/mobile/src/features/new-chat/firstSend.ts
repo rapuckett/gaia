@@ -11,6 +11,8 @@ export interface FirstSendDeps {
     createSession: () => Promise<{ id: string }>;
     // Resolves false when the chat exists but the send could not start.
     deliver: (sessionId: string, text: string) => Promise<boolean | void>;
+    // The same for a message waiting in line: one GAIA never answered resolves too, and the chat settles it.
+    deliverWaiting?: (sessionId: string, text: string) => Promise<boolean | void>;
     // Texts typed while the chat was being created; taking them empties that list.
     takeHeld: () => string[];
     // Moves the held texts into the chat's queue and sends them in order.
@@ -114,8 +116,10 @@ export function createFirstSend(initialDeps: FirstSendDeps, initialText = ''): F
             set({ sending: true, opening: first.text, error: null, errorDetail: undefined });
             try {
                 const session = await deps.createSession();
-                if ((await deps.deliver(session.id, first.text)) === false) throw new GaiaError('newChat.firstNotSent');
-                // GAIA took it, so whatever happens next shows in the chat and it never goes out again.
+                const sending = (deps.deliverWaiting ?? deps.deliver)(session.id, first.text);
+                first.handedOver();
+                if ((await sending) === false) throw new GaiaError('newChat.firstNotSent');
+                // GAIA has it or may have it: the chat settles which, and it never starts another chat.
                 first.sent();
                 opened(session.id);
             } catch (err) {

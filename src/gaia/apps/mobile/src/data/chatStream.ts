@@ -602,6 +602,8 @@ export interface SendTurnOptions {
     keep?: KeepUnsent;
     /** The saved question this one asks again: it and what follows give way only to an answered turn. */
     replaceFrom?: number;
+    /** The chat was just made, so nothing is saved in it and any copy of the message is this send's. */
+    newChat?: boolean;
 }
 
 /** Starts a turn; false when the text is empty or a turn is already running in this chat. */
@@ -613,7 +615,7 @@ export function sendTurn(deps: ChatStreamDeps, sessionId: string, text: string, 
     if (existing && (existing.kind !== 'attach' || existing.sawEvent || existing.resumed)) return false;
     existing?.view.abort();
     const list = deps.queryClient.getQueryData<MessageList>(queryKeys.messages(sessionId));
-    const known = list ? list.messages.filter((m) => m.id > 0).map((m) => m.id) : null;
+    const known = list ? list.messages.filter((m) => m.id > 0).map((m) => m.id) : options.newChat ? [] : null;
     const recordId = options.keep && noteUndecided(sessionId, message, known, options.replaceFrom);
     const run: Run = {
         ...newRun('send'),

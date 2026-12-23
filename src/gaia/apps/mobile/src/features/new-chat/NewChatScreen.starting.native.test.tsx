@@ -10,6 +10,7 @@ import type { Session } from '@/api/client.types';
 import { GaiaApiError } from '@/api/errors';
 import { ChatScreen } from '@/features/chat/ChatScreen';
 import { translator } from '@/i18n/useT';
+import { undecidedOf } from '@/state/undecidedSends';
 import { useConnectionStore } from '@/state/connection';
 import { advance, CHAT, fakePc, mountChat, quit, READY, STARTING, type, type FakePc } from '@/test-support/unsentChat';
 
@@ -114,16 +115,82 @@ describeNative('messages for a new chat while GAIA is starting', () => {
         expect(box()).toBe('Still typing');
     });
 
+    describe('when the line drops after the chat is made and before the PC answers', () => {
+        /** The chat is made, then the PC goes away as the first message is on its way. */
+        async function drop(taken: boolean) {
+            const opening = await open();
+            const { pc } = opening;
+            pc.saved.splice(0);
+            const make = pc.client.createSession;
+            pc.client.createSession = async (...args) => {
+                const session = await make(...args);
+                pc.up = false;
+                pc.takesSilently = taken;
+                return session;
+            };
+            await type('First');
+            await type('Second');
+            pc.status = READY;
+            await advance(NEXT_STATUS_MS);
+            expect(pc.made).toBe(1);
+            expect(opening.opened).toHaveBeenCalledWith(CHAT);
+            expect(sent(pc)).toEqual(['First']);
+            pc.up = true;
+            pc.takesSilently = false;
+            await advance(NEXT_STATUS_MS);
+            return pc;
+        }
+        const asked = (pc: FakePc) => pc.saved.filter((row) => row.role === 'user').map((row) => row.content);
+
+        it('and the PC has the message: the chat shows it once and the second follows', async () => {
+            const pc = await drop(true);
+            await advance(NEXT_STATUS_MS);
+            expect(asked(pc)).toEqual(['First', 'Second']);
+            expect(sent(pc)).toEqual(['First', 'Second']);
+            expect(screen.queryByText(t('queue.notSentBare'))).toBeNull();
+            expect(screen.getAllByText('First')).toHaveLength(1);
+        });
+
+        it('and the PC does not have it: Not sent in that chat, the second behind it, and Send again makes no other chat', async () => {
+            const pc = await drop(false);
+            expect(sent(pc)).toEqual(['First']);
+            expect(screen.getAllByText(t('queue.notSentBare'))).toHaveLength(1);
+            expect(screen.getAllByText(/^(First|Second)$/).map((row) => row.props.children)).toEqual(['First', 'Second']);
+            await fireEvent.press(rowAction('queue.sendAgainAria', 'First'));
+            await advance(5000);
+            expect(pc.made).toBe(1);
+            expect(asked(pc)).toEqual(['First', 'Second']);
+        });
+
+        it('and the app is closed meanwhile: the message is kept in that chat only', async () => {
+            const { pc, show } = await open();
+            pc.client.sendMessage = async function* () {
+                await new Promise(() => {});
+            };
+            await type('First');
+            await type('Second');
+            pc.status = READY;
+            await advance(NEXT_STATUS_MS);
+            await quit();
+            await show();
+            await advance(10);
+            expect(screen.queryByText('First')).toBeNull();
+            expect(rowAction('queue.sendAgainAria', 'Second')).toBeTruthy();
+            expect(undecidedOf(CHAT).map((s) => s.text)).toEqual(['First']);
+        });
+    });
+
     it('stay when the first turn is refused, and none has gone out twice', async () => {
-        const { pc } = await open();
+        const { pc, opened } = await open();
         await type('First');
         await type('Second');
-        pc.refuseWith = new GaiaApiError(503, 'The model server did not start.');
+        pc.refuseWith = new GaiaApiError(400, 'The message was refused.');
         pc.status = READY;
         await advance(NEXT_STATUS_MS);
         await advance(NEXT_STATUS_MS);
         expect(sent(pc)).toEqual(['First']);
-        expect(screen.getByText('The model server did not start.')).toBeTruthy();
+        expect(screen.getByText('The message was refused.')).toBeTruthy();
+        expect(opened).not.toHaveBeenCalled();
         expect(screen.getAllByText(/^(First|Second)$/)).toHaveLength(2);
     });
 

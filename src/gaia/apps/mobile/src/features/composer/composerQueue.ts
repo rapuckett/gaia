@@ -40,8 +40,8 @@ export interface QueueFailure {
     detail?: string;
 }
 
-/** `kept`: brought back from an earlier launch, so it goes out only when the person asks. `replaceFrom`: the saved question it asks again. */
-export type HeldMessage = QueuedMessage & { failure?: QueueFailure; kept?: boolean; replaceFrom?: number };
+/** `kept`: brought back from an earlier launch, so it goes out only when the person asks. `replaceFrom`: the saved question it asks again. `handed`: its new chat keeps it as undecided now. */
+export type HeldMessage = QueuedMessage & { failure?: QueueFailure; kept?: boolean; replaceFrom?: number; handed?: boolean };
 
 const NONE: HeldMessage[] = [];
 
@@ -145,6 +145,8 @@ function sentAgain(items: HeldMessage[], id: number): HeldMessage[] {
 /** A new chat's first waiting message, on its way out: the others stay in line until it is settled. */
 export interface WaitingFirst {
     text: string;
+    /** The chat holds it as undecided from here, so quitting must not bring it back in both places. */
+    handedOver(): void;
     sent(): void;
     /** Nothing went out: every waiting message stays, in order, with its reason. */
     failed(err: unknown): void;
@@ -157,6 +159,7 @@ export function takeFirst(): WaitingFirst | undefined {
     change(NEW_CHAT, (items) => promote(items, id, 'queued', 'starting'));
     return {
         text,
+        handedOver: () => change(NEW_CHAT, (items) => items.map((m) => (m.id === id ? { ...m, handed: true } : m))),
         sent: () => change(NEW_CHAT, (items) => remove(items, id)),
         failed: (err) => {
             const { error, failure } = failureOf(err);
@@ -373,6 +376,8 @@ export interface ComposerQueue {
     queueHeld(sessionId: string, items: HeldMessage[]): void;
     /** Sends as the chat's next turn: true once GAIA took it, false when a turn is already running; rejects when GAIA never took it. */
     deliver(sessionId: string, text: string): Promise<boolean | void>;
+    /** As `deliver`, but a message GAIA never answered counts as taken: the chat finds out, and shows it as Not sent there. */
+    deliverWaiting(sessionId: string, text: string): Promise<boolean | void>;
     /** Sends the held items in order once the chat exists. */
     flush(sessionId: string): Promise<void>;
 }
@@ -399,7 +404,7 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
     const queueHeld = useCallback((chat: string, items: HeldMessage[]) => change(chat, (list) => [...list, ...items]), []);
 
     const start = useCallback(
-        async (chat: string, text: string, waitWhenUndecided: boolean, replaceFrom?: number) => {
+        async (chat: string, text: string, waitWhenUndecided: boolean, replaceFrom?: number, newChat?: boolean) => {
             if (!client) throw new GaiaConfigError('mobileApp.error.noConnection');
             // Only once GAIA took it does it leave the queue; one it never took shows as Not sent.
             return new Promise<boolean>((resolve, reject) => {
@@ -408,6 +413,7 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
                     keep: (unsent, error, from) => queueUnsent(chat, unsent, error, from),
                     waitWhenUndecided,
                     replaceFrom,
+                    newChat,
                     onQueuedOutcome: (outcome) => (outcome.taken ? resolve(true) : reject(outcome.error)),
                 });
                 if (!started) resolve(false);
@@ -418,6 +424,8 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
 
     // A first send that fails goes back to the new-chat box, so it is never left undecided.
     const deliver = useCallback((chat: string, text: string) => start(chat, text, false), [start]);
+
+    const deliverWaiting = useCallback((chat: string, text: string) => start(chat, text, true, undefined, true), [start]);
 
     const flush = useCallback(
         async (chat: string) => {
@@ -485,7 +493,7 @@ export function useComposerQueue(sessionId: string | null): ComposerQueue {
         return waiting;
     }, []);
 
-    return { held, hold, holdForStart, remove: dropItem, edit, reinsert, retry, steer, draft, setDraft, returning, busyRetry, markStopped, restore, takeHeld, queueHeld, deliver, flush };
+    return { held, hold, holdForStart, remove: dropItem, edit, reinsert, retry, steer, draft, setDraft, returning, busyRetry, markStopped, restore, takeHeld, queueHeld, deliver, deliverWaiting, flush };
 }
 
 /** Keeps the chat's queue in step with the running reply's follow-up events. */

@@ -151,6 +151,10 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 useResearchStore.getState().adoptDraft(sessionId, text);
                 return queue.deliver(sessionId, text);
             },
+            deliverWaiting: (sessionId, text) => {
+                useResearchStore.getState().adoptDraft(sessionId, text);
+                return queue.deliverWaiting(sessionId, text);
+            },
             flush: (sessionId) => {
                 adoptWaiting(sessionId);
                 return queue.flush(sessionId);
