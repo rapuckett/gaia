@@ -80,6 +80,7 @@ export function AppDrawer({ navigation, state }: DrawerContentComponentProps) {
         >
             <ChatDrawerContent
                 activeId={activeChatId(pathname)}
+                awake={permanent || drawerStatus === 'open'}
                 live={live}
                 queues={queues}
                 routeNames={routeNames}
