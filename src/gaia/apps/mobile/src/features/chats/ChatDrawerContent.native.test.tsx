@@ -94,11 +94,11 @@ describeNative('the drawer footer and header', () => {
 
     it('keeps Documents, Skills and the summary in the scrolling list header', async () => {
         await mountList();
-        expect(screen.getByTestId('drawer-nav-documents')).toBeTruthy();
-        expect(screen.getByTestId('drawer-nav-skills')).toBeTruthy();
-        const header = screen.getByLabelText('Recent').props.ListHeaderComponent ?? null;
-        expect(header).not.toBeNull();
-        expect(screen.getByTestId('drawer-runs')).toBeTruthy();
+        const list = screen.getByLabelText('Recent');
+        expect(within(list).getByTestId('drawer-nav-documents')).toBeTruthy();
+        expect(within(list).getByTestId('drawer-nav-skills')).toBeTruthy();
+        expect(within(list).getByTestId('drawer-runs')).toBeTruthy();
+        expect(within(screen.getByTestId('drawer-footer')).queryByTestId('drawer-nav-documents')).toBeNull();
     });
 
     it('scrolls to the first chat in a state and marks that row when its chip is tapped', async () => {
