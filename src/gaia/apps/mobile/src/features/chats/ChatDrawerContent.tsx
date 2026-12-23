@@ -40,7 +40,6 @@ import {
     SectionList,
     Stack,
     Spacer,
-    StatusRing,
     StatusWord,
     ChatIcon,
     Swap,
@@ -54,6 +53,8 @@ import { UndoBar, useUndo } from '@/features/undo';
 
 import { ChatRowSheets, type RowSheet } from './ChatRowSheets';
 import { declaredNavEntries, type NavEntry } from './navEntries';
+import { RowStatusMark } from './RowStatusMark';
+import { EyesGateContext, type EyesGate } from './StatusEyes';
 import { SearchResultRow } from './SearchResultRow';
 import { useShowAutomated } from './showAutomated';
 import { useMarkReadWhenSeen } from './useMarkReadWhenSeen';
@@ -76,6 +77,8 @@ import {
     type RowErrorKind,
 } from './chatList';
 
+const VIEWABILITY = { itemVisiblePercentThreshold: 1 } as const;
+
 export interface ChatListError {
     kind: RowErrorKind;
     error: unknown;
@@ -96,6 +99,8 @@ export interface ChatDrawerContentProps {
     onOpenRoute?: (route: string) => void;
     /** Shows a Your PCs button in the header when given. */
     onPcs?: () => void;
+    /** False while the drawer is closed, so the row eyes hold still. Defaults to open. */
+    awake?: boolean;
     live?: LiveRuns;
     queues?: Readonly<Record<string, readonly QueuedMessage[]>>;
     /** The last failed row action, shown as an alert until the next one succeeds. */
@@ -104,7 +109,7 @@ export interface ChatDrawerContentProps {
     dev?: { query?: string; sheet?: { rowId: string; mode: RowSheet['mode'] } };
 }
 
-export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPcs, routeNames = [], activeRoute, onOpenRoute, live, queues, error, dev }: ChatDrawerContentProps) {
+export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPcs, routeNames = [], activeRoute, onOpenRoute, awake = true, live, queues, error, dev }: ChatDrawerContentProps) {
     const t = useT();
     const sessions = useSessions();
     const now = useNow();
@@ -178,6 +183,11 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
     const timedOut = state === 'loading' && gate.phase === 'failed';
     const searchFailed = q !== '' && search.query === q && search.isError;
     const settled = search.settled || searchFailed;
+    const [visible, setVisible] = useState<ReadonlySet<string> | null>(null);
+    const onViewable = useRef(({ viewableItems }: { viewableItems: { item: ChatRow | null }[] }) => {
+        setVisible(new Set(viewableItems.flatMap((v) => (v.item ? [v.item.id] : []))));
+    }).current;
+    const eyesGate = useMemo<EyesGate>(() => ({ awake, visible }), [awake, visible]);
     const rowCount = sections.reduce((n, s) => n + s.data.length, 0);
 
     const [failure, setFailure] = useState<ChatListError | null>(null);
@@ -324,10 +334,13 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                 ListFooterComponent={<>{automated}{largeText ? footerRows : null}</>}
                 renderSectionHeader={({ section }) => <SectionHeader title={t(section.titleKey)} />}
                 renderItem={renderItem}
+                onViewableItemsChanged={onViewable}
+                viewabilityConfig={VIEWABILITY}
             />
         ) : null;
 
     return (
+        <EyesGateContext.Provider value={eyesGate}>
         <Screen
             edges={['top', 'bottom', 'start']}
             banner={null}
@@ -360,6 +373,7 @@ export function ChatDrawerContent({ activeId, onSelect, onClose, onNewChat, onPc
                 onCopy={copyRow}
             />
         </Screen>
+        </EyesGateContext.Provider>
     );
 }
 
@@ -477,7 +491,7 @@ const ChatListRow = memo(function ChatListRow({ row, onSelect, onMore }: { row: 
                     <Row gap="xs">
                         <Swap keyed={row.dot ?? ''}>
                             <View style={{ width: 16, height: 16 }} accessible={showStatus && !row.word} accessibilityLabel={showStatus && !row.word ? text.status! : undefined}>
-                                {row.dot ? <StatusRing status={RING[row.dot]} /> : <Swap keyed={`${row.icon}:${row.iconHue}`}><ChatIcon name={row.icon} hue={row.iconHue} /></Swap>}
+                                {row.dot ? <RowStatusMark id={row.id} status={row.dot} act={run?.act ?? 'think'} /> : <Swap keyed={`${row.icon}:${row.iconHue}`}><ChatIcon name={row.icon} hue={row.iconHue} /></Swap>}
                             </View>
                         </Swap>
                         {row.private ? <Icon icon={EyeOff} size="sm" label={t('row.private')} /> : null}
