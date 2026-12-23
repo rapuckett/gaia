@@ -16652,3 +16652,30 @@ for (const locale of ['en', 'ar']) {
         });
     }
 }
+
+/** Which way the Pages chevron points on screen, from its transform and its mirroring scale. */
+const chevronPoints = (page: Page) => page.locator('.sb-pages-chevron').evaluate((el) => {
+    const style = getComputedStyle(el);
+    const t = style.transform === 'none' ? new DOMMatrix() : new DOMMatrix(style.transform);
+    const [sx = '1', sy = sx] = style.scale === 'none' ? [] : style.scale.split(' ');
+    // The icon is a chevron pointing down; individual `scale` applies after `transform`.
+    const v = new DOMMatrix().scale(Number(sx), Number(sy)).multiply(t).transformPoint({ x: 0, y: 1 });
+    return Math.abs(v.y) > 0.5 ? (v.y > 0 ? 'down' : 'up') : (v.x > 0 ? 'right' : 'left');
+});
+
+for (const locale of ['en', 'ar']) {
+    for (const width of [1440, 390]) {
+        test(`sidebar pages: the chevron points down open and along the reading direction folded (${locale}, ${width}px)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            if (width < 769) await page.locator('.sidebar-toggle').click();
+            const toggle = page.locator('.sb-pages-toggle');
+            expect(await chevronPoints(page)).toBe('down');
+            await toggle.click();
+            await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+            await expect.poll(() => chevronPoints(page)).toBe(locale === 'ar' ? 'left' : 'right');
+            await shot(page, `pages-chevron-folded-${width}-dark-${locale}`);
+        });
+    }
+}
+

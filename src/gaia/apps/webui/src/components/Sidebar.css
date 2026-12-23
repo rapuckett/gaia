@@ -202,8 +202,13 @@
     transform: rotate(-90deg);
 }
 
-.sb-pages-toggle.is-folded .sb-pages-chevron:dir(rtl) {
-    transform: rotate(90deg);
+/* Folded, it points along the reading direction: mirrored right to left. Open, down either way. */
+:root[dir='rtl'] .sb-pages-chevron {
+    scale: -1 1;
+}
+
+.sb-pages-toggle .sb-pages-eyes {
+    display: inline-flex;
 }
 
 .sb-pages-label {
@@ -261,7 +266,7 @@
 
 /* A page at work comes first there, so its mark never wraps away. */
 @container (max-width: 200px) {
-    .sb-pages-icons .status-eyes { order: -1; }
+    .sb-pages-icons > .sb-pages-eyes { order: -1; }
 }
 
 .sb-pages {

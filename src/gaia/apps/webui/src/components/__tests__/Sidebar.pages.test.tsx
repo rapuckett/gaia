@@ -75,6 +75,7 @@ describe('Sidebar pages', () => {
         await userEvent.click(toggle());
         expect(toggle()).toHaveAccessibleName('Pages, Scheduled: Running…');
         expect(toggle().querySelectorAll('.status-eyes')).toHaveLength(1);
+        expect(toggle().querySelector('.sb-pages-eyes')).toHaveAttribute('title', 'Scheduled: Running…');
         act(() => useScheduleStore.setState({ schedules: [{ ...running, running: false }] }));
         expect(toggle()).toHaveAccessibleName('Pages');
         expect(toggle().querySelector('.status-eyes')).toBeNull();

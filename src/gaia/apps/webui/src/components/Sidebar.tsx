@@ -828,8 +828,8 @@ export function Sidebar({ onNewChat, onMobileAccess, tunnelActive }: SidebarProp
                                 {/* Folded, the page you are on takes the label's place. */}
                                 <span className="sb-pages-label">{(pagesFolded && currentPage?.label) || t('sidebar.pages')}</span>
                                 <Presence show={pagesFolded && !phone} as="span" className="sb-pages-icons">
-                                    {nav.map(({ key, hue, icon: Icon, busy }) => (busy
-                                        ? <StatusEyes key={key} act="tool" />
+                                    {nav.map(({ key, hue, label, icon: Icon, busy }) => (busy
+                                        ? <span key={key} className="sb-pages-eyes" title={`${label}: ${busy}`}><StatusEyes act="tool" /></span>
                                         : <Icon key={key} size={14} className="duo" data-hue={hue} aria-hidden="true" />))}
                                 </Presence>
                             </button>
