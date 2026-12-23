@@ -1,6 +1,7 @@
 // Copyright(C) 2025-2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
+import { breakableAtFolders } from '../utils/breakableAtFolders';
 import { createContext, useState, useCallback, useContext, useEffect, useId, useMemo, useRef, useLayoutEffect } from 'react';
 import {
     ChevronRight,
@@ -1875,7 +1876,7 @@ function StepBody({ step, thoughtMs, failed, reason, autoNote }: { step: Activit
             {/* Why it failed, in plain words, before the raw output. */}
             {reason && reason !== step.result && <p className="flow-io-reason" dir="auto">{reason}</p>}
             {/* A command reads left to right even inside an Arabic answer. */}
-            {input && <pre className="flow-io flow-io-in" dir="ltr">{markStrayDirection(input)}</pre>}
+            {input && <pre className="flow-io flow-io-in" dir="ltr">{/^[^\s\\/]*[\\/]\S*$/.test(input) ? breakableAtFolders(markStrayDirection(input)) : markStrayDirection(input)}</pre>}
             {output && <CommandOutputView output={output} />}
             {step.mcpOutput && (
                 <div className="flow-io-out">

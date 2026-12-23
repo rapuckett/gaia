@@ -17435,6 +17435,10 @@ for (const locale of ['en', 'ar']) {
         await rows.nth(1).click();
         await expect(answer.locator('.flow-io-in').first()).toBeVisible();
         await answer.locator('.flow-io-in').first().scrollIntoViewIfNeeded();
+        // A long path breaks after a "/" first: each folder name stays whole on one line.
+        const parts = answer.locator('.flow-io-in .file-path-part');
+        expect(await parts.count(), 'the path is not split at its folders').toBeGreaterThan(4);
+        expect(await parts.evaluateAll((els) => els.filter((el) => el.getClientRects().length > 1).map((el) => el.textContent)), 'a folder name broke across lines').toEqual([]);
         // The path reads left to right and is whole in the box, wrapped or scrolled inside it.
         for (const el of await answer.locator('.arg-value, .flow-io-in').all()) {
             if ((await el.textContent())?.includes('action-items-draft.md')) {
