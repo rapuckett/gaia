@@ -7,7 +7,7 @@ import { de } from '../../i18n/locales/de';
 import { en } from '../../i18n/locales/en';
 import { es419 } from '../../i18n/locales/es-419';
 import { ptBR } from '../../i18n/locales/pt-BR';
-import { isBackchannel, yesOrNo } from '../conversationRules.core';
+import { ANSWER_WORDS, isBackchannel, yesOrNo } from '../conversationRules.core';
 
 describe('yesOrNo', () => {
     it('reads a yes, a no and neither', () => {
@@ -35,7 +35,9 @@ describe('a yes is the whole answer', () => {
 
 describe("GAIA's own lines about an approval, heard back by the microphone", () => {
     const locales = { en, de, 'es-419': es419, 'pt-BR': ptBR, ar };
-    const SPOKEN = ['voice.askYesNo', 'voice.yesOrNo', 'voice.needsYou', 'mobileApp.voice.answerAgain', 'mobileApp.voice.answerOnScreen', 'mobileApp.voice.tooLong'] as const;
+    const SPOKEN = ['voice.askYesNo', 'voice.yesOrNo', 'voice.needsYou', 'mobileApp.voice.answerAgain', 'mobileApp.voice.answerOnScreen', 'mobileApp.voice.tooLong', 'mobileApp.voice.notYet'] as const;
+    /** Lowercase words with one space around each, without punctuation or Arabic vowel marks. */
+    const plain = (text: string) => ` ${text.normalize('NFC').replace(/[\u064B-\u0652]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
     const cases = Object.entries(locales).flatMap(([language, locale]) => SPOKEN.map((key) => [language, key, locale.messages[key]] as const));
 
     it.each(cases)('%s %s is no answer, whole or cut at any word', (_language, _key, text) => {
@@ -47,6 +49,11 @@ describe("GAIA's own lines about an approval, heard back by the microphone", () 
                 expect(yesOrNo(heard), heard).toBeNull();
             }
         }
+    });
+
+    it.each(cases)('%s %s has no yes or no of its own language in it', (language, _key, text) => {
+        const { yes, no } = ANSWER_WORDS[language as keyof typeof ANSWER_WORDS];
+        expect([...yes, ...no].filter((word) => plain(text).includes(plain(word)))).toEqual([]);
     });
 });
 

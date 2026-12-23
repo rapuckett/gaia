@@ -171,7 +171,7 @@ function sceneLoop(name: string, scene: VoiceScene, t: Translate) {
             answerPermission: () => true,
             allowable: () => 'c1',
             screenReader: () => false,
-        notAllowed: () => 'voice.needsYou',
+        notAllowed: () => 'mobileApp.voice.notYet',
         },
         readSettings: scene.offline
             ? null

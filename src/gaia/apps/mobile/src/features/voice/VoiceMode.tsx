@@ -11,9 +11,12 @@ import { agentEventToStep } from '@webui/utils/streamSteps.core';
 import type { StreamEvent } from '@/api/client.types';
 import { fetchVoiceSettings, saveVoiceSettings, useGaiaClient, useSpeechSettings } from '@/data';
 import { sendTurn, stopTurn } from '@/data/chatStream';
+import { stopPcAudio } from '@/features/audio/playPcAudio';
 import { useReadAloudStore } from '@/features/audio/readAloudStore';
+import { markVoiced, stopTalkBack } from '@/features/audio/talkBack';
 import { useOfflineStore } from '@/features/offline/offlineStore';
 import { useT } from '@/i18n/useT';
+import { useScreenReader } from '@/platform/useScreenReader';
 import { useChatStreamStore } from '@/state/chatStreams';
 import { useConnectionStore, type ConnectionConfig } from '@/state/connection';
 import { useVoiceStore } from '@/state/voice';
@@ -256,18 +259,11 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
     }, []);
     const onSheet = useCallback((open: boolean) => cover('sheet', open), [cover]);
     // Taken as running until the phone says otherwise.
-    const screenReader = useRef(true);
+    const reader = useScreenReader(true);
+    const screenReader = useRef(reader);
     useEffect(() => {
-        const sub = AccessibilityInfo.addEventListener('screenReaderChanged', (on) => {
-            screenReader.current = on;
-        });
-        AccessibilityInfo.isScreenReaderEnabled()
-            .then((on) => {
-                screenReader.current = on;
-            })
-            .catch((err: unknown) => console.warn("[voice] couldn't tell whether a screen reader is running", err));
-        return () => sub.remove();
-    }, []);
+        screenReader.current = reader;
+    }, [reader]);
     const question = useChatStreamStore((s) => s.turns[chatId]?.pendingQuestion ?? null);
     const chatStatus = useChatStreamStore((s) => s.turns[chatId]?.status ?? 'idle');
     const offlinePhase = useOfflineStore((s) => s.phase);
@@ -294,6 +290,7 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
                     },
                 });
                 if (!sent) return false;
+                markVoiced(chatId);
                 // A stream that fails outright never sends done or error; the turn still has to end here.
                 const unwatch = useChatStreamStore.subscribe((s) => {
                     if ((s.turns[chatId]?.status ?? 'idle') !== 'idle') return;
@@ -316,7 +313,7 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
                 return true;
             },
             allowable: () => (covers.current.sheet || covers.current.away ? null : (allowableRef.current?.() ?? null)),
-            notAllowed: () => (!permissionRef.current ? false : permissionRef.current.prompt.argsTruncated ? 'mobileApp.voice.tooLong' : 'voice.needsYou'),
+            notAllowed: () => (!permissionRef.current ? false : permissionRef.current.prompt.argsTruncated ? 'mobileApp.voice.tooLong' : 'mobileApp.voice.notYet'),
             screenReader: () => screenReader.current,
         };
         const onPc = target === 'pc' && client;
@@ -339,8 +336,10 @@ function VoiceRunning({ speech, target, tag, chatId, openSettings, onClose, onBa
     }, [speech, target, tag, chatId, client, queryClient, t]);
 
     useEffect(() => {
-        // Read-aloud and voice mode share the phone's voice.
+        // The microphone would hear anything else that plays.
         useReadAloudStore.getState().stop();
+        stopTalkBack();
+        stopPcAudio();
         if (target === 'offline' && useOfflineStore.getState().phase === 'closed') void useOfflineStore.getState().load();
         loop.start();
         return () => loop.close();

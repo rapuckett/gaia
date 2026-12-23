@@ -60,6 +60,7 @@ import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
 import { useDirection, useT } from '@/i18n/useT';
 import { dirProp } from '@/platform/dirProp';
 import { COMPACT_HEIGHT } from '@/platform/layout';
+import { useScreenReader } from '@/platform/useScreenReader';
 import { Button, Disclosure, FirstLine, HScroll, Icon, Notice, Presence, Pressable, Row, ScrollBox, Sheet, SheetScope, Stack, Surface, Swap, Text, useTheme, VScrollFade, breakPath, type ButtonProps } from '@/ui';
 import { ChevronRight, Circle, CircleCheck, ShieldAlert, ShieldQuestion } from '@/ui/icons';
 import { EnterView } from '@/ui/motion/EnterView';
@@ -376,24 +377,30 @@ function ChangePreview({ args, whole }: { args: Record<string, unknown>; whole?:
     );
 }
 
+const CALENDAR_CHANGES = ['permission.calendar.newTitle', 'permission.calendar.newTime', 'permission.calendar.newLocation', 'permission.calendar.newDescription'] as const satisfies readonly MessageKey[];
+
 /** Title, time, account and people of a calendar change, as the web card lists them. */
 function CalendarDetails({ tool, args }: { tool: string; args: Record<string, unknown> }) {
     const t = useT();
     const { rows, peopleLabel, people } = calendarFacts(tool, args, t);
     const when = (v: (typeof rows)[number]['value']) =>
         v.kind === 'text' ? countBlanks(v.text) : v.when.raw ?? (v.when.allDay ? `${v.when.text} (${t.bare('permission.calendar.allDay')})` : v.when.text);
+    // A change to an event leads with what changes, under the event it is about.
+    const news = new Set(CALENDAR_CHANGES.map((key) => t(key)));
+    const changed = rows.find((r) => news.has(r.label));
+    const row = ({ label, value }: (typeof rows)[number]) => (
+        <Stack key={label} gap="xs">
+            <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
+                {label}
+            </Text>
+            <Text role="label" dir="auto" maxScale={NOTE_MAX_SCALE}>
+                {when(value)}
+            </Text>
+        </Stack>
+    );
     return (
         <Stack gap="xs" testID="perm-calendar">
-            {rows.map(({ label, value }) => (
-                <Stack key={label} gap="xs">
-                    <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
-                        {label}
-                    </Text>
-                    <Text role="label" dir="auto" maxScale={NOTE_MAX_SCALE}>
-                        {when(value)}
-                    </Text>
-                </Stack>
-            ))}
+            {rows.map((r) => (r === changed ? <Lead key={r.label} row>{row(r)}</Lead> : row(r)))}
             <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
                 {peopleLabel}
             </Text>
@@ -452,6 +459,8 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     if (!rows.length) return null;
     // What it will do each time, under its name and schedule.
     const runs = (['permission.automation.check', 'permission.automation.prompt', 'permission.automation.say'] as const).find((key) => rows.some((row) => row.key === key));
+    // An edit that changes none of those leads with its first change, under the automation's name.
+    const leadRow = runs ? rows.find((r) => r.key === runs) : tool === 'edit_automation' ? rows.find((r) => r.key !== 'permission.automation.target') : undefined;
     const row = ({ label, text, dir, command }: (typeof rows)[number]) => (
         <Stack key={label} gap="xs">
             <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
@@ -468,7 +477,7 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
     );
     return (
         <Stack gap="xs" testID="perm-automation">
-            {rows.map((r) => (runs && r.key === runs ? <Lead key={r.label} row>{row(r)}</Lead> : row(r)))}
+            {rows.map((r) => (r === leadRow ? <Lead key={r.label} row>{row(r)}</Lead> : row(r)))}
         </Stack>
     );
 }
@@ -477,11 +486,13 @@ function AutomationFacts({ tool, args }: { tool: string; args: Record<string, un
 function MailFacts({ header }: { header: MailHeader }) {
     const t = useT();
     const labels = new Map(MAIL_FIELDS);
+    // Who it goes to, whatever comes before it.
+    const to = header.fields.findIndex(([label]) => label === 'To');
     return (
         <Stack gap="xs" testID="perm-mail-header">
             {header.fields.map(([label, value], i) => {
                 const key = labels.get(label);
-                return (
+                const field = (
                     <Stack key={i} gap="xs">
                         {key ? (
                             <Text role="caption" tone="muted" maxScale={NOTE_MAX_SCALE}>
@@ -493,6 +504,7 @@ function MailFacts({ header }: { header: MailHeader }) {
                         </Text>
                     </Stack>
                 );
+                return i === to ? <Lead key={i} row>{field}</Lead> : field;
             })}
         </Stack>
     );
@@ -937,7 +949,7 @@ function ApprovalPage({
 /**
  * GAIA's permission question, inline above the composer. It is not dismissible and the
  * back gesture never answers it: only a button here does, and `busy` disables all of them.
- * A tap counts only once the card has sat still for APPROVAL_ARM_MS; a screen reader's activation counts at once.
+ * A tap counts only once the card has sat still for APPROVAL_ARM_MS; a screen reader's Deny counts at once.
  * When its heading, a few lines of what will run, the warnings and the answers can't all fit above the composer, it opens as a full-screen page instead,
  * which closes only by an answer or the timeout.
  * The caller keys it by `prompt.id`, because the deadline and the arm wait are fixed when it mounts.
@@ -986,7 +998,10 @@ export function PermissionPrompt({
     const { undrawn, report: reportDrawing } = useDrawing();
     const loading = undrawn.pending;
     // Whether the first lines of what runs are in view; the preview says.
-    const [leadSeen, setLeadSeen] = useState(true);
+    const [leadInView, setLeadSeen] = useState(true);
+    // A screen reader reads the box without scrolling it.
+    const screenReader = useScreenReader(false);
+    const leadSeen = leadInView || screenReader;
     const arm = useApprovalArm({ keyboard: true, hold: loading || !leadSeen });
     // The loading line stays through the wait after it, so a dimmed Allow never goes without its reason.
     const [wasLoading, setWasLoading] = useState(loading);
@@ -1063,39 +1078,32 @@ export function PermissionPrompt({
     const shortWindow = height < COMPACT_HEIGHT;
 
     // A tap that lands before the card settles was aimed at whatever was there before; the buttons show disabled until then.
-    // A screen reader's activation is aimed by focus, so it acts at once: VoiceOver (and Full Keyboard Access)
-    // through onAccessibilityTap, TalkBack through the standard activate action, which adds no custom action.
+    // An activation is aimed by focus, so Deny takes one at once: VoiceOver (and Full Keyboard Access, which sighted people use)
+    // through onAccessibilityTap, TalkBack through the standard activate action, which adds no custom action. Allow waits as for a tap.
     const loadingText = t(facts.command || facts.code ? 'mobileApp.approval.loadingCommand' : 'mobileApp.approval.loadingRequest');
     const guarded = (answer: () => void, choice?: PermissionChoice) => {
         const allows = !!choice && choice !== 'deny';
-        // Nothing allows what isn't drawn yet, whoever aims it.
-        const act = () => {
-            if (!allows || !loading) {
+        const press = () => {
+            if (allows ? arm.armed() : arm.denyArmed()) {
                 answer();
                 return;
             }
-            setEarly({ choice, loading });
-            AccessibilityInfo.announceForAccessibility(loadingText);
+            setEarly({ choice, loading: allows && loading });
+            if (allows && loading) {
+                AccessibilityInfo.announceForAccessibility(loadingText);
+                return;
+            }
+            if (allows && !leadSeen) {
+                AccessibilityInfo.announceForAccessibility(t('mobileApp.approval.scrollFirst'));
+                return;
+            }
+            if (waitAnnounced.current) return;
+            waitAnnounced.current = true;
+            AccessibilityInfo.announceForAccessibility(t('prompt.armingWait'));
         };
+        const act = allows ? press : answer;
         return {
-            onPress: () => {
-                if (allows ? arm.armed() : arm.denyArmed()) {
-                    act();
-                    return;
-                }
-                if (allows && loading) {
-                    act();
-                    return;
-                }
-                setEarly({ choice, loading: false });
-                if (allows && !leadSeen) {
-                    AccessibilityInfo.announceForAccessibility(t('mobileApp.approval.scrollFirst'));
-                    return;
-                }
-                if (waitAnnounced.current) return;
-                waitAnnounced.current = true;
-                AccessibilityInfo.announceForAccessibility(t('prompt.armingWait'));
-            },
+            onPress: press,
             ...(Platform.OS === 'ios' ? { onAccessibilityTap: act } : {}),
             ...(Platform.OS === 'android'
                 ? {
@@ -1266,9 +1274,10 @@ export function PermissionPrompt({
 
     const preview = (cap: number, onContent?: (h: number) => void) =>
         showMain ? (
-            <PreviewBox maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} undrawn={undrawn.more} onContent={onContent} onLeadSeen={setLeadSeen}>
+            // New content under the same id starts at its top.
+            <PreviewBox key={content} maxHeight={cap} line={previewSizes.line} maxScale={NOTE_MAX_SCALE} undrawn={undrawn.more} onContent={onContent} onLeadSeen={setLeadSeen}>
                 <DrawingContext.Provider value={reportDrawing}>
-                    <CallMain key={content} facts={facts} />
+                    <CallMain facts={facts} />
                 </DrawingContext.Provider>
             </PreviewBox>
         ) : null;

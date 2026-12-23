@@ -10,6 +10,9 @@ import { APPROVAL_ARM_MS } from '@webui/utils/permissionPrompts.core';
 import type { StreamEvent, VoiceSettings } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
+import { soundSince } from '@/features/audio/appSound';
+import { useReadAloudStore } from '@/features/audio/readAloudStore';
+import { useTalkBack } from '@/features/audio/talkBack';
 import { setGalleryOfflineEngine, useOfflineStore } from '@/features/offline/offlineStore';
 import { translator } from '@/i18n/useT';
 import { useConnectionStore } from '@/state/connection';
@@ -131,6 +134,20 @@ describeNative('voice mode on the phone', () => {
         expect(m.pcVoiceCalls).toEqual([]);
     });
 
+    it('stops a reply being read and talk-back when it opens', async () => {
+        const speech = new FakeSpeech();
+        speech.holdSpeech = true;
+        const voice = { language: 'en-US', voiceId: null, appLocale: 'en', rate: 1 };
+        await act(async () => useReadAloudStore.getState().read(speech, 'c1:7', 'Yes.', voice));
+        useTalkBack.setState({ readingId: 'c1:7' });
+        expect(soundSince(Infinity)).toBe(true);
+        const m = await mount(speech);
+        await granted(m);
+        expect(useReadAloudStore.getState().messageId).toBeNull();
+        expect(useTalkBack.getState().readingId).toBeNull();
+        expect(soundSince(Infinity)).toBe(false);
+    });
+
     it('Not now on the explainer closes voice mode without listening', async () => {
         const m = await mount();
         await act(async () => m.mic.asks[0]?.('dismissed'));
@@ -226,7 +243,7 @@ describeNative('voice mode on the phone', () => {
 
     it.each([
         ['was cut short', request('c-3', 'ls', { args_truncated: true }), 'mobileApp.voice.tooLong' as const, 'c-3'],
-        ['is still being drawn', request('c-5', Array.from({ length: 500 }, (_, i) => `echo ${i}`).join('\n')), 'voice.needsYou' as const, 'c-5'],
+        ['is still being drawn', request('c-5', Array.from({ length: 500 }, (_, i) => `echo ${i}`).join('\n')), 'mobileApp.voice.notYet' as const, 'c-5'],
     ])('a spoken yes to a request that %s is not taken, and a spoken no is', async (_, ask, line, id) => {
         const reply = scriptedReplies([ask], [event({ type: 'done' })]);
         const speech = new FakeSpeech();
@@ -244,7 +261,7 @@ describeNative('voice mode on the phone', () => {
     });
 
     describe('a spoken yes counts only for the request on screen since it was begun', () => {
-        const onScreen = translator('en').bare('voice.needsYou');
+        const onScreen = translator('en').bare('mobileApp.voice.notYet');
         const again = translator('en').bare('mobileApp.voice.answerAgain');
         const spokenLines = (speech: FakeSpeech) => speech.spoken.map((s) => s.text);
         const end = async (speech: FakeSpeech, text: string) => {

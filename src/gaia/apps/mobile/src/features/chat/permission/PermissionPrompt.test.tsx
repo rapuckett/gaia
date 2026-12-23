@@ -202,8 +202,12 @@ describe('PermissionPrompt entrance', () => {
         announce.mockRestore();
     });
 
-    it('takes a screen reader activation at once, on every answer', async () => {
+    it('takes an activation by focus at once on Deny, and on an allow after the wait', async () => {
         const { onAnswer } = await mount(prompt({}));
+        for (const label of ['Allow once', alwaysLabel(), 'Deny']) activate(label);
+        expect(onAnswer.mock.calls).toEqual([['deny']]);
+        onAnswer.mockClear();
+        settle();
         for (const label of ['Allow once', alwaysLabel(), 'Deny']) {
             if (Platform.OS === 'ios') {
                 // No custom action: VoiceOver would list an untranslated "activate" under Actions.

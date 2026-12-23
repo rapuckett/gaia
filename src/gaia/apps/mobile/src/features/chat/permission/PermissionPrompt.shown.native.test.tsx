@@ -3,7 +3,7 @@
 
 import { act, fireEvent, render, screen, within as queriesWithin } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Dimensions, Keyboard, Platform, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Dimensions, Keyboard, Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { translator } from '@webui/i18n/translator';
@@ -358,6 +358,9 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         ['a script under its path', prompt({ tool: 'execute_python_file', toolArgs: { file_path: '/Users/Shared/a.py', _script: { text: 'print(1)' } } }), 0],
         ['an automation under its name and schedule', prompt({ tool: 'create_automation', toolArgs: { name: 'Tidy', every: '1h', check: 'ls' } }), 60],
         ['a file under its folder', prompt({ tool: 'write_files', toolArgs: { folder: '/Users/Shared', files: [{ path: '/Users/Shared/a.md', content: 'x' }] } }), 60],
+        ['an email under its sender', prompt({ tool: 'send_email', toolArgs: { _exact_text: 'From: me@example.com\nTo: ana@example.com\nSubject: Hi\n\nHello' } }), 60],
+        ['a new time under the event it moves', prompt({ tool: 'calendar/update_calendar_event', toolArgs: { expected_title: 'Lunch', expected_start: '2026-12-24T12:00:00Z', new_start: '2026-12-24T13:00:00Z', new_end: '2026-12-24T14:00:00Z' } }), 60],
+        ["an automation's new schedule under its name", prompt({ tool: 'edit_automation', toolArgs: { ref: 'Tidy', every: '2h' } }), 60],
     ])('%s', async (_, p, row) => {
         const allowableRef: Allowable = { current: null };
         await mount(p, { maxHeight: 560, allowableRef });
@@ -367,11 +370,54 @@ describeNative('Allow waits until the first lines of what runs are in view', () 
         await previewHolds(400);
         expect(await allow()).toBe(false);
         expect(allowableRef.current?.()).toBeNull();
-        expect(screen.getByTestId('perm-scroll-first')).toHaveTextContent('Scroll down to see what this does.');
+        expect(screen.getByTestId('perm-scroll-first')).toHaveTextContent('Scroll to see what this does.');
+        // In the box, but still under its faded edge.
         await scrollTo(60);
+        expect(await allow()).toBe(false);
+        await scrollTo(100);
         expect(await allow()).toBe(true);
         expect(allowableRef.current?.()).not.toBeNull();
         expect(screen.queryByTestId('perm-scroll-first')).toBeNull();
+    });
+
+    it('again when the request changes under the same id, however far the last one was scrolled', async () => {
+        await mount(shell(COMMAND), { maxHeight: 560 });
+        const lay = async () => {
+            await at('perm-lead-part', 90, 200);
+            await at('perm-preview-scroll', 0, 80);
+            await previewHolds(400);
+        };
+        await lay();
+        await scrollTo(320);
+        await still();
+        await screen.rerender(<Card p={shell(`${COMMAND}\nls`)} maxHeight={560} />);
+        await lay();
+        expect(await allow()).toBe(false);
+        await scrollTo(100);
+        expect(await allow()).toBe(true);
+    });
+
+    const activate = async () => {
+        const { onAccessibilityTap, onAccessibilityAction } = screen.getByTestId('perm-allow').props;
+        await act(async () => (Platform.OS === 'ios' ? onAccessibilityTap() : onAccessibilityAction({ nativeEvent: { actionName: 'activate' } })));
+        return noAnswer.mock.calls.length > 0;
+    };
+
+    it.each([false, true])('for an activation by focus, unless a screen reader is running (%s), and either way after the wait', async (reader) => {
+        const enabled = AccessibilityInfo.isScreenReaderEnabled as jest.Mock;
+        const before = enabled.getMockImplementation();
+        enabled.mockImplementation(async () => reader);
+        try {
+            await mount(shell('ls'), { maxHeight: 560 });
+            await at('perm-lead-part', 90, 200);
+            await at('perm-preview-scroll', 0, 80);
+            await previewHolds(400);
+            expect(await activate()).toBe(false);
+            await still();
+            expect(await activate()).toBe(reader);
+        } finally {
+            enabled.mockImplementation(before);
+        }
     });
 
     it('but not when they already are, however much is below', async () => {

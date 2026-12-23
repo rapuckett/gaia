@@ -18,6 +18,7 @@ import { VoiceReplyInvalidError } from '@webui/utils/voiceReply.core';
 
 import type { StreamEvent, VoiceSettings, VoiceSettingsUpdate } from '@/api/client.types';
 import { GaiaNetworkError } from '@/api/errors';
+import { soundSince } from '@/features/audio/appSound';
 import type { Translate } from '@/i18n/useT';
 import { useVoiceStore, type PhoneVoiceFailure, type PhoneVoiceStatus, type VoiceLogRow, type VoicePausedBy, type VoicePhase } from '@/state/voice';
 
@@ -169,6 +170,7 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
     /** What a yes could allow when the words being heard were begun: when the recognizer first hears speech, or at the press in push to talk. */
     let begunOn: string | null = null;
     let begun = false;
+    let begunAt = 0;
     /** GAIA's voice may be in what is being heard: it talked while the words were said, or just before. */
     let overVoice = false;
     /** When GAIA last fell silent. */
@@ -301,12 +303,13 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         });
     }
 
-    /** GAIA is talking, is about to, or was a moment ago. */
-    const voiceInRoom = () => queued.length > ended || Date.now() - quietSince < ECHO_TAIL_MS;
+    /** GAIA is talking, is about to, or was a moment ago; or the app played anything else. */
+    const voiceInRoom = () => queued.length > ended || Date.now() - quietSince < ECHO_TAIL_MS || soundSince(Date.now() - ECHO_TAIL_MS);
 
     /** The user's words start here. Hands-free, words that start under GAIA's voice may be its own. */
     function begin(): void {
         begun = true;
+        begunAt = Date.now();
         overVoice = !pushToTalk() && voiceInRoom();
         begunOn = overVoice ? null : host.allowable();
     }
@@ -598,6 +601,10 @@ export function createVoiceLoop(deps: VoiceLoopDeps) {
         }
         if (!pushToTalk()) earcon();
         if (get().turnRunning && asking) {
+            if (begun && !pushToTalk() && soundSince(begunAt)) {
+                overVoice = true;
+                begunOn = null;
+            }
             addRow({ kind: 'user', text });
             const answer = yesOrNo(text);
             // A yes answers only what was in view, ready to allow, from its first word to its last.

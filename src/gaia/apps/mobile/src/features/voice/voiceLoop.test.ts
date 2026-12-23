@@ -8,6 +8,7 @@ import type { VoiceTurnTap } from '@webui/voice/turnTap.core';
 
 import type { StreamEvent, VoiceSettings } from '@/api/client.types';
 import { GaiaError } from '@/api/errors';
+import { soundOn } from '@/features/audio/appSound';
 import { translator } from '@/i18n/useT';
 import { useVoiceStore, VOICE_START } from '@/state/voice';
 
@@ -71,7 +72,7 @@ function rig(over: { settings?: Partial<VoiceSettings>; deps?: Partial<VoiceLoop
             },
             allowable: () => (permissionOpen ? 'c1' : null),
             screenReader: () => r.screenReader,
-            notAllowed: () => (permissionOpen ? 'voice.needsYou' : false),
+            notAllowed: () => (permissionOpen ? 'mobileApp.voice.notYet' : false),
         },
         readSettings: jest.fn(async () => ({ ...SETTINGS, ...over.settings }) as VoiceSettings),
         saveSettings: jest.fn(async (change) => ({ ...SETTINGS, ...over.settings, ...change }) as VoiceSettings),
@@ -499,7 +500,7 @@ describe('the voice loop on the phone', () => {
             });
 
             it('its own lines, coming back as speech, neither allow nor set it talking to itself', async () => {
-                for (const key of ['voice.askYesNo', 'voice.yesOrNo', 'voice.needsYou', 'mobileApp.voice.answerAgain', 'mobileApp.voice.answerOnScreen', 'mobileApp.voice.tooLong'] as const) {
+                for (const key of ['voice.askYesNo', 'voice.yesOrNo', 'voice.needsYou', 'mobileApp.voice.answerAgain', 'mobileApp.voice.answerOnScreen', 'mobileApp.voice.tooLong', 'mobileApp.voice.notYet'] as const) {
                     const r = await asking();
                     const said = spoken(r).length;
                     await hear(r, line(key));
@@ -508,6 +509,23 @@ describe('the voice loop on the phone', () => {
                     r.loop.close();
                 }
             });
+        });
+
+        it.each(['begun while it plays', 'it starts during', 'begun just after it'])('a yes is not taken over any other sound the app makes: %s', async (when) => {
+            const r = await asking();
+            await quiet(r);
+            let stop = when === 'it starts during' ? null : soundOn();
+            if (when === 'begun just after it') stop!();
+            r.speech.emitPartial('yes');
+            stop ??= soundOn();
+            stop();
+            r.speech.emitFinal('yes');
+            await settle();
+            expect(r.answers).toEqual([]);
+            expect(spoken(r).at(-1)).toBe(line('mobileApp.voice.answerAgain'));
+            await quiet(r);
+            await hear(r, 'yes');
+            expect(r.answers).toEqual([true]);
         });
 
         it("a yes with no words before its final counts from the recognizer's own start of speech", async () => {

@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useLayoutEffect, useState, type
 import { useWindowDimensions, View } from 'react-native';
 
 import { useDirection, useT } from '@/i18n/useT';
-import { Surface, Text, useTheme, VScrollFade } from '@/ui';
+import { SCROLL_FADE_WIDTH, Surface, Text, useTheme, VScrollFade } from '@/ui';
 import { lineHeightOf } from '@/ui/text/Text';
 
 /** The least the box shows of a longer text, in lines. */
@@ -13,6 +13,8 @@ const MIN_LINES = 3;
 
 /** Lines of what runs that must have been in view before anything can allow it. */
 const LEAD_LINES = 2;
+/** A value under its label is set larger than the caption lines the box counts in. */
+const LEAD_LINE_ROOM = 1.25;
 
 interface Span {
     y: number;
@@ -69,8 +71,9 @@ export function PreviewBox({ maxHeight, line, maxScale, undrawn = 0, onContent, 
     const [lead, setLead] = useState<LeadSpans>({ part: null, row: null });
     const onLead = useCallback((which: keyof LeadSpans, at: Span | null) => setLead((was) => (was[which]?.y === at?.y && was[which]?.height === at?.height ? was : { ...was, [which]: at })), []);
     const starts = lead.part && space.sm + lead.part.y + (lead.row?.y ?? 0);
-    const needed = lead.part && starts !== null ? starts + Math.min((lead.row ?? lead.part).height, LEAD_LINES * line) : 0;
-    const leadSeen = seen.below <= 0 || seen.content - seen.below >= needed - 1;
+    const needed = lead.part && starts !== null ? starts + Math.min((lead.row ?? lead.part).height, LEAD_LINES * line * LEAD_LINE_ROOM) : 0;
+    // While more is below, the last points above the edge are faded.
+    const leadSeen = seen.below <= 0 || seen.content - seen.below - SCROLL_FADE_WIDTH >= needed - 1;
     useLayoutEffect(() => onLeadSeen?.(leadSeen), [onLeadSeen, leadSeen]);
     const inner = maxHeight - 2;
     const overflows = undrawn > 0 || seen.content > inner + 1;
