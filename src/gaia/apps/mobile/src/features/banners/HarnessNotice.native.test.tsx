@@ -12,10 +12,9 @@ import { GaiaApiError } from '@/api/errors';
 import { GaiaClientProvider, useSelectModel } from '@/data';
 import { openSettings } from '@/features/settings/openSettings';
 import { translator } from '@/i18n/useT';
-import { ThemeProvider } from '@/ui';
+import { Button, ThemeProvider } from '@/ui';
 
 import { useFeaturesChangedStore } from '@/state/featuresChanged';
-import { Button } from '@/ui';
 
 import { FeaturesChangedNotice, HarnessNotice } from './HarnessNotice';
 
