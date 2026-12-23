@@ -45,12 +45,11 @@ describe('the card that asks to run a Python file', () => {
         expect(screen.queryByTestId('perm-script-unreadable')).toBeNull();
     });
 
-    it('collapses a long script like run_python code, with all of it one click away', () => {
+    it('shows a long script whole, like run_python code, with no toggle', () => {
         const lines = Array.from({ length: 40 }, (_, i) => `step_${i}()`);
         show({ text: lines.join('\n'), hidden_lines: 0 });
-        expect(screen.getByTestId('perm-code').textContent).not.toContain('step_39()');
-        fireEvent.click(screen.getByRole('button', { name: 'Show all 40 lines' }));
         expect(screen.getByTestId('perm-code').textContent).toContain('step_39()');
+        expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
     });
 
     it('says how many lines of a capped script it was not given', () => {

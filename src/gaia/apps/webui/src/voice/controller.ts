@@ -32,8 +32,13 @@ export interface VoiceHost {
     sendTurn: (text: string, tap: VoiceTurnTap) => boolean;
     /** Stop the running turn, as the Stop button does. */
     stopTurn: () => void;
-    /** Answer this chat's open permission prompt. False when there is none. */
-    answerPermission: (allow: boolean) => boolean;
+    /**
+     * Answer this chat's open permission prompt, the one `promptId` names when given. False when
+     * there is none; 'on_screen' when a yes can't count because its card isn't fully on screen.
+     */
+    answerPermission: (allow: boolean, promptId?: string) => boolean | 'on_screen';
+    /** The open prompt while its card is in view, uncovered, with Allow live, named by its id and content; null otherwise. */
+    allowable: () => string | null;
 }
 
 /** Everything that lives only while the screen is open. */
@@ -53,6 +58,16 @@ interface Live {
     replacing: boolean;
     /** GAIA asked for a yes or no and is waiting to hear it. */
     asking: boolean;
+    /** The prompt the open yes-or-no is about. */
+    askedId: string | undefined;
+    /** The words being heard have begun; what a yes could allow then, and whether GAIA's voice was in the room. */
+    begun: boolean;
+    begunOn: string | null;
+    overVoice: boolean;
+    /** A trailed-off utterance ("and…") is still open, so its start stands. */
+    held: boolean;
+    /** When GAIA's voice last stopped playing here. */
+    quietSince: number;
     /** GAIA's speech is still playing here, as last told to the server. */
     playing: boolean;
     /** Runs out when the user's hold on GAIA's attention does. */
@@ -68,6 +83,9 @@ interface Live {
 }
 
 const PHONE_NOTICE_KEY = 'gaia:voice:phone-notice-seen';
+
+/** How long after GAIA falls silent her own voice may still be in what the microphone hears. */
+export const ECHO_TAIL_MS = 500;
 
 let live: Live | null = null;
 let rowId = 0;
@@ -145,6 +163,7 @@ function finishSpeakingIfDone(): void {
 function playback(on: boolean): void {
     if (!live || live.playing === on) return;
     live.playing = on;
+    if (!on) live.quietSince = Date.now();
     live.socket?.playback(on);
 }
 
@@ -210,8 +229,10 @@ export function toggleMute(): void {
     }
 }
 
-function setAsking(on: boolean): void {
-    if (!live || live.asking === on) return;
+function setAsking(on: boolean, id?: string): void {
+    if (!live) return;
+    if (on) live.askedId = id;
+    if (live.asking === on) return;
     live.asking = on;
     live.socket?.expect(on);
 }
@@ -261,10 +282,10 @@ function startTurn(text: string): void {
             addRow({ kind: 'tool', text: '', tool: step.tool, label: toolRowText(step, getT()), done: false });
             set((s) => ({ tools: s.tools + 1 }));
         }),
-        needsYou: own((kind) => {
+        needsYou: own((kind, id) => {
             // A permission can be answered out loud; a question card is answered on screen.
             const key = kind === 'permission' ? 'voice.askYesNo' : 'voice.needsYou';
-            if (kind === 'permission') setAsking(true);
+            if (kind === 'permission') setAsking(true, id);
             note(key);
             say(key);
         }),
@@ -328,6 +349,40 @@ function endTurn(outcome: TurnOutcome): void {
     if (next) startTurn(next);
 }
 
+/** GAIA is talking, or was a moment ago, so what is heard may be her own voice. */
+function voiceInRoom(): boolean {
+    if (!live) return false;
+    return live.playing || live.player.playing || get().phase === 'speaking' || Date.now() - live.quietSince < ECHO_TAIL_MS;
+}
+
+/** The user's words start here: note what a yes could allow at this moment. */
+function begin(): void {
+    if (!live || live.begun) return;
+    live.begun = true;
+    live.overVoice = !get().pushToTalk && voiceInRoom();
+    live.begunOn = live.overVoice ? null : live.host.allowable();
+}
+
+function endUtterance(): void {
+    if (!live) return;
+    live.begun = false;
+    live.begunOn = null;
+    live.overVoice = false;
+    live.held = false;
+}
+
+/** A yes heard that can't count: ask again while the card could take one, else send the person to it. */
+function yesNotTaken(): void {
+    if (!live) return;
+    if (live.host.allowable() !== null) {
+        say('voice.yesOrNo');
+        return;
+    }
+    setAsking(false);
+    note('voice.needsYou');
+    say('voice.needsYou');
+}
+
 function onEvent(event: ServerEvent): void {
     if (!live) return;
     switch (event.type) {
@@ -337,6 +392,7 @@ function onEvent(event: ServerEvent): void {
             return;
         case 'speech_started':
             // A sound is not yet an interruption: the server ducks, then decides.
+            begin();
             set({ heard: '', heardPartial: true });
             return;
         case 'duck':
@@ -351,11 +407,14 @@ function onEvent(event: ServerEvent): void {
             return;
         case 'holding':
             // Trailed off ("and…"): keep listening, show what was heard so far.
+            begin();
+            live.held = true;
             set({ heard: event.text, heardPartial: true });
             if (!get().turnRunning && get().phase === 'thinking') set({ phase: resting() });
             return;
         case 'ignored':
             // Typing or a cough: nothing was said.
+            if (!live.held) endUtterance();
             set({ heard: '', heardPartial: false });
             if (!get().turnRunning && get().phase === 'thinking') set({ phase: resting() });
             return;
@@ -370,6 +429,7 @@ function onEvent(event: ServerEvent): void {
             log.ui.info(`voice timing: heard ${event.heard_ms} ms, think ${event.think_ms} ms, voice ${event.voice_ms} ms, total ${event.total_ms} ms`);
             return;
         case 'partial':
+            if (event.text.trim()) begin();
             set({ heard: event.text, heardPartial: true });
             return;
         case 'speech_stopped':
@@ -377,6 +437,8 @@ function onEvent(event: ServerEvent): void {
             return;
         case 'final': {
             const text = event.text.trim();
+            const { begun, begunOn, overVoice } = live;
+            endUtterance();
             set({ heard: text, heardPartial: false });
             if (!text) {
                 if (!get().turnRunning && get().phase === 'thinking') set({ phase: resting() });
@@ -385,9 +447,26 @@ function onEvent(event: ServerEvent): void {
             if (get().turnRunning && live.asking) {
                 addRow({ kind: 'user', text });
                 const answer = yesOrNo(text);
-                if (answer === null || !live.host.answerPermission(answer)) {
-                    if (answer === null) say('voice.yesOrNo');
-                    else setAsking(false);
+                // Neither, over GAIA's own voice: most likely that voice, and asking again would answer itself.
+                if (answer === null && overVoice && !get().pushToTalk) return;
+                if (answer === null) {
+                    say('voice.yesOrNo');
+                    return;
+                }
+                // A yes answers only what was in view, uncovered and ready to allow, from its first word to its last.
+                const now = live.host.allowable();
+                const sameCard = !!begunOn && begunOn === now && (!live.askedId || now.startsWith(`${live.askedId}\u0000`));
+                if (answer && (!begun || !sameCard)) {
+                    yesNotTaken();
+                    return;
+                }
+                const taken = live.host.answerPermission(answer, live.askedId);
+                if (taken === 'on_screen') {
+                    yesNotTaken();
+                    return;
+                }
+                if (!taken) {
+                    setAsking(false);
                     return;
                 }
                 setAsking(false);
@@ -598,7 +677,7 @@ export function openVoice(sessionId: string, host: VoiceHost, { phone = false } 
     const player = new SpeechPlayer(ctx);
     const mic = new MicCapture(ctx, (frame) => live?.socket?.sendAudio(frame));
     live = {
-        ctx, mic, player, socket: null, host, status: null, userPaused: false, speechSent: false, pending: [], replacing: false, asking: false, attention: null, playing: false,
+        ctx, mic, player, socket: null, host, status: null, userPaused: false, speechSent: false, pending: [], replacing: false, asking: false, askedId: undefined, begun: false, begunOn: null, overVoice: false, held: false, quietSince: -Infinity, attention: null, playing: false,
         pieces: [], spokenSoFar: '', spokeThisTurn: false, answerRow: null, ticker: null, wakeLock: null, phone,
     };
     player.onIdle = () => {

@@ -24,6 +24,8 @@ import {
   selectPresentTypes,
   permissionPromptText,
   allowButtonKey,
+  cutShort,
+  rowShowsWholeRequest,
 } from '../stores/notificationStore';
 import type { GaiaNotification, NotificationType } from '../types/agent';
 import { dateLocale, useT, type Translate } from '../i18n/useT';
@@ -35,6 +37,7 @@ import { removeDevice } from '../services/devicesApi';
 import { useDeviceStore } from '../stores/deviceStore';
 import { useChatStore } from '../stores/chatStore';
 import { log } from '../utils/logger';
+import { revealApprovalCard } from '../utils/approvalCover';
 import './NotificationCenter.css';
 import { AnimatedRows, Presence } from './motion';
 import { noticeText, visibleStrict } from './CalendarApproval';
@@ -152,6 +155,13 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
   );
   const handleApprove = useCallback((notif: GaiaNotification) => answer(notif, 'allow'), [answer]);
   const handleDeny = useCallback((notif: GaiaNotification) => answer(notif, 'deny'), [answer]);
+  // A row that can't show all of a request sends the person to its card in the chat instead.
+  const handleOpenPrompt = useCallback((notif: GaiaNotification) => {
+    if (!notif.sessionId) return;
+    markRead(notif.id);
+    onOpenChat?.(notif.sessionId);
+    revealApprovalCard(notif.id);
+  }, [markRead, onOpenChat]);
 
   // A device pairing notice: Review opens the device list; Deny unpairs it. Allowing happens only in Settings.
   const handleDeviceReview = useCallback(() => {
@@ -265,6 +275,10 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
             const meta = NOTIFICATION_META[n.type];
             // A prompt reads as its card does, not as its stored English text.
             const prompt = n.type === 'permission_request' && n.tool ? permissionPromptText(n, t, (s) => markLtr(visibleStrict(s))) : null;
+            // Allow only where the row shows all it allows; anything else is answered on its card.
+            const whole = n.type === 'permission_request' && rowShowsWholeRequest(n);
+            const cut = n.type === 'permission_request' && cutShort(n);
+            const openable = !whole && !!n.sessionId && !!onOpenChat;
             return (
               <div
                 className={`notification-item ${!n.read ? 'unread' : ''} ${meta.colorClass}`}
@@ -303,7 +317,7 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
                   ) : prompt ? (
                     <>
                       <span className="notification-title"><MarkedText text={prompt.heading} /></span>
-                      <span className="notification-message" dir="auto"><MarkedText text={prompt.question} /></span>
+                      <span className={`notification-message${whole ? ' is-whole' : ''}`} dir="auto"><MarkedText text={prompt.question} /></span>
                     </>
                   ) : (
                     <>
@@ -349,19 +363,34 @@ export function NotificationCenter({ onClose, onOpenChat }: NotificationCenterPr
                   )}
 
                   {/* Permission actions */}
+                  {cut && !n.response && (
+                    <span className="notification-cut-short" role="note" data-testid="notif-cut-short">{t('prompt.cutShort')}</span>
+                  )}
                   {n.type === 'permission_request' && !n.response && (
                     <div className="notification-actions">
-                      <button
-                        className="notification-action-btn notification-action-allow is-primary"
-                        disabled={answering.has(n.id)}
-                        aria-busy={answering.has(n.id) || undefined}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleApprove(n);
-                        }}
-                      >
-                        {t(allowButtonKey(n.tool))}
-                      </button>
+                      {whole ? (
+                        <button
+                          className="notification-action-btn notification-action-allow is-primary"
+                          disabled={answering.has(n.id)}
+                          aria-busy={answering.has(n.id) || undefined}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleApprove(n);
+                          }}
+                        >
+                          {t(allowButtonKey(n.tool))}
+                        </button>
+                      ) : openable && (
+                        <button
+                          className="notification-action-btn notification-action-open"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenPrompt(n);
+                          }}
+                        >
+                          {t('notifications.devices.openChat')}
+                        </button>
+                      )}
                       <button
                         className="notification-action-btn notification-action-deny"
                         disabled={answering.has(n.id)}

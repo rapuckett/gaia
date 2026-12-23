@@ -28,6 +28,7 @@ import { isStarting } from '../services/statusPoll';
 import { refreshActiveRuns } from '../services/activeRuns';
 import { claimView, dispatchNext, idleByPoll, isBusyError, markActivity, requeueRefused, type QueuedSend, type SendOutcome } from '../services/queueDispatch';
 import { log } from '../utils/logger';
+import { spokenAllowCounts } from '../utils/approvalCover';
 import { isMediaFile } from '../utils/mediaFiles';
 import { bugReportUrl } from './UnsupportedFeature';
 import { classifyChatError, isStreamInterrupted, mayStillFinish, MAX_STREAM_RECONNECTS, RECONNECT_DELAYS_MS, withDetail } from '../utils/streamErrors';
@@ -1535,11 +1536,21 @@ export function ChatView({ sessionId }: ChatViewProps) {
             return true;
         },
         stopTurn: () => handleStopRef.current(),
-        answerPermission: (allow) => {
+        answerPermission: (allow, promptId) => {
             const prompt = selectSessionPermissionPrompt(sessionId)(useNotificationStore.getState());
-            if (!prompt) return false;
-            void useNotificationStore.getState().respondToPermission(prompt.id, allow ? 'allow' : 'deny');
+            // Only the prompt the question was about: a newer one gets its own question.
+            if (!prompt || (promptId && prompt.id !== promptId)) return false;
+            // A yes counts as a click on Allow would: the card on screen, uncovered, read to its end, and allowed.
+            if (allow && !spokenAllowCounts(prompt.id)) return 'on_screen';
+            void useNotificationStore.getState().respondToPermission(prompt.id, allow ? 'allow' : 'deny')
+                .catch((err) => log.ui.error('Answering the permission prompt by voice failed', err));
             return true;
+        },
+        allowable: () => {
+            const prompt = selectSessionPermissionPrompt(sessionId)(useNotificationStore.getState());
+            if (!prompt || !spokenAllowCounts(prompt.id)) return null;
+            // Its id and what it asks, so a yes begun on one request never answers another.
+            return `${prompt.id}\u0000${JSON.stringify(prompt.toolArgs ?? null)}\u0000${prompt.summary ?? ''}`;
         },
     }), [sessionId]);
     const openVoiceMode = useCallback(() => openVoice(sessionId, voiceHost, { phone }), [sessionId, voiceHost, phone]);
@@ -2254,7 +2265,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
             {voiceOpen && <VoiceScreen phone={phone} prompt={<PermissionPrompt sessionId={sessionId} />} />}
 
             <div className="input-area" ref={inputAreaRef}>
-                <Presence show={showScrollBtn}>
+                {/* A pending card pins the view to the end; the button would sit over its corner. */}
+                <Presence show={showScrollBtn && !hasOpenPrompt}>
                     <button className="scroll-bottom-btn" onClick={scrollToBottom} title={t('chat.scrollBottom')} aria-label={t('chat.scrollBottom')}>
                         <ArrowDown size={16} />
                     </button>

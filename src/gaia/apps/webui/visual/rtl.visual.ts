@@ -11190,9 +11190,13 @@ for (const withNote of [true, false]) {
         await expect(page.locator('textarea').first()).toBeInViewport();
         // Nothing is cut: the command scrolls inside the card, down to its last line.
         const lastLine = await page.locator('.perm-card-head').evaluate((el) => {
-            el.scrollTop = el.scrollHeight;
             const pre = [...el.querySelectorAll('pre, code')].find((n) => n.textContent?.includes('build_row(299)'))!;
-            const text = pre.firstChild!;
+            pre.scrollTop = pre.scrollHeight;
+            el.scrollTop = el.scrollHeight;
+            const walk = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+            let text: Node | null = walk.nextNode();
+            while (text && !text.textContent!.includes('build_row(299)')) text = walk.nextNode();
+            if (!text) throw new Error('build_row(299) is not in one text node of the command');
             const range = document.createRange();
             const at = text.textContent!.indexOf('build_row(299)');
             range.setStart(text, at);
@@ -11289,6 +11293,8 @@ for (const [locale, theme] of [['en', 'light'], ['en', 'dark'], ['ar', 'light']]
         await expect(page.locator('.perm-card-command')).toContainText('import csv');
         await expect(page.getByTestId('perm-everywhere')).toBeVisible();
         await expect(page.locator('.perm-card-timer')).toBeVisible();
+        // The card pins the view to the end, so no scroll-down button sits over its corner.
+        await expect(page.locator('.scroll-bottom-btn')).toHaveCount(0);
         expect(await audit(page)).toEqual([]);
         await shot(page, `permission-inline-code-${theme}-${locale}`);
     });
@@ -17053,4 +17059,151 @@ for (const locale of ['en']) {
         expect(await page.locator('.messages-scroll').evaluate((el) => el.scrollWidth - el.clientWidth), 'the chat scrolls sideways').toBeLessThanOrEqual(1);
         await shot(page, `formula-too-deep-${locale}`);
     });
+}
+
+const SIXTY_LINE_COMMAND = Array.from({ length: 60 }, (_, i) => `cp "/home/you/reports/2026/q${(i % 4) + 1}/part-${i + 1}.csv" /home/you/archive/`).join('\n');
+const WIDE_COMMAND = `echo ${'x'.repeat(2990)} END`;
+const commandRequest = (command: string, extra: object = {}) => [{
+    type: 'permission_request', tool: 'run_shell_command', tool_label: 'Running a shell command', confirm_id: 'c-run', args: { command }, ...extra,
+}];
+
+/** Everything inside the card's command box can be scrolled to, and nothing runs off the side. */
+async function commandReachable(page: Page): Promise<void> {
+    const box = page.getByTestId('perm-command');
+    await expect(box).toBeVisible();
+    const sideways = await box.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(sideways, 'the command scrolls sideways').toBeLessThanOrEqual(1);
+    await box.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    const last = box.locator('.perm-run-line').last();
+    // The box sits in a card that may itself scroll; reaching its last line is what counts.
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
+    // Its end sits inside the box, not past its right edge.
+    const [lineBox, outer] = [(await last.boundingBox())!, (await box.boundingBox())!];
+    expect(lineBox.x + lineBox.width).toBeLessThanOrEqual(outer.x + outer.width + 0.5);
+    await expect(page.locator('.perm-card').getByRole('button', { name: /Show all/ })).toHaveCount(0);
+}
+
+for (const locale of ['en', 'ar'] as const) {
+    for (const width of [390, 1440]) {
+        for (const [name, command] of [['60 lines', SIXTY_LINE_COMMAND], ['3,000 characters on one line', WIDE_COMMAND]] as const) {
+            test(`a command of ${name} is all reachable inside its card at ${width} px (${locale})`, async ({ page }) => {
+                await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+                await page.addInitScript(streamThenWait, commandRequest(command));
+                await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+                await page.locator('textarea').first().fill('archive the reports');
+                await page.keyboard.press('Enter');
+                await expect(page.locator('.perm-card[data-armed]')).toBeVisible({ timeout: 5000 });
+                await commandReachable(page);
+                await cardShowsAll(page);
+                // At 390 the closed drawer sits off screen by design; only the card and the page's width are judged.
+                expect((await audit(page)).filter((p) => width > 500 || /perm-|scrolls sideways/.test(p))).toEqual([]);
+                await shot(page, `permission-command-${name.startsWith('60') ? 'tall' : 'wide'}-${width}-${locale}`);
+            });
+        }
+    }
+
+    test(`a command request in the notification panel offers Open chat, never Allow (${locale})`, async ({ page }) => {
+        await page.addInitScript(streamThenWait, commandRequest('rm -rf ~/build && make release'));
+        await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+        await page.locator('textarea').first().fill('rebuild it');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.perm-card')).toBeVisible();
+        await page.locator('.sb-bottom-actions .sb-icon-btn').first().click();
+        const row = page.locator('.notification-center .notif-type-permission').first();
+        await expect(row).toBeVisible();
+        await expect(row.locator('.notification-action-allow')).toHaveCount(0);
+        await expect(row.locator('.notification-action-open')).toBeVisible();
+        await expect(row.locator('.notification-action-deny')).toBeVisible();
+        expect(await audit(page)).toEqual([]);
+        if (locale === 'ar') expect(await untranslated(page, '.notification-center', '.notification-agent, bdi')).toEqual([]);
+        await shot(page, `notification-command-open-chat-${locale}`);
+        await row.locator('.notification-action-open').click();
+        await expect(page.locator('.notification-center')).toHaveCount(0);
+        await expect(page.locator('.perm-card')).toBeInViewport();
+        await expect(page.locator('.perm-card')).toBeFocused();
+    });
+
+    test(`a request the PC cut short can only be denied, and says why (${locale})`, async ({ page }) => {
+        await page.addInitScript(streamThenWait, commandRequest(`echo ${'y'.repeat(200)}\n… [+12,000 more characters not shown]`, { args_truncated: true, always_scope: 'bash_execute:cmd:echo' }));
+        await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+        await page.locator('textarea').first().fill('print it');
+        await page.keyboard.press('Enter');
+        const card = page.locator('.perm-card');
+        await expect(card).toBeVisible();
+        await expect(card.getByTestId('perm-cut-short')).toBeVisible();
+        await expect(card.locator('.perm-card-actions .perm-btn')).toHaveCount(1);
+        await expect(card.locator('.perm-btn.is-primary')).toHaveCount(0);
+        await expect(card.getByTestId('perm-always')).toHaveCount(0);
+        expect(await audit(page)).toEqual([]);
+        if (locale === 'ar') expect(await untranslated(page, '.perm-card', 'bdi, pre')).toEqual([]);
+        await shot(page, `permission-cut-short-${locale}`);
+    });
+}
+
+/** Nothing on the card runs off its side, no "Show all" hides part of what runs, and the answers are on screen. */
+async function cardShowsAll(page: Page): Promise<void> {
+    const card = page.locator('.perm-card');
+    await expect(card.locator('.perm-card-actions')).toBeInViewport();
+    const overflow = await card.evaluate((el) => {
+        const outer = el.getBoundingClientRect();
+        return [...el.querySelectorAll<HTMLElement>('.perm-card-head *')]
+            .filter((child) => child.getClientRects().length && !child.closest('.perm-card-args'))
+            .filter((child) => {
+                const box = child.getBoundingClientRect();
+                return box.right > outer.right + 1 || box.left < outer.left - 1;
+            })
+            .map((child) => child.className || child.tagName);
+    });
+    expect(overflow, 'parts of the card run off its side').toEqual([]);
+    for (const box of await card.locator('.perm-card-run').all()) {
+        expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+    await expect(card.locator('.perm-card-run ~ .perm-card-args-toggle')).toHaveCount(0);
+    for (const people of await card.locator('.perm-card-people').all()) {
+        expect(await people.evaluate((el) => el.scrollHeight - el.clientHeight), 'invitees scrolled out of sight').toBeLessThanOrEqual(1);
+    }
+    // A body taller than the card says so, and its end can be scrolled to.
+    const head = card.getByTestId('perm-card-head');
+    if (await head.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop > 1)) {
+        await expect(card.getByTestId('perm-more-below')).toBeVisible();
+        await head.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+        await expect(card.getByTestId('perm-more-below')).toHaveCount(0);
+        const last = card.locator('.perm-card-people > :last-child, .perm-card-exact').last();
+        if (await last.count()) await expect(last).toBeInViewport();
+    }
+}
+
+const PHONE_SCENES: Array<[string, object]> = [
+    ['short-command', { tool: 'run_shell_command', tool_label: 'Running a shell command', args: { command: 'git status --short' }, always_scope: 'bash_execute:cmd:git' }],
+    ['file-write', {
+        tool: 'write_file', tool_label: 'writing file',
+        args: { file_path: '/home/you/notes/weekly-grocery-plan.md', content: '# Weekly grocery plan\n\n- apples\n- rice\n' },
+        always_scope: 'changes to files in /home/you/notes', always_label: 'changing files in /home/you/notes',
+    }],
+    ['folder-grant', { tool: 'allow_path_access', args: { path: '/home/you/projects/quarterly-reports/2026', kind: 'folder' } }],
+    ['email', {
+        tool: 'send-email/send_now', tool_label: 'sending email',
+        args: { _exact_text: 'From: you@example.com\nTo: dana@example.com, lee@example.com\nCc: team-leads@example.com\nBcc: records@example.com\nSubject: Q4 numbers\n\nHi both, the Q4 numbers are attached.' },
+    }],
+    ['calendar-invite', {
+        tool: 'calendar/create_calendar_event', tool_label: 'creating an event',
+        args: { title: 'Planning review', start: '2026-12-29T10:00:00', end: '2026-12-29T11:00:00', notify_attendees: Array.from({ length: 24 }, (_, i) => `teammate${i + 1}@example.com`) },
+    }],
+];
+
+for (const locale of ['en', 'ar'] as const) {
+    for (const [name, event] of PHONE_SCENES) {
+        test(`a ${name} card shows all it allows at 390 px (${locale})`, async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await page.addInitScript(streamThenWait, [{ type: 'permission_request', confirm_id: `c-${name}`, ...event }]);
+            await open(page, `#${ANSWER_SESSION}`, locale, undefined, 'dark');
+            await page.locator('textarea').first().fill('do it');
+            await page.keyboard.press('Enter');
+            await expect(page.locator('.perm-card[data-armed]')).toBeVisible({ timeout: 5000 });
+            await cardShowsAll(page);
+            expect((await audit(page)).filter((p) => /perm-|scrolls sideways/.test(p))).toEqual([]);
+            await shot(page, `permission-390-${name}-${locale}`);
+        });
+    }
 }
