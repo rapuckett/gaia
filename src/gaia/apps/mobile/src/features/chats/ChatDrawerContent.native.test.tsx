@@ -57,7 +57,7 @@ const session = (id: string, title: string) => ({
 async function mountList(props: Partial<ComponentProps<typeof ChatDrawerContent>> = {}) {
     const client = createFakeClient({ sessions: [session('a', 'Trip plan'), session('b', 'Taxes'), session('c', 'Recipes')] as never });
     const live = { running: ['b', 'c'], queued: [], awaiting: {}, prompting: [] };
-    const Wrapped = ({ children }: { children: ReactNode }) => <GaiaClientProvider client={client}>{wrap({ children })}</GaiaClientProvider>;
+    const Wrapped = ({ children }: { children: ReactNode }) => wrap({ children: <GaiaClientProvider client={client}>{children}</GaiaClientProvider> });
     await render(
         <ChatDrawerContent onSelect={() => {}} onClose={() => {}} routeNames={['documents', 'skills', 'settings']} live={live} {...props} />,
         { wrapper: Wrapped },
