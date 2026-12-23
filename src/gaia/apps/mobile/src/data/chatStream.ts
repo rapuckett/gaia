@@ -464,30 +464,80 @@ function closeUnconfirmed(sessionId: string, run: Run): void {
     });
 }
 
+/** Keeps a question whose saved copy is already deleted but which didn't go out; no error means another turn was in the way. */
+export type KeepUnsent = (text: string, error?: GaiaError) => void;
+
+/** Sends a question whose saved copy was just deleted: unless GAIA takes it, `keep` gets the text. */
+export function resendTurn(deps: ChatStreamDeps, sessionId: string, text: string, keep: KeepUnsent): boolean {
+    // How the deleted exchange ended says nothing about the chat now.
+    if (readTurn(sessionId).status === 'idle') writeTurn(sessionId, null);
+    const started = sendTurn(deps, sessionId, text, {
+        onQueuedOutcome: (outcome) => {
+            if (!outcome.taken) keep(text, outcome.error);
+        },
+    });
+    if (!started) keep(text);
+    return started;
+}
+
+/** Messages of a turn: a reminder or alert after an answer doesn't replace it. */
+const inTurns = (messages: Message[]) => messages.filter((m) => !m.automation);
+
+/** Whether GAIA holds messages after `messageId` that this phone's transcript doesn't show. */
+export function hasUnseenAfter(queryClient: QueryClient, sessionId: string, saved: Message[], messageId: number): boolean {
+    const shown = queryClient.getQueryData<MessageList>(queryKeys.messages(sessionId))?.messages;
+    if (!shown) return false;
+    const ids = new Set(shown.map((m) => m.id));
+    return inTurns(saved).some((m) => m.id > messageId && !ids.has(m.id));
+}
+
 /** The message that started the chat's latest exchange, as GAIA saved it. */
 function lastQuestion(messages: Message[]): Message | undefined {
     return [...messages].reverse().find((m) => m.role === 'user');
 }
 
+/** Whether this phone's transcript shows the saved question, under its id or as the copy it is still sending. */
+function showsQuestion(queryClient: QueryClient, sessionId: string, question: Message): boolean {
+    const shown = queryClient.getQueryData<MessageList>(queryKeys.messages(sessionId))?.messages;
+    return !shown || shown.some((m) => m.id === question.id || (m.id < 0 && m.content === question.content.trim()));
+}
+
+/** Chats with a retry between its read and its send, so a second tap can't delete the exchange before. */
+const retrying = new Set<string>();
+
 /**
  * Asks the chat's latest question again: deletes it and everything after it, then
- * sends it afresh. Resolves false when nothing was sent (a turn is running, or the
- * question already has an answer GAIA saved that this screen had not shown).
+ * sends it afresh; `keep` gets the text if it can't go. Resolves false when nothing
+ * was sent (a turn is running, or the question already has an answer GAIA saved
+ * that this screen had not shown). Deletes nothing and rejects when the chat has a
+ * newer exchange than the one on this screen.
  * `replyId` is the saved reply being retried; null when the failed reply was never saved.
  */
-export async function retryLastTurn(deps: ChatStreamDeps, sessionId: string, replyId: number | null): Promise<boolean> {
-    if (runs.has(sessionId)) return false;
-    const { messages } = await deps.client.getMessages(sessionId);
-    const question = lastQuestion(messages);
-    if (!question) return false;
-    const answered = messages.some((m) => m.role === 'assistant' && m.id > question.id);
-    if (answered && replyId === null) {
+export async function retryLastTurn(deps: ChatStreamDeps, sessionId: string, replyId: number | null, keep: KeepUnsent): Promise<boolean> {
+    if (runs.has(sessionId) || retrying.has(sessionId)) return false;
+    retrying.add(sessionId);
+    try {
+        const { messages } = await deps.client.getMessages(sessionId);
+        // A message sent while the chat was read is newer than what was read.
+        if (runs.has(sessionId)) return false;
+        const question = lastQuestion(messages);
+        if (!question?.content.trim()) return false;
+        const answered = messages.some((m) => m.role === 'assistant' && m.id > question.id);
+        if (answered && replyId === null) {
+            await refreshChat(deps.queryClient, sessionId);
+            return false;
+        }
+        const current = replyId === null ? showsQuestion(deps.queryClient, sessionId, question) : inTurns(messages).at(-1)?.id === replyId;
+        if (!current) {
+            await refreshChat(deps.queryClient, sessionId);
+            throw new GaiaStreamError('chatError.resendStale');
+        }
+        await deps.client.deleteMessagesFrom(sessionId, question.id);
         await refreshChat(deps.queryClient, sessionId);
-        return false;
+        return resendTurn(deps, sessionId, question.content, keep);
+    } finally {
+        retrying.delete(sessionId);
     }
-    await deps.client.deleteMessagesFrom(sessionId, question.id);
-    await refreshChat(deps.queryClient, sessionId);
-    return sendTurn(deps, sessionId, question.content);
 }
 
 /** Follows the chat's running turn, if it has one; the turn shows once its replay arrives. */
@@ -587,7 +637,9 @@ export interface ChatStream {
     /** Asks GAIA to stop the running turn. */
     stop(): void;
     /** Asks the latest question again; see `retryLastTurn`. */
-    retry(replyId: number | null): Promise<boolean>;
+    retry(replyId: number | null, keep: KeepUnsent): Promise<boolean>;
+    /** Sends a question whose saved copy was just deleted; see `resendTurn`. */
+    resend(text: string, keep: KeepUnsent): boolean;
     status: ChatStreamStatus;
     /** The answer so far. A finished turn's stays until the transcript holds it; a failed one's stays beside `error`. */
     liveText: string;
@@ -646,8 +698,8 @@ export function useChatStream(sessionId: string): ChatStream {
     );
 }
 
-/** Send, stop and retry for the chat, and the shared connection to its turn; reads none of the turn, so a token never re-renders the caller. */
-export function useChatActions(sessionId: string): Pick<ChatStream, 'send' | 'stop' | 'retry'> {
+/** Send, stop, retry and resend for the chat, and the shared connection to its turn; reads none of the turn, so a token never re-renders the caller. */
+export function useChatActions(sessionId: string): Pick<ChatStream, 'send' | 'stop' | 'retry' | 'resend'> {
     const client = useGaiaClient();
     const queryClient = useQueryClient();
 
@@ -670,12 +722,21 @@ export function useChatActions(sessionId: string): Pick<ChatStream, 'send' | 'st
     }, [client, queryClient, sessionId]);
 
     const retry = useCallback(
-        (replyId: number | null) => {
+        (replyId: number | null, keep: KeepUnsent) => {
             if (!client) return Promise.reject(new GaiaConfigError('mobileApp.error.noConnection'));
-            return retryLastTurn({ client, queryClient }, sessionId, replyId);
+            return retryLastTurn({ client, queryClient }, sessionId, replyId, keep);
         },
         [client, queryClient, sessionId],
     );
 
-    return useMemo(() => ({ send, stop, retry }), [send, stop, retry]);
+    const resend = useCallback(
+        (text: string, keep: KeepUnsent) => {
+            if (client) return resendTurn({ client, queryClient }, sessionId, text, keep);
+            keep(text, new GaiaConfigError('mobileApp.error.noConnection'));
+            return false;
+        },
+        [client, queryClient, sessionId],
+    );
+
+    return useMemo(() => ({ send, stop, retry, resend }), [send, stop, retry, resend]);
 }

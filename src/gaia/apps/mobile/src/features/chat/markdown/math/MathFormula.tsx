@@ -40,7 +40,7 @@ function rendererOf(math: MathContext): MathModule {
     return math.renderer;
 }
 
-/** The drawn formula, or null when it doesn't parse. */
+/** The drawn formula, or null when it doesn't parse or can't be drawn safely. */
 export function drawFormula(math: MathContext, tex: string, display: boolean): DrawnFormula | null {
     return rendererOf(math).texToSvg(tex, display);
 }
@@ -89,7 +89,7 @@ function FormulaScroller({ children, center, testID }: { children: ReactNode; ce
     );
 }
 
-/** A display formula, or an inline one wider than the column, on its own line; a display formula that doesn't parse shows as a code block. */
+/** A display formula, or an inline one wider than the column, on its own line; a display formula that can't be drawn shows as a code block. */
 export function BlockFormula({ tex, math, display, streaming = false }: { tex: string; math: MathContext; display: boolean; streaming?: boolean }) {
     const formula = drawFormula(math, tex, display);
     if (!formula) return <CodeBlock lang="tex" code={tex} streaming={streaming} />;
