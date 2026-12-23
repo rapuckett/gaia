@@ -151,6 +151,21 @@ describeNative('an answer the PC refuses', () => {
         expect(pending()).toBeNull();
     });
 
+    it('does not say an answer may have gone through once the PC took none, for want of the request it is for', async () => {
+        const { answerWith } = await mount(() => jsonResponse({ detail: { code: 'approval_needs_id', message: 'Name it.' } }, 422), { ...EDIT, confirm_id: undefined } as unknown as StreamEvent);
+        await answer('once');
+        expect(screen.getByText('Name it.')).toBeTruthy();
+        expect(pending()).not.toBeNull();
+        answerWith(() => jsonResponse({ detail: ENDED }, 404));
+        const said: unknown[] = [];
+        await act(async () => state!.onAnswer('deny', (r) => said.push(r)));
+        await waitFor(() => expect(said).toEqual([{ line: 'notifications.answerExpired', open: true }]));
+        await waitFor(() => expect(screen.getByText(ENDED)).toBeTruthy());
+        await armed();
+        await fireEvent.press(screen.getByTestId('perm-deny'));
+        await waitFor(() => expect(pending()).toBeNull());
+    });
+
     it('shows no raw data when the reason has no message', async () => {
         await mount(() => jsonResponse({ detail: { code: 'some_code' } }, 409));
         await answer('once');

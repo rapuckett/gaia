@@ -34,6 +34,8 @@ const isRefused = (error: unknown) => error instanceof GaiaApiError && (error.st
 const wordless = (error: unknown) => error instanceof GaiaApiError && !!error.body && typeof error.body.message !== 'string';
 /** The PC says the request isn't all here, whatever this app was sent. */
 const isCutShort = (error: unknown) => error instanceof GaiaApiError && error.body?.code === 'request_cut_short';
+/** The PC took no answer, because this one didn't name its request; the request still waits. */
+const isUnnamed = (error: unknown) => error instanceof GaiaApiError && error.body?.code === 'approval_needs_id';
 /** `unsure`: an earlier answer may have reached the PC, so an ended request doesn't mean none was needed. */
 const refusalLine = (error: unknown, unsure: boolean): MessageKey =>
     isCutShort(error) ? 'mobileApp.voice.tooLong' : error instanceof GaiaNetworkError ? 'mobileApp.error.network' : error instanceof GaiaApiError && error.status === 404 && !unsure ? 'notifications.answerExpired' : 'mobileApp.error.httpNoDetail';
@@ -118,7 +120,7 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
                 },
                 onError: (error) => {
                     if (isCutShort(error)) setCutShort(prompt.id);
-                    if (!isRefused(error)) setUnsure(prompt.id);
+                    if (!isRefused(error) && !isUnnamed(error)) setUnsure(prompt.id);
                     // A request still waiting always takes a deny. The first refusal is shown, since it may have been answered elsewhere,
                     // or here by an answer whose reply was lost; after it, Deny closes the card.
                     const over = choice === 'deny' && refusedBefore && isRefused(error);
