@@ -3,7 +3,7 @@
 
 import { plainTranslator } from '@webui/i18n/translator';
 import type { StreamEvent } from '@webui/types';
-import { stepLineText } from '@webui/utils/agentActivity.core';
+import { toolRowText } from '@webui/utils/agentActivity.core';
 
 import { translator } from '@/i18n/useT';
 
@@ -25,12 +25,17 @@ const declined = [
 
 describe.each(['en', 'es-419', 'pt-BR', 'de', 'ar'])("a command's step line in %s", (code) => {
     const t = translator(code);
-    const line = (events: StreamEvent[]) => stepLineText(stepsFromEvents(events, t)[0]!, t);
+    const line = (events: StreamEvent[]) => toolRowText(stepsFromEvents(events, t)[0]!, t);
     const asked = command('rm old-leaf-list.txt', 'Deleting old-leaf-list.txt');
     const target = 'old-leaf-list.txt';
 
-    it('keeps the server title while it runs', () => {
-        expect(line(asked)).toBe('Deleting old-leaf-list.txt');
+    it('names what it is doing in the chosen language while it runs', () => {
+        expect(line(asked)).toBe(t('activity.cmd.delete', { target }));
+    });
+
+    it('keeps a title the model wrote as written', () => {
+        const [start, args] = command('rm old-leaf-list.txt', 'Clearing the old list');
+        expect(line([start!, { ...args!, model_title: true } as StreamEvent])).toBe('Clearing the old list');
     });
 
     it("says what it did once it has, in the desktop chat's words", () => {
@@ -50,5 +55,5 @@ describe.each(['en', 'es-419', 'pt-BR', 'de', 'ar'])("a command's step line in %
 
 it('a finished echo reads "Ran echo"', () => {
     const t = translator('en');
-    expect(stepLineText(stepsFromEvents([...command('echo hi', 'Running echo'), ...ran], t)[0]!, t)).toBe('Ran echo');
+    expect(toolRowText(stepsFromEvents([...command('echo hi', 'Running echo'), ...ran], t)[0]!, t)).toBe('Ran echo');
 });

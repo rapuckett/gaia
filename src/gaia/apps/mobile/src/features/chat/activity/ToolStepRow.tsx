@@ -3,7 +3,7 @@
 
 import type { AgentStep } from '@webui/types';
 import {
-    argRows, failureText, formatElapsed, formatToolLatency, stepInput, stepLineText, thoughtLabel, type ActivityRow,
+    argRows, failureText, formatElapsed, formatToolLatency, stepInput, toolRowText, thoughtLabel, type ActivityRow,
 } from '@webui/utils/agentActivity.core';
 import { isolate } from '@webui/i18n/registry';
 import { eyesPhase } from '@webui/utils/gaiaEyes';
@@ -135,7 +135,7 @@ export function ToolStepRow({ step, awaitingUser = false, now, testID, thoughtTe
     const ensureModel = useEnsureModel();
     const [open, setOpen] = useState(false);
     const waiting = !!step.active && awaitingUser;
-    const line = waiting ? t('activity.waiting') : stepLineText(step, t);
+    const line = waiting ? t('activity.waiting') : toolRowText(step, t);
     const count = step.count ?? 1;
     const notRun = (!!step.declined || !!step.timedOut || !!step.refused || !!step.autoDeclined || !!step.skipped) && !step.active;
     // Cut off by the end of the turn: no outcome and no longer running (the row says "didn't finish").
@@ -169,7 +169,7 @@ export function ToolStepRow({ step, awaitingUser = false, now, testID, thoughtTe
     );
     const leading =
         step.active ? (
-            <LiveEyes phase={waiting ? 'wait' : eyesPhase(stepLineText(step), false)} />
+            <LiveEyes phase={waiting ? 'wait' : eyesPhase(toolRowText(step), false)} />
         ) : notRun ? (
             <Icon icon={Ban} size="sm" tone="muted" />
         ) : interrupted ? (

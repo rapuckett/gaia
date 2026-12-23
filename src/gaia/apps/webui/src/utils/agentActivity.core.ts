@@ -212,11 +212,6 @@ function notRunTitle(step: AgentStep, bare: string | undefined, t: Translate): s
     return localizeNarration(t, compactNarration(markStrayDirection(step.narration)));
 }
 
-/** `toolRowText`, but a running command keeps the server's title, as the phone and the run list do. */
-export function stepLineText(step: AgentStep, t: Translate = tEn): string {
-    return toolRowText(step.active ? { ...step, modelTitle: true } : step, t);
-}
-
 const COMPACT_DETAIL_CHARS = 48;
 
 /** Lines of an MCP tool's output shown before "Show all". */
