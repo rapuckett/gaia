@@ -6249,6 +6249,7 @@ const messages: Messages = {
     'mobileApp.notify.testBody': "Das ist ein Testbanner.",
     'mobileApp.notify.testSent': "Gesendet. Kein Banner? Prüfe Fokus oder „Bitte nicht stören“.",
     'mobileApp.notify.testFailed': "Das Testbanner konnte nicht angezeigt werden: {error}",
+    'mobileApp.yourPc.usage.kpi.localTokens': "Auf deinem PC ausgeführt",
     'mobileApp.notify.testOff': "Benachrichtigungen sind für GAIA auf diesem Handy ausgeschaltet.",
     'mobileApp.notify.openPhoneSettings': "Handy-Einstellungen öffnen",
     'mobileApp.settings.showStats.help': "Zeigt unter jeder Antwort, wie lange sie gedauert hat und wann das erste Wort kam.",

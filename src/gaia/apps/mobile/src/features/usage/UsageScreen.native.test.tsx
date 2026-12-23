@@ -48,7 +48,7 @@ describeNative('UsageScreen', () => {
         const { wrapper } = setup('mix');
         await render(<UsageScreen onBack={() => {}} />, { wrapper });
         await screen.findByTestId('usage-kpi-tokens');
-        expect(screen.getByTestId('usage-kpi-local-tokens')).toHaveTextContent(/Run on this PC/);
+        expect(screen.getByTestId('usage-kpi-local-tokens')).toHaveTextContent(/Run on your PC/);
         expect(screen.queryByTestId('usage-kpi-saved')).toBeNull();
         expect(screen.queryByTestId('usage-saved')).toBeNull();
     });
@@ -66,6 +66,14 @@ describeNative('UsageScreen', () => {
         expect(screen.getByTestId('usage-picked-day')).toHaveTextContent(/On your PC .+ · Cloud .+/);
         await fireEvent.press(touch, { nativeEvent: { locationX: 120 } });
         expect(screen.getByTestId('usage-picked-day')).not.toHaveTextContent(/Cloud/);
+    });
+
+    it('keeps a price the person picked, and reads unset as no price', async () => {
+        const { client, wrapper } = setup('mix');
+        const { rate_cards } = await client.getUsage(30);
+        await render(<UsageScreen onBack={() => {}} initialPrice={rate_cards[0].model} />, { wrapper });
+        expect(await screen.findByTestId('usage-kpi-saved')).toBeTruthy();
+        expect(screen.queryByTestId('usage-kpi-local-tokens')).toBeNull();
     });
 
     it('says reuse is unknown instead of pricing a reused row', async () => {

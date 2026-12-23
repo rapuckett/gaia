@@ -6643,6 +6643,7 @@ const messages: Messages = {
     'mobileApp.notify.testBody': "هذا إشعار تجريبي.",
     'mobileApp.notify.testSent': "تم الإرسال. لم يظهر إشعار؟ تحقق من وضع التركيز أو عدم الإزعاج.",
     'mobileApp.notify.testFailed': "تعذّر عرض الإشعار التجريبي: {error}",
+    'mobileApp.yourPc.usage.kpi.localTokens': "تم التشغيل على جهاز الكمبيوتر",
     'mobileApp.notify.testOff': "إشعارات GAIA متوقفة على هذا الهاتف.",
     'mobileApp.notify.openPhoneSettings': "فتح إعدادات الهاتف",
     'mobileApp.settings.showStats.help': "يعرض تحت كل ردّ كم استغرقت الإجابة ومتى وصلت أول كلمة فيها.",
