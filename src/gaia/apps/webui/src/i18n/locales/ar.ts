@@ -6397,6 +6397,7 @@ const messages: Messages = {
     'mobileApp.pairing.pcs.use': 'استخدام هذا الكمبيوتر',
     'mobileApp.pairing.pcs.add': 'اقرن جهاز كمبيوتر آخر',
     'mobileApp.pairing.pcs.pairedOn': 'تم الاقتران في {date}',
+    'mobileApp.pairing.pcs.lastReached': 'آخر اتصال {when}',
     'mobileApp.pairing.pcs.more': 'إجراءات {name}',
     'mobileApp.pairing.pcs.forget': 'نسيان',
     'mobileApp.pairing.pcs.forgetTitle': 'هل تريد نسيان {name}؟',

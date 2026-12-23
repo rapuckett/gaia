@@ -6559,6 +6559,7 @@ const messages: Messages = {
     'mobileApp.licenses.none': 'Nenhum pacote corresponde a “{query}”.',
     'mobileApp.licenses.missing': 'Este pacote não está nesta versão.',
     'mobileApp.pairing.pcs.pairedOn': 'Pareado {date}',
+    'mobileApp.pairing.pcs.lastReached': 'Último acesso {when}',
     'mobileApp.pairing.pcs.connectorSetup': 'Um celular pareado pode configurar conectores, incluindo suas chaves.',
     'mobileApp.pairing.route.home': 'Em casa',
     'mobileApp.pairing.route.tailnet': 'Pelo Tailscale',
