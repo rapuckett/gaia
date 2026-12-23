@@ -13500,6 +13500,45 @@ for (const locale of ['en', 'ar', 'de']) {
     }
 }
 
+for (const locale of ['en', 'ar']) {
+    test(`the setup Logs icon takes the danger color on a failed step at 390 (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 800 });
+        await openFailedSetup(page, locale);
+        const logs = page.locator('.setup-help-toggle');
+        await expect(logs).toBeVisible();
+        const colors = await page.evaluate(() => {
+            const probe = document.createElement('span');
+            probe.style.color = 'var(--danger)';
+            document.body.append(probe);
+            const danger = getComputedStyle(probe).color;
+            probe.remove();
+            return { danger, icon: getComputedStyle(document.querySelector('.setup-help-toggle svg')!).color };
+        });
+        expect(colors.icon).toBe(colors.danger);
+        await shot(page, `setup-logs-failed-${locale}-390`);
+    });
+}
+
+test('the setup title gloss matches the lede size and color (ar)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openFailedSetup(page, 'ar');
+    const gloss = page.locator('.setup-title .i18n-gloss').first();
+    await expect(gloss).toBeVisible();
+    const g = await gloss.evaluate((el) => ({ size: getComputedStyle(el).fontSize, color: getComputedStyle(el).color }));
+    const l = await page.evaluate(() => {
+        const probe = document.createElement('p');
+        probe.className = 'setup-lede';
+        document.querySelector('.setup')!.append(probe);
+        const cs = getComputedStyle(probe);
+        const out = { size: cs.fontSize, color: cs.color };
+        probe.remove();
+        return out;
+    });
+    expect(g.size).toBe(l.size);
+    expect(g.color).toBe(l.color);
+    await shot(page, 'setup-title-gloss-ar');
+});
+
 test('the setup Checks log reads each line in its own direction, with no glossed separators', async ({ page }, info) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const hardware = {
