@@ -8,6 +8,7 @@
  * of the file the user has not seen.
  */
 
+import { CardName } from './DocumentCard';
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { AlertTriangle, Check, Copy, FileText, FolderOpen, X } from 'lucide-react';
 import {
@@ -640,10 +641,11 @@ export function ArtifactPane() {
                                         aria-current={selected ? 'true' : undefined}
                                         className="dp-tab-name"
                                         title={visibleName(path)}
+                                        aria-label={name}
                                         onClick={() => useArtifactStore.getState().show(chat, path)}
                                     >
                                         <FileText size={13} aria-hidden="true" />
-                                        <span dir="ltr">{name}</span>
+                                        <CardName name={name} />
                                     </button>
                                     {docs.tabs.length > 1 && (
                                         <button type="button" className="dp-tab-close" onClick={() => useArtifactStore.getState().closeTab(chat, path)} aria-label={t('docPane.closeTab', { name })}>

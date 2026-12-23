@@ -179,6 +179,7 @@
 }
 
 .dp-tab-name > svg { flex-shrink: 0; }
+.dp-tab-name > .doc-card-name { font-size: inherit; }
 
 .dp-tab:not(.active) .dp-tab-name:hover { background: var(--bg-hover); color: var(--text-primary); }
 

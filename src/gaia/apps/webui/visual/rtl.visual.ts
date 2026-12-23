@@ -14032,7 +14032,7 @@ for (const locale of ['ar', 'en'] as const) {
         if (locale === 'ar') expect(doc!.x + doc!.width).toBeLessThanOrEqual(chat!.x + 1);
         else expect(chat!.x + chat!.width).toBeLessThanOrEqual(doc!.x + 1);
         // The file name reads left to right in either language.
-        await expect(pane.locator('.dp-tab-name span')).toHaveAttribute('dir', 'ltr');
+        await expect(pane.locator('.dp-tab-name > span')).toHaveAttribute('dir', 'ltr');
         expect(await pane.locator('.dp-page').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         await shot(page, `document-pane-${locale}`);
         expect(await audit(page)).toEqual([]);
@@ -14346,7 +14346,7 @@ test('an Arabic document reads right to left inside the English app', async ({ p
     const heading = pane.locator('.dp-page').getByRole('heading').first();
     await expect(heading).toBeVisible();
     expect(await heading.evaluate((el) => getComputedStyle(el).direction)).toBe('rtl');
-    await expect(pane.locator('.dp-tab-name span')).toHaveAttribute('dir', 'ltr');
+    await expect(pane.locator('.dp-tab-name > span')).toHaveAttribute('dir', 'ltr');
     expect(await pane.locator('.md-table').evaluate((t) => getComputedStyle(t).direction)).toBe('rtl');
     expect(await pane.locator('.dp-page').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await shot(page, 'document-arabic-in-english');
@@ -14383,11 +14383,11 @@ for (const locale of ['en', 'ar'] as const) {
         });
         const pane = page.locator('.document-pane.is-docked');
         await expect(pane.locator('.dp-tab')).toHaveCount(MANY_DOCUMENTS.length);
-        await expect(pane.locator('.dp-tab.active .dp-tab-name span')).toHaveText('meeting-notes-sep-25-draft.md');
+        await expect(pane.locator('.dp-tab.active .dp-tab-name > span')).toHaveText('meeting-notes-sep-25-draft.md');
         await nextFrames(page);
         const layout = await pane.locator('.dp-tabs').evaluate((row) => {
             const tabs = [...row.querySelectorAll<HTMLElement>('.dp-tab')].map((tab) => {
-                const name = tab.querySelector<HTMLElement>('.dp-tab-name span')!;
+                const name = tab.querySelector<HTMLElement>('.dp-tab-name > span')!;
                 return { name: name.textContent, width: tab.getBoundingClientRect().width, whole: name.scrollWidth <= name.clientWidth + 1 };
             });
             return { scrolls: row.scrollWidth > row.clientWidth + 1, tabs };
@@ -17545,7 +17545,13 @@ for (const locale of ['en', 'ar'] as const) {
         await expect(pane.getByRole('alert')).toHaveCount(2);
         await expect(pane.getByRole('alert').first()).toContainText(DOC_WORDS[locale].conflict);
         // The name reads left to right, whole or cut with a fade, and every control is inside the screen and 44 px.
-        await expect(pane.locator('.dp-tab-name span')).toHaveAttribute('dir', 'ltr');
+        await expect(pane.locator('.dp-tab-name > span')).toHaveAttribute('dir', 'ltr');
+        // A long name is cut in the middle with "…", keeps its extension, and carries its full name for readers and hovers.
+        const tab = pane.locator('.dp-tab-name');
+        await expect(tab).toHaveAttribute('aria-label', C390_DOC_NAME);
+        await expect(tab).toHaveAttribute('title', /quarterly-neighborhood/);
+        await expect(tab.locator('.doc-card-name-tail')).toHaveText(/\.md$/);
+        expect(await tab.locator('.doc-card-name-head').evaluate((el) => getComputedStyle(el).textOverflow)).toBe('ellipsis');
         const inside = await pane.evaluate((el) => {
             const edge = el.getBoundingClientRect();
             return [...el.querySelectorAll('button')].filter((b) => b.checkVisibility())
