@@ -4,6 +4,7 @@
 import { isolate, keepTogether } from '@webui/i18n/registry';
 import { dateLocale, translator, type Translate } from '@webui/i18n/translator';
 import { formatDate } from '@webui/utils/memoryFormat.core';
+import { shortAgo } from '@webui/utils/rowTime';
 
 import type { PairedPc } from './service';
 
@@ -23,13 +24,15 @@ function homeAddress(pc: PairedPc): string {
  * What tells a PC not in use apart from another of its name: the pairing date, plus the home
  * address when another listed PC was paired the same day, or alone when there is no date.
  */
-export function pcCaption(pc: PairedPc, all: PairedPc[], t: Translate): string {
+export function pcCaption(pc: PairedPc, all: PairedPc[], t: Translate, lastReached?: string, now: number = Date.now()): string {
     const address = isolate(homeAddress(pc), 'ltr');
-    if (!pc.pairedAt || Number.isNaN(Date.parse(pc.pairedAt))) return address;
+    const reached = !!lastReached && !Number.isNaN(Date.parse(lastReached));
+    if (!reached && (!pc.pairedAt || Number.isNaN(Date.parse(pc.pairedAt)))) return address;
     const paired = t.compose((say, code) => {
+        if (reached) return say('mobileApp.pairing.pcs.lastReached', { when: keepTogether(shortAgo(lastReached!, now, translator(code))) });
         // compose's `say` wraps the date in a first-strong isolate, so each half keeps it whole.
         return say('mobileApp.pairing.pcs.pairedOn', { date: keepTogether(formatDate(pc.pairedAt!, dateLocale(translator(code)))) });
     });
-    const sameDay = all.some((o) => o.id !== pc.id && o.pairedAt && !Number.isNaN(Date.parse(o.pairedAt)) && dayKey(o.pairedAt) === dayKey(pc.pairedAt!));
+    const sameDay = !!pc.pairedAt && all.some((o) => o.id !== pc.id && o.pairedAt && !Number.isNaN(Date.parse(o.pairedAt)) && dayKey(o.pairedAt) === dayKey(pc.pairedAt!));
     return sameDay ? `${paired}\n${address}` : paired;
 }

@@ -42,6 +42,7 @@ import { sameRowProps } from './sameRow';
 import { splitSpokenLead, withoutSpokenTags } from './spokenLead';
 import { useMessageActions, type MessageContext } from './useMessageActions';
 import { serverMessageText } from '@webui/utils/failedTurn';
+import { localizeReplyCut, splitReplyCut } from '@webui/utils/replyCut.core';
 import { buildCitationIndex, findCitations } from '@webui/utils/citations';
 import { dominantDirection } from '@webui/i18n/textDirection.core';
 
@@ -75,11 +76,13 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
         [streaming, message.content, message.failure, t],
     );
     const cutOff = streaming ? null : splitCutOff(content);
+    // A reply the model or provider broke off: what was written, and the note under it in the app's language.
+    const replyCut = useMemo(() => (streaming || cutOff ? null : splitReplyCut(message.content, message.failure)), [streaming, cutOff, message.content, message.failure]);
     const cancelled = content.trim() === SERVER_CANCELLED_TEXT;
-    const text = cancelled ? '' : withoutSpokenTags(cutOff ? cutOff.body : content);
+    const text = cancelled ? '' : withoutSpokenTags(cutOff ? cutOff.body : replyCut ? replyCut.body : content);
     const activity = useMemo(() => savedActivity(message), [message]);
     const cards = message.cards ?? cardsFromSteps(message.agentSteps);
-    const { lead, body } = useMemo(() => splitSpokenLead(cutOff ? cutOff.body : cancelled ? '' : content), [cutOff, cancelled, content]);
+    const { lead, body } = useMemo(() => splitSpokenLead(cutOff ? cutOff.body : replyCut ? replyCut.body : cancelled ? '' : content), [cutOff, replyCut, cancelled, content]);
     const summaryFiles = turnSummaryOf(message)?.files;
     const writtenFiles = useMemo(() => summaryFiles?.map((f) => f.path), [summaryFiles]);
     const leadDir = useMemo(() => dominantDirection(lead), [lead]);
@@ -160,6 +163,11 @@ export const AssistantBubble = memo(function AssistantBubble({ message, streamin
                 <TurnChanges sessionId={sessionId} messageId={message.id} reportError={newest} />
             ) : null}
             {cutOff ? <CutOffNote cutOff={cutOff} continueShown={continueShown} /> : null}
+            {replyCut ? (
+                <Text role="label" tone="secondary" dir="auto" testID="reply-cut-note">
+                    {localizeReplyCut(t, replyCut.note)}
+                </Text>
+            ) : null}
             {cancelled ? <StoppedNote stop={{ state: 'stopped' }} /> : null}
             {!streaming && !cancelled ? <SavedReplyErrors message={message} fixShownBelow={fixShownBelow} latest={!!context?.latest} body={textBelowNotice ? answerText : undefined} /> : null}
             {!streaming && !cancelled && isAgentNotGranted(spoken) ? <GrantNote /> : null}

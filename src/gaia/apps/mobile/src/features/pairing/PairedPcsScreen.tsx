@@ -15,13 +15,14 @@ import { Cpu, Plus, Trash2 } from '@/ui/icons';
 
 import { pcCaption } from './pcCaption';
 import { routeKindOf, useActiveConnection } from './routes';
-import { isCurrentPc, useForgetPc, usePairedPcs, useUsePc } from './pairedPcs';
+import { isCurrentPc, useForgetPc, usePairedPcs, usePcLastReached, useUsePc } from './pairedPcs';
 import type { PairedPc } from './service';
 
 /** The PCs this phone is paired with: switch to one, forget one after a confirmation, or pair another. */
 export function PairedPcsScreen({ onAdd, changesInitial }: { onAdd: () => void; changesInitial?: 'open' | 'all' }) {
     const t = useT();
     const pcs = usePairedPcs();
+    const reached = usePcLastReached().data;
     const connection = useActiveConnection();
     const kind = routeKindOf(connection);
     const routeKey = kind === 'home' ? 'mobileApp.pairing.route.home' : kind === 'tailnet' ? 'mobileApp.pairing.route.tailnet' : null;
@@ -114,7 +115,7 @@ export function PairedPcsScreen({ onAdd, changesInitial }: { onAdd: () => void; 
                 open={target?.mode === 'menu'}
                 onClose={close}
                 title={pc?.name}
-                message={pc && pcs.data ? pcCaption(pc, pcs.data, t) : undefined}
+                message={pc && pcs.data ? pcCaption(pc, pcs.data, t, reached?.[pc.id]) : undefined}
                 actions={[
                     ...(pc && !isCurrentPc(pc, connection) ? [{ label: t('mobileApp.pairing.pcs.use'), onPress: () => switchTo(pc) }] : []),
                     { label: t('mobileApp.pairing.pcs.forget'), testID: 'pc-sheet-forget', icon: Trash2, destructive: true, onPress: () => pc && setTarget({ pc, mode: 'confirm' }) },

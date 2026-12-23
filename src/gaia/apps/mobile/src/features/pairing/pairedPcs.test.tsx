@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useConnectionStore } from '@/state/connection';
+import { markPcReached, readLastReached } from '@/state/pcLastReached';
 import { readNewChatDraft, writeNewChatDraft } from '@/state/newChatDraft';
 
 import { useForgetPc } from './pairedPcs';
@@ -48,5 +49,19 @@ describe('useForgetPc', () => {
         await act(async () => { await result.current.mutateAsync(pc('pc-a', 'https://192.168.1.20:4243')); });
         expect(await readNewChatDraft('pc-a')).toBe('');
         expect(await readNewChatDraft('pc-b')).toBe('for B');
+    });
+
+    it("removes the forgotten PC's last-reached time and keeps the others'", async () => {
+        await AsyncStorage.clear();
+        setPairingService({ forget: jest.fn(async () => {}) } as unknown as PairingService);
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+        );
+        const { result } = await renderHook(() => useForgetPc(), { wrapper });
+        markPcReached('pc-a', 1);
+        markPcReached('pc-b', 1);
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+        await act(async () => { await result.current.mutateAsync(pc('pc-a', 'https://192.168.1.20:4243')); });
+        expect(Object.keys(await readLastReached())).toEqual(['pc-b']);
     });
 });
