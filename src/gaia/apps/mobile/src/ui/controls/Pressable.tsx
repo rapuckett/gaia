@@ -113,7 +113,7 @@ export function Pressable({
             ref={ref}
             onPress={onPress}
             onLongPress={onLongPress}
-            disabled={disabled}
+            disabled={disabled || undefined}
             accessibilityRole={accessibilityRole}
             accessibilityLabel={spoken(accessibilityLabel)}
             accessibilityHint={spoken(accessibilityHint)}
