@@ -39,6 +39,7 @@ import {
     SCRIPT_UNREADABLE,
     chatOnlyScope,
     exactCommandRef,
+    alwaysSentence,
     formatCountdown,
     offeredScope,
     shortCommand,
@@ -282,6 +283,14 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
     // The backend refuses "every chat" for a prompt it can't name, so one without an id isn't offered it.
     const offerEverywhere = !!scope && !!notification.confirmId;
     const everywhere = everywhereOn && offerEverywhere;
+    const shellScope = /^bash_execute:(?:exact|cmd):/.test(notification.alwaysScope ?? '');
+    const alwaysSentenceText = t.compose((say) => alwaysSentence(
+        { ...notification, alwaysScope: buttonScope },
+        everywhere,
+        thisCommand,
+        (v) => markLtr(shellScope ? shortCommand(v) : shortPath(v)),
+        say,
+    ) ?? '') || null;
     const onEverywhere = (on: boolean) => {
         setEverywhere(on);
         saveEverywhere(on);
@@ -609,7 +618,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                             <span className="perm-btn-label"><MarkedText
                                 text={chatOnly
                                     ? t(chatOnly.kind === 'new' ? 'prompt.files.allowFolder' : 'prompt.files.allowReading', { folder: markLtr(visibleStrict(shortPath(chatOnly.folder))) })
-                                    : t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
+                                    : alwaysSentenceText ?? t(everywhere ? 'prompt.alwaysAllowEverywhere' : 'prompt.alwaysAllow', { scope: alwaysButtonScope })}
                             /></span>
                         </button>
                     )}
