@@ -16,6 +16,8 @@ const ROOT = resolve(__dirname, '../..'); // src/
 const BASELINE = resolve(__dirname, 'noPopIn.baseline.json');
 const COMPONENTS = ['ConnectionBanner', 'ConnectorRetryBanner', 'ExportErrorBar', 'ErrorNotice'];
 const CLASSES = ['app-notice', 'error-banner'];
+COMPONENTS.push('PromptCard');
+CLASSES.push('perm-card-timer', 'composer-stop-too', 'composer-status', 'scroll-bottom-btn');
 // An element is watched by name, or by a className holding a watched class (any tag, string or template).
 const WATCHED = String.raw`(?:(${COMPONENTS.join('|')})\b|[a-z][\w-]*\b[^<>]*?\bclassName=(?:"[^"]*|\{\`[^\`]*|\{'[^']*)\b(${CLASSES.join('|')})\b)`;
 const AND = new RegExp(String.raw`&&\s*\(?\s*<${WATCHED}`, 'g');
@@ -112,5 +114,15 @@ describe('no pop-in', () => {
         expect(
             fewer.map(([file]) => `${file} lost one; lower the baseline with UPDATE_NO_POP_IN_BASELINE=1`),
         ).toEqual([]);
+    });
+});
+
+describe('scanSource: card, composer and chat open', () => {
+    it('flags a conditional permission card, countdown, stop button, status line and scroll button', () => {
+        const code = `<>{a && <PromptCard />}{b && <span className="perm-card-timer">1</span>}{c && <button className="composer-stop-too" />}`
+            + `{d && <div className="composer-status" />}{e && <button className="scroll-bottom-btn" />}</>`;
+        expect(scanSource(code, 'x.tsx').map((o) => o.element)).toEqual([
+            'PromptCard', 'perm-card-timer', 'composer-stop-too', 'composer-status', 'scroll-bottom-btn',
+        ]);
     });
 });

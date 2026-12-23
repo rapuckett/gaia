@@ -5501,6 +5501,7 @@ const messages: Messages = {
     'mem.toast.sensitiveFailed': 'Não foi possível alterar a marcação de confidencial: {error}',
     'mem.toast.idCopied': 'ID copiado para a área de transferência',
     'mem.toast.copyFailed': 'Não foi possível copiar o ID: {error}',
+    'mem.toast.copyBlocked': 'Não foi possível copiar o ID: o navegador bloqueou a área de transferência.',
     'mem.toast.consolidated': '{sessions} sessões consolidadas, {items} itens extraídos',
     'mem.toast.consolidateFailed': 'Não foi possível consolidar as sessões: {error}',
     'mem.toast.backfilled': '{n} embeddings preenchidos',

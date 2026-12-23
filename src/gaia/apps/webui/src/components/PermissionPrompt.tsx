@@ -58,7 +58,7 @@ import { ChangePreview, fileChange } from './PermissionChangePreview';
 import { FilesApproval, FilesCover, PathList } from './PermissionFiles';
 import { askedFiles, askedFilesText, askedPaths } from '../utils/permissionFiles.core';
 import { isForwardedNote, riskNoteText } from './riskNote';
-import { Presence } from './motion';
+import { Presence, Swap } from './motion';
 import './PermissionPrompt.css';
 
 /** Auto's fixed reasons, shown in the user's language; the model's own is shown as written. */
@@ -219,8 +219,11 @@ export function CodeBlock({ code, previewLines = CODE_PREVIEW_LINES, testId = 'p
 export function PermissionPrompt({ sessionId }: { sessionId: string }) {
     const selector = useMemo(() => selectSessionPermissionPrompt(sessionId), [sessionId]);
     const prompt = useNotificationStore(selector);
-    if (!prompt) return null;
-    return <PromptCard key={prompt.id} notification={prompt} />;
+    return (
+        <Presence show={!!prompt}>
+            {prompt ? <PromptCard key={prompt.id} notification={prompt} /> : null}
+        </Presence>
+    );
 }
 
 function PromptCard({ notification }: { notification: GaiaNotification }) {
@@ -377,7 +380,10 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         rearm();
         const card = cardRef.current;
         const resized = card && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(moved) : null;
-        for (const el of [card, card?.parentElement]) if (el) resized?.observe(el);
+        // A fade keeps the card's place; its wrapper is not the column.
+        const above = card?.parentElement;
+        const column = above?.classList.contains('presence') ? above.parentElement : above;
+        for (const el of [card, column]) if (el) resized?.observe(el);
         return () => {
             clearTimeout(timer);
             resized?.disconnect();
@@ -412,6 +418,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
         const onKey = (e: KeyboardEvent) => {
             if (e.key !== 'Escape' || isEscapeClaimed(e)) return;
             if (remaining !== null && remaining <= 0) return;
+            if (cardRef.current?.closest('[aria-hidden="true"]')) return;
             // Claimed even mid-answer: a second Esc would otherwise stop the whole reply.
             e.preventDefault();
             if (!busy) void answer('deny');
@@ -523,9 +530,11 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         </FilesApproval>
                     ) : <ChangePreview args={args} />}
                 </div>
-                {remaining !== null && !expired && (
-                    <span className="perm-card-timer" title={t('prompt.timer')}><MarkedText text={t('countdown.left', { time: markLtr(formatCountdown(remaining)) })} /></span>
-                )}
+                <Presence show={remaining !== null && !expired} as="span">
+                    {remaining !== null && !expired ? (
+                        <span className="perm-card-timer" title={t('prompt.timer')}><MarkedText text={t('countdown.left', { time: markLtr(formatCountdown(remaining)) })} /></span>
+                    ) : null}
+                </Presence>
             </div>
             {(asked || chatOnly) && !expired && <FilesCover asked={asked} folder={chatOnly ? visibleStrict(shortPath(chatOnly.folder)) : undefined} />}
             {hasArgs && !exactText && (
@@ -539,7 +548,9 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                         <ChevronRight size={13} className={showArgs ? 'is-open' : ''} aria-hidden="true" />
                         {t(fileChange(args) || asked ? 'prompt.technicalDetails' : 'prompt.details')}
                     </button>
-                    {showArgs && <pre dir="ltr" className="perm-card-pre"><IsolatedRuns text={visibleText(argsText(detailArgs), true)} /></pre>}
+                    <Presence show={showArgs} kind="height">
+                        <pre dir="ltr" className="perm-card-pre"><IsolatedRuns text={visibleText(argsText(detailArgs), true)} /></pre>
+                    </Presence>
                 </div>
             )}
             <Presence show={suggestAlways && !chatOnly && !expired} kind="height">
@@ -573,6 +584,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     </Presence>
                 </div>
             </Presence>
+            <Swap keyed={expired}>
             {expired ? (
                 <p className="perm-card-detail">{t('prompt.expired')}</p>
             ) : (
@@ -602,6 +614,7 @@ function PromptCard({ notification }: { notification: GaiaNotification }) {
                     </button>
                 </div>
             )}
+            </Swap>
             {/* A caption-height slot present from the start: the line only fades in on an early tap, so the card never changes height. */}
             <p className={`perm-card-wait${heldBack && !armed ? ' is-shown' : ''}`} role="status" aria-live="polite" aria-hidden={heldBack && !armed ? undefined : true}>
                 {t('prompt.armingWait')}

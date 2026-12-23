@@ -383,6 +383,14 @@
     transition: opacity var(--duration) var(--ease);
 }
 
+.skeleton-swap > .presence.is-exiting {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 0;
+}
+
+.skeleton-swap { position: relative; }
+
 .skeleton-msg {
     padding: 16px 24px;
     display: flex;
