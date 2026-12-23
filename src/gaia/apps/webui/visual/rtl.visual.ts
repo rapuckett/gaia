@@ -9771,6 +9771,39 @@ for (const locale of ['ar', 'en']) {
     });
 }
 
+for (const locale of ['ar', 'en']) {
+    for (const width of [390, 320]) {
+        test(`on a phone a toast is as wide as the composer (${locale}, ${width})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 800 });
+            await open(page, '', locale, async (p) => {
+                await p.route((u) => u.pathname === '/api/sessions', async (route) => {
+                    if (route.request().method() === 'POST') return route.fulfill({ json: SESSIONS[0] });
+                    return route.fallback();
+                });
+                await p.route(`**/api/chat/permissions/${SESSIONS[0].id}`, async (route) => {
+                    if (route.request().method() === 'GET') return route.fallback();
+                    return route.fulfill({ status: 500, json: { detail: 'The permission service did not answer' } });
+                });
+            }, 'dark');
+            await page.locator('textarea').first().fill('hello');
+            await page.keyboard.press('Enter');
+            const toast = page.locator('.toast-dismissible');
+            await expect(toast).toBeVisible();
+            await settled(toast);
+            await shot(page, `toast-${locale}-${width}`);
+            const m = await page.evaluate(() => {
+                const t = document.querySelector('.toast-dismissible')!.getBoundingClientRect();
+                const column = document.querySelector('.input-column')!;
+                const c = column.getBoundingClientRect();
+                const pad = getComputedStyle(column);
+                return { toast: [t.left, t.right], composer: [c.left + parseFloat(pad.paddingLeft), c.right - parseFloat(pad.paddingRight)] };
+            });
+            expect(m.toast[0]).toBeCloseTo(m.composer[0], 0);
+            expect(m.toast[1]).toBeCloseTo(m.composer[1], 0);
+        });
+    }
+}
+
 for (const [locale, theme] of [['ar', 'light'], ['en', 'light'], ['ar', 'dark']] as const) {
     // At 390 px its buttons once kept their width and squeezed the sentence to one word a line, 1,437 px tall.
     test(`the model-server-down notice wraps its buttons under its words on a phone (${locale}, ${theme})`, async ({ page }) => {
