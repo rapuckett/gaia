@@ -6364,8 +6364,6 @@ export const enMessages = {
     'mobileApp.composer.internetChange': 'Change in chat details',
     'mobileApp.composer.chip.research': 'Research',
     'mobileApp.composer.chip.researchAria': 'Research is on. Turn it off',
-    'mobileApp.composer.chip.noInternet': 'No internet',
-    'mobileApp.composer.chip.noInternetAria': 'Internet is off for this chat. Turn it on',
     'mobileApp.composer.runsOn': 'Runs on: {place}',
     'mobileApp.composer.runsOnPlace': 'your PC · {mode}',
     'mobileApp.composer.runsOnHint': 'Opens the models: on your PC, in the cloud or on this phone',

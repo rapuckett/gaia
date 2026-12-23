@@ -52,7 +52,7 @@ export function OptionChips({ options }: { options: ComposerOptions }) {
             ) : null}
             {noInternet ? (
                 <Presence show>
-                    <OptionChip label={t.bare('mobileApp.composer.chip.noInternet')} accessibilityLabel={t('mobileApp.composer.chip.noInternetAria')} onPress={() => noInternet.onChange(true)} testID="internet-chip" />
+                    <OptionChip label={`${t.bare('env.internet')}: ${t.bare('env.off')}`} accessibilityLabel={t('env.internetFor')} onPress={() => noInternet.onChange(true)} testID="internet-chip" />
                 </Presence>
             ) : null}
         </Row>

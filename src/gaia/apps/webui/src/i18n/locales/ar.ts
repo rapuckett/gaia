@@ -6358,8 +6358,6 @@ const messages: Messages = {
     'mobileApp.composer.internetChange': 'غيّره في تفاصيل المحادثة',
     'mobileApp.composer.chip.research': 'بحث',
     'mobileApp.composer.chip.researchAria': 'البحث مفعّل. أوقفه',
-    'mobileApp.composer.chip.noInternet': 'بدون إنترنت',
-    'mobileApp.composer.chip.noInternetAria': 'الإنترنت متوقف لهذه المحادثة. شغّله',
     'mobileApp.composer.runsOn': 'يعمل على: {place}',
     'mobileApp.composer.runsOnPlace': 'الكمبيوتر · {mode}',
     'mobileApp.composer.runsOnHint': 'يفتح النماذج: على حاسوبك أو في السحابة أو على هذا الهاتف',

@@ -6512,8 +6512,6 @@ const messages: Messages = {
     'mobileApp.composer.internetChange': 'Alterar nos detalhes do chat',
     'mobileApp.composer.chip.research': 'Pesquisa',
     'mobileApp.composer.chip.researchAria': 'A pesquisa está ativada. Desative',
-    'mobileApp.composer.chip.noInternet': 'Sem internet',
-    'mobileApp.composer.chip.noInternetAria': 'A internet está desativada para este chat. Ative',
     'mobileApp.composer.runsOn': 'Executa em: {place}',
     'mobileApp.composer.runsOnPlace': 'seu PC · {mode}',
     'mobileApp.composer.runsOnHint': 'Abre os modelos: no seu PC, na nuvem ou neste celular',
