@@ -2,15 +2,18 @@
 // SPDX-License-Identifier: MIT
 
 import { ref } from '@webui/i18n/registry';
+import { toldParts } from '@webui/utils/harnessParts.core';
+import type { HarnessPartId } from '@webui/types';
 
 import type { HarnessView } from '@/api/client.types';
 import { GaiaNetworkError } from '@/api/errors';
-import { useHarness, useHarnessNoticeSeen, useUpdateHarness } from '@/data';
+import { useHarness, useHarnessNoticeSeen, useModelDisplayName, useUpdateHarness } from '@/data';
 import { harnessSaveError } from '@/features/settings/panes/Features';
 import { isPcRefusal } from '@/features/settings/PcOnlyNotice';
 import { openSettings } from '@/features/settings/openSettings';
 import { describeHttpFailure, useT, type Translate } from '@/i18n/useT';
-import { Notice, Row, SmallButton, Stack, Text } from '@/ui';
+import { useFeaturesChangedStore } from '@/state/featuresChanged';
+import { Notice, Presence, Row, SmallButton, Stack, Text } from '@/ui';
 
 /** Whether the lighter-mode notice (or its failed read) is showing, so a pinned stack can queue its other notices behind it. */
 export function useLighterNoticeShown(): boolean {
@@ -24,6 +27,36 @@ function offText(view: HarnessView, t: Translate): string | null {
     const off = view.part_ids.filter((part) => part !== 'full_model_server' && !view.parts[part] && (view.applies_to[part]?.includes(view.harness) ?? false));
     if (off.length === 0) return null;
     return t.compose((say) => say('harnessNotice.off', { parts: off.map((part) => say(`features.part.${part}.name`)).join(say('mem.listSeparator')) }));
+}
+
+function partsText(key: 'harnessNotice.on' | 'harnessNotice.off', parts: HarnessPartId[], t: Translate): string {
+    return t.compose((say) => say(key, { parts: parts.map((part) => say(`features.part.${part}.name`)).join(say('mem.listSeparator')) }));
+}
+
+/** One line after a chat model switch that changed what Automatic runs: which size now, and what went on or off. */
+export function FeaturesChangedNotice() {
+    const t = useT();
+    const changed = useFeaturesChangedStore((s) => s.changed);
+    const dismiss = useFeaturesChangedStore((s) => s.dismiss);
+    const nameOf = useModelDisplayName();
+    const { on, off } = toldParts(changed);
+    const shown = !!changed && (on.length > 0 || off.length > 0);
+    return (
+        <Presence show={shown} kind="height">
+            {changed ? (
+                <Notice
+                    tone="info"
+                    role="status"
+                    title={t('harnessNotice.changed', { model: nameOf(changed.model), mode: ref(`features.mode.${changed.mode}.name`) })}
+                    message={[on.length ? partsText('harnessNotice.on', on, t) : '', off.length ? partsText('harnessNotice.off', off, t) : ''].filter(Boolean).join(' ')}
+                    action={{ label: t('settings.section.features'), onPress: () => openSettings('features') }}
+                    onDismiss={dismiss}
+                    dismissLabel={t('banner.dismiss')}
+                    testID="features-changed-notice"
+                />
+            ) : null}
+        </Presence>
+    );
 }
 
 /** Says once that GAIA picked a lighter Features mode for the PC by itself, with the way back to everything. */

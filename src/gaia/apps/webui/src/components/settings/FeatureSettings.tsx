@@ -12,7 +12,8 @@ import { requestErrorText } from '../../utils/requestErrors';
 import { harnessSaveErrorText } from '../../utils/harnessErrors';
 import { syncModelAfterSettingChange, useModelStore } from '../../stores/modelStore';
 import { log } from '../../utils/logger';
-import type { HarnessModeId, HarnessPartId, HarnessParts, HarnessUpdate, HarnessView } from '../../types';
+import { overridesFor, partReasons } from '../../utils/harnessParts.core';
+import type { HarnessModeId, HarnessPartId, HarnessUpdate, HarnessView } from '../../types';
 import './FeatureSettings.css';
 
 const MODES: HarnessModeId[] = ['light', 'balanced', 'full'];
@@ -48,19 +49,10 @@ const Size = ({ text }: { text: string }) => <bdi dir="ltr" className="features-
 /** A change on its way to the server: shown at once, since applying it reloads models. */
 type Pending = { mode: HarnessUpdate['mode'] } | { part: HarnessPartId; on: boolean };
 
-/** The parts that differ from the mode as it stands here, which is what the server keeps as overrides. */
-function overridesFor(view: HarnessView, parts: HarnessParts): Partial<HarnessParts> {
-    return Object.fromEntries(view.part_ids.filter((p) => parts[p] !== view.base[p]).map((p) => [p, parts[p]]));
-}
-
 /** Why a part is off when the user didn't turn it off, or that it is on but not reliable on the chat model. */
 function modelNote(view: HarnessView, part: HarnessPartId, t: Translate): string | null {
-    const model = view.chat_model ?? '';
-    const why = view.unreliable[part];
-    const reason = why ? ` ${t(`features.unreliable.${why}`, { model })}` : '';
-    if (view.parts[part]) return why ? t('features.unreliable', { model }) + reason : null;
-    if (!view.auto || part in view.overrides) return null;
-    return view.model_off.includes(part) ? t('features.notOffered.all', { model }) + reason : t('features.offForMemory');
+    const reasons = partReasons(view, part);
+    return reasons.length ? reasons.map((r) => t(r.key, r.params)).join(' ') : null;
 }
 
 function Saving({ prefix, mb }: { prefix: string; mb: number }) {

@@ -54,7 +54,6 @@ const ON_PHONE: Partial<Record<MessageKey, { target?: string }>> = {
     'logs.title': { target: 'logs' },
     'settings.developer.modeTitle': {},
     'settings.developer.coderTitle': {},
-    'settings.developer.tierTitle': {},
     'settings.advanced.dynamicTitle': {},
     'settings.advanced.mcp': {},
     'settings.about.copy': {},

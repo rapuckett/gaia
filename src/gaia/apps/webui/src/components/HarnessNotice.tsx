@@ -9,6 +9,7 @@ import { useT, type Translate } from '../i18n/useT';
 import { useActiveAgentStore } from '../stores/activeAgentStore';
 import { useChatStore } from '../stores/chatStore';
 import { syncModelAfterSettingChange, useModelStore } from '../stores/modelStore';
+import { toldParts } from '../utils/harnessParts.core';
 import { harnessSaveErrorText } from '../utils/harnessErrors';
 import { isNetworkError, requestErrorText } from '../utils/requestErrors';
 import { log } from '../utils/logger';
@@ -38,9 +39,7 @@ export function FeaturesChangedNotice() {
     const active = useModelStore((s) => s.active);
     const changed = useModelStore((s) => s.featuresChanged);
     const dismiss = useModelStore((s) => s.dismissFeaturesChanged);
-    const told = (parts: HarnessPartId[]) => parts.filter((part) => part !== 'full_model_server');
-    const on = told(changed?.turned_on ?? []);
-    const off = told(changed?.turned_off ?? []);
+    const { on, off } = toldParts(changed);
     const shown = !!changed && (on.length > 0 || off.length > 0);
     return (
         <Presence show={shown} kind="height">
