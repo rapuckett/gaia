@@ -73,6 +73,18 @@ export function isolate(text: string, dir: 'ltr' | 'rtl'): string {
     return `${dir === 'rtl' ? RLI : LRI}${text}${PDI}`;
 }
 
+const ARABIC_LETTER = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
+
+/** A number with its unit as one island: left to right for a Latin unit, first-strong for an Arabic one so it reads number-then-unit. */
+export function isolateUnit(text: string): string {
+    return ARABIC_LETTER.test(text) ? `${FSI}${text}${PDI}` : isolate(text, 'ltr');
+}
+
+/** A short name (model, PC, folder or button) as one first-strong island that never wraps mid-name. Never pass sentences or paths. */
+export function keepTogether(name: string): string {
+    return `${FSI}${name.replace(/ /g, '\u00A0')}${PDI}`;
+}
+
 /** `text` without bidi isolates, for comparing what a label says. */
 export function stripIsolates(text: string): string {
     return text.replace(ISOLATES, '');
@@ -135,7 +147,10 @@ function pluralForLocale(locale: Locale, key: MessageKey, params: Params | undef
     const n = params?.n;
     if (typeof n !== 'number' || !key.endsWith('.other')) return key;
     const one = `${key.slice(0, -'.other'.length)}.one` as MessageKey;
-    return one in locale.messages && new Intl.PluralRules(locale.meta.code).select(n) === 'one' ? one : key;
+    if (!(one in locale.messages)) return key;
+    // Hermes on iOS has no Intl.PluralRules; Portuguese is the one shipped language whose rule differs from pluralKey's.
+    if (typeof Intl === 'undefined' || typeof Intl.PluralRules !== 'function') return n === 0 && locale.meta.code.startsWith('pt') ? one : key;
+    return new Intl.PluralRules(locale.meta.code).select(n) === 'one' ? one : key;
 }
 
 /** `isolateText`: wrap string params (names, folders, paths) so their own direction can't spill into the label. */
