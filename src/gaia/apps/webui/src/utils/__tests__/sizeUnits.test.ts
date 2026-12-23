@@ -27,6 +27,9 @@ describe('size units', () => {
         expect(formatDecimalSize(23.3)).toBe('23.3 GB');
         expect(formatDecimalSize(1500)).toBe('1.5 TB');
         expect(formatDecimalBytes(0)).toBe('0.0 GB');
+        expect(formatDecimalBytes(451)).toBe('451 B');
+        expect(formatDecimalBytes(451_000)).toBe('451 KB');
+        expect(formatDecimalBytes(999_600)).toBe('1 MB');
         expect(formatDecimalBytes(0.4e9)).toBe('400 MB');
         expect(formatDecimalBytes(1500e9)).toBe('1.5 TB');
         // The same 128 GiB in bytes is 137.4 decimal GB as a file size.

@@ -246,7 +246,7 @@ describe('the log viewer', () => {
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save all logs' })); });
         expect(mocked.createSetupReport).toHaveBeenCalled();
         expect(mocked.fetchSetupReport).toHaveBeenCalledWith('diagnostics-20261104-120000.tgz');
-        expect(await screen.findByText('C:\\Users\\me\\.gaia\\diagnostics-20261104-120000.tgz')).toHaveAttribute('dir', 'ltr');
+        expect(await screen.findByRole('status')).toHaveTextContent(/Downloaded .*diagnostics-20261104-120000\.tgz/);
     });
 
     it('closes on Escape', async () => {

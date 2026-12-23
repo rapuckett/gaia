@@ -1,13 +1,15 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
 
 import { ENDPOINTS } from '@/api/constants';
 import { GaiaApiError } from '@/api/errors';
 import { useDeviceRefused } from '@/api/routeAccess';
 import { useChooseModelsFolder } from '@/data';
 import { PcOnlyNotice } from '@/features/settings/PcOnlyNotice';
+import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { describeHttpFailure, useT } from '@/i18n/useT';
 import { Button, Disclosure, Ltr, Notice, Stack, Text, TextField, Presence } from '@/ui';
 
@@ -31,6 +33,8 @@ export function ModelsFolderForm({ folder }: { folder: string | null }) {
     const choose = useChooseModelsFolder();
     const [open, setOpen] = useState(!!folder || seed != null);
     const [path, setPath] = useState(seed?.path ?? '');
+    const typeFirst = useTypeFirst(path, t('formNeed.folderPath'));
+    const pathField = useRef<ComponentRef<typeof TextInput>>(null);
     const busy = choose.isPending;
     const error = choose.error;
 
@@ -39,7 +43,13 @@ export function ModelsFolderForm({ folder }: { folder: string | null }) {
         choose.mutate(chosen, { onSuccess: () => setPath('') });
     };
     const submit = () => {
-        if (path.trim() && !busy) apply(path.trim());
+        if (busy) return;
+        if (!path.trim()) {
+            typeFirst.flag();
+            pathField.current?.focus();
+            return;
+        }
+        apply(path.trim());
     };
 
     const seededSubmit = useRef(!!seed?.submit);
@@ -86,9 +96,12 @@ export function ModelsFolderForm({ folder }: { folder: string | null }) {
                             returnKeyType="go"
                             onSubmitEditing={submit}
                             disabled={busy}
+                            inputRef={pathField}
+                            error={typeFirst.error}
+                            errorTone={typeFirst.tone}
                             testID="models-folder-path"
                         />
-                        <Button label={t('setup.modelsFolder.use')} variant="primary" busy={busy} disabled={busy || !path.trim()} onPress={submit} testID="models-folder-use" />
+                        <Button label={t('setup.modelsFolder.use')} variant="primary" busy={busy} disabled={busy} onPress={submit} testID="models-folder-use" />
                     </>
                 )}
                 {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="models-folder-error" /></Presence> : null}

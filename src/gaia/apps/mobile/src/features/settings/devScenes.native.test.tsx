@@ -234,6 +234,13 @@ describeNative('/dev/settings', () => {
         expect((await screen.findAllByText(text, { includeHiddenElements: true })).length).toBeGreaterThan(0);
     });
 
+    it('Developer has no tier row', async () => {
+        mockState = 'dev-off';
+        await mount();
+        expect((await screen.findAllByText('Developer mode', { includeHiddenElements: true })).length).toBeGreaterThan(0);
+        expect(screen.queryByTestId('developer-tier', { includeHiddenElements: true })).toBeNull();
+    });
+
     it.each([
         { scene: 'dev-dynamic-locked', control: 'developer-dynamic-switch', reason: /Controlled by GAIA_DYNAMIC_TOOLS/ },
         { scene: 'dev-locked', control: 'developer-mode-switch', reason: /Controlled by GAIA_DEVELOPER_MODE/ },

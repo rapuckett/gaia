@@ -107,7 +107,7 @@ describe('setup logs', () => {
         expect(screen.getByRole('button', { name: 'Save a troubleshooting report' })).toBeEnabled();
     });
 
-    it('saves the report and says where a copy is kept', async () => {
+    it('saves the report and names the download', async () => {
         mocked.createSetupReport.mockResolvedValue({ name: 'diagnostics-20261102-091500.tgz', path: 'C:\\Users\\you\\.gaia\\diagnostics-20261102-091500.tgz', size_bytes: 2_400_000 });
         mocked.fetchSetupReport.mockResolvedValue(new Blob(['x']));
         const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
@@ -117,8 +117,7 @@ describe('setup logs', () => {
         });
         expect(mocked.fetchSetupReport).toHaveBeenCalledWith('diagnostics-20261102-091500.tgz');
         expect(click).toHaveBeenCalled();
-        const saved = screen.getByText(/Saved \(2 MB\)/);
-        expect(saved).toHaveTextContent('.gaia\\diagnostics-20261102-091500.tgz');
+        expect(screen.getByRole('status')).toHaveTextContent(/Downloaded .*diagnostics-20261102-091500\.tgz/);
         click.mockRestore();
     });
 

@@ -1,7 +1,7 @@
 // Copyright(C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode, Ref } from 'react';
 import { View } from 'react-native';
 import { Icon } from '../controls/Icon';
 import { LockMark, LockReason, useLockReason, type Locked } from '../controls/locked';
@@ -35,7 +35,7 @@ export interface ChoiceOption {
 
 type Single = { multiple?: false; value?: string; onChange: (value: string) => void };
 type Multiple = { multiple: true; value: string[]; onChange: (value: string[]) => void };
-export type ChoiceListProps = { options: ChoiceOption[]; accessibilityLabel?: string; testID?: string } & (Single | Multiple);
+export type ChoiceListProps = { options: ChoiceOption[]; accessibilityLabel?: string; testID?: string; /** The first row's view, for moving screen-reader focus to it. */ firstRef?: Ref<ComponentRef<typeof View>> } & (Single | Multiple);
 
 // Radio rows pick one; checkbox rows pick several. The mark's shape differs, not just its color.
 export function ChoiceList(props: ChoiceListProps) {
@@ -52,7 +52,7 @@ export function ChoiceList(props: ChoiceListProps) {
     };
     return (
         <View testID={props.testID} accessibilityLabel={props.accessibilityLabel} accessibilityRole={multiple ? undefined : 'radiogroup'} style={{ gap: space.xs }}>
-            {options.map((o) => {
+            {options.map((o, index) => {
                 const on = picked(o.value);
                 const off = !!o.disabled;
                 const held = !!o.locked;
@@ -61,6 +61,7 @@ export function ChoiceList(props: ChoiceListProps) {
                 const row = (
                     <Pressable
                         key={o.value}
+                        ref={index === 0 ? props.firstRef : undefined}
                         testID={props.testID ? `${props.testID}-option-${o.value}` : undefined}
                         onPress={() => toggle(o.value)}
                         accessibilityRole={multiple ? 'checkbox' : 'radio'}

@@ -403,6 +403,6 @@ describe('PrivacySettings troubleshooting report', () => {
         });
         expect(mockedApi.createSetupReport).toHaveBeenCalledTimes(1);
         expect(screen.getByText(/diagnostics-20261104-192300\.tgz/)).toBeInTheDocument();
-        expect(announce).toHaveBeenCalledWith(expect.stringContaining('Saved'));
+        expect(announce).toHaveBeenCalledWith(expect.stringContaining('Downloaded'));
     });
 });

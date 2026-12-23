@@ -8,6 +8,8 @@ import type { ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import type { StartCard } from '@webui/types';
+
 import type { SetupPlan, SetupRunStatus } from '@/api/client.types';
 import { createFakeClient } from '@/api/fake';
 import { GaiaClientProvider } from '@/data';
@@ -20,11 +22,11 @@ jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { replace: j
 
 const run: SetupRunStatus = { state: 'ready', chat_model: 'Gemma-4-E4B-it-GGUF' };
 
-async function mount(finish: () => void, plan?: SetupPlan) {
+async function mount(finish: () => void, plan?: SetupPlan, extraCards: StartCard[] = []) {
     const client = createFakeClient({
         activeModel: { provider: 'local', model: 'old', display_name: 'old', label: null, remote: false, is_default: true, downloaded: true },
         start: {
-            cards: [{ skill: 'summarize', title: 'Summarize', note: 'Any text', prompt: 'Summarize this', needs_input: true }],
+            cards: [{ skill: 'summarize', title: 'Summarize', note: 'Any text', prompt: 'Summarize this', needs_input: true }, ...extraCards],
             working_folder: { path: '/home/test', name: 'test', gaia_folder: false, choosable: true },
         },
     });
@@ -67,5 +69,19 @@ describe('ReadyStep', () => {
         await mount(jest.fn(), { catalog: [chat, entry], vision_model: null } as unknown as SetupPlan);
         const style = StyleSheet.flatten((await screen.findByTestId('ready-row-documents')).props.style);
         expect(style.writingDirection).toBe('ltr');
+    });
+
+    describe('the inbox-triage starter card', () => {
+        const mail = { skill: 'inbox-triage', title: 'Triage my inbox', note: 'Reads mail', prompt: 'Triage', needs_input: false };
+        const entry = (reads_mail: boolean) => ({ id: 'Gemma-4-E4B-it-GGUF', name: 'Gemma 4 E4B', roles: ['chat'], recipe: null, downloaded: true, gaia_model: true, planned: true, skipped: false, reads_mail });
+
+        it.each([
+            { reads_mail: false, shown: false },
+            { reads_mail: true, shown: true },
+        ])('is shown only when the chat model reads mail (reads_mail: $reads_mail)', async ({ reads_mail, shown }) => {
+            await mount(jest.fn(), { catalog: [entry(reads_mail)], vision_model: null } as unknown as SetupPlan, [mail]);
+            await screen.findByText('Summarize');
+            expect(!!screen.queryByText('Triage my inbox')).toBe(shown);
+        });
     });
 });

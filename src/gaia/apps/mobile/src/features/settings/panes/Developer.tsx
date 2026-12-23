@@ -19,12 +19,6 @@ import { openSettings } from '../openSettings';
 import { SettingsAnchor } from '../targets';
 import { ActionError, RawDetails } from './advanced/errors';
 
-const TIER_LABEL: Record<Settings['feature_tier'], MessageKey> = {
-    '': 'settings.developer.tierAuto',
-    full: 'settings.developer.tierFull',
-    compact: 'settings.developer.tierCompact',
-};
-
 /** Settings > Developer: developer mode, fixes and tool set are the PC's to change; Dynamic tools and MCP servers live here too. */
 export default function Developer() {
     const t = useT();
@@ -38,7 +32,6 @@ export default function Developer() {
                         <Notice tone="info" message={t('mobileApp.settings.developer.pcOnly')} testID="developer-pc-only-note" />
                         <ModeCard settings={data} />
                         <CoderCard settings={data} />
-                        <TierCard settings={data} />
                     </>
                 ) : settings.isPending ? (
                     <Spinner />
@@ -173,23 +166,6 @@ function CoderCard({ settings }: { settings: Settings }) {
                         <Text role="caption" tone="muted">{t('settings.developer.coderModelHint')}</Text>
                     </Stack>
                 ) : null}
-            </Stack>
-        </Card>
-    );
-}
-
-function TierCard({ settings }: { settings: Settings }) {
-    const t = useT();
-    const on = settings.developer_mode;
-    return (
-        <Card padding="lg" testID="developer-tier">
-            <Stack gap="md">
-                <ValueRow label={t('settings.developer.tierTitle')}>{t.bare(TIER_LABEL[settings.feature_tier])}</ValueRow>
-                <Text role="caption" tone="muted">{t(on ? 'settings.developer.tierHint' : 'settings.developer.tierNeedsMode')}</Text>
-                {on && settings.feature_tier === 'full' ? (
-                    <Text role="caption" tone="warning">{t('settings.developer.tierFullWarning')}</Text>
-                ) : null}
-                <LockLine locked={settings.feature_tier_locked} lockedKey="settings.developer.tierLocked" />
             </Stack>
         </Card>
     );

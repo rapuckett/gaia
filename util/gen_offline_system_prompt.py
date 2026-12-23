@@ -107,17 +107,20 @@ class PromptDriftError(RuntimeError):
 
 
 def _stub_agent():
-    """The attributes ``_get_system_prompt`` reads, for a compact-tier model on the chat profile.
+    """The attributes ``_get_system_prompt`` reads, for a small model on the chat profile.
 
     The chat profile renders only the prompt every profile shares; each
     profile's extra blocks are tool blocks, which the phone has no use for.
     """
-    from gaia.agents.base.model_features import COMPACT
+    from gaia.agents.base.offered_tools import ModelFeatures
+
+    # A small model with pictures and email not offered: the PC's smallest prompt.
+    small = ModelFeatures(not_offered=frozenset({"pictures", "email"}), small=True)
 
     location = types.SimpleNamespace(remote=False, display="", describe=lambda: "")
     return types.SimpleNamespace(
         config=types.SimpleNamespace(prompt_profile="chat"),
-        model_features=COMPACT,
+        model_features=small,
         _tools_registry={},
         _inference_location=lambda: location,
         _offers_sending_email=lambda: False,
@@ -129,7 +132,7 @@ def _stub_agent():
 
 
 def pc_compact_prompt() -> str:
-    """The flagship's system prompt for a compact-tier model, with no PC-specific withholds."""
+    """The flagship's system prompt for a small model, with no PC-specific withholds."""
     import gaiapy.chat_agent as chat_agent
 
     # Speech output depends on the PC it runs on; the phone has none either way.

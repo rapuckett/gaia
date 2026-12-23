@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -110,6 +110,54 @@ describeNative('Settings › Features', () => {
             open();
             await screen.findByTestId('features-part-document_search');
             expect(note()).toBeNull();
+        });
+    });
+
+    describe('why a part is off or unreliable', () => {
+        const open = () => fireEvent.press(screen.getByTestId('features-customize-toggle'));
+
+        it('says each reason on its part: not offered, off for memory, failed tests, not tested', async () => {
+            await mount(harnessIn('balanced', {
+                model_off: ['pictures'],
+                unreliable: { pictures: 'failed_tests', email: 'not_tested', web: 'failed_tests' },
+                parts: { ...harnessIn('balanced').parts, email: true, web: true },
+            }));
+            open();
+            await screen.findByTestId('features-part-pictures');
+            const model = 'Gemma 4 E4B';
+            const note = (part: string) => within(screen.getByTestId(`features-part-${part}`));
+            expect(note('pictures').getByText(new RegExp(`${t('features.notOffered.all', { model })}.*${t('features.unreliable.failed_tests', { model })}`))).toBeTruthy();
+            expect(note('media').getByText(new RegExp(t('features.offForMemory')))).toBeTruthy();
+            expect(note('email').getByText(new RegExp(`${t('features.unreliable', { model })}.*${t('features.unreliable.not_tested', { model })}`))).toBeTruthy();
+            expect(note('web').getByText(new RegExp(t('features.unreliable.failed_tests', { model })))).toBeTruthy();
+            expect(note('memory').queryByText(new RegExp(t('features.offForMemory')))).toBeNull();
+        });
+
+        it("says a model hasn't been measured on Automatic's line, and not once the mode is chosen", async () => {
+            await mount(harnessIn('balanced', { measured: false }));
+            expect(screen.getByText(new RegExp(t('features.notMeasured', { model: 'Gemma 4 E4B' })))).toBeTruthy();
+            await screen.unmount();
+            await mount(harnessIn('balanced', { measured: false, auto: false, auto_reason: null }));
+            expect(screen.queryByText(new RegExp(t('features.notMeasured', { model: 'Gemma 4 E4B' })))).toBeNull();
+        });
+
+        it.each([
+            { name: 'Pictures', part: 'pictures' },
+            { name: 'Music and speech', part: 'media' },
+            { name: 'Email and calendar', part: 'email' },
+        ])('lists $name as its own part', async ({ name, part }) => {
+            await mount(harnessIn('full'));
+            open();
+            expect(await screen.findByTestId(`features-part-${part}`)).toBeTruthy();
+            expect(screen.getByText(name)).toBeTruthy();
+        });
+
+        it("sends overrides against the mode's base, not the parts Automatic added on top", async () => {
+            const view = harnessIn('light');
+            const puts = await mount({ ...view, parts: { ...view.parts, media: true } });
+            open();
+            fireEvent.press(await screen.findByTestId('features-part-web'));
+            await waitFor(() => expect(puts()).toEqual([{ path: '/api/harness', body: { mode: 'auto', overrides: { media: true, web: false } } }]));
         });
     });
 });

@@ -5,9 +5,11 @@ import { formatSize, ltrIn } from '@webui/components/setup/format';
 import { FIREWORKS_KEYS_URL, GATEWAY_GUIDE_URL } from '@webui/components/setup/keyLinks';
 import { isolate, isolateUnit } from '@webui/i18n/registry';
 import type { CloudPriceList } from '@webui/types';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
 
 import { GaiaApiError } from '@/api/errors';
+import { useTypeFirst } from '@/features/states/useTypeFirst';
 import { isUsersServerAsk, useActiveModel, useCloudPrices, useCloudProviders, useConnectCloud, useLemonadeTarget, useSendProviderKey } from '@/data';
 import { describeHttpFailure, technicalDetail, useLocaleCode, useT, type Translate } from '@/i18n/useT';
 import { openLinkFromPress } from '@/platform/openLink';
@@ -152,12 +154,15 @@ export const KeyScreen: PlanScreen = ({ ctx, close }) => {
     const connected = !!info?.configured;
     const keyRefused = refusedByPc(keyError) || refusedByPc(connect.error);
     const busy = connect.isPending || sendKey.isPending;
-    const canConnect = (connected || usersServer || !!key.trim()) && !unavailable(choice);
+    const keyMissing = !(connected || usersServer || !!key.trim());
+    const canConnect = !unavailable(choice);
     const inUse = active?.provider === choice ? active.model : null;
     const shownPick = picked ?? inUse;
     // Same rule as the desktop's "Found a key in your environment" line.
     const envKey = info?.key_source === 'environment' && !usersServer && !key ? info : undefined;
     const choiceName = PROVIDERS.find((p) => p.id === choice)?.title ?? '';
+    const typeFirst = useTypeFirst(key, choiceName ? t('formNeed.apiKey', { name: choiceName }) : t('formNeed.apiKeyAny'));
+    const keyField = useRef<ComponentRef<typeof TextInput>>(null);
 
     const options: ChoiceOption[] = PROVIDERS.filter((p) => p.id !== 'amd' || gatewayShown).map((p) => ({
         value: p.id,
@@ -222,6 +227,11 @@ export const KeyScreen: PlanScreen = ({ ctx, close }) => {
     };
 
     const go = () => {
+        if (keyMissing) {
+            typeFirst.flag();
+            keyField.current?.focus();
+            return;
+        }
         const typed = usersServer ? '' : key.trim();
         setKey('');
         setKeyError(null);
@@ -282,6 +292,9 @@ export const KeyScreen: PlanScreen = ({ ctx, close }) => {
                         accessibilityHint={connected ? t('setup.key.placeholder') : t('setup.key.placeholderNew')}
                         secret
                         disabled={keyRefused || busy}
+                        inputRef={keyField}
+                        error={typeFirst.error}
+                        errorTone={typeFirst.tone}
                         testID="key-field"
                     />
                 </Stack>

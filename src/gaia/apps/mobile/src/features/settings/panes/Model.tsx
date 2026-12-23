@@ -30,6 +30,8 @@ import { SettingsAnchor } from '../targets';
 import { AddCloudProvider, SeedAddProvider } from './model/AddCloudProvider';
 import { AgentChoice } from './model/AgentChoice';
 import { CloudPrices } from './model/CloudPrices';
+import { FeaturesChangedNotice } from '@/features/banners/HarnessNotice';
+
 import { CloudSpending } from './model/CloudSpending';
 import { GpuMemory } from './model/GpuMemory';
 import { LocalDownloads } from './model/LocalDownloads';
@@ -149,6 +151,7 @@ export default function Model({ provider: requested }: { provider?: string }) {
     return (
         <Stack gap="lg" paddingX="lg" paddingY="md">
             {serverDown ? <ModelServerDownNotice detail={serverDetail} inPane /> : null}
+            <FeaturesChangedNotice />
             <AgentChoice inSettings />
             <ModelInUse
                 active={active}
