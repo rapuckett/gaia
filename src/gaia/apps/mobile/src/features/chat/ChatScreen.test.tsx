@@ -444,7 +444,8 @@ describe('ChatScreen', () => {
         it.each<[string, SystemStatus['host_os'], boolean]>([
             ['a Windows PC', 'windows', true],
             ['a Mac', 'macos', false],
-        ])("says how cmd reads a ^ only when the PC is Windows: %s", async (_name, hostOs, shown) => {
+            ['a PC that has not said', undefined, true],
+        ])("says how cmd reads a ^ unless the PC is known not to be Windows: %s", async (_name, hostOs, shown) => {
             const client = createFakeClient({
                 sessions: [SESSION],
                 messages: { [CHAT]: [message(1, 'user', 'Delete it')] },

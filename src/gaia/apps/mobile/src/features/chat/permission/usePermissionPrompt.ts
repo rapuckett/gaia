@@ -30,7 +30,7 @@ export interface PermissionPromptState {
     everywhere: boolean;
     /** Unset where the PC won't take a grant for every chat from this device, so the choice isn't offered. */
     onEverywhere?(on: boolean): void;
-    /** Where the command runs: a Windows PC reads cmd's `^` escapes, so the card says how. */
+    /** False only once the PC is known not to be Windows: until then the card says how cmd reads `^` escapes. */
     windowsPc: boolean;
     onAnswer(choice: PermissionChoice): void;
     onExpired(): void;
@@ -55,7 +55,7 @@ export function usePermissionPrompt(sessionId: string): PermissionPromptState | 
     const setSaved = useAlwaysEverywhere((s) => s.set);
     // A grant for every chat is guarded like the saved list's own routes: the PC or a device it allowed.
     const everywhereRefused = useDeviceRefused('DELETE', ENDPOINTS.chatPermissionsSaved);
-    const windowsPc = useSystemStatus().data?.host_os === 'windows';
+    const windowsPc = (useSystemStatus().data?.host_os ?? 'windows') === 'windows';
 
     const prompt = useMemo(() => {
         if (!event || settled) return null;
