@@ -70,12 +70,10 @@ export function ModelInUse({ active, readFailed, row, localModels, waitingServer
                             </Text>
                         </Row>
                     )}
-                    <Presence show={!!active?.config_error} kind="height">{active?.config_error ? <Notice tone="danger" message={active.config_error} /> : null}</Presence>
-                    <Presence show={!!(model && !remote && row?.available === false)} kind="height">
-                        {model && !remote && row?.available === false ? (
-                            <Notice tone="danger" message={t('mobileApp.settings.model.inUseCantRun')} />
-                        ) : null}
-                    </Presence>
+                    {active?.config_error ? <Presence show kind="height"><Notice tone="danger" message={active.config_error} /></Presence> : null}
+                    {model && !remote && row?.available === false ? (
+                        <Presence show kind="height"><Notice tone="danger" message={t('mobileApp.settings.model.inUseCantRun')} /></Presence>
+                    ) : null}
                     {model ? (
                         <Row gap="sm" wrap>
                             {remote ? <Badge label={t.bare('settings.model.cloud')} accessibilityLabel={t('settings.model.cloud')} /> : null}

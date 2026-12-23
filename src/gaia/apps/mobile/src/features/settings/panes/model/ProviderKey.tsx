@@ -242,8 +242,8 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                     />
                 ) : null}
             </Row>
-            <Presence show={!!locked} kind="height">
-                {locked ? (
+            {locked ? (
+                <Presence show kind="height">
                     <Notice
                         tone="warning"
                         message={t('settings.key.storeLocked')}
@@ -251,8 +251,8 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
                         action={retryRefused || busy || storePrompt.hideAction ? undefined : { label: t('settings.key.unlockAgain'), onPress: onRetryStore }}
                         testID="provider-key-locked"
                     />
-                ) : null}
-            </Presence>
+                </Presence>
+            ) : null}
             {!hasKey && state === 'unknown' ? (
                 <Text role="caption" tone="muted" testID="provider-key-waiting">{t('settings.key.waitingOs')}</Text>
             ) : !hasKey && state === 'read' ? (
@@ -400,32 +400,28 @@ export function ProviderKey({ provider, connected }: { provider: ProviderRow; co
             {hasKey && !connected && !replacing && !providerError ? (
                 <Text role="caption" tone="muted" testID="provider-key-not-connected">{t('settings.key.notConnectedHint', { name: isolateUnit(name) })}</Text>
             ) : null}
-            <Presence show={!!providerError} kind="height">
-                {providerError ? (
+            {providerError ? (
+                <Presence show kind="height">
                     <Notice
                         tone="danger"
                         message={t('mobileApp.settings.key.providerError', { name: isolateUnit(name) })}
                         detail={providerError}
                         testID="provider-key-error"
                     />
-                ) : null}
-            </Presence>
+                </Presence>
+            ) : null}
             {refused && refusedDetail ? (
                 <Presence show kind="height"><Notice tone="info" message={t('mobileApp.settings.pcOnly')} detail={refusedDetail} testID="provider-key-pc-only" /></Presence>
             ) : refused ? (
                 <PcOnlyNotice testID="provider-key-pc-only" />
             ) : null}
             {!retryRefused ? <ApproveOnPcNotice kind="keyStore" action="keyStoreRetry" onRetry={onRetryStore} /> : null}
-            <Presence show={!!(outcome && outcome.tone !== 'locked')} kind="height">
-                {outcome && outcome.tone !== 'locked' ? (
-                    <Notice tone={outcome.tone} message={outcome.text} detail={outcome.detail} testID="provider-key-outcome" />
-                ) : null}
-            </Presence>
-            <Presence show={!!provider.known_models} kind="height">
-                {provider.known_models ? (
-                    <Notice tone="info" role="note" message={t('settings.key.knownList', { name: isolateUnit(name) })} testID="provider-key-known-list" />
-                ) : null}
-            </Presence>
+            {outcome && outcome.tone !== 'locked' ? (
+                <Presence show kind="height"><Notice tone={outcome.tone} message={outcome.text} detail={outcome.detail} testID="provider-key-outcome" /></Presence>
+            ) : null}
+            {provider.known_models ? (
+                <Presence show kind="height"><Notice tone="info" role="note" message={t('settings.key.knownList', { name: isolateUnit(name) })} testID="provider-key-known-list" /></Presence>
+            ) : null}
             {sheet}
         </Stack>
     );

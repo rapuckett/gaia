@@ -196,13 +196,11 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                     <Text role="body" tone="secondary">
                         {t(`runMode.${mode.id}Note`)}
                     </Text>
-                    <Presence show={!!blocked} kind="height">
-                        {blocked ? (
-                            <Notice tone="warning" role="status" message={t('settings.privacy.localOnlyBlocked')} action={{ label: t('runMode.settings.openPrivacy'), onPress: () => openSettings('privacy') }} testID="run-mode-blocked" />
-                        ) : null}
-                    </Presence>
-                    <Presence show={!!needsKey} kind="height">
-                        {needsKey ? (
+                    {blocked ? (
+                        <Presence show kind="height"><Notice tone="warning" role="status" message={t('settings.privacy.localOnlyBlocked')} action={{ label: t('runMode.settings.openPrivacy'), onPress: () => openSettings('privacy') }} testID="run-mode-blocked" /></Presence>
+                    ) : null}
+                    {needsKey ? (
+                        <Presence show kind="height">
                             <Notice
                                 tone="warning"
                                 role="status"
@@ -213,10 +211,10 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                                 }}
                                 testID="run-mode-needs-key"
                             />
-                        ) : null}
-                    </Presence>
-                    <Presence show={!!notDownloaded} kind="height">
-                        {notDownloaded ? (
+                        </Presence>
+                    ) : null}
+                    {notDownloaded ? (
+                        <Presence show kind="height">
                             <Notice
                                 tone="warning"
                                 role="status"
@@ -224,16 +222,16 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                                 action={{ label: t('runMode.settings.download'), onPress: () => settingsOf('local') }}
                                 testID="run-mode-not-downloaded"
                             />
-                        ) : null}
-                    </Presence>
+                        </Presence>
+                    ) : null}
                     {modeLists
                         .filter((l) => l.error)
                         .map((l) => {
                             const line = describeHttpFailure(l.error, t);
                             return <Notice key={l.provider.id} tone="danger" message={line.text} detail={line.detail} />;
                         })}
-                    <Presence show={!!(askCloud && askCloud.change.mode === mode.id)} kind="height">
-                        {askCloud && askCloud.change.mode === mode.id ? (
+                    {askCloud && askCloud.change.mode === mode.id ? (
+                        <Presence show kind="height">
                             <Notice
                                 tone="info"
                                 message={providerNotice(t, askCloud.provider)}
@@ -242,10 +240,10 @@ function PcRunModes({ after }: { /** The card that follows the PC's, shown whate
                                 dismissLabel={t('modelMenu.cancel')}
                                 testID={`run-mode-consent-${mode.id}`}
                             />
-                        ) : null}
-                    </Presence>
+                        </Presence>
+                    ) : null}
                     {err && isPcRefusal(err) ? <PcOnlyNotice testID={`run-mode-pc-only-${mode.id}`} /> : null}
-                    <Presence show={!!errLine} kind="height">{errLine ? <Notice tone="danger" message={errLine.text} detail={errLine.detail} testID={`run-mode-error-${mode.id}`} /> : null}</Presence>
+                    {errLine ? <Presence show kind="height"><Notice tone="danger" message={errLine.text} detail={errLine.detail} testID={`run-mode-error-${mode.id}`} /></Presence> : null}
                     <Stack gap="xs">
                         {options.length > 0 ? (
                             <Select

@@ -113,7 +113,7 @@ export function ReadyStep({ ctx }: { ctx: SetupStepContext }) {
                     })}
                 </Stack>
             ) : null}
-            <Presence show={!!error} kind="height">{error ? <Notice tone="danger" message={error.text} detail={error.detail} /> : null}</Presence>
+            {error ? <Presence show kind="height"><Notice tone="danger" message={error.text} detail={error.detail} /></Presence> : null}
             {view.failedJobs.map((job) => (
                 <Notice key={job} tone="warning" message={t('setup.ready.extraFailed', { job: t(`setup.test.job.${job}`) })} />
             ))}
@@ -123,11 +123,9 @@ export function ReadyStep({ ctx }: { ctx: SetupStepContext }) {
                 </Text>
             ) : null}
             {view.localMissing ? <Text role="caption" tone="secondary" testID="ready-local-missing">{t('setup.ready.localMissing')}</Text> : null}
-            <Presence show={view.notDownloaded.length > 0} kind="height">
-                {view.notDownloaded.length > 0 ? (
-                    <Notice tone="warning" message={t('setup.ready.extraNotFetched', { names: view.notDownloaded.join(', ') })} />
-                ) : null}
-            </Presence>
+            {view.notDownloaded.length > 0 ? (
+                <Presence show kind="height"><Notice tone="warning" message={t('setup.ready.extraNotFetched', { names: view.notDownloaded.join(', ') })} /></Presence>
+            ) : null}
             <SetupFooter>
                 <Button label={t('setup.ready.start')} variant="primary" full busy={select.isPending} onPress={() => void finish()} />
             </SetupFooter>

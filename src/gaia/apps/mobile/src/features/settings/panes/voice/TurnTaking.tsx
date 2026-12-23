@@ -36,7 +36,7 @@ export function TurnTaking() {
                 {t('mobileApp.voice.pttHint')}
             </Text>
             {update.error && isPcRefusal(update.error) ? <PcOnlyNotice testID="voice-turn-taking-pc-only" /> : null}
-            <Presence show={!!failure} kind="height">{failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} testID="voice-turn-taking-error" /> : null}</Presence>
+            {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="voice-turn-taking-error" /></Presence> : null}
         </Stack>
     );
 }

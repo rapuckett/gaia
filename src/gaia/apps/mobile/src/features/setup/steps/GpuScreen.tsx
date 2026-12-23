@@ -145,7 +145,7 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
     const body = guided ? (
         <Stack gap="md">
             {preset ? <Text tone="secondary">{t('gpu.guided.lede', { gb: gb(preset.gpu_gb) })}</Text> : null}
-            <Presence show={!!steps.error} kind="height">{steps.error ? <Notice tone="danger" message={describeHttpFailure(steps.error, t).text} detail={describeHttpFailure(steps.error, t).detail} /> : null}</Presence>
+            {steps.error ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(steps.error, t).text} detail={describeHttpFailure(steps.error, t).detail} /></Presence> : null}
             {steps.isPending ? (
                 <Row align="start" gap="sm">
                     <FirstLine>
@@ -184,8 +184,8 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
                     })}
                 </Stack>
             )}
-            <Presence show={!!copyError} kind="height">{copyError ? <Notice tone="danger" message={copyError} /> : null}</Presence>
-            <Presence show={!!pendingChange.error} kind="height">{pendingChange.error ? <Notice tone="danger" message={describeHttpFailure(pendingChange.error, t).text} detail={describeHttpFailure(pendingChange.error, t).detail} /> : null}</Presence>
+            {copyError ? <Presence show kind="height"><Notice tone="danger" message={copyError} /></Presence> : null}
+            {pendingChange.error ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(pendingChange.error, t).text} detail={describeHttpFailure(pendingChange.error, t).detail} /></Presence> : null}
             <Notice tone="info" message={t('setup.plan.pcOnly')} />
         </Stack>
     ) : (
@@ -193,9 +193,9 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
             <Text tone="secondary">{t('gpu.body', { total: gb(status.total_gb ?? 0), gpu: nowGb })}</Text>
             <SplitBar status={status} targetGpuGb={!restartPending ? preset?.gpu_gb ?? null : null} />
 
-            <Presence show={pending?.state === 'took_effect'} kind="height">{pending?.state === 'took_effect' ? <Notice tone="success" message={t('gpu.pending.tookEffect', { gb: nowGb })} /> : null}</Presence>
-            <Presence show={!!restartPending} kind="height">
-                {restartPending ? (
+            {pending?.state === 'took_effect' ? <Presence show kind="height"><Notice tone="success" message={t('gpu.pending.tookEffect', { gb: nowGb })} /></Presence> : null}
+            {restartPending ? (
+                <Presence show kind="height">
                     <Notice
                         tone="info"
                         message={[
@@ -205,10 +205,10 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
                         ].join(' ')}
                         action={pending.source === 'guided' ? keepAction : undefined}
                     />
-                ) : null}
-            </Presence>
-            <Presence show={pending?.state === 'not_applied'} kind="height">{pending?.state === 'not_applied' ? <Notice tone="warning" message={t('gpu.pending.notApplied', { gb: nowGb })} action={keepAction} /> : null}</Presence>
-            <Presence show={!!(pendingChange.error && !guided)} kind="height">{pendingChange.error && !guided ? <Notice tone="danger" message={describeHttpFailure(pendingChange.error, t).text} detail={describeHttpFailure(pendingChange.error, t).detail} /> : null}</Presence>
+                </Presence>
+            ) : null}
+            {pending?.state === 'not_applied' ? <Presence show kind="height"><Notice tone="warning" message={t('gpu.pending.notApplied', { gb: nowGb })} action={keepAction} /></Presence> : null}
+            {pendingChange.error && !guided ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(pendingChange.error, t).text} detail={describeHttpFailure(pendingChange.error, t).detail} /></Presence> : null}
 
             {!restartPending && presets.length > 0 ? (
                 <Stack gap="md">
@@ -232,11 +232,9 @@ export const GpuScreen: PlanScreen = ({ ctx, close }) => {
                                 : t('gpu.unlock.none', { gb: gb(preset.gpu_gb) })}
                         </Text>
                     ) : null}
-                    <Presence show={!!(preset && preset.setting_gb === max && cpuLeft != null)} kind="height">
-                        {preset && preset.setting_gb === max && cpuLeft != null ? (
-                            <Notice tone="warning" role="note" message={t('gpu.maxWarn', { cpu: gb(cpuLeft), os })} />
-                        ) : null}
-                    </Presence>
+                    {preset && preset.setting_gb === max && cpuLeft != null ? (
+                        <Presence show kind="height"><Notice tone="warning" role="note" message={t('gpu.maxWarn', { cpu: gb(cpuLeft), os })} /></Presence>
+                    ) : null}
                     <Text role="caption" tone="muted">{`${t('gpu.reserve', { gb: gb(status.reserve_gb ?? 16), os })} ${t('gpu.needs')}`}</Text>
                     {status.method !== 'apply' && status.method_reason ? <Ltr>{status.method_reason}</Ltr> : null}
                 </Stack>

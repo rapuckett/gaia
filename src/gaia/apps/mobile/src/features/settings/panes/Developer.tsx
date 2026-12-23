@@ -92,8 +92,8 @@ function ModeCard({ settings }: { settings: Settings }) {
                     <SmallButton label={t('settings.developer.modeAbout')} onPress={() => setAboutOpen(true)} testID="developer-about" />
                 </Row>
                 {on && !blockedBy ? <Text role="caption" tone="success" testID="developer-running">{t('settings.developer.running')}</Text> : null}
-                <Presence show={!!(on && blockedBy === 'model')} kind="height">
-                    {on && blockedBy === 'model' ? (
+                {on && blockedBy === 'model' ? (
+                    <Presence show kind="height">
                         <Notice
                             tone="warning"
                             message={
@@ -104,18 +104,18 @@ function ModeCard({ settings }: { settings: Settings }) {
                             action={{ label: t('settings.developer.chooseModel'), onPress: () => openSettings('model', undefined, 'developer') }}
                             testID="developer-blocked-model"
                         />
-                    ) : null}
-                </Presence>
-                <Presence show={!!(on && blockedBy === 'harness')} kind="height">
-                    {on && blockedBy === 'harness' ? (
+                    </Presence>
+                ) : null}
+                {on && blockedBy === 'harness' ? (
+                    <Presence show kind="height">
                         <Notice
                             tone="warning"
                             message={t('settings.developer.blockedHarness')}
                             action={{ label: t('settings.developer.chooseAgent'), onPress: () => openSettings('model', undefined, 'developer') }}
                             testID="developer-blocked-harness"
                         />
-                    ) : null}
-                </Presence>
+                    </Presence>
+                ) : null}
                 {settings.developer_settings_error ? <Text role="caption" tone="danger"><Ltr>{settings.developer_settings_error}</Ltr></Text> : null}
                 <LockLine locked={settings.developer_mode_locked} lockedKey="settings.developer.locked" />
             </Stack>

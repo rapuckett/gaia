@@ -60,7 +60,7 @@ export function DeleteChats() {
                     onPress={() => setAsking(sessions.length)}
                     testID="privacy-delete-all"
                 />
-                <Presence show={!!result} kind="height">{result ? <Notice tone={result.ok ? 'success' : 'danger'} message={result.text} detail={result.detail} testID="privacy-delete-result" /> : null}</Presence>
+                {result ? <Presence show kind="height"><Notice tone={result.ok ? 'success' : 'danger'} message={result.text} detail={result.detail} testID="privacy-delete-result" /></Presence> : null}
             </Stack>
             <Sheet
                 open={asking !== null}

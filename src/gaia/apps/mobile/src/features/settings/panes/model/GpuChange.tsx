@@ -38,9 +38,6 @@ export function PickGpuLine({ show }: { show: boolean }) {
     );
 }
 
-// A Stack around it hands its gap on to the Presence inside.
-PickGpuLine.takesStackGap = true;
-
 type Outcome = { kind: 'applied'; gb: number | null } | { kind: 'denied' } | { kind: 'error'; text: string; detail?: string };
 
 /**
@@ -128,18 +125,18 @@ export function GpuChange({ status, target, onNeedPick }: { status: GpuMemorySta
             ) : null}
             <ApproveOnPcNotice kind="admin" action="gpuMemoryApply" onRetry={() => send('apply')} />
             <ApproveOnPcNotice kind="admin" action="gpuMemoryRevert" onRetry={() => send('revert')} />
-            <Presence show={outcome?.kind === 'applied'} kind="height">
-                {outcome?.kind === 'applied' ? (
+            {outcome?.kind === 'applied' ? (
+                <Presence show kind="height">
                     <Notice
                         tone="success"
                         role="status"
                         message={outcome.gb == null ? t('gpu.appliedAny') : t('gpu.applied', { gb: gb(outcome.gb) })}
                         testID="gpu-applied"
                     />
-                ) : null}
-            </Presence>
-            <Presence show={outcome?.kind === 'denied'} kind="height">{outcome?.kind === 'denied' ? <Notice tone="warning" message={t('gpu.denied')} testID="gpu-denied" /> : null}</Presence>
-            <Presence show={outcome?.kind === 'error'} kind="height">{outcome?.kind === 'error' ? <Notice tone="danger" message={outcome.text} detail={outcome.detail} testID="gpu-error" /> : null}</Presence>
+                </Presence>
+            ) : null}
+            {outcome?.kind === 'denied' ? <Presence show kind="height"><Notice tone="warning" message={t('gpu.denied')} testID="gpu-denied" /></Presence> : null}
+            {outcome?.kind === 'error' ? <Presence show kind="height"><Notice tone="danger" message={outcome.text} detail={outcome.detail} testID="gpu-error" /></Presence> : null}
             {sheet}
         </Stack>
     );

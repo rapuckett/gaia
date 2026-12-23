@@ -23,13 +23,18 @@ interface HeightProps {
     children?: ReactNode;
 }
 
+interface HeightPresenceProps extends HeightProps {
+    /** Content there at the first render takes its place without growing, for list rows that mount already filled. */
+    stillAtFirst?: boolean;
+}
+
 /** `Presence kind="height"`: the wrapper's real height is animated, so what is below slides. */
-export function HeightPresence({ show, style, children }: HeightProps) {
+export function HeightPresence({ show, style, children, stillAtFirst = false }: HeightPresenceProps) {
     const [mounted, setMounted] = useState(show);
     // What was last shown stays on screen through the exit.
     const [kept, setKept] = useState(children);
-    // Only content that is there at the first render takes its place without growing.
-    const [grows, setGrows] = useState(!show);
+    // A caller that only mounts `Presence` once it has something to say still slides in.
+    const [grows, setGrows] = useState(!(stillAtFirst && show));
     if (show && !mounted) setMounted(true);
     if (show && kept !== children) setKept(children);
     if (!show && !grows) setGrows(true);

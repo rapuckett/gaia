@@ -47,7 +47,7 @@ export function ExperimentalBackendsSwitch({ enabled, disabled = false, onChange
                 onValueChange={(on) => (on ? setAsking(true) : change(false))}
                 testID="advanced-experimental"
             />
-            <Presence show={!!save.isError} kind="height">{save.isError ? <Notice tone="danger" message={describeHttpFailure(save.error, t).text} testID="advanced-experimental-error" /> : null}</Presence>
+            {save.isError ? <Presence show kind="height"><Notice tone="danger" message={describeHttpFailure(save.error, t).text} testID="advanced-experimental-error" /></Presence> : null}
             <Sheet
                 open={asking}
                 onClose={() => setAsking(false)}

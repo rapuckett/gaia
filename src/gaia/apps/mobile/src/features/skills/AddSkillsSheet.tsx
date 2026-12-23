@@ -267,7 +267,7 @@ export function AddSkillsSheet({ open, onClose, seed }: { open: boolean; onClose
                         <Text role="ui" tone="secondary">
                             {t('settings.skills.link.found', { n: preview.skills.length, source: preview.source })}
                         </Text>
-                        <Presence show={!!pickFlag} kind="height">{pickFlag ? <Notice tone="warning" message={t('formNeed.pickSkill')} testID="skills-link-pick-needed" /> : null}</Presence>
+                        {pickFlag ? <Presence show kind="height"><Notice tone="warning" message={t('formNeed.pickSkill')} testID="skills-link-pick-needed" /></Presence> : null}
                         <View>
                             {preview.skills.map((s, i) => (
                                 <View key={s.path}>

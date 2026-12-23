@@ -183,7 +183,7 @@ export function AddCustomModel({ open, onToggle, onClose, onAdded }: AddCustomMo
                         <Text role="caption" tone="muted">{t('settings.model.sizeDownload', { size: isolate(`${report.size_gb} GB`) })}</Text>
                     </Stack>
                 ) : null}
-                <Presence show={!!error} kind="height">{error ? <Notice tone={error === t('mobileApp.settings.pcOnly') ? 'info' : 'danger'} message={error} /> : null}</Presence>
+                {error ? <Presence show kind="height"><Notice tone={error === t('mobileApp.settings.pcOnly') ? 'info' : 'danger'} message={error} /></Presence> : null}
             </Stack>
         </SettingsGroup>
     );

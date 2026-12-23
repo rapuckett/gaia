@@ -219,16 +219,16 @@ export function LocalModels() {
             <SettingsGroup title={t.bare('settings.models.manage')} hint={t('mobileApp.settings.models.manageHint')} open={open} onToggle={() => setPicked(!open)} headerTestID="local-models-toggle">
                 <Stack gap="md">
                     <Text role="caption" tone="muted">{t('mobileApp.settings.models.lede')}</Text>
-                    <Presence show={!!planQuery.error} kind="height">
-                        {planQuery.error ? (
+                    {planQuery.error ? (
+                        <Presence show kind="height">
                             <Notice
                                 tone="danger"
                                 message={plainOr(t, 'setup.models.listFailed', {}, planQuery.error, 'reason')}
                                 detail={serverText(planQuery.error)}
                                 action={{ label: t('setup.tryAgain'), onPress: () => void planQuery.refetch() }}
                             />
-                        ) : null}
-                    </Presence>
+                        </Presence>
+                    ) : null}
                     {plan && !plan.lemonade.reachable ? <Text role="caption" tone="muted">{t('mobileApp.settings.models.unavailable')}</Text> : null}
                     {!plan && !planQuery.error ? (
                         <Row align="start" gap="sm">
@@ -269,7 +269,7 @@ export function LocalModels() {
                             />
                         </>
                     ) : null}
-                    <Presence show={!!notice?.ok} kind="height">{notice?.ok ? <Notice tone="success" message={notice.text} testID="local-notice-ok" /> : null}</Presence>
+                    {notice?.ok ? <Presence show kind="height"><Notice tone="success" message={notice.text} testID="local-notice-ok" /></Presence> : null}
                     {notice && !notice.ok
                         ? notice.text
                             ? <Presence show kind="height"><Notice tone="warning" message={notice.text} testID="local-notice-not-switched" /></Presence>

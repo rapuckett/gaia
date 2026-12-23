@@ -94,11 +94,9 @@ export function NpuNotReady({ problems, disabled = false, onReady }: {
             <Text>{t('setup.npu.notReady')}</Text>
             {problems.map((p) => <Problem key={p.code} problem={p} />)}
             <Text role="caption" tone="secondary">{t('setup.npu.meanwhile')}</Text>
-            <Presence show={!!failure} kind="height">
-                {failure ? (
-                    <Notice tone={refused ? 'info' : 'danger'} message={refused ? t('setup.plan.pcOnly') : t('setup.npu.recheckFailed')} />
-                ) : null}
-            </Presence>
+            {failure ? (
+                <Presence show kind="height"><Notice tone={refused ? 'info' : 'danger'} message={refused ? t('setup.plan.pcOnly') : t('setup.npu.recheckFailed')} /></Presence>
+            ) : null}
             {canFix && !fixPrompt.hideAction ? (
                 <Button
                     variant="secondary"
@@ -110,11 +108,9 @@ export function NpuNotReady({ problems, disabled = false, onReady }: {
                 />
             ) : null}
             {canFix ? <ApproveOnPcNotice kind="admin" action="npuMemlockFix" onRetry={onFix} /> : null}
-            <Presence show={!!fixFailure} kind="height">
-                {fixFailure ? (
-                    <Notice tone={fixRefused ? 'info' : 'danger'} message={fixRefused ? t('setup.plan.pcOnly') : t(fixKey)} testID="npu-fix-error" />
-                ) : null}
-            </Presence>
+            {fixFailure ? (
+                <Presence show kind="height"><Notice tone={fixRefused ? 'info' : 'danger'} message={fixRefused ? t('setup.plan.pcOnly') : t(fixKey)} testID="npu-fix-error" /></Presence>
+            ) : null}
             <Button
                 variant="secondary"
                 label={t('setup.npu.recheck')}

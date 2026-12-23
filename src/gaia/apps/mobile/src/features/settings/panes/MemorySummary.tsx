@@ -31,7 +31,7 @@ export default function MemorySummary() {
                 <Text role="label" tone="muted" testID="memory-summarize-locked">{t('settings.memory.summarizeLocked')}</Text>
             ) : null}
             {isPcRefusal(error) ? <PcOnlyNotice testID="memory-summarize-pc-only" /> : null}
-            <Presence show={!!failure} kind="height">{failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} testID="memory-summarize-error" /> : null}</Presence>
+            {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="memory-summarize-error" /></Presence> : null}
         </Stack>
     );
 }

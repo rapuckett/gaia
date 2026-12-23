@@ -30,7 +30,7 @@ export function DiagnosticsCard() {
                 <Row>
                     <Button label={t('mobileApp.dev.diagnostics.share')} variant="secondary" busy={sharing} onPress={share} testID="developer-diagnostics-share" />
                 </Row>
-                <Presence show={!!problem} kind="height">{problem ? <Notice tone="danger" message={problem} testID="developer-diagnostics-failed" /> : null}</Presence>
+                {problem ? <Presence show kind="height"><Notice tone="danger" message={problem} testID="developer-diagnostics-failed" /></Presence> : null}
             </Stack>
         </Card>
     );

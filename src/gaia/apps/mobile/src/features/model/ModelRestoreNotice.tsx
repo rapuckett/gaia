@@ -72,6 +72,3 @@ export function ModelRestoreNotice({ onPick = () => openSettings('model'), holdO
         </Presence>
     );
 }
-
-// A Stack around it hands its gap on to the Presence inside.
-ModelRestoreNotice.takesStackGap = true;

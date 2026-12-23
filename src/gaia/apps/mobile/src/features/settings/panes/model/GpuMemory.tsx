@@ -42,7 +42,7 @@ export function GpuMemory() {
         <SettingsAnchor name="gpu-memory" onTarget={() => setPicked(true)}>
             <Disclosure title={t('gpu.settingsTitle')} open={open} onToggle={() => setPicked(!open)} headerTestID="gpu-memory-toggle" testID="gpu-memory">
                 <Stack gap="sm">
-                    <Presence show={!!failureText} kind="height">{failureText ? <Notice tone="danger" message={failureText.text} detail={failureText.detail} testID="gpu-memory-error" /> : null}</Presence>
+                    {failureText ? <Presence show kind="height"><Notice tone="danger" message={failureText.text} detail={failureText.detail} testID="gpu-memory-error" /></Presence> : null}
                     {status?.applies && status.total_gb != null && status.gpu_gb != null ? (
                         <>
                             <Text role="caption" tone="secondary">{t('mobileApp.gpu.body', { total: gb(status.total_gb), gpu: gb(status.gpu_gb) })}</Text>

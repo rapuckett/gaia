@@ -250,7 +250,7 @@ export function AddCloudProvider({ taken, onAdded }: { taken: readonly string[];
                         onPress={() => submit()}
                         testID="add-provider-connect"
                     />
-                    <Presence show={!!failure} kind="height">{failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} testID="add-provider-error" /> : null}</Presence>
+                    {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="add-provider-error" /></Presence> : null}
                 </>
             )}
             {sheet}

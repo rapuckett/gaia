@@ -94,8 +94,8 @@ export default function Images() {
                 {t('images.settings.lede')}
             </Text>
             <VisionSetting />
-            <Presence show={!data.chat_model_creates_images} kind="height">
-                {!data.chat_model_creates_images ? (
+            {!data.chat_model_creates_images ? (
+                <Presence show kind="height">
                     <Notice
                         tone="warning"
                         role="status"
@@ -103,10 +103,10 @@ export default function Images() {
                         action={{ label: t('images.settings.chooseChatModel'), onPress: () => openSettings('model') }}
                         testID="images-chat-model-cannot"
                     />
-                ) : null}
-            </Presence>
-            <Presence show={!!data.pictures_turned_off} kind="height">
-                {data.pictures_turned_off ? (
+                </Presence>
+            ) : null}
+            {data.pictures_turned_off ? (
+                <Presence show kind="height">
                     <Notice
                         tone="warning"
                         role="status"
@@ -114,13 +114,11 @@ export default function Images() {
                         action={{ label: t('images.settings.openFeatures'), onPress: () => openSettings('features') }}
                         testID="images-pictures-off"
                     />
-                ) : null}
-            </Presence>
-            <Presence show={!data.model_available} kind="height">
-                {!data.model_available ? (
-                    <Notice tone="danger" message={t('images.settings.modelGone', { model: nameOf(data.model) })} testID="images-model-gone" />
-                ) : null}
-            </Presence>
+                </Presence>
+            ) : null}
+            {!data.model_available ? (
+                <Presence show kind="height"><Notice tone="danger" message={t('images.settings.modelGone', { model: nameOf(data.model) })} testID="images-model-gone" /></Presence>
+            ) : null}
             {data.models.length === 0 ? (
                 <Text role="label" tone="muted" testID="images-no-models">
                     {t('images.settings.noModels')}
@@ -161,15 +159,15 @@ export default function Images() {
                                         testID="images-download"
                                     />
                                 )}
-                                <Presence show={!!(failed || downloadReason)} kind="height">
-                                    {(failed || downloadReason) ? (
+                                {failed || downloadReason ? (
+                                    <Presence show kind="height">
                                         <Notice
                                             tone="danger"
                                             message={t('images.settings.downloadFailed', { reason: downloadReason ?? failed ?? '' })}
                                             testID="images-download-failed"
                                         />
-                                    ) : null}
-                                </Presence>
+                                    </Presence>
+                                ) : null}
                             </Stack>
                         </Card>
                     ) : null}
@@ -209,7 +207,7 @@ export default function Images() {
                 </>
             )}
             {update.error && isPcRefusal(update.error) ? <PcOnlyNotice testID="images-pc-only" /> : null}
-            <Presence show={!!saveLine} kind="height">{saveLine ? <Notice tone="danger" message={saveLine.text} detail={saveLine.detail} testID="images-save-error" /> : null}</Presence>
+            {saveLine ? <Presence show kind="height"><Notice tone="danger" message={saveLine.text} detail={saveLine.detail} testID="images-save-error" /></Presence> : null}
         </Stack>
     );
 }

@@ -425,8 +425,8 @@ export function Composer({
 
     return (
         <Stack gap="sm" paddingX="gutter" paddingY="md">
-            <Presence show={!!tooLong} kind="height">
-                {tooLong ? (
+            {tooLong ? (
+                <Presence show kind="height">
                     <Notice
                         tone="danger"
                         title={t('composer.tooLong', {
@@ -436,48 +436,48 @@ export function Composer({
                         message={t('composer.tooLongHint')}
                         testID="composer-too-long"
                     />
-                ) : null}
-            </Presence>
-            <Presence show={!!(refusedNames && hasContent)} kind="height">
-                {refusedNames && hasContent ? (
+                </Presence>
+            ) : null}
+            {refusedNames && hasContent ? (
+                <Presence show kind="height">
                     <Notice tone="danger" message={t.plural('composer.removeRefused', refused.length, { names: refusedNames })} testID="composer-refused" />
-                ) : null}
-            </Presence>
-            <Presence show={!!offerPaste} kind="height">
-                {offerPaste ? (
+                </Presence>
+            ) : null}
+            {offerPaste ? (
+                <Presence show kind="height">
                     <Notice tone="info" message={t('composer.pasteLines', { n: largePaste.lines })} testID="composer-paste-offer">
                         <Row gap="sm" wrap stack>
                             <Button variant="secondary" size="sm" label={t('composer.pasteAttach')} onPress={() => void attachPaste()} shrink={false} testID="composer-paste-attach" />
                             <Button variant="ghost" size="sm" label={t('composer.pasteKeep')} onPress={() => setLargePaste(null)} shrink={false} testID="composer-paste-keep" />
                         </Row>
                     </Notice>
-                ) : null}
-            </Presence>
-            <Presence show={!!prepareError} kind="height">
-                {prepareError ? (
+                </Presence>
+            ) : null}
+            {prepareError ? (
+                <Presence show kind="height">
                     <PrepareNotice error={prepareError} />
-                ) : null}
-            </Presence>
-            <Presence show={!!(uploadTapped && attachments?.uploading)} kind="height">
-                {uploadTapped && attachments?.uploading ? (
+                </Presence>
+            ) : null}
+            {uploadTapped && attachments?.uploading ? (
+                <Presence show kind="height">
                     <Notice tone="info" message={t('composer.waitUpload')} testID="composer-wait-upload" />
-                ) : null}
-            </Presence>
-            <Presence show={!!(notReady && hasContent)} kind="height">
-                {notReady && hasContent ? (
+                </Presence>
+            ) : null}
+            {notReady && hasContent ? (
+                <Presence show kind="height">
                     <Notice tone="info" message={t('composer.notReadyYet')} testID="composer-not-ready" />
-                ) : null}
-            </Presence>
-            <Presence show={!!(pairFirst && askedToPair)} kind="height">
-                {pairFirst && askedToPair ? (
+                </Presence>
+            ) : null}
+            {pairFirst && askedToPair ? (
+                <Presence show kind="height">
                     <Notice
                         tone="info"
                         message={t('mobileApp.noPc.send')}
                         action={{ label: t('mobileApp.noPc.pair'), onPress: () => void openPairing() }}
                         testID="composer-needs-pc"
                     />
-                ) : null}
-            </Presence>
+                </Presence>
+            ) : null}
             {micShown && speechGate.blocked ? <SpeechUnavailableNotice message={speechGate.blocked.message} language={speechGate.blocked.language} onDismiss={speechGate.dismiss} /> : null}
             {micShown ? <DictationNotice control={dictation} micFailure={micFailure} onDismissMicFailure={() => setMicFailure(null)} onRetry={toggleDictation} /> : null}
             {disabledReason ? null : <SkillMenu value={text} onPick={(name) => setText(pickSkillCommand(text, name))} />}
@@ -520,11 +520,11 @@ export function Composer({
                         </TapWhenDisabled>
                     )}
                     </Swap>
-                    <Presence show={!!(hasOptionChips(options) && options)} kind="height" style={{ marginVertical: -TARGET_PAD }}>
-                        {hasOptionChips(options) && options ? (
+                    {hasOptionChips(options) && options ? (
+                        <Presence show kind="height" style={{ marginVertical: -TARGET_PAD }}>
                             <OptionChips options={options} />
-                        ) : null}
-                    </Presence>
+                        </Presence>
+                    ) : null}
                     <Row gap="sm" align="center">
                         <View style={FIXED}>
                             {attachments || options ? (

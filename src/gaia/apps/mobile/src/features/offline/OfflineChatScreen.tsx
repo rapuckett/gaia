@@ -158,11 +158,11 @@ export function OfflineChatScreen({ onBack, initialAsk, resume = false }: {
                         <Button label={t('mobileApp.offline.newChat')} variant="ghost" onPress={() => void store().reset()} disabled={phase !== 'ready' || messages.length === 0} testID="offline-reset" />
                     </Row>
                 )}
-                <Presence show={!!error} kind="height">
-                    {error ? (
+                {error ? (
+                    <Presence show kind="height">
                         <Notice tone="danger" message={t('mobileApp.offline.failed', { reason: isolate(error, 'ltr') })} testID="offline-error" />
-                    ) : null}
-                </Presence>
+                    </Presence>
+                ) : null}
                 {messages.length > 0 ? null : phase === 'ready' ? (
                     <Text role="caption" tone="muted" testID="offline-empty">{t('mobileApp.offline.readyEmpty')}</Text>
                 ) : downloaded && phase !== 'closing' ? (

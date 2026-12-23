@@ -104,7 +104,7 @@ export function ModelsFolderForm({ folder }: { folder: string | null }) {
                         <Button label={t('setup.modelsFolder.use')} variant="primary" busy={busy} disabled={busy} onPress={submit} testID="models-folder-use" />
                     </>
                 )}
-                <Presence show={!!failure} kind="height">{failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} testID="models-folder-error" /> : null}</Presence>
+                {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} testID="models-folder-error" /></Presence> : null}
             </Stack>
         </Disclosure>
     );

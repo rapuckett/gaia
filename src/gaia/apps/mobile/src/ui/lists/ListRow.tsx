@@ -7,7 +7,7 @@ import { Icon } from '../controls/Icon';
 import { Pressable } from '../controls/Pressable';
 import { Check } from '../icons';
 import { Row } from '../layout/layout';
-import { Presence } from '../motion/Presence';
+import { HeightPresence } from '../motion/HeightPresence';
 import { FirstLine } from '../text/FirstLine';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from '../text/Text';
@@ -114,7 +114,7 @@ export function ListRow({
                 <Text role="ui" weight={selected || emphasized ? 'semibold' : 'medium'} numberOfLines={titleLines} largeLines={titleLargeLines} ellipsize={titleEllipsize} maxScale={titleMaxScale}>
                     {title}
                 </Text>
-                <Presence kind="height" show={!!statusLine}>{statusLine}</Presence>
+                <HeightPresence show={!!statusLine} stillAtFirst>{statusLine}</HeightPresence>
                 {subtitle ? (
                     <Text role="caption" tone={subtitleTone} numberOfLines={subtitleLines}>
                         {subtitle}

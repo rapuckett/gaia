@@ -168,8 +168,8 @@ export default function Automations() {
                     </Stack>
                 ) : null}
                 <UndoBar undo={removal} failureKey="mobileApp.undo.removeFailed" testID="automations-undo-bar" />
-                <Presence show={!!actionError} kind="height">
-                    {actionError ? (
+                {actionError ? (
+                    <Presence show kind="height">
                         <Notice
                             tone="danger"
                             message={t('mobileApp.settings.automations.actionFailed')}
@@ -177,8 +177,8 @@ export default function Automations() {
                             onDismiss={() => setActionError(null)}
                             testID="automations-action-failed"
                         />
-                    ) : null}
-                </Presence>
+                    </Presence>
+                ) : null}
                 {list && items.length === 0 && removal.hidden.length === 0 ? (
                     <Stack align="center" gap="md" padding="xl" testID="automations-empty">
                         <Icon icon={Bell} size="lg" tone="muted" />

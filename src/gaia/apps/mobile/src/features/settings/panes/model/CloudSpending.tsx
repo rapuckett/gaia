@@ -78,16 +78,16 @@ export function CloudSpending() {
             {report.unreported_turns > 0 ? (
                 <Text role="caption" tone="muted">{t.plural('settings.spend.unreported', report.unreported_turns)}</Text>
             ) : null}
-            <Presence show={report.state === 'near'} kind="height">{report.state === 'near' ? <Notice tone="warning" message={t('settings.spend.near')} /> : null}</Presence>
-            <Presence show={report.state === 'reached'} kind="height">
-                {report.state === 'reached' ? (
+            {report.state === 'near' ? <Presence show kind="height"><Notice tone="warning" message={t('settings.spend.near')} /></Presence> : null}
+            {report.state === 'reached' ? (
+                <Presence show kind="height">
                     <Notice
                         tone="danger"
                         message={t('mobileApp.settings.spend.reached')}
                         action={mayRaise && !allowRefused ? { label: t('settings.spend.allow'), onPress: () => { setLimit.reset(); allow.mutate(); } } : undefined}
                     />
-                ) : null}
-            </Presence>
+                </Presence>
+            ) : null}
             {report.state === 'allowed_over' ? <Text role="caption" tone="muted">{t('settings.spend.allowed')}</Text> : null}
 
             <TextField
@@ -134,8 +134,7 @@ export function CloudSpending() {
             ) : null}
             {!mayRaise ? <Text role="caption" tone="secondary" testID="spend-lower-only">{t('settings.spend.phoneLowerOnly')}</Text> : null}
             <Text role="caption" tone="muted">{t('settings.spend.how')}</Text>
-            {failure && isPcRefusal(failure) ? <PcOnlyNotice testID="spending-pc-only" /> : null}
-            <Presence show={!(failure && isPcRefusal(failure)) && !!failure} kind="height">{!(failure && isPcRefusal(failure)) && failure ? <Notice tone="danger" message={errorText(failure, t)} /> : null}</Presence>
+            {failure && isPcRefusal(failure) ? <PcOnlyNotice testID="spending-pc-only" /> : failure ? <Presence show kind="height"><Notice tone="danger" message={errorText(failure, t)} /></Presence> : null}
         </Stack>
     );
 }

@@ -52,6 +52,3 @@ export function ConnectorRetry({ content, providers = [], accounts = {}, onRetry
         </Presence>
     );
 }
-
-// A Stack around it hands its gap on to the Presence inside.
-ConnectorRetry.takesStackGap = true;

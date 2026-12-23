@@ -75,12 +75,10 @@ function Voices({ speech }: { speech: GaiaSpeech }) {
         <Card>
             <Stack gap="sm">
                 {body}
-                <Presence show={!!unavailable} kind="height">
-                    {unavailable ? (
-                        <Notice tone="warning" message={t(unavailable.body, unavailable.language ? { language: keepTogether(name) } : undefined)} onDismiss={preview.clearFailure} dismissLabel={t('dictation.dismiss')} testID="voice-hear-it-unavailable" />
-                    ) : null}
-                </Presence>
-                <Presence show={!!failure} kind="height">{failure ? <Notice tone="danger" message={failure.text} detail={failure.detail} onDismiss={preview.clearFailure} dismissLabel={t('dictation.dismiss')} testID="voice-hear-it-error" /> : null}</Presence>
+                {unavailable ? (
+                    <Presence show kind="height"><Notice tone="warning" message={t(unavailable.body, unavailable.language ? { language: keepTogether(name) } : undefined)} onDismiss={preview.clearFailure} dismissLabel={t('dictation.dismiss')} testID="voice-hear-it-unavailable" /></Presence>
+                ) : null}
+                {failure ? <Presence show kind="height"><Notice tone="danger" message={failure.text} detail={failure.detail} onDismiss={preview.clearFailure} dismissLabel={t('dictation.dismiss')} testID="voice-hear-it-error" /></Presence> : null}
             </Stack>
         </Card>
     );

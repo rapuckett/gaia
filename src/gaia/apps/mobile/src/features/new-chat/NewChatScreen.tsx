@@ -407,13 +407,13 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                         </Stack>
                     )}
                     <QueuedMessages items={queue.held} replying={false} onRemove={queue.remove} onEdit={(id) => { queue.edit(id); inputRef.current?.focus(); }} onRestore={queue.reinsert} onRetry={queue.retry} />
-                    <Presence show={!!onPhone} kind="height">
-                        {onPhone ? (
+                    {onPhone ? (
+                        <Presence show kind="height">
                             <Stack paddingX="lg" paddingY="xs">
                                 <Notice tone="info" role="note" message={t('mobileApp.offline.lede')} testID="new-chat-phone-lede" />
                             </Stack>
-                        ) : null}
-                    </Presence>
+                        </Presence>
+                    ) : null}
                     <Composer
                         value={state.text}
                         inputRef={inputRef}
@@ -497,11 +497,11 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 {briefShown && briefCard && !onPhone && (
                     <DocumentBriefCard count={indexed.length} onPress={askAboutDocuments} />
                 )}
-                <Presence show={!!(warming !== null && !onPhone && showWarmUp(status))} kind="height">
-                    {warming !== null && !onPhone && showWarmUp(status) ? (
+                {warming !== null && !onPhone && showWarmUp(status) && (
+                    <Presence show kind="height">
                         <ProgressLine label={warmUpLine(warming, t, modelName)} />
-                    ) : null}
-                </Presence>
+                    </Presence>
+                )}
                 {routeNotice !== null && (
                     <Notice
                         tone="info"
@@ -520,8 +520,8 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                 )}
                 {state.error !== null && <Notice tone="danger" message={state.error} detail={state.errorDetail} />}
                 {!state.sending && !pcMissing && startingReason(status, t) === null && <TryChips cards={startScreen?.cards} leave={briefShown ? ['document-brief'] : undefined} pending={startQuery.isPending && !startSlow} onPick={fillExample} />}
-                <Presence show={!!(fallback !== null && !handled && !state.sending && !onPhone)} kind="height">
-                    {fallback !== null && !handled && !state.sending && !onPhone ? (
+                {fallback !== null && !handled && !state.sending && !onPhone ? (
+                    <Presence show kind="height">
                         <AgentFallbackLine
                             available="gaiapy"
                             chosen="gaiacpp"
@@ -532,10 +532,10 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                             download={downloadable ? { sizeBytes: downloadable.sizeBytes, job: agentDownload.job, onStart: () => void agentDownload.start(), interrupted: agentDownload.interrupted, failure: agentDownload.failure } : undefined}
                             buttonRef={useButton}
                         />
-                    ) : null}
-                </Presence>
-                <Presence show={doneNote !== null} kind="height">
-                    {doneNote !== null ? (
+                    </Presence>
+                ) : null}
+                {doneNote !== null ? (
+                    <Presence show kind="height">
                         <View accessibilityLiveRegion="polite" testID="agent-fallback-done">
                             <Text role="label" tone="secondary">
                                 {doneNote === 'downloaded'
@@ -543,8 +543,8 @@ export function NewChatScreen({ onOpen, onChooseDocuments, initialText = '', pro
                                     : t.compose((say) => say('mobileApp.newChat.agentFallback.done', { available: agentName('gaiapy') }))}
                             </Text>
                         </View>
-                    ) : null}
-                </Presence>
+                    </Presence>
+                ) : null}
                 {agentProblem !== null && !onPhone && (
                     <View onLayout={showCard} testID="agent-recovery-slot">
                         <AgentRecovery problem={agentProblem} answeredAt={assistant.answeredAt} onRetry={assistant.retry} kept={keptForAgent} attention={attention} />

@@ -78,16 +78,16 @@ export function CustomModel({ settings }: { settings: Settings }) {
                 testID="advanced-custom-save"
             />
             <Text role="caption" tone="muted">{t('settings.advanced.customIds')}</Text>
-            <Presence show={!!(invalid || refusedByPc)} kind="height">{(invalid || refusedByPc) ? <Notice tone="danger" message={t('settings.advanced.customModelInvalid')} testID="advanced-custom-invalid" /> : null}</Presence>
+            {invalid || refusedByPc ? <Presence show kind="height"><Notice tone="danger" message={t('settings.advanced.customModelInvalid')} testID="advanced-custom-invalid" /></Presence> : null}
             {save.isError && !refusedByPc ? <ActionError error={save.error} title={t('settings.advanced.saveFailed')} /> : null}
-            <Presence show={!!note} kind="height">
-                {note ? (
+            {note ? (
+                <Presence show kind="height">
                     <Notice
                         tone="warning"
                         message={note.kind === 'unlisted' ? t('settings.advanced.customNotListed', { id: isolate(note.id, 'ltr') }) : t('settings.advanced.customNotChecked')}
                     />
-                ) : null}
-            </Presence>
+                </Presence>
+            ) : null}
         </Stack>
     );
 }

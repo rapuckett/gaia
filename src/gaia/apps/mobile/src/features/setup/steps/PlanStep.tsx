@@ -343,18 +343,18 @@ export function PlanStep({ ctx }: { ctx: SetupStepContext }) {
                     </Disclosure>
                 </Stack>
             ) : null}
-            <Presence show={!!planQuery.error} kind="height">
-                {planQuery.error ? (
-                    <Notice
-                        tone="danger"
-                        message={t('setup.plan.refreshFailed')}
-                        detail={describeHttpFailure(planQuery.error, t).detail}
-                        action={{ label: t('setup.tryAgain'), onPress: () => void planQuery.refetch() }}
-                    />
-                ) : null}
-            </Presence>
-            <Presence show={!!(short && !cloud)} kind="height">
-                {short && !cloud ? (
+            {planQuery.error ? (
+                <Presence show kind="height">
+                <Notice
+                    tone="danger"
+                    message={t('setup.plan.refreshFailed')}
+                    detail={describeHttpFailure(planQuery.error, t).detail}
+                    action={{ label: t('setup.tryAgain'), onPress: () => void planQuery.refetch() }}
+                />
+                </Presence>
+            ) : null}
+            {short && !cloud ? (
+                <Presence show kind="height">
                     <Notice
                         tone="danger"
                         message={t('setup.summary.short', {
@@ -364,9 +364,9 @@ export function PlanStep({ ctx }: { ctx: SetupStepContext }) {
                             freeUp: ltrIn(locale, formatSize(short.freeUpGb)),
                         })}
                     />
-                ) : null}
-            </Presence>
-            <Presence show={!!(cantRunText && !cloud)} kind="height">{cantRunText && !cloud ? <Notice tone="danger" message={cantRunText} /> : null}</Presence>
+                </Presence>
+            ) : null}
+            {cantRunText && !cloud ? <Presence show kind="height"><Notice tone="danger" message={cantRunText} /></Presence> : null}
             {startError ? <StartError error={startError} /> : null}
 
             {cloud ? null : (

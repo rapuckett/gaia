@@ -152,7 +152,7 @@ export function ModelServerPanel() {
                         </Text>
                     </>
                 )}
-                <Presence show={!!setBackend.isSuccess} kind="height">{setBackend.isSuccess ? <Notice tone="success" message={t('settings.server.savedBackend')} /> : null}</Presence>
+                {setBackend.isSuccess ? <Presence show kind="height"><Notice tone="success" message={t('settings.server.savedBackend')} /></Presence> : null}
                 {setBackend.isError ? <ActionError error={setBackend.error} /> : null}
             </Stack>
 
@@ -174,11 +174,9 @@ export function ModelServerPanel() {
                         testID="advanced-reload"
                     />
                 ) : null}
-                <Presence show={!!(reloaded && chat?.name && !actions.error && actions.loadBlocked === null)} kind="height">
-                    {reloaded && chat?.name && !actions.error && actions.loadBlocked === null ? (
-                        <Notice tone="success" message={t('settings.server.reloading', { name: isolate(chat.name, 'ltr') })} />
-                    ) : null}
-                </Presence>
+                {reloaded && chat?.name && !actions.error && actions.loadBlocked === null ? (
+                    <Presence show kind="height"><Notice tone="success" message={t('settings.server.reloading', { name: isolate(chat.name, 'ltr') })} /></Presence>
+                ) : null}
                 {actions.error ? <ActionError error={actions.error} /> : null}
             </Stack>
 

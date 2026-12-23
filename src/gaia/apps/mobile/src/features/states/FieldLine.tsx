@@ -17,6 +17,3 @@ export function FieldLine({ message }: { message: string | undefined }) {
         </Presence>
     );
 }
-
-// A Stack around it hands its gap on to the Presence inside.
-FieldLine.takesStackGap = true;

@@ -62,9 +62,6 @@ export function FeaturesChangedNotice() {
     );
 }
 
-// A Stack around it hands its gap on to the Presence inside.
-FeaturesChangedNotice.takesStackGap = true;
-
 /** Says once that GAIA picked a lighter Features mode for the PC by itself, with the way back to everything. */
 export function HarnessNotice() {
     const t = useT();

@@ -66,7 +66,7 @@ export default function About() {
                             <Button variant="secondary" size="sm" iconEnd={copied ? Check : Copy} label={t(copied ? 'settings.about.copied' : 'settings.about.copy')} onPress={copy} />
                         </Row>
                     ) : null}
-                    <Presence show={!!copyError} kind="height">{copyError ? <Notice tone="danger" message={copyError} /> : null}</Presence>
+                    {copyError ? <Presence show kind="height"><Notice tone="danger" message={copyError} /></Presence> : null}
                 </Stack>
                 <Card>
                     <Stack gap="sm">

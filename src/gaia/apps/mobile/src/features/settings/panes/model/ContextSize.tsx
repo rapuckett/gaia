@@ -128,9 +128,8 @@ export function ContextSize({ model }: { model: string }) {
                         <Text role="caption" tone="muted">{t('settings.ctx.applying')}</Text>
                     </Row>
                 ) : null}
-                <Presence show={!!shownNotice} kind="height">{shownNotice ? <Notice tone={shownNotice.noticeTone === 'ok' ? 'success' : 'info'} message={shownNotice.text} testID="ctx-size-notice" /> : null}</Presence>
-                {isPcRefusal(save.error) ? <PcOnlyNotice testID="ctx-size-pc-only" /> : null}
-                <Presence show={!(isPcRefusal(save.error)) && !!save.error} kind="height">{!(isPcRefusal(save.error)) && save.error ? <Notice tone="danger" message={errorText(save.error, t)} /> : null}</Presence>
+                {shownNotice ? <Presence show kind="height"><Notice tone={shownNotice.noticeTone === 'ok' ? 'success' : 'info'} message={shownNotice.text} testID="ctx-size-notice" /></Presence> : null}
+                {isPcRefusal(save.error) ? <PcOnlyNotice testID="ctx-size-pc-only" /> : save.error ? <Presence show kind="height"><Notice tone="danger" message={errorText(save.error, t)} /></Presence> : null}
             </Stack>
         </SettingsAnchor>
     );

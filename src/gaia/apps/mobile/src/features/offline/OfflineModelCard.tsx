@@ -162,8 +162,8 @@ export function OfflineModelCard({ initialAsk, manage = false }: {
             <Stack gap="sm">
                 <Text role="label" weight="semibold">{t('modelStatus.model')}</Text>
                 {memoryRefusal ? <Text role="caption" tone="warning" testID="offline-fit">{memoryRefusal}</Text> : null}
-                <Presence show={phase === 'none'} kind="height">
-                    {phase === 'none' ? (
+                {phase === 'none' ? (
+                    <Presence show kind="height">
                         <Stack gap="sm">
                             <Text role="caption" tone="secondary">{t('mobileApp.offline.download.intro', { model: modelName, size: size(model.bytes) })}</Text>
                             {spaceText}
@@ -178,37 +178,38 @@ export function OfflineModelCard({ initialAsk, manage = false }: {
                                 />
                             </Row>
                         </Stack>
-                    ) : null}
-                </Presence>
-                <Presence show={!!(phase !== 'none' && phase !== 'ready')} kind="height">
-                    {phase !== 'none' && phase !== 'ready' ? (
+                    </Presence>
+                ) : null}
+                {phase !== 'none' && phase !== 'ready' ? (
+                    <Presence show kind="height">
                         <ProgressLine
                             value={fraction}
                             accessibilityLabel={checking && line ? line.text : t('mobileApp.offline.download.progressLabel', { percent: Math.floor(fraction * 100) })}
                         />
-                    ) : null}
-                </Presence>
-                <Presence show={!!line} kind="height">
-                    {line ? (
+                    </Presence>
+                ) : null}
+                {line ? (
+                    // Keyed by tone, so a change of state (running, stalled, failed) cross-fades rather than swapping in place.
+                    <Presence show kind="height">
                         <Swap keyed={line.tone}>
                             <Text role="caption" tone={line.tone} testID="offline-download-status">
                                 {line.text}
                             </Text>
                         </Swap>
-                    ) : null}
-                </Presence>
-                <Presence show={!!leaveLine} kind="height">
-                    {leaveLine ? (
+                    </Presence>
+                ) : null}
+                {leaveLine ? (
+                    <Presence show kind="height">
                         <Swap keyed={notify?.state ?? 'unasked'}>
                             <Text role="caption" tone="muted" testID="offline-download-background">
                                 {leaveLine}
                             </Text>
                         </Swap>
-                    ) : null}
-                </Presence>
-                <Presence show={!!((phase === 'paused' || phase === 'stopped') && tooFull)} kind="height">{(phase === 'paused' || phase === 'stopped') && tooFull ? spaceText : null}</Presence>
-                <Presence show={!!(phase === 'downloading' || phase === 'waitingWifi' || phase === 'paused' || phase === 'checking' || phase === 'stopped')} kind="height">
-                    {(phase === 'downloading' || phase === 'waitingWifi' || phase === 'paused' || phase === 'checking' || phase === 'stopped') ? (
+                    </Presence>
+                ) : null}
+                {(phase === 'paused' || phase === 'stopped') && tooFull ? <Presence show kind="height">{spaceText}</Presence> : null}
+                {phase === 'downloading' || phase === 'waitingWifi' || phase === 'paused' || phase === 'checking' || phase === 'stopped' ? (
+                    <Presence show kind="height">
                         <Row gap="sm" wrap>
                             {/* Waiting for Wi-Fi is already a pause, and it picks up by itself once Wi-Fi is back. */}
                             {phase === 'downloading' && stalled ? (
@@ -233,16 +234,16 @@ export function OfflineModelCard({ initialAsk, manage = false }: {
                             ) : null}
                             <Button label={t('mobileApp.offline.download.cancel')} variant="ghost" onPress={() => void confirmCancel()} testID="offline-download-cancel" />
                         </Row>
-                    ) : null}
-                </Presence>
+                    </Presence>
+                ) : null}
                 {/* The developer fallback: only when a copy is actually there, and below the download. */}
-                <Presence show={!!(copied && (phase === 'none' || phase === 'paused' || phase === 'stopped'))} kind="height">
-                    {copied && (phase === 'none' || phase === 'paused' || phase === 'stopped') ? (
+                {copied && (phase === 'none' || phase === 'paused' || phase === 'stopped') ? (
+                    <Presence show kind="height">
                         <CopiedFolderFound folder={model.folder} modelKey={key} />
-                    ) : null}
-                </Presence>
-                <Presence show={phase === 'ready'} kind="height">
-                    {phase === 'ready' ? (
+                    </Presence>
+                ) : null}
+                {phase === 'ready' ? (
+                    <Presence show kind="height">
                         <Stack gap="sm">
                             {imported ? (
                                 <Text role="caption" tone="secondary" testID="offline-copied-ready">
@@ -263,8 +264,8 @@ export function OfflineModelCard({ initialAsk, manage = false }: {
                                 <Button label={t('mobileApp.offline.model.delete')} variant="ghost" disabled={engine === 'loading'} onPress={() => void confirmDelete()} testID="offline-model-delete" />
                             </Row>
                         </Stack>
-                    ) : null}
-                </Presence>
+                    </Presence>
+                ) : null}
             </Stack>
             {sheet}
         </Card>

@@ -7,6 +7,7 @@ import * as Reanimated from 'react-native-reanimated';
 import { Stack, ThemeProvider } from '@/ui';
 import { motion } from '../tokens/generated';
 import { Presence } from '.';
+import { HeightPresence } from './HeightPresence';
 
 const describeNative = Platform.OS === 'web' ? describe.skip : describe;
 const { Fast, standard } = motion.duration;
@@ -140,12 +141,39 @@ describeNative('height Presence', () => {
         expect(frame()).toMatchObject({ height: 40, opacity: 1 });
     });
 
-    it('does not grow what is there at the first render, only fades it in', async () => {
-        await render(line(true));
+    it('does not grow a list row status that is there at the first render, only fades it in', async () => {
+        await render(
+            <HeightPresence show stillAtFirst>
+                <Text testID="child">Working</Text>
+            </HeightPresence>,
+        );
         expect(frame().height).toBe('auto');
         await measure(40);
         expect(frame().height).toBe(40);
         expect(timings.every((t) => t.to === 1)).toBe(true);
+    });
+
+    it('slides in for a caller that mounts it only when shown, and leaves at once with its gap', async () => {
+        const tree = (on: boolean) => (
+            <ThemeProvider>
+                <Stack gap="md">
+                    <Text>Above</Text>
+                    {on ? (
+                        <Presence show kind="height">
+                            <Text testID="child">Saved</Text>
+                        </Presence>
+                    ) : null}
+                </Stack>
+            </ThemeProvider>
+        );
+        const view = await render(tree(false));
+        await view.rerender(tree(true));
+        expect(frame().height).toBe(0);
+        expect(frame().marginBottom).toBeLessThan(0);
+        await measure(40);
+        expect(timings).toContainEqual({ to: 40, duration: standard, delay: 0 });
+        await view.rerender(tree(false));
+        expect(content()).toBeNull();
     });
 
     it('cancels the gap of the Stack it sits in while it has no height', async () => {
