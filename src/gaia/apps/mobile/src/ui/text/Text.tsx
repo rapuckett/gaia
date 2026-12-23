@@ -12,7 +12,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { toneColor, type Tone } from '../theme/tone';
 import { ForcedDirection } from './ForcedDirection';
 import { contentDir, isolateMisleads, physicalAlign } from './direction';
-import type { TypeRole } from '../tokens/type';
+import { readLeading, type TypeRole } from '../tokens/type';
 
 export interface TextProps {
     children?: ReactNode;
@@ -69,7 +69,9 @@ export function maxScaleFor(role: TypeRole | undefined, compact?: boolean): numb
 
 /** A role's line height in points before the person's text size applies. */
 export function lineHeightOf(size: number, role: TypeRole, rtl: boolean): number {
-    const ratio = rtl ? (role === 'prose' || role === 'body' ? metrics.lineHeightArProse : metrics.lineHeightAr) : metrics.lineHeight;
+    const ratio = rtl
+        ? role === 'prose' || role === 'body' ? metrics.lineHeightArProse : metrics.lineHeightAr
+        : role === 'prose' ? readLeading : metrics.lineHeight;
     return Math.round(size * ratio);
 }
 

@@ -72,6 +72,19 @@ describe('Markdown', () => {
         expect(screen.queryByTestId(/-table-fade-start$/)).toBeNull();
     });
 
+    it('scrolls a long code line sideways inside its block, with a fade at the edge', async () => {
+        await render(
+            <ThemeProvider>
+                <Markdown text={'```sh\n' + 'x'.repeat(300) + '\n```'} />
+            </ThemeProvider>,
+        );
+        const scroller = screen.getByTestId('code-block-scroll');
+        expect(scroller.props.horizontal).toBe(true);
+        await act(async () => fireEvent(scroller, 'layout', { nativeEvent: { layout: { width: 288, height: 40 } } }));
+        await act(async () => fireEvent(scroller, 'contentSizeChange', 2000, 40));
+        expect(screen.getByTestId('code-block-scroll-fade')).toBeTruthy();
+    });
+
     it('opens a cited library file in the in-app preview at its page, never in the browser, and shows library notices as notes', async () => {
         useConnectionStore.getState().setConnection({ baseUrl: 'http://pc.local:4200/', token: null });
         const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
