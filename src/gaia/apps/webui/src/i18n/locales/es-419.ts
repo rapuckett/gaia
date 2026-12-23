@@ -1036,10 +1036,7 @@ const messages: Messages = {
     'activity.identicalCalls': '{n} llamadas idénticas',
     'activity.detail.tool': 'Herramienta',
     'activity.detail.via': 'vía {server}',
-    'activity.detail.arguments': 'Argumentos',
-    'activity.detail.output': 'Salida',
     'activity.detail.error': 'Error',
-    'activity.detail.result': 'Resultado',
     'activity.truncated': 'La salida se recortó (superó el límite de tamaño)',
     'mobileApp.render.imageOnPc': 'El teléfono no puede mostrar esta imagen. Abre este chat en GAIA en tu PC para verla.',
     'mobileApp.render.audioOnPc': 'El teléfono no puede reproducir este audio. Abre este chat en GAIA en tu PC para escucharlo.',
@@ -1068,7 +1065,6 @@ const messages: Messages = {
     'activity.policy.receiptUnavailable': 'Comprobante no disponible',
     'activity.chunks': 'Fragmentos recuperados ({n})',
     'activity.chunkPage': 'p.{page}',
-    'activity.terminal': 'Terminal',
     'activity.exit': 'salida {code}',
     'activity.copyOutput': 'Copiar salida',
     'activity.copyOutputAria': 'Copiar la salida del comando',
@@ -7318,9 +7314,6 @@ const messages: Messages = {
     'usage.table.unpriced': 'precio desconocido',
     // Kept for the phone app after the 2026-12-22 merge; the desktop app no longer shows these.
     'settings.developer.coderModelHint': 'Solo se listan los modelos que pasaron las pruebas de corrección propias de GAIA.',
-    'resources.hint': 'Aquí aparecen datos en vivo cuando hay actividad. Cierra los que no quieras.',
-    'resources.gotIt': 'Entendido',
-    'resources.turnOff': 'Desactivar',
 };
 
 export const es419: Locale = {

@@ -2,15 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 import type { CommandOutput } from '@webui/types';
-import { isolate } from '@webui/i18n/registry';
 import { countLines } from '@webui/utils/longContent';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
 
 import { useT } from '@/i18n/useT';
 import { HScroll, Icon, Pressable, Row, Stack, Surface, Text } from '@/ui';
-import { Check, Copy, Terminal } from '@/ui/icons';
+import { Check, Copy } from '@/ui/icons';
 
 import { expandLabel } from '../markdown/expandLabel';
 import { terminalWindow } from './terminalText';
@@ -57,30 +55,7 @@ export function TerminalOutput({ output }: { output: CommandOutput }) {
     return (
         <Surface tone="recessed" radius="md" border>
             <Stack dir="ltr" gap="xs" testID="terminal-output">
-                <Row dir="ltr" gap="sm" justify="between">
-                    <Stack dir="ltr" gap="xs" flex={1}>
-                        <View style={{ flex: 1, minWidth: 0 }} testID="terminal-title">
-                            <Stack paddingX="md">
-                                <Row dir="ltr" gap="xs">
-                                    <Icon icon={Terminal} size="sm" tone="muted" />
-                                    <View style={{ flex: 1, minWidth: 0 }}>
-                                        <Text role="caption" tone="muted" weight="medium">
-                                            {t('activity.terminal')}
-                                        </Text>
-                                    </View>
-                                </Row>
-                            </Stack>
-                        </View>
-                        {output.returnCode !== 0 ? (
-                            <View style={{ flexShrink: 0 }} testID="terminal-exit" accessible accessibilityLabel={t('activity.exit', { code: output.returnCode })}>
-                                <Stack paddingX="md">
-                                    <Text role="caption" tone={isError ? 'danger' : 'muted'} numberOfLines={1}>
-                                        {isolate(t.bare('activity.exit', { code: output.returnCode }), 'ltr')}
-                                    </Text>
-                                </Stack>
-                            </View>
-                        ) : null}
-                    </Stack>
+                <Row dir="ltr" gap="sm" justify="end">
                     {hasOutput ? (
                         <Pressable onPress={copy} accessibilityLabel={copyFailed ? t('msg.copyFailed') : copied ? t('msg.copiedAria') : t('activity.copyOutputAria')}>
                             <Stack paddingX="md">

@@ -23,7 +23,8 @@ export interface AnswerComparisonProps {
 
 const ltr = (text: string): string => isolate(text, 'ltr');
 const seconds = (t: Translate, secs: number): string => ltr(t('answer.duration.sec', { n: secs.toFixed(1) }));
-const rate = (t: Translate, tps?: number | null): string | null => (tps ? ltr(t('compare.rate', { n: tps })) : null);
+// A dash when the answer was too short to time, so both columns always show a speed.
+const rate = (t: Translate, tps?: number | null): string => ltr(t('compare.rate', { n: tps || '–' }));
 
 function Meta({ parts }: { parts: (string | null | undefined)[] }) {
     const shown = parts.filter((p): p is string => !!p);

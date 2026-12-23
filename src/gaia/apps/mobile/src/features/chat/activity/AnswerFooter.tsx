@@ -3,9 +3,9 @@
 
 import type { InferenceStats } from '@webui/types';
 import type { TurnEnding } from '@webui/utils/turnEnding.core';
-import { shortModelName } from '@webui/utils/modelList.core';
 import { useState } from 'react';
 
+import { useLocalModels, useModelDisplayName } from '@/data';
 import { useT, type Translate } from '@/i18n/useT';
 import { Disclosure, Ltr, Notice, Presence, Stack, Text } from '@/ui';
 
@@ -29,6 +29,9 @@ export function answerStatsLine(latencyMs: number | undefined, stats: InferenceS
 /** Under a finished answer: how long it took and where, with the exact numbers one tap away. */
 export function AnswerFooter({ latencyMs, stats, ended, showStats = false }: AnswerFooterProps) {
     const t = useT();
+    // Loads the Local list once, so the line names a model as the model menu does.
+    useLocalModels(true);
+    const modelName = useModelDisplayName();
     const [open, setOpen] = useState(false);
     const { summary, exact } = answerFooterText(latencyMs, stats, ended, t);
     // A retried answer names its own model elsewhere, so the router's pick is not shown.
@@ -42,7 +45,7 @@ export function AnswerFooter({ latencyMs, stats, ended, showStats = false }: Ans
             <Stack gap="xs">
             {route?.model ? (
                 <Text role="caption" tone="muted" testID="answer-route">
-                    <Ltr>{shortModelName(route.model)}</Ltr>
+                    <Ltr>{modelName(route.model)}</Ltr>
                 </Text>
             ) : null}
             {stat ? (
