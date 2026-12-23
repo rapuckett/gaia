@@ -2003,6 +2003,7 @@ const messages: Messages = {
     'fileBrowser.filter.data': 'Dados',
     'fileBrowser.searching': 'Pesquisando...',
     'fileBrowser.search': 'Pesquisar',
+    'fileBrowser.searchEmpty': 'Digite algo para pesquisar',
     'fileBrowser.goUp': 'Subir um nível',
     'fileBrowser.root': 'Pasta raiz',
     'fileBrowser.openAria': 'Abrir pasta {name}',

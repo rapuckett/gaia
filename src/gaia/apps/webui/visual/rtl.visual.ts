@@ -17738,11 +17738,30 @@ for (const locale of ['en', 'ar'] as const) {
         expect(await last.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the open folder name is cut').toBe(true);
         await expect(page.locator('.fb-up-btn')).toBeInViewport({ ratio: 1 });
         expect(await c390Small(page, '.fb-crumb, .fb-up-btn, .fb-hidden-toggle, .file-browser-modal .btn-icon')).toEqual([]);
-        // Search is a button of its own, on its own full-width row, not a faint word under the filter.
-        const search = (await page.locator('.fb-search-btn').boundingBox())!;
+        // Search is a 44 px icon button at the end of the search box, not a row of its own.
+        const search = page.locator('.fb-search-btn');
+        await expect(search).toHaveAttribute('aria-label', locale === 'ar' ? /اكتب شيئًا للبحث/ : 'Type something to search');
+        await expect(search).toHaveAttribute('title', /.+/);
+        await expect(search).toBeDisabled();
+        const [btn, box, input] = await Promise.all([search.boundingBox(), page.locator('.fb-search-input-wrap').boundingBox(), page.locator('.fb-search-input').boundingBox()]);
+        expect(btn!.width, 'the Search icon is not 44 px wide').toBeGreaterThanOrEqual(43.5);
+        expect(btn!.height, 'the Search icon is not 44 px tall').toBeGreaterThanOrEqual(43.5);
+        expect(btn!.x, 'the Search icon is outside the box').toBeGreaterThanOrEqual(box!.x - 1);
+        expect(btn!.x + btn!.width, 'the Search icon is outside the box').toBeLessThanOrEqual(box!.x + box!.width + 1);
+        expect(btn!.y, 'the Search icon is outside the box').toBeGreaterThanOrEqual(box!.y - 1);
+        expect(btn!.y + btn!.height, 'the Search icon is outside the box').toBeLessThanOrEqual(box!.y + box!.height + 1);
+        // At the end of the box: the right edge in English, the left edge in Arabic.
+        if (locale === 'ar') expect(btn!.x - box!.x, 'the Search icon is not at the end').toBeLessThanOrEqual(2);
+        else expect(box!.x + box!.width - (btn!.x + btn!.width), 'the Search icon is not at the end').toBeLessThanOrEqual(2);
+        expect(input!.height).toBeGreaterThanOrEqual(43.5);
         const bar = (await page.locator('.fb-search-bar').boundingBox())!;
-        expect(search.width, 'the Search button is not a full-width row').toBeGreaterThan(bar.width - 2);
-        expect(search.height).toBeGreaterThanOrEqual(43.5);
+        expect(box!.y - bar.y, 'a separate Search row sits above or beside the box').toBeLessThanOrEqual(1);
+        const rows = await page.locator('.fb-search-bar').evaluate((el) => [...el.children].map((c) => Math.round(c.getBoundingClientRect().top)));
+        expect(new Set(rows).size, 'the search bar has more than one row').toBeLessThanOrEqual(2);
+        await page.locator('.fb-search-input').fill('report');
+        await expect(search).toBeEnabled();
+        await expect(search).toHaveAttribute('aria-label', locale === 'ar' ? /^\u2067?بحث/ : 'Search');
+        await page.locator('.fb-search-input').fill('');
         await shot(page, `cover390/files-${locale}`);
         expect(await c390Audit(page)).toEqual([]);
     });

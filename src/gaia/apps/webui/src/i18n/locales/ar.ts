@@ -2184,6 +2184,7 @@ const messages: Messages = {
     'fileBrowser.filter.data': 'البيانات',
     'fileBrowser.searching': 'جارٍ البحث...',
     'fileBrowser.search': 'بحث',
+    'fileBrowser.searchEmpty': 'اكتب شيئًا للبحث',
     'fileBrowser.goUp': 'المجلد الأعلى',
     'fileBrowser.root': 'المجلد الجذر',
     'fileBrowser.openAria': 'فتح المجلد {name}',

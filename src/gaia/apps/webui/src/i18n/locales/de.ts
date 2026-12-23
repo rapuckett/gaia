@@ -1973,6 +1973,7 @@ const messages: Messages = {
     'fileBrowser.filter.data': 'Daten',
     'fileBrowser.searching': 'Suche läuft...',
     'fileBrowser.search': 'Suchen',
+    'fileBrowser.searchEmpty': 'Gib einen Suchbegriff ein',
     'fileBrowser.goUp': 'Nach oben',
     'fileBrowser.root': 'Stammordner',
     'fileBrowser.openAria': 'Ordner {name} öffnen',

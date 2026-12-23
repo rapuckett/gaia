@@ -2186,6 +2186,7 @@ export const enMessages = {
     'fileBrowser.filter.data': 'Data',
     'fileBrowser.searching': 'Searching...',
     'fileBrowser.search': 'Search',
+    'fileBrowser.searchEmpty': 'Type something to search',
     'fileBrowser.goUp': 'Go up',
     'fileBrowser.root': 'Root folder',
     'fileBrowser.openAria': 'Open folder {name}',
